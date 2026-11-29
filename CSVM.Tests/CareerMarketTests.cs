@@ -108,18 +108,19 @@ public class CareerMarketTests
         Assert.Equal(a.Airframes, b.Airframes);
         Assert.Equal(a.Guns, b.Guns);
         Assert.Equal(a.Engines, b.Engines);
-        Assert.Equal(CareerTunes.Default.MarketAirframes, a.Airframes.Sum(p => p.Value));
+        Assert.Equal(a.Used, b.Used);
+        Assert.Equal(CareerTunes.Default.MarketAirframes, a.Airframes.Sum(p => p.Value) + a.Used.Count);
         Assert.Equal(CareerTunes.Default.MarketEngines, a.Engines.Sum(p => p.Value));
         Assert.All(a.Guns, p => Assert.InRange(p.Value, 1, CareerTunes.Default.MaxMarketGuns));
 
-        // The Devastator (availability 1) against the Warhawk (19), over two hundred weeks.
+        // The Devastator (availability 1) against the Warhawk (19), over two hundred weeks, new and used.
         int devastators = 0;
         int warhawks = 0;
         for (int week = 0; week < 200; week++)
         {
             a.RestockMarket(Seed, week, CareerTunes.Default);
-            devastators += a.AirframesOf(5);
-            warhawks += a.AirframesOf(10);
+            devastators += a.AirframesOf(5) + a.Used.Count(u => u.Airframe == 5);
+            warhawks += a.AirframesOf(10) + a.Used.Count(u => u.Airframe == 10);
         }
 
         Assert.True(devastators > warhawks * 5, $"{devastators} Devastators, {warhawks} Warhawks");
@@ -244,6 +245,7 @@ public class CareerMarketTests
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.Equal(3, loaded.Hold.GunsOf(new GunStock(0, Damaged: true)));
         Assert.Equal(state.Voyage.Shelf.Airframes, loaded.Voyage.Shelf.Airframes);
+        Assert.Equal(state.Voyage.Shelf.Used, loaded.Voyage.Shelf.Used);
         Assert.True(loaded.Planes[^1].CanFly);
 
         // A save written before the market: no loose parts, and the week's market rolled from the seed.
@@ -260,6 +262,187 @@ public class CareerMarketTests
         Assert.Empty(before.Hold.Guns);
         Assert.Empty(before.Hold.Engines);
         Assert.Equal(Market(out _).Voyage.Shelf.Airframes, before.Voyage.Shelf.Airframes);
+    }
+
+    [Fact]
+    public void UsedOffers_ComeOutOfTheWeeksAirframes_OnAStreamOfTheirOwn()
+    {
+        // With no used share the shelf is the market's roll alone; the used share only splits those airframes.
+        var none = new PortShelf();
+        var some = new PortShelf();
+        int used = 0;
+        for (int week = 0; week < 50; week++)
+        {
+            none.RestockMarket(Seed, week, new CareerTunes { UsedPlaneShare = 0 });
+            some.RestockMarket(Seed, week, CareerTunes.Default);
+            Assert.Empty(none.Used);
+            Assert.Equal(none.Guns, some.Guns);
+            Assert.Equal(none.Engines, some.Engines);
+            for (int airframe = 0; airframe < HangarEconomy.Airframes.Length; airframe++)
+            {
+                Assert.Equal(none.AirframesOf(airframe), some.AirframesOf(airframe) + some.Used.Count(u => u.Airframe == airframe));
+            }
+
+            used += some.Used.Count;
+        }
+
+        // About half of the hundred and fifty airframes come used at the default share.
+        Assert.InRange(used, 50, 100);
+    }
+
+    [Fact]
+    public void AUsedOffer_RollsOneOrTwoPartsTheHangarFits_WithinCapacity()
+    {
+        for (int airframe = 0; airframe < HangarEconomy.Airframes.Length; airframe++)
+        {
+            var fit = Stock.ForModel(StockAirframes.Node(airframe));
+            var stock = CareerState.Starter(airframe, 0, fit);
+            for (ulong seed = 0; seed < 40; seed++)
+            {
+                var plane = new UsedOffer(airframe, seed).Plane(fit);
+                var build = plane.Build;
+                Assert.Equal(CustomPlaneStore.Serialize(build), CustomPlaneStore.Serialize(new UsedOffer(airframe, seed).Plane(fit).Build));
+                Assert.InRange(Changed(stock, build).Count, 1, 2);
+                Assert.False(Workshop.Overweight(build, HangarEconomy.Price(stock, null).Total.Weight));
+                Assert.NotEqual(CustomPlaneDef.EngineNone, build.Engine);
+                Assert.All(build.Guns.Where((g, slot) => g != stock.Guns[slot]), g => Assert.False(g.IsEmpty));
+                string before = CustomPlaneStore.Serialize(build);
+                Assert.Equal(before, CustomPlaneStore.Serialize(build.Clamp()));
+                if (seed < 8)
+                {
+                    Assert.Equal(before, CustomPlaneStore.Serialize(Refitted(airframe, fit, build)));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AUsedOffer_IsWornFromNearlyNewToGrounded()
+    {
+        var fit = Stock.ForModel(StockAirframes.Node(5));
+        var planes = Enumerable.Range(0, 400).Select(s => new UsedOffer(5, (ulong)s).Plane(fit)).ToList();
+        Assert.All(planes, p => Assert.All(System.Enum.GetValues<ArmourZone>(), z => Assert.InRange(p.ZoneDamage(z), 0, p.ZoneCapacity(z))));
+        Assert.Contains(planes, p => p.DamagedParts == PlaneParts.None && p.TotalZoneDamage <= 5);
+        Assert.Contains(planes, p => !p.CanFly);
+        Assert.Contains(planes, p => p.CanFly && p.NeedsRepair);
+
+        // Most fly: the depth is squared, and a part is damaged at the depth squared.
+        Assert.InRange(planes.Count(p => !p.CanFly), 20, 140);
+    }
+
+    [Fact]
+    public void AUsedPlane_CostsItsValueLessItsQuote_NeverUnderTheFloor()
+    {
+        // Dear repairs, so a wreck's quote passes its value.
+        var state = Used(out var fit, repairCostPerUnit: 400);
+        int airframe = state.Voyage.Shelf.Used[0].Airframe;
+        int floor = state.Market.UsedPlaneFloor(airframe, fit);
+        Assert.Equal((int)System.Math.Round(state.Market.PlaneBuyPrice(airframe, fit) * 0.25, System.MidpointRounding.AwayFromZero), floor);
+
+        // Mended, it costs its whole value at the buy price; worn, that less the quote.
+        var plane = state.Market.UsedPlane(0, "Plane", fit);
+        plane.Repair();
+        Assert.Equal(state.Market.BuyPrice(plane.WholeValue), state.Market.UsedPlaneBuyPrice(plane, fit));
+        plane.Damage(System.Enum.GetValues<ArmourZone>().MaxBy(plane.ZoneCapacity), 5);
+        int quote = state.Workshop.ShopQuote(plane).Cost;
+        Assert.True(quote > 0);
+        Assert.Equal(state.Market.BuyPrice(plane.WholeValue) - quote, state.Market.UsedPlaneBuyPrice(plane, fit));
+
+        // A wreck whose quote passes its value costs the floor, a quarter of a new one.
+        plane.Wreck();
+        Assert.True(state.Market.BuyPrice(plane.WholeValue) - state.Workshop.ShopQuote(plane).Cost < floor);
+        Assert.Equal(floor, state.Market.UsedPlaneBuyPrice(plane, fit));
+    }
+
+    [Fact]
+    public void AUsedPlaneBought_ArrivesExactlyAsShown_AndTheOfferHoldsThroughTheWeek()
+    {
+        var state = Used(out var fit);
+        var offers = state.Voyage.Shelf.Used.ToList();
+        state.AdvanceDays(1);
+        Assert.Equal(offers, state.Voyage.Shelf.Used);
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(offers, loaded.Voyage.Shelf.Used);
+
+        var shown = state.Market.UsedPlane(0, "Plane", fit);
+        int price = state.Market.UsedPlaneBuyPrice(shown, fit);
+        int cash = state.Ledger.Cash;
+        var bought = state.Market.BuyUsedPlane(0, "Plane", fit);
+
+        Assert.NotNull(bought);
+        Assert.Same(bought, state.Planes[^1]);
+        Assert.Equal(CustomPlaneStore.Serialize(shown.Build), CustomPlaneStore.Serialize(bought!.Build));
+        Assert.Equal(shown.DamagedParts, bought.DamagedParts);
+        Assert.Equal(System.Enum.GetValues<ArmourZone>().Select(shown.ZoneDamage), System.Enum.GetValues<ArmourZone>().Select(bought.ZoneDamage));
+        Assert.Equal(cash - price, state.Ledger.Cash);
+        Assert.Equal(new LedgerEntry(state.Day, LedgerCategory.Market, -price, 0, bought.Build.Name), state.Ledger.Entries[^1]);
+        Assert.Equal(offers.Skip(1), state.Voyage.Shelf.Used);
+        Assert.Null(state.Market.BuyUsedPlane(offers.Count - 1, "Plane", fit));
+
+        // A save from before used offers has none.
+        var old = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
+        old["ports"]![CareerPorts.Start.Id]!["shelf"]!.AsObject().Remove("used");
+        Assert.Empty(CareerStore.Deserialize(old.ToJsonString())!.Voyage.Shelf.Used);
+    }
+
+    // The part kinds a used build changed from the stock one: engine, guns, armour, hardpoints.
+    private static System.Collections.Generic.List<string> Changed(CustomPlaneDef stock, CustomPlaneDef build) => new[]
+    {
+        stock.Engine != build.Engine ? "engine" : null,
+        !stock.Guns.SequenceEqual(build.Guns) ? "guns" : null,
+        (stock.ArmourNose, stock.ArmourTail, stock.ArmourLeftWing, stock.ArmourRightWing) != (build.ArmourNose, build.ArmourTail, build.ArmourLeftWing, build.ArmourRightWing) ? "armour" : null,
+        (stock.LeftHardpoints, stock.RightHardpoints) != (build.LeftHardpoints, build.RightHardpoints) ? "hardpoints" : null,
+    }.OfType<string>().ToList();
+
+    // The stock plane of airframe refitted to build through the hangar's own fits, each part bought into the hold first.
+    private static CustomPlaneDef Refitted(int airframe, LoadoutDef? fit, CustomPlaneDef build)
+    {
+        var state = CareerState.New("Refit Gang", Seed, new[] { CareerState.Starter(airframe, 0, fit) }, new CareerTunes { StartingCash = 1_000_000 });
+        var shop = state.Workshop;
+        state.Planes[0].Repair();
+        var fits = new System.Collections.Generic.List<System.Func<bool>>
+        {
+            () => shop.FitArmour(0, ArmourZone.Nose, build.ArmourNose) || state.Planes[0].Build.ArmourNose == build.ArmourNose,
+            () => shop.FitArmour(0, ArmourZone.Tail, build.ArmourTail) || state.Planes[0].Build.ArmourTail == build.ArmourTail,
+            () => shop.FitArmour(0, ArmourZone.LeftWing, build.ArmourLeftWing) || state.Planes[0].Build.ArmourLeftWing == build.ArmourLeftWing,
+            () => shop.FitHardpoints(0, 0, build.LeftHardpoints) || state.Planes[0].Build.LeftHardpoints == build.LeftHardpoints,
+            () => shop.FitHardpoints(0, 1, build.RightHardpoints) || state.Planes[0].Build.RightHardpoints == build.RightHardpoints,
+        };
+        if (build.Engine != state.Planes[0].Build.Engine)
+        {
+            state.Hold.AddEngines(EngineStock.Of(airframe, build.Engine), 1);
+            fits.Add(() => shop.FitEngine(0, EngineStock.Of(airframe, build.Engine)));
+        }
+
+        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        {
+            var gun = build.Guns[slot];
+            if (gun != state.Planes[0].Build.Guns[slot] && gun.Calibre is { } calibre)
+            {
+                int s = slot;
+                state.Hold.AddGuns(new GunStock(calibre), gun.Twin ? 2 : 1);
+                fits.Add(() => shop.FitGun(0, s, gun, false));
+            }
+        }
+
+        // A lighter part may have to go on before a heavier one, so a refused fit is tried again on a second pass.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            fits.RemoveAll(f => f());
+        }
+
+        Assert.True(fits.Count == 0, $"{shop.FitRefusal}: {CustomPlaneStore.Serialize(state.Planes[0].Build)} to {CustomPlaneStore.Serialize(build)}");
+        return state.Planes[0].Build;
+    }
+
+    // A rich career whose every offer is used, and the stock loadout of its first used offer.
+    private static CareerState Used(out LoadoutDef? fit, int repairCostPerUnit = 5)
+    {
+        var tunes = new CareerTunes { StartingCash = 1_000_000, UsedPlaneShare = 1, RepairCostPerUnit = repairCostPerUnit };
+        var state = CareerState.New("Used Gang", Seed, new[] { CareerState.Starter(10, 0, null) }, tunes);
+        Assert.Empty(state.Voyage.Shelf.Airframes);
+        fit = Stock.ForModel(StockAirframes.Node(state.Voyage.Shelf.Used[0].Airframe));
+        return state;
     }
 
     // A two-plane gang rich enough for any airframe, and the cheapest airframe its market offers.

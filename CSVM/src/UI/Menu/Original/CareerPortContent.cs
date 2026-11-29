@@ -85,7 +85,7 @@ internal static class CareerPortContent
         int crates = 2 * (spoils.FoundPlanes.Count + spoils.ZeppelinPrizes.Count);
         int cratesEnd = CareerPrizesContent.CaptiveTop(state);
         int hold = cratesEnd + (3 * spoils.Captives.Count) + state.Planes.Count;
-        int airframes = state.Voyage.Shelf.Airframes.Count();
+        int airframes = state.Voyage.Shelf.Airframes.Count() + state.Voyage.Shelf.Used.Count;
         var trade = TradeLines(career, state, !sell, null, _ => { });
         for (int i = 0; i < trade.Count; i++)
         {
@@ -98,8 +98,8 @@ internal static class CareerPortContent
         return lines;
     }
 
-    /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's airframes, each the
-    /// stock-fitted plane it sells as; SELL the found planes marked PRIZE, then the gang's planes. Each line keeps its
+    /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
+    /// offers, each the plane it sells as. SELL is the found planes marked PRIZE, then the gang's planes. Each line keeps its
     /// <see cref="TradeLines"/> key and refusal, a found plane's SELL IT and KEEP IT both, with no found plane asking.</summary>
     public static List<AircraftLine> AircraftLines(CareerFeature career, CareerState state, bool sell)
     {
@@ -114,6 +114,12 @@ internal static class CareerPortContent
                 var fit = career.StockFit(airframe);
                 lines.Add(new(Key(lines.Count), null, Cells(n, career.AirframeLabel(airframe), state.Market.PlaneBuyPrice(airframe, fit)), trade[lines.Count].Why,
                     new PlaneInstance(CareerState.Starter(airframe, 0, fit))));
+            }
+
+            for (int i = 0; i < state.Voyage.Shelf.Used.Count; i++)
+            {
+                var (plane, price) = Used(career, state, i);
+                lines.Add(new(Key(lines.Count), null, Cells(1, career.AirframeLabel(plane.Build.Airframe) + ", used", price), trade[lines.Count].Why, plane, Used: true));
             }
 
             return lines;
@@ -153,6 +159,14 @@ internal static class CareerPortContent
                 int price = state.Market.PlaneBuyPrice(airframe, career.StockFit(airframe));
                 lines.Add((Cells(n, career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
                     () => career.BuyAirframe(airframe)));
+            }
+
+            for (int i = 0; i < state.Voyage.Shelf.Used.Count; i++)
+            {
+                int index = i;
+                var (plane, price) = Used(career, state, i);
+                lines.Add((Cells(1, career.AirframeLabel(plane.Build.Airframe) + " airframe, used", price), state.HangarFull ? DeckFull : Short(state, price),
+                    () => career.BuyUsedPlane(index)));
             }
 
             foreach (var (calibre, n) in state.Voyage.Shelf.Guns)
@@ -221,7 +235,16 @@ internal static class CareerPortContent
         }
     }
 
+    // Used offer i as it would be bought, and its price.
+    private static (PlaneInstance Plane, int Price) Used(CareerFeature career, CareerState state, int i)
+    {
+        int airframe = state.Voyage.Shelf.Used[i].Airframe;
+        var fit = career.StockFit(airframe);
+        var plane = state.Market.UsedPlane(i, career.AirframeLabel(airframe), fit);
+        return (plane, state.Market.UsedPlaneBuyPrice(plane, fit));
+    }
+
     /// <summary>One line of the Aircraft tab. Key is the port page's key of its BUY or SELL, KeepKey a prize's KEEP. Text is
-    /// its count, name and price cells, Why its refusal, and Plane what its sheet reports on.</summary>
-    internal readonly record struct AircraftLine(string Key, string? KeepKey, string Text, string? Why, PlaneInstance Plane);
+    /// its count, name and price cells, Why its refusal, Plane what its sheet reports on, and Used a used offer's.</summary>
+    internal readonly record struct AircraftLine(string Key, string? KeepKey, string Text, string? Why, PlaneInstance Plane, bool Used = false);
 }

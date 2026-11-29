@@ -454,7 +454,13 @@ into the hold and fitted in the hangar, rockets loaded from it; removing a part 
 hold. An engine is one of six ids in one of three sizes, the catalogue's three engine bases, and
 fits only an airframe of its size. Armour and hardpoints are bought at the catalogue price when fitted. Buying a new plane gives
 the type's stock fit in stock paint, as a found plane comes: the stock guns and hardpoints, the
-middle engine and the stock armour, charged as the airframe plus those parts. A plane sells whole
+middle engine and the stock armour, charged as the airframe plus those parts. Some of the week's
+planes are on offer used instead: the stock fit with one or two of the engine, a gun, an armour zone
+or the hardpoints swapped for another part the hangar would fit within the airframe's capacity, and
+worn anywhere from nearly new to grounded (armour lost, the engine or guns damaged). A used plane is
+priced as a sale prices wear, its value as fitted at the port's buy price less the hangar's repair
+quote, but never under a quarter of a new one's price, and is bought exactly as shown. Its fit and wear
+roll on a dice stream of their own, and it stays on offer until that port's restock. A plane sells whole
 with everything fitted: its catalogue value as built at the sell rate, less the hangar's repair
 quote for it, so worn armour and damaged parts cost exactly what mending them would. A wreck whose
 quote passes that value sells for nothing, which still frees its place on the deck. Stripping
@@ -919,7 +925,7 @@ career without touching its logic.
 | Hangar | The deck and the hold, the picked plane's condition and the shop queue's job tickets; REFIT lays the plane's blueprint on the table with the mechanic's work order, STRIP ALL strips it into the hold |
 | Crew | Pilots and crew with their skills, morale and personnel files, hire and fire, the Articles, and the brig's captives |
 | Market | Ammunition and parts bought, and the hold's parts, rounds, rockets and cargo sold |
-| Aircraft | Planes on offer at their stock fit, the gang's planes sold whole, and the found planes taken as prizes |
+| Aircraft | Planes on offer, new at their stock fit or used and worn, the gang's planes sold whole, and the found planes taken as prizes |
 | Zeppelin | Modules, upgrades and repairs of the hull, and the captured zeppelins |
 | Standing | Every faction's standing and tier, the rival gangs and their aces |
 | Ledger | The week's money in and out by kind, the cash, the debt and every entry |
@@ -1012,7 +1018,7 @@ hundred weeks) and then at the controls.
 | Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
-| Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk) and sold in its type's stock fit at the airframe plus parts, up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
+| Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
 | Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once, 60 % at a broker |
 

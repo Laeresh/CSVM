@@ -100,6 +100,47 @@ public sealed class Market
         return plane;
     }
 
+    /// <summary>Used offer <paramref name="index"/> of the moored shelf as <see cref="BuyUsedPlane"/> delivers it: its
+    /// <see cref="UsedOffer.Plane"/> of <paramref name="fit"/>, named <paramref name="type"/> and the lowest number no plane carries.</summary>
+    public PlaneInstance UsedPlane(int index, string type, LoadoutDef? fit = null)
+    {
+        var plane = _career.Voyage.Shelf.Used[index].Plane(fit);
+        plane.Build.Name = _career.FreeName(type);
+        return plane;
+    }
+
+    /// <summary>What <see cref="BuyUsedPlane"/> charges for used <paramref name="plane"/> of stock loadout <paramref name="fit"/>.
+    /// It is the whole value at <see cref="BuyPrice"/> less the repair's <see cref="Workshop.ShopQuote(PlaneInstance)"/>, as a
+    /// sale prices wear, never under <see cref="UsedPlaneFloor"/>.</summary>
+    public int UsedPlaneBuyPrice(PlaneInstance plane, LoadoutDef? fit = null) => Math.Max(
+        UsedPlaneFloor((plane ?? throw new ArgumentNullException(nameof(plane))).Build.Airframe, fit),
+        BuyPrice(plane.WholeValue) - _career.Workshop.ShopQuote(plane).Cost);
+
+    /// <summary>The least a used <paramref name="airframe"/> sells for: <see cref="CareerTunes.UsedPlaneFloor"/> of a new one's
+    /// <see cref="PlaneBuyPrice"/>.</summary>
+    public int UsedPlaneFloor(int airframe, LoadoutDef? fit = null) =>
+        (int)Math.Round(PlaneBuyPrice(airframe, fit) * Tunes.UsedPlaneFloor, MidpointRounding.AwayFromZero);
+
+    /// <summary>Buys used offer <paramref name="index"/> into the gang's planes exactly as <see cref="UsedPlane"/> shows it,
+    /// worn as it is, at <see cref="UsedPlaneBuyPrice"/>. Null when refused as <see cref="BuyAirframe"/> is.</summary>
+    public PlaneInstance? BuyUsedPlane(int index, string type, LoadoutDef? fit = null)
+    {
+        if (index < 0 || index >= _career.Voyage.Shelf.Used.Count)
+        {
+            return null;
+        }
+
+        var plane = UsedPlane(index, type, fit);
+        if (_career.HangarFull || !_career.Pay(LedgerCategory.Market, UsedPlaneBuyPrice(plane, fit), plane.Build.Name))
+        {
+            return null;
+        }
+
+        _career.Voyage.Shelf.TakeUsed(index);
+        _career.AddPlane(plane);
+        return plane;
+    }
+
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold,
     /// refused as <see cref="BuyRounds"/> is.</summary>
     public bool BuyGuns(int calibre, int count)

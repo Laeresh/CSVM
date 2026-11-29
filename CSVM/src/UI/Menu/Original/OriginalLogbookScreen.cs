@@ -1002,12 +1002,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The Aircraft spread's poses. Aircraft-buy is the port aid's shelf with the cash for its first plane. Aircraft-sell is the
+    // The Aircraft spread's poses. Aircraft-buy is the port aid's shelf with the cash for its first plane, aircraft-used for its
+    // first used offer, picked. Aircraft-sell is the
     // prizes aid's capture on SELL, its waiting prize picked, as is prizes; aircraft-full presses that prize's KEEP on the full deck.
     private bool PoseAircraft(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("aircraft-buy" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (page == "aircraft-buy" ? ":port" : ":prizes")))
+        bool buy = page is "aircraft-buy" or "aircraft-used";
+        if (page is not ("aircraft-buy" or "aircraft-used" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (buy ? ":port" : ":prizes")))
         {
             return false;
         }
@@ -1015,10 +1017,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         var state = _career.Current!;
         var spread = (CareerAircraftSpread)_pages[5];
         OpenTab(5);
-        spread.Show(page != "aircraft-buy", 0);
-        if (page == "aircraft-buy" && state.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
+        var lines = buy ? CareerPortContent.AircraftLines(_career, state, sell: false) : new();
+        int pick = page == "aircraft-used" ? Math.Max(0, lines.FindIndex(l => l.Used)) : 0;
+        spread.Show(!buy, pick);
+        if (pick < lines.Count)
         {
-            state.Ledger.Earn(state.Day, LedgerCategory.Sale, Math.Max(0, state.Market.PlaneBuyPrice(offer.Key, _career.StockFit(offer.Key)) - state.Ledger.Cash), "aid");
+            var (plane, fit) = (lines[pick].Plane, _career.StockFit(lines[pick].Plane.Build.Airframe));
+            int price = lines[pick].Used ? state.Market.UsedPlaneBuyPrice(plane, fit) : state.Market.PlaneBuyPrice(plane.Build.Airframe, fit);
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, Math.Max(0, price - state.Ledger.Cash), "aid");
         }
 
         if (page == "aircraft-full" && CareerPortContent.AircraftLines(_career, state, sell: true).FirstOrDefault().KeepKey is { } keep)

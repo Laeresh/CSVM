@@ -3040,10 +3040,11 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(5));
         Assert.Equal(OriginalScreen.CareerAircraft, shell.Screen);
 
-        // BUY lists the shelf's airframes by type; the first is picked and its sheet stands on the right with BUY.
+        // BUY lists the shelf's airframes by type, then its used offers; the first is picked and its sheet stands on the right with BUY.
         var lines = CareerPortContent.AircraftLines(career, state, sell: false);
         var airframes = state.Voyage.Shelf.Airframes.Select(a => a.Key).ToList();
-        Assert.Equal(airframes.Select(career.AirframeLabel), AircraftRows(shell).Select(r => r.Label));
+        var used = state.Voyage.Shelf.Used.Select(u => career.AirframeLabel(u.Airframe) + ", used");
+        Assert.Equal(airframes.Select(career.AirframeLabel).Concat(used), AircraftRows(shell).Select(r => r.Label));
         Assert.Contains("AIRCRAFT ON OFFER", Lines(shell));
         Assert.All(CareerHangarContent.FitLines(lines[0].Plane), l => Assert.Contains(l, Lines(shell)));
         var buy = Row(shell, lines[0].Key);
@@ -3070,6 +3071,36 @@ public class OriginalLogbookTests
         int entries = state.Ledger.Entries.Count;
         Press(shell, lines[0].Key);
         Assert.Equal((planes + 1, entries), (state.Planes.Count, state.Ledger.Entries.Count));
+    }
+
+    [Fact]
+    public void TheAircraftSpread_ShowsAUsedOfferWornAndPriced_AndBuysThatPlane()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Assert.NotEmpty(state.Voyage.Shelf.Used);
+        Press(shell, OriginalLogbookScreen.TabKey(5));
+
+        // The used line follows the new ones; its sheet names it used, with its condition, quote and price.
+        var lines = CareerPortContent.AircraftLines(career, state, sell: false);
+        int at = lines.FindIndex(l => l.Used);
+        Press(shell, CareerAircraftSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var shown = lines[at].Plane;
+        int airframe = shown.Build.Airframe;
+        string type = career.AirframeLabel(airframe);
+        int price = state.Market.UsedPlaneBuyPrice(shown, career.StockFit(airframe));
+        Assert.Contains(type + ", used", Lines(shell));
+        Assert.Contains(CareerHangarContent.ConditionLine(state, shown), Lines(shell));
+        Assert.Contains("Price " + CareerWords.Money(price), Lines(shell));
+
+        // BUY takes that plane, worn as shown, at that price.
+        int cash = state.Ledger.Cash;
+        Press(shell, lines[at].Key);
+        Assert.Equal(cash - price, state.Ledger.Cash);
+        Assert.Equal(CustomPlaneStore.Serialize(shown.Build), CustomPlaneStore.Serialize(state.Planes[^1].Build));
+        Assert.Equal((shown.DamagedParts, shown.TotalZoneDamage), (state.Planes[^1].DamagedParts, state.Planes[^1].TotalZoneDamage));
+        Assert.Equal(lines.Count(l => l.Used) - 1, state.Voyage.Shelf.Used.Count);
     }
 
     [Fact]

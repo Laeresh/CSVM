@@ -1126,6 +1126,22 @@ public sealed class CareerStore
         }
 
         w.WriteEndArray();
+
+        // Optional, written only when the shelf holds used offers: a save without it has none.
+        if (port.Shelf.Used.Count > 0)
+        {
+            w.WriteStartArray("used");
+            foreach (var offer in port.Shelf.Used)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("airframe", offer.Airframe);
+                w.WriteNumber("seed", offer.Seed);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
         WriteGuns(w, port.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
         WriteEngines(w, port.Shelf.Engines);
         w.WriteEndObject();
@@ -1166,7 +1182,10 @@ public sealed class CareerStore
             port.Shelf.RestoreMarket(
                 airframes.EnumerateArray().Select(a => KeyValuePair.Create(a.GetProperty("airframe").GetInt32(), a.GetProperty("count").GetInt32())).ToList(),
                 ReadGuns(shelf).Select(p => KeyValuePair.Create(p.Key.Calibre, p.Value)).ToList(),
-                ReadEngines(shelf));
+                ReadEngines(shelf),
+                shelf.TryGetProperty("used", out var used)
+                    ? used.EnumerateArray().Select(u => new UsedOffer(u.GetProperty("airframe").GetInt32(), u.GetProperty("seed").GetUInt64())).ToList()
+                    : new List<UsedOffer>());
         }
         else
         {

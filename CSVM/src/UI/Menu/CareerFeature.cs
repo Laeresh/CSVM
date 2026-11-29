@@ -252,6 +252,10 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Buys <paramref name="airframe"/> off the market in its <see cref="StockFit"/>, named by its stock type.</summary>
     public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe), StockFit(airframe)) != null);
 
+    /// <summary>Buys used offer <paramref name="index"/> off the market, the plane its line shows, named by its stock type.</summary>
+    public bool BuyUsedPlane(int index) => Change(c => index >= 0 && index < c.Voyage.Shelf.Used.Count
+        && c.Voyage.Shelf.Used[index].Airframe is var airframe && c.Market.BuyUsedPlane(index, AirframeLabel(airframe), StockFit(airframe)) != null);
+
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
     public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
 

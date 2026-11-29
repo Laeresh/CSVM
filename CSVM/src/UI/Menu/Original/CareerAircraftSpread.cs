@@ -201,7 +201,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         var plane = line.Plane;
         string type = Career.AirframeLabel(plane.Build.Airframe);
         ComposeHeading(layers, _sell ? plane.Build.Name : type, right: true);
-        Write(layers, line.KeepKey != null ? "PRIZE: a " + type + " found aboard a prize" : _sell ? type + " on the deck" : type + " in its stock fit",
+        Write(layers, line.KeepKey != null ? "PRIZE: a " + type + " found aboard a prize" : _sell ? type + " on the deck" : line.Used ? type + ", used" : type + " in its stock fit",
             right, BodyTop, TextWidth, DetailSize, bold: false, Faded);
 
         // No art of the planes yet: a plain box holds the picture's place.
@@ -221,6 +221,9 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         Write(layers, (_sell ? "The port pays " : "Price ") + Cells(line.Text)[2], right, PriceTop, TextWidth, RowSize, bold: true);
         var sum = _sell
             ? $"Sold whole: its value {Money(whole)} fetches {Money(state.Market.SellPrice(whole))} here, less the repair quote of {Money(state.Workshop.ShopQuote(plane).Cost)}."
+            : line.Used
+            ? $"Its value as fitted, {Money(whole)}, at the port's buy price, less the repair quote of {Money(state.Workshop.ShopQuote(plane).Cost)}; "
+                + $"never under {Money(state.Market.UsedPlaneFloor(plane.Build.Airframe, Career.StockFit(plane.Build.Airframe)))}."
             : $"Its value as fitted, {Money(whole)}, at the port's buy price.";
         Block(layers, new[] { sum }, right, PriceTop + 22f, TextWidth, 14f);
         if (line.Why is { } why)

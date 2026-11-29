@@ -131,7 +131,9 @@ public class CareerZeppelinTests
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 3);
         for (int i = 0; i < 2; i++)
         {
-            Assert.NotNull(state.Market.BuyAirframe(state.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
+            Assert.NotNull(state.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer
+                ? state.Market.BuyAirframe(offer.Key, "Bought")
+                : state.Market.BuyUsedPlane(0, "Bought"));
         }
 
         while (state.Hands.Crew.Count < 8)
@@ -147,7 +149,9 @@ public class CareerZeppelinTests
         Assert.Equal(8, loaded.Hands.Crew.Count);
         Assert.True(loaded.HangarFull);
         Assert.True(loaded.Hands.QuartersFull);
-        Assert.Null(loaded.Market.BuyAirframe(loaded.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
+        Assert.Null(loaded.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } left
+            ? loaded.Market.BuyAirframe(left.Key, "Bought")
+            : loaded.Market.BuyUsedPlane(0, "Bought"));
         Assert.True(loaded.Market.SellPlane(3));
     }
 

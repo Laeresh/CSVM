@@ -331,8 +331,8 @@ internal sealed class CareerPoseAid
         return true;
     }
 
-    /// <summary>The flight check aid's gang grown to every seat. Shelf airframes are bought, fitted as
-    /// the market sells them, on the aid's own credit, on a hangar deck raised to fit them. Each plane
+    /// <summary>The flight check aid's gang grown to every seat. Shelf airframes, new and then used (mended), are
+    /// bought on the aid's own credit, on a hangar deck raised to fit them. Each plane
     /// past the captain's gets a rolled pilot.</summary>
     internal static void FillSeats(CareerState state)
     {
@@ -345,6 +345,18 @@ internal sealed class CareerPoseAid
             {
                 break;
             }
+        }
+
+        // Then used offers, mended, so every seat still fills with a plane that flies.
+        while (state.Planes.Count < SortieOrder.MaxSeats && state.Voyage.Shelf.Used.Count > 0)
+        {
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.Market.UsedPlaneBuyPrice(state.Market.UsedPlane(0, "Spare")), "aid");
+            if (state.Market.BuyUsedPlane(0, "Spare") is not { } plane)
+            {
+                break;
+            }
+
+            plane.Repair();
         }
 
         for (int n = 0; state.Hands.Crew.Count(c => c.IsPilot) < state.Planes.Count - 1; n++)

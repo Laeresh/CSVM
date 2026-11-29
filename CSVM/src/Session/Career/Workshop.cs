@@ -36,6 +36,14 @@ public sealed class Workshop
 
     private IReadOnlyList<PlaneInstance> Planes => _career.Planes;
 
+    /// <summary>Whether the hangar refuses a change to <paramref name="after"/> from a plane weighing <paramref name="before"/>:
+    /// over capacity and heavier than before. Each swap of a used offer's rolled fit passes it too.</summary>
+    public static bool Overweight(CustomPlaneDef after, int before)
+    {
+        var bill = HangarEconomy.Price(after, null);
+        return bill.Total.Weight > bill.Capacity && bill.Total.Weight > before;
+    }
+
     /// <summary>The work queue's hours a day (zeppelin-travel decision 27). A fit mechanic aboard works the mechanics'
     /// hours summed times the machine shop's factor. Moored, that is times <see cref="CareerTunes.ShipyardWorkFactor"/>
     /// at a shipyard or <see cref="CareerTunes.PortWorkFactor"/> elsewhere. Without one the port's crew
@@ -652,8 +660,7 @@ public sealed class Workshop
     {
         var after = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!;
         change(after);
-        var bill = HangarEconomy.Price(after, null);
-        FitRefusal = bill.Total.Weight > bill.Capacity && bill.Total.Weight > HangarEconomy.Price(plane.Build, null).Total.Weight
+        FitRefusal = Overweight(after, HangarEconomy.Price(plane.Build, null).Total.Weight)
             ? "The plane would be overweight"
             : cost > 0 && !_career.Pay(LedgerCategory.Fitting, cost, plane.Build.Name) ? "Not enough cash"
             : null;

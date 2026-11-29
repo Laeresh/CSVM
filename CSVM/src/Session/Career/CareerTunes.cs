@@ -755,6 +755,14 @@ public sealed class CareerTunes
     /// availability, so a week may offer two of one type.</summary>
     public int MarketAirframes { get; init; } = 3;
 
+    /// <summary>TUNE. The chance each of the week's airframes is offered used (<see cref="UsedOffer"/>) rather
+    /// than new in its stock fit (#445).</summary>
+    public double UsedPlaneShare { get; init; } = 0.5;
+
+    /// <summary>TUNE. The least a used plane sells for, as a share of the same type's new price (#445). A wreck
+    /// whose repair quote passes its value still costs this.</summary>
+    public double UsedPlaneFloor { get; init; } = 0.25;
+
     /// <summary>Most guns of one calibre the market stocks in a week, counted by the barrel.</summary>
     public int MaxMarketGuns { get; init; } = 4;
 
