@@ -949,7 +949,6 @@ public class OriginalLogbookTests
         Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
         Assert.False(Row(shell, Pick(hurtAt)).Enabled);
         Assert.Contains("Wounded, 6 day(s) left", Lines(shell));
-        Assert.Contains("A pilot who has a seat swaps places.", Lines(shell));
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.RosterKey);

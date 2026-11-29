@@ -356,8 +356,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
 
         _clip.List.ComposeBar(layers, count, Pitch);
-        Write(layers, pilots ? "A pilot who has a seat swaps places." : "A plane in a seat swaps places.", x, CareerClipboard<FlightSheet>.ListFoot + 6f, width,
-            DetailSize, bold: false, Faded);
     }
 
     // A pilot entry's skills and state: why they cannot fly, or the seat they hold.
