@@ -32,7 +32,8 @@ public sealed record Port(string Id, string Name, string World, CareerRegion Reg
     public const string StageStream = "generated world";
 
     /// <summary>The generated world a contract seeded <paramref name="seed"/> flies at this port, null at an original world's.
-    /// Its world seed and coast are draws on the contract's seed, so a contract always flies the same world (decision 28).</summary>
+    /// Its world seed and coast are draws on the contract's seed, so a contract always flies the same world (decision 28).
+    /// A biome whose profile lays no coast (the islands' archipelago) never flies one.</summary>
     public GeneratedStage? StageFor(ulong seed, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(tunes);
@@ -42,7 +43,8 @@ public sealed record Port(string Id, string Name, string World, CareerRegion Reg
         }
 
         var dice = CareerDice.For(seed, StageStream);
-        return new GeneratedStage(Biome, dice.Range(0, 0, int.MaxValue), dice.Unit(1) < tunes.GeneratedCoastShare);
+        bool coast = BiomeProfile.Named(Biome)?.Sea.Layouts.Contains(BiomeProfile.Coast) == true && dice.Unit(1) < tunes.GeneratedCoastShare;
+        return new GeneratedStage(Biome, dice.Range(0, 0, int.MaxValue), coast);
     }
 }
 
@@ -85,16 +87,18 @@ public static class CareerPorts
     public static Port? Of(string id) => All.FirstOrDefault(p => p.Id == id);
 
     /// <summary>The place the board and briefing name for <paramref name="stage"/>: its biome's port's, a coast's with
-    /// " coast" after it. A biome no port flies takes the name of the port flying the chapter it borrows. Null for no stage.</summary>
-    public static string? PlaceOf(GeneratedStage? stage)
+    /// " coast" after it. A biome no port flies takes the name of the port flying the chapter it borrows. Null for no stage.
+    /// The ports are <see cref="All"/> unless <paramref name="ports"/> names others.</summary>
+    public static string? PlaceOf(GeneratedStage? stage, IReadOnlyList<Port>? ports = null)
     {
         if (stage == null)
         {
             return null;
         }
 
-        string? place = All.FirstOrDefault(p => p.Biome == stage.Biome)?.Place
-            ?? (BiomeProfile.Named(stage.Biome) is { } profile ? All.FirstOrDefault(p => p.Biome == null && p.World == profile.Chapter)?.Name : null);
+        ports ??= All;
+        string? place = ports.FirstOrDefault(p => p.Biome == stage.Biome)?.Place
+            ?? (BiomeProfile.Named(stage.Biome) is { } profile ? ports.FirstOrDefault(p => p.Biome == null && p.World == profile.Chapter)?.Name : null);
         return place == null ? null : place + (stage.Coast ? " coast" : string.Empty);
     }
 

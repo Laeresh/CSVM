@@ -88,7 +88,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, missions over the islands
 
 13. ☑ Career missions fly over a generated island world
-14. ☐ The board offers island contracts
+14. ☑ The board offers island contracts
 15. ☐ Base pads in three sizes, on both biomes
 
 ## Dependency and parallelism notes
@@ -1493,19 +1493,67 @@ pad tile's seams in tiles first (Biome rules). Needs C13.
 
 **⚠ Traps.** <TODO>
 
-## C14 ☐ The board offers island contracts
+## C14 ☑ The board offers island contracts
 
-**Goal.** The career's board offers contracts flown over a generated island world.
+**Landed.** Waimea, on Kauai in the Hawaii region, is the islands' port: its board offers only contracts over the
+generated islands, and Kapuai's board adds one as Hollywood's and Catalina's add a desert one. No generated-world code
+changed, so the desert draws as before.
 
-**Evidence (confidence: lead-only).** Decision 7.
+- **The port.** `career_ports.json` appends `waimea` after Barstow (Waimea, C3, Hawaii, 21.96 -159.67, no shipyard,
+  Kingdom of Hawaii, `islands`, "the Garden Isles"), so every saved port and map index stands. Its pin lies inside the
+  kingdom's polygon and draws in the 4:3 map's Hawaii inset and on the logbook chart. `CareerTunes.CargoPortGoods` gives it
+  dear machine parts and cheap liquor, provisional as the other ports' are.
+- **The place.** The position is chosen so the logbook chart's tags fit: Kapuai's tag hangs above and right of its pin over
+  the main islands from Oahu east, so a pin there (Hilo, Lahaina) is covered by it and fails `TheHubsPaper_CoversNoPin`.
+  Kauai lies just west of that tag, and Waimea's own tag hangs right-below, clear of the figures note.
+- **No coast.** `Port.StageFor` rolls a coast only where the biome's profile lays one (`sea.layouts` holds `coast`). The
+  islands lay an archipelago only, so no island contract is coastal; the desert's draws are unchanged.
+- **The neighbour.** `ContractBoard.Refresh` already offers the generated port of a board's own region, so Kapuai, the start
+  port, gains island offers with no code change, on the same stream and chance (0.25, at most 2 standing, ids below 0).
+- **The name.** `CareerPorts.PlaceOf` now names island worlds "the Garden Isles"; it takes an optional port table, and
+  without Waimea C13's fallback still gives "Kapuai Islands".
 
-**Approach.** As PLAN-generated-worlds D12 builds it for the desert (its decision 25): an island port
-in the Hawaii region whose board offers only generated island contracts, plus an occasional island
-contract on neighbouring boards. `Port.StageFor` rolls a coast only where the port's biome profile offers `coast` (A4's
-`sea.layouts`), so an island contract is never coastal. <TODO: the port's name and place>
+**Verified.** The user chose Waimea on Kauai, "the Garden Isles", from three proposals, and kept Kapuai's island
+offer rate. `RunTests.ps1 -Quick` passes on genworld with the item merged; the complete battery runs before the next
+hand-over.
 
-**Model recommendation.** <TODO: tier>
+In the worktree, on genworld with the career's logbook changeover: the build has no warning. `dotnet test` over Career,
+Port, Board, Contract, Generated, Site, Mission, Original, Logbook, Biome and TileSolver passes 1,983. New in `CareerGeneratedWorldsTests`:
+`Waimea_IsTheIslandsPortInHawaii_WithNoShipyard_AndNeverFliesACoast` (2,000 contract seeds, none coastal, the desert still
+coastal), `WaimeasBoard_OffersOnlyTheIslands_AndEveryJobC3Flies` (200 days, every offer its stage, every job C3 flies),
+`Kapuai_OffersAnIslandContractAboutOneInSix_AfterItsOwn` (40 seeds x 150 days, own offers first, share 0.15 to 0.185) and
+`AnIslandWorld_IsNamedAfterWaimea_OrAfterKapuaiWithoutAnIslandPort`; `TheDesertDraw_MovesNoOwnOffer_OnAnyBoard` now covers
+Kapuai (more than 500 island offers seen, every own offer unchanged).
 
-**Verify.** <TODO>
+**Evidence.** A throwaway sweep (reverted), 300 seeds x 150 days on each board as the captain sees it:
 
-**⚠ Traps.** <TODO>
+| Board | Offers shown | Island | Desert | Coastal | Day-1 boards with an island offer |
+|---|---|---|---|---|---|
+| Waimea | 225,000 | 225,000 (100 %) | 0 | 0 | 300 of 300 |
+| Kapuai | 270,649 | 45,649 (16.9 %) | 0 | 0 | 227 of 300 |
+| Hollywood, Catalina | 270,649 | 0 | 45,649 (16.9 %) | 15,425 | 0 |
+| Barstow | 225,000 | 0 | 225,000 (100 %) | 76,520 | 0 |
+| Neah Bay, La Push, Astoria, Sky Haven, Manhattan | 225,000 | 0 | 0 | 0 | 0 |
+
+A throwaway engine suite (reverted) through `RunProbe.ps1 --run-tests`: a scratch career (seed 70) moored at Waimea, waited
+to day 11 for a strike, accepted it and flew it the menu's way (`SessionSpec.FromCareer` with the flight check order).
+The session laid `generated islands 1894035974 over C3` (not coastal), the threat 4 strike placed 8 of 8 targets on the
+airfield, the suite's `Win` ending met the primary, and `CompleteSortie` paid the fee and closed the contract on the save;
+0 engine errors. Board on day 11: escort, ground defence, client defence, escort, strike, each "Over the Garden Isles".
+Shots in `.scratch/c14/shots`: the opening from the moored zeppelin, the strike's airfield, the logbook chart and the 4:3
+map with Waimea's pin on Kauai.
+
+**⚠ Traps.** Kapuai is the start port, so a new career's first board shows an island contract about three times in four
+(each of its five offers brings one at 0.25). The pin position is held by the chart's tag rule: a port east of about
+159.6 W lies under Kapuai's tag, and Waimea clears it by under 2 px. The neighbour rule takes the first generated port of
+a region, so a second one in Hawaii would never be offered on Kapuai's board.
+
+**UI change wanted (career-owned UI).** A `contracts-waimea` pose in `CareerPoseAid` (as `contracts-barstow`) and its
+`docs/cli.md` entry, for a capture of the board. No UI test needs a change on the logbook UI.
+
+**Original approach (kept for reference).** As PLAN-generated-worlds D12 builds it for the desert (its decision 25): an
+island port in the Hawaii region whose board offers only generated island contracts, plus an occasional island contract
+on neighbouring boards. `Port.StageFor` rolls a coast only where the port's biome profile offers `coast` (A4's
+`sea.layouts`), so an island contract is never coastal.
+
+**Model recommendation.** medium.

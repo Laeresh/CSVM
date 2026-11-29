@@ -404,6 +404,7 @@ public sealed class CareerTunes
             ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
             ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
             ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
+            ["waimea"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
         };
 
     public double CargoDearFactor { get; init; } = 1.3;

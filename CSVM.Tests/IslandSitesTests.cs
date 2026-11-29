@@ -163,7 +163,7 @@ public class IslandSitesTests
         Assert.All(quiet.Landmarks, l => Assert.Null(l.Route));
         Assert.All(CareerSorties.Generate(Chapter, patrol, quiet, 1)!.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.StartsWith("gen_lane", e.Route));
         Assert.Empty(GeneratedSites.From(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!).Landmarks);
-        Assert.Equal("Kapuai Islands", CareerPorts.PlaceOf(new GeneratedStage("islands", 1, false)));
+        Assert.Equal("the Garden Isles", CareerPorts.PlaceOf(new GeneratedStage("islands", 1, false)));
     }
 
     // The mission's targets as the placer stands them on the grid, as the flight's does on the built world. None is dropped,

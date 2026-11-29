@@ -222,7 +222,10 @@ base or a floating market. Each port has:
 The ports are data (`CSVM/data/career_ports.json`). A port flies an original chapter's world, one
 port per world, or a generated world (later also a designed one) over a chapter it borrows. Barstow,
 in the Hollywood region, is the first of the second kind: its board offers only contracts over the
-generated Mojave desert, and Hollywood's and Catalina's add one about every sixth offer.
+generated Mojave desert, and Hollywood's and Catalina's add one about every sixth offer. Waimea, on
+Kauai in the Hawaii region, is the second: its board offers only contracts over the generated
+islands (never a coastal variant, since the islands lay an archipelago), and Kapuai's adds one about
+every sixth offer, so a new career's first board often shows one.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,

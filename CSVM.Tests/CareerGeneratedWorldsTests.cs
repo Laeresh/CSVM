@@ -13,16 +13,22 @@ namespace CSVM.Tests;
 
 /// <summary>The career's generated worlds (generated worlds plan, decisions 2, 21 and 25 to 28). Barstow's board offers only
 /// the generated desert. Hollywood's and Catalina's add a desert contract about one offer in six, moving none of their own.
-/// About one desert contract in three is coastal, and a contract keeps the grid its briefing first solved. Engine-free; the
-/// tiles come from <see cref="TileSolverTests.Desert"/>.</summary>
+/// About one desert contract in three is coastal, and a contract keeps the grid its briefing first solved. Waimea's board offers
+/// only the generated islands, never coastal, and Kapuai's adds one as often. Engine-free; the tiles come from
+/// <see cref="TileSolverTests.Desert"/>.</summary>
 public class CareerGeneratedWorldsTests
 {
     private static readonly string[] Neighbours = { "hollywood", "catalina" };
 
     private static Port Barstow => CareerPorts.Of("barstow")!;
 
+    private static Port Waimea => CareerPorts.Of("waimea")!;
+
     // The chapter the desert's profile borrows.
     private static string DesertChapter => TileSolverTests.DesertProfile.Chapter;
+
+    // The chapter the islands' profile borrows.
+    private static string IslandChapter => BiomeProfile.Named("islands")!.Chapter;
 
     [Fact]
     public void Barstow_IsTheMojaveDesertsPortInHollywood_WithNoShipyard()
@@ -30,8 +36,80 @@ public class CareerGeneratedWorldsTests
         var b = Barstow;
         Assert.Equal(("Barstow", "C2", CareerRegion.Hollywood, 34.90, -117.02, false, "Nation of Hollywood", false, "desert", "the Mojave desert"),
             (b.Name, b.World, b.Region, b.Lat, b.Lon, b.Shipyard, b.Nation, b.Lawless, b.Biome, b.Place));
-        Assert.Same(b, CareerPorts.All[^1]);
+        Assert.Same(b, CareerPorts.All[^2]);
         Assert.Null(CareerPorts.Of("hollywood")!.StageFor(1, CareerTunes.Default));
+    }
+
+    // C14 of the generated biomes plan: the islands' port, appended after Barstow, so every saved port and map index stands.
+    [Fact]
+    public void Waimea_IsTheIslandsPortInHawaii_WithNoShipyard_AndNeverFliesACoast()
+    {
+        var h = Waimea;
+        Assert.Equal(("Waimea", "C3", CareerRegion.Hawaii, 21.96, -159.67, false, "Kingdom of Hawaii", false, "islands", "the Garden Isles"),
+            (h.Name, h.World, h.Region, h.Lat, h.Lon, h.Shipyard, h.Nation, h.Lawless, h.Biome, h.Place));
+        Assert.Same(h, CareerPorts.All[^1]);
+        Assert.Equal(IslandChapter, h.World);
+
+        // The islands lay an archipelago only, so no contract rolls their coast; the desert's draw is kept.
+        Assert.All(Enumerable.Range(1, 2000), s => Assert.False(h.StageFor((ulong)s, CareerTunes.Default)!.Coast));
+        Assert.Contains(Enumerable.Range(1, 50), s => Barstow.StageFor((ulong)s, CareerTunes.Default)!.Coast);
+    }
+
+    [Fact]
+    public void WaimeasBoard_OffersOnlyTheIslands_AndEveryJobC3Flies()
+    {
+        var board = new ContractBoard(Waimea);
+        var jobs = new HashSet<JobType>();
+        for (int day = 1; day <= 200; day++)
+        {
+            board.Refresh(23, day, CareerTunes.Default);
+            jobs.UnionWith(board.Offers.Select(o => o.Job));
+            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.All(board.Offers, o =>
+            {
+                Assert.True(o.Id > 0);
+                Assert.Equal(IslandChapter, o.Chapter);
+                Assert.Equal(Waimea.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Hawaii), 5);
+            });
+        }
+
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(IslandChapter, j)), jobs.Order());
+    }
+
+    // Kapuai, Hawaii's other board, adds an island contract as Hollywood and Catalina add a desert one.
+    [Fact]
+    public void Kapuai_OffersAnIslandContractAboutOneInSix_AfterItsOwn()
+    {
+        long shown = 0, islands = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var board = new ContractBoard(CareerPorts.Of("kapuai"));
+            for (int day = 1; day <= 150; day++)
+            {
+                board.Refresh(seed * 7919, day, CareerTunes.Default);
+                Assert.True(board.Offers.Count(o => o.Id < 0) <= ContractBoard.MaxNeighbourOffers);
+                Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
+                Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? Waimea.StageFor(o.Seed, CareerTunes.Default) : null, o.Generated));
+                shown += board.Offers.Count;
+                islands += board.Offers.Count(o => o.Id < 0);
+            }
+        }
+
+        double share = (double)islands / shown;
+        Assert.True(share is > 0.15 and < 0.185, $"island offers are {share:0.000} of Kapuai's board ({islands} of {shown})");
+    }
+
+    // C13's fallback still names a biome no port flies after the port flying its borrowed chapter.
+    [Fact]
+    public void AnIslandWorld_IsNamedAfterWaimea_OrAfterKapuaiWithoutAnIslandPort()
+    {
+        var islands = new GeneratedStage("islands", 1, false);
+        Assert.Equal("the Garden Isles", CareerPorts.PlaceOf(islands));
+        Assert.Equal("Over the Garden Isles", "Over " + CareerPorts.PlaceOf(Waimea.StageFor(5, CareerTunes.Default)));
+        var without = CareerPorts.All.Where(p => p.Id != "waimea").ToList();
+        Assert.Equal("Kapuai Islands", CareerPorts.PlaceOf(islands, without));
+        Assert.Equal("the Mojave desert", CareerPorts.PlaceOf(new GeneratedStage("desert", 1, false), without));
     }
 
     [Fact]
@@ -102,7 +180,7 @@ public class CareerGeneratedWorldsTests
     {
         var without = new CareerTunes { StartingCash = 1_000_000, NeighbourGeneratedChance = 0 };
         var with = new CareerTunes { StartingCash = 1_000_000 };
-        int seen = 0;
+        int seen = 0, islands = 0;
         for (ulong seed = 1; seed <= 12; seed++)
         {
             var a = Gang(seed * 104729, with);
@@ -115,6 +193,7 @@ public class CareerGeneratedWorldsTests
                     Assert.Equal(plain.Board.NextId, port.Board.NextId);
                     Assert.DoesNotContain(plain.Board.Offers, o => o.Id < 0);
                     seen += Neighbours.Contains(port.Port.Id) ? port.Board.Offers.Count(o => o.Id < 0) : 0;
+                    islands += port.Port.Id == "kapuai" ? port.Board.Offers.Count(o => o.Id < 0) : 0;
                 }
 
                 // Days stop under an event, so each is dropped in both.
@@ -125,6 +204,7 @@ public class CareerGeneratedWorldsTests
         }
 
         Assert.True(seen > 1000, $"the neighbours showed {seen} desert offers");
+        Assert.True(islands > 500, $"Kapuai showed {islands} island offers");
     }
 
     [Fact]
@@ -234,6 +314,7 @@ public class CareerGeneratedWorldsTests
         // The shape before generated worlds: no Barstow, no neighbour offer, a contract without its world's grid.
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
         json["ports"]!.AsObject().Remove("barstow");
+        json["ports"]!.AsObject().Remove("waimea");
         foreach (var (_, port) in json["ports"]!.AsObject())
         {
             var offers = port!["board"]!["offers"]!.AsArray();
@@ -253,6 +334,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(loaded.Tunes.BoardSize, barstow.Board.Offers.Count);
         Assert.All(barstow.Board.Offers, o => Assert.NotNull(o.Generated));
         Assert.Equal(state.Voyage.PortAt("hollywood")!.Board.Offers.Where(o => o.Id > 0), loaded.Voyage.PortAt("hollywood")!.Board.Offers);
+        Assert.All(loaded.Voyage.PortAt("waimea")!.Board.Offers, o => Assert.Equal("islands", o.Generated!.Biome));
 
         // A contract written before the field flies its chapter.
         json["activeContract"]!.AsObject().Remove("generated");
