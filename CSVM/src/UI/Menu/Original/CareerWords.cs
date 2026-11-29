@@ -7,7 +7,7 @@ using CSVM.Session.Career;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The words every career page shares, engine-free: money, an enum as words and the status tag's text.
+/// The words every career page shares, engine-free: money, an enum as words and the stock's names.
 /// It also holds a table row's tab-separated cells and the refusals a greyed row names. Each page's content class
 /// builds its texts from these, and the logbook's pages draw them.
 /// </summary>
@@ -51,9 +51,4 @@ internal static class CareerWords
     /// <summary>A line of rounds by its calibre and its kind's label in <paramref name="career"/>'s stock.</summary>
     internal static string RoundsName(CareerFeature career, AmmoLine line) =>
         string.Format(CultureInfo.InvariantCulture, ".{0} {1}", (line.Calibre + 3) * 10, career.AmmoLabel(line.Kind));
-
-    /// <summary>The status tag's text: the day and week, then the cash, or on a finished career that it is over.</summary>
-    internal static string Status(CareerState state, int day) =>
-        string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}    {2}", day, (day / CareerTunes.DaysPerWeek) + 1,
-            state.Finished ? CareerFeature.Over : "Cash " + Money(state.Ledger.Cash));
 }

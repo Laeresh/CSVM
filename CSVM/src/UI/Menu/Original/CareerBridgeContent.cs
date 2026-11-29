@@ -8,8 +8,8 @@ using static CSVM.UI.Menu.Original.CareerWords;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// What the career's bridge shows, pure over the career's state. That is the gang's lines and planes,
-/// the skip row, the pending event sortie's row, whether a day can pass and the pending event's box.
+/// What the career's bridge shows, pure over the career's state. That is the skip row, the pending event sortie's
+/// row, whether a day can pass and the pending event's box. It also words the contract's and each plane's line.
 /// The bridge page, <see cref="CareerBridgePage"/>, lays them out and acts on them.
 /// </summary>
 internal static class CareerBridgeContent
@@ -37,38 +37,6 @@ internal static class CareerBridgeContent
 
     /// <summary>Whether WAIT A DAY is live: no base defence or event pending, the career not over.</summary>
     public static bool CanWait(CareerState state) => state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false };
-
-    /// <summary>The left page's lines: the debt, the payday, the contract, a hurt captain, the camera plane,
-    /// then a blank line and each plane's state.</summary>
-    public static List<string> Lines(CareerState state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        var lines = new List<string>
-        {
-            "Debt " + Money(state.Ledger.Debt),
-            state.Finished ? "No payday comes any more" : string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
-            state.Jobs.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
-        };
-        if (state.Jobs.ActiveContract is { } terms)
-        {
-            lines.Add(OfferTerms(terms));
-        }
-
-        if (state.Hands.CaptainDaysToFit > 0)
-        {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Captain hurt: fit to fly in {0} day(s)", state.Hands.CaptainDaysToFit));
-        }
-
-        // The camera plane has no row of its own, so it is named until a contract takes it.
-        if (state.Jobs.PendingEventSortie == EventSortieKind.CameraPlane)
-        {
-            lines.Add("The studio's camera plane flies with the next contract");
-        }
-
-        lines.Add(string.Empty);
-        lines.AddRange(state.Planes.Select(PlaneStatus));
-        return lines;
-    }
 
     /// <summary>The pending event's box: its text and its choices numbered, and how many choices it offers.
     /// Null with no event pending or on a finished career.</summary>

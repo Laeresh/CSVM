@@ -15,34 +15,6 @@ internal static class CareerReputationContent
 {
     internal static readonly string[] TierWords = { "hated", "disliked", "neutral", "liked", "trusted" };
 
-    // What each heat threshold sets loose, lowest first.
-    private static readonly (int Line, string What)[] HeatSteps =
-    {
-        (Heat.FeeLine, "the law's fee at lawful ports"),
-        (Heat.HuntersLine, "bounty hunters"),
-        (Heat.ClosedLine, "lawful ports closed, a region hunted"),
-        (Heat.HuntLine, "the hunt"),
-    };
-
-    /// <summary>Heat and fame, the next threshold's meaning, and the hunted region while there is one.</summary>
-    public static List<string> HeatLines(CareerState state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        var lines = new List<string>
-        {
-            string.Format(CultureInfo.InvariantCulture, "Heat {0} of {1}, fame {2}", state.Notoriety.Heat, Heat.Max, state.Notoriety.Fame),
-            Array.Find(HeatSteps, h => state.Notoriety.Heat < h.Line) is { What: not null } next
-                ? string.Format(CultureInfo.InvariantCulture, "At {0}: {1}", next.Line, next.What)
-                : "The hunt is on",
-        };
-        if (state.Notoriety.HuntedRegion is { } region)
-        {
-            lines.Add("Hunted region: " + CareerWords.Words(region));
-        }
-
-        return lines;
-    }
-
     /// <summary>The factions the gang has met: a standing off 0, or named on an offer or the taken contract.
     /// The best standing first.</summary>
     public static List<string> Met(CareerState state)
@@ -123,16 +95,8 @@ internal static class CareerReputationContent
         return lines.ToArray();
     }
 
-    /// <summary>The rivals' table rows. Each gang has a line of its name and home region, then one of its strength
-    /// and grudge. Its aces follow, the leader first, as cells: the rank, the name, the airframe and the state.</summary>
-    public static List<string> RivalRows(CareerState state, Func<int, string> airframe)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(airframe);
-        return state.Rivals.All.SelectMany(r => Gang(state, r, airframe)).ToList();
-    }
-
-    /// <summary>One rival's lines of <see cref="RivalRows"/>: its name and home, its strength and grudge, then its aces' cells.</summary>
+    /// <summary>One rival's lines: its name and home region, then its strength and grudge. Its aces follow, the leader
+    /// first, as cells: the rank, the name, the airframe and the state.</summary>
     public static List<string> Gang(CareerState state, Rival rival, Func<int, string> airframe)
     {
         ArgumentNullException.ThrowIfNull(state);

@@ -29,13 +29,12 @@ public enum HangarPreviewFocus
 /// What the hangar's live plane picture shows, engine-free: the airframe, the two wings' hardpoint
 /// counts and the paint. Guns, engine and armour are left out, since the flown model shows none of
 /// them. Value equality lets the stage rebuild, rehang or repaint only on the field that moved, and
-/// <see cref="FocusFor"/> names where the camera looks after an edit. <c>Shipped</c> draws the
-/// airframe's shipped skins under no scheme, as a salvaged career plane flies until it is painted.
+/// <see cref="FocusFor"/> names where the camera looks after an edit.
 /// </summary>
 public sealed record HangarPreviewPose(
     int Airframe, int LeftHardpoints, int RightHardpoints, int Pattern,
     PaintColour Colour1, PaintColour Colour2, PaintColour Colour3,
-    int NoseDecal, int TailDecal, int WingDecal, string? Mod = null, bool Shipped = false)
+    int NoseDecal, int TailDecal, int WingDecal, string? Mod = null)
 {
     /// <summary>The planes.zbd node the stage builds: the mod's own root, else the stock airframe's.</summary>
     public string Node => Mod ?? StockAirframes.Node(Airframe);
@@ -47,9 +46,8 @@ public sealed record HangarPreviewPose(
         airframe, build.LeftHardpoints, build.RightHardpoints, build.PaintPattern,
         build.Colour1, build.Colour2, build.Colour3, build.NoseDecal, build.TailDecal, build.WingDecal, mod);
 
-    /// <summary>The livery the flown plane would wear, <see cref="CustomPlaneBuild.PaintFor(CustomPlaneDef, string)"/>'s,
-    /// or null for <c>Shipped</c>, which leaves the airframe's shipped skins.</summary>
-    public PaintScheme? Paint() => Shipped ? null : CustomPlaneBuild.PaintFor(
+    /// <summary>The livery the flown plane would wear, <see cref="CustomPlaneBuild.PaintFor(CustomPlaneDef, string)"/>'s.</summary>
+    public PaintScheme? Paint() => CustomPlaneBuild.PaintFor(
         CustomPlaneBuild.PatternName(Pattern), Colour1, Colour2, Colour3, NoseDecal, TailDecal, WingDecal);
 
     /// <summary>Whether <paramref name="other"/> wears the same paint, whatever its airframe and stores.</summary>

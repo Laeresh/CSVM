@@ -9,8 +9,7 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The prizes the port's sale page settles, pure over the career's state. They are the found planes, the
-/// captured zeppelins, the hold's crates and the brig, each row with its refusal, action and tag. The
-/// counts stand over them. The port page, <see cref="CareerPortPage"/>, keeps which found plane a KEEP IT asks about.
+/// captured zeppelins, the hold's crates and the brig, each row with its refusal, action and tag. The port page, <see cref="CareerPortPage"/>, keeps which found plane a KEEP IT asks about.
 /// </summary>
 internal static class CareerPrizesContent
 {
@@ -152,28 +151,6 @@ internal static class CareerPrizesContent
             lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), over, () => career.RansomCaptive(index), tag));
             lines.Add((Blank("RECRUIT " + joins), over ?? (state.Hands.QuartersFull ? QuartersFull : null), () => career.RecruitCaptive(index), tag));
             lines.Add((Blank(flew == null ? "RELEASE" : "RELEASE to " + flew), over, () => career.ReleaseCaptive(index), tag));
-        }
-
-        return lines;
-    }
-
-    /// <summary>The sale page's right page lines: the crates and the brig against their caps. Under them stands
-    /// what <paramref name="keeping"/> asks, or that a prize waits.</summary>
-    public static List<string> Counts(CareerState state, int? keeping)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        var lines = new List<string>
-        {
-            string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap),
-            string.Format(CultureInfo.InvariantCulture, "Brig: {0} of {1} captives", state.Spoils.Captives.Count, state.Zeppelin.BrigCap),
-        };
-        if (keeping is { } keep)
-        {
-            lines.Add("Sell a plane to keep " + state.Spoils.FoundPlanes[keep].Build.Name + ".");
-        }
-        else if (state.Spoils.PrizePending)
-        {
-            lines.Add("Settle each prize to take a contract.");
         }
 
         return lines;

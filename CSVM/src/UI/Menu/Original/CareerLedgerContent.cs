@@ -14,13 +14,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerLedgerContent
 {
-    // The entries the left page lists.
-    private const int ListedEntries = 14;
-
-    /// <summary>The latest entries, newest first: the day, the category and the cash, or the debt it moved.</summary>
-    public static List<string> Recent(CareerState state) =>
-        Entries(state).Take(ListedEntries).Select(e => e.Head + "  " + e.Amount).ToList();
-
     /// <summary>Every entry, newest first: its day and category, the cash or the debt it moved, and whether it cost the gang.</summary>
     public static List<(string Head, string Amount, bool Cost)> Entries(CareerState state)
     {

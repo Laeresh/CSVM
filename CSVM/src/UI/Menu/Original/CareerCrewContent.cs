@@ -26,10 +26,6 @@ internal static class CareerCrewContent
     /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
     public static string SkillWord(int s) => SkillWords[s];
 
-    /// <summary>A pilot's raise row for skill <paramref name="s"/> (an index into <see cref="Skills"/>): its word and rating.</summary>
-    public static string RaiseLabel(CrewMember member, int s) =>
-        string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[s], member[Skills[s]]);
-
     /// <summary>Whether a raise row is live: the banked experience covers the point, below the top rating.</summary>
     public static bool CanRaise(CareerState state, CrewMember member, PilotSkill skill) =>
         RaiseCost(state, member, skill) is { } cost && cost <= member.Experience;

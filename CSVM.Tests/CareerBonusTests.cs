@@ -131,7 +131,7 @@ public class CareerBonusTests
         Assert.All(outcome.Bonuses.Skip(1), b => Assert.False(b.Met));
 
         var page = new CareerDebriefPage(state, contract, ending, outcome, CampaignLayout.Fallback, _ => "rounds", id => id);
-        var text = page.Captions.Select(c => c.Text).ToList();
+        var text = page.ObjectiveLines;
         Assert.Contains(text, t => t.Contains("Bonus met: " + CareerBriefing.Bonus(first) + ", $", StringComparison.Ordinal)
             && t.Contains("(hidden).", StringComparison.Ordinal));
         Assert.All(bonuses.Skip(1), b => Assert.Contains(text, t => t.Contains("Bonus missed: " + CareerBriefing.Bonus(b), StringComparison.Ordinal)));

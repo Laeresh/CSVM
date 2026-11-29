@@ -21,9 +21,6 @@ internal static class CareerHangarContent
     /// <summary>Whether QUEUE ALL is live: a plane <see cref="Workshop.CanQueueRepair"/> takes.</summary>
     public static bool CanQueueAll(CareerState state) => Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair);
 
-    /// <summary>Whether plane <paramref name="index"/>'s QUEUE row is live: queued (it reads DROP) or able to join.</summary>
-    public static bool QueueLive(CareerState state, int index) => state.Workshop.QueuedForRepair(index) || state.Workshop.CanQueueRepair(index);
-
     /// <summary>Whether plane <paramref name="index"/>'s UP and FIRST are live: in the shop, not at its head.</summary>
     public static bool CanMoveUp(CareerState state, int index) =>
         state.Workshop.Shop.Count > 0 && state.Planes[index].InShop && state.Workshop.Shop[0].Plane != state.Planes[index].Build.Name;
@@ -193,12 +190,6 @@ internal static class CareerHangarContent
                 plane.DamagedParts.HasFlag(PlaneInstance.GunPart(slot)) ? ", damaged" : string.Empty)
             : "No gun";
     }
-
-    /// <summary>The queue's hours a day moored here, the mechanics' or with none the yard's.</summary>
-    public static string MechanicLine(CareerState state) => string.Format(
-        CultureInfo.InvariantCulture,
-        state.Hands.MechanicAboard ? "The mechanics work {0} h a day here." : "No mechanic: the yard works {0} h a day.",
-        state.Workshop.ShopHoursPerDay);
 
     /// <summary>The hold's contents, one line a stock, or "Empty".</summary>
     public static List<string> HoldLines(CareerFeature career, CareerState state)

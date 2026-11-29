@@ -98,9 +98,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
 
-    /// <summary>The new gang's name as typed so far.</summary>
-    public string TypedName => _roster.Draft;
-
     /// <summary>The sortie FLY opened, null before one.</summary>
     internal Campaign.CareerSortieDraft? Draft => _sortie.Sortie;
 

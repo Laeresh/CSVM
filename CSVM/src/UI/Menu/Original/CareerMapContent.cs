@@ -41,33 +41,19 @@ internal static class CareerMapContent
         return lines;
     }
 
-    /// <summary>The status lines above TRAVEL, the first drawn bold. They name the mooring, or the run
-    /// <paramref name="underWay"/> to its port. Then come the last trip's days and fuel or, with
-    /// <paramref name="prompt"/>, the prompt to pick. The raiders' line follows while a base defence is pending.</summary>
-    public static List<string> StatusLines(CareerState state, Port? picked, Trip? trip, (Port To, int Days, double Share)? underWay, bool prompt = true)
+    /// <summary>The status lines above TRAVEL, the first drawn bold: the mooring, then the last trip's days and fuel. The
+    /// raiders' line follows while a base defence is pending.</summary>
+    public static List<string> StatusLines(CareerState state, Trip? trip)
     {
         ArgumentNullException.ThrowIfNull(state);
         var lines = new List<string> { "Moored at " + state.Voyage.Moored.Name };
-        if (underWay is { } under)
-        {
-            lines = new List<string>
-            {
-                "Under way to " + under.To.Name,
-                string.Format(CultureInfo.InvariantCulture, "Day {0} of {1} on the way", Math.Max(1, (int)Math.Ceiling(under.Days * under.Share)), under.Days),
-                "Press to skip",
-            };
-        }
-        else if (trip is { } made)
+        if (trip is { } made)
         {
             lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s) passed on the way", made.Days));
             lines.Add("Fuel paid " + Money(made.Fuel));
         }
-        else if (picked == null && prompt)
-        {
-            lines.Add("Pick a port to see the trip");
-        }
 
-        if (state.Jobs.PendingDefence != null && underWay == null)
+        if (state.Jobs.PendingDefence != null)
         {
             lines.Add("Raiders are closing in!");
         }

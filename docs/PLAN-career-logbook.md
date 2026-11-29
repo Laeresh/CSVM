@@ -3320,6 +3320,19 @@ Captures at 1920x1080 with no flag: `.scratch/logbook/captures/D41/` (`chart`, `
 
 **Verified.** The complete battery on the career branch at b5601c082, which holds D41 with genworld's wave B (69631c4e6), passed in 293.1 s: units 9729 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
+Dead code removed after the changeover: the content members only the scrapbook drawing called (`CareerBridgeContent.Lines`,
+`CareerPrizesContent.Counts`, `CareerReputationContent.HeatLines` and `RivalRows`, `CareerLedgerContent.Recent`,
+`CareerHangarContent.MechanicLine` and `QueueLive`, `CareerCrewContent.RaiseLabel`, `CareerWords.Status`, and
+`CareerMapContent.StatusLines`' under-way and prompt arguments), `CareerSortieDraft.CanSeat`, `SeatPilot` and `Rack`,
+`OriginalLogbookScreen.TypedName`, the 4:3 board drawing of `CareerAmmoPage` and `CareerDebriefPage` (both now plain
+classes; their `CareerPage` and `CareerSortiePage` bases are gone, and `CareerBonusTests` reads `ObjectiveLines`),
+`CampaignBoards`' career slots (the third and fourth crews' flight-check plaques with `FlightCheckSeatPitch`, the debrief's
+CONTINUE and QUEUE ALL slots with `CareerCornerInset` and `CareerCornerY`), and `OriginalHangarScreen`'s career mode
+(`OpenCareer`, `CareerMode`, `CareerShipped`, `PaintGangKey`, the career fields, fits, refusal line and list mapping) with
+`HangarPreviewPose.Shipped`, which only that mode set.
+
+**Verified.** <pending orchestrator run>
+
 **Original approach (kept for reference).**
 
 **Goal.** The CAREER door opens the new screens with no flag, and the scrapbook drawing of the

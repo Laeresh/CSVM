@@ -349,8 +349,8 @@ in the air at the area's edge, with no zeppelin and so no relaunch; moving the z
 first costs travel days. Landing a damaged plane on the hook is a small skill test
 that saves the cost of a ferry flight.
 
-**The gang's paint.** Paint is per plane, edited on the hangar's Paint tab with the paint system the
-hangar already has ([`formats/paint.md`](formats/paint.md)). The Paint tab's APPLY TO GANG copies the
+**The gang's paint.** Paint is per plane, edited on the refit's paint sheet with the paint system the
+hangar already has ([`formats/paint.md`](formats/paint.md)). The sheet's APPLY TO GANG copies the
 plane's pattern, colours and shades onto every plane the gang owns, so a flight reads as one gang in
 the air; each plane keeps its own decals, and a plane whose airframe cannot wear the pattern takes
 the colours alone. No gang livery is stored: a bought plane arrives in stock paint and a salvaged
