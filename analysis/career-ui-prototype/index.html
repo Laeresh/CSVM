@@ -41,7 +41,7 @@ body{background:var(--shell);color:var(--shell-fg);font:16px/1.45 var(--f-panel)
 /* ---- pieces every design draws, restyled per design ---- */
 .stage *,.stage *::before,.stage *::after{box-sizing:border-box}
 .stage table{color:inherit;font:inherit}
-.stage [data-go],.stage [data-sel],.stage [data-pick],.stage [data-load],.stage [data-step],.stage [data-all],.stage [data-part],.stage [data-arm],.stage [data-hp],.stage [data-paint],.stage [data-gang]{cursor:pointer}
+.stage [data-go],.stage [data-sel],.stage [data-pick],.stage [data-load],.stage [data-step],.stage [data-all],.stage [data-part],.stage [data-arm],.stage [data-hp],.stage [data-paint],.stage [data-gang],.stage [data-q]{cursor:pointer}
 .it-h{display:flex;gap:8px;align-items:baseline}.it-h .r{margin-left:auto}
 .it-s{font-size:.86em;opacity:.82}
 .kv{display:flex;justify-content:space-between;gap:14px}.kv>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -275,6 +275,11 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 .vD .pick .g{flex:1;min-width:0}.vD .pick .pv{flex:none;width:52px;height:42px}.vD .pick .tr{margin-left:8px}
 .vD .stp{display:inline-grid;place-items:center;width:17px;height:17px;border:1px solid currentColor;line-height:1;margin:0 4px}
 .vD .plr{display:flex;gap:10px}
+.vD .tk{display:grid;grid-template-columns:24px 1fr auto;gap:2px 8px;align-items:center;background:var(--card);box-shadow:1px 2px 4px #0006;padding:3px 8px;margin:0 0 5px;font:14px var(--f-type)}
+.vD .tk.on{outline:2px solid #3a2f1f}.vD .tk b{font:700 15px var(--f-plate);letter-spacing:.03em;text-transform:uppercase}
+.vD .qb{position:absolute;left:34px;right:34px;bottom:62px}
+.vD .tk .ob{margin:0}.vD .tk .tb{grid-column:2/-1;display:flex;gap:6px}
+.vD .tk .tb i{font:700 12px var(--f-plate);font-style:normal;letter-spacing:.1em;text-transform:uppercase;border:1px solid currentColor;padding:0 8px}
 .vD .sheet.bp .un{background:#24507a}.bpsvg{display:block}.bpsvg text{font:12px var(--f-type);fill:#e6eef5;letter-spacing:.04em}.bpsvg .bt{font:700 16px var(--f-plate);letter-spacing:.16em}
 .vD .bp .pinh{background:#e6eef5;color:#12304e;box-shadow:0 0 0 2px #24507a,0 0 0 3.5px #e6eef5,3px 5px 5px #0007}.vD .bp .pinh.on{background:#f0d890}
 .vD .namebox{border:1px solid #1e171199;background:#fff8;padding:0 10px;font:700 16px var(--f-plate);letter-spacing:.06em;text-transform:uppercase}
@@ -395,12 +400,13 @@ const D={
       {k:'Gun slot 1',at:[298,224],pick:0,opts:GUNS('.60 cal',110)},{k:'Gun slot 2',at:[402,224],pick:0,opts:GUNS('.60 cal',110)},{k:'Gun slot 3',at:[236,239],pick:0,opts:GUNS('.30 cal',60)},{k:'Gun slot 4',at:[464,239],pick:0,opts:GUNS('.30 cal',60)}],
     armour:[{z:'Nose',u0:40,u:40,min:0},{z:'Left wing',u0:30,u:30,min:0},{z:'Right wing',u0:30,u:30,min:4},{z:'Tail',u0:20,u:20,min:0}],
     paints:[{n:'Stock paint',t:'Factory grey over bare metal',c:['#8d9292','#c9cccc']},{n:'Red and cream',t:'The Red Kestrels’ colours',c:['#a52c20','#ecdcb0']},{n:'Night black',t:'Matt black with a red spinner',c:['#1c1c1c','#a52c20']},{n:'Desert sand',t:'Sand over sky blue',c:['#c9a868','#8fb4c8']}]},
+  queue:[1,3],
   planes:[
     {name:'Devastator',state:'Ready',cls:'ok',pilot:'The captain',arm:[100,100,96,100,100],guns:'2 × .60 cal, 2 × .30 cal',eng:'Medium, size 3',hard:'4 of 6 rockets',note:'Nothing to repair.'},
-    {name:'Fury',state:'In the shop, 1 day',cls:'work',pilot:'“Tex” Marlowe',arm:[55,100,100,100,100],guns:'2 × .50 cal, one damaged',eng:'Light, size 2',hard:'2 of 2 rockets',note:'Nose armour and gun 1. Machine shop, 24 hours, $420. First in the queue.'},
-    {name:'Brigand',state:'Worn',cls:'warn',pilot:'Sam Okafor',arm:[80,71,74,90,100],guns:'4 × .40 cal',eng:'Heavy, size 4',hard:'6 of 8 rockets',note:'Wing armour. Machine shop, 2 days, $610. Not queued.'},
-    {name:'Bloodhawk',state:'Wreck, yard only',cls:'bad',pilot:'Nobody',arm:[0,20,10,35,0],guns:'2 × .70 cal, both lost',eng:'Light, size 2, lost',hard:'0 of 2 rockets',note:'Rebuild. Shipyard, 6 days, $3,100. Second in the queue.'},
-    {name:'Kestrel',state:'Engine damaged',cls:'bad',pilot:'Nobody',arm:[100,100,100,88,40],guns:'2 × .30 cal, 1 × .50 cal',eng:'Light, size 1, damaged',hard:'2 of 2 rockets',note:'Engine. Shipyard, 3 days, $1,150. Not queued.'}],
+    {name:'Fury',state:'In the shop, 1 day',cls:'work',pilot:'“Tex” Marlowe',arm:[55,100,100,100,100],guns:'2 × .50 cal, one damaged',eng:'Light, size 2',hard:'2 of 2 rockets',dmg:'Nose armour, gun 1 damaged',job:{n:'Repair',h:24,c:420},note:'Nose armour and gun 1. Machine shop, 24 hours, $420. First in the queue.'},
+    {name:'Brigand',state:'Worn',cls:'warn',pilot:'Sam Okafor',arm:[80,71,74,90,100],guns:'4 × .40 cal',eng:'Heavy, size 4',hard:'6 of 8 rockets',dmg:'Armour on both wings',job:{n:'Repair',h:16,c:610},note:'Wing armour. Machine shop, 2 days, $610. Not queued.'},
+    {name:'Bloodhawk',state:'Wreck, yard only',cls:'bad',pilot:'Nobody',arm:[0,20,10,35,0],guns:'2 × .70 cal, both lost',eng:'Light, size 2, lost',hard:'0 of 2 rockets',dmg:'Wreck: engine and both guns lost',job:{n:'Rebuild',h:48,c:3100},note:'Rebuild. Shipyard, 6 days, $3,100. Second in the queue.'},
+    {name:'Kestrel',state:'Engine damaged',cls:'bad',pilot:'Nobody',arm:[100,100,100,88,40],guns:'2 × .30 cal, 1 × .50 cal',eng:'Light, size 1, damaged',hard:'2 of 2 rockets',dmg:'Engine damaged, tail armour',job:{n:'Engine repair',h:24,c:1150},note:'Engine. Shipyard, 3 days, $1,150. Not queued.'}],
   crew:[
     {name:'The captain',role:'Captain',wage:0,status:'Fit',cls:'ok',skills:[6,7,6,5],traits:[],rec:'11 sorties, 9 downed'},
     {name:'“Tex” Marlowe',role:'Pilot',wage:180,status:'Fit, can raise Team',cls:'ok',skills:[5,4,6,3],traits:['Gunslinger'],rec:'6 sorties, 4 downed'},
@@ -592,6 +598,13 @@ function bpSvg(){const r=D.refit,ink='#e6eef5',lab=(x,y,t,a='middle',c='')=>`<te
   ${lab(396,344,'ARMOUR','start')}${lab(152,338,`HARDPOINTS ${r.hp} of 8`,'start')}${lab(448,402,'PAINT: '+r.paints[r.paint].n,'start')}
   <g transform="translate(28,432)"><rect width="210" height="60" fill="#24507a" stroke="${ink}" stroke-width="1.5"/>${lab(105,24,'REFIT SHEET','middle','bt')}${lab(105,41,D.planes[r.plane].name)}${lab(105,54,'Red Kestrels, hangar deck')}</g>
   <g transform="translate(462,432)"><rect width="210" height="60" fill="#24507a" stroke="${ink}" stroke-width="1.5"/>${lab(105,24,'WEIGHT','middle','bt')}${lab(105,41,`${num(rWeight())} of ${num(r.cap)} lb`)}<rect x="20" y="47" width="170" height="6" fill="none" stroke="${ink}"/><rect x="20" y="47" width="${Math.round(170*rWeight()/r.cap)}" height="6" fill="${ink}"/></g></svg>`}
+// The shop queue: D.queue holds plane indices in work order, each plane's job its hours and price; the shop does 8 hours a day.
+const queueBlock=()=>{let cum=0;const Q=D.queue,idle=D.planes.map((p,i)=>[p,i]).filter(([p,i])=>p.job&&!Q.includes(i));
+  return `<h4>Shop queue<span style="float:right;letter-spacing:0;text-transform:none;font:14px var(--f-print)">8 hours a day moored here</span></h4>
+  ${Q.length?Q.map((pi,n)=>{const p=D.planes[pi],j=p.job;cum+=j.h;return `<div class="tk ${on('plane',pi)}" data-sel="plane:${pi}"><span class="ob">${n+1}</span><span><b>${p.name}</b> ${j.n}</span><span>${j.h} hours, done day ${D.day+Math.ceil(cum/8)}</span>${S.sel.plane===pi?`<span class="tb"><i data-q="up" class="${n?'':'dim'}">Up</i><i data-q="first" class="${n?'':'dim'}">First</i><i data-q="drop">Drop</i></span>`:''}</div>`}).join(''):'<div class="hand" style="font-size:16px">The shop is idle.</div>'}
+  ${idle.length?`<div class="it-s" style="margin-top:4px">Not queued: ${idle.map(([p,i])=>`<span data-sel="plane:${i}" style="border-bottom:1px dotted">${p.name}, ${p.job.n.toLowerCase()}, ${p.job.h} hours, ${money(p.job.c)}</span>`).join('; ')}</div>`:''}`};
+// A kept refit joins the queue with its hours; a cancelled or empty one leaves it.
+function refitJob(){const h=rHours(),pi=D.refit.plane,p=D.planes[pi],i=D.queue.indexOf(pi);if(h){p.job={n:'Refit',h,c:rCost()};if(i<0)D.queue.push(pi)}else{delete p.job;if(i>=0)D.queue.splice(i,1)}S.sel.plane=pi}
 const dial=(label,v)=>`<div class="dial"><i style="--a:${-120+v*2.4}deg"></i><b>${v}</b><small>${label}</small></div>`;
 const watch=(label,v,tilt)=>`<div class="watch" style="transform:rotate(${tilt}deg)"><u></u><span class="face"><em class="n0">100</em><em class="n25">25</em><em class="n50">50</em><em class="n75">75</em><small>${label}</small><b>${v}</b><i style="--a:${v*3.6}deg"></i></span></div>`;
 
@@ -653,15 +666,15 @@ const B={
     ['Pages','Always one spread. The left page lists, the right page shows the picked entry and holds the paper plaques. Pasted photos, telegrams and string tags carry the detail.'],
     ['What it needs','The scrapbook art the career already draws on, widened or kept at 4:3, plus the tab strip. The smallest step from the current screens.']],
   frame(l,r,over=''){return `<div class="vB"><div class="book"><div class="pg l">${l}</div><div class="pg r">${r}</div>${over}</div><div class="ribbon"></div><div class="ix">${SCREENS.map(([k,t])=>`<span class="${S.scr===k?'on':''}" data-go="${k}">${t}</span>`).join('')}</div><div class="tagtop">Day ${D.day}, week ${D.week} &nbsp; Cash ${money(D.cash)} &nbsp; Heat ${D.heat} &nbsp; Payday in ${D.pay.days} days</div></div>`},
-  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':t==='Fly'&&S.v==='D'?'data-go="briefing"':t==='Refit'&&S.v==='D'?'data-go="refit"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
+  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':t==='Fly'&&S.v==='D'?'data-go="briefing"':t==='Refit'&&S.v==='D'?'data-go="refit"':t==='Queue repair'&&S.v==='D'?'data-q="add"':t==='Queue all'&&S.v==='D'?'data-q="all"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
   hub(){const o=D.offers[1];return B.frame(`<h2>The ${D.zep}</h2><div class="paste postcard" style="transform:rotate(-1.2deg);margin:4px 6px 14px"><div class="art"></div><div class="hand" style="font-size:18px;margin-top:4px">Moored at Sky Haven, Colorado Free State. Lawless port, shipyard.</div></div><table class="t" style="font-size:17px">${[['Cash',money(D.cash)],['Debt',money(D.debt)],['Heat','32, fees are cut'],['Fame','18'],['Hangar deck','5 of 8 planes'],['Quarters','8 of 10 berths'],['Hold','9 of 12 crates'],['Payday','in 5 days, '+money(2470)]].map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}</table>`,
     `<h2>This week</h2><div class="wk">${[23,24,25,26,27,28,29].map(d=>`<div class="${d===D.day?'today':''}" data-go="timeline"><b>${d}</b><span class="hand" style="font-size:13px">${d===D.day?'Sky Haven':D.events.filter(e=>e.day===d).map(e=>e.t.split(/[:,]| out| level/)[0]).join('; ')}</span></div>`).join('')}</div>
     <div class="paste tele" style="margin:14px 20px 0 0;transform:rotate(.8deg)" data-go="contracts">Standing orders = ${o.job} for ${o.emp} stop Medusa raiders over the passes stop Storm stop Due day ${o.until} stop Fee $5,150</div>
     <div class="paste clip" style="margin:12px 0 0 60px;transform:rotate(-1.5deg)"><b>Black Hats Raid Blake Convoy</b>Air Action Weekly. Empire State doubles its bounty on air pirates after a third freight run is lost over the Divide.</div>`+B.plq(['Wait a day','Skip to the Fury','Back']))},
   contracts(){const o=D.offers[S.sel.offer];return B.frame(`<h2>Contract board</h2>${D.offers.map(offerRow).join('')}<div class="tag" style="margin:26px 30px 0 20px"><b>${o.job} ${stars(o.threat)} ${money(o.fee)}</b><br>${o.bonus.map(b=>'Bonus: '+b).join('<br>')}</div><div class="hand" style="margin-top:12px;font-size:17px">Board changes on day 26.</div>`,
     `<h2>The job</h2><div style="display:flex;flex-direction:column;gap:8px">${parties(o)}</div><div style="font-size:17px">${offerBody(o)}</div><h4>Terms</h4>${terms()}`+B.plq([o.taken?'!Accept':'Accept','Fly','Abandon']))},
-  hangar(){const p=D.planes[S.sel.plane];return B.frame(`<h2>Hangar deck</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 14px">${D.planes.map((q,i)=>`<div class="photo ${on('plane',i)}" data-sel="plane:${i}" style="transform:rotate(${[-1.5,1,.6,-1,1.4][i]}deg)"><div class="im">${planeSvg(q,'#1e1711','#e8e3d2')}</div><div class="kv"><b style="font:700 16px var(--f-plate);text-transform:uppercase">${q.name}</b><span class="hand ${q.cls}" style="font-size:15px">${q.state}</span></div></div>`).join('')}<div class="hand" style="align-self:center;font-size:18px">5 of 8 places on the deck.<br>Two jobs queued.</div></div>`,
-    `<h2>${p.name}</h2><div style="display:grid;grid-template-columns:190px 1fr;gap:16px"><div style="height:160px">${planeSvg(p,'#1e1711','rgba(255,255,255,.3)')}</div><div>${zoneBars(p)}</div></div><h4>Fitted</h4>${planeFacts(p)}<div class="paste tele" style="margin:12px 30px 0 0;transform:rotate(-.8deg);text-transform:none"><b>Work order.</b> ${p.note}</div>`+B.plq(['Refit','Queue repair','Queue all']))},
+  hangar(){const p=D.planes[S.sel.plane];return B.frame(`<h2>Hangar deck</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 14px">${D.planes.map((q,i)=>`<div class="photo ${on('plane',i)}" data-sel="plane:${i}" style="transform:rotate(${[-1.5,1,.6,-1,1.4][i]}deg)"><div class="im">${planeSvg(q,'#1e1711','#e8e3d2')}</div><div class="kv"><b style="font:700 16px var(--f-plate);text-transform:uppercase">${q.name}</b><span class="hand ${q.cls}" style="font-size:15px">${q.state}</span></div></div>`).join('')}<div class="hand" style="align-self:center;font-size:18px">5 of 8 places on the deck.<br>${S.v==='D'?D.queue.length+(D.queue.length===1?' job':' jobs'):'Two jobs'} queued.</div></div>`,
+    `<h2>${p.name}</h2><div style="display:grid;grid-template-columns:190px 1fr;gap:16px"><div style="height:160px">${planeSvg(p,'#1e1711','rgba(255,255,255,.3)')}</div><div>${zoneBars(p)}</div></div>${S.v==='D'?kv('Pilot',p.pilot)+`<h4>Damage and work</h4>${kv(p.dmg||'Nothing damaged',p.job?`${p.job.n}, ${p.job.h} hours, ${money(p.job.c)}`:'No work')}<div class="qb">${queueBlock()}</div>`:`<h4>Fitted</h4>${planeFacts(p)}<div class="paste tele" style="margin:12px 30px 0 0;transform:rotate(-.8deg);text-transform:none"><b>Work order.</b> ${p.note}</div>`}`+B.plq(['Refit',S.v==='D'&&(!p.job||D.queue.includes(S.sel.plane))?'!Queue repair':'Queue repair','Queue all']))},
   crew(){const m=D.crew[S.sel.crew];return B.frame(`<h2>The crew</h2>${D.crew.map((c,i)=>`<div class="it ${on('crew',i)}" data-sel="crew:${i}" style="display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center"><span class="mug">${ini(c.name)}</span><div><b style="font:700 17px var(--f-plate);text-transform:uppercase">${c.name}</b><div class="it-s">${c.role}${c.wage?', '+money(c.wage)+' a week':''}</div></div><span class="hand ${c.cls}">${c.status}</span></div>`).join('')}<div class="hand" style="font-size:16px;margin-top:4px">8 of 10 berths. Wages $1,020 a week.</div>`,
     `<h2>${m.name}</h2><div class="paste" style="display:grid;grid-template-columns:72px 1fr;gap:14px;transform:rotate(.5deg);font-family:var(--f-type);font-size:14px"><span class="mug" style="width:72px;height:86px;font-size:24px">${ini(m.name)}</span><div>${kv('Post',m.role)}${kv('Record',m.rec)}${kv('Wage',m.wage?money(m.wage)+' a week':'A share')}${kv('State',m.status)}<div>${traits(m)}</div></div></div><div style="margin:12px 0 0">${skills(m)}</div>${m.skills?`<div class="hand" style="font-size:16px;margin-top:4px">Team to ${m.skills[3]+1} costs 12 experience.</div>`:''}<h4>In port</h4>${D.recruits.map(r=>`<div class="kv"><span><b>${r.name}</b>, ${r.role.toLowerCase()} ${traits(r)}</span><span>${money(r.sign)}</span></div>`).join('')}`+B.plq(['Raise','Hire','Fire']))},
   market(){const it=D.items[S.sel.item];return B.frame(`<h2>Port market</h2><div class="sub"><span class="on">Everything</span><span>Ammunition</span><span>Rockets</span><span>Parts</span><span>Cargo</span></div>${itemTable()}<div class="hand" style="font-size:16px;margin-top:8px">Lawless port. Broker pays 60 % for salvaged parts.</div>`,
@@ -687,7 +700,6 @@ const C={
   notes:[['Navigation','The strategic map is the hub and never leaves. A rail of labelled drawers along the foot opens each screen as a folder laid over the map.'],
     ['Hub','Ports, the route and the trip tag on the chart; the port’s offers pinned beside it; a tear-off calendar strip above the drawers shows the next two weeks at all times.'],
     ['Pages','A manila dossier with index cards on the left and a typed sheet on the right, stamped to act. The timeline is a wall calendar rather than a list.'],
-    ['Refit','Refit in the Hangar spread rolls the plane’s blueprint out over the chart, with a numbered pin on every slot. The mechanic’s work order is the clipboard’s top sheet: each slot, what is fitted, the change, its hours and cost, and the plane’s weight after the work. A slot lifts the sheet to the parts the hold has for it, to the armour and hardpoint presses, or to the paint.'],
     ['What it needs','The parchment map the career already has, drawn full screen, plus drawer, folder, index card and stamp art. The furthest from the current screens.']],
   drawers:[['contracts','Contracts','5 offers'],['hangar','Hangar','2 in the shop'],['crew','Crew','4 recruits'],['market','Market','60 % broker'],['planes','Aircraft','4 for sale'],['zeppelin','Zeppelin','1 building'],['standing','Standing','heat 32'],['ledger','Ledger','payday in 5']],
   frame(inner,away){return `<div class="vC"><div class="map ${away?'away':''}">${mapSvg(1280,610)}</div>
@@ -727,6 +739,7 @@ const M={
     ['Motion','The log flies in from its corner and opens on its spine, a leaf turns between screens, and it goes back to the corner on closing. The zeppelin bobs, the route marches and the lamp sways.'],
     ['Sortie','Fly the patrol on the Chart, or Fly in the Contracts spread, rolls a sortie chart out over the strategic chart with the two watches as weights. Objectives and threats are pinned on it. The orders slip and the roster clipboard take turns beside it. The clipboard’s top sheet is the four seats, with Launch under it; a seat’s pilot, plane or load lifts that sheet to a pick list or the armourer’s chit. On the chit each mount is a row, and the list under it shows what the hold has for the focused mount; a line or the row’s arrows change the load. The debrief stamps the same chart.'],
     ['Refit','Refit in the Hangar spread rolls the plane’s blueprint out over the chart, with a numbered pin on every slot. The mechanic’s work order is the clipboard’s top sheet: each slot, what is fitted, the change, its hours and cost, and the plane’s weight after the work. A slot lifts the sheet to the parts the hold has for it, to the armour and hardpoint presses, or to the paint.'],
+    ['Shop queue','The Hangar spread’s right page holds the shop queue as numbered job tickets, each with its plane, job, hours and the day it is done. The picked ticket moves up, to the front or out, and a kept refit joins the queue with its hours.'],
     ['What it needs','The parchment map and the scrapbook art the career already has, a closed-cover picture and the rail. The opening and the page turn are 3D rotations the engine would have to draw. The unroll is a widening crop and a moving roller strip.']],
   tabs:[['hub','Chart'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline']],
   at(p){const[x,y]=proj(p.lon,p.lat,1240,640);return[x+20,y+68]},
@@ -751,7 +764,7 @@ const M={
     const pin=(i,x,y,n)=>`<span class="pinh ${on('slot',i)}" style="left:${x}px;top:${y}px;--i:${i}" data-sel="slot:${i}" data-go="${go(i)}">${n}</span>`;
     return M.onTable(`<div class="un">${bpSvg()}</div>${r.slots.map((s,i)=>pin(i,s.at[0],s.at[1],i||'E')).join('')}${pin(5,350,340,'A')}${pin(6,132,334,'H')}${pin(7,426,398,'P')}`,
       M.tabs,{refit:'hangar',refitpick:'hangar',refitarmour:'hangar',refitpaint:'hangar'},
-      M.board(sheet,'',M.workOrder,k==='refit'?'<span class="pl" data-go="hangar">Ready to purchase</span><span class="pl" data-reset data-go="hangar">Cancel purchase</span>':'<span class="pl" data-go="refit">Back to the work order</span>'),'bp')},
+      M.board(sheet,'',M.workOrder,k==='refit'?'<span class="pl" data-ready data-go="hangar">Ready to purchase</span><span class="pl" data-reset data-go="hangar">Cancel purchase</span>':'<span class="pl" data-go="refit">Back to the work order</span>'),'bp')},
   workOrder(){const r=D.refit,arm=k=>r.armour.map(z=>z.z[0]+' '+z[k]).join(' '),armed=r.armour.some(z=>z.u!==z.u0);
     const row=(i,go,slot,now,ch,hrs,cost)=>`<tr class="${on('slot',i)}" data-sel="slot:${i}" data-go="${go}"><td>${slot}</td><td>${now}</td><td>${ch!==''?'<b>'+ch+'</b>':'<span class="dim">no change</span>'}</td><td class="n">${hrs||''}</td><td class="n">${cost?money(cost):''}</td></tr>`;
     return `<div class="kv"><span class="ttl">Work order</span><span class="namebox">${D.planes[r.plane].name}</span></div>
@@ -888,11 +901,16 @@ stage.addEventListener('click',e=>{
   if(a){const L=D.loads[curSeat()[0].plane],m=L[Math.min(S.sel.mount,L.length-1)],d=a.dataset;
     if(d.load)setLoad(m,+d.load);else if(d.step)stepLoad(m,+d.step);else L.filter(x=>!x.cal).forEach(x=>setLoad(x,m.t))}
   // A refit action: a part for the focused slot, an armour press, a hardpoint, a paint scheme, the gang's paint, or the visit undone.
-  const r=e.target.closest('[data-part],[data-arm],[data-hp],[data-paint],[data-gang],[data-reset]');
+  const r=e.target.closest('[data-part],[data-arm],[data-hp],[data-paint],[data-gang],[data-reset],[data-ready]');
   if(r){const d=r.dataset,R=D.refit;
     if(d.part)R.slots[Math.min(S.sel.slot,4)].pick=+d.part;else if(d.arm)rStep('arm',+d.arm.split(':')[0],+d.arm.split(':')[1]);else if(d.hp)rStep('hp',0,+d.hp);
-    else if(d.paint){R.paint=+d.paint;R.gang=false}else if('gang' in d)R.gang=true;else rReset()}
-  if(g)go(S.v,g.dataset.go);else if(s||a||r)render();
+    else if(d.paint){R.paint=+d.paint;R.gang=false}else if('gang' in d)R.gang=true;else{if('reset' in d)rReset();refitJob()}}
+  // A queue action on the picked plane: queue its job, queue every job, drop it, or move it up or to the front.
+  const q=e.target.closest('[data-q]');
+  if(q){const Q=D.queue,pi=S.sel.plane,i=Q.indexOf(pi),k=q.dataset.q;
+    if(k==='add'){if(i<0&&D.planes[pi].job)Q.push(pi)}else if(k==='all')D.planes.forEach((p,j)=>{if(p.job&&!Q.includes(j))Q.push(j)});
+    else if(k==='drop'){if(i>=0)Q.splice(i,1)}else if(k==='up'){if(i>0)[Q[i-1],Q[i]]=[Q[i],Q[i-1]]}else if(i>0){Q.splice(i,1);Q.unshift(pi)}}
+  if(g)go(S.v,g.dataset.go);else if(s||a||r||q)render();
 });
 document.getElementById('prev').onclick=()=>cycle(-1);
 document.getElementById('next').onclick=()=>cycle(1);

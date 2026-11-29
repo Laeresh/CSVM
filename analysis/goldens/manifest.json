@@ -148,7 +148,7 @@
     {
       "name": "menu-original-flag",
       "frame": 120,
-      "hash": "a08b627a5213e1b21b348982e3b05e00",
+      "hash": "676be01b82d3953a3c6f7366a9471751",
       "exercises": "The Original top level: the CrimFlag movie decoded from the install's MPEG-1 as the backmost layer at 250 percent, the logo, frame and every plaque over it, Multiplayer and the join board door included, and the build stamp with its folder icons.",
       "release": true,
       "args": ["--menu", "--presentation=original", "--det", "--mute"]
@@ -258,7 +258,7 @@
     {
       "name": "menu-original-xr-sim",
       "frame": 120,
-      "hash": "a848f72435d1dec06106bd80cee6c21a",
+      "hash": "9f0e0dfc0fbb2d8753c1376ccea82358",
       "exercises": "The Original top level on the stand-in headset's theater screen: the menu's layers drawn into the screen's surface, the CrimFlag movie playing, on a quad ahead of both eyes over the dark surround; frame-sensitive 7.89 %.",
       "release": true,
       "args": ["--menu", "--presentation=original", "--xr-sim", "--det", "--mute"]

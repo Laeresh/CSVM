@@ -33,6 +33,10 @@ unrolled over the chart with a pin on every slot, and the mechanic's work order 
 top sheet, with a parts sheet, an armour and hardpoints sheet and a paint sheet under it. The user
 asked for it to be prototyped and has not judged it yet.
 
+Design D's Hangar spread holds the shop queue as numbered job tickets on its right page. The
+picked ticket moves up, to the front or out, Queue repair and Queue all add jobs, and a refit kept
+with Ready to purchase joins the queue with its hours.
+
 ## What the prototype is evidence for
 
 - **Measured:** nothing. It is a look and placement study.
