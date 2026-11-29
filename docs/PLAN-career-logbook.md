@@ -3318,7 +3318,7 @@ rewritten for the action pages, the router, `MapSheets`, the sortie host and the
 Captures at 1920x1080 with no flag: `.scratch/logbook/captures/D41/` (`chart`, `roster-shelf`, `crew`,
 `briefing`, `debrief`, `refit`).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b5601c082, which holds D41 with genworld's wave B (69631c4e6), passed in 293.1 s: units 9729 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
