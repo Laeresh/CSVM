@@ -187,6 +187,71 @@ internal static class CareerSuites
         });
     }
 
+    [Suite("career-placement-spawns",
+        "a strike's placed sites are a function of the world and the seed alone (#427): the --career-seed=70 strike on C3 flown at "
+        + "threat 1 and at threat 5 specs the same targets over different enemy counts, and every target stands at the same spot on both flights")]
+    internal static void CareerPlacementSpawns(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var flown = new List<(int Enemies, IReadOnlyList<TargetPlacement> Specced, string Placed)>();
+        foreach (int threat in new[] { 1, MaxThreat })
+        {
+            FlySortie(ctx, StrikeSeed, (_, _, career, _) => flown.Add((career.Opposition.Enemies.Count, career.Mission.Targets,
+                    string.Join(", ", career.Site.Targets.Select(t => $"{t.Prefab} at {((Node3D)t.Copy.GetParent()).Position:F1}")))),
+                Flying(ContractBoard.FirstOffer(StrikeSeed) with { Threat = threat }));
+        }
+
+        if (flown.Count != 2)
+        {
+            ctx.Check(false, $"both strikes build ({flown.Count} of 2)");
+            return;
+        }
+
+        var (few, many) = (flown[0], flown[1]);
+        ctx.Check(few.Enemies != many.Enemies && few.Specced.SequenceEqual(many.Specced),
+            $"threat 1 and threat {MaxThreat} spec the same {few.Specced.Count} targets over {few.Enemies} and {many.Enemies} enemies");
+        ctx.Check(few.Placed == many.Placed, $"every target stands at the same spot on both flights: [{few.Placed}] and [{many.Placed}]");
+    }
+
+    [Suite("career-ground-ties",
+        "the placer's ground probe answers two coplanar sheets the same in either order they join the physics space (#427): "
+        + "ground level with water reads as land, and a node level with ground is floor that leaves the spot free")]
+    internal static void CareerGroundTies(TestContext ctx)
+    {
+        foreach (var (first, second) in new[] { ("ground", "water"), ("water", "ground"), ("ground", "node"), ("node", "ground") })
+        {
+            var pane = new SubViewport { OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+            var root = new Node3D();
+            pane.AddChild(root);
+            ctx.Host.AddChild(pane);
+            try
+            {
+                foreach (string name in new[] { first, second })
+                {
+                    // A slab whose top lies at y = 0, under the probe's ray at the origin.
+                    var body = new StaticBody3D { Name = name, Position = new Vector3(0f, -1f, 0f) };
+                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(100f, 2f, 100f) } });
+                    root.AddChild(body);
+                }
+
+                var probe = new WorldGroundProbe(new GodotWorldQuery(root), hit => hit.Collider?.Name.ToString() == "ground", hit => hit.Collider?.Name.ToString() == "water");
+                if (first == "water" || second == "water")
+                {
+                    var sample = probe.Sample(0f, 0f);
+                    ctx.Check(sample is { Water: false } s && Math.Abs(s.Height) < WorldGroundProbe.SheetTie, $"{first} then {second}: the sample reads land at 0 m ({sample})");
+                }
+                else
+                {
+                    ctx.Check(!probe.Occupied(0f, 0f, 10f), $"{first} then {second}: the spot is free");
+                }
+            }
+            finally
+            {
+                pane.Free();
+            }
+        }
+    }
+
     [Suite("career-sortie",
         "a career session builds the generated sortie on C3/IA1: a strike (seed 70) launched the menu's way from a scratch career's "
         + "flight check order, its enemies in the contract's target faction's livery, and a patrol (seed 14136) from --career-seed=: "
@@ -704,12 +769,14 @@ internal static class CareerSuites
     private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
 
     // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
-    private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => cli =>
+    private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => Flying(Job(job, seed, chapter));
+
+    // A fresh gang flying contract, the menu's way in.
+    private static Func<SessionSpec, SessionSpec> Flying(Contract contract) => cli =>
     {
         var seats = CareerSorties.FreshGangSeats(StockLoadouts.Load());
-        var contract = Job(job, seed, chapter);
         var build = seats[0].Build;
-        return SessionSpec.FromCareer(cli, chapter, CareerSorties.SortieOf(contract, CareerSorties.SeedWingmen) with { Seats = seats },
+        return SessionSpec.FromCareer(cli, contract.Chapter, CareerSorties.SortieOf(contract, CareerSorties.SeedWingmen) with { Seats = seats },
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
     };
 

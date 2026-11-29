@@ -22,9 +22,15 @@ public sealed class WorldGroundProbe : IGroundProbe
 
     public const float Floor = -4000f;
 
+    /// <summary>How far below a ray's first hit another body still counts as lying at its height.</summary>
+    public const float SheetTie = 0.01f;
+
     private readonly IWorldQuery _world;
     private readonly Func<RayReport, bool> _ground;
     private readonly Func<RayReport, bool> _water;
+
+    // The bodies one Down has passed. Made on the first real collider, so a stub world needs no engine.
+    private Godot.Collections.Array<Rid>? _passed;
 
     /// <summary>A probe over <paramref name="world"/>. <paramref name="ground"/> says whether a hit is
     /// a terrain sheet and <paramref name="water"/> whether it is water.</summary>
@@ -49,13 +55,26 @@ public sealed class WorldGroundProbe : IGroundProbe
     }
 
     /// <inheritdoc/>
-    public GroundSample? Sample(float x, float z) =>
-        Down(x, z) is { } hit ? new GroundSample(hit.Position.Y, _water(hit)) : null;
+    /// <remarks>A hit that is not water beats water at its height (<see cref="SheetTie"/>), so a coastal
+    /// tile's ground over the sea sheet reads as land.</remarks>
+    public GroundSample? Sample(float x, float z)
+    {
+        var hits = Down(x, z);
+        if (hits.Count == 0)
+        {
+            return null;
+        }
 
-    /// <summary>Whether a ray stops on something that is neither ground nor water. Rays fall at the
-    /// centre and at eight points on each circle at half and full <paramref name="radius"/>.</summary>
+        return hits.Any(h => !_water(h))
+            ? new GroundSample(hits.Where(h => !_water(h)).Max(h => h.Position.Y), false)
+            : new GroundSample(hits[0].Position.Y, true);
+    }
+
+    /// <summary>Whether a ray stops on something that is neither ground nor water, with no ground or
+    /// water sheet at its height. Rays fall at the centre and at eight points on each circle at half
+    /// and full <paramref name="radius"/>.</summary>
     public bool Occupied(float x, float z, float radius) =>
-        Points(x, z, radius).Any(p => Down(p.X, p.Y) is { } hit && !_ground(hit) && !_water(hit));
+        Points(x, z, radius).Any(p => Down(p.X, p.Y) is { Count: > 0 } hits && hits.All(hit => !_ground(hit) && !_water(hit)));
 
     private static IEnumerable<Vector2> Points(float x, float z, float radius)
     {
@@ -70,8 +89,25 @@ public sealed class WorldGroundProbe : IGroundProbe
         }
     }
 
-    private RayReport? Down(float x, float z) =>
-        _world.Ray(new Vector3(x, Ceiling, z), new Vector3(x, Floor, z), CollisionLayers.World, null, out var hit)
-            ? hit
-            : null;
+    // Every body a ray down meets within SheetTie of its first hit. Coplanar sheets (a coastal tile over
+    // the sea sheet) tie. One ray reports whichever the space visits first, an order every body added
+    // to the space reshuffles (#427), so each answer reads the whole set.
+    private List<RayReport> Down(float x, float z)
+    {
+        var hits = new List<RayReport>();
+        _passed?.Clear();
+        while (_world.Ray(new Vector3(x, Ceiling, z), new Vector3(x, Floor, z), CollisionLayers.World, _passed, out var hit)
+            && (hits.Count == 0 || hits[0].Position.Y - hit.Position.Y <= SheetTie))
+        {
+            hits.Add(hit);
+            if (hit.Collider is not CollisionObject3D body)
+            {
+                break;
+            }
+
+            (_passed ??= new()).Add(body.GetRid());
+        }
+
+        return hits;
+    }
 }

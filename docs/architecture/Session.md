@@ -968,6 +968,10 @@ limits are in `CareerTunes`.
 water by its collider's surface id, and ground when its mesh is in `SceneBuilder.ShadowlessMeshes`
 (water sheets and ground tiles with no building wall). Anything else a ray meets on the footprint
 is an original node, which occupies the spot. `ForScene` builds it over a session's scene.
+A coastal tile's ground and the sea sheet under it can lie at one height, and one ray then reports
+whichever body the physics space visits first, an order any body added to the space changes (#427).
+Each answer therefore reads every body within `SheetTie` of the first hit: ground at the water's
+height reads as land, and a node level with a ground or water sheet is floor, not a node standing there.
 
 ## src/Session/Career/SortieResult.cs
 What a flown sortie hands back to the career, plain data the session fills in: whether the
