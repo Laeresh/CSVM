@@ -579,7 +579,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 actionWidth, LinePitch, ammo.Loadout.Pylons[_mount - CustomPlaneDef.GunSlots] != null, 0, null));
         }
 
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 0, 2, true));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 1, 2, true));
     }
 
     // A chit press: a mount focuses it, a line of the hold sets the focused mount's load live, and the action fills every
