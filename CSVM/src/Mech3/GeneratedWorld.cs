@@ -453,7 +453,7 @@ public static class GeneratedWorld
                 // A reef biome keeps plants off its sea, where the brush stood palms on the surf strips, and off its lagoon islets.
                 // A blended beach keeps them off its sand, as C3's beaches are bare below the forest's edge. A base pad is a clearing.
                 float h = grid.HeightAt(x, z);
-                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop) || grid.PadAt(x, z);
+                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop) || grid.PadAt(x, z) || grid.YardUnder(x, z);
                 bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * VegetationMask.NeutralByte));
             }
         }
@@ -883,7 +883,7 @@ public static class GeneratedWorld
                 int qx = (i0 / stride) + a, qz = (j0 / stride) + b;
                 var ground = t.GroundAt(qx, qz);
                 var middle = (mesh.Vertices[corners[0]] + mesh.Vertices[corners[2]]) * 0.5f;
-                bool bare = t.Noise(middle.X, middle.Z, density.Metres, 2) < density.BareBelow;
+                bool bare = t.Noise(middle.X, middle.Z, density.Metres, 2) < density.BareBelow || t.YardAt(qx, qz);
                 var vent = palette.Crater >= 0 && ground == Ground.Rock ? t.CraterVent(middle.X, middle.Z) : null;
                 int material = ground switch
                 {
@@ -1755,6 +1755,9 @@ public static class GeneratedWorld
         private byte[]? _fields;
         private bool[]? _tracks;
 
+        // Each quad a settlement's yard clears to bare prairie; null where none is laid.
+        private bool[]? _yards;
+
         // The scour noise at and above which a drought seed's fields are scoured; NaN on a seed with no drought.
         private float _scourCut = float.NaN;
 
@@ -2005,8 +2008,12 @@ public static class GeneratedWorld
             if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
             {
                 LayFields();
+                Settlements = GeneratedSettlements.Lay(this, objects);
             }
         }
+
+        /// <summary>The farmsteads, towns, pirate bases and fly-through barns the grid laid; empty on a seed with no grid.</summary>
+        public IReadOnlyList<GeneratedSettlements.Settlement> Settlements { get; } = Array.Empty<GeneratedSettlements.Settlement>();
 
         /// <summary>The survey grid's quarter-quarter lines across x, then z, each as its quad edge index and level. Level 0 is a
         /// quarter-quarter line, 1 a half-mile line, 2 a section line. Empty on a seed that lays no grid.</summary>
@@ -2499,6 +2506,50 @@ public static class GeneratedWorld
             }
         }
 
+        /// <summary>Whether a quad is a settlement's yard, bare prairie where no field, plant or stone stands.</summary>
+        internal bool YardAt(int qx, int qz) => _yards != null && qx >= 0 && qz >= 0 && qx < _quads && qz < _quads && _yards[(qz * _quads) + qx];
+
+        /// <summary>Whether the quad under a world point is a settlement's yard.</summary>
+        internal bool YardUnder(float x, float z) => _yards != null
+            && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
+
+        /// <summary>Clears a quad's field to a settlement's bare yard.</summary>
+        internal void Yard(int qx, int qz)
+        {
+            _yards ??= new bool[_quads * _quads];
+            _yards[(qz * _quads) + qx] = true;
+            if (_fields != null)
+            {
+                _fields[(qz * _quads) + qx] = 0;
+            }
+        }
+
+        /// <summary>Whether a quad may take a field, a track or a settlement: tile sand, uncarved, off pads, paving and the held boxes.</summary>
+        internal bool SettleClear(int qx, int qz)
+        {
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            int stride = (int)(MeshMetres / Spacing);
+            float mx = x0 + ((qx + 0.5f) * MeshMetres), mz = z0 + ((qz + 0.5f) * MeshMetres);
+            // A pad is a clearing and a pin or set piece keeps its ground, so neither takes a field or a track.
+            bool carved = false, pad = false;
+            foreach (var (a, b) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
+            {
+                carved |= _carve != null && _carve[((qz + b) * stride * Samples) + ((qx + a) * stride)] > 1f;
+                pad |= PadAt(x0 + ((qx + a) * MeshMetres), z0 + ((qz + b) * MeshMetres));
+            }
+            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !PavedNear(mx, mz, MeshMetres)
+                && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
+        }
+
+        /// <summary>A quad's slope, its corners' rise over its width.</summary>
+        internal float QuadSlope(int qx, int qz)
+        {
+            int stride = (int)(MeshMetres / Spacing);
+            float h00 = At(qx * stride, qz * stride), h10 = At((qx + 1) * stride, qz * stride);
+            float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
+            return new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * MeshMetres);
+        }
+
         /// <summary>The share of <paramref name="hill"/> laid on tile ground at <paramref name="tile"/> metres: none at
         /// the sea, all of it on the basin. Above the basin a hill banks against a rise and buries its foot. The share
         /// falls by one over the hill's own height and a margin, so the drawn ground still climbs with the tile. A mesa
@@ -2521,7 +2572,7 @@ public static class GeneratedWorld
         private void LayFields()
         {
             var f = _profile.Fields;
-            int n = _quads, border = (int)MathF.Round(BorderMetres / MeshMetres), stride = (int)(MeshMetres / Spacing), half = Math.Max(f.Split / 2, 1);
+            int n = _quads, border = (int)MathF.Round(BorderMetres / MeshMetres), half = Math.Max(f.Split / 2, 1);
             var cellX = Survey(Hash(Seed, 0, 361) * f.SectionMetres, out var linesX);
             var cellZ = Survey(Hash(Seed, 0, 362) * f.SectionMetres, out var linesZ);
             SurveyX = linesX.ConvertAll(l => (l.Edge, l.Level));
@@ -2535,19 +2586,8 @@ public static class GeneratedWorld
             {
                 for (int qx = border; qx < n - border; qx++)
                 {
-                    float h00 = At(qx * stride, qz * stride), h10 = At((qx + 1) * stride, qz * stride);
-                    float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
-                    slope[(qz * n) + qx] = new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * MeshMetres);
-                    float mx = x0 + ((qx + 0.5f) * MeshMetres), mz = z0 + ((qz + 0.5f) * MeshMetres);
-                    // A pad is a clearing and a pin or set piece keeps its ground, so neither takes a field or a track.
-                    bool carved = false, pad = false;
-                    foreach (var (a, b) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
-                    {
-                        carved |= _carve != null && _carve[((qz + b) * stride * Samples) + ((qx + a) * stride)] > 1f;
-                        pad |= PadAt(x0 + ((qx + a) * MeshMetres), z0 + ((qz + b) * MeshMetres));
-                    }
-                    clear[(qz * n) + qx] = GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !PavedNear(mx, mz, MeshMetres)
-                        && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
+                    slope[(qz * n) + qx] = QuadSlope(qx, qz);
+                    clear[(qz * n) + qx] = SettleClear(qx, qz);
                 }
             }
 

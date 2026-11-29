@@ -77,6 +77,9 @@
     "seed_share": 0, "section_metres": 1609.344, "split": 4, "pasture_share": 0, "wheat_share": 0, "fallow_share": 0, "young_share": 0, "odd_share": 0,
     "max_slope": 0, "bed_above": 0, "keep_share": 0, "drought_share": 0, "scoured_min": 0, "scoured_max": 0, "scour_metres": 1, "drift_band": 0,
     "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
+  },
+  "settlements": {
+    "farms_per_section": 0, "derelict_share": 0, "drought_lean": 0, "settle_slope": 0, "towns_min": 0, "towns_max": 0, "town_slope": 0,
+    "bases_min": 0, "bases_max": 0, "barns_min": 0, "barns_max": 0, "barn_approach": 0
   }
 }
-

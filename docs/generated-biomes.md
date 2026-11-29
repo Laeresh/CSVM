@@ -101,6 +101,10 @@ too, so a new group never changes an older biome.
 - With Rich off, the land still carries the reference's sparse plants (C3's palms on its beaches).
 - The shore uses the reference's own surf texture and foam width.
 - Some features appear on only some seeds (the volcano on about half), so worlds differ.
+- Settlements are placed in world space, not as tile objects, on their own seeded stream after the fields
+  (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
+  cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
+  other biomes set to 0.
 
 ## What a biome offers missions
 

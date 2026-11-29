@@ -17,17 +17,21 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed partial class GeneratedModels : Node
 {
-    /// <summary>Where the model files and their textures are read from.</summary>
-    public const string Folder = "res://data/plains_models/models";
-
     /// <summary>The node names the definition swaps; each carries the role word the death swap matches.</summary>
     public const string HealthyName = "pm_healthy", DestroyedName = "pm_destroyed";
+
+    /// <summary>TUNE. Past this camera distance a model draws its far mesh, nearer its near one. The city models' near
+    /// meshes hand over to their boxes between 400 and 600 m (VegetationModels.NearM, FarM); this switches in the middle.</summary>
+    public const float LodMetres = 500f;
 
     // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
     private const string SiteName = "pm_site";
 
     // A placed model's name ending in this is the derelict variant, standing from its own file.
     private const string DerelictSuffix = "_derelict";
+
+    // The far meshes' node names, the standing model's and the wreck's.
+    private const string FarName = "pm_far", WreckFarName = "pm_wreck_far";
 
     // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
     private const float BlastDelay = 0.3f;
@@ -76,6 +80,10 @@ public sealed partial class GeneratedModels : Node
         _runtime = runtime;
         _seed = seed;
     }
+
+    /// <summary>Where the model files and their textures are read from. The test assembly binds a folder off
+    /// <c>res://</c>, which reads no model, since the glTF loader needs the engine.</summary>
+    public static string Folder { get; internal set; } = "res://data/plains_models/models";
 
     /// <summary>Every model a world can place, intact and derelict, in a stable order.</summary>
     public static IReadOnlyList<string> Names { get; } = Specs.Keys
@@ -134,6 +142,7 @@ public sealed partial class GeneratedModels : Node
 
             var anchor = found[0];
             HideHulls(anchor);
+            Lod(anchor);
             var spec = Specs[BaseOf(p.Model)];
             if (!defs.TryGetValue(p.Model, out var def))
                 defs[p.Model] = def = DefinitionFor(p.Model, spec, Footprint(p.Model)?.Size.Y ?? 4f);
@@ -252,6 +261,8 @@ public sealed partial class GeneratedModels : Node
             return cached;
         string path = $"{Folder}/{model}.glb.bin";
         Dictionary<string, List<Part>>? parts = null;
+        if (!Folder.StartsWith("res://", StringComparison.Ordinal))
+            return Files[model] = null;
         var state = new GltfState();
         if (FileAccess.FileExists(path) && new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
         {
@@ -307,6 +318,23 @@ public sealed partial class GeneratedModels : Node
                 mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             }
             HideHulls(child);
+        }
+    }
+
+    // Each near mesh hides past LodMetres and each far one nearer, by Godot's visibility range on the drawn meshes.
+    private static void Lod(Node node)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is MeshInstance3D mesh)
+            {
+                string name = node.Name.ToString();
+                if (name is FarName or WreckFarName)
+                    mesh.VisibilityRangeBegin = LodMetres;
+                else if (name is "pm_near" or "pm_wreck" || name.StartsWith("pm_debris", StringComparison.Ordinal))
+                    mesh.VisibilityRangeEnd = LodMetres;
+            }
+            Lod(child);
         }
     }
 
@@ -463,7 +491,8 @@ public sealed partial class GeneratedModels : Node
                 return null;
             int healthy = Group(HealthyName, true,
                 Node("pm_near", o.Name, stand, "near0", false, false),
-                Node("pm_collision", o.Name, stand, "collision", false, true));
+                Node("pm_collision", o.Name, stand, "collision", false, true),
+                Node(FarName, o.Name, stand, "far", false, false));
             var destroyedChildren = new List<int?>
             {
                 Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
@@ -471,6 +500,7 @@ public sealed partial class GeneratedModels : Node
             };
             for (int i = 0; wreck.ContainsKey($"debris{i}"); i++)
                 destroyedChildren.Add(Node($"pm_debris{i}", intact, wreck, $"debris{i}", derelict, false, recentre: true));
+            destroyedChildren.Add(Node(WreckFarName, intact, wreck, "wreck_far", derelict, false));
             int destroyed = Group(DestroyedName, false, destroyedChildren.ToArray());
             int site = Group(SiteName, true);
             string name = $"pm_{o.Name}_{index}";

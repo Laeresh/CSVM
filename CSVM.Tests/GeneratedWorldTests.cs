@@ -55,7 +55,7 @@ public class GeneratedWorldTests
 
     /// <summary>The Plains' survey grid: lines a quarter-quarter mile apart on quad edges, every fourth a section line. So fields
     /// are 6 or 7 quads and the mile holds on average. Fields cover most of the map at the profile's kind shares, keep off
-    /// pads, and a turned field's quads swap u and v. Tracks run only on section and half-mile lines and off pads. The
+    /// pads, and a turned field's quads swap u and v. Tracks run only on section and half-mile lines (and farm lanes) and off pads. The
     /// desert lays no grid.</summary>
     [Fact]
     public void APlainsWorldLaysASurveyGridOfSnappedFieldsAndTracks()
@@ -96,7 +96,8 @@ public class GeneratedWorldTests
                 {
                     Assert.False(pad && (field != GeneratedWorld.Field.None || g.TrackAt(qx, qz, dx, dz)), $"a field or track on a pad at quad {qx},{qz}");
                     int edge = dx != 0 ? qx + Math.Max(dx, 0) : qz + Math.Max(dz, 0);
-                    Assert.True(!g.TrackAt(qx, qz, dx, dz) || (dx != 0 ? g.SurveyX : g.SurveyZ).Any(l => l.Edge == edge && l.Level > 0), $"a track off the section and half-mile lines at quad {qx},{qz}");
+                    // A farm lane runs between two of its yard's quads.
+                    Assert.True(!g.TrackAt(qx, qz, dx, dz) || (g.YardAt(qx, qz) && g.YardAt(qx + dx, qz + dz)) || (dx != 0 ? g.SurveyX : g.SurveyZ).Any(l => l.Edge == edge && l.Level > 0), $"a track off the section and half-mile lines at quad {qx},{qz}");
                 }
             }
         }

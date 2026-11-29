@@ -125,6 +125,8 @@ public sealed record BiomeProfile
 
     public required FieldTune Fields { get; init; }
 
+    public required SettlementTune Settlements { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -701,5 +703,26 @@ public sealed record BiomeProfile
         /// <summary>The track's edge strip and its corner junction (<c>data/generated_ground</c> file stems), empty where none.</summary>
         public required string TrackEdge { get; init; }
         public required string TrackJunction { get; init; }
+    }
+
+    /// <summary>Settlements on the survey grid (<see cref="GeneratedSettlements"/>): <see cref="FarmsPerSection"/> farmsteads a
+    /// section, <see cref="DerelictShare"/> of them derelict. A farm on scoured ground ranks <see cref="DroughtLean"/> nearer
+    /// derelict. Towns, pirate bases at derelict farms and fly-through barns come by their counts. A barn's approach is
+    /// clear for <see cref="BarnApproach"/> metres past either end. Farms and barns stand on quads no steeper than <see cref="SettleSlope"/>,
+    /// towns on ones no steeper than <see cref="TownSlope"/>. All counts 0 lay none.</summary>
+    public sealed record SettlementTune
+    {
+        public required float FarmsPerSection { get; init; }
+        public required double DerelictShare { get; init; }
+        public required double DroughtLean { get; init; }
+        public required float SettleSlope { get; init; }
+        public required int TownsMin { get; init; }
+        public required int TownsMax { get; init; }
+        public required float TownSlope { get; init; }
+        public required int BasesMin { get; init; }
+        public required int BasesMax { get; init; }
+        public required int BarnsMin { get; init; }
+        public required int BarnsMax { get; init; }
+        public required float BarnApproach { get; init; }
     }
 }
