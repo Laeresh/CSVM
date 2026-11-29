@@ -1372,7 +1372,7 @@ recruit shows) and `crew-file-scrolled` (`career:crew-scrolled`: "3 to 9 of 9", 
 sheet, every RAISE greyed at no experience). *Runs on lb-c22b:* the same units, 140 passed;
 `-Filter career` 26 engine suites passed; `-Filter menu-original` 36 passed, engine errors clean.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at a90d3d097, which holds C22's personnel file, C24's aircraft rules, C29's Timeline and C31's third roster round, passed in 306.1 s: units 9711 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1474,7 +1474,7 @@ By file:
 `Original|Overlay|Hangar|Campaign`, 1125 passed; `-Filter career` 26 engine suites passed (the
 pinned `--career-seed=` suites among them); `-Filter menu-original` 36 passed, engine errors clean.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at a90d3d097, which holds C22's personnel file, C24's aircraft rules, C29's Timeline and C31's third roster round, passed in 306.1 s: units 9711 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1815,7 +1815,7 @@ offer's end, Day 4 "Captain fit to fly" and an offer's end, Days 5 and 6 empty; 
 Day 9 a pilot fit to fly, Day 11 "Shipyard done: Radio room to level 2", and "Later, day 20: Gus
 Haskins fit to fly" under Day 13).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at a90d3d097, which holds C22's personnel file, C24's aircraft rules, C29's Timeline and C31's third roster round, passed in 306.1 s: units 9711 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1966,7 +1966,7 @@ Gang" and the caret, "Enter starts the gang.", taken at `--frames=150` where the
 earlier `roster`, `roster-shelf`, `roster-open-log`, `roster-open-contract` and `roster-scuttle` show the
 second build (the smaller stretched log in front of the shelf, START under the blank log); `bridge` shows
 the Chart with no SCUTTLE under WAIT A DAY and the skip.
-**Verified.** <pending orchestrator run> The shelf's first build (one-press open, a SCUTTLE per spine)
+**Verified.** The complete battery on the career branch at a90d3d097, which holds C22's personnel file, C24's aircraft rules, C29's Timeline and C31's third roster round, passed in 306.1 s: units 9711 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical. The shelf's first build (one-press open, a SCUTTLE per spine)
 passed the complete battery on the career branch at ed1ed5a11, which holds C21's job tickets, C31's shelf,
 the needle-pinned tags and main through bd2ff1004, in 326.9 s: units 9701 passed (6 skipped), engine 614
 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
