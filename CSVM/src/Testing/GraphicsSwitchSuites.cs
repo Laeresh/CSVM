@@ -3383,9 +3383,11 @@ internal static class GraphicsSwitchSuites
         + "compiles nothing new: it only moves each material onto the twin it already compiled, "
         + "and no drawn material is left on the other mode's twin, the cockpit gauges' own copies "
         + "and the fade twins included; under either mode the cache keys whose texts agree draw "
-        + "one shader between them")]
+        + "one shader between them; a world surface's fog, scroll and edge clamp (a cutout's and a "
+        + "blend's too) and an aircraft's lit flag split Original's text and not Enhanced's")]
     internal static void ShaderTwins(TestContext ctx)
     {
+        CheckWorldTextsShare(ctx);
         RequireData(ctx);
         bool wasEnhanced = GraphicsMode.Enhanced;
         bool wasDrawn = Mech3.ShaderTwins.EnhancedDrawn;
@@ -3960,6 +3962,40 @@ internal static class GraphicsSwitchSuites
         foreach (var (id, count) in counts)
             text.Append(CultureInfo.InvariantCulture, $"{id:x}:{count} ");
         return new VertexReading(nodes, counts.Count, counts.Values.Sum(), text.ToString());
+    }
+
+    // Each pair is two world keys one bit apart. Original's texts differ, which is the control that the bit reaches the text.
+    private static void CheckWorldTextsShare(TestContext ctx)
+    {
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        static string World(bool shaded = false, bool blend = false, bool scissor = false, bool scroll = false,
+            bool clampUv = false, bool lit = true, bool fogged = true) =>
+            SceneBuilder.WorldShaderCode(shaded, blend, scissor, scroll, clampUv, lit, fogged);
+        var pairs = new (string Bit, Func<bool, string> Code)[]
+        {
+            ("fog on a fullbright surface", on => World(lit: false, fogged: on)),
+            ("fog on an aircraft", on => World(shaded: true, fogged: on)),
+            ("scroll", on => World(scroll: on)),
+            ("a cutout's edge clamp", on => World(scissor: true, clampUv: on)),
+            ("a blend's edge clamp", on => World(blend: true, clampUv: on)),
+            ("an aircraft's lit flag", on => World(shaded: true, lit: on)),
+        };
+        try
+        {
+            foreach (var (bit, code) in pairs)
+            {
+                GraphicsMode.Set(false);
+                bool originalSplits = code(true) != code(false);
+                GraphicsMode.Set(true);
+                bool enhancedShares = code(true) == code(false);
+                ctx.Check(originalSplits && enhancedShares,
+                    $"{bit} splits Original's world text ({originalSplits}) and Enhanced reads it as a uniform ({enhancedShares})");
+            }
+        }
+        finally
+        {
+            GraphicsMode.Set(wasEnhanced);
+        }
     }
 
     // Drawn materials whose cache shader is not the standing mode's twin.
