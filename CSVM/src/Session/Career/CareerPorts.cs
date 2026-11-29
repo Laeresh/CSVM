@@ -85,9 +85,18 @@ public static class CareerPorts
     public static Port? Of(string id) => All.FirstOrDefault(p => p.Id == id);
 
     /// <summary>The place the board and briefing name for <paramref name="stage"/>: its biome's port's, a coast's with
-    /// " coast" after it. Null for no stage or a biome no port flies.</summary>
-    public static string? PlaceOf(GeneratedStage? stage) =>
-        stage != null && All.FirstOrDefault(p => p.Biome == stage.Biome)?.Place is { } place ? place + (stage.Coast ? " coast" : string.Empty) : null;
+    /// " coast" after it. A biome no port flies takes the name of the port flying the chapter it borrows. Null for no stage.</summary>
+    public static string? PlaceOf(GeneratedStage? stage)
+    {
+        if (stage == null)
+        {
+            return null;
+        }
+
+        string? place = All.FirstOrDefault(p => p.Biome == stage.Biome)?.Place
+            ?? (BiomeProfile.Named(stage.Biome) is { } profile ? All.FirstOrDefault(p => p.Biome == null && p.World == profile.Chapter)?.Name : null);
+        return place == null ? null : place + (stage.Coast ? " coast" : string.Empty);
+    }
 
     /// <summary>The ports of <paramref name="json"/> in its order. An unknown key or region, a row without an id,
     /// name, world, region or nation, or no port at all throws. So does a biome the game cannot build over that world,

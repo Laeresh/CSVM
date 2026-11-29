@@ -69,7 +69,7 @@ public static class GeneratedSites
     public static GeneratedWorld.Grid Solve(string biome, int seed, Contract? contract = null, bool coast = false)
     {
         var tiles = SeamTiles.Load(biome);
-        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast, contract?.Generated?.Grid)
+        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast, seed), coast, contract?.Generated?.Grid)
             ?? throw new InvalidOperationException($"no {biome} tile set fits the generated world");
     }
 
@@ -95,9 +95,11 @@ public static class GeneratedSites
 
     /// <summary>The tiles a generated world pins for <paramref name="contract"/>: a strike's flat
     /// base, turned and placed inside the repeated border by draws from the contract's seed. With
-    /// <paramref name="coast"/> it stands landward of the coast cells. None for another job or a set without the base.
+    /// <paramref name="coast"/> it stands landward of the coast cells. Over an archipelago it fills the block of land
+    /// <see cref="GeneratedWorld.StrikeBlock"/> holds for the <paramref name="world"/> seed, else the contract's own world seed.
+    /// None for another job, a set without the base, or an archipelago with no world seed.
     /// The world build and the catalogue both solve with these.</summary>
-    public static IReadOnlyList<TileSolver.Pin> PinsFor(Contract? contract, SeamTiles? tiles, bool coast = false)
+    public static IReadOnlyList<TileSolver.Pin> PinsFor(Contract? contract, SeamTiles? tiles, bool coast = false, int? world = null)
     {
         int tile = tiles?.Tiles.Select(t => t.Name).ToList().IndexOf(BaseTile) ?? -1;
         if (contract?.Job != JobType.Strike || tile < 0)
@@ -108,6 +110,18 @@ public static class GeneratedSites
         int rotation = dice.Range(0, 0, 3);
         var (width, depth) = tiles!.SizeOf(tile, rotation);
         var profile = tiles.Profile!;
+        if (GeneratedWorld.LayoutOf(profile, coast) == BiomeProfile.Archipelago)
+        {
+            if ((world ?? contract.Generated?.Seed) is not { } seed)
+            {
+                return Array.Empty<TileSolver.Pin>();
+            }
+
+            // The drawn turn, or the next, whichever lies along the block.
+            var block = GeneratedWorld.StrikeBlock(seed, profile);
+            rotation = (width, depth) == (block.Cols, block.Rows) ? rotation : (rotation + 1) % 4;
+            return new[] { new TileSolver.Pin(tile, rotation, block.Col, block.Row) };
+        }
         int border = GeneratedWorld.BorderCells(profile), n = GeneratedWorld.ChunksPerSide;
         int low = coast ? border + profile.Sea.CoastCells : border;
         return new[] { new TileSolver.Pin(tile, rotation, dice.Range(1, border, n - border - width), dice.Range(2, low, n - border - depth)) };
@@ -120,20 +134,21 @@ public static class GeneratedSites
     {
         ArgumentNullException.ThrowIfNull(grid);
         float inner = grid.HalfExtent - grid.BorderMetres;
-        var area = new Rect2(GeneratedWorld.Centre.X - inner, GeneratedWorld.Centre.Y - inner, 2f * inner, 2f * inner);
+        var area = new Rect2(grid.Centre.X - inner, grid.Centre.Y - inner, 2f * inner, 2f * inner);
         float Wander(float x, float z, int channel) => LaneWander * Math.Clamp((grid.Noise(x, z, WanderMetres, channel) - 0.5f) / 0.15f, -1f, 1f);
         return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
-            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls);
+            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks);
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock.
     /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.
     /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its
-    /// <see cref="Clear"/> at the biome's <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team. Where it starts and flies
-    /// comes from the routes and the ground alone, so any biome's world places them the same way.</summary>
+    /// <see cref="Clear"/> at the biome's <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
+    /// from the routes and the ground alone. The catalogue names <paramref name="landmarks"/>; a volcano gets a route circling it.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
-        CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null)
+        CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null,
+        IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -177,10 +192,24 @@ public static class GeneratedSites
             nets.Add(new AiNet { Id = nets.Count, Name = $"gen_base_{nets.Count - lanes}", Nodes = at, Edges = new List<(int, int)>() });
         }
 
+        // After the hulls and the bases, so their places and names stand as on a world without landmarks.
+        var named = new List<LandmarkSite>();
+        foreach (var mark in landmarks ?? Array.Empty<GeneratedWorld.Landmark>())
+        {
+            var circuit = mark.Kind == GeneratedWorld.VolcanoKind && lanes > 0 ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count) : null;
+            if (circuit != null)
+            {
+                nets.Add(circuit);
+            }
+
+            named.Add(new LandmarkSite(mark.Kind, mark.Position, mark.Radius, circuit?.Name));
+        }
+
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
         return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
-            .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
+            .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
+            .WithLandmarks(named);
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.
@@ -275,6 +304,41 @@ public static class GeneratedSites
             }
         }
         return placed;
+    }
+
+    // The lane route passing nearest the landmark, joined to a ring round the landmark's foot, so a patrol on it flies past.
+    // Ring and link legs stay within MaxLeg and each point clears its own ground, as a lane's do. The lane's points lead.
+    private static AiNet Circuit(List<AiNet> lanes, GeneratedWorld.Landmark mark, IGroundProbe ground, float clearance, int id)
+    {
+        var middle = new Vector2(mark.Position.X, mark.Position.Z);
+        float Flat(Vector3 p) => new Vector2(p.X, p.Z).DistanceTo(middle);
+        var lane = lanes.MinBy(n => n.Nodes.Min(p => Flat(p.Position)))!;
+        var nodes = new List<AiNetNode>(lane.Nodes);
+        var edges = new List<(int A, int B)>(lane.Edges);
+        AiNetNode At(Vector2 p) => new(new Vector3(p.X, Clear(ground, p.X, p.Y, clearance), p.Y), Array.Empty<float>());
+
+        int first = nodes.Count, count = Math.Max(8, (int)MathF.Ceiling(Mathf.Tau * mark.Radius / MaxLeg));
+        for (int k = 0; k < count; k++)
+        {
+            float a = Mathf.Tau * k / count;
+            nodes.Add(At(middle + (new Vector2(MathF.Sin(a), MathF.Cos(a)) * mark.Radius)));
+            edges.Add((first + k, first + ((k + 1) % count)));
+        }
+
+        int from = Enumerable.Range(0, first).MinBy(i => Flat(nodes[i].Position));
+        int to = Enumerable.Range(first, count).MinBy(i => nodes[i].Position.DistanceTo(nodes[from].Position));
+        var a0 = new Vector2(nodes[from].Position.X, nodes[from].Position.Z);
+        var b0 = new Vector2(nodes[to].Position.X, nodes[to].Position.Z);
+        int legs = Math.Max(1, (int)MathF.Ceiling(a0.DistanceTo(b0) / MaxLeg)), last = from;
+        for (int k = 1; k < legs; k++)
+        {
+            nodes.Add(At(a0.Lerp(b0, (float)k / legs)));
+            edges.Add((last, nodes.Count - 1));
+            last = nodes.Count - 1;
+        }
+
+        edges.Add((last, to));
+        return new AiNet { Id = id, Name = "gen_" + mark.Kind, Nodes = nodes, Edges = edges };
     }
 
     // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's

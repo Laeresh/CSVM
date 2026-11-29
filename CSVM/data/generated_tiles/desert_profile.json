@@ -27,7 +27,7 @@
     "metres": 1100, "depth": 130, "warp": 110, "ridge_width": 2.6,
     "region_metres": 3500, "region_above": 0.51, "region_soft": 0.04,
     "basin": 135, "sea_high": 100, "margin": 30, "hold_beyond": 600,
-    "clear_metres": 600, "clear_share": 0.4
+    "clear_metres": 600, "clear_share": 0.4, "hold_mean": 0
   },
   "ridges": {
     "lift": 0, "cliff_tile": 40, "metres": 1500, "depth": 0, "warp": 150, "ridge_width": 2.4,

@@ -557,7 +557,18 @@ public static class GeneratedWorld
     /// and round the islands. Each island is a bump at a seeded centre, as wide as its share of the land, plus the sea noise.
     /// The land is the highest corners, as many as stand <see cref="BiomeProfile.SeaTune.LandShare"/> after
     /// <see cref="TidyIslands"/>. The first and largest holds <see cref="StrikeCorners"/> of land, room for a strike's airfield.</summary>
-    internal static bool[,] IslandCorners(int seed, BiomeProfile profile)
+    internal static bool[,] IslandCorners(int seed, BiomeProfile profile) => IslandCorners(seed, profile, out _);
+
+    /// <summary>The cells (low column and row, columns and rows) of the all-land block <see cref="IslandCorners"/> holds on
+    /// <paramref name="seed"/>'s largest island, where a strike pins its airfield.</summary>
+    internal static (int Col, int Row, int Cols, int Rows) StrikeBlock(int seed, BiomeProfile profile)
+    {
+        IslandCorners(seed, profile, out var block);
+        return block;
+    }
+
+    /// <summary><see cref="IslandCorners(int, BiomeProfile)"/>, with its <see cref="StrikeBlock"/> as <paramref name="strike"/>.</summary>
+    internal static bool[,] IslandCorners(int seed, BiomeProfile profile, out (int Col, int Row, int Cols, int Rows) strike)
     {
         const int n = ChunksPerSide;
         var t = profile.Sea;
@@ -599,6 +610,7 @@ public static class GeneratedWorld
         var (wi, wr) = rng.NextDouble() < 0.5 ? StrikeCorners : (StrikeCorners.Z, StrikeCorners.X);
         int bi = Math.Clamp((int)Math.Round(centres[0].I - (wi / 2.0) + 0.5), lo, hi - wi + 1);
         int br = Math.Clamp((int)Math.Round(centres[0].R - (wr / 2.0) + 0.5), lo, hi - wr + 1);
+        strike = (bi, br, wi - 1, wr - 1);
         for (int r = br; r < br + wr; r++)
         {
             for (int i = bi; i < bi + wi; i++)
@@ -1643,6 +1655,35 @@ public static class GeneratedWorld
             int Folded(int i) => (int)MathF.Round((FoldBorder((i * Spacing) - HalfExtent, HalfExtent, BorderMetres) + HalfExtent) / Spacing);
             _wash = Channels();
             var cones = _cones = Cones(holdBeyond);
+            float Hills(int i, int j, float x, float z) => Hill(x, z) * (1f - Mathf.SmoothStep(0f, clearShare, rise[(Folded(j) * Samples) + Folded(i)]));
+
+            // Each pin's level for the hills and highlands: HoldMean times their mean over the land in the band past the hold's fade.
+            // So a pad among high ground meets it, not in a pit. The desert's 0 holds them flat.
+            var level = new float[held.Length];
+            for (int k = 0; k < level.Length && hills.HoldMean > 0f; k++)
+            {
+                double sum = 0.0;
+                int count = 0;
+                float band = 2f * holdBeyond;
+                int i0 = Math.Max(0, Sample(Pinned[k].Position.X - band, Centre.X)), i1 = Math.Min(Samples - 1, Sample(Pinned[k].End.X + band, Centre.X));
+                int j0 = Math.Max(0, Sample(Pinned[k].Position.Y - band, Centre.Y)), j1 = Math.Min(Samples - 1, Sample(Pinned[k].End.Y + band, Centre.Y));
+                for (int j = j0; j <= j1; j++)
+                {
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing), tile = _h[(j * Samples) + i];
+                        if (tile > 0f && Hold(k, x, z, holdBeyond) <= 0f && Hold(k, x, z, band) > 0f)
+                        {
+                            float hill = Hills(i, j, x, z);
+                            sum += (hill * HillWeight(tile, hill, hills, seaLow) * Inward(i, j)) + (Highland(x, z) * Mathf.SmoothStep(0f, cliffTile, tile));
+                            count++;
+                        }
+                    }
+                }
+
+                level[k] = count > 0 ? hills.HoldMean * (float)(sum / count) : 0f;
+            }
+
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
             var rowHighest = new float[Samples];
             System.Threading.Tasks.Parallel.For(0, Samples, j =>
@@ -1652,7 +1693,7 @@ public static class GeneratedWorld
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
                     float tile = _h[(j * Samples) + i];
-                    float hill = Hill(x, z) * (1f - Mathf.SmoothStep(0f, clearShare, rise[(Folded(j) * Samples) + Folded(i)]));
+                    float hill = Hills(i, j, x, z);
                     float high = tile > 0f ? Highland(x, z) : 0f;
                     for (int k = 0; k < held.Length && (hill > 0f || high > 0f); k++)
                     {
@@ -1664,6 +1705,13 @@ public static class GeneratedWorld
                     {
                         // Grown in over the first metres of tile above the sea, not with the inland share: a highland's coast is a cliff.
                         _h[(j * Samples) + i] += high * Mathf.SmoothStep(0f, cliffTile, tile);
+                    }
+                    for (int k = 0; k < level.Length; k++)
+                    {
+                        if (level[k] != 0f)
+                        {
+                            _h[(j * Samples) + i] += level[k] * Hold(k, x, z, holdBeyond) * Mathf.SmoothStep(0f, aboveSea, tile);
+                        }
                     }
                     foreach (var cone in cones)
                     {

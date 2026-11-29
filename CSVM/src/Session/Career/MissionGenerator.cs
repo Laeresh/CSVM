@@ -446,6 +446,9 @@ public static class MissionGenerator
         }
 
         var route = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)];
+        // A route circling a landmark (a generated world's volcano) is the patrol's, so the flight passes it. The draw above stays,
+        // so every later draw is a chapter world's.
+        route = catalogue.Landmarks.Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).FirstOrDefault(r => r != null) ?? route;
         var centre = route.Centre;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
