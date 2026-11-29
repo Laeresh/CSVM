@@ -630,8 +630,10 @@ public sealed class CityDressing
                 Mesh = mesh,
                 InstanceCount = list.Count,
             };
-            mm.Buffer = Buffer(list, centre);
-            bytes += mm.Buffer.Length * sizeof(float);
+            // Count the packed array, not mm.Buffer: its getter is a GPU readback here (#446).
+            var buffer = Buffer(list, centre);
+            mm.Buffer = buffer;
+            bytes += buffer.Length * sizeof(float);
             var group = far ? FarRoot : NearRoot;
             var node = new MultiMeshInstance3D
             {
