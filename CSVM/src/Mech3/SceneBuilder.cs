@@ -499,7 +499,7 @@ void fragment() {
     // The source UVs are exact 0.0/1.0 at the fold, so this only absorbs float noise.
     private const float UvEpsilon = 1e-6f;
 
-    // An unclamped axis's uv_edge_inset, the shader's default: clamp(x, -1e30, 1 + 1e30) returns x.
+    // An unclamped axis's uv_edge_inset, the default the shader text writes: clamp(x, -1e30, 1 + 1e30) returns x.
     private const float NoEdgeClamp = -1e30f;
 
     // The within-mesh equal-priority tie-break, reproducing the original's draw order (drawn later
@@ -2730,10 +2730,12 @@ void light() {{
             mat.SetShaderParameter("scroll_rate", scroll);
         // Half a texel keeps every bilinear tap inside the texture without cropping any
         // visible content: sampling at exactly the inset returns the pure edge texel.
-        if (tex != null && edgeClamp != UvClampAxes.None)
+        // A sampler-clamped surface carries both insets too: the Enhanced text clamps it in the shader.
+        var insetAxes = clampUv ? UvClampAxes.Both : edgeClamp;
+        if (tex != null && insetAxes != UvClampAxes.None)
             mat.SetShaderParameter("uv_edge_inset", new Vector2(
-                edgeClamp.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : NoEdgeClamp,
-                edgeClamp.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : NoEdgeClamp));
+                insetAxes.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : NoEdgeClamp,
+                insetAxes.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : NoEdgeClamp));
         return mat;
     }
 
@@ -2937,13 +2939,16 @@ void light() {{
             if (!planeShadow && !xrInterior)
                 sb.AppendLine("uniform vec3 light_origin = vec3(0.0);");
         }
+        // Enhanced clamps a surface inside the unit square in the shader, so it shares a tiling surface's
+        // shader. Each text costs every Enhanced load its advanced variants.
+        bool samplerClamp = clampUv && !GraphicsMode.Enhanced;
         if (textured)
         {
             // Anisotropic mipmap filtering: the world is viewed at grazing angles from the air,
             // where isotropic selection blurs the ground to mush, and no higher-resolution archive
             // exists to fix it with (docs/formats/README.md on the rtexture tiers).
             sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, "
-                + (clampUv ? "repeat_disable;" : "repeat_enable;"));
+                + (samplerClamp ? "repeat_disable;" : "repeat_enable;"));
             // The chapter's own mip LOD bias, one global because the original's is one device
             // render state a chapter sets once (docs/org/textures.md).
             sb.AppendLine(MipBiasInclude);
@@ -2958,9 +2963,9 @@ void light() {{
             sb.AppendLine(TimeInclude);
             sb.AppendLine("uniform vec2 scroll_rate = vec2(0.0);");
         }
-        // Single-axis edge clamp (UvAxesWithinUnitSquare): a fitting axis clamps half a texel in. A uniform,
-        // since each text costs every load its advanced variants (#438); the default ±1e30 changes nothing.
-        if (textured)
+        // The edge clamp (UvAxesWithinUnitSquare): a fitting axis clamps half a texel in. A uniform, so a
+        // clamped surface shares its text; the default (NoEdgeClamp) changes nothing.
+        if (textured && !samplerClamp)
             sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // A replacement's textured surface also takes its glTF baseColorFactor here, the texture's multiplier.
         if (!textured || replacement)
@@ -3077,7 +3082,8 @@ void fragment() {{");
         {
             sb.AppendLine(scroll ? "    vec2 suv = UV + scroll_rate * csky_time;"
                 : "    vec2 suv = UV;");
-            sb.AppendLine("    suv = clamp(suv, uv_edge_inset, 1.0 - uv_edge_inset);");
+            if (!samplerClamp)
+                sb.AppendLine("    suv = clamp(suv, uv_edge_inset, 1.0 - uv_edge_inset);");
             sb.AppendLine($"    vec4 base_col = {SampleAlbedo("suv")};");
         }
         else
