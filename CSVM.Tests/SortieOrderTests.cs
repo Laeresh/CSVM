@@ -7,7 +7,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>The career's flight check order: fit planes and pilots only, and slug free. Specialist rounds and
-/// rockets load only as full loads the hold covers (decisions 19, 28 and 36).</summary>
+/// rockets load only as full loads the hold covers (career-loop decisions 19, 28 and 36).</summary>
 public class SortieOrderTests
 {
     [Fact]

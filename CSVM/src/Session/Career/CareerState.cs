@@ -35,7 +35,7 @@ public enum DefenceKind
     /// <summary>Raiders who ambushed a trip, at the port it moored at.</summary>
     Ambush,
 
-    /// <summary>The moneylender's collectors at the mooring, after a second missed instalment (decision 11).</summary>
+    /// <summary>The moneylender's collectors at the mooring, after a second missed instalment (living-sky decision 11).</summary>
     Collectors,
 
     /// <summary>The law's hunt at the mooring while <see cref="Notoriety.HuntOn"/>; B15 flies its navy hull and ace.</summary>
@@ -98,7 +98,7 @@ public sealed class CareerState
     /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
     public Spoils Spoils { get; }
 
-    /// <summary>Whether the career is over: the collectors won with the hull down (decision 4). The save stays, read as
+    /// <summary>Whether the career is over: the collectors won with the hull down (living-sky decision 4). The save stays, read as
     /// finished; every action that passes time, spends, hires or takes a contract is refused. The setter is the store's seam.</summary>
     public bool Finished { get; internal set; }
 

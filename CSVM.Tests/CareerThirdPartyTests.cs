@@ -12,7 +12,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>Phase 5 B11: a sortie's third parties (decision 6). Bounty hunters fly on the enemy team from heat 50.
+/// <summary>Phase 5 B11: a sortie's third parties (living-sky decision 6). Bounty hunters fly on the enemy team from heat 50.
 /// Hunters after a pirate gang target and the employer's support fly on the gang's team, a grudging rival on team 3.
 /// Each draws on its own key of the <c>"third"</c> stream, so the contract's sortie is the one generated without them.</summary>
 public class CareerThirdPartyTests

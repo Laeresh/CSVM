@@ -11,7 +11,7 @@ public enum JobType
     Patrol,
     Strike,
 
-    /// <summary>A base defence against raiders who ambushed a trip (phase 3, decision 16); never
+    /// <summary>A base defence against raiders who ambushed a trip (zeppelin-travel decision 16); never
     /// on a board (<see cref="CareerSorties.CanFly"/>), taken through <see cref="Jobs.TakeDefence"/>.</summary>
     Defence,
 
@@ -110,7 +110,7 @@ public sealed record Contract(
 /// size, rolled from the port's seed and the day. Every offer flies the port's world, a job that
 /// world can fly (<see cref="CareerSorties.CanFly"/>), and a generated world's port offers only that world. The region's
 /// threat floor is the lowest rating offered, and lower ratings come more often than high ones. A board in a region with a
-/// generated world's port also offers that port's contracts after its own (decision 27), on ids below 0.
+/// generated world's port also offers that port's contracts after its own (PLAN-generated-worlds decision 27), on ids below 0.
 /// </summary>
 public sealed class ContractBoard
 {

@@ -255,7 +255,7 @@ internal sealed class Site
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
-    // A base defence's hull (decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
+    // A base defence's hull (zeppelin-travel decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
     // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp and sealing.
     internal void ArmDefence(Node3D hull)
     {
@@ -349,7 +349,7 @@ internal sealed class Site
         Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(_engines * CareerTunes.Default.SurrenderEngineShare)} of its {_engines} pooled engines");
     }
 
-    // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human on
+    // full-board B13 and decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human on
     // the crane docking's approach under its dock then boards it. Keyed on the hull, not the job; a hunt's navy hull (B15)
     // never strikes, provisional.
     internal void StepPrize(IReadOnlyList<PlayerRig> rigs)
@@ -415,7 +415,7 @@ internal sealed class Site
         return true;
     }
 
-    // B19, decision 26 on the site: the gang's rounds damage no part of a placed copy, the raiders' still do.
+    // full-board B19, zeppelin-travel decision 26 on the site: the gang's rounds damage no part of a placed copy, the raiders' still do.
     // Wraps the hulls' gate, which OppositionStage set before the director begins.
     internal void GateSiteFire(ProjectilePool projectiles, AnimRuntime world)
     {

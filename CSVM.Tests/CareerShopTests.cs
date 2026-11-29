@@ -7,7 +7,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The one work queue, Careful and the quartermaster (A5, decision 27). A repair splits into
+/// <summary>The one work queue, Careful and the quartermaster (A5, zeppelin-travel decision 27). A repair splits into
 /// fixes priced as the yard prices them. A fit mechanic works the queue in order, several small fixes
 /// in a day, cheaper than the yard; a queued plane cannot fly. Without a mechanic the port's crew works
 /// it at the yard's price. A Careful last pilot cuts any repair; a fit quartermaster moves every price.

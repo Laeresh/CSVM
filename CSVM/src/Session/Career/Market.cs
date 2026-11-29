@@ -132,7 +132,7 @@ public sealed class Market
     }
 
     /// <summary>Sells <paramref name="lots"/> lots of specialist rounds out of the hold. Slug is
-    /// never sold (decision 42); refused, too, when the hold lacks the rounds.</summary>
+    /// never sold (career-loop decision 42); refused, too, when the hold lacks the rounds.</summary>
     public bool SellRounds(AmmoLine line, int lots)
     {
         if (line.Kind == AmmoKind.Slug || lots <= 0 || lots * PortShelf.RoundsPerLot > Hold.RoundsOf(line))
@@ -277,7 +277,7 @@ public sealed class Market
     private int SalePrice(int catalogue, bool damaged, int count, int marked) =>
         (marked * SellPrice(catalogue, damaged, salvaged: true)) + ((count - marked) * SellPrice(catalogue, damaged));
 
-    // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (decision 25).
+    // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (wingmen-market decision 25).
     private int QuartermasterSkill() =>
         _career.Hands.Crew.Where(c => c.Role == CrewRole.Quartermaster && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
 }

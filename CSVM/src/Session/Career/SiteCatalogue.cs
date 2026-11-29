@@ -88,7 +88,7 @@ public sealed class SiteCatalogue
     /// <summary>A generated world's flat base pads, the large first; empty on a chapter's world.</summary>
     public IReadOnlyList<PadSite> Pads { get; }
 
-    /// <summary>Where the gang's zeppelin moors on this world (decision 13), one of its zeppelin
+    /// <summary>Where the gang's zeppelin moors here (zeppelin-travel decision 13), one of its zeppelin
     /// records: a Pandora record first, then a friendly one, then any. Of those, the one nearest the
     /// mean of the mission starts, the first harvested on a tie. Null on a world with no record.</summary>
     public ZeppelinSite? Mooring { get; }

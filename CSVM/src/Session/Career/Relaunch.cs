@@ -14,7 +14,7 @@ namespace CSVM.Session.Career;
 internal readonly record struct RelaunchKeys(bool Respawn, bool Confirm, bool Up, bool Down);
 
 /// <summary>
-/// A career sortie's relaunch (decision 15), owned by <see cref="CareerDirector"/>. The captain's down asks
+/// A career sortie's relaunch (zeppelin-travel decision 15), owned by <see cref="CareerDirector"/>. The captain's down asks
 /// <see cref="Offer"/>, which refuses or holds the wreck whole with a <see cref="RelaunchOffer"/> standing.
 /// The director steps it and, on a pick, rebuilds the captain on the spare <see cref="Take"/> hands it, through
 /// <see cref="SwapCaptain"/>. It also rolls each gang plane's injury at its down (<see cref="InjuryAtDown"/>).
@@ -126,7 +126,7 @@ internal sealed class Relaunch
         return seat;
     }
 
-    /// <summary>Decision 15: the roll is made at the down, so a badly hurt captain is refused the relaunch. Its
+    /// <summary>zeppelin-travel decision 15: the roll is made at the down, so a badly hurt captain is refused the relaunch. Its
     /// effect is the career's, after the sortie. Keyed by the contract's seed and the plane.</summary>
     internal InjuryOutcome InjuryAtDown(CareerSeatSpec seat, IEnumerable<int> zoneDamage, bool bailed, bool captain)
     {
@@ -140,7 +140,7 @@ internal sealed class Relaunch
     }
 }
 
-/// <summary>The relaunch offered to a downed captain (decision 15), engine-free: the spares' names,
+/// <summary>The relaunch offered to a downed captain (zeppelin-travel decision 15), engine-free: the spares' names,
 /// the seconds left and the list's pick. It reads each step's controls by their edges, so one held
 /// through the down fires nothing until let go. A fresh respawn press opens the list. Up and down
 /// move the pick, wrapping, and respawn or confirm then launches it.</summary>

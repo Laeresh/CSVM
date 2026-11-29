@@ -113,7 +113,7 @@ internal sealed class GangFlight
         }
     }
 
-    /// <summary>Decision 14 for each gang plane: a zone whose structure a hit reached this step damages what it holds.</summary>
+    /// <summary>career-loop decision 14 for each gang plane: a zone whose structure a hit reached this step damages what it holds.</summary>
     internal void StepParts()
     {
         foreach (var plane in _gang)
@@ -136,7 +136,7 @@ internal sealed class GangFlight
         }
     }
 
-    /// <summary>Every gang plane's report; a captain's down withdraws every wingman still flying (decision 21).</summary>
+    /// <summary>Every gang plane's report; a captain's down withdraws every wingman still flying (zeppelin-travel decision 21).</summary>
     internal List<PlaneReport> Reports(bool captainDown) => _gang.Select(g => g.Report(withdrawn: captainDown && _wingmen.Contains(g))).ToList();
 
     /// <summary>Freezes the captain's report before the relaunch's swap frees its aircraft.</summary>
@@ -417,7 +417,7 @@ internal sealed class GangFlight
         Break(plane, plane.Carried);
     }
 
-    // Decision 14 for a hit taken now: a zone whose structure a hit reached damages what it holds.
+    // career-loop decision 14 for a hit taken now: a zone whose structure a hit reached damages what it holds.
     private void BreakHitParts(GangPlane plane)
     {
         if (plane.Crashed || plane.Aircraft.Damage is not { } damage)
@@ -429,7 +429,7 @@ internal sealed class GangFlight
         {
             if (damage.Parts.TryGetValue(zone, out var state) && state.Hp < state.Def.MaxHp && plane.Breached.Add(zone))
             {
-                // Decision 43: a breach silences only this zone's muzzles, so a pair fires on from its
+                // career-loop decision 43: a breach silences only this zone's muzzles, so a pair fires on from its
                 // other side. A gun's last muzzle stays bound, since the reticle reads their midpoint.
                 foreach (var (gun, muzzle) in plane.MuzzlesIn(zone))
                 {
@@ -448,7 +448,7 @@ internal sealed class GangFlight
         }
     }
 
-    // Decision 14: a damaged gun cannot fire and a damaged engine loses thrust, in a career sortie only.
+    // career-loop decision 14: a damaged gun cannot fire and a damaged engine loses thrust, in a career sortie only.
     // A carried damaged gun is silent whole; a breach mid-sortie silences its muzzles first.
     private void Break(GangPlane plane, PlaneParts parts, bool wholeGuns = true)
     {

@@ -12,7 +12,7 @@ namespace CSVM.Tests;
 
 /// <summary>The escort (phase 4 B14): the client defence's hull, flying its record's route on the player's
 /// team, against the client defence's two raider waves. It is won at <see cref="CareerTunes.EscortSeconds"/>
-/// or with every raider down, and lost with the hull at half its gas bags (decision 13).</summary>
+/// or with every raider down, and lost with the hull at half its gas bags (full-board decision 13).</summary>
 public class CareerEscortTests
 {
     // The suite's --career-seed= escort on C3, threat 3, far from the mooring.

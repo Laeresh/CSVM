@@ -41,7 +41,7 @@ internal static class CareerWeatherSuites
                 {
                     var variant = WeatherState.Load(zrdr)!;
                     variants.Add(new WeatherVariant(mission, Label(hostWeather, variant, mission)));
-                    // A career sortie flies the variant under the world's day or night (decision 11).
+                    // A career sortie flies the variant under the world's day or night (full-board decision 11).
                     ctx.Check(NightOf(variant) == night, $"{chapter}/{mission}'s weather keeps the world's {(night ? "night" : "day")}");
                 }
             }

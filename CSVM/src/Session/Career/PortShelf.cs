@@ -7,7 +7,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The port's shelf, rolled each payday so a market can run out. Slug is not sold: every gun carries
-/// it without limit (decision 42). Specialist rounds sell in lots of a hundred, and rockets singly. The
+/// it without limit (career-loop decision 42). Specialist rounds sell in lots of a hundred, and rockets singly. The
 /// market beside it offers bare airframes, rolled by the catalogue's availability, and guns and
 /// engines. Prices and the money are <see cref="CareerState"/>'s; the shelf only holds the stock.
 /// </summary>

@@ -294,7 +294,7 @@ public sealed class CareerSortieDraft
     }
 
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
-    /// stays out of it, so its plane does not fly (decision 27).</summary>
+    /// stays out of it, so its plane does not fly (wingmen-market decision 27).</summary>
     public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal);
 
     /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
@@ -510,8 +510,8 @@ public sealed class CareerSortieDraft
 
 /// <summary>The career sortie's ammo selection for the seat <see cref="CareerSortieDraft.AmmoSeat"/> names, which the
 /// logbook's armourer's chit edits (C35). It picks a kind per gun group and a rocket per pylon, edited as a working copy
-/// until ACCEPT. A specialist round or rocket the hold cannot cover as a full load is greyed (decision 36), and slug is
-/// always there (decision 28).</summary>
+/// until ACCEPT. A specialist round or rocket the hold cannot fully cover is greyed (career-loop decision 36), and slug is
+/// always there (career-loop decision 28).</summary>
 public sealed class CareerAmmoPage
 {
     private const string Section = CampaignLayout.AmmoSection;

@@ -134,7 +134,7 @@ public class CareerCargoRaidTests
         }
     }
 
-    // Decision 12 through A4 and A5: a boarded transport's crates go to the hold, its crew to the brig.
+    // full-board decision 12 through A4 and A5: a boarded transport's crates go to the hold, its crew to the brig.
     // No zeppelin prize is kept.
     [Fact]
     public void ABoardedTransport_FillsTheHoldAndBrig_AndKeepsNoZeppelin()

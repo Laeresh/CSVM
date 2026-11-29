@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace CSVM.Session.Career;
 
-/// <summary>The zeppelin's nine modules (phase 3 decision 10, phase 4's last three). A save keys each
+/// <summary>The zeppelin's nine modules (zeppelin-travel decision 10, phase 4's last three). A save keys each
 /// by name, so a later module appends and an older save reads it at level 1.</summary>
 public enum ZeppelinModule
 {
@@ -59,10 +59,10 @@ public sealed class Zeppelin
     /// <summary>The shipyard's work in progress, or null.</summary>
     public YardWork? Work { get; internal set; }
 
-    /// <summary>Whether the shipyard is at work, which keeps the zeppelin from travelling (decision 11).</summary>
+    /// <summary>Whether the shipyard is at work, which keeps the zeppelin from travelling (zeppelin-travel decision 11).</summary>
     public bool InYard => Work != null;
 
-    /// <summary>Whether the gas cells are wrecked, slowing travel until repaired (decision 17).</summary>
+    /// <summary>Whether the gas cells are wrecked, slowing travel until repaired (zeppelin-travel decision 17).</summary>
     public bool GasCellsWrecked { get; internal set; }
 
     /// <summary>The levels above 1 summed over every module, which the upkeep charges.</summary>
@@ -99,7 +99,7 @@ public sealed class Zeppelin
     /// <summary>The most captives the brig holds.</summary>
     public int BrigCap => AtLevel(Tunes.BrigCaps, ZeppelinModule.Brig);
 
-    /// <summary>The negotiation points the radio room gives every contract (decisions 2, 7); a contract's
+    /// <summary>The negotiation points the radio room gives every contract (full-board decisions 2, 7); a contract's
     /// own are <see cref="Jobs.NegotiationPointsFor"/>.</summary>
     public int NegotiationPoints => AtLevel(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
 
@@ -107,7 +107,7 @@ public sealed class Zeppelin
 
     public int Level(ZeppelinModule module) => _levels[(int)module];
 
-    /// <summary>The shipyard's price and days to raise <paramref name="module"/> one level (decision 11).</summary>
+    /// <summary>The shipyard's price and days to raise <paramref name="module"/> one level (zeppelin-travel decision 11).</summary>
     public (int Cost, int Days) UpgradeQuote(ZeppelinModule module)
     {
         int step = Math.Clamp(Level(module), 1, MaxLevel - 1) - 1;

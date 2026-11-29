@@ -139,7 +139,7 @@ public sealed partial class ZeppelinRuntime : Node
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
 
-    /// <summary>Whether a round damages no part of a hull on its own team (decision 26, B11). A career's gang
+    /// <summary>Whether a round damages no part of a hull on its own team (zeppelin-travel decision 26, living-sky B11). A career's gang
     /// is refused on its own hull and a client's, an assault's target only by its own side. False blocks nothing.</summary>
     public bool OwnTeamRefused { get; set; }
 

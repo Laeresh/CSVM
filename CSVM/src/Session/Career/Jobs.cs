@@ -32,7 +32,7 @@ public sealed class Jobs
     /// seeds its contract on its own stream. The setter is the store's seam.</summary>
     public DefenceKind PendingDefenceKind { get; internal set; }
 
-    /// <summary>What of the first missed instalment stands unpaid, 0 for none (decision 11): the debt warning. A second
+    /// <summary>What of the first missed instalment stands unpaid, 0 for none (living-sky decision 11): the debt warning. A second
     /// miss while it stands sends the collectors. It clears when the warning's payment is made, the debt is cleared
     /// or the collectors are beaten. The setter is the store's seam.</summary>
     public int MissedInstalment { get; internal set; }
@@ -99,7 +99,7 @@ public sealed class Jobs
     /// on any other contract. The flight check seats neither them nor their planes.</summary>
     public IReadOnlyList<(CrewMember Member, int Plane)> EventRebels => RebelsFor(ActiveContract?.Event);
 
-    /// <summary>The pending base defence as the contract a flight check flies (decision 16): no fee, the
+    /// <summary>The pending base defence as the contract a flight check flies (zeppelin-travel decision 16): no fee, the
     /// destination's threat floor, its world. It names no employer or target faction, and its employer
     /// kind is never read. Its seed is on the kind's own stream. At a generated world's port it flies that world. Null with none pending.</summary>
     public Contract? DefenceContract => PendingDefence is { } port
@@ -312,8 +312,8 @@ public sealed class Jobs
         return pick;
     }
 
-    /// <summary>Keeps <paramref name="grid"/> on the active contract's generated world, the first solve its briefing laid
-    /// (decision 2), so the flight and every later briefing lay that grid. False, changing nothing, without such a world
+    /// <summary>Keeps <paramref name="grid"/> on the active contract's generated world, its briefing's first solve
+    /// (PLAN-generated-worlds decision 2), so the flight and every later briefing lay that grid. False, changing nothing, without such a world
     /// or once one is kept.</summary>
     public bool KeepGrid(SavedGrid grid)
     {
@@ -328,8 +328,8 @@ public sealed class Jobs
     }
 
     /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>
-    /// of the cash and wrecks the gas cells (decision 17). A won one wrecks them when any gas bag fell (decision 22).
-    /// The collectors beaten clear the debt warning; the collectors winning with the hull down finish the career (decision 4).</summary>
+    /// of the cash and wrecks the gas cells (zeppelin-travel decision 17). A won one wrecks them when any gas bag fell (zeppelin-travel decision 22).
+    /// The collectors beaten clear the debt warning; the collectors winning with the hull down finish the career (living-sky decision 4).</summary>
     internal (int Plunder, bool CellsWrecked) EndDefence(bool lost, int gasbagsLost, bool hullLost = false)
     {
         string at = PendingDefence?.Name ?? _career.Voyage.Moored.Name;
@@ -358,7 +358,7 @@ public sealed class Jobs
         return (plunder, cells);
     }
 
-    /// <summary>The week's debt service (decision 11). A first short instalment stands as the warning and raises its event
+    /// <summary>The week's debt service (living-sky decision 11). A first short instalment stands as the warning and raises its event
     /// unless another waits; a second while it stands sends the collectors. A cleared debt clears it.</summary>
     internal void WeighDebt(int missed)
     {

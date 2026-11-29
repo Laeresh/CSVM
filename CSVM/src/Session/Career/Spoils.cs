@@ -56,8 +56,8 @@ public sealed class Spoils
     /// <summary>What the port pays at once for salvage <paramref name="item"/>: the sell rate on each of its count.</summary>
     public int SalvageSalePrice(SalvageItem item) => item.Count * _career.Market.SellPrice(item.UnitPrice(Tunes));
 
-    /// <summary>Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold with
-    /// the salvage mark, or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
+    /// <summary>Spends one pick on salvage item <paramref name="index"/> (wingmen-market decision 19): into the hold,
+    /// salvage-marked, or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
     /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
     /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
     /// Refused with no pick left or no such item, and an airframe kept with the hangar deck full.</summary>
@@ -353,7 +353,7 @@ public sealed class Spoils
     }
 
     /// <summary>
-    /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (decisions 17 and 18). Only a
+    /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (wingmen-market decisions 17 and 18). Only a
     /// met primary leaves any. Each enemy the gang downed over land yields its guns, engine and unfired
     /// rockets of the ids the shelf stocks. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
     /// A bailed one adds its airframe. <paramref name="threat"/> skulls and <paramref name="extraPicks"/> set the picks.

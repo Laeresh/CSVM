@@ -8,7 +8,7 @@ namespace CSVM.Session.Career;
 public readonly record struct ObeyedOrder(int Wingman, FlightOrder Order, object? Target);
 
 /// <summary>The captain's orders to a sortie's AI wingmen and each wingman's standing order, engine-free.
-/// Every wingman obeys every order after its Teamwork delay (decision 22), in the order given, except
+/// Every wingman obeys every order after its Teamwork delay (wingmen-market decision 22), in the order given, except
 /// that a Hothead ignores Cover me. Use rockets stands beside the targeting order rather than
 /// replacing it. <see cref="CareerDirector"/> applies what comes due to the aircraft.</summary>
 public sealed class FlightOrders

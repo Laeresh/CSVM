@@ -345,7 +345,7 @@ public static class GeneratedWorld
     /// <summary>The ground <see cref="Apply"/> lays for <paramref name="seed"/> and
     /// <paramref name="pins"/>, as heights and grounds with no mesh, so a career sortie picks its
     /// sites before the build. The solve is deterministic, so both reads see one world.
-    /// A <paramref name="saved"/> grid is laid as it names its tiles, solving nothing (decision 21). One naming a tile the set
+    /// A <paramref name="saved"/> grid is laid as it names its tiles, solving nothing (PLAN-generated-worlds decision 21). One naming a tile the set
     /// no longer has is solved again from the seed. Null when <paramref name="tiles"/> does not fit the grid or has no profile.</summary>
     public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false, SavedGrid? saved = null)
     {
@@ -1851,7 +1851,7 @@ public static class GeneratedWorld
         /// <summary>The solve laid, with its pins where the solve finally put them.</summary>
         public TileSolver.Solution Solved { get; }
 
-        /// <summary>The grid as a save keeps it, its tiles by name (decision 21).</summary>
+        /// <summary>The grid as a save keeps it, its tiles by name (PLAN-generated-worlds decision 21).</summary>
         public SavedGrid Saved => SavedGrid.Of(_tiles, Solved);
 
         public float Spacing { get; }
@@ -2828,7 +2828,7 @@ public static class GeneratedWorld
 }
 
 /// <summary>
-/// The generated world a career contract flies (decision 2). Its tiles solve from the seed, with a sea along -z on a
+/// The generated world a career contract flies (PLAN-generated-worlds decision 2). Its tiles solve from the seed, with a sea along -z on a
 /// coast. The grid is that first solve, saved once, so every later read lays the same world.
 /// </summary>
 public sealed record GeneratedStage(string Biome, int Seed, bool Coast, SavedGrid? Grid = null);

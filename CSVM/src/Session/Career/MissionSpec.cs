@@ -25,7 +25,7 @@ public enum EnemyWave
     DoubleCross,
 }
 
-/// <summary>Who a third party is (decision 6), by whom it hunts. Each draws on its own key of
+/// <summary>Who a third party is (living-sky decision 6), by whom it hunts. Each draws on its own key of
 /// <see cref="MissionGenerator.ThirdStream"/>, so one never moves another.</summary>
 public enum ThirdParty
 {
@@ -51,7 +51,7 @@ public enum ReserveTrigger
     /// <summary>The first placed ground target is destroyed.</summary>
     FirstTargetDestroyed,
 
-    /// <summary>Half the first wave is down, a base defence's second raider wave (decision 22).</summary>
+    /// <summary>Half the first wave is down, a base defence's second raider wave (zeppelin-travel decision 22).</summary>
     HalfFirstWaveDown,
 }
 
@@ -154,7 +154,7 @@ public sealed record MissionSpec
     public required int Spent { get; init; }
 
     /// <summary>The gang's zeppelin at its world's mooring on a sortie near it and on every base
-    /// defence, null on a far one (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
+    /// defence, null on a far one (zeppelin-travel decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Zeppelin { get; init; }
 
     /// <summary>A client defence's or an escort's hull at its record's position, null on every other job. It

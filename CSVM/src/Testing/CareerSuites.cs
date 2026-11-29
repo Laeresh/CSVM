@@ -77,7 +77,7 @@ internal static class CareerSuites
     // The top of ContractBoard's threat roll; MissionGenerator then buys only Veteran and Ace planes.
     private const int MaxThreat = 5;
 
-    // The worst-case flight's length in fixed steps: a smoke check, not a frame-budget measurement (decision 23).
+    // The worst-case flight's length in fixed steps: a smoke check, not a frame-budget measurement (wingmen-market decision 23).
     private const int SmokeSteps = 600;
 
     // Long enough for a chase begun 2.6 km off to pass the 1200 m return range and close to guns.
@@ -282,7 +282,7 @@ internal static class CareerSuites
 
     [Suite("career-relaunch",
         "a --career-seed= patrol on C3 near the mooring (seed 14136) with a third plane aboard offers the downed captain the relaunch "
-        + "(decision 15): the seat is held whole, a respawn held through the crash opens nothing and respawns nothing, a fresh press "
+        + "(zeppelin-travel decision 15): the seat is held whole, a respawn held through the crash opens nothing and respawns nothing, a fresh press "
         + "opens the list of the one fit spare and a second launches it, the captain rebuilt in the spare's airframe and hung on the "
         + "trapeze while the launch doors open again and CM01's launch replays from its first pose as the same film, then dropped; the wingman's escort follows "
         + "the new plane, a second down ends the sortie with both of the captain's planes reported and the wingman withdrawn; on a "
@@ -1551,7 +1551,7 @@ internal static class CareerSuites
             $"flying home the captain keeps every control, so the auto-land key reaches the hookup (hold {captain.ControlHold})");
     }
 
-    // Decision 26 on the gate the session's round pool asks for every struck body. A gang round is
+    // zeppelin-travel decision 26 on the gate the session's round pool asks for every struck body. A gang round is
     // refused on every pool of the hull, an enemy's passes but for the gasbag rule. The live round's
     // path through that gate is zeppelin-damage's, since one suite frame leaves the moved hull's
     // colliders at its built pose.
@@ -2138,7 +2138,7 @@ internal static class CareerSuites
             $"the win clears the warning ({state.Jobs.MissedInstalment} standing), plunders {outcome.Plunder}, leaves {state.Spoils.Salvage.Count} salvage item(s) from {ending.Result.EnemyDowns.Count(d => d.ByGang && d.OverLand)} of {ending.Result.EnemyDowns.Count} downs by the gang over land, and the career {(state.Finished ? "finished" : "going")}");
     }
 
-    // B15, decision 4: the gang's hull down to the collectors ends the career at the debrief, the save kept.
+    // living-sky B15 and decision 4: the gang's hull down to the collectors ends the career at the debrief, the save kept.
     private static void FallToTheCollectors(TestContext ctx, GameSession session, CareerDirector career, CareerState state)
     {
         if (session.ZeppelinHulls is not { } hulls || career.GangHull is not { } def || session.WorldRuntime is not { } world || hulls.NodeAt(0) != def.Node)
@@ -2453,7 +2453,7 @@ internal static class CareerSuites
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
-    // Decision 15 through the seat's own reads: the respawn held through the crash, then a press to
+    // zeppelin-travel decision 15 through the seat's own reads: the respawn held through the crash, then a press to
     // open the list and one to launch. The trapeze replays, and a second down ends the sortie.
     private static void RelaunchFromTheTrapeze(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
@@ -2619,7 +2619,7 @@ internal static class CareerSuites
         }
     }
 
-    // Decision 14: the wingman's carried parts, then every zone of the captain's breached. A
+    // career-loop decision 14: the wingman's carried parts, then every zone of the captain's breached. A
     // pause-menu quit then fails the sortie and still reports what was damaged.
     private static void BreakAndQuit(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
@@ -2640,7 +2640,7 @@ internal static class CareerSuites
         float whole = FlightModel.LevelTopSpeed(stats, aiForcePath: false);
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, 1f), $"the captain's whole engine runs at full thrust");
 
-        // Decision 43: the left wing alone breached silences only its muzzles; a pair fires on from the right.
+        // career-loop decision 43: the left wing alone breached silences only its muzzles; a pair fires on from the right.
         var before = (captain.Weapons.Loadout?.FirableGuns ?? Array.Empty<GunGroup>()).ToDictionary(g => g, g => g.MuzzleCount);
         if (damage.Parts.TryGetValue("leftwing", out var left))
         {
@@ -2667,7 +2667,7 @@ internal static class CareerSuites
         float slowed = FlightModel.LevelTopSpeed(stats, aiForcePath: false, captain.ThrustScale);
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
             $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");
-        ctx.Note($"decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
+        ctx.Note($"career-loop decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
         ctx.Check(career.Opposition.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
             $"no enemy's engine loses thrust: the rule is the gang's alone");
 
@@ -2941,7 +2941,7 @@ internal static class CareerSuites
         var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
         var def = career.ClientHull!;
 
-        // Decision 13: lost at half its bags down, rounded up, whatever the record's own threshold.
+        // full-board decision 13: lost at half its bags down, rounded up, whatever the record's own threshold.
         int lostAt = (bags.Count + 1) / 2;
         foreach (var bag in bags.Take(lostAt - 1))
         {
@@ -3541,7 +3541,7 @@ internal static class CareerSuites
             $"the career is paid {outcome.Fee}, keeps no zeppelin ({state.Spoils.ZeppelinPrizes.Count}), holds {state.Spoils.CrateCount} of {taken} crate(s) (hold {state.Zeppelin.CargoHoldCap}, the rest sold at once) and {outcome.Captives?.Held.Count} captive(s)");
     }
 
-    // B11, decision 12: the transport brought down on its gas bags takes nothing, and the raid ends unmet.
+    // full-board B11 and decision 12: the transport brought down on its gas bags takes nothing, and the raid ends unmet.
     private static void DestroyTheTransport(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         if (RaidHull(ctx, session, career) is not { } raid)
@@ -3740,7 +3740,7 @@ internal static class CareerSuites
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
-    // Decisions 21 and 22 on the one wingman, each order given the way the captain's input gives it.
+    // wingmen-market decisions 21 and 22 on the one wingman, each order given the way the captain's input gives it.
     private static void ObeyOrders(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, var leash))
@@ -3802,7 +3802,7 @@ internal static class CareerSuites
             $"Cover me turns on {attacker.Name}, the enemy attacking the captain (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
     }
 
-    // Decision 22's Hothead: no Cover me, from the start or when ordered; every other order stands.
+    // wingmen-market decision 22's Hothead: no Cover me, from the start or when ordered; every other order stands.
     private static void HotheadIgnoresCoverMe(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, _))
@@ -3841,7 +3841,7 @@ internal static class CareerSuites
         return SessionSpec.FromCareer(cli, Hawaii, sortie, new[] { node }, new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { seats[0].Build });
     }
 
-    // Decision 23's smoke check: the reserve released, the whole field flown a bounded time, then a quit.
+    // wingmen-market decision 23's smoke check: the reserve released, the whole field flown a bounded time, then a quit.
     private static void FlyWorstCase(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         var flak = career.Site.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);

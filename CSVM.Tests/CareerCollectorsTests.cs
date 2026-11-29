@@ -7,7 +7,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The moneylender's collectors (A8, decisions 4 and 11): the missed instalment, the warning and its payment.
+/// <summary>The moneylender's collectors (A8, living-sky decisions 4 and 11): the missed instalment, the warning and its payment.
 /// Then the collectors on their own stream, a won and a lost fight, the finished career and the hunt.</summary>
 public class CareerCollectorsTests
 {

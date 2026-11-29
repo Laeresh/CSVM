@@ -6,8 +6,8 @@ commit deletes this file, records the completion in its message, and clears the 
 pointer; any live prose linking this file by path is unlinked in the same commit.
 
 This plan delivers phase 6 of the career mode designed in [`career-mode.md`](career-mode.md#roadmap),
-on top of phases 1 to 5 (`PLAN-career-loop.md`, `PLAN-career-wingmen-market.md`,
-`PLAN-career-zeppelin-travel.md`, `PLAN-career-full-board.md`, `PLAN-career-living-sky.md`) on the
+on top of phases 1 to 5 (PLAN-career-loop, PLAN-career-wingmen-market,
+PLAN-career-zeppelin-travel, PLAN-career-full-board and PLAN-career-living-sky, all closed) on the
 career branch `ccr-8016035e-a2d0lf`. It covers four things. The original's 24 story missions become
 five Legends acts on the career's calendar, flown by the gang's own captain and wingman for pay, fame,
 standing and five unique planes. Co-op guests join the host's career in the wingman seats. A career
@@ -384,7 +384,7 @@ mid-flight under Ironman and reloads, without writing `user://Careers`.>
 
 **⚠ Traps.** No suite or test may write `user://Careers`. The marker must be written before the
 sortie's world loads, or a crash during loading escapes it. A finished career's file is still
-readable (phase 5 decision 4).
+readable (living-sky decision 4).
 
 ## A3 ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
 

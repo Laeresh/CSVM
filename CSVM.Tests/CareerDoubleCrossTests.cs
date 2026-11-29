@@ -10,7 +10,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>Phase 5 B13: a contract may hide its employer's double-cross (decision 9), rolled at the board on the
+/// <summary>Phase 5 B13: a contract may hide its employer's double-cross (living-sky decision 9), rolled at the board on the
 /// <c>"cross"</c> stream. It comes more often on broker work and with a disliked or hated employer. The radio reveals it
 /// as it reveals the ambush; in flight the employer's planes wait inert until the primary, and the debrief drops its standing.</summary>
 public class CareerDoubleCrossTests

@@ -55,9 +55,9 @@ public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnl
 /// <summary>
 /// What the career's last FLY hands the launch: the contract and, per seat, the gang plane and its
 /// loads, seat 0 the captain's. It is engine-free plain data that a later step turns into the
-/// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes (decision
-/// 19) and fit pilots (decision 27). Slug is unlimited and never in the hold (decision 42). A specialist round or rocket loads only as a full
-/// load the hold covers (decision 36), an uncovered rocket leaving its pylon empty. Making an order draws nothing from the hold; the debrief takes what was fired.
+/// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes (career-loop decision
+/// 19) and fit pilots (wingmen-market decision 27). Slug is unlimited and never in the hold (career-loop decision 42). A specialist round or rocket loads only as a full
+/// load the hold covers (career-loop decision 36), an uncovered rocket leaving its pylon empty. Making an order draws nothing from the hold; the debrief takes what was fired.
 /// </summary>
 public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Seats)
 {
@@ -67,7 +67,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
     /// <summary>The wingmen the order flies, every seat after the captain's.</summary>
     public int Wingmen => Seats.Count - 1;
 
-    /// <summary>The captain's spares for a relaunch (decision 15), each fit plane not seated. Each flies
+    /// <summary>The captain's spares for a relaunch (zeppelin-travel decision 15), each fit plane not seated. Each flies
     /// slug and its kept racks the hold still covers after the seats.</summary>
     public IReadOnlyList<SeatOrder> Spares { get; init; } = Array.Empty<SeatOrder>();
 
@@ -130,7 +130,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             orders.Add(loaded);
         }
 
-        // Decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept
+        // zeppelin-travel decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept
         // racks, drawing on what the flown seats left in the hold.
         var flown = seats.Select(s => s.Plane).Concat(career.Jobs.EventRebels.Select(r => r.Plane)).ToHashSet();
         var spares = career.Planes.Select((plane, i) => (plane, i))
@@ -215,7 +215,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             .Take(seats).Select(p => p.index).ToList();
     }
 
-    /// <summary>The default flier of each wingman plane in <paramref name="planes"/> (decision 27).
+    /// <summary>The default flier of each wingman plane in <paramref name="planes"/> (wingmen-market decision 27).
     /// A plane keeps the pilot who last flew it while they are fit. The rest take the remaining fit
     /// pilots, best skill sum first; a plane left over gets null and stays home.</summary>
     public static IReadOnlyList<int?> DefaultPilots(CareerState career, IReadOnlyList<int> planes)
@@ -315,7 +315,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         return null;
     }
 
-    // Takes a full load from what the hold has left of one line, or nothing (decision 36). A load
+    // Takes a full load from what the hold has left of one line, or nothing (career-loop decision 36). A load
     // of 0 means the weapon is unknown, so its cover cannot be judged.
     private static bool Claim<TKey>(Dictionary<TKey, int> claimed, TKey key, int full, int held)
         where TKey : notnull

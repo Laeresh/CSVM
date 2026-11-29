@@ -6,7 +6,7 @@ using Godot;
 
 namespace CSVM.Flight.Hud;
 
-/// <summary>A downed career captain's relaunch offer (phase 3, decision 15). A line in the respawn
+/// <summary>A downed career captain's relaunch offer (zeppelin-travel decision 15). A line in the respawn
 /// prompt's place names the respawn control and the seconds left. Once opened, the fit spare planes
 /// list under it, the pick marked. What it shows is the director's; this owns only the look. On the message layer, since the crash camera hides the HUD layer. Built by
 /// <see cref="FlightHud.AttachRelaunch"/>.</summary>

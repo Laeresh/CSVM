@@ -711,7 +711,7 @@ internal static class ZeppelinSuites
                 ctx.Check(Mathf.IsEqualApprox(bagPool.Health, before),
                     $"…and gasbag hp is untouched hp={bagPool.Health:0.##}");
 
-                // A career gang hull's own side (decision 26): the flagged weapon on its team's
+                // A career gang hull's own side (zeppelin-travel decision 26): the flagged weapon on its team's
                 // round strikes and is refused too. The block covers only a hull on that team.
                 zeps.SetTeam("piratezep", AimAssist.PlayerTeam);
                 zeps.OwnTeamRefused = true;

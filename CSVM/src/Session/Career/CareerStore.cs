@@ -440,7 +440,7 @@ public sealed class CareerStore
             }
 
             // A version 2 file holds one port's stock at its root, which becomes the start port's
-            // (decision 8). A port the file lacks rolls this week's stock and today's board.
+            // (zeppelin-travel decision 8). A port the file lacks rolls this week's stock and today's board.
             var ports = version == Version ? root.GetProperty("ports") : default;
             JsonElement? Saved(Port p) =>
                 version != Version ? (p == CareerPorts.Start ? root : null) : ports.TryGetProperty(p.Id, out var e) ? e : null;
@@ -1245,7 +1245,7 @@ public sealed class CareerStore
             w.WriteString("event", kind.ToString());
         }
 
-        // Optional, written only over a generated world, its grid once a briefing solved it (decision 21).
+        // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
             w.WriteStartObject("generated");

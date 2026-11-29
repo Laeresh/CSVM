@@ -6,7 +6,7 @@ using Godot;
 namespace CSVM.Session.Career;
 
 /// <summary>
-/// Surrender, then hook on (phase 4 decision 10), engine-free and keyed on one hull, so the
+/// Surrender, then hook on (full-board decision 10), engine-free and keyed on one hull, so the
 /// zeppelin assault and the cargo raid share it. A prize strikes its colours when its engines are
 /// dead, or when every plane of its escort is down and <see cref="CareerTunes.SurrenderEngineShare"/>
 /// of its engines are. A surrendered prize is boarded on the original's crane docking approach

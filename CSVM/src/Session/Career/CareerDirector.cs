@@ -197,7 +197,7 @@ public sealed class CareerDirector
     /// <summary>The gang zeppelin's mooring: the hull's stow, the cargo-bay drop, the trapeze launch and its film, the hookup's arming and opening.</summary>
     internal Mooring Mooring { get; }
 
-    /// <summary>The captain's relaunch after a down (decision 15): the spares, the offer and the session's swap.</summary>
+    /// <summary>The captain's relaunch after a down (zeppelin-travel decision 15): the spares, the offer and the session's swap.</summary>
     internal Relaunch Relaunch { get; }
 
     /// <summary>The sortie's site: its placed targets, the zeppelin runtime holding its hulls and the prize.</summary>
@@ -571,7 +571,7 @@ public sealed class CareerDirector
 
         Opposition.StepWaves();
 
-        // Decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
+        // zeppelin-travel decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
         if (Defence && GangHull != null && Site.Zeppelins?.IsDead(GangHull.Node) == true)
         {
             Log.Info("core", $"career: the gang's {GangHull.Node} falls after {_elapsed:0.0} s, the base defence is lost");
@@ -586,7 +586,7 @@ public sealed class CareerDirector
             return;
         }
 
-        // B11, decision 12: destroying the transport takes nothing, so the raid ends with its primary unmet.
+        // full-board B11 and decision 12: destroying the transport takes nothing, so the raid ends with its primary unmet.
         if (CargoRaid && EnemyHull != null && Site.Zeppelins?.IsDead(EnemyHull.Node) == true)
         {
             Log.Info("core", $"career: the transport {EnemyHull.Node} falls after {_elapsed:0.0} s, its cargo lost with it");
@@ -682,7 +682,7 @@ public sealed class CareerDirector
         {
             PrimaryMet = primary,
             SecondariesMet = met.Count(o => !o.Primary),
-            // Decision 21: the captain's down withdraws every wingman still flying.
+            // zeppelin-travel decision 21: the captain's down withdraws every wingman still flying.
             Planes = GangFlight.Reports(captainDown),
             EnemyDowns = Opposition.EnemyDowns.ToList(),
             // B12: a roster ace still up escapes; one whose party never joined never flew.
@@ -759,7 +759,7 @@ public sealed class CareerDirector
         Ended?.Invoke(Ending);
     }
 
-    // The captain down offers the relaunch where it can (decision 15), else ends the sortie. On the
+    // The captain down offers the relaunch where it can (zeppelin-travel decision 15), else ends the sortie. On the
     // way home it is no hookup, so the planes are ferried.
     private void CaptainDown()
     {

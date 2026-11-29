@@ -146,7 +146,7 @@ public static class CareerSorties
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
-    /// them come the order's spares, the captain's for a relaunch (decision 15). A base defence also
+    /// them come the order's spares, the captain's for a relaunch (zeppelin-travel decision 15). A base defence also
     /// carries the zeppelin's gunner and its gun deck's and gas cells' factors.</summary>
     public static CareerSortieSpec SortieOf(SortieOrder order, CareerState career)
     {
@@ -205,7 +205,7 @@ public static class CareerSorties
     }
 
     /// <summary>The gang's broadside scatter in degrees on a base defence: the tunes' scatter at
-    /// gunner skill 0, cut by <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (decision 20).</summary>
+    /// gunner skill 0, cut by <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
     public static float BroadsideScatter(int gunnerSkill, CareerTunes tunes) =>
         tunes.GunDeckScatterDeg * (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
 
@@ -222,7 +222,7 @@ public static class CareerSorties
 
     /// <summary>The seats a new gang flies: each starting plane that can fly, in its starting wear,
     /// under the captain and the default pilots. Its guns load slug and its pylons
-    /// nothing, since a new hold has no rockets (decision 36).</summary>
+    /// nothing, since a new hold has no rockets (career-loop decision 36).</summary>
     public static IReadOnlyList<CareerSeatSpec> FreshGangSeats(StockLoadouts? stock)
     {
         var tunes = CareerTunes.Default;
@@ -258,7 +258,7 @@ public static class CareerSorties
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }
 
-    /// <summary>A wingman's nine original stats from its pilot by the decision 4 table, each at its
+    /// <summary>A wingman's nine original stats from its pilot by the wingmen-market decision 4 table, each at its
     /// skill's own rating. Gunnery sets DeadEye and QuickDraw; Airmanship NaturalTouch, SteadyHand and
     /// DareDevil; Nerve SixthSense, StunRecovery and Constitution. Talker is a tune. A
     /// Gunslinger adds its tunes to DeadEye and QuickDraw, capped at 9. Teamwork feeds no stat.</summary>
@@ -301,7 +301,7 @@ public static class CareerSorties
         return ambush ? Up(MissionGenerator.WithAmbush(Up(mission), target: target)) : Up(mission);
     }
 
-    /// <summary>How many of a client hull's gas bags must stand (phase 4 decision 13). It is lost when
+    /// <summary>How many of a client hull's gas bags must stand (full-board decision 13). It is lost when
     /// half its bags, rounded up, are down, on every world, whatever its record's <c>num_healthy_required</c>.</summary>
     public static int ClientRequired(int bags) => Math.Min(bags, bags - ((bags + 1) / 2) + 1);
 
@@ -321,7 +321,7 @@ public static class CareerSorties
             _ => targetDown,
         };
 
-    /// <summary>Why a downed captain is offered no relaunch (decision 15), or null when one is. The
+    /// <summary>Why a downed captain is offered no relaunch (zeppelin-travel decision 15), or null when one is. The
     /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a badly hurt roll at the down.</summary>
     internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury, bool duel = false) =>
         duel ? "a duel allows no relaunch"

@@ -7,7 +7,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The gang's one work queue and the hangar's fitting, owned by <see cref="CareerState"/> as <c>Workshop</c>.
-/// Every repair and refit is a job in <see cref="Shop"/> (decision 27), worked in order a day at a time when the
+/// Every repair and refit is a job in <see cref="Shop"/> (zeppelin-travel decision 27), worked in order daily when the
 /// hub's day loop calls <see cref="Work"/>. Fitting moves engines, guns and armour between the hold and a plane,
 /// each change tried on a copy of the build first.
 /// </summary>
@@ -21,7 +21,7 @@ public sealed class Workshop
 
     internal Workshop(CareerState career) => _career = career;
 
-    /// <summary>The gang's one work queue in working order: every repair and refit (decision 27).</summary>
+    /// <summary>The gang's one work queue in working order: every repair and refit (zeppelin-travel decision 27).</summary>
     public IReadOnlyList<ShopJob> Shop => _shop;
 
     /// <summary>The work queue's hours a day while moored here (<see cref="WorkHoursPerDay"/>).</summary>
@@ -36,7 +36,7 @@ public sealed class Workshop
 
     private IReadOnlyList<PlaneInstance> Planes => _career.Planes;
 
-    /// <summary>The work queue's hours a day (decision 27). A fit mechanic aboard works the mechanics'
+    /// <summary>The work queue's hours a day (zeppelin-travel decision 27). A fit mechanic aboard works the mechanics'
     /// hours summed times the machine shop's factor. Moored, that is times <see cref="CareerTunes.ShipyardWorkFactor"/>
     /// at a shipyard or <see cref="CareerTunes.PortWorkFactor"/> elsewhere. Without one the port's crew
     /// works <see cref="CareerTunes.YardHoursPerDay"/> moored and nobody works on a trip.</summary>
@@ -53,7 +53,7 @@ public sealed class Workshop
     }
 
     /// <summary>The hangar's repair of plane <paramref name="index"/>: <see cref="QueueRepair"/>, since
-    /// the port yard works the one queue too (decision 27).</summary>
+    /// the port yard works the one queue too (zeppelin-travel decision 27).</summary>
     public bool Repair(int index) => QueueRepair(index);
 
     /// <summary>What the queue bills for plane <paramref name="index"/>'s outstanding fixes, and the
@@ -467,7 +467,7 @@ public sealed class Workshop
     }
 
     /// <summary>Copies plane <paramref name="index"/>'s paint scheme (pattern, colours and shades) onto
-    /// every other plane of the gang (decision 13). Decals stay each plane's own; a plane whose airframe
+    /// every other plane of the gang (wingmen-market decision 13). Decals stay each plane's own; a plane whose airframe
     /// cannot wear the pattern keeps its own and takes the colours. No gang livery is kept, so a plane
     /// that joins later arrives in its own paint. Every plane, the source too, leaves its shipped skins
     /// for that paint. False when the gang has no other plane.</summary>

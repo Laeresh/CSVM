@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>The gang's zeppelin at its world's mooring (decision 13). The mooring is a Pandora
+/// <summary>The gang's zeppelin at its world's mooring (zeppelin-travel decision 13). The mooring is a Pandora
 /// record, else a friendly one, else any, nearest the mission starts. A sortie whose every objective
 /// lies within the radius has the zeppelin, outside the opposition budget. A farther one has none.</summary>
 public class CareerMooringTests

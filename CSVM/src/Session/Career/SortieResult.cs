@@ -42,7 +42,7 @@ public sealed class PlaneReport
     /// 21). It withdraws, taking no more damage and rolling no injury.</summary>
     public bool Withdrawn { get; init; }
 
-    /// <summary>The injury roll made at the crash (decision 15), which <c>CareerState.CompleteSortie</c>
+    /// <summary>The injury roll made at the crash (zeppelin-travel decision 15), which <c>CareerState.CompleteSortie</c>
     /// applies; null where the session rolled none, and the career rolls it then.</summary>
     public InjuryOutcome? Injury { get; init; }
 
@@ -125,10 +125,10 @@ public sealed class SortieResult
     public List<CapturedPrize> Prizes { get; init; } = new();
 
     /// <summary>The gang zeppelin's gas bags lost on a base defence: its healthy entries down at the
-    /// ending. Any at all wreck the gas cells, a win's too (decision 22).</summary>
+    /// ending. Any at all wreck the gas cells, a win's too (zeppelin-travel decision 22).</summary>
     public int GasbagsLost { get; init; }
 
-    /// <summary>Whether the defended hull or site fell, which ends the sortie. The collectors winning so finish the career (decision 4).</summary>
+    /// <summary>Whether the defended hull or site fell, which ends the sortie. The collectors winning so finish the career (living-sky decision 4).</summary>
     public bool HullLost { get; init; }
 
     /// <summary>The crew id of the wingman who turned traitor in flight, null for none. Its plane's report is the one
@@ -208,7 +208,7 @@ public sealed record BonusOutcome(BonusObjective Objective, bool Met, bool Revea
 /// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>
 public sealed record CrewInjury(CrewMember Member, InjuryOutcome Outcome, int Days, PilotSkill? SkillLost);
 
-/// <summary>One item of the salvage pool (decision 18): a wreck's gun mount, its engine, its unfired
+/// <summary>One item of the salvage pool (wingmen-market decision 18): a wreck's gun mount, its engine, its unfired
 /// rockets of one id, or its whole airframe. <c>Airframe</c> is the wreck's, which sizes an engine.
 /// A salvaged part is whole: a ruined one never joins the pool.</summary>
 public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0)

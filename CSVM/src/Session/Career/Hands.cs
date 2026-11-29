@@ -56,7 +56,7 @@ public sealed class Hands
         }
     }
 
-    /// <summary>Days until the hurt captain is fit to lead a sortie, 0 when fit (decision 7). No
+    /// <summary>Days until the hurt captain is fit to lead a sortie, 0 when fit (wingmen-market decision 7). No
     /// contract is flown before.</summary>
     public int CaptainDaysToFit => Captain.IsFit ? 0 : Math.Max(1, Captain.InjuryDaysLeft);
 
@@ -228,7 +228,7 @@ public sealed class Hands
 
     /// <summary>What an injury draw <paramref name="roll"/> in [0, 1) comes to on the odds row the
     /// bail-out and a <paramref name="heavy"/> plane pick. A captain is never killed: that roll is
-    /// badly hurt. Pure, so the session rolls it at the down (decision 15).</summary>
+    /// badly hurt. Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
     internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes)
     {
         var odds = (bailed, heavy) switch

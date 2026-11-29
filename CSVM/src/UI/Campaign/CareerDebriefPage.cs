@@ -7,7 +7,7 @@ using CSVM.Session.Career;
 namespace CSVM.UI.Campaign;
 
 /// <summary>
-/// The career's debrief (decision 35) as text, which the logbook's debrief draws. It holds the objectives with what else
+/// The career's debrief (career-loop decision 35) as text, which the logbook's debrief draws. It holds the objectives with what else
 /// the sortie met (C23), and each plane's damage, repair quote and crash injury. It also holds the fee, bonus, stock fired,
 /// the standing, heat and fame moved, and the original results block (<c>docs/org/debrief.md</c>). The result is already
 /// applied to <see cref="CareerState"/> when the debrief opens.

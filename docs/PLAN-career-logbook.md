@@ -3636,13 +3636,140 @@ the leaf lands, as the prototype does it.
 
 ## E54 ☐ At-the-controls batch
 
-**Goal.** The user has flown the menu loop on the new screens and given the verdicts.
+**Goal.** The user has flown the career on the new screens and given the verdicts: the screens
+themselves, and the gameplay of career phases 2 to 5, whose at-the-controls batches are this one.
 
-**Evidence (confidence: lead-only).** The checks owed by decisions 3 and 11 and by E52 and E53.
+**Evidence (confidence: lead-only).** The checks owed by decisions 3 and 11 and by E52 and E53, and
+the batches of PLAN-career-zeppelin-travel D31, PLAN-career-living-sky D31,
+PLAN-career-wingmen-market D32 and PLAN-career-full-board D31. Those plans are closed; a step cites
+their items by short name and item ("zeppelin-travel B13"), and this plan's as "logbook C37".
 
-**Approach.** One ordered batch at the end: a 16:9 window, the Steam Deck at 16:10, an ultrawide or
-4:3 window for the bars, the VR theater, tab changes on a pad, and the motion. Ask each step's look
-question after the run.
+**Approach.** One career on the career branch's build, started fresh from the CAREER door in a 16:9
+window, flown in the order below; the last three steps change the window and the device. Each step
+names the items it judges and what to judge. Every number in a step is a provisional call those
+plans accepted as a starting value (zeppelin-travel decision 33, full-board decision 16), to
+retune after this batch, so "feels wrong" on a number is a tune. Some steps need a state the run
+reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or a seed launch
+(`--career-seed=`) stands in where the step says so. Ask each step's look question after the run.
+
+1. **The roster shelf and a new gang** (logbook B12, C31, E52, E53; wingmen-market A1;
+   zeppelin-travel A1). The CAREER door opens the roster shelf. Open the blank log, name the gang,
+   START: the log flies in, the chart slides in and the book settles in its corner. A gang saved
+   by an older build stands on the shelf and opens with its planes, crew and cash. Judge the
+   opening and the book's flight.
+2. **The Chart and travel** (zeppelin-travel A1, A2, A3, C21; logbook B13, B14). Pick port pins:
+   the tag gives days, fuel, threat floor and shipyard, and TRAVEL goes. The moored note tells of
+   the trip, the coming events note opens TIMELINE, WAIT A DAY and SKIP TO move the calendar. Each
+   port has its own CONTRACTS board, MARKET shelf and CREW recruits. Travel until a trip rolls an
+   ambush: the moored note names the raiders and the skip row reads FIGHT THE RAIDERS (flown in
+   step 14).
+3. **Tabs on a pad, and the motion** (logbook decision 11, A4, E52, E53). On a pad, LB and RB walk
+   all ten tabs from the Chart and wrap; on the keyboard, Page Up and Page Down. Judge the leaf
+   turn, the hub's notes dropping and the hands ticking, the zeppelin's bob and the marching
+   route, and whether a press during a motion is lost.
+4. **CONTRACTS** (living-sky A1, A2, A9, C23; full-board A2, A3, C21). Offers read "employer vs
+   target" with a tier; THE JOB shows the standing terms and a support flight when there is one.
+   The focused offer's tag shows what the radio reveals. Spend negotiation points with each term's
+   minus and plus (Fee, Salvage, Expenses, No questions); an offer line carries its weather and
+   Night, and the revealed ambush and bonuses move its threat and fee. ACCEPT, FLY, ABANDON.
+5. **CREW** (wingmen-market A1, A2, A3, D31; zeppelin-travel A5; full-board A1). The captain, one
+   pilot and a mechanic, and the week's four recruits. HIRE a pilot, and a gunner, navigator or
+   radio operator when one is offered; FIRE someone from the personnel file (it asks first); the
+   wage bill line moves. RAISE a pilot's skill. A full crew quarters refuses HIRE.
+6. **MARKET and AIRCRAFT** (wingmen-market C21, A5; logbook C23, C24). On MARKET BUY take rounds,
+   rockets, an engine and a gun; on MARKET SELL sell something. On AIRCRAFT BUY take a plane, which
+   comes with its stock fit; on AIRCRAFT SELL sell a plane whole. Are the prices sensible against
+   the fees?
+7. **HANGAR and the refit** (wingmen-market C22, A5, fix F1; logbook C21, C37). REFIT the new
+   plane: fit the engine and guns from the hold, armour and hardpoints, paint it and APPLY TO
+   GANG, then BOOK THE WORK. Refit again and SCRAP IT: the visit is undone. STRIP ALL a plane into
+   the hold. QUEUE a worn plane, try UP, FIRST and QUEUE ALL, and watch the days work the SHOP
+   QUEUE off.
+8. **ZEPPELIN, and the first payday** (zeppelin-travel A4, C22; full-board A1; loop A2; logbook
+   C28, C29). At a shipyard port (Hollywood, Sky Haven, Manhattan) UPGRADE a module: TRAVEL is
+   refused while the yard works and TIMELINE shows the day it is done. The lines give the deck and
+   quarters caps and the upkeep. At the payday, LEDGER's THIS WEEK holds wages, upkeep and debt,
+   and TIMELINE's days matched what came.
+9. **A near sortie** (zeppelin-travel B12, B13; wingmen-market B11, B12, B13, B14, fixes F1, F2;
+   logbook C32 to C35). Take a contract close to the mooring and FLY. BRIEFING: the orders slip
+   and the pins. FLIGHT CHECK clipboard: seat the captain and three wingmen through the pilot and
+   plane pick sheets, and once leave a seat empty to see that plane stay home; on the chit change
+   a mount's load and try SAME ON EVERY HARDPOINT; LAUNCH. The captain rides the trapeze through
+   the hangar and drops; the wingmen drop from the cargo bay. Give each order (hold Y with d-pad
+   up, down, right, left; keyboard U, I, O, P): do the HUD lines show, do the wingmen follow after
+   a short delay, and does the d-pad keep its own job without Y? Do skilled wingmen fly visibly
+   better than poor ones, and do the planes wear the gang's paint? Win, then HOOK UP ON THE
+   ZEPPELIN and watch the hookup. On a later near sortie let the window home run out: LEDGER
+   charges the ferry fee.
+10. **The relaunch** (zeppelin-travel B14). On a near sortie get the captain shot down: the plane
+    pick list over the crash camera, the wait, Respawn or Fire Guns launches the pick, and the
+    ride and drop replay from the hangar. A second down ends the sortie. Judge the pick list and
+    the crash camera.
+11. **The debrief and salvage** (wingmen-market A4, C23, fixes F3, F4; living-sky C23; logbook
+    C30, C36). Win with kills over land. The debrief clipboard's summary: the stamped pins, a
+    cross per enemy down, OBJECTIVES, THE FLIGHT with each plane and any injury, THE BILL, RESULTS
+    with the standing, heat and fame moves. CONTINUE to the salvage sheet: TAKE one pick, SELL
+    another, DONE. A hurt wingman reads red on CREW and TIMELINE names his day fit to fly; a hurt
+    captain's days pass at once, the Chart's calendar jumping with the paydays in between charged.
+    If an airframe is offered, TAKE it, fit it at REFIT and fly it: it wears the enemy's skins
+    until painted.
+12. **A far sortie and the other worlds** (zeppelin-travel B11, B12). Fly a contract far from the
+    mooring: it starts at the flight's start, with no hookup and no ferry fee. Moor at La Push
+    (C1B), Astoria (C1C) or Catalina (C2B): the board offers no strike or ground defence. Strike a
+    target on C1, C2, C4 and C5 and judge the stand-in ground targets (C1's military building,
+    C2's grass hut, C4's rail switch house, C5's generators).
+13. **Every job type** (full-board A3 to A6, B11 to B19; living-sky A9; loop B12). Enemies fly
+    their faction's airframes (Black Hat's Hoplites, Brigands, Warhawks). Over the run fly a patrol, a
+    strike, a bounty (the rolled ace; the debrief names his fate), a duel (the captain alone), a
+    client defence, an escort, a ground defence, a zeppelin assault (the hull surrenders, then fly
+    level into the ladder's cone to board it) and a cargo raid (capture the transport and its
+    crates). Along the way: a rolled weather and a night contract; a revealed ambush ("RADIO:
+    AMBUSH EXPECTED") and a hidden one ("AMBUSH!" once half the first wave is down); a bonus
+    objective met and paid. The prizes: crates in the cargo hold, sold one or ALL on MARKET SELL; a
+    found plane's SELL IT and KEEP IT on AIRCRAFT SELL, with a full deck once; a captured
+    zeppelin's SELL and RANSOM on ZEPPELIN; captives into the brig (step 19).
+14. **The base defence, won and lost** (zeppelin-travel B15, A5). FIGHT THE RAIDERS from step 2's
+    ambush. Do the torpedo raiders go for the gas bags often enough to threaten the hull, and do
+    the broadside's volleys and the gunner's aim read? Win once: salvage, no fee, the cells
+    wrecked if a gas bag fell. Lose once: the debrief's plunder and wrecked cells, LEDGER's plunder
+    line, ZEPPELIN's REPAIR AT YARD and QUEUE FOR MECHANIC rows, slower trips.
+15. **The broker** (zeppelin-travel A6). In a week a port has a broker, MARKET's right page names
+    it, and a salvaged stock sells on MARKET SELL at the broker's rate.
+16. **STANDING, heat, fame and No questions** (living-sky A2, A3, C21). Fly for one faction and
+    against another: STANDING moves +10, -6 and -2 and the tiers change. Broker work and a cargo
+    raid raise the heat stopwatch; at 25 the law's fee comes on a payday moored at a lawful port
+    (LEDGER); No questions cuts the heat. Fame lifts some offers' threat and the recruits. A
+    faction low enough refuses the mooring on its port's tag.
+17. **The Articles and morale** (living-sky A5, C22). On CREW, under THE ARTICLES, CHANGE to SHARES
+    (in force from the next payday); LEDGER's shares line after a contract; each member's morale cell,
+    and a low-morale wingman.
+18. **Events and event sorties** (living-sky A6, B16, C22). WAIT A DAY and travel until events
+    fire: the message box on the Chart (ANSWER THE EVENT), its numbered choices. FLY THE EVENT on
+    the moored note: the merchant, or the pilots' duel.
+19. **The brig** (living-sky A7; full-board A5). With captives taken, CREW's THE BRIG: RECRUIT one,
+    RELEASE another, RANSOM a third from the captive's file.
+20. **Rivals and their aces** (living-sky A4, B12). STANDING's RIVALS show the four gangs and their
+    aces. Take a bounty or duel against a rival's ace; the debrief names the ace's fate, and an
+    escaped ace returns later.
+21. **Third parties and the double-cross** (living-sky B11, B13). `--career-seed=10` flies none. At
+    heat 50 bounty hunters join a sortie; a trusted faction's support flight flies beside the gang.
+    A revealed "Double-cross expected" contract turns its employer's planes after the primary
+    ("DOUBLE-CROSS!").
+22. **A traitor** (living-sky B14). A traitor in the crew is a rare weekly roll; if one turns, the
+    radio warning, then the attack, and the debrief keeps the wreck or loses the plane to a rival.
+23. **The hunt and Sky Haven** (living-sky A3, B15 and decision 16). At heat 75 every port's tag but
+    Sky Haven's refuses the zeppelin. At heat 100 the navy zeppelin and the law ace come to the
+    mooring, and the coming events note names the hunted region.
+24. **The collectors and a career's end** (living-sky A8, B15). In a throwaway career run the cash
+    out until an instalment is missed: the debt warning event, then a second miss sends the
+    collectors. Win once; lose once with the hull down: the skip row reads THE CAREER IS OVER,
+    every tab refuses its actions, and the gang's spine on the roster shelf reads "(finished)".
+25. **An ultrawide or 4:3 window** (logbook decision 3). The same layout, letterboxed; walk the
+    tabs and one sortie's screens.
+26. **The Steam Deck at 16:10** (logbook decision 3). The roster, the tabs on its pad, a flight
+    check and a debrief: the bars, and whether the text reads at the Deck's size.
+27. **The VR theater**. The roster, the tabs and a sortie's screens on the theater screen, pointed
+    at by hand.
 
 **Model recommendation.** <TODO: not settled in the session.>
 

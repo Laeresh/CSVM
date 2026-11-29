@@ -8,7 +8,7 @@ using CSVM.Mech3;
 
 namespace CSVM.Session.Career;
 
-/// <summary>The strategic map's five regions, easiest first (decision 8).</summary>
+/// <summary>The strategic map's five regions, easiest first (zeppelin-travel decision 8).</summary>
 public enum CareerRegion
 {
     Hawaii,
@@ -32,7 +32,7 @@ public sealed record Port(string Id, string Name, string World, CareerRegion Reg
     public const string StageStream = "generated world";
 
     /// <summary>The generated world a contract seeded <paramref name="seed"/> flies at this port, null at an original world's.
-    /// Its world seed and coast are draws on the contract's seed, so a contract always flies the same world (decision 28).
+    /// Its world seed and coast are draws on the contract's seed, so a contract always flies the same world (PLAN-generated-worlds decision 28).
     /// A biome whose profile lays no coast (the islands' archipelago) never flies one.</summary>
     public GeneratedStage? StageFor(ulong seed, CareerTunes tunes)
     {
@@ -52,7 +52,7 @@ public sealed record Port(string Id, string Name, string World, CareerRegion Reg
 /// The ports, read from the committed <c>CSVM/data/career_ports.json</c>, so a later port is a row with no code
 /// change. A port flies an original chapter's world, one port per world, or a generated world over a borrowed chapter
 /// (its <see cref="Port.Biome"/>). Positions are the design's Legends places where a world's missions sit, the rest the
-/// plan's (<c>docs/PLAN-career-zeppelin-travel.md</c>, A1).
+/// plan's (PLAN-career-zeppelin-travel A1).
 /// </summary>
 public static class CareerPorts
 {
@@ -175,7 +175,7 @@ public static class CareerPorts
 
 /// <summary>
 /// What a career remembers of one port: its shelf, recruit pool and board, kept whether or not the
-/// gang is moored there (decision 5). Each rolls on the port's own <see cref="Seed"/>.
+/// gang is moored there (zeppelin-travel decision 5). Each rolls on the port's own <see cref="Seed"/>.
 /// </summary>
 public sealed class PortState
 {

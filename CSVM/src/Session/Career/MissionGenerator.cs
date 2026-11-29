@@ -155,7 +155,7 @@ public static class MissionGenerator
         };
     }
 
-    /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (B11, decision 6) in
+    /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (living-sky B11 and decision 6) in
     /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/>, and hunters after
     /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
     /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
@@ -221,7 +221,7 @@ public static class MissionGenerator
         }
     }
 
-    /// <summary><paramref name="spec"/> with the employer's double-cross flight (B13, decision 9) in
+    /// <summary><paramref name="spec"/> with the employer's double-cross flight (living-sky B13 and decision 9) in
     /// <see cref="MissionSpec.ThirdParties"/>: <paramref name="employer"/>'s planes on the enemy team, in
     /// <see cref="EnemyWave.DoubleCross"/>. They are bought from <see cref="CareerTunes.DoubleCrossBudgetShare"/> of the
     /// budget on <see cref="ContractModifiers.CrossStream"/>. They wait across the centre from where a rival comes.</summary>
@@ -388,7 +388,7 @@ public static class MissionGenerator
         { Event = contract.Event };
     }
 
-    // Decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).
+    // zeppelin-travel decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).
     // B15: a hunt adds the navy's hull, held HuntStandoff out toward the first wave, and the law's ace 200 m ahead of
     // that wave. Both come on top of the budget. No navy hull where the mooring is that record's own.
     private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, DefenceKind kind, RolledAce? ace)

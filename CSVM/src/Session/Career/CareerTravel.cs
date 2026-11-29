@@ -27,7 +27,7 @@ internal static class CareerTravel
     }
 
     /// <summary>A trip's days before any factor: the km over the tunes' km a day, rounded up and clamped
-    /// to their band (decision 7).</summary>
+    /// to their band (zeppelin-travel decision 7).</summary>
     public static int BaseDays(double km, CareerTunes tunes) =>
         Math.Clamp((int)Math.Ceiling(km / tunes.KmPerTravelDay), tunes.TravelDays.Min, tunes.TravelDays.Max);
 

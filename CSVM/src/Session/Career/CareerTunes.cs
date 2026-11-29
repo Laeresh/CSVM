@@ -209,7 +209,7 @@ public sealed class CareerTunes
     /// point takes a dozen or more.</summary>
     public IReadOnlyList<int> SkillPointCosts { get; init; } = new[] { 20, 30, 40, 60, 80, 110, 150, 200, 260 };
 
-    /// <summary>The Talker rating every wingman flies with. Talker stays flavour (decision 4), and 5 is
+    /// <summary>The Talker rating every wingman flies with. Talker stays flavour (wingmen-market decision 4), and 5 is
     /// what the original's designers left it at nearly everywhere.</summary>
     public int PilotTalker { get; init; } = 5;
 
@@ -244,15 +244,15 @@ public sealed class CareerTunes
     /// <summary>Days a badly hurt member is out, before a surgeon: two to four weeks.</summary>
     public (int Min, int Max) BadlyHurtDays { get; init; } = (14, 28);
 
-    /// <summary>The chance a badly hurt pilot loses one point of a random skill (decision 28).</summary>
+    /// <summary>The chance a badly hurt pilot loses one point of a random skill (wingmen-market decision 28).</summary>
     public double BadlyHurtSkillLossChance { get; init; } = 0.3;
 
     /// <summary>The share of a recovery the best surgeon aboard cuts per skill point, so a skill 9
-    /// surgeon nearly halves it. With no surgeon the base days apply (decision 25).</summary>
+    /// surgeon nearly halves it. With no surgeon the base days apply (wingmen-market decision 25).</summary>
     public double SurgeonCutPerSkill { get; init; } = 0.05;
 
     /// <summary>Seconds a wingman takes to obey a flight order at Teamwork 0 and at 9, linear between
-    /// (decision 22). A loner takes seconds, a team player all but none.</summary>
+    /// (wingmen-market decision 22). A loner takes seconds, a team player all but none.</summary>
     public (float AtZero, float AtNine) OrderDelaySeconds { get; init; } = (4f, 0.25f);
 
     /// <summary>Metres a Cover me wingman strays from the captain to fight an attacker, at Teamwork 0
@@ -266,7 +266,7 @@ public sealed class CareerTunes
     /// <summary>The zeppelin's weekly upkeep with every module at level 1.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
 
-    /// <summary>The upkeep each module level above 1 adds a week (decision 11).</summary>
+    /// <summary>The upkeep each module level above 1 adds a week (zeppelin-travel decision 11).</summary>
     public int UpkeepPerModuleLevel { get; init; } = 150;
 
     /// <summary>A shipyard upgrade's price and days, index 0 for raising a module to level 2 and 1 for level 3.</summary>
@@ -275,7 +275,7 @@ public sealed class CareerTunes
     public IReadOnlyList<int> UpgradeDays { get; init; } = new[] { 5, 10 };
 
     /// <summary>The most planes the gang keeps per hangar deck level, and the most crew aboard per
-    /// crew quarters level. Index 0 is level 1 (decision 12).</summary>
+    /// crew quarters level. Index 0 is level 1 (zeppelin-travel decision 12).</summary>
     public IReadOnlyList<int> HangarDeckCaps { get; init; } = new[] { 3, 5, 8 };
 
     public IReadOnlyList<int> CrewQuartersCaps { get; init; } = new[] { 6, 10, 16 };
@@ -287,10 +287,10 @@ public sealed class CareerTunes
     public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
 
     /// <summary>The gas cells' factor on the gas bags' hp per level, which the base defence applies
-    /// (phase 3 decision 32). A 120 hp bag at x1.75 stands 210 hp, so it survives one torpedo's 200.</summary>
+    /// (zeppelin-travel decision 32). A 120 hp bag at x1.75 stands 210 hp, so it survives one torpedo's 200.</summary>
     public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.75, 1.75 };
 
-    /// <summary>The gas cells' self-sealing per level in hp a second, 0 for none (decision 32). A
+    /// <summary>The gas cells' self-sealing per level in hp a second, 0 for none (zeppelin-travel decision 32). A
     /// damaged bag that has not burst regains hp up to its scaled maximum. Provisional, the user to confirm.</summary>
     public IReadOnlyList<double> GasCellsSealRates { get; init; } = new[] { 0.0, 0.0, 10.0 };
 
@@ -305,7 +305,7 @@ public sealed class CareerTunes
     public IReadOnlyList<double> EngineFuelFactors { get; init; } = new[] { 1.0, 1.15, 1.3 };
 
     /// <summary>A contract's negotiation points per radio room level: 2, and 1 more per level above 1
-    /// (phase 4, decision 2).</summary>
+    /// (full-board decision 2).</summary>
     public IReadOnlyList<int> RadioRoomNegotiationPoints { get; init; } = new[] { 2, 3, 4 };
 
     /// <summary>The share of the base fee one negotiated Fee point adds. Provisional, the user to confirm.</summary>
@@ -319,11 +319,11 @@ public sealed class CareerTunes
     /// employer pay, capped at all. Provisional, the user to confirm.</summary>
     public double NegotiatedExpensesShare { get; init; } = 0.25;
 
-    /// <summary>The most hidden items the board reveals per radio room level: none, one, all (phase 4,
+    /// <summary>The most hidden items the board reveals per radio room level: none, one, all (full-board
     /// decisions 6, 7). It takes a fit operator of <see cref="RadioOperatorFullSkill"/> or better.</summary>
     public IReadOnlyList<int> RadioRoomReveals { get; init; } = new[] { 0, 1, RevealAll };
 
-    /// <summary>The radio operator's skill from which the room's whole reveal is reached (decision 7).</summary>
+    /// <summary>The radio operator's skill from which the room's whole reveal is reached (full-board decision 7).</summary>
     public int RadioOperatorFullSkill { get; init; } = 5;
 
     /// <summary>The hidden items an operator below <see cref="RadioOperatorFullSkill"/> reveals fewer
@@ -348,7 +348,7 @@ public sealed class CareerTunes
     /// the user to confirm.</summary>
     public float AmbushHeight { get; init; } = 400f;
 
-    /// <summary>The most hidden bonus objectives a contract carries (phase 4, decision 6), the chance
+    /// <summary>The most hidden bonus objectives a contract carries (full-board decision 6), the chance
     /// of each, and the share of the base fee each pays. Provisional, the user to confirm.</summary>
     public int MaxBonuses { get; init; } = 2;
 
@@ -369,16 +369,16 @@ public sealed class CareerTunes
         [BonusKind.HitRate] = new[] { JobType.Duel },
     };
 
-    /// <summary>The share of the captain's cannon rounds a duel's hit-rate bonus asks to beat (decision 15).</summary>
+    /// <summary>The share of the captain's cannon rounds a duel's hit-rate bonus asks to beat (full-board decision 15).</summary>
     public double DuelHitRate { get; init; } = 0.70;
 
     /// <summary>The most crates the cargo hold carries, and the most captives the brig holds, per
-    /// level (phase 4, decisions 8, 4). The brig's row is provisional, the user to confirm.</summary>
+    /// level (full-board decisions 8, 4). The brig's row is provisional, the user to confirm.</summary>
     public IReadOnlyList<int> CargoHoldCaps { get; init; } = new[] { 4, 8, 14 };
 
     public IReadOnlyList<int> BrigCaps { get; init; } = new[] { 2, 4, 8 };
 
-    /// <summary>One crate's base price by its goods (phase 4, decision 8). Provisional, the user to confirm.</summary>
+    /// <summary>One crate's base price by its goods (full-board decision 8). Provisional, the user to confirm.</summary>
     public IReadOnlyDictionary<GoodsKind, int> CrateBasePrices { get; init; } = new Dictionary<GoodsKind, int>
     {
         [GoodsKind.Fuel] = 150,
@@ -421,16 +421,16 @@ public sealed class CareerTunes
 
     public double ZeppelinRansomShare { get; init; } = 0.6;
 
-    /// <summary>The chance a captured transport's cargo is a fitted plane (decision 3).</summary>
+    /// <summary>The chance a captured transport's cargo is a fitted plane (full-board decision 3).</summary>
     public double FittedPlaneChance { get; init; } = 0.05;
 
     /// <summary>A captive's ransom per contract skull: a prize's crew, and its captain, a pilot
-    /// (phase 4, decision 4). Provisional, the user to confirm.</summary>
+    /// (full-board decision 4). Provisional, the user to confirm.</summary>
     public int CaptiveCrewRansom { get; init; } = 500;
 
     public int CaptivePilotRansom { get; init; } = 2000;
 
-    /// <summary>A rolled ace's four skills, each drawn in this band (phase 4, decision 9), the chance
+    /// <summary>A rolled ace's four skills, each drawn in this band (full-board decision 9), the chance
     /// it holds a trait, and that trait. Provisional, the user to confirm.</summary>
     public (int Min, int Max) AceSkill { get; init; } = (7, 9);
 
@@ -497,7 +497,7 @@ public sealed class CareerTunes
 
     public int CaptiveReleaseGrudgeCut { get; init; } = 15;
 
-    /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
+    /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (zeppelin-travel decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
 
     /// <summary>The shipyard's price and days to mend wrecked gas cells. The mechanic charges the
@@ -522,7 +522,7 @@ public sealed class CareerTunes
     public double PartRepairShare { get; init; } = 0.5;
 
     /// <summary>Work hours a mechanic puts in a day at skill 0 and at skill 9, linear between
-    /// (decision 26). A starting mechanic (3 to 4) mends a starter's starting wear in one day.</summary>
+    /// (wingmen-market decision 26). A starting mechanic (3 to 4) mends a starter's starting wear in one day.</summary>
     public (int AtZero, int AtNine) MechanicHours { get; init; } = (6, 15);
 
     /// <summary>Armour units restored in a work hour, a zone's fix rounded up to whole hours.</summary>
@@ -546,11 +546,11 @@ public sealed class CareerTunes
     public int HardpointHours { get; init; } = 2;
 
     /// <summary>Work hours a day the port's crew puts into the queue while moored with no fit mechanic
-    /// aboard (decision 27). On a trip nobody works it.</summary>
+    /// aboard (zeppelin-travel decision 27). On a trip nobody works it.</summary>
     public int YardHoursPerDay { get; init; } = 12;
 
     /// <summary>The factor on the mechanics' daily hours while moored at a port without a shipyard,
-    /// for its better facilities (decision 27). On a trip it is 1.</summary>
+    /// for its better facilities (zeppelin-travel decision 27). On a trip it is 1.</summary>
     public double PortWorkFactor { get; init; } = 1.5;
 
     /// <summary>The factor on the mechanics' daily hours while moored at a shipyard port.</summary>
@@ -559,7 +559,7 @@ public sealed class CareerTunes
     /// <summary>The share of the yard's price an in-house fix costs: the gang pays its own hands.</summary>
     public double InHouseRepairShare { get; init; } = 0.75;
 
-    /// <summary>The share of any repair price a plane pays whose last pilot is Careful (decision 2).</summary>
+    /// <summary>The share of any repair price a plane pays whose last pilot is Careful (wingmen-market decision 2).</summary>
     public double CarefulRepairShare { get; init; } = 0.8;
 
     /// <summary>The share of every buy price the best fit quartermaster takes off per skill point.
@@ -570,16 +570,16 @@ public sealed class CareerTunes
     /// skill 9 the port's 40 % becomes 49 %, still well under any buy.</summary>
     public double QuartermasterSellRisePerSkill { get; init; } = 0.025;
 
-    /// <summary>The share of a trip's days the best fit navigator cuts per skill point (decision 20).
+    /// <summary>The share of a trip's days the best fit navigator cuts per skill point (zeppelin-travel decision 20).
     /// At skill 9 a trip takes 55 % of its days; travel rounds and keeps at least one.</summary>
     public double NavigatorDaysCutPerSkill { get; init; } = 0.05;
 
     /// <summary>The ambush chance the best fit navigator takes off per skill point, as a probability:
-    /// one percentage point (decision 20).</summary>
+    /// one percentage point (zeppelin-travel decision 20).</summary>
     public double NavigatorAmbushCutPerSkill { get; init; } = 0.01;
 
     /// <summary>Great-circle km the zeppelin covers in a trip's day, before the engines' and navigator's
-    /// factors (decision 7).</summary>
+    /// factors (zeppelin-travel decision 7).</summary>
     public int KmPerTravelDay { get; init; } = 800;
 
     /// <summary>The fewest and most days a trip takes before those factors, so the long Hawaii leg stays a week's journey.</summary>
@@ -588,7 +588,7 @@ public sealed class CareerTunes
     /// <summary>Fuel a trip's day costs at engines level 1, charged once at departure.</summary>
     public int FuelPerDay { get; init; } = 200;
 
-    /// <summary>A trip's ambush chance to a threat floor 1 region (decision 16).</summary>
+    /// <summary>A trip's ambush chance to a threat floor 1 region (zeppelin-travel decision 16).</summary>
     public double AmbushChance { get; init; } = 0.15;
 
     /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 25 %.</summary>
@@ -598,10 +598,10 @@ public sealed class CareerTunes
     public int BoardSize { get; init; } = 5;
 
     /// <summary>TUNE. The chance an own offer brings a contract of a generated world's port in its region after it. None comes
-    /// while <see cref="ContractBoard.MaxNeighbourOffers"/> stand. About 1 offer in 6 (decision 27).</summary>
+    /// while <see cref="ContractBoard.MaxNeighbourOffers"/> stand. About 1 offer in 6 (PLAN-generated-worlds decision 27).</summary>
     public double NeighbourGeneratedChance { get; init; } = 0.25;
 
-    /// <summary>TUNE. The share of generated contracts that fly their biome's coastal world (decision 28).</summary>
+    /// <summary>TUNE. The share of generated contracts that fly their biome's coastal world (PLAN-generated-worlds decision 28).</summary>
     public double GeneratedCoastShare { get; init; } = 1.0 / 3.0;
 
     /// <summary>The lowest threat rating each region's boards offer, rising toward Manhattan (decision
@@ -766,21 +766,21 @@ public sealed class CareerTunes
     public double SellRate { get; init; } = 0.4;
 
     /// <summary>The share of the catalogue price a broker pays for a salvage-marked hold part, in
-    /// place of <see cref="SellRate"/> (phase 3, decision 19).</summary>
+    /// place of <see cref="SellRate"/> (zeppelin-travel decision 19).</summary>
     public double BrokerSellRate { get; init; } = 0.6;
 
-    /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (phase 3,
+    /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (zeppelin-travel
     /// decision 19).</summary>
     public double BrokerChance { get; init; } = 0.3;
 
-    /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (decision 16).</summary>
+    /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (wingmen-market decision 16).</summary>
     public double DamagedSellShare { get; init; } = 0.5;
 
     /// <summary>The chance each part of a wreck is ruined and left out of the salvage pool (decision
     /// 18). The wreck fell out of the sky, so some of what it carried is scrap.</summary>
     public double SalvageRuinChance { get; init; } = 0.3;
 
-    /// <summary>Salvage picks every won contract gives before its skulls (decision 19).</summary>
+    /// <summary>Salvage picks every won contract gives before its skulls (wingmen-market decision 19).</summary>
     public int SalvageBasePicks { get; init; } = 1;
 
     /// <summary>Skulls of threat per extra salvage pick, so a five-skull job gives three picks: a
@@ -854,7 +854,7 @@ public sealed class CareerTunes
     /// <summary>The share of the fee each secondary objective met adds.</summary>
     public double SecondaryBonusShare { get; init; } = 0.25;
 
-    /// <summary>The share of its thrust a damaged engine still delivers (decision 14). Thrust is
+    /// <summary>The share of its thrust a damaged engine still delivers (career-loop decision 14). Thrust is
     /// the scalar the hangar's engine pick sets, so top speed falls by less than the share lost.</summary>
     public float DamagedEngineThrust { get; init; } = 0.85f;
 
@@ -866,14 +866,14 @@ public sealed class CareerTunes
     public int SortieDays { get; init; } = 2;
 
     /// <summary>Metres on the ground plane within which every objective of a near sortie lies from
-    /// the mooring (phase 3, decision 13). Provisional, the user to confirm.</summary>
+    /// the mooring (zeppelin-travel decision 13). Provisional, the user to confirm.</summary>
     public float MooringRadius { get; init; } = 6000f;
 
     /// <summary>The lowest altitude, in metres, the gang's zeppelin holds at its mooring, so the
     /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
     public float MooringMinAltitude { get; init; } = 400f;
 
-    /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (phase 3,
+    /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (zeppelin-travel
     /// decision 14). Provisional, the user to confirm.</summary>
     public float TrapezeHangSeconds { get; init; } = 2f;
 
@@ -881,15 +881,15 @@ public sealed class CareerTunes
     /// and hook up before it ends on the ferry fee. Provisional, the user to confirm.</summary>
     public float HomewardSeconds { get; init; } = 120f;
 
-    /// <summary>The ferry fee per plane flown and per skull of threat (decision 30), on a near sortie
+    /// <summary>The ferry fee per plane flown and per skull of threat (zeppelin-travel decision 30), on a near sortie
     /// that ends other than on the hook. Threat 1 pays $50 a plane, threat 5 $250.</summary>
     public int FerryFeePerThreat { get; init; } = 50;
 
-    /// <summary>Seconds a downed captain is offered the relaunch before the sortie ends (phase 3,
+    /// <summary>Seconds a downed captain is offered the relaunch before the sortie ends (zeppelin-travel
     /// decision 15). Provisional, the user to confirm.</summary>
     public float RelaunchWaitSeconds { get; init; } = 10f;
 
-    /// <summary>The share of the cash raiders plunder when a base defence is lost (decision 17).
+    /// <summary>The share of the cash raiders plunder when a base defence is lost (zeppelin-travel decision 17).
     /// Provisional, the user to confirm.</summary>
     public double DefencePlunderShare { get; init; } = 0.25;
 
@@ -1035,7 +1035,7 @@ public sealed class CareerTunes
     /// <summary>The days after an event fires in which no other fires.</summary>
     public int EventCooldownDays { get; init; } = 5;
 
-    // A8: the moneylender's collectors (decision 11). Provisional, the user to confirm.
+    // A8: the moneylender's collectors (living-sky decision 11). Provisional, the user to confirm.
 
     /// <summary>The penalty on top of the missed instalment when the debt warning is paid at once (<see cref="Jobs.ArrearsDue"/>).</summary>
     public int ArrearsPenalty { get; init; } = 500;
@@ -1090,7 +1090,7 @@ public sealed class CareerTunes
     public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
 
     /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
-    /// A duel's hit rate takes the weapon kill's place (decision 15); a base defence, paying no fee, carries none.
+    /// A duel's hit rate takes the weapon kill's place (full-board decision 15); a base defence, paying no fee, carries none.
     /// An escort's timed primary leaves no finish time to beat.</summary>
     public bool BonusSuits(BonusKind kind, JobType job) =>
         job != JobType.Defence

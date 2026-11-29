@@ -252,7 +252,7 @@ internal sealed class OppositionStage
             }
         }
 
-        // Decision 26, B11: a side's own rounds never hurt a hull on its team; every hostile team's still do.
+        // zeppelin-travel decision 26, living-sky B11: a side's own rounds never hurt a hull on its team; every hostile team's still do.
         zeppelins.OwnTeamRefused = held.Count > 0;
         // F19: the broadside cannons, real wep_28 rounds through the shared pool, the
         // authored deploy/retract anims, targets from the record. After WireDamage so

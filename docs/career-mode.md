@@ -37,6 +37,7 @@ weapons, AI and zeppelins from the player's own install, and it never edits a ca
 - [Data model sketch](#data-model-sketch)
 - [Economy tunes](#economy-tunes)
 - [Roadmap](#roadmap)
+- [Decisions](#decisions)
 - [Open questions](#open-questions)
 
 ## Pillars
@@ -1081,6 +1082,179 @@ is measured against the frame budget: the `career-worst-case` suite flies the he
 generator makes (the captain, three AI wingmen and a threat 5 strike) for ten seconds as a smoke
 check, and multiplayer sessions with 15 bots and zeppelins are the budget evidence. The generator
 places no enemy zeppelin.
+
+## Decisions
+
+The decisions each career phase settled before it was built, one table per phase, numbered as the
+phase's plan numbered them. A citation elsewhere names its table ("career-loop decision 36"); a bare
+number inside a table cites a row of the same table. Where a later row changes an earlier one, it
+says so.
+
+### career-loop (phase 1)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Where the career sits | **A new milestone**, since the campaign is complete and the project is polishing |
+| 2 | First playable slice | **The loop on one world**: ledger, calendar, patrol and strike, added ground targets, persistent damage, ammunition stock, one port, no crew skills |
+| 3 | Time model | **Days plus a weekly payday** |
+| 4 | Damage carried between sorties | **Armour zones and damaged parts**; no airframe wear |
+| 5 | Ammunition economy | **Stock in the hold**; slug unlimited and never bought (decision 42), specialist rounds and rockets limited by market stock |
+| 6 | Captain shot down with no relaunch | **The sortie ends**; surviving wingmen withdraw, pay only for objectives met, injury roll. In phase 1 there is never a relaunch (no zeppelin on the map) |
+| 7 | New ground targets in original worlds | **Allowed in a career sortie**, install models placed as prefabs, checked against the built world; never changes a campaign or Instant Action mission |
+| 8 | Menu presentation | Superseded by decision 30: the repo has one presentation, the Original, and no modern one |
+| 9 | Starting region | **Player chooses** later; each region has a threat floor. Phase 1 has one region only |
+| 10 | The captain always flies | **Yes**; no auto-resolve |
+| 11 | A bill cash cannot cover | **The shortfall becomes debt**; cash never goes negative, seizure is a later phase |
+| 12 | Where the tunes live | **One C# class**, `CareerTunes`; a JSON override can come later |
+| 13 | How repair works | **The whole plane in one action**: one quote in dollars and days |
+| 14 | A damaged part in flight | **A damaged gun cannot fire; a damaged engine loses some top speed** |
+| 15 | How gun ammunition is counted | **Rounds per calibre and kind**; specialist rounds sold per hundred; slug is not counted (decision 42) |
+| 16 | The board's behaviour | **Five slots, daily refill**; offers last 3 to 7 days |
+| 17 | Employers in phase 1 | **Kinds only** (nation, corporation, militia, broker); named employers arrive with standing |
+| 18 | Save layout | **One file per career plus a backup**, `user://Careers/<name>.json` and `.json.bak` |
+| 19 | Wingmen in phase 1 | **The sortie supports all three wingman seats; the starting gang fills one.** Instant Action already flies up to five wingmen (`InstantActionRuntime.FlownWingmen`), so three is in the engine's range. The other seats fill as the gang grows, once hiring and the market arrive in phase 2 |
+| 20 | When the site catalogue is built | **At runtime** from the install, cached in memory; nothing derived from game data is committed |
+| 21 | Terrain tags (sea, land, flat ground) | **Checked at placement** in the built world (B13), not stored in the catalogue |
+| 22 | How an enemy is valued against the threat budget | **Its hangar price times a skill factor**: airframe, middle engine and stock armour at the decoded prices; flak batteries a fixed value |
+| 23 | Reinforcements in phase 1 | **One reserve wave on a trigger**: a third of the air budget, released after a delay on a patrol and by the first destroyed target on a strike |
+| 24 | A crashed gang plane | **Comes back a wreck**: every zone emptied, engine and mounted guns damaged, repaired at full cost; never lost |
+| 25 | How a contract pays | **The fee, plus 25 % of it per secondary met**; an unmet primary pays nothing |
+| 26 | The first economy tune | **Sorties take two days and fees are three quarters of the design's bands**, chosen against the simulated curve |
+| 27 | A broke gang with no plane fit to fly | **Repairs on credit**: the moneylender pays the shortfall and adds it to the debt |
+| 28 | A broke gang with no ammunition | **Slug costs nothing**: every gun carries it without limit (decision 42); specialist rounds and rockets still cost money |
+| 29 | A missed payment, later phase | **The debt collectors attack the zeppelin**: lose and the career ends, win and their wrecks are salvage. Recorded in `career-mode.md`; not phase 1 |
+| 30 | Where the career screens draw | **In the Original presentation, as remake-only screens on the scrapbook** like the join board, behind a CAREER door under JOIN BOARD on the main menu |
+| 31 | How a gang is named | **The player types the name**, which is also the save file's name |
+| 32 | The gang livery | **Phase 2**, picked through the hangar's paint screen; recorded in `career-mode.md` |
+| 33 | The strategic map's art, phase 3 | Superseded by zeppelin-travel decision 3: the nation polygons are converted from the fan atlas's KMZ and committed in `CSVM/data/career_nations.json` |
+| 34 | The career briefing, phase 1 | **The original briefing page over the chapter's map art**, with the generated text and the targets marked; no reveal script, since a generated sortie has none |
+| 35 | The career debrief | **The original debrief spread** (title, objectives, kills, hit ratio) with the career's lines on the right page: fee, bonus, rounds and rockets used, damage per plane, the repair quote |
+| 36 | A hold short of a specialist round | **A full load or nothing**: a gun carries a specialist round only when the hold covers its whole load, else a full load of slug; a rocket kind only for a full rack. Never a partial or mixed load |
+| 37 | The game killed mid-sortie | **The flight is not counted**: the save is the one from before FLY, the contract stays taken and the player may fly it again |
+| 38 | Restart in a career sortie | **Throws the attempt away**: the pause menu's Restart rebuilds the sortie from the same spec with nothing applied, like a killed game; Quit stays a failure |
+| 39 | The debrief's Planes Downed | **The whole gang's kills**, where the original counts the player's alone |
+| 40 | The debrief's fired stock | **One line per kind**, the rounds by calibre and kind and the rockets by type, in the port's words |
+| 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`CareerTunes.StartingAirframes`) |
+| 42 | Slug ammunition | **Unlimited and never bought**: every gun loads a full load of slug at the flight check; the port does not sell it and the hold does not count it |
+| 43 | A breach of one zone holding a gun pair's muzzle | **Silences that side only**: the pair fires on from its other zone at half rate; the gun comes home damaged either way, and falls silent once every zone holding its muzzles is breached |
+
+### wingmen-market (phase 2)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Teamwork and Hothead mean nothing without them |
+| 2 | Pilot growth | **Experience, and the traits Gunslinger, Careful and Hothead**; Greedy, Loyal and Ace of another gang wait for phase 5 |
+| 3 | Ground crew roles | **Mechanic, Quartermaster, Surgeon**; gunner and navigator in phase 3, radio operator in phase 4 |
+| 4 | Pilot skills to the AI | **Four skills rated 0 to 9**, each feeding original stats by a fixed table: Gunnery to DeadEye and QuickDraw; Airmanship to NaturalTouch, SteadyHand, DareDevil; Nerve to SixthSense, StunRecovery, Constitution; Teamwork to the order following (no original stat); Talker stays flavour |
+| 5 | Nerve's "runs home damaged" | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
+| 6 | What decides "bailed" | **The voice dispatcher's Constitution roll** becomes the bail-out fact, carried on the down event into the result, so the cry matches the injury roll; capture waits for phase 4 |
+| 7 | The captain's injury | **Rolls, never dies**: killed becomes badly hurt; while out, the calendar skips to recovery with wages, debt payments and interest charged |
+| 8 | Hiring | **A weekly pool rolled from the seed**: pilots and the three roles, a fixed asking wage by skill and role (pilots $150 to $900, crew $100 to $400 a week), no signing fee, free firing; the wage bill is the sum of wages |
+| 9 | Who spends experience | **The player, on the crew page**, one point at a time, each point dearer the higher the skill (the curve is a tune) |
+| 10 | Ground crew growth | **None**: ground crew keep the skill they were hired at |
+| 11 | Which parts are hold stock | **Guns (by calibre, a twin counts as two) and engines**; armour presses and hardpoints are bought at the catalogue price when fitted |
+| 12 | Where fitting happens | **`OriginalHangarScreen` in a career mode**: the airframe tab locked, engine and gun choices limited to the hold, a part taken off returns to it, armour and hardpoints charge the ledger |
+| 13 | Paint | **Per plane**, with an "apply to the gang" action on the Paint tab that copies the scheme onto every gang plane |
+| 14 | A new plane's paint | **Bought planes arrive in stock paint, salvaged ones in the enemy faction's paint** |
+| 15 | What the market sells | **Bare airframes**, rolled weekly by the catalogue's availability at the catalogue airframe price, beside guns and engines |
+| 16 | Selling | **Planes, guns, engines, specialist rounds and rockets sell at 40 %** of the catalogue price, a damaged part at half that; the 60 % broker waits for phase 3 |
+| 17 | Which downs leave a wreck | **Enemies the gang downs over land, when the primary objective was met**; downs over water are lost |
+| 18 | What a wreck yields | **Its guns, engine and unfired rockets**, each with a chance to be ruined, plus a whole airframe if the enemy bailed (the decision 6 roll); no armour, no cargo |
+| 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
+| 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
+| 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
+| 22 | How Teamwork weights an order | **Always obeyed, after a delay** shrinking with Teamwork; Teamwork also sets how tight a Cover me escort holds; a Hothead ignores Cover me |
+| 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
+| 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
+| 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |
+| 26 | The mechanic's work | **An hour queue beside the yard**: each fix costs work hours, the mechanic has hours per day by skill and works the player's queue, a plane is fit once its last fix is done (several small fixes in one day), in-house repair costs less; the port yard keeps phase 1's whole-day repairs. Later the mechanic also works while travelling, away from port yards |
+| 27 | Seating on the flight check | **The captain flies seat 1; each wingman seat picks a pilot and a plane**, defaulting to the fittest pilots in the last pairing; injured pilots cannot be seated; a seat with no pilot stays empty |
+| 28 | The lasting penalty | **A chance to lose one skill point** when badly hurt; wages run while out; negative perks are a later idea |
+
+### zeppelin-travel (phase 3)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Scope | **The roadmap's phase 3 plus phase 2's four deferrals**: the strategic map with five regions, ports, travel days and fuel, zeppelin modules, launch and recovery, base defence; the 60 % broker, gunner and navigator, the mechanic while travelling, the wingmen's withdrawal |
+| 2 | Which worlds fly | **All eight**. The user: "We could use the instant action missions for them": the site harvest reads each chapter's instant action missions as well as its campaign missions, so the thin worlds (C1B, C1C, C2B) get sites, and the briefing loads a chapter through `IA1` instead of `M01` |
+| 3 | The map's art | The user: "In tmp there is a kmz file with the nation's that we could use", then **commit the polygons**: a tool script converts the KMZ atlas's North American nation polygons (lat/long) into a committed, simplified data file whose header names the source; the user takes the provenance. Supersedes career-loop decision 33 (a trace of the Wikimedia PNG) |
+| 4 | Ports | **One port per world**: eight; Northwest has three (C1, C1B, C1C), Hollywood two (C2, C2B), Hawaii, Colorado and Manhattan one each; a port's contracts fly its own world |
+| 5 | Port state | **Every port remembers**: each port keeps its board, shelf and recruit pool in the save and restocks weekly whether or not the gang is moored there; stock bought out stays bought until that port's restock |
+| 6 | A contract and travel | **Moored until flown**: TRAVEL is refused while a contract is accepted; fly it or abandon it first |
+| 7 | Travel days | **From distance**: days = great-circle km between the ports / 800, rounded up, clamped to 1 to 6; fuel $200 a day times the engine level's factor; engine upgrades cut days |
+| 8 | Difficulty by region | **The threat floor rises by region**: Hawaii 1, Northwest 1, Hollywood 2, Colorado 2, Manhattan 3, all up to 5; fees follow the skulls. Careers start in Hawaii, and a version 2 save moors there |
+| 9 | The map page | **One page with a Hawaii inset**: the mainland projected from the polygons, nations filled and outlined, Hawaii in a corner box; port pins, a click shows days, fuel and threat floor, then TRAVEL; no pan or zoom |
+| 10 | Modules | **Six now**: Hangar deck, Machine shop, Crew quarters, Gun deck, Gas cells, Engines; Radio room, Cargo hold and Brig come with phase 4 |
+| 11 | Upgrades | **At shipyards, for days, upkeep on levels above 1**: every module starts at level 1; shipyards at Hollywood (C2), Sky Haven (C4) and Manhattan (C5); $8,000 to level 2, $20,000 to level 3, taking 5 and 10 days, during which the zeppelin cannot travel but the port's contracts still fly; upkeep adds $150 per level above 1, so a new career's bill is unchanged |
+| 12 | Caps | **A hard cap on adding**: with the hangar deck full, buying an airframe or picking a salvage airframe is refused (selling one at once still works); with the quarters full, HIRE is refused; a save already over a cap keeps everything |
+| 13 | The zeppelin on the sortie map | **Near the mooring only**: each port has a mooring point in its world, taken from the zeppelin positions its campaign and instant action missions author; a sortie whose objectives lie within about 6 km has the zeppelin, launches from it and can relaunch; farther sorties start in the air with no relaunch; the board shows which |
+| 14 | Launch and recovery | **Trapeze drop, the hook ends it**: the captain starts on the trapeze and drops (CM19's launch hook reused), the wingmen launch from the cargo bay like AI fighters; once the objectives are met, hooking up through the approach cone ends the sortie with the hookup cutscene; ending it any other way charges a ferry fee per plane flown |
+| 15 | Relaunch | **Pick the plane**: once downed with the zeppelin on the map, the relaunch unused and a fit spare plane aboard, the HUD offers the relaunch; the respawn button opens a short list of the fit spare planes and launches the pick from the trapeze; waiting about 10 s, or an injury roll of badly hurt, ends the sortie; the injury is applied after the sortie |
+| 16 | What starts a base defence | **A travel ambush**: each trip rolls an ambush chance (about 15 %, rising with the destination's threat floor, cut by a navigator); a base-defence sortie on the destination's world, with no contract pay and salvage from the attackers |
+| 17 | Losing a base defence | **Crippled, not lost**: a fallen hull, or the captain down with no relaunch, loses; the attackers plunder about 25 % of the cash; the gas cells are wrecked and the zeppelin travels at half speed until they are repaired at a shipyard or by the mechanic. The career-ending fall waits for phase 5's collectors and phase 6's Ironman |
+| 18 | The gang's hull | **The Pandora**, the Fortune Hunters' zeppelin; where a world cannot load it, that world's own friendly or cargo zeppelin stands in |
+| 19 | The broker | The user: "3. But only available by chance rolled by the weekly change": **any port can have a broker this week**, by a chance rolled at that port's weekly restock; the broker pays 60 % for salvage-marked parts in the hold; bought parts sell at 40 % everywhere |
+| 20 | Gunner and navigator | **The best fit one counts**, as with the quartermaster: the gunner's skill sets the gun deck's aim (with none aboard the deck fires at skill 0); the navigator cuts trip days by 5 % per skill point (rounded, never below 1) and the ambush chance by 1 point per skill point; both join the recruit pool on the ground-crew wage band |
+| 21 | Wingmen when the captain is out | **The sortie ends at once, on partial pay**: the surviving wingmen count as withdrawn (no more damage, no injury roll), and the debrief pays the objectives met so far |
+| 22 | The ambush fight | **Raider waves, won when all are down**: fighters drawn like a contract's opposition at the destination's threat floor, in two waves, the second arriving when the first is half gone; gas cells lost stay lost even in a win, and slow travel until repaired |
+| 23 | The map's ground | **Natural Earth under the nations**: the public-domain Natural Earth raster (Cross-blended Hypsometric Tints with Shaded Relief, 1:10m) cropped to the mainland and a Hawaii box, scaled to about 2048 px wide and committed; the nations are drawn semi-transparent over it. The projection is open (see C21) |
+| 24 | The thin worlds' ports | **A1's research stands**: C1B La Push, C1C Astoria, C2B Catalina; the design's Legends table follows (CM06 at Astoria, CM14 off Catalina, CM15 in the Mojave) |
+| 25 | The zeppelin page | **The port's fourth page** (AMMUNITION, MARKET, SELL, ZEPPELIN), as C22 built it |
+| 26 | Friendly fire on the Pandora | **Blocked**: the captain's and the wingmen's rounds do not hurt the gang's hull; raiders do |
+| 27 | Repairs on a trip | The user: "So work orders are the same, but when im at port it repairs faster, because of better facilities." **One work queue**: the mechanic works it everywhere, his hours times 1.5 in port and 2 at a shipyard port; without a mechanic the port's crew works it at the fixed yard rate in port and nothing is done on a trip. The separate yard countdown goes |
+| 28 | Crew odds and the quarters | **As A5 and A4 built them**: even odds over the five ground roles; the captain counts toward the quarters cap |
+| 29 | The salvage mark | **As A6 built it**, the one-live-row sale page included |
+| 30 | The ferry fee | The user: "$250 dollar is too steep ... Scale with threat but make that starting fee cheaper 50$ on level 1 and increase by 50$ per level": **$50 times the contract's threat, per plane flown**; the 120 s window home and the 400 m floor stand |
+| 31 | The phase 3 tunes | **Start with the values as built** (travel, fuel, ambush, module factors, cell repair, broker, the 6 km near radius); retune after the at-the-controls batch |
+| 32 | Gas cells against torpedoes | Gas bags take only torpedoes (`wep_14`, 200) and `wep_28`, and a bag has 120 hp, so x1.25 and x1.5 did nothing. **Level 2 is x1.75 (210 hp, survives one torpedo); level 3 is x1.75 and self-sealing**: a damaged bag that has not burst regains hp during the fight, so spaced attacks fail. The seal's rate and delay are B15's provisional call 11 |
+| 33 | The night's provisional calls | **Accepted as starting values** (every "provisional, user to confirm" in phase 3's items), to retune after the at-the-controls batch |
+
+### full-board (phase 4)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Job types | **The core six plus the duel**: cargo raid, zeppelin assault, prize capture, escort, bounty, base defence for a client, duel. The user: "+ duel (should be easy implementing fighting an ace). Air race wager i dont know if i want that instead of flying myself." Smuggling run, recon, rescue and the race wager wait for a later phase |
+| 2 | Negotiation points | **Fixed plus the radio room**: every contract offers 2 points, the Radio room adds 1 per level above 1; phase 5 adds standing. Terms: Fee, Salvage picks, Expenses. "No questions" waits for phase 5's heat |
+| 3 | Prizes | **Sell or ransom**: a captured transport's cargo goes to the Cargo hold and sells at a port; a captured zeppelin is sold or ransomed at the debrief. The user added: "a small chance (5%) that cargo is a fitted plane that gets added to the hangar or if the hangar is full player can choose to sell it or sell a plane that he already has." Keeping a zeppelin as a second hull is later |
+| 4 | The Brig | **Ransom only**: the Brig module's level sets how many captives it holds; a captured prize's pilot is held and ransomed for money at a port. Recruit and release come with phase 5's standing |
+| 5 | Modifiers | **Weather, night and a hidden ambush**: weather and time of day through the existing weather system, shown on the board; a hidden ambush wave the radio can reveal. A third party and the double-cross wait for phase 5 |
+| 6 | Bonus objectives | **Hidden until the radio reveals them**: a contract may carry one or two (no transport lost, finish under a time, capture instead of destroy, a specific weapon kill); the Radio room at level 1 reveals none on the board, level 2 one, level 3 all. Hidden ones still pay and are named in the debrief |
+| 7 | The radio operator | **The operator reveals, the room caps**: a ground role like gunner and navigator; the Radio room's level sets the most that can be revealed; with no operator aboard nothing is revealed, a skill 5 or better operator reaches the room's cap. Negotiation points come from the room alone |
+| 8 | The Cargo hold | **A crate cap by level**: 4 / 8 / 14 crates at levels 1 / 2 / 3; a full hold refuses more crates at the debrief (sell at once at a discount instead), as the hangar deck refuses planes. Cargo sells at any port, and some ports pay more for some goods |
+| 9 | Aces for bounty and duel | **A rolled ace per contract**: a name, a plane and paint, skills 7 to 9, kept only for that contract; phase 5 makes aces persistent rivals |
+| 10 | Boarding (the ladder switch boards nothing) | **Surrender, then hook on**: a prize whose engines are dead or whose escort is down surrenders (stops, shows a marker); flying through its approach cone, as the hookup on the Pandora does, boards it: B13's hookup rows on hulls that author them, else a cone placed under the hull |
+| 11 | Night (no time-of-day control) | The user: "Built in missions areas keep their day/night. The procedural mission can change time later": **no rolled night**; a world's own day or night stands (C1B and C5 night), and generated worlds may choose a time later |
+| 12 | Cargo raid (no crate pickups, no transport planes) | **Raid a cargo zeppelin**: the convoy is a cargo zeppelin with an escort on a route; it surrenders like a prize and hooking on takes its crates, destroying it takes nothing. The user, for later: "I would add a similar animation to the ladder pickup with a hook on the plane to pickup crates from the ground" |
+| 13 | Client defence's hull rule | **Lost at half the bags**: a client hull is lost when half its gas bags (rounded up) are down, on every world, instead of its record's `num_healthy_required` (C3's `cargozep1` needs all 5 of 5) |
+| 14 | Ground defence | **Added to phase 4** (B19): defend a client's ground site (a depot or airfield cluster from the strike's placer and prefabs) against raider waves that bomb and strafe it, on worlds with a target model. The user asked whether CM02's Balmorals carry an AI bomb: the weapon table has a glidebomb (`wep_25`, "gb"); B19 checks CM02's loadouts and uses it for raider bombers if so |
+| 15 | The duel's rules | **Guns only**, both planes, as the design's honour challenge; the user: "Bonus if >70% hit rate": a duel's bonus is a hit rate above 70 %, in place of the weapon-kill bonus |
+| 16 | The night's provisional calls | **Accepted as starting values** (every "provisional, user to confirm" in A1 to C22, B15, B16), to retune after the at-the-controls batch |
+| 17 | Ground defence's raider ordnance (no AI aircraft carries the glidebomb; CM02's bombs are scripted drops) | **Rockets now, bombs later**: B19's raiders fly their stock HE rockets and guns. The user: "i plan to later add new weapons where bombs could be a new type", so a bomb weapon type is a later item, not B19's |
+
+### living-sky (phase 5)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Scope | **All of it, one plan**: the roadmap's phase 5 plus every phase 4 deferral that hangs on it |
+| 2 | Who standing is held with (only four employer kinds exist) | **Factions as data.** The user: "the "militias" from instant actions are mixture of pirate gangs and security corporations. i think only the hollywood knights are a real militia. They fly in there liverys. Every mission has two faction the one we fly for and against. reputation los should should be not as string as reputation gain, so if we want we can keep a balance. As the crimson skies lore is extensive we want to later add more factions". Each contract names an employer and a target faction; standing per faction; a loss smaller than a gain |
+| 3 | Where rivals come from | **The lore pirate gangs from the faction data**, each career rolling the active ones, their home regions and named aces, in their own liveries. The user: "Sacred Trust or Sacred Trust Incorporated is a security company not a pirate gang" |
+| 4 | How a career ends | **The collectors' fall ends it**: losing the collectors' fight with the hull down ends the career, with a final debrief and the save readable as finished. Every other base defence still cripples; Ironman (phase 6) adds the captain's death |
+| 5 | Heat thresholds | **All four**: 25 the fee, 50 bounty hunters on the road and in sorties, 75 lawful ports closed and a hunted region (a raised ambush chance on trips there, no map entity), 100 a persistent law ace and a navy zeppelin in a base defence |
+| 6 | How a third party fights | **By whom it hunts.** The user: "Bounty hunters after me=> join enemies, Bounty hunters could hunt the enemy pirate gang, they join my team. Pirate hunters/a 3rd pirate gang that attack everyone are in team 3. That could give us a story element later where pirate gangs join alliances. And if we have very good standing with a faction they sometime send us support." Alliances are later |
+| 7 | A traitor wingman's fate | **Down or gone**, with the user's change: "but plane comes back wrecked in the hangar not in the salvage pool". Shot down: the plane comes home wrecked to the hangar, the traitor dies or goes to the Brig on a bail-out. Alive at the end: they fly off with the plane, which is lost, and join the rival who paid them as a named ace with a grudge |
+| 8 | Events | **About 15, a few with sorties**: the design's six plus about nine tied to phase 5's systems; fired on arrival, at payday and on a trip (held until the zeppelin moors). Event sorties reuse existing jobs |
+| 9 | The double-cross | **A hostile pickup in flight**: a hidden modifier like the ambush, rolled more on broker work and low standing; once the primary is met the employer's own flight attacks; beating it pays the fee plus their salvage and drops the employer's standing; a good radio room can reveal it |
+| 10 | An ace after a fight | **Downed is out, escaped returns**: downed is killed, or captured into the Brig on a bail-out roll; an ace alive at the end comes back later with a skill point or a better plane and a grudge; the rival promotes a replacement over a few weeks. The user's change: "but dont end the gang. They get a new leader but loose the grude": beating a leader gets the gang a new leader and resets its grudge |
+| 11 | When the collectors come | **After a warning**: the first missed debt instalment is a warning event (pay now with a penalty, or not); a second missed instalment while the first is unpaid sends the collectors, a base defence at the mooring; winning clears the penalty and leaves their wrecks as salvage |
+| 12 | What standing changes | **Board, negotiation points, shelves, mooring and support**, with the user's change: "faction with bad standing offer contracts too so we can back into good standing. but at worse conditions". A disliked faction never offers nothing, only worse terms |
+| 13 | Where the new state shows | **One new Reputation page** from the ledger (heat, fame, standing per faction, the rivals with their grudge and aces); the Articles and morale on the crew page; events in the existing message box with two or three buttons |
+| 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation with no Instant Action livery flies a default one. Heat stays one gang-wide number |
+| 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
+| 16 | Heat 75 with every port lawful (all eight ports belong to a nation, so closed lawful ports would refuse every trip and the hunted region could never be reached) | **Sky Haven is lawless**: the Colorado port answers to no nation, never charges the law's fee, never closes and never refuses a mooring, so a wanted gang can always run there to lie low; more lawless ports can come as data later |
+| 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`CareerTunes.RivalCount` 4). The user: "all four" |
+| 18 | The debrief's "3 others -2" (a met contract lowered each of the employer's other enemies by 2, up to a dozen factions for a pirate employer) | **Drop the side effect**: a met contract moves the employer and the target only. The user: "Drop the side effect" |
+| 19 | The relaunch refused a captain rolled badly hurt at the down, even one who bailed out (zeppelin-travel decision 15) | **Badly hurt is out**: the rule stands. The user: "Badly hurt = out" |
+| 20 | Pirate hunters needed a gate decision 6 did not name (a flat chance put them on pinned seeds at heat 0) | **From fame 10**, as B11 built it. The user: "10 fame for pirate hunters is ok" |
 
 ## Open questions
 

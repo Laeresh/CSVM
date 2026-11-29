@@ -163,7 +163,7 @@ public class CareerClientDefenceTests
         Assert.Equal(record.Position, client.Position);
     }
 
-    // Decision 13: a client hull is lost when half its gas bags, rounded up, are down.
+    // full-board decision 13: a client hull is lost when half its gas bags, rounded up, are down.
     [Theory]
     [InlineData(5, 3)]
     [InlineData(6, 4)]

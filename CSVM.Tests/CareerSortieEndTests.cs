@@ -165,7 +165,7 @@ public class CareerSortieEndTests
         Assert.True(far.Ending is { Result.Ferried: false } && !far.HookOpen);
     }
 
-    // Decision 30: $50 a plane per skull. An unferried result, a hookup's or a far sortie's, pays none.
+    // zeppelin-travel decision 30: $50 a plane per skull. An unferried result, a hookup's or a far sortie's, pays none.
     [Theory]
     [InlineData(1, 50)]
     [InlineData(5, 250)]

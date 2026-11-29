@@ -45,7 +45,7 @@ public class CareerSortieTests
         Assert.Equal(
             Enum.GetValues<ArmourZone>().Select(z => (int)Math.Round(plane.ZoneCapacity(z) * CareerTunes.Default.StartingWear)).ToArray(),
             seats[0].ZoneDamage.ToArray());
-        // Decision 36: slug in every gun, and no rockets, since a new hold has none.
+        // career-loop decision 36: slug in every gun, and no rockets, since a new hold has none.
         Assert.All(seats, s => Assert.Null(s.Fit!.GunAmmoFor(1)));
         Assert.All(seats, s => Assert.Equal(LoadoutChoice.None, s.Fit!.PylonFor(1)));
 

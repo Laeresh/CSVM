@@ -275,7 +275,7 @@ public class CareerZeppelinTests
         Assert.Equal(1.4, state.Zeppelin.TravelDaysFactor, 9);
     }
 
-    // Decision 32: a 120 hp bag at level 3 survives one torpedo and seals before a second spaced well
+    // zeppelin-travel decision 32: a 120 hp bag at level 3 survives one torpedo and seals before a second spaced well
     // apart. A quick pair still bursts it.
     [Theory]
     [InlineData(10f, true)]

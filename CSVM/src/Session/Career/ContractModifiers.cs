@@ -17,7 +17,7 @@ public enum BonusKind
     WeaponKill,
 
     /// <summary>The captain's gun hit rate above <see cref="CareerTunes.DuelHitRate"/>, a duel's in place
-    /// of <see cref="WeaponKill"/> (phase 4, decision 15).</summary>
+    /// of <see cref="WeaponKill"/> (full-board decision 15).</summary>
     HitRate,
 }
 
@@ -207,7 +207,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross);
     }
 
-    /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (B13, decision 9), from its employer's
+    /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (living-sky B13 and decision 9), from its employer's
     /// standing <paramref name="tier"/> as the board rolls it. More likely on broker work and with a disliked or hated
     /// employer. Only on a job an ambush suits: the defences and the escort guard the employer's own hull or site.</summary>
     public static bool Crosses(Contract offer, int tier, CareerTunes tunes)

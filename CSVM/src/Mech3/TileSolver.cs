@@ -533,7 +533,7 @@ public static class TileSolver
 }
 
 /// <summary>
-/// A solved grid as a save keeps it (decision 21). Each cell is "tile turn dx dz", row by row, and each pin "tile turn
+/// A solved grid as a save keeps it (PLAN-generated-worlds decision 21). Each cell is "tile turn dx dz", row by row, and each pin "tile turn
 /// col row". Tiles go by name, so a reshaped tile draws its new form and a removed one is noticed. Compared by value,
 /// since a career compares a restored contract with the flown one.
 /// </summary>

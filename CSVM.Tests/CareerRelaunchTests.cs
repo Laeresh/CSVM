@@ -11,8 +11,8 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>Phase 3's B14: the relaunch offer a downed captain reads (decision 15) and the sortie the
-/// captain's down ends (decision 21). The offer and the career's side run with no engine.</summary>
+/// <summary>Phase 3's B14: the relaunch offer a downed captain reads (zeppelin-travel decision 15) and the sortie the
+/// captain's down ends (zeppelin-travel decision 21). The offer and the career's side run with no engine.</summary>
 public class CareerRelaunchTests
 {
     private const string Rocket = "wep_06";

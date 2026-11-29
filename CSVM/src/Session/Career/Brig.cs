@@ -12,7 +12,7 @@ public enum CaptiveRank
 }
 
 /// <summary>
-/// One prisoner in the brig, held for ransom at any port (phase 4, decision 4). Its name is pure in
+/// One prisoner in the brig, held for ransom at any port (full-board decision 4). Its name is pure in
 /// <see cref="Seed"/> on a dice stream of its own, from the rolled aces' names file, so only the seed
 /// is saved. The ransom is fixed at the capture: the rank's price in the tunes times the contract's
 /// skulls, so a later tune does not move it. Recruited or released, it leaves the brig (phase 5, A7). A captured

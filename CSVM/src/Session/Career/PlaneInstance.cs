@@ -30,7 +30,7 @@ public enum ArmourZone
 /// gun or engine (<see cref="Part"/>), or with Part None the lost armour of <see cref="Zone"/>.</summary>
 public readonly record struct RepairFix(PlaneParts Part, ArmourZone Zone, int Cost, int Hours);
 
-/// <summary>A work order in the gang's one queue (decision 27), by build name, and the hours already
+/// <summary>A work order in the gang's one queue (zeppelin-travel decision 27), by build name, and the hours already
 /// put into its current fix. Its <see cref="Refit"/> hours are a refit's, done after the repair's fixes. Without
 /// <see cref="Repair"/> the plane is queued for that refit alone and its damage waits.</summary>
 public readonly record struct ShopJob(string Plane, int Worked, int Refit = 0, bool Repair = true);
@@ -65,8 +65,8 @@ public sealed class PlaneInstance
     /// <summary>Kills scored in this plane, kept as flavour.</summary>
     public int Kills { get; set; }
 
-    /// <summary>Whether the plane flies its airframe's shipped skins under no scheme, as a career enemy
-    /// does: a salvaged plane until it is painted (decision 20). The build keeps stock paint underneath
+    /// <summary>Whether the plane flies its airframe's shipped skins under no scheme, as an enemy
+    /// does: a salvaged plane until it is painted (wingmen-market decision 20). The build keeps stock paint underneath
     /// for the Paint tab; a paint pick or the gang paint clears this.</summary>
     public bool ShippedSkins { get; set; }
 
