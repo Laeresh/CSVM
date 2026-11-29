@@ -21,6 +21,7 @@ mode, the `DAMAGE_SEQUENCE` threshold script, the death sequence, and the collid
 - [Definition binding](#definition-binding)
 - [Which node takes the hit](#which-node-takes-the-hit)
 - [Water-tower example](#water-tower-example)
+- [Generated models](#generated-models)
 ## Destructible pieces
 
 A destructible is any animation definition whose header carries these:
@@ -422,6 +423,49 @@ Two death-sequence shapes the registry's per-instance state has to track beyond 
   panels each call the shared `facade_parts` template. The registry records the actual anchor the
   call used (a pooled library root uses its own copy, not the call site) so a reset can find and
   stop it.
+
+## Generated models
+
+Our generated models (`data/plains_models`) are no chapter object, so no shipped definition binds
+them. `GeneratedModels.Wire` registers a definition built in code on each placed root with
+`Destructibles.Register`, after the bootstrap, as `ZeppelinRuntime` registers a zone it has no def
+for. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
+`LOCAL_NODES_ONLY` so every name resolves inside its own model:
+
+- `RESET_STATE`: `pm_healthy` ACTIVE, `pm_destroyed` INACTIVE.
+- `DAMAGE_SEQUENCE` (Initial), the standard two-stage `{0.60, 0.30}` progression:
+  `IF ANIM_HEALTH 0.3·HP → CALL_ANIMATION <fire> WITH pm_healthy`,
+  `ELSEIF ANIM_HEALTH 0.6·HP → <smoke>`, `ELSE`, `ENDIF`.
+- A death sequence (Initial): `pm_healthy` INACTIVE, `pm_destroyed` ACTIVE, then each death effect
+  `AT_NODE pm_site` 0.4 of the model's height up, 0.1 s apart. `pm_site` is an empty node never
+  hidden, the part a chapter wreck's `dbase` plays.
+
+The effect names are each model's one `ModelEffects` record: `sputter_black_smoke_obj` and
+`sputter_fire_smoke_obj` for the stages; for a building the mineshack's burst (`large_fireball`,
+`great_balls_of_fire`, `large_black_smokeball`), for a tent or crate `small_fireball` and
+`large_black_smokeball`. Every one is a world-effects name (`EffectCatalogue.EffectAnimNames`) and
+ships in every chapter's `cam_anim`, so a model's effects resolve whichever chapter a biome borrows.
+
+Hit points follow the comparable chapter destructible's `HEALTH`:
+
+| Model | HP | Source |
+|---|---|---|
+| crate | 5 | C1 `crate01`..`crate12` |
+| crate_stack | 10 | two crates (TUNE) |
+| tent_wall, tent_bell | 15 | C2/C3 `grasshut` |
+| windmill | 12 | C1 `ap_radiotwr`, a lattice tower |
+| grain_bin | 20 | C4 `mineshack`, `shaft`, `sluice` |
+| house, town houses, stores, barn, big_barn | 60 | C1 `s_build`/`m_build` |
+| elevator_timber | 60 | C1 `ap_transmitter`, `ap_h2otwr` |
+| elevator_concrete | 120 | twice the strongest chapter building (TUNE) |
+
+Two things no chapter definition authors are done in code on the definition's death
+(`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the
+model's height to where they lie, on an arc and a spin drawn from the world seed and the model's
+index, and a crate, crate stack or grain bin passes blast damage to every other generated model
+within its radius 0.3 s later (full inside half the radius, none at its edge), so a stack sets off
+the crates beside it. The blast spends through `DamageAt`, which credits the shooter of the first
+kill and does nothing on a machine that replicates damage.
 
 ## Evidence & limits
 

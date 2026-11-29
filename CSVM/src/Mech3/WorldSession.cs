@@ -49,6 +49,9 @@ public sealed class WorldSession
     /// <summary>A generated world's stones (<see cref="GeneratedStones"/>), null on a chapter's own world.</summary>
     public GeneratedStones? Stones { get; private set; }
 
+    /// <summary>A generated world's destructible models (<see cref="GeneratedModels"/>), null where none stands.</summary>
+    public GeneratedModels? Models { get; private set; }
+
     /// <summary>The world's cloudlayer overcast, if any, moved to follow the player by the
     /// caller.</summary>
     public Node3D? CloudDeck { get; private set; }
@@ -479,6 +482,11 @@ public sealed class WorldSession
         foreach (string line in animRuntime.ResolutionLines())
         {
             Log.Info("anim", $"{line}");
+        }
+        // After the bootstrap, as a zeppelin's code-built pools are: no chapter definition binds these.
+        if (gamez.Generated is { } placedModels)
+        {
+            s.Models = GeneratedModels.Wire(animRuntime, root, placedModels.Models, placedModels.Seed);
         }
         // Only the REAL factory this method built is tied to `textures`'s scope; a caller-supplied
         // one holds no archive reference, so it needs no retirement.

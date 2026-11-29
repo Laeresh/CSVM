@@ -1,0 +1,573 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// Our own generated models standing in a world as destructible gamez objects, from <c>data/plains_models</c>.
+/// <see cref="Builder"/> appends each placed model's nodes at world build. A root holds a healthy group and an
+/// inactive destroyed group, each solid through its hulls. After the bootstrap, <see cref="Wire"/> registers a
+/// definition built in code on each root. This node throws the wreck's debris and passes blast damage to
+/// neighbours on the fixed step.
+/// Node contract: docs/tooling.md "Plains models"; definition: docs/formats/destructibles.md.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedModels.cs.
+/// </summary>
+public sealed partial class GeneratedModels : Node
+{
+    /// <summary>Where the model files and their textures are read from.</summary>
+    public const string Folder = "res://data/plains_models/models";
+
+    /// <summary>The node names the definition swaps; each carries the role word the death swap matches.</summary>
+    public const string HealthyName = "pm_healthy", DestroyedName = "pm_destroyed";
+
+    // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
+    private const string SiteName = "pm_site";
+
+    // A placed model's name ending in this is the derelict variant, standing from its own file.
+    private const string DerelictSuffix = "_derelict";
+
+    // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
+    private const float BlastDelay = 0.3f;
+
+    private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
+
+    // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
+    private static readonly ModelEffects Building = new("sputter_black_smoke_obj", "sputter_fire_smoke_obj",
+        new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
+
+    private static readonly ModelEffects Prop = Building with { Death = new[] { "small_fireball", "large_black_smokeball" } };
+
+    // Hit points, blast and effects per model, the one place each names its effects. Hit points follow the
+    // comparable chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models").
+    private static readonly Dictionary<string, Spec> Specs = new(StringComparer.Ordinal)
+    {
+        ["crate"] = new(5f, 15f, 6f, Prop),
+        ["crate_stack"] = new(10f, 20f, 12f, Prop),
+        ["tent_wall"] = new(15f, 0f, 0f, Prop),
+        ["tent_bell"] = new(15f, 0f, 0f, Prop),
+        ["windmill"] = new(12f, 0f, 0f, Building),
+        ["grain_bin"] = new(20f, 15f, 10f, Building),
+        ["house"] = new(60f, 0f, 0f, Building),
+        ["town_house_a"] = new(60f, 0f, 0f, Building),
+        ["town_house_b"] = new(60f, 0f, 0f, Building),
+        ["store_a"] = new(60f, 0f, 0f, Building),
+        ["store_b"] = new(60f, 0f, 0f, Building),
+        ["store_c"] = new(60f, 0f, 0f, Building),
+        ["barn"] = new(60f, 0f, 0f, Building),
+        ["big_barn"] = new(60f, 0f, 0f, Building),
+        ["elevator_timber"] = new(60f, 0f, 0f, Building),
+        ["elevator_concrete"] = new(120f, 0f, 0f, Building),
+    };
+
+    private readonly AnimRuntime _runtime;
+    private readonly int _seed;
+    private readonly List<Live> _live = new();
+    private readonly Dictionary<DestructibleRegistry.Instance, Live> _byPool = new();
+    private readonly List<(float Due, Live Source)> _blasts = new();
+    private readonly List<Throw> _throws = new();
+    private float _clock;
+
+    private GeneratedModels(AnimRuntime runtime, int seed)
+    {
+        Name = "generated_models";
+        _runtime = runtime;
+        _seed = seed;
+    }
+
+    /// <summary>Every model a world can place, intact and derelict, in a stable order.</summary>
+    public static IReadOnlyList<string> Names { get; } = Specs.Keys
+        .Concat(new[] { "barn", "grain_bin", "house", "windmill" }.Select(n => n + DerelictSuffix)).ToArray();
+
+    /// <summary>Each model wired here, in registration order.</summary>
+    public IReadOnlyList<Live> Models => _live;
+
+    /// <summary>The effects a model calls: the two damage stages and the death burst, in call order.</summary>
+    public static ModelEffects EffectsOf(string model) => Specs[BaseOf(model)].Effects;
+
+    /// <summary>The hit points a model is registered with.</summary>
+    public static float HealthOf(string model) => Specs[BaseOf(model)].Health;
+
+    /// <summary>The intact model a placed name stands for: <c>barn_derelict</c> is a <c>barn</c>.</summary>
+    public static string BaseOf(string model) =>
+        model.EndsWith(DerelictSuffix, StringComparison.Ordinal) ? model[..^DerelictSuffix.Length] : model;
+
+    /// <summary>A row of <paramref name="names"/> standing side by side from <paramref name="at"/> along +x, each
+    /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>.</summary>
+    public static List<GeneratedWorld.PlacedObject> Row(IEnumerable<string> names, Vector2 at, float gap,
+        Func<float, float, float> ground)
+    {
+        var row = new List<GeneratedWorld.PlacedObject>();
+        float x = at.X;
+        foreach (string name in names)
+        {
+            if (!Specs.ContainsKey(BaseOf(name)) || Footprint(name) is not { } box)
+                continue;
+            float half = box.Size.X / 2f;
+            x += half;
+            row.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name,
+                new Vector3(x, ground(x, at.Y), at.Y), 0f, Math.Max(half, box.Size.Z / 2f)));
+            x += half + gap;
+        }
+        return row;
+    }
+
+    /// <summary>Registers a destructible on each placed root under <paramref name="root"/> and hides its hull meshes.
+    /// Adds the node that steps them, or returns null when none is placed. Debris throws are drawn from
+    /// <paramref name="seed"/> and each model's index, never the clock.</summary>
+    public static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<Placed> placed, int seed)
+    {
+        if (placed.Count == 0)
+            return null;
+        var models = new GeneratedModels(runtime, seed);
+        var defs = new Dictionary<string, AnimDefinition>(StringComparer.Ordinal);
+        foreach (var p in placed)
+        {
+            // The name query also claims the root, which keeps the whole model out of the world merge.
+            if (runtime.FindNodes(p.Root, root) is not { Count: > 0 } found)
+            {
+                Log.Warn("world", $"generated model '{p.Root}' was not built, it stays scenery");
+                continue;
+            }
+
+            var anchor = found[0];
+            HideHulls(anchor);
+            var spec = Specs[BaseOf(p.Model)];
+            if (!defs.TryGetValue(p.Model, out var def))
+                defs[p.Model] = def = DefinitionFor(p.Model, spec, Footprint(p.Model)?.Size.Y ?? 4f);
+            var pool = runtime.Destructibles.Register(def, anchor, spec.Health);
+            var debris = new List<(Node3D Node, Transform3D Pose)>();
+            if (anchor.FindChild(DestroyedName, recursive: false, owned: false) is Node3D destroyed)
+            {
+                foreach (var child in destroyed.GetChildren())
+                {
+                    if (child is Node3D piece && piece.Name.ToString().StartsWith("pm_debris", StringComparison.Ordinal))
+                        debris.Add((piece, piece.Transform));
+                }
+            }
+
+            var live = new Live(p, pool, spec, debris);
+            models._live.Add(live);
+            models._byPool[pool] = live;
+        }
+
+        runtime.DestructibleDamaged += models.OnDamaged;
+        root.AddChild(models);
+        Log.Info("world", $"generated models: {models._live.Count} of {placed.Count} destructible, {defs.Count} definition(s) built in code");
+        return models;
+    }
+
+    /// <summary>Puts every texture <paramref name="stems"/> names into <paramref name="archive"/> under its gamez
+    /// name; a missing file warns and draws the archive's fallback.</summary>
+    public static int AddTextures(TextureArchive archive, IEnumerable<string> stems)
+    {
+        int added = 0;
+        foreach (string stem in stems)
+        {
+            if (GeneratedWorld.ReadPng($"{Folder}/{stem}.png.bin") is not { } image)
+            {
+                Log.Warn("world", $"generated models: no readable {Folder}/{stem}.png.bin");
+                continue;
+            }
+            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image);
+            added++;
+        }
+        return added;
+    }
+
+    /// <summary>Advances the debris throws and passes on every blast due by now. The fixed step calls it.</summary>
+    public void Step(float dt)
+    {
+        _clock += dt;
+        for (int i = _throws.Count - 1; i >= 0; i--)
+        {
+            var t = _throws[i];
+            float s = Math.Clamp((_clock - t.Start) / t.Seconds, 0f, 1f);
+            if (!IsInstanceValid(t.Node))
+            {
+                _throws.RemoveAt(i);
+                continue;
+            }
+            var at = t.From.Lerp(t.Rest.Origin, s) + (Vector3.Up * t.Apex * 4f * s * (1f - s));
+            t.Node.Transform = new Transform3D(t.Rest.Basis * new Basis(t.Axis, t.Turn * (1f - s)), at);
+            if (s >= 1f)
+                _throws.RemoveAt(i);
+        }
+
+        // A blast can kill a neighbour, whose own blast joins the list, so it is walked by index.
+        for (int i = 0; i < _blasts.Count; i++)
+        {
+            if (_blasts[i].Due > _clock)
+                continue;
+            var source = _blasts[i].Source;
+            _blasts.RemoveAt(i--);
+            Blast(source);
+        }
+    }
+
+    /// <summary>Steps with the world runtime off the session clock: per frame on a fixed or held clock.</summary>
+    public override void _Process(double delta)
+    {
+        if (GameClock.Current is not { } clock || clock.AuthoredAnimationHeld
+            || (clock.Mode == GameClock.RunMode.Realtime && !clock.Halted && !clock.SimHeld))
+            return;
+        for (int i = 0; i < clock.Steps; i++)
+            Step(clock.Dt);
+    }
+
+    /// <summary>Steps with the world runtime on a realtime session's physics tick.</summary>
+    public override void _PhysicsProcess(double delta)
+    {
+        if (GameClock.Current is { Mode: GameClock.RunMode.Realtime } clock && clock.PhysicsDt(delta) is > 0f and var dt)
+            Step(dt);
+    }
+
+    /// <summary>Removes this node's sink from the runtime it registered on.</summary>
+    public override void _ExitTree() => _runtime.DestructibleDamaged -= OnDamaged;
+
+    // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
+    private static string TextureOf(string stem) => "pm_" + stem;
+
+    // The standing model's box in its own frame, from its near mesh.
+    private static Aabb? Footprint(string model)
+    {
+        if (Read(model) is not { } file || !file.TryGetValue("near0", out var near))
+            return null;
+        Aabb? box = null;
+        foreach (var part in near)
+        {
+            foreach (var p in part.Points)
+                box = box is { } b ? b.Expand(p) : new Aabb(p, Vector3.Zero);
+        }
+        return box;
+    }
+
+    // A model file's mesh nodes by name, read once. Each part is one surface with its material and triangles.
+    // Triangles are wound outward the gamez way: (b - a) x (c - a) points along the vertex normals.
+    private static Dictionary<string, List<Part>>? Read(string model)
+    {
+        if (Files.TryGetValue(model, out var cached))
+            return cached;
+        string path = $"{Folder}/{model}.glb.bin";
+        Dictionary<string, List<Part>>? parts = null;
+        var state = new GltfState();
+        if (FileAccess.FileExists(path) && new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
+        {
+            parts = new Dictionary<string, List<Part>>(StringComparer.Ordinal);
+            var meshes = state.GetMeshes();
+            foreach (var node in state.GetNodes())
+            {
+                if (node.Mesh < 0 || node.Mesh >= meshes.Count || meshes[node.Mesh].Mesh is not { } importer)
+                    continue;
+                var list = new List<Part>();
+                for (int s = 0; s < importer.GetSurfaceCount(); s++)
+                    list.Add(PartOf(importer.GetSurfaceArrays(s), importer.GetSurfaceMaterial(s)?.ResourceName ?? string.Empty));
+                parts[node.OriginalName] = list;
+            }
+        }
+        else
+        {
+            Log.Warn("world", $"generated models: {path} is missing or not a glTF binary");
+        }
+        Files[model] = parts;
+        return parts;
+    }
+
+    private static Part PartOf(Godot.Collections.Array arrays, string material)
+    {
+        var points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var uvs = arrays[(int)Mesh.ArrayType.TexUV].VariantType == Variant.Type.Nil
+            ? new Vector2[points.Length] : arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        var index = arrays[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil
+            ? Enumerable.Range(0, points.Length).ToArray() : arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        for (int i = 0; i + 2 < index.Length; i += 3)
+        {
+            var (a, b, c) = (points[index[i]], points[index[i + 1]], points[index[i + 2]]);
+            var n = normals.Length == points.Length ? normals[index[i]] + normals[index[i + 1]] + normals[index[i + 2]] : Vector3.Zero;
+            if ((b - a).Cross(c - a).Dot(n) < 0f)
+                (index[i + 1], index[i + 2]) = (index[i + 2], index[i + 1]);
+        }
+        string stem = material.Split('.')[0];
+        return new Part(stem, material.EndsWith(".cutout", StringComparison.Ordinal), points,
+            normals.Length == points.Length ? normals : new Vector3[points.Length], uvs, index);
+    }
+
+    // Each hull node draws its mesh while the world builds it, for its colliders; the mesh itself is hidden. Its
+    // colliders follow the hull node's own visibility, not the mesh's (WorldCollision).
+    private static void HideHulls(Node node)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is MeshInstance3D mesh && node.Name.ToString().Contains("collision", StringComparison.Ordinal))
+            {
+                mesh.Visible = false;
+                mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            }
+            HideHulls(child);
+        }
+    }
+
+    // The code-built definition. The reset state and the death swap name the two role groups. The damage stages call
+    // the stage pair at 0.6 and 0.3 of the hit points, lowest first. The death calls its burst 0.1 s apart.
+    private static AnimDefinition DefinitionFor(string model, Spec spec, float height)
+    {
+        var fx = spec.Effects;
+        var mid = new Dictionary<string, object?> { ["x"] = 0f, ["y"] = height * 0.4f, ["z"] = 0f };
+        var damage = new List<object?>
+        {
+            Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = spec.Health * 0.3f } }),
+            Call(fx.Fire, HealthyName, mid),
+            Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = spec.Health * 0.6f } }),
+            Call(fx.Smoke, HealthyName, mid),
+            Event("Else", new()),
+            Event("Endif", new()),
+        };
+        var death = new List<object?> { Active(HealthyName, false), Active(DestroyedName, true) };
+        for (int i = 0; i < fx.Death.Count; i++)
+            death.Add(Call(fx.Death[i], SiteName, mid, i == 0 ? 0f : 0.1f));
+        var def = new Dictionary<string, object?>
+        {
+            ["name"] = "pm_" + model,
+            ["anim_name"] = "pm_" + model,
+            ["activation"] = "WeaponHit",
+            ["health"] = spec.Health,
+            ["local_nodes_only"] = true,
+            ["reset_state"] = new Dictionary<string, object?> { ["events"] = new List<object?> { Active(HealthyName, true), Active(DestroyedName, false) } },
+            ["sequences"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["name"] = "DAMAGE_SEQUENCE", ["seq_state"] = "Initial", ["events"] = damage },
+                new Dictionary<string, object?> { ["name"] = "destroy_" + model, ["seq_state"] = "Initial", ["events"] = death },
+            },
+        };
+        return AnimDefinition.Parse(new AnimData(def), "generated:" + model);
+    }
+
+    private static Dictionary<string, object?> Active(string node, bool state) =>
+        Event("ObjectActiveState", new() { ["node"] = node, ["state"] = state });
+
+    private static Dictionary<string, object?> Call(string name, string node, Dictionary<string, object?> at, float after = 0f) =>
+        Event("CallAnimation", new()
+        {
+            ["name"] = name,
+            ["parameters"] = new Dictionary<string, object?> { ["AtNode"] = new Dictionary<string, object?> { ["node"] = node, ["position"] = at } },
+        }, after);
+
+    private static Dictionary<string, object?> Event(string kind, Dictionary<string, object?> payload, float after = 0f) => new()
+    {
+        ["start"] = after > 0f ? new Dictionary<string, object?> { ["offset"] = "Event", ["time"] = after } : null,
+        ["data"] = new Dictionary<string, object?> { [kind] = payload },
+    };
+
+    // A uniform draw in [0, 1) from the world seed, the model's index and a draw number, so a throw never reads the clock.
+    private static float Unit(int seed, int index, int draw)
+    {
+        uint h = ((uint)seed * 0x9E3779B1u) ^ ((uint)index * 0x85EBCA77u) ^ ((uint)draw * 0xC2B2AE3Du);
+        h ^= h >> 16;
+        h *= 0x7FEB352Du;
+        h ^= h >> 15;
+        h *= 0x846CA68Bu;
+        h ^= h >> 16;
+        return (h >> 8) / 16777216f;
+    }
+
+    private void OnDamaged(DestructibleRegistry.Instance pool)
+    {
+        if (pool.Status != DestructibleRegistry.State.Destroyed || !_byPool.TryGetValue(pool, out var live) || live.Died)
+            return;
+        live.Died = true;
+        float height = Footprint(live.Placed.Model)?.Size.Y ?? 4f;
+        var from = new Vector3(0f, height * 0.6f, 0f);
+        for (int i = 0; i < live.Debris.Count; i++)
+        {
+            var (node, rest) = live.Debris[i];
+            int draw = i * 8;
+            var axis = new Vector3(Unit(_seed, live.Placed.Index, draw) - 0.5f, Unit(_seed, live.Placed.Index, draw + 1) - 0.5f,
+                Unit(_seed, live.Placed.Index, draw + 2) - 0.5f);
+            _throws.Add(new Throw(node, rest, from, _clock, 1.2f + (1.2f * Unit(_seed, live.Placed.Index, draw + 3)),
+                (height * 0.5f) + 4f + (6f * Unit(_seed, live.Placed.Index, draw + 4)),
+                axis.LengthSquared() > 1e-6f ? axis.Normalized() : Vector3.Up, Mathf.Tau * (1f + (2f * Unit(_seed, live.Placed.Index, draw + 5)))));
+            node.Transform = new Transform3D(rest.Basis, from);
+        }
+        if (live.Spec.BlastRadius > 0f && live.Spec.BlastDamage > 0f)
+            _blasts.Add((_clock + BlastDelay, live));
+    }
+
+    // Full damage inside half the radius, falling to none at its edge, on every other standing model.
+    private void Blast(Live source)
+    {
+        var at = source.Pool.Centre;
+        foreach (var other in _live)
+        {
+            if (ReferenceEquals(other, source) || other.Pool.Status == DestructibleRegistry.State.Destroyed)
+                continue;
+            float d = other.Pool.Centre.DistanceTo(at), r = source.Spec.BlastRadius;
+            if (d >= r)
+                continue;
+            float share = d <= r / 2f ? 1f : (r - d) / (r / 2f);
+            _runtime.DamageAt(other.Pool.DamageNode, source.Spec.BlastDamage * share, source.Pool.LastShooter);
+        }
+    }
+
+    /// <summary>A model's effect names, the one place each is written. Smoke plays at 0.6 of its hit points, fire
+    /// at 0.3, and the death burst at zero.</summary>
+    public sealed record ModelEffects(string Smoke, string Fire, IReadOnlyList<string> Death);
+
+    /// <summary>One model a world placed: its name, the root node it was built as and its index among the world's
+    /// objects, which seeds its throws.</summary>
+    public sealed record Placed(string Model, string Root, int Index);
+
+    /// <summary>One wired model: what was placed, its pool and its debris pieces at rest.</summary>
+    public sealed class Live
+    {
+        internal Live(Placed placed, DestructibleRegistry.Instance pool, Spec spec, List<(Node3D Node, Transform3D Pose)> debris) =>
+            (Placed, Pool, Spec, Debris) = (placed, pool, spec, debris);
+
+        public Placed Placed { get; }
+
+        public DestructibleRegistry.Instance Pool { get; }
+
+        /// <summary>Each debris piece and the pose it comes to rest in.</summary>
+        public IReadOnlyList<(Node3D Node, Transform3D Pose)> Debris { get; }
+
+        internal Spec Spec { get; }
+
+        internal bool Died { get; set; }
+    }
+
+    /// <summary>Appends placed models to one gamez. Materials and meshes are shared between placements.</summary>
+    public sealed class Builder
+    {
+        private readonly GameZ _gamez;
+        private readonly Dictionary<string, int> _materials = new(StringComparer.Ordinal);
+        private readonly Dictionary<(string File, string Node, bool Twins), (int Mesh, Vector3 Centre)> _meshes = new();
+
+        public Builder(GameZ gamez) => _gamez = gamez;
+
+        /// <summary>Every model placed so far.</summary>
+        public List<Placed> Placed { get; } = new();
+
+        /// <summary>The texture stems the placed models draw, for <see cref="AddTextures"/>.</summary>
+        public SortedSet<string> Stems { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Appends <paramref name="o"/>'s model as a root node standing on <paramref name="ground"/> and
+        /// returns its index, or null for a model with no file. <paramref name="index"/> names and seeds it.</summary>
+        public int? Add(GeneratedWorld.PlacedObject o, int index, Func<float, float, float> ground)
+        {
+            string intact = BaseOf(o.Name);
+            bool derelict = intact != o.Name;
+            if (!Specs.ContainsKey(intact) || Read(o.Name) is not { } stand || Read(intact) is not { } wreck
+                || Footprint(o.Name) is not { } box)
+                return null;
+            int healthy = Group(HealthyName, true,
+                Node("pm_near", o.Name, stand, "near0", false, false),
+                Node("pm_collision", o.Name, stand, "collision", false, true));
+            var destroyedChildren = new List<int?>
+            {
+                Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
+                Node("pm_wreck_collision", intact, wreck, "wreck_collision", derelict, true),
+            };
+            for (int i = 0; wreck.ContainsKey($"debris{i}"); i++)
+                destroyedChildren.Add(Node($"pm_debris{i}", intact, wreck, $"debris{i}", derelict, false, recentre: true));
+            int destroyed = Group(DestroyedName, false, destroyedChildren.ToArray());
+            int site = Group(SiteName, true);
+            string name = $"pm_{o.Name}_{index}";
+            var root = new GameZNode { Kind = "Object3d", Name = name, Index = _gamez.Nodes.Count, Local = GeneratedWorld.Stand(box, o, ground) };
+            root.Children.AddRange(new[] { healthy, destroyed, site });
+            _gamez.Nodes.Add(root);
+            Placed.Add(new Placed(o.Name, name, index));
+            return root.Index;
+        }
+
+        private int Group(string name, bool active, params int?[] children)
+        {
+            var node = new GameZNode { Kind = "Object3d", Name = name, Active = active, Index = _gamez.Nodes.Count, Local = Transform3D.Identity };
+            node.Children.AddRange(children.Where(c => c != null).Select(c => c!.Value));
+            _gamez.Nodes.Add(node);
+            return node.Index;
+        }
+
+        // One node drawing the parts of every file node whose name starts with prefix: a hull node merges its hulls.
+        // A recentred node stands at its parts' middle, so a thrown piece turns about itself.
+        private int? Node(string name, string file, Dictionary<string, List<Part>> parts, string prefix, bool twins,
+            bool solid, bool recentre = false)
+        {
+            var key = (file, prefix, twins);
+            if (!_meshes.TryGetValue(key, out var built))
+            {
+                var picked = parts.Where(kv => kv.Key == prefix || (kv.Key.StartsWith(prefix, StringComparison.Ordinal)
+                    && kv.Key.Length > prefix.Length && char.IsDigit(kv.Key[prefix.Length])))
+                    .SelectMany(kv => kv.Value).ToList();
+                if (picked.Count == 0)
+                    return null;
+                var centre = recentre ? picked.SelectMany(p => p.Points).Aggregate(Vector3.Zero, (s, p) => s + p) / picked.Sum(p => p.Points.Length) : Vector3.Zero;
+                _gamez.Meshes.Add(MeshOf(picked, twins, centre));
+                _meshes[key] = built = (_gamez.Meshes.Count - 1, centre);
+            }
+            var node = new GameZNode
+            {
+                Kind = "Object3d",
+                Name = name,
+                MeshIndex = built.Mesh,
+                IntersectSurface = solid,
+                Index = _gamez.Nodes.Count,
+                Local = new Transform3D(Basis.Identity, built.Centre),
+            };
+            _gamez.Nodes.Add(node);
+            return node.Index;
+        }
+
+        // A wreck of the derelict variant keeps its parent's paint: each material with a `_derelict` twin takes it,
+        // `char` never does (docs/tooling.md "Plains models"). A hull takes the first drawn material, for its surface.
+        private GameZMesh MeshOf(List<Part> parts, bool twins, Vector3 centre)
+        {
+            var mesh = new GameZMesh();
+            string? fallback = null;
+            foreach (var part in parts)
+            {
+                string stem = part.Material;
+                if (stem == "collision")
+                    stem = fallback ??= "wood";
+                else if (twins && stem != "char" && FileAccess.FileExists($"{Folder}/{stem}{DerelictSuffix}.png.bin"))
+                    stem += DerelictSuffix;
+                int material = MaterialOf(stem);
+                int first = mesh.Vertices.Count;
+                foreach (var p in part.Points)
+                    mesh.Vertices.Add(p - centre);
+                mesh.Normals.AddRange(part.Normals);
+                for (int i = 0; i + 2 < part.Triangles.Length; i += 3)
+                {
+                    var poly = new GameZPolygon { MaterialIndex = material, ShowBackface = part.Cutout, UvCoords = new List<Vector2>(3), NormalIndices = new List<int>(3) };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = part.Triangles[i + k];
+                        poly.VertexIndices.Add(first + v);
+                        poly.NormalIndices.Add(first + v);
+                        poly.UvCoords.Add(part.Uvs[v]);
+                    }
+                    mesh.Polygons.Add(poly);
+                }
+            }
+            return mesh;
+        }
+
+        private int MaterialOf(string stem)
+        {
+            if (_materials.TryGetValue(stem, out int index))
+                return index;
+            _gamez.Materials.Add(new GameZMaterial { TextureName = TextureOf(stem) + ".tif" });
+            Stems.Add(stem);
+            return _materials[stem] = _gamez.Materials.Count - 1;
+        }
+    }
+
+    /// <summary>A model's hit points, the radius and damage of the blast its death passes on, and its effects.</summary>
+    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects);
+
+    // One surface of a file node: its material stem, whether it is cut out, and its triangles.
+    private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);
+
+    private sealed record Throw(Node3D Node, Transform3D Rest, Vector3 From, float Start, float Seconds, float Apex, Vector3 Axis, float Turn);
+}
