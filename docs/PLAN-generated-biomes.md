@@ -82,7 +82,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 8. ☑ The island base terrain: beaches, coastal plain, hills
 9. ☑ Sea cliffs and ridges
 10. ☑ Volcanic peaks
-11. ☐ Reefs and lagoons
+11. ☑ Reefs and lagoons
 12. ☐ Jungle valleys
 
 ### Wave C, missions over the islands
@@ -1078,7 +1078,147 @@ waypoint, a zeppelin's circuit round it); C13 wires that.
 
 **Model recommendation.** high.
 
-## B11 ☐ Reefs and lagoons
+## B11 ☑ Reefs and lagoons
+
+**Landed.** An island's grounds now meet along the waterline, the height and noise-warped edge fields instead of the
+64 m quads, its sea lightens over the shallows as C3's does, and on about half the seeds a reef stands off some beach
+coasts with a lagoon of shallows inside it and surf on the reef, where nothing grows. The desert draws as
+before: A1's hash harness gives `e1818f31ebeaf8a8` before and after with no line different, and no tile file or tile
+tool changes.
+
+- **Why the beach stepped.** Two causes, both per quad. B10's `ConeTop` floored a cone at 0 past its foot, and the cone
+  stands over the ground with `Math.Max`, so on every seed with a cone (97 of 100) every sea sample stood at y = 0
+  instead of the tile's -8 m floor. No quad dipped under the sea, `AboveSea` cut nothing, and the land ended where the
+  tile's ground code said water: the sand's sea edge stepped along the quads. `ConeTop` now runs its flanks on below the
+  sea, so the floor keeps its depth and the shore is cut at y = 0 along the triangles. Inland, beach was a whole quad
+  whose lowest corner stood below `beach_top`, so its upper edge stepped too.
+- **The beach is cut along the height (`beach_blend`, a new top-level profile key).** Above 0, a beach quad is cut along
+  `beach_top` per triangle (`Cut`, as `AboveSea` cuts at y = 0): sand below, the tile's own grass or jungle above
+  (`Grid.TileGroundAt`, the ground before the beach rule). A sea quad with a corner above y = 0 draws its land as beach,
+  so the waterline follows the height there too. The beach's edge overlay fades from the cut over `beach_blend` metres
+  across the ground on every grass and jungle piece (`AddFade`, V from the height over the slope, a 64 m repeat along
+  the diagonal), in place of the per-side overlay `AddEdges` lays. A first cut read V from the height alone, which
+  packed the overlay's patches into a few metres on a steep shore and drew as a comb. The islands' `beach_blend` is 16 m; the desert's is 0, which keeps
+  its per-quad beach. This was the cheapest of the four ways: a per-vertex blend weight or a shader blend needs a new
+  material path, and a UV-mapped shore strip as C3 lays needs a strip mesh; the cut reuses `Keep`.
+- **Inland borders follow edge fields (`ground_edges`, a new profile group).** Grass and jungle come from the tile
+  file's ground code per quad and rock from the slope rule per quad, so neither has a height to cut along. Each gets a
+  field instead (`Grid.EdgeField`, built on first use): at each mesh vertex the share of its four quads that are rock
+  (crater rock left out) or tile jungle, less a half, plus a noise of `metres` (200 m) a cell and `noise` (0.3) deep,
+  held under a half so no ground appears where none of its quads is. Rock, jungle and grass quads are cut per triangle
+  along the rock field and then the jungle field (`Natural`, `Split`), as the beach is cut along its top, and each
+  fades into its neighbour by its own edge overlay over `fade` (16 m) across the border (`AddFade`, the field over its
+  slope, `FieldMetres`), in place of `AddEdges`' per-side bands. 16 m across matches the overlay's 64 m repeat along,
+  so its patches stay round. `GroundAt` stays per quad, so stones, sites and the rock rule read as before. A crater's
+  lip square is not cut and counts as no rock, so no rock rings it. The desert's `metres` is 0, per quad. A bare
+  quad (the density noise) is still chosen per quad; it draws the same picture under another name, so it shows only as
+  plant cover.
+- **The sea's shallows (`shallows`, a new profile group).** C3's turquoise band off its coasts under Enhanced is its
+  sea sheet's vertex colour: the ocean mask rasterises the base sheet's vertex colours into its tint texture
+  (`OceanMask.TintImage`), and the ocean draws the texture's mean times that tint. C3's `--dump-ocean-mask` tint is
+  about (170, 182, 202) in open sea and white at its coasts, the mean falling from about 225 within 200 m of land to
+  185 by 700 to 800 m. The generated sea drew every vertex at the chapter's mean tint (0.72, 0.76, 0.82). Now each sea
+  vertex's tint lightens toward white with `Grid.Shallowness`: full within `near_metres` (150 m) of the coast,
+  reading the land share within `far_metres` (700 m) as a distance, out to nothing by `far_metres`, and full over a
+  lagoon (`reefs.fade_metres` past the reef line). Original's sea sheet shows it too, as C3's does.
+- **No plants on open sand.** C3's beaches in Enhanced from 1.5 km are bare sand below the forest's edge. The islands'
+  sand carried the same brush palms as the reef. With a blended beach, `DensityMask` is also 0 on land below
+  `beach_top`, so plants start where the beach ends.
+- **No plants on the reef.** The dark clumps on seed 24's reef were the Thicken brush's palms (`VegetationScatter.Brushed`):
+  it stands its set on any texture no pick names and that is not sea, and the surf strips' `shore1` is a painted coast,
+  not sea, under a density mask whose noise ran over the sea too. With a reef, `DensityMask` is 0 over the sea and on a
+  lagoon's islets (`Grid.LagoonIsletAt`: land pieces of up to 32 mesh vertices with a vertex inside the reef line). The
+  Rich picks key on grass and jungle and the original clutter places none on an island world, so neither reaches the
+  reef.
+- **The reef is a world field, as the hills, highlands and cones are.** No tile byte changes. `Grid.ReefDistance` reads
+  a field built on first use (`Reefs`): the share of land within `reefs.metres` (500 m) round each sample, less
+  `reefs.share` (0.1), as metres off a straight shore, so the reef line lies about 400 m off a straight coast and
+  closes over coves. Where a region noise (channel 20, `region_metres` 4000, `region_above` 0.5, `region_soft` 0.06)
+  passes, the reef stands; off it, and before the highlands' region begins, the field falls below 0, so the reef runs
+  ashore smoothly and keeps off the cliffs. `seed_share` 0.5 of the seeds lay reefs at all, so worlds differ.
+  `Grid.LagoonAt` is the lagoon: under the sea and inside the reef line.
+- **The lagoon is open sea, not lattice corners.** It is laid in the sea the archipelago already has, joined to the open
+  sea under the reef, so `TidyIslands` never meets it and needs no exemption. A lagoon cut into an island's corners
+  would have been a lake to the tidy and a new corner class to the tile set.
+- **Drawn with C3's own strips.** Over every sea quad near a reef, `AddReef` cuts 16 m parts (as `AddSurf` does) to the
+  sea and lays two flat strips at y = 0. The lagoon draws C3's `shore2` (`reefs.shallows_texture`, painted shallows) at
+  priority 1, its U fading in from the reef line over `fade_metres` (60 m) and then rippling across the texture's opaque
+  middle, every `shallows_metres` (38 m, C3's metres a U). The reef's surf draws the surf ring's `shore1` at priority 2,
+  `surf_metres` (12 m) each side of the line, U `surf_u` (0.45, the foam) on the line and 0 (open water) at both edges.
+  The plan's earlier trap line, that C3 draws no surf ring material, was B7's lookup miss: C3's surf is `shore1` (B8).
+- **Cost.** The reef, the edge fields and the shallows add no solve time: each field is built on the first mesh read.
+  The meshes take 821 to 1,247 ms in the final probes (B10's overviews 1,177 to 1,206 ms). With the sea floor below 0
+  again, `AddSurf`'s early out for a sea quad with no waterline near fires as B9 meant it to, which took the beach-only
+  tree to 480 to 966 ms; the edge-field cuts put back about 350 ms of it. A hand-built C3 world's `Apply` takes 1.0 to
+  2.1 s on the Debug test host (seeds 1 to 20).
+
+**Verified.** The user judged three rounds of montages beside C3. After the first they asked for the inland edges,
+C3's Enhanced shallows and a reef without plants. After the second they asked for the beach fade's comb to go and for
+the sand to be bare in Enhanced. They landed the third, with the sand/rock saw teeth and grass specks left as traps.
+`RunTests.ps1 -Quick` passes on genworld with the item merged.
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career
+and Site passes 928, with two new tests. `AnIslandsGroundsFollowTheirFieldsAndItsReefDrawsOnSomeSeeds`
+(`GeneratedWorldTests`, over a hand-built C3 world): on seeds 1 and 7 under 30 % of the beach's, rock's and jungle's
+outline lies along a 64 m quad line, where over 45 % does with `beach_blend` and `ground_edges.metres` 0; seed 24
+draws `shore2` shallows and a priority-2 `shore1` reef, seed 1 neither, and on both the sea's tint spans over 0.2;
+the desert's `beach_blend`, `ground_edges.metres` and `shallows.far_metres` are 0. `SomeIslandSeedsLayAReefWhoseLagoonIsOpenSea` (`TileSolverTests`): of seeds 1
+to 8 some lay a lagoon and some none, every lagoon point is under the sea and joined to the map's edge through it, and
+none lies on a highland; the desert lays none.
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve`, measured as B8 to B10 measured (a temporary engine-free test).
+The beach outline is the share, by length, of the beach material's outline edges (edges no second beach polygon
+shares) that lie along a 64 m quad line, over seeds 1 to 20 applied to a hand-built C3 world. A lagoon point is a 64 m
+mesh vertex inside the repeated border where `LagoonAt` holds; a coast with a lagoon is a land vertex beside the sea
+with a lagoon point within 128 m. The B10 column is B10's table; its beach outline is this tree with `ConeTop`'s floor
+put back and `beach_blend` 0, B10's drawing, and its rock and jungle outlines this tree with `ground_edges.metres` 0:
+
+| Measure | Islands, B11 | Islands, B10 | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 100 of 100 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 39/95/190/271/346/471 | 39/95/190/271/346/471 | 27/54/121/199/276/438 |
+| Highest, m (per map min/p50/max) | 488/498/519 | 488/498/519 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.35/0.77/1.82 | 0.10/0.35/0.76/1.81 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 12.6 % | 12.5 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 103/191/312 | 103/191/312 | 103/211/364 |
+| Cliff shores, land 100 m up within 128 m (50 m up) | 41.2 % (83.4 %) | 41.2 % (83.4 %) | 50.2 % (92.6 %) |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 8.1/7.6/2.6/79.2/2.6 | 8.1/7.6/2.5/79.2/2.6 | |
+| Beach outline on quad lines, min/p50/max (seeds 1 to 20) | 15.7/19.4/25.5 % | 100/100/100 % | none, its coasts are painted strips |
+| Rock outline on quad lines, min/p50/max | 10.2/13.5/16.4 % | 88.7/93.7/97.4 % | |
+| Jungle outline on quad lines, min/p50/max | 3.7/4.9/6.4 % | 100/100/100 % | |
+| Sea tint (ocean mask, sRGB) open/coast, seed 24 | 183,193,209 / 255; 10 % of the mask brighter than 230 | 183,193,209 everywhere | about 170,182,202 / 255, the mean 225 within 200 m falling to 185 by 800 m |
+| Seeds with a lagoon of 0.5 km² or more | 51 of 100 | none | no reef; 1.2 km² of `shore2` in 15 runs |
+| Lagoon per map, km² min/p10/p50/p90/max | 0/0/1.92/6.94/9.91 | none | |
+| Lagoon, % of the sea | 1.7 % | none | |
+| Coast with a lagoon within 128 m | 14.9 % | none | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 109/112/121/145/175 | 112/121/145/163/238 | |
+
+The land's numbers are B10's: the reef changes no height, and the sea floor's return to -8 m moves only the slope at
+the coast (p90 0.76 to 0.77) and tips a few shore quads to rock (2.5 % to 2.6 %). With the floor back but the beach
+drawn per quad, 51 to 53 % of the outline lies on quad lines (the waterline is cut, the beach top still steps). The
+reef seeds are 2, 4, 9, 12, 13, 17, 23 to 25, 27 to 30, 32, 35, 38 to 40, 43 to 45, 47, 50, 52, 53, 57 to 64, 67, 69,
+71 to 74, 78, 79, 82, 85, 88, 91, 94 to 96 and 98 to 100 (a lagoon of 0.5 km² or more); seeds 1, 7 and 42 carry none.
+
+Probes (`--freecam`): a no-fog overview from B7's pose of `generated:islands,1`, `7`, `24` and `42` and C3; seeds 1 and 7
+from 1.5 km up over a beach coast with the inland borders in view, seed 1 also in Enhanced, beside a C3 beach in Enhanced
+from 1.5 km (`c3_beach_a`, from (-7800, 1500, -3700) facing (0, -1.6, -1)) (the first cut's before
+shots are `pre_*`); seed 24's reef and lagoon from 2.5 km up and in
+an oblique from 300 m, 1.5 km out to sea, both in Original and `--graphics=enhanced`, beside C3's coast at the same
+framing. The montages are `.scratch/b11/beach_montage.png` and `.scratch/b11/b11_montage.png` in the worktree, single
+shots in `.scratch/b11/shots`, for the user's judgement. In them rock patches round off and grass and jungle meet in warped lines, the sea lightens toward the coasts in Original, the lagoon reads lighter than the open sea in Enhanced, the reef, its islets and the beach sand carry no plant. The probes log `lagoon shallows in shore2.tif material 238`
+on every island seed.
+
+**⚠ Traps.** Under Enhanced the lagoon reads by its tint alone: `SceneBuilder.FadeFor` fades painted shallows (`shore2`)
+out whole there, as it does C3's, so `shore2` draws only in Original. The tint is per 64 m sea vertex; a lagoon
+narrower than that tints only partly. The edge fields cut every natural quad into up to six pieces, which costs mesh
+time and vertices; a quad of one ground is rebuilt from new vertices too. A bare quad is still chosen per quad. Where a beach meets a rock quad the sand's edge keeps small saw teeth, since
+the beach below its top is not cut along the rock field. A vertex standing just over `beach_top` in the sand draws a
+speck of grass. The reef's field reads land as the final ground above y = 0, so a cone's flank
+reaching the sea moves the reef with it. `GeneratedMap` draws no reef or lagoon. A lagoon is sea to every reader
+(`WaterAt`, the sites, the inland share), so nothing stands in it. `ReefDistance` is `float.MinValue` with no reef
+in the profile and -1e9 on a seed without one.
+
+**Original approach (kept for reference).**
 
 **Goal.** Shallow water inside a reef ring, with surf breaking on the reef. First, the beaches lose their blocks
 (the user's direction): seen from above, the sand's edge steps along the 64 m ground quads (B7 to B10 overviews).
@@ -1087,16 +1227,17 @@ The beach should follow the waterline and the height smoothly, as C3's painted c
 **Evidence (confidence: lead-only).** Decision 3. The sea is flat at y = 0 and the surf ring follows
 the drawn waterline (`Grid.ShoreDistance`, PLAN-generated-worlds B4).
 
-**Approach.** <TODO: a shallow depth band in the sea's tint or texture, and a second surf ring on the
-reef line> B8 draws the shore's surf with C3's `shore1` through `surf.texture`; C3's `shore2` (painted shallows, 38 m a U) is the candidate for the shallows band. The inland share reads every tile height below 0 as sea, so a lagoon counts as sea and the plain beside it stays low. B9's highlands also read tile height below 0 as sea and meet it in a cliff with no beach, so a reef belongs off the beach coasts; a reef laid off a highland shore runs at a cliff's foot.
+**Approach.** A reef line as a world field off the beach coasts, with the shallows in C3's `shore2` and a second surf
+strip in `shore1` along it; the beach cut along the height and the waterline. B8 draws the shore's surf with C3's `shore1` through `surf.texture`; C3's `shore2` (painted shallows, 38 m a U) is the candidate for the shallows band. The inland share reads every tile height below 0 as sea, so a lagoon counts as sea and the plain beside it stays low. B9's highlands also read tile height below 0 as sea and meet it in a cliff with no beach, so a reef belongs off the beach coasts; a reef laid off a highland shore runs at a cliff's foot.
 
 **Model recommendation.** high.
 
-**Verify.** <TODO>
+**Verify.** Over many seeds: the beach outline's share on quad lines, the lagoon's area and the seeds that carry one;
+the desert's hash; overviews and obliques of a reef beside C3's coast.
 
 **⚠ Traps.** See B7: lagoons are water the sea tidy must keep. `TidyIslands` fills every lattice corner of sea not
 joined to the border, so a lagoon laid on corners needs an exemption there; one inside a tile (below the 1 km lattice)
-never meets it. C3 draws no surf ring material, so a reef's surf has no ring to borrow.
+never meets it. C3's surf is `shore1` (B8), so a reef's surf borrows the surf ring's material.
 
 ## B12 ☐ Jungle valleys
 

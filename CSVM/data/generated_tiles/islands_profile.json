@@ -12,6 +12,9 @@
   },
   "rock_slope": 0.7,
   "beach_top": 20,
+  "beach_blend": 16,
+  "ground_edges": { "metres": 200, "noise": 0.3, "fade": 16 },
+  "shallows": { "near_metres": 150, "far_metres": 700 },
   "surf": { "ring_metres": 25, "along_metres": 127, "texture": "shore1", "shore_u": 0.5, "sea_u": 0 },
   "sea": {
     "layouts": ["archipelago"], "coast_cells": 6, "knot_corners": 2, "noise_gain": 0.8,
@@ -33,6 +36,10 @@
   "volcanoes": {
     "cones": 3, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
     "active_share": 0.5, "caldera_share": 0.5, "anim": "volcano1", "crater_texture": "crateredge", "pad_metres": 96
+  },
+  "reefs": {
+    "seed_share": 0.5, "metres": 500, "share": 0.1, "region_metres": 4000, "region_above": 0.5, "region_soft": 0.06,
+    "surf_metres": 12, "surf_u": 0.45, "shallows_texture": "shore2", "shallows_metres": 38, "fade_metres": 60
   },
   "channels": {
     "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,

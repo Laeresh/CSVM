@@ -205,6 +205,8 @@ public static class GeneratedWorld
         // The surf ring along the shore, at the tint the chapter draws it with. It is the profile's surf texture, else the
         // chapter's srf ring (C2's srf0001), else none. C3 draws its foam with shore1, a painted coast strip.
         int surf = profile.Surf.Texture.Length > 0 ? MostUsedMaterial(gamez, profile.Surf.Texture) : MostUsedMaterial(gamez, SceneBuilder.IsSurfTexture);
+        // A lagoon's shallows draw the chapter's painted shallows (C3's shore2); the reef's surf is the ring's.
+        int shallows = profile.Reefs.Metres > 0f && profile.Reefs.ShallowsTexture.Length > 0 ? MostUsedMaterial(gamez, profile.Reefs.ShallowsTexture) : -1;
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, g.Scrub.Edge!, scrub), AddMaterial(gamez, g.Rock.Edge!, rock),
             AddMaterial(gamez, g.Sand.Bare!, sand), AddMaterial(gamez, g.Scrub.Bare!, scrub), AddMaterial(gamez, g.Paved.Texture, sand),
             water < 0 ? sand : water, waterMetres, waterTint, paints)
@@ -214,6 +216,8 @@ public static class GeneratedWorld
             Surf = surf,
             SurfTint = WaterLook(gamez, surf).Tint,
             Crater = profile.Volcanoes.CraterTexture.Length > 0 ? MostUsedMaterial(gamez, profile.Volcanoes.CraterTexture) : -1,
+            Shallows = shallows,
+            ShallowsTint = WaterLook(gamez, shallows).Tint,
         };
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
@@ -318,7 +322,7 @@ public static class GeneratedWorld
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
         if (layout != BiomeProfile.Landlocked)
         {
-            Log.Info("world", $"generated world: {(coast ? "sea along -z" : layout)}, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {profile.Surf.RingMetres:0} m" : "none, the chapter draws none")}");
+            Log.Info("world", $"generated world: {(coast ? "sea along -z" : layout)}, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {profile.Surf.RingMetres:0} m" : "none, the chapter draws none")}{(shallows >= 0 ? $"; lagoon shallows in {gamez.Materials[shallows].TextureName} material {shallows}" : "")}");
         }
         Log.Info("world", $"generated world: {profile.Biome}{(coast ? CoastSuffix : "")} seed={seed} over {profile.Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
@@ -390,10 +394,18 @@ public static class GeneratedWorld
     {
         float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent, texel = 2f * grid.HalfExtent / MaskSide;
         var bytes = new byte[MaskSide * MaskSide];
+        bool reefs = grid.Profile.Reefs.Metres > 0f, beach = grid.Profile.BeachBlend > 0f;
         for (int j = 0; j < MaskSide; j++)
         {
             for (int i = 0; i < MaskSide; i++)
-                bytes[(j * MaskSide) + i] = (byte)Math.Min(255, (int)MathF.Round(grid.Density(x0 + ((i + 0.5f) * texel), z0 + ((j + 0.5f) * texel)) * VegetationMask.NeutralByte));
+            {
+                float x = x0 + ((i + 0.5f) * texel), z = z0 + ((j + 0.5f) * texel);
+                // A reef biome keeps plants off its sea, where the brush stood palms on the surf strips, and off its lagoon islets.
+                // A blended beach keeps them off its sand, as C3's beaches are bare below the forest's edge.
+                float h = grid.HeightAt(x, z);
+                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop);
+                bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * VegetationMask.NeutralByte));
+            }
         }
 
         return VegetationMask.FromBytes(bytes, x0, z0, x0 + (2f * grid.HalfExtent), z0 + (2f * grid.HalfExtent));
@@ -778,6 +790,7 @@ public static class GeneratedWorld
         int j0 = (ChunksPerSide - 1 - row) * quads * stride;
         float half = t.HalfExtent;
         var density = t.Profile.Density;
+        bool blend = t.Profile.BeachBlend > 0f, edges = t.Profile.GroundEdges.Metres > 0f;
 
         var mesh = new GameZMesh();
         // Each lattice vertex's twin at y = 0, made when a sea quad first needs it.
@@ -814,33 +827,59 @@ public static class GeneratedWorld
                     Ground.Scrub => bare ? palette.ScrubBare : palette.Scrub,
                     _ => bare ? palette.SandBare : palette.Sand,
                 };
-                bool rock = ground == Ground.Rock;
-                if (ground == Ground.Water)
+                // With a blended beach, a sea quad's land above y = 0 draws as beach, so the waterline follows the height.
+                if (ground == Ground.Water && blend && corners.Any(c => mesh.Vertices[c].Y > 0f))
                 {
-                    mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
+                    (ground, material) = (Ground.Beach, palette.Beach);
+                }
+                else if (ground == Ground.Water)
+                {
+                    mesh.Polygons.Add(WaterQuad(mesh, corners, t, palette, sea));
                     AddSurf(mesh, corners, t, palette);
+                    AddReef(mesh, corners, t, palette);
                     continue;
                 }
                 // A paint whose texture this world lacks leaves the paving's own, world-mapped.
                 var paints = ground == Ground.Paved ? t.PaintsAt(middle.X, middle.Z).FindAll(p => palette.Paints.ContainsKey(p.Paint.Texture)) : null;
                 var (under, painted) = paints?.Find(p => !p.Paint.Overlay) ?? default;
                 material = under != null ? palette.Paints[under.Texture] : material;
-                // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
-                // texture at every edge and the face reads as shards. Steep faces stretch instead.
-                float repeat = rock ? CliffMetresPerRepeat : MetresPerRepeat;
                 // Ground mirrors per column and row of repeats (MirrorsRepeat), about the repeat's low edge.
                 int cellQuads = (int)(MetresPerRepeat / MeshMetres);
                 int cellX = qx / cellQuads, cellZ = qz / cellQuads;
-                bool flipU = !rock && MirrorsRepeat(t.Seed, cellX, 0), flipV = !rock && MirrorsRepeat(t.Seed, cellZ, 1);
+                bool flipU0 = MirrorsRepeat(t.Seed, cellX, 0), flipV0 = MirrorsRepeat(t.Seed, cellZ, 1);
                 float edgeU = ((t.Centre.X - half + (cellX * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.X;
                 float edgeV = ((t.Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
                 var origin = mesh.Vertices[corners[0]];
                 bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
-                foreach (var piece in shore ? AboveSea(mesh, corners) : new[] { corners })
+                var pieces = (shore ? AboveSea(mesh, corners) : new[] { corners }).Select(p => (Piece: p, Material: material, Ground: ground));
+                if (blend && ground == Ground.Beach)
                 {
+                    // Cut along the beach top: sand below, the tile's own ground above, so the beach's edge follows the height.
+                    (int Material, Ground Ground) above = t.TileGroundAt(qx, qz) == Ground.Scrub ? (bare ? palette.ScrubBare : palette.Scrub, Ground.Scrub) : (bare ? palette.SandBare : palette.Sand, Ground.Sand);
+                    pieces = (shore ? AboveSea(mesh, corners) : Triangles(corners)).SelectMany(p => new[]
+                    {
+                        (Piece: Cut(mesh, p, t.Profile.BeachTop, true), Material: material, Ground: Ground.Beach),
+                        (Piece: Cut(mesh, p, t.Profile.BeachTop, false), above.Material, above.Ground),
+                    }).Where(p => p.Piece.Length >= 3);
+                }
+                if (edges && vent == null && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
+                {
+                    // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays.
+                    if (!(blend && ground == Ground.Beach))
+                    {
+                        pieces = (shore ? AboveSea(mesh, corners) : Triangles(corners)).Select(p => (Piece: p, Material: material, Ground: ground));
+                    }
+                    pieces = pieces.SelectMany(p => p.Ground == Ground.Beach ? new[] { p } : Natural(mesh, t, p.Piece, bare, palette)).Where(p => p.Piece.Length >= 3);
+                }
+                foreach (var (piece, pieceMaterial, pieceGround) in pieces)
+                {
+                    // A piece of rock in a fielded quad maps as rock does.
+                    bool rocky = pieceGround == Ground.Rock;
+                    float pieceRepeat = rocky ? CliffMetresPerRepeat : MetresPerRepeat;
+                    bool pieceFlipU = !rocky && flipU0, pieceFlipV = !rocky && flipV0;
                     var poly = new GameZPolygon
                     {
-                        MaterialIndex = material,
+                        MaterialIndex = pieceMaterial,
                         UvCoords = new List<Vector2>(piece.Length),
                         VertexColors = new List<Color>(piece.Length),
                         NormalIndices = new List<int>(piece),
@@ -849,11 +888,13 @@ public static class GeneratedWorld
                     {
                         var v = mesh.Vertices[c];
                         poly.VertexIndices.Add(c);
-                        float su = (v.X / repeat) + UvOffset.X, sv = (v.Z / repeat) + UvOffset.Y;
+                        // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
+                        // texture at every edge and the face reads as shards. Steep faces stretch instead.
+                        float su = (v.X / pieceRepeat) + UvOffset.X, sv = (v.Z / pieceRepeat) + UvOffset.Y;
                         // A crater mirrors its texture four ways round the vent, (1, 1) there and (0, 0) at the lip's
                         // corners, as C3's volcano1 lays crateredge.
                         poly.UvCoords.Add(vent is { } at ? new Vector2(1f - (MathF.Abs(v.X - at.X) / t.CraterLip), 1f - (MathF.Abs(v.Z - at.Y) / t.CraterLip))
-                            : painted?.Invoke(v.X, v.Z) ?? new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
+                            : painted?.Invoke(v.X, v.Z) ?? new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv));
                         float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                         float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                         // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
@@ -862,7 +903,22 @@ public static class GeneratedWorld
                         g *= tone;
                         poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
                     }
-                    AddEdges(poly, mesh, origin, t, qx, qz, ground, palette);
+                    AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
+                    if (blend && pieceGround is Ground.Sand or Ground.Scrub)
+                    {
+                        // The beach's edge overlay, opaque on the cut and gone the profile's blend across the slope from it. Read as a
+                        // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
+                        AddFade(poly, mesh, palette.BeachEdge, c => (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]), t.Profile.BeachBlend);
+                    }
+                    if (edges && vent == null && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
+                    {
+                        float fade = t.Profile.GroundEdges.Fade;
+                        AddFade(poly, mesh, palette.RockEdge, c => FieldMetres(t, mesh.Vertices[c], true), fade);
+                        if (pieceGround == Ground.Sand)
+                        {
+                            AddFade(poly, mesh, palette.ScrubEdge, c => FieldMetres(t, mesh.Vertices[c], false), fade);
+                        }
+                    }
                     foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
                     {
                         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass
@@ -876,13 +932,192 @@ public static class GeneratedWorld
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
                 if (shore)
                 {
-                    mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
+                    mesh.Polygons.Add(WaterQuad(mesh, corners, t, palette, sea));
                     AddSurf(mesh, corners, t, palette);
+                    AddReef(mesh, corners, t, palette);
                 }
             }
         }
 
         return mesh;
+    }
+
+    // A quad's two triangles, split low corner to high as HeightAt reads it.
+    private static int[][] Triangles(int[] corners) =>
+        new[] { new[] { corners[0], corners[1], corners[2] }, new[] { corners[0], corners[2], corners[3] } };
+
+    // The part of a convex piece at or below (or above) `level`, its corners new vertices, empty where none is.
+    private static int[] Cut(GameZMesh mesh, int[] piece, float level, bool below)
+    {
+        var kept = Keep(piece.Select(c => new Corner(mesh.Vertices[c], mesh.Normals[c], 0f)).ToList(), c => below ? level - c.P.Y : c.P.Y - level);
+        if (kept.Count < 3)
+        {
+            return Array.Empty<int>();
+        }
+        var cut = new int[kept.Count];
+        for (int k = 0; k < kept.Count; k++)
+        {
+            // A cut corner lands on the level up to rounding, which must not cross it.
+            mesh.Vertices.Add(kept[k].P with { Y = below ? Math.Min(kept[k].P.Y, level) : Math.Max(kept[k].P.Y, level) });
+            mesh.Normals.Add(kept[k].N);
+            cut[k] = mesh.Vertices.Count - 1;
+        }
+        return cut;
+    }
+
+    // An edge overlay over a piece beside another ground: opaque where `field` (of a vertex) reaches 0, gone at -`fade`.
+    // Along the diagonal, so no edge direction reads one texel column; a 64 m repeat keeps its patches round.
+    private static void AddFade(GameZPolygon poly, GameZMesh mesh, int material, Func<int, float> field, float fade)
+    {
+        var values = poly.VertexIndices.Select(field).ToList();
+        if (fade <= 0f || values.Max() <= -fade)
+        {
+            return;
+        }
+        var uv = poly.VertexIndices.Select((c, k) => new Vector2((mesh.Vertices[c].X + mesh.Vertices[c].Z) / MeshMetres, Math.Clamp(1f + (values[k] / fade), 0f, 1f))).ToList();
+        (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
+    // An edge field as metres off its contour, its value over its slope read 8 m each way. A fade in field units packed or
+    // stretched the overlay's patches with the field's slope, which drew as a comb.
+    private static float FieldMetres(Grid t, Vector3 v, bool rock)
+    {
+        float gx = (t.EdgeField(v.X + 8f, v.Z, rock) - t.EdgeField(v.X - 8f, v.Z, rock)) / 16f;
+        float gz = (t.EdgeField(v.X, v.Z + 8f, rock) - t.EdgeField(v.X, v.Z - 8f, rock)) / 16f;
+        return t.EdgeField(v.X, v.Z, rock) / Math.Max(MathF.Sqrt((gx * gx) + (gz * gz)), 1e-4f);
+    }
+
+    // The ground's rise per metre across it at a normal, held above a fiftieth so flat ground does not divide by 0.
+    private static float Steepness(Vector3 normal) =>
+        Math.Max(MathF.Sqrt(Math.Max(1f - (normal.Y * normal.Y), 0f)) / Math.Max(normal.Y, 0.05f), 0.02f);
+
+    // A natural ground's piece cut three ways along the grid's edge fields. Rock takes its field's 0 and above, then scrub
+    // or sand. Empty pieces are dropped by the caller.
+    private static (int[] Piece, int Material, Ground Ground)[] Natural(GameZMesh mesh, Grid t, int[] piece, bool bare, Palette palette)
+    {
+        float Rock(Vector3 v) => t.EdgeField(v.X, v.Z, true);
+        float Scrub(Vector3 v) => t.EdgeField(v.X, v.Z, false);
+        var soft = Split(mesh, piece, v => -Rock(v));
+        return new[]
+        {
+            (Split(mesh, piece, Rock), palette.Rock, Ground.Rock),
+            (Split(mesh, soft, Scrub), bare ? palette.ScrubBare : palette.Scrub, Ground.Scrub),
+            (Split(mesh, soft, v => -Scrub(v)), bare ? palette.SandBare : palette.Sand, Ground.Sand),
+        };
+    }
+
+    // The part of a convex piece where `value` is 0 or above, its corners new vertices, empty where none is.
+    private static int[] Split(GameZMesh mesh, int[] piece, Func<Vector3, float> value)
+    {
+        var kept = Keep(piece.Select(c => new Corner(mesh.Vertices[c], mesh.Normals[c], 0f)).ToList(), c => value(c.P));
+        if (kept.Count < 3)
+        {
+            return Array.Empty<int>();
+        }
+        var cut = new int[kept.Count];
+        for (int k = 0; k < kept.Count; k++)
+        {
+            mesh.Vertices.Add(kept[k].P);
+            mesh.Normals.Add(kept[k].N);
+            cut[k] = mesh.Vertices.Count - 1;
+        }
+        return cut;
+    }
+
+    // The reef's surf and its lagoon's shallows over a sea quad, flat at y = 0 as the surf ring lies (PLAN-generated-biomes B11).
+    // Each of SurfCuts x SurfCuts parts is cut to the sea, then to the surf's band each side of the reef line or the lagoon.
+    private static void AddReef(GameZMesh mesh, int[] corners, Grid t, Palette palette)
+    {
+        var r = t.Profile.Reefs;
+        if (r.Metres <= 0f || (palette.Surf < 0 && palette.Shallows < 0))
+        {
+            return;
+        }
+        var low = mesh.Vertices[corners[0]];
+        float fine = MeshMetres / SurfCuts;
+        var d = new float[SurfCuts + 1, SurfCuts + 1];
+        float most = float.MinValue;
+        for (int b = 0; b <= SurfCuts; b++)
+        {
+            for (int a = 0; a <= SurfCuts; a++)
+            {
+                d[a, b] = t.ReefDistance(low.X + (a * fine), low.Z + (b * fine));
+                most = Math.Max(most, d[a, b]);
+            }
+        }
+        if (most < -r.SurfMetres)
+        {
+            return;
+        }
+        for (int b = 0; b < SurfCuts; b++)
+        {
+            for (int a = 0; a < SurfCuts; a++)
+            {
+                // The ground's height rides in Y while cutting, so the parts keep to the sea.
+                var part = new List<Corner>(4);
+                foreach (var (da, db) in new[] { (0, 0), (0, 1), (1, 1), (1, 0) })
+                {
+                    float x = low.X + ((a + da) * fine), z = low.Z + ((b + db) * fine);
+                    part.Add(new Corner(new Vector3(x, t.HeightAt(x, z), z), Vector3.Up, d[a + da, b + db]));
+                }
+                var wet = Keep(part, c => -c.P.Y);
+                if (wet.Count < 3)
+                {
+                    continue;
+                }
+                if (palette.Shallows >= 0)
+                {
+                    AddFlat(mesh, Keep(wet, c => c.D), palette.Shallows, 1, palette.ShallowsTint, c => new Vector2(ShallowsU(r, c.D), (c.P.X + c.P.Z) / r.ShallowsMetres));
+                }
+                if (palette.Surf >= 0 && r.SurfMetres > 0f)
+                {
+                    // Mirrored across the reef line, the foam at its middle and open water each side.
+                    foreach (float side in new[] { 1f, -1f })
+                    {
+                        var band = Keep(Keep(wet, c => side * c.D), c => r.SurfMetres - (side * c.D));
+                        AddFlat(mesh, band, palette.Surf, 2, palette.SurfTint, c => new Vector2(r.SurfU * (1f - (MathF.Abs(c.D) / r.SurfMetres)), (c.P.X + c.P.Z) / t.Profile.Surf.AlongMetres));
+                    }
+                }
+            }
+        }
+    }
+
+    // A lagoon's shallows U: fading in from the reef line's water edge, then rippling across the texture's opaque middle.
+    private static float ShallowsU(BiomeProfile.ReefTune r, float reach)
+    {
+        if (reach < r.FadeMetres)
+        {
+            return 0.05f + (0.3f * reach / r.FadeMetres);
+        }
+        float s = ((reach - r.FadeMetres) / r.ShallowsMetres) + 1f;
+        return 0.5f + (0.15f * ((2f * MathF.Abs((s % 2f) - 1f)) - 1f));
+    }
+
+    // A flat polygon at y = 0 over a cut part, drawn at a priority over the sea.
+    private static void AddFlat(GameZMesh mesh, List<Corner> kept, int material, int priority, Color tint, Func<Corner, Vector2> uv)
+    {
+        if (kept.Count < 3)
+        {
+            return;
+        }
+        var poly = new GameZPolygon
+        {
+            MaterialIndex = material,
+            Priority = priority,
+            UvCoords = new List<Vector2>(kept.Count),
+            VertexColors = new List<Color>(kept.Count),
+            NormalIndices = new List<int>(kept.Count),
+        };
+        foreach (var c in kept)
+        {
+            mesh.Vertices.Add(c.P with { Y = 0f });
+            mesh.Normals.Add(Vector3.Up);
+            poly.VertexIndices.Add(mesh.Vertices.Count - 1);
+            poly.NormalIndices.Add(mesh.Vertices.Count - 1);
+            poly.UvCoords.Add(uv(c));
+            poly.VertexColors.Add(tint);
+        }
+        mesh.Polygons.Add(poly);
     }
 
     // The quad's land above the sea: each of its two triangles (split low corner to high, as HeightAt reads it) cut
@@ -1007,7 +1242,7 @@ public static class GeneratedWorld
 
     // A sea quad as C2's own sea sheet draws: flat at y = 0 over the floor, at C2's repeat and tint,
     // unshaded. The Enhanced ocean takes it for the sea-level sheet it replaces.
-    private static GameZPolygon WaterQuad(GameZMesh mesh, int[] corners, Palette palette, Dictionary<int, int> sea)
+    private static GameZPolygon WaterQuad(GameZMesh mesh, int[] corners, Grid t, Palette palette, Dictionary<int, int> sea)
     {
         var poly = new GameZPolygon
         {
@@ -1029,7 +1264,8 @@ public static class GeneratedWorld
             poly.VertexIndices.Add(s);
             poly.NormalIndices.Add(s);
             poly.UvCoords.Add(new Vector2(at.X, at.Z) / palette.WaterMetres);
-            poly.VertexColors.Add(palette.WaterTint);
+            // Lighter over the shallows, as C3 colours its sea sheet; the Enhanced ocean reads the tint from it.
+            poly.VertexColors.Add(t.Profile.Shallows.FarMetres > 0f ? palette.WaterTint.Lerp(Colors.White, t.Shallowness(at.X, at.Z)) : palette.WaterTint);
         }
         return poly;
     }
@@ -1050,9 +1286,11 @@ public static class GeneratedWorld
             var next = t.GroundAt(nx, nz);
             // A crater's crateredge fades to forest itself, so no rock edge rings it.
             bool crater = palette.Crater >= 0 && t.CraterAt(origin.X + ((dx + 0.5f) * MeshMetres), origin.Z + ((dz + 0.5f) * MeshMetres));
-            int edge = next == Ground.Rock && ground != Ground.Rock && !crater ? palette.RockEdge
-                : next == Ground.Scrub && ground == Ground.Sand ? palette.ScrubEdge
-                : next == Ground.Beach && ground is Ground.Sand or Ground.Scrub ? palette.BeachEdge
+            // A fielded ground fades into rock and scrub by its edge fields instead (BuildChunk's AddFade).
+            bool fielded = t.Profile.GroundEdges.Metres > 0f && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach;
+            int edge = next == Ground.Rock && ground != Ground.Rock && !crater && !fielded ? palette.RockEdge
+                : next == Ground.Scrub && ground == Ground.Sand && !fielded ? palette.ScrubEdge
+                : next == Ground.Beach && ground is Ground.Sand or Ground.Scrub && t.Profile.BeachBlend <= 0f ? palette.BeachEdge
                 : -1;
             if (edge < 0)
             {
@@ -1273,6 +1511,11 @@ public static class GeneratedWorld
 
         /// <summary>The chapter material a crater draws in, -1 where the profile names none.</summary>
         public int Crater { get; init; }
+
+        /// <summary>The chapter material a lagoon's shallows draw in, -1 where the profile lays no reef.</summary>
+        public int Shallows { get; init; }
+
+        public Color ShallowsTint { get; init; }
     }
 
     // A polygon corner being cut: its position, normal and shore distance (the surf ring's U).
@@ -1285,6 +1528,9 @@ public static class GeneratedWorld
         private readonly float[] _h;
         private readonly float[] _wash;
         private readonly byte[] _ground;
+
+        // Each quad's ground as its tile wrote it, before the beach, rock and crater rules.
+        private readonly byte[] _tileGround;
         private readonly int _quads;
         private readonly int _fold;
         private readonly SeamTiles _tiles;
@@ -1294,6 +1540,18 @@ public static class GeneratedWorld
         private readonly List<Cone> _cones;
 
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
+
+        // Each sample's reach inside the reef line, metres (B11), made on the first ReefDistance.
+        private float[]? _reef;
+
+        // The rock and scrub edge fields at each mesh vertex, made on the first EdgeField.
+        private float[][]? _edges;
+
+        // The land share within the shallows' far metres at each sample, made on the first Shallowness.
+        private float[]? _shallow;
+
+        // Each mesh vertex on an islet inside a reef line, made on the first LagoonIsletAt.
+        private bool[]? _islets;
 
         // A summed-area table of the channel samples above 0, (Samples + 1) a side, made on the first BedReaches.
         private int[]? _bedSum;
@@ -1406,6 +1664,7 @@ public static class GeneratedWorld
             // rock, so its slopes keep their jungle as C3's do. Cones take ConeGround's rule; elsewhere the tile's ground stands.
             int stride = (int)(MeshMetres / Spacing);
             float rockSlope = _profile.RockSlope;
+            _tileGround = (byte[])_ground.Clone();
             for (int qz = 0; qz < _quads; qz++)
             {
                 for (int qx = 0; qx < _quads; qx++)
@@ -1648,6 +1907,77 @@ public static class GeneratedWorld
 
         internal Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
 
+        /// <summary>A quad's ground as its tile wrote it, before the beach, rock and crater rules (<see cref="GroundAt"/>).</summary>
+        internal Ground TileGroundAt(int qx, int qz) => (Ground)_tileGround[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
+
+        /// <summary>How far a world point lies inside the reef line, metres: above 0 on the lagoon's side, below it seaward.
+        /// It is <see cref="float.MinValue"/> with no reef.</summary>
+        internal float ReefDistance(float x, float z)
+        {
+            if (_profile.Reefs.Metres <= 0f)
+            {
+                return float.MinValue;
+            }
+            _reef ??= Reefs();
+            float u = Math.Clamp((x - Centre.X + HalfExtent) / Spacing, 0f, Samples - 1.001f), v = Math.Clamp((z - Centre.Y + HalfExtent) / Spacing, 0f, Samples - 1.001f);
+            int a = (int)u, b = (int)v, k = (b * Samples) + a;
+            float fu = u - a, fv = v - b;
+            float lo = _reef[k] + ((_reef[k + 1] - _reef[k]) * fu), hi = _reef[k + Samples] + ((_reef[k + Samples + 1] - _reef[k + Samples]) * fu);
+            return lo + ((hi - lo) * fv);
+        }
+
+        /// <summary>Whether a world point is a lagoon's water: under the sea and inside a reef line.</summary>
+        internal bool LagoonAt(float x, float z) => HeightAt(x, z) <= 0f && ReefDistance(x, z) > 0f;
+
+        /// <summary>Where rock (<paramref name="rock"/>) or else scrub draws at a world point: 0 and above on that ground.
+        /// It is linear over each mesh triangle, split as <see cref="HeightAt"/> splits it.</summary>
+        internal float EdgeField(float x, float z, bool rock)
+        {
+            _edges ??= Edges();
+            var f = _edges[rock ? 0 : 1];
+            int n = _quads + 1;
+            float u = Math.Clamp((x - Centre.X + HalfExtent) / MeshMetres, 0f, _quads - 0.0001f), v = Math.Clamp((z - Centre.Y + HalfExtent) / MeshMetres, 0f, _quads - 0.0001f);
+            int a = (int)u, b = (int)v, k = (b * n) + a;
+            float fu = u - a, fv = v - b;
+            return fv >= fu
+                ? f[k] + (fu * (f[k + n + 1] - f[k + n])) + (fv * (f[k + n] - f[k]))
+                : f[k] + (fu * (f[k + 1] - f[k])) + (fv * (f[k + n + 1] - f[k + 1]));
+        }
+
+        /// <summary>How shallow the sea is at a world point, 0 to 1: near the coast by the profile's
+        /// <see cref="BiomeProfile.ShallowsTune"/> and inside a reef line. Its tint lightens toward white with it.</summary>
+        internal float Shallowness(float x, float z)
+        {
+            var s = _profile.Shallows;
+            if (s.FarMetres <= 0f)
+            {
+                return 0f;
+            }
+            _shallow ??= BoxShare(h => h > 0f ? 1f : 0f, s.FarMetres);
+            float u = Math.Clamp((x - Centre.X + HalfExtent) / Spacing, 0f, Samples - 1.001f), v = Math.Clamp((z - Centre.Y + HalfExtent) / Spacing, 0f, Samples - 1.001f);
+            int a = (int)u, b = (int)v, k = (b * Samples) + a;
+            float fu = u - a, fv = v - b;
+            float lo = _shallow[k] + ((_shallow[k + 1] - _shallow[k]) * fu), hi = _shallow[k + Samples] + ((_shallow[k + Samples + 1] - _shallow[k + Samples]) * fu);
+            // A straight coast's land share within the far metres reads (far - d) / 2 far, so this is d off it.
+            float off = s.FarMetres * (1f - (2f * (lo + ((hi - lo) * fv))));
+            float lagoon = _profile.Reefs.Metres > 0f ? Mathf.SmoothStep(-_profile.Reefs.FadeMetres, 0f, ReefDistance(x, z)) : 0f;
+            return Math.Max(1f - Mathf.SmoothStep(s.NearMetres, s.FarMetres, off), lagoon);
+        }
+
+        /// <summary>Whether a world point stands on an islet inside a reef line: land of a few quads with lagoon water about it.
+        /// No plant stands there.</summary>
+        internal bool LagoonIsletAt(float x, float z)
+        {
+            if (_profile.Reefs.Metres <= 0f)
+            {
+                return false;
+            }
+            _islets ??= Islets();
+            int n = _quads + 1;
+            int a = Math.Clamp((int)MathF.Round((x - Centre.X + HalfExtent) / MeshMetres), 0, _quads), b = Math.Clamp((int)MathF.Round((z - Centre.Y + HalfExtent) / MeshMetres), 0, _quads);
+            return _islets[(b * n) + a];
+        }
+
         /// <summary>The density noise's factor at a world point (<see cref="DensityFactor"/>).</summary>
         internal float Density(float x, float z) => DensityFactor(_profile.Density, Noise(x, z, _profile.Density.Metres, 2));
 
@@ -1805,6 +2135,107 @@ public static class GeneratedWorld
             return depth * region * (0.5f + (0.5f * MathF.Cos(MathF.PI * t)));
         }
 
+        // The reach inside the reef line at every sample: the land share within the reef's metres past its share, as metres
+        // off a straight shore. Off the reef region and on the highlands it falls below 0, so the reef runs ashore there.
+        private float[] Reefs()
+        {
+            var r = _profile.Reefs;
+            var ridges = _profile.Ridges;
+            var reach = new float[Samples * Samples];
+            // Only some seeds lay reefs, so worlds differ.
+            if (Hash(Seed, 0, 303) >= r.SeedShare)
+            {
+                Array.Fill(reach, -1e9f);
+                return reach;
+            }
+            var share = BoxShare(h => h > 0f ? 1f : 0f, r.Metres);
+            System.Threading.Tasks.Parallel.For(0, Samples, j =>
+            {
+                for (int i = 0; i < Samples; i++)
+                {
+                    float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
+                    float reef = Mathf.SmoothStep(r.RegionAbove - r.RegionSoft, r.RegionAbove + r.RegionSoft, Noise(x, z, r.RegionMetres, 20));
+                    // Gone before the highlands' region begins (Crests' channel 16): their coasts are cliffs, which take no reef.
+                    float edge = ridges.RegionAbove - ridges.RegionSoft;
+                    float high = ridges.Lift <= 0f && ridges.Depth <= 0f ? 0f : Mathf.SmoothStep(edge - r.RegionSoft, edge, Noise(x, z, ridges.RegionMetres, 16));
+                    reach[(j * Samples) + i] = 2f * r.Metres * (share[(j * Samples) + i] - r.Share - 1f + (reef * (1f - high)));
+                }
+            });
+            return reach;
+        }
+
+        // Per mesh vertex, the share of its quads that are rock (crater rock left out) or tile scrub, less a half, plus a
+        // noise. A border then follows a warped contour, not the quads.
+        private float[][] Edges()
+        {
+            var e = _profile.GroundEdges;
+            int n = _quads + 1;
+            var rock = new float[n * n];
+            var scrub = new float[n * n];
+            System.Threading.Tasks.Parallel.For(0, n, b =>
+            {
+                for (int a = 0; a < n; a++)
+                {
+                    int r = 0, s = 0, c = 0;
+                    for (int qz = Math.Max(0, b - 1); qz <= Math.Min(_quads - 1, b); qz++)
+                    {
+                        for (int qx = Math.Max(0, a - 1); qx <= Math.Min(_quads - 1, a); qx++)
+                        {
+                            float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
+                            c++;
+                            r += GroundAt(qx, qz) == Ground.Rock && !CraterAt(mx, mz) ? 1 : 0;
+                            s += TileGroundAt(qx, qz) == Ground.Scrub ? 1 : 0;
+                        }
+                    }
+                    float x = Centre.X - HalfExtent + (a * MeshMetres), z = Centre.Y - HalfExtent + (b * MeshMetres);
+                    // Held under a half, so the noise never raises a ground where none of its quads is, nor drops one inside.
+                    rock[(b * n) + a] = ((float)r / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 21) - 0.5f) / 0.15f, -0.45f, 0.45f);
+                    scrub[(b * n) + a] = ((float)s / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 22) - 0.5f) / 0.15f, -0.45f, 0.45f);
+                }
+            });
+            return new[] { rock, scrub };
+        }
+
+        // Land pieces of a few mesh vertices (joined through 4-neighbours) with a vertex inside a reef line: the lagoon's islets.
+        private bool[] Islets()
+        {
+            const int Most = 32;
+            int n = _quads + 1, stride = (int)(MeshMetres / Spacing);
+            var seen = new bool[n * n];
+            var islets = new bool[n * n];
+            bool Land(int a, int b) => At(a * stride, b * stride) > 0f;
+            for (int k = 0; k < n * n; k++)
+            {
+                if (seen[k] || !Land(k % n, k / n))
+                {
+                    continue;
+                }
+                var piece = new List<int>();
+                var todo = new Stack<int>();
+                todo.Push(k);
+                seen[k] = true;
+                while (todo.Count > 0)
+                {
+                    int at = todo.Pop();
+                    piece.Add(at);
+                    foreach (var (da, db) in Sides)
+                    {
+                        int a = (at % n) + da, b = (at / n) + db;
+                        if (a >= 0 && b >= 0 && a < n && b < n && !seen[(b * n) + a] && Land(a, b))
+                        {
+                            seen[(b * n) + a] = true;
+                            todo.Push((b * n) + a);
+                        }
+                    }
+                }
+                if (piece.Count <= Most && piece.Exists(at => ReefDistance(Centre.X - HalfExtent + (at % n * MeshMetres), Centre.Y - HalfExtent + (at / n * MeshMetres)) > 0f))
+                {
+                    piece.ForEach(at => islets[at] = true);
+                }
+            }
+            return islets;
+        }
+
         // The profile's volcanic cones: samples 256 m apart, tried in a seeded order. A site's foot must be all land and no
         // highland, clear of every pin by the hills' hold. It keeps the spacing from earlier cones. On some seeds the first
         // is the active volcano.
@@ -1851,7 +2282,7 @@ public static class GeneratedWorld
             return cones;
         }
 
-        // A cone's height above the sea at a world point, 0 past its foot. Its flanks fall at the profile's slope from its
+        // A cone's height at a world point, below the sea past its foot. Its flanks fall at the profile's slope from its
         // crater's rim, the crater falling straight to the vent as C3's volcano1 does. A cone with no crater rounds its top
         // over the crater's width into the flanks' slope, so a 64 m mesh draws no sharp tip. A pad is level out to its radius.
         private float ConeTop(Cone c, float x, float z)
@@ -1861,7 +2292,8 @@ public static class GeneratedWorld
             float top = c.Crater
                 ? (r < p ? v.Summit - v.CraterDepth : r < w ? v.Summit - (v.CraterDepth * (1f - ((r - p) / (w - p)))) : v.Summit - (v.Slope * (r - w)))
                 : r < p ? v.Summit : r < p + w ? v.Summit - (v.Slope * (r - p) * (r - p) / (2f * w)) : v.Summit - (v.Slope * (r - p - (0.5f * w)));
-            return Math.Max(0f, top);
+            // Unclamped: a floor of 0 lifted every sea sample on the map to y = 0, so no shore was cut at the waterline.
+            return top;
         }
 
         // Where a cone's flanks reach the sea: past its rim, or half the crater's width past a rounded top's pad.

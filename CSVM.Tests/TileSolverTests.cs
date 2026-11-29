@@ -483,6 +483,51 @@ public class TileSolverTests
         Assert.Empty(GeneratedWorld.Solve(Desert, 1, null, true)!.Landmarks);
     }
 
+    /// <summary>Some island seeds lay a reef and others none. A lagoon is a world field, never on the corners
+    /// <see cref="GeneratedWorld.TidyIslands"/> settles. Every lagoon point lies under the sea and joins the map's edge through
+    /// it. None lies on a highland, whose coasts are cliffs. The desert lays none.</summary>
+    [Fact]
+    public void SomeIslandSeedsLayAReefWhoseLagoonIsOpenSea()
+    {
+        int reefs = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var g = GeneratedWorld.Solve(Islands, seed)!;
+            int n = g.Quads + 1, lagoon = 0;
+            float X(int a) => g.Centre.X - g.HalfExtent + (a * GeneratedWorld.MeshMetres);
+            float Z(int b) => g.Centre.Y - g.HalfExtent + (b * GeneratedWorld.MeshMetres);
+            // The sea's mesh vertices joined to the map's edge through 4-neighbours.
+            var open = new bool[n, n];
+            var todo = new Stack<(int A, int B)>(Enumerable.Range(0, n).SelectMany(k => new[] { (k, 0), (k, n - 1), (0, k), (n - 1, k) }));
+            while (todo.Count > 0)
+            {
+                var (a, b) = todo.Pop();
+                if (a < 0 || b < 0 || a >= n || b >= n || open[a, b] || g.HeightAt(X(a), Z(b)) > 0f)
+                    continue;
+                open[a, b] = true;
+                todo.Push((a + 1, b));
+                todo.Push((a - 1, b));
+                todo.Push((a, b + 1));
+                todo.Push((a, b - 1));
+            }
+            for (int b = 0; b < n; b++)
+            {
+                for (int a = 0; a < n; a++)
+                {
+                    if (!g.LagoonAt(X(a), Z(b)))
+                        continue;
+                    lagoon++;
+                    Assert.True(open[a, b], $"seed {seed}: a lagoon point at ({X(a)}, {Z(b)}) is cut off from the open sea");
+                    Assert.True(g.Highland(X(a), Z(b)) == 0f, $"seed {seed}: a lagoon on a highland at ({X(a)}, {Z(b)})");
+                }
+            }
+            reefs += lagoon > 100 ? 1 : 0;
+        }
+        Assert.InRange(reefs, 1, 7);
+        var desert = GeneratedWorld.Solve(Desert, 1, null, true)!;
+        Assert.All(Enumerable.Range(0, 64), k => Assert.False(desert.LagoonAt(desert.Centre.X + (k * 97f) - 3000f, desert.Centre.Y + (k * 131f % 6000f) - 6000f)));
+    }
+
     // How many islands: land corners joined through 4-neighbours.
     private static int LandPieces(bool[,] sea)
     {
