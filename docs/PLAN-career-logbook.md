@@ -960,6 +960,15 @@ the port's city, another on the tag's corner nearest it, and a sagging thread be
 the card's tilt, the anchor unturned into the card's frame so its pin lands on the city. The pin
 covers part of the city it labels. Capture `tags/chart-tag`.
 
+*The needle.* Shown that capture, the user said "we could make the pin so that we still can see the
+needle so it is more accurate." Each pin is now a pushpin seen at an angle: the same head without a
+number, stood up and aside of a thin needle (a 1.4-wide antialiased stroke, no new art slot), whose
+tip is the spot: the centre of the port's city here, a row's edge on the spreads, just inside the
+tag's corner for the other pin. The anchor's head leans toward the tag, the corner's out from it,
+and the thread runs head to head, so the head no longer hides what it marks. The port's tag keeps
+its full height, since TRAVEL stands on it. Captures `tags/chart-tag-2` and the zoomed
+`tags/chart-pin-crop`.
+
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
@@ -1063,6 +1072,16 @@ and `tags/contracts-tag-above`. *Runs on lb-tags (the tags, the thread and C28's
 units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`,
 `LogbookArtTests` and `ComposedBoard*`, 105 passed; `-Filter career` 26 passed; `-Filter
 menu-original` 36 passed, engine errors clean.
+
+*The tag fits its text.* On those captures the title read "GROUND DEFENC", cut for its pin, and the
+tag stood far taller than its lines; the user agreed both are flaws. A tag now sizes to its lines
+(`TagHeightFor`, at least 48), its title is never shortened or cut (one line the renderer shrinks
+to fit), and the corner pin stands outside the text. `TagTop` keeps its rule with the fitted
+height, so a short tag hangs below even the sixth offer. `contracts-tag-last` therefore lets days
+pass until Hollywood's board is full at seven and the seventh reveals something (day 36), and
+focuses that seventh, whose tag hangs above it. Captures `tags/contracts-tag-below-2` and
+`tags/contracts-tag-above-2`. *Runs on lb-tags2:* the same units, 105 passed; `-Filter career` 26
+passed; `-Filter menu-original` 36 passed, engine errors clean.
 
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 

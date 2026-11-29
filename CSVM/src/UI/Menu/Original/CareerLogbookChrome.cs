@@ -83,14 +83,27 @@ internal sealed class CareerLogbookChrome
     // The stopwatch hand's middle above its pivot: the hand's frame is 38 tall about a pivot 30 down.
     private const float HandReach = 11f;
 
-    // A string tag's frame round its body, and its text's inset and pitch.
+    // A string tag's frame round its body, its text's inset and its title's room. The title shrinks to fit a box of
+    // TitleBox lines. Then the block's pitch, the foot under it and the least body height. A Note glyph's mean width
+    // feeds the wrap's estimate.
     private const float TagMargin = 20f;
     private const float TagPad = 6f;
+    private const float TagInset = 10f;
+    private const float TagTitleRoom = 21f;
+    private const float TitleBox = 1.6f;
     private const float TagPitch = 12f;
+    private const float TagFoot = 8f;
+    private const float TagMinHeight = 48f;
+    private const float TagGlyph = 0.48f;
 
-    // A tag's pins, the briefing's pin art without its number at a small size, the corner's inset onto the card. Its
-    // thread: the old string's brown, a sag of a share of its span, drawn as short smoothed strokes.
+    // A tag's pushpins are the briefing's pin art without its number, small. The head stands up and aside of the
+    // needle's tip, the needle a thin smoothed grey stroke; the corner's tip is inset onto the card. The thread is the
+    // old string's brown, sagging by a share of its span, drawn as short smoothed strokes.
     private const float TagPinSize = 20f;
+    private const float NeedleRun = 7f;
+    private const float NeedleRise = 16f;
+    private const float NeedleWidth = 1.4f;
+    private const float TagTipInset = 3f;
     private const float ThreadSag = 0.12f;
     private const int ThreadSegments = 16;
 
@@ -107,6 +120,7 @@ internal sealed class CareerLogbookChrome
     private static readonly BoardTint PlateInk = new(35, 26, 10);
     private static readonly BoardTint PlaqueOffTint = new(170, 170, 170);
     private static readonly BoardTint ThreadInk = new(110, 74, 37);
+    private static readonly BoardTint NeedleInk = new(64, 66, 72);
 
     /// <summary>The chrome over <paramref name="host"/>.</summary>
     public CareerLogbookChrome(IOriginalScreenHost host) => Host = host ?? throw new ArgumentNullException(nameof(host));
@@ -161,34 +175,41 @@ internal sealed class CareerLogbookChrome
             Leading: pitch, Colour: Ink));
     }
 
-    /// <summary>A string tag whose body's top left stands at (x, y): its first line bold, the rest in one block under
-    /// it. A small pin holds <paramref name="anchor"/>, what the tag labels, and another the tag's corner nearest it, a
-    /// sagging thread between them. Into turned layers (<see cref="Card"/>) the anchor is still a point on the board.</summary>
-    public static void ComposeTag(BoardLayers layers, float x, float y, IReadOnlyList<string> lines, (float X, float Y) anchor)
+    /// <summary>A string tag whose body's top left stands at (x, y), <paramref name="height"/> tall or fitted to its
+    /// lines (<see cref="TagHeightFor"/>). Its first line is bold, the rest one block under it; each shrinks rather
+    /// than being cut. A pushpin's needle stands on <paramref name="anchor"/>, what the tag labels, another in the tag's corner
+    /// nearest it, a sagging thread between their heads. Into turned layers the anchor is still a point on the board.</summary>
+    public static void ComposeTag(BoardLayers layers, float x, float y, IReadOnlyList<string> lines, (float X, float Y) anchor, float height = 0f)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(lines);
-        layers.Pictures.Add(Picture("string_tag", x - TagMargin, y - TagMargin, 235f, 157f));
+        float tall = height > 0f ? height : TagHeightFor(lines);
+        TagCard(layers, x, y, tall);
+        float title = ChromeType.Size(ChromeSize.Body), note = ChromeType.Size(ChromeSize.Note);
+        layers.Lines.Add(new BoardLine(lines[0], x + TagInset, y + TagPad, TagWidth - (2f * TagInset), title, BoardInk.Row, Bold: true, Colour: Ink)
+        { Height = title * TitleBox });
+        float body = y + TagPad + TagTitleRoom;
+        layers.Lines.Add(new BoardLine(string.Join("\n", lines.Skip(1)), x + TagInset, body, TagWidth - (2f * TagInset), note, BoardInk.Row,
+            Leading: TagPitch, Colour: Ink)
+        { Height = y + tall - TagFoot - body });
 
-        // The anchor in the layers' own frame, so the turn lays it back where it stands on the board. The first line
-        // stops short of a pin on the top right corner.
+        // The anchor in the layers' own frame, so the turn lays it back where it stands on the board. Each pin's head
+        // leans up and toward the other end of the thread, its needle's tip on its spot.
         var at = Unturned(layers, anchor);
-        var corner = TagCorner(x, y, at);
-        float title = corner.X > x + (TagWidth / 2f) && corner.Y < y + (TagHeight / 2f) ? TagWidth - 40f : TagWidth - 26f;
-        Write(layers, lines[0], x + 20f, y + TagPad, title, ChromeType.Size(ChromeSize.Body), bold: true);
-        Block(layers, lines.Skip(1), x + 10f, y + TagPad + 19f, TagWidth - 16f, TagPitch);
+        var corner = TagCorner(x, y, tall, at);
+        var heads = (Anchor: PinHead(at, corner.X >= at.X ? 1f : -1f), Corner: PinHead(corner, corner.X < x + (TagWidth / 2f) ? -1f : 1f));
         var thread = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Revs = layers.Revs, Pivot = layers.Pivot };
         var pins = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Revs = layers.Revs, Pivot = layers.Pivot };
-        Thread(thread, at, corner);
-        foreach (var (px, py) in new[] { at, corner })
+        foreach (var (tip, head) in new[] { (at, heads.Anchor), (corner, heads.Corner) })
         {
-            pins.Pictures.Add(Picture("pin_objective", px - (TagPinSize / 2f), py - (TagPinSize / 2f), 38f, 38f, drawnWidth: TagPinSize, drawnHeight: TagPinSize));
+            thread.Strokes.Add(new BoardStroke(tip.X, tip.Y, head.X, head.Y, NeedleInk.R, NeedleInk.G, NeedleInk.B) { Smooth = true, Width = NeedleWidth });
+            pins.Pictures.Add(Picture("pin_objective", head.X - (TagPinSize / 2f), head.Y - (TagPinSize / 2f), 38f, 38f, drawnWidth: TagPinSize, drawnHeight: TagPinSize));
         }
 
+        Thread(thread, heads.Anchor, heads.Corner);
         layers.AddPage(thread, 0f);
         layers.AddPage(pins, 0f);
     }
-
     /// <summary>A card thrown on a chart: layers turned <paramref name="degrees"/> clockwise about (x, y), its
     /// middle. Compose the card into them, then lay them with <see cref="BoardLayers.AddPage"/>, so its words turn
     /// with it. Each card keeps a fixed angle of its own.</summary>
@@ -358,26 +379,40 @@ internal sealed class CareerLogbookChrome
         }
     }
 
-    /// <summary>The top of a tag hung over a page's list beside <paramref name="row"/>: under it while the tag stays above
-    /// the page's foot, else over it. Never on the row.</summary>
-    internal static float TagTop(OriginalRow row)
+    /// <summary>The top of a tag <paramref name="height"/> tall hung over a page's list beside <paramref name="row"/>.
+    /// It hangs under the row while it stays above the page's foot, else over it, never on it.</summary>
+    internal static float TagTop(OriginalRow row, float height)
     {
         ArgumentNullException.ThrowIfNull(row);
         float below = row.Y + row.Height + TagGap;
-        return below + TagHeight <= PageFoot ? below : row.Y - TagGap - TagHeight;
+        return below + height <= PageFoot ? below : row.Y - TagGap - height;
     }
 
-    /// <summary>Where the pin stands on a tag whose body's top left is (x, y): the corner nearest
-    /// <paramref name="anchor"/>, its head inset onto the card.</summary>
-    internal static (float X, float Y) TagCorner(float x, float y, (float X, float Y) anchor)
+    /// <summary>A tag body's height for its lines: the title, the block's lines as the tag's width wraps them, and the
+    /// margins, no less than <see cref="TagMinHeight"/>. The wrap is estimated, so the block shrinks if it runs over.</summary>
+    internal static float TagHeightFor(IReadOnlyList<string> lines)
     {
-        float cx = anchor.X < x + (TagWidth / 2f) ? x + TagPinInset : x + TagWidth - TagPinInset;
-        float cy = anchor.Y < y + (TagHeight / 2f) ? y + TagPinInset : y + TagHeight - TagPinInset;
+        ArgumentNullException.ThrowIfNull(lines);
+        float perLine = (TagWidth - (2f * TagInset)) / (TagGlyph * ChromeType.Size(ChromeSize.Note));
+        int rows = lines.Skip(1).Sum(l => Math.Max(1, (int)Math.Ceiling(l.Length / perLine)));
+        return Math.Max(TagMinHeight, TagPad + TagTitleRoom + (rows * TagPitch) + TagFoot);
+    }
+
+    /// <summary>Where the corner pin's needle stands on a tag <paramref name="height"/> tall at (x, y). It is just
+    /// inside the corner nearest <paramref name="anchor"/>, clear of the text.</summary>
+    internal static (float X, float Y) TagCorner(float x, float y, float height, (float X, float Y) anchor)
+    {
+        float cx = anchor.X < x + (TagWidth / 2f) ? x + TagTipInset : x + TagWidth - TagTipInset;
+        float cy = anchor.Y < y + (height / 2f) ? y + TagTipInset : y + height - TagTipInset;
         return (cx, cy);
     }
 
     /// <summary>A standing log's label, where its words run, for the body's top left at (x, y) (<c>slots.json</c>'s spine).</summary>
     internal static (float X, float Y, float Width, float Height) SpineLabel(float x, float y) => (x + 20f, y + 60f, 44f, 280f);
+
+    /// <summary>Where a pushpin's head stands over its needle's <paramref name="tip"/>, seen at an angle: up, and to the
+    /// side <paramref name="lean"/> (1 right, -1 left).</summary>
+    internal static (float X, float Y) PinHead((float X, float Y) tip, float lean) => (tip.X + (lean * NeedleRun), tip.Y - NeedleRise);
 
     /// <summary>One frame of a logbook slot at its authored size, or stretched to a drawn size. A slot's frames
     /// run left to right, where a board's strip stacks them, so a frame is a crop of the file.</summary>
@@ -398,6 +433,20 @@ internal sealed class CareerLogbookChrome
         float dx = point.X - layers.Pivot.X, dy = point.Y - layers.Pivot.Y;
         return (layers.Pivot.X + (float)((dx * Math.Cos(angle)) - (dy * Math.Sin(angle))),
             layers.Pivot.Y + (float)((dx * Math.Sin(angle)) + (dy * Math.Cos(angle))));
+    }
+
+    // The tag's card at any height, in three crops of its slot. The top and the foot draw as they are, each its margin
+    // of shadow and an edge of body. The plain middle stretches between them.
+    private static void TagCard(BoardLayers layers, float x, float y, float height)
+    {
+        var art = new BoardArt(BoardArtLibrary.Loose, Art + "string_tag.png.bin");
+        const float frame = 235f, edge = 2f * TagMargin, foot = 157f - edge;
+        float middle = height - edge;
+        layers.Pictures.Add(new BoardPicture(art, x - TagMargin, y - TagMargin, Width: frame, Height: edge, Crop: new BoardCrop(0f, 0f, frame * ArtScale, edge * ArtScale)));
+        layers.Pictures.Add(new BoardPicture(art, x - TagMargin, y + TagMargin, Width: frame, Height: middle,
+            Crop: new BoardCrop(0f, edge * ArtScale, frame * ArtScale, (foot - edge) * ArtScale)));
+        layers.Pictures.Add(new BoardPicture(art, x - TagMargin, y + height - TagMargin, Width: frame, Height: edge,
+            Crop: new BoardCrop(0f, foot * ArtScale, frame * ArtScale, edge * ArtScale)));
     }
 
     // A thread from a to b sagging under its own weight. It is a quadratic curve whose middle hangs below the chord

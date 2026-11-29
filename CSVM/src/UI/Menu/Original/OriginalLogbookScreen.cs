@@ -113,6 +113,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             var state = _career.Current!;
             state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
             state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+
+            // The last: days pass, at most 120, until the board is full at seven and the seventh reveals something. Its
+            // tag then hangs above its offer.
+            for (int day = 0; last && day < 120 && (state.Voyage.Board.Offers.Count < 7
+                || CareerContractsContent.Revealed(state, state.Voyage.Board.Offers[6], _career.Weather).Count == 0); day++)
+            {
+                state.Jobs.PendingEvent = null;
+                state.AdvanceDays(1);
+            }
+
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
             var offers = state.Voyage.Board.Offers;
             _scrapbook.Contracts.Pick(offers[0].Id, Negotiation.None);
             _host.FocusKey(CareerContractsPage.OfferRowPrefix + (last ? offers.Count - 1 : 1).ToString(CultureInfo.InvariantCulture));

@@ -866,7 +866,7 @@ public sealed partial class ComposedBoardView : Control
                         new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
                         new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
                         new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                        Mathf.Max(1f, fit.Length(2f)), panel.Revs != 0f || stroke.Smooth);
+                        Mathf.Max(1f, fit.Length(stroke.Width)), panel.Revs != 0f || stroke.Smooth);
                     break;
                 case BoardLine line:
                     DrawText(fit, Face(font, line), line);

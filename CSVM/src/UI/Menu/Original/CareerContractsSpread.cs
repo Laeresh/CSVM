@@ -159,10 +159,10 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         {
             // It hangs over the list beside the focused offer, pinned to the row's end, laid over the other offers' words.
             var row = rows[focus];
-            float top = TagTop(row);
+            var lines = revealed.Prepend(BoardHead(state, offers[at], weather)).ToList();
+            float height = TagHeightFor(lines), top = TagTop(row, height);
             var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-            ComposeTag(tag, left + TextWidth - TagWidth, top, revealed.Prepend(BoardHead(state, offers[at], weather)).ToList(),
-                (row.X + row.Width - TagPinInset, top > row.Y ? row.Y + row.Height : row.Y));
+            ComposeTag(tag, left + TextWidth - TagWidth, top, lines, (row.X + row.Width - TagPinInset, top > row.Y ? row.Y + row.Height : row.Y), height);
             layers.AddPage(tag, 0f);
         }
     }

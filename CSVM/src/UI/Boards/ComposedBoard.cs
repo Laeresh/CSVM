@@ -267,6 +267,9 @@ public sealed record BoardStroke(
 {
     /// <summary>Drawn antialiased on a square panel too, as a turned panel's always is: a curve drawn as short strokes.</summary>
     public bool Smooth { get; init; }
+
+    /// <summary>The stroke's width in authored pixels, never under one window pixel: a pin's needle is thinner.</summary>
+    public float Width { get; init; } = 2f;
 }
 
 /// <summary>A rectangle in an authored ARGB colour, a list widget's own

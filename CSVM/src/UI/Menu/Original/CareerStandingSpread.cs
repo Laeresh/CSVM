@@ -137,11 +137,11 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
             && OriginalWidgets.Indexed(rows[focus].Key, CareerReputationPage.StandingRowPrefix) is { } tagged && tagged < gauged.Count)
         {
             bool onLeft = rows[focus].X < RightPageX;
-            float y = Math.Clamp(rows[focus].Y, BodyTop, PageFoot - TagHeight);
+            var tip = Tip(state, gauged[tagged]);
+            float height = TagHeightFor(tip), y = Math.Clamp(rows[focus].Y, BodyTop, PageFoot - height);
             var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
             var row = rows[focus];
-            ComposeTag(tag, onLeft ? right : left + TextWidth - TagWidth, y, Tip(state, gauged[tagged]),
-                (onLeft ? row.X + row.Width : row.X, row.Y + row.Height - TagPinInset));
+            ComposeTag(tag, onLeft ? right : left + TextWidth - TagWidth, y, tip, (onLeft ? row.X + row.Width : row.X, row.Y + row.Height - TagPinInset), height);
             layers.AddPage(tag, 0f);
         }
     }

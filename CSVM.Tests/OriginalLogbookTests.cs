@@ -513,8 +513,8 @@ public class OriginalLogbookTests
 
         ((IOriginalScreenHost)shell).FocusKey(CareerContractsPage.OfferRowPrefix + revealing.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        var tag = Assert.Single(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
-        Assert.True(tag.X + 20f >= CareerLogbookChrome.LeftPageX && tag.X + 20f + CareerLogbookChrome.TagWidth <= CareerLogbookChrome.LeftPageX + CareerLogbookChrome.PageWidth);
+        var tag = TagBody(shell);
+        Assert.True(tag.X >= CareerLogbookChrome.LeftPageX && tag.X + CareerLogbookChrome.TagWidth <= CareerLogbookChrome.LeftPageX + CareerLogbookChrome.PageWidth);
         Assert.Contains(CareerContractsContent.Revealed(state, state.Voyage.Board.Offers[revealing], career.Weather)[0], Lines(shell));
     }
 
@@ -741,19 +741,22 @@ public class OriginalLogbookTests
         Assert.Contains(tag.Lines, l => l.Text == "TRAVEL");
         Assert.True(Row(shell, CareerMapPage.TravelKey).Enabled);
 
-        // Two pins at the tag's angle. Turned onto the board, one's head stands on Hollywood's marker. The other stands on
-        // an inset corner of the card, and the thread runs between them.
+        // Two pushpins at the tag's angle. Turned onto the board, one needle's tip stands within a pixel of Hollywood's
+        // marker, its head above it. The other's tip is in a corner of the card, and the thread runs head to head.
         var pinPanel = Assert.Single(turned, o => o.Pictures.Any(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)));
+        var threadPanel = Assert.Single(turned, o => o.Strokes.Any(s => s.Smooth && s.Width < 2f));
         Assert.Equal(tag.Revs, pinPanel.Revs);
+        Assert.Equal(tag.Revs, threadPanel.Revs);
         var marker = CareerMapPage.ChartSheets.PinAt(CareerPorts.All.Single(p => p.Id == "hollywood"));
-        var heads = pinPanel.Pictures.Select(p => (X: p.X + (p.Width / 2f), Y: p.Y + (p.Height / 2f))).ToList();
-        Assert.Equal(2, heads.Count);
-        Assert.Contains(heads, h => Turned(pinPanel, h) is var b && Math.Abs(b.X - marker.X) < 0.01f && Math.Abs(b.Y - marker.Y) < 0.01f);
-        var body = tag.Pictures.Single(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
-        float inset = CareerLogbookChrome.TagPinInset, left = body.X + 20f, top = body.Y + 20f;
-        Assert.Contains(heads, h => (Math.Abs(h.X - (left + inset)) < 0.01f || Math.Abs(h.X - (left + CareerLogbookChrome.TagWidth - inset)) < 0.01f)
-            && (Math.Abs(h.Y - (top + inset)) < 0.01f || Math.Abs(h.Y - (top + CareerLogbookChrome.TagHeight - inset)) < 0.01f));
-        Assert.Contains(turned, o => o.Revs == tag.Revs && o.Strokes.Count > 8);
+        var needles = threadPanel.Strokes.Where(s => s.Width < 2f).ToList();
+        Assert.Equal(2, needles.Count);
+        var tip = Turned(threadPanel, (needles[0].X1, needles[0].Y1));
+        Assert.True(Math.Abs(tip.X - marker.X) <= 1f && Math.Abs(tip.Y - marker.Y) <= 1f, $"the needle's tip stands at {tip}, the marker at {marker}");
+        Assert.All(needles, n => Assert.Contains(pinPanel.Pictures, p => Math.Abs(p.X + (p.Width / 2f) - n.X2) < 0.01f && Math.Abs(p.Y + (p.Height / 2f) - n.Y2) < 0.01f));
+        var body = tag.Pictures.Where(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)).MinBy(p => p.Y)!;
+        float left = body.X + 20f, top = body.Y + 20f;
+        Assert.Equal(CareerLogbookChrome.TagCorner(left, top, CareerLogbookChrome.TagHeight, (needles[0].X1, needles[0].Y1)), (needles[1].X1, needles[1].Y1));
+        Assert.Contains(threadPanel.Strokes, s => s.Width >= 2f && Math.Abs(s.X1 - needles[0].X2) < 0.01f && Math.Abs(s.Y1 - needles[0].Y2) < 0.01f);
     }
 
     [Fact]
@@ -1015,6 +1018,7 @@ public class OriginalLogbookTests
         AssertTagPinned(shell, (hatedRow.X + hatedRow.Width, hatedRow.Y + hatedRow.Height - CareerLogbookChrome.TagPinInset));
         var standingTag = TagBody(shell);
         Assert.True(standingTag.X >= hatedRow.X + hatedRow.Width, "the Standing tag covers its row");
+        AssertTagLinesWhole(shell, CareerReputationContent.Tip(state, nation));
 
         // No two rows overlap, and both lists fit their pages, so neither has a bar.
         foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
@@ -1126,11 +1130,15 @@ public class OriginalLogbookTests
             var row = Row(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
             ((IOriginalScreenHost)shell).FocusKey(row.Key);
             var body = TagBody(shell);
-            Assert.False(body.Y < row.Y + row.Height && row.Y < body.Y + CareerLogbookChrome.TagHeight, $"the tag covers offer {at}");
+            Assert.False(body.Y < row.Y + row.Height && row.Y < body.Y + body.Height, $"the tag covers offer {at}");
             Assert.Equal(at < 6, body.Y > row.Y);
-            Assert.True(body.Y >= CareerLogbookChrome.PageY && body.Y + CareerLogbookChrome.TagHeight <= CareerLogbookChrome.PageFoot, $"offer {at}'s tag leaves the page");
+            Assert.True(body.Y >= CareerLogbookChrome.PageY && body.Y + body.Height <= CareerLogbookChrome.PageFoot, $"offer {at}'s tag leaves the page");
             AssertTagPinned(shell, (row.X + row.Width - CareerLogbookChrome.TagPinInset, at < 6 ? row.Y + row.Height : row.Y));
+            AssertTagLinesWhole(shell, CareerContractsContent.Revealed(state, hiding, career.Weather).Prepend(CareerContractsContent.BoardHead(state, hiding, career.Weather)).ToList());
         }
+
+        // A tag sizes to its lines: two under five.
+        Assert.True(CareerLogbookChrome.TagHeightFor(new[] { "A", "b" }) < CareerLogbookChrome.TagHeightFor(new[] { "A", "b", "c", "d", "e" }));
     }
 
     [Fact]
@@ -1265,30 +1273,50 @@ public class OriginalLogbookTests
         return (panel.Pivot.X + (float)((dx * Math.Cos(angle)) - (dy * Math.Sin(angle))), panel.Pivot.Y + (float)((dx * Math.Sin(angle)) + (dy * Math.Cos(angle))));
     }
 
-    // The string tag's body's top left, inside its picture's margin.
-    private static (float X, float Y) TagBody(OriginalShell shell)
+    // The string tag's body: its top left inside the top crop's margin, and its height to the foot crop's.
+    private static (float X, float Y, float Height) TagBody(OriginalShell shell)
     {
-        var tag = Assert.Single(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
-        return (tag.X + 20f, tag.Y + 20f);
+        var slices = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, slices.Count);
+        float top = slices.Min(p => p.Y) + 20f;
+        return (slices[0].X + 20f, top, slices.Max(p => p.Y) + 20f - top);
     }
 
-    // A square panel's tag: one pin's head on the anchor and one on the tag's corner nearest it. A smoothed thread runs
-    // from one to the other.
+    // A square panel's tag: a needle's tip within a pixel of the anchor, another's in the tag's corner nearest it. A pin
+    // head stands on each needle's other end, and a smoothed thread runs head to head.
     private static void AssertTagPinned(OriginalShell shell, (float X, float Y) anchor)
     {
         var body = TagBody(shell);
-        var corner = CareerLogbookChrome.TagCorner(body.X, body.Y, anchor);
+        var corner = CareerLogbookChrome.TagCorner(body.X, body.Y, body.Height, anchor);
         var board = shell.Compose();
-        var pins = board.Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal))
+        var heads = board.Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal))
             .Select(p => (X: p.X + (p.Width / 2f), Y: p.Y + (p.Height / 2f))).ToList();
-        Assert.Equal(2, pins.Count);
-        Assert.Contains(pins, p => Math.Abs(p.X - anchor.X) < 0.01f && Math.Abs(p.Y - anchor.Y) < 0.01f);
-        Assert.Contains(pins, p => Math.Abs(p.X - corner.X) < 0.01f && Math.Abs(p.Y - corner.Y) < 0.01f);
-        var thread = board.Overlays.SelectMany(o => o.Strokes).Where(s => s.Smooth).ToList();
-        Assert.True(Math.Abs(thread[0].X1 - anchor.X) < 0.01f && Math.Abs(thread[0].Y1 - anchor.Y) < 0.01f);
-        Assert.True(Math.Abs(thread[^1].X2 - corner.X) < 0.01f && Math.Abs(thread[^1].Y2 - corner.Y) < 0.01f);
+        var strokes = board.Overlays.SelectMany(o => o.Strokes).Where(s => s.Smooth).ToList();
+        var needles = strokes.Where(s => s.Width < 2f).ToList();
+        Assert.Equal(2, needles.Count);
+        Assert.Equal(2, heads.Count);
+        Assert.True(Math.Abs(needles[0].X1 - anchor.X) <= 1f && Math.Abs(needles[0].Y1 - anchor.Y) <= 1f, $"the needle's tip stands at {needles[0].X1}, {needles[0].Y1}");
+        Assert.True(Math.Abs(needles[1].X1 - corner.X) < 0.01f && Math.Abs(needles[1].Y1 - corner.Y) < 0.01f);
+        Assert.All(needles, n => Assert.Contains(heads, h => Math.Abs(h.X - n.X2) < 0.01f && Math.Abs(h.Y - n.Y2) < 0.01f));
+        Assert.True(needles[0].Y2 < needles[0].Y1, "the head stands above its needle's tip");
+        var thread = strokes.Where(s => s.Width >= 2f).ToList();
+        Assert.True(Math.Abs(thread[0].X1 - needles[0].X2) < 0.01f && Math.Abs(thread[0].Y1 - needles[0].Y2) < 0.01f);
+        Assert.True(Math.Abs(thread[^1].X2 - needles[1].X2) < 0.01f && Math.Abs(thread[^1].Y2 - needles[1].Y2) < 0.01f);
     }
 
+    // The tag's own lines, each whole. The title is the first content line, shrunk to its box rather than scrolled or
+    // cut; the block is the rest.
+    private static void AssertTagLinesWhole(OriginalShell shell, System.Collections.Generic.IReadOnlyList<string> lines)
+    {
+        var body = TagBody(shell);
+        var tag = shell.Compose().Overlays.Single(o => o.Pictures.Any(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)));
+        var title = tag.Lines.Single(l => Math.Abs(l.Y - (body.Y + 6f)) < 0.01f);
+        Assert.Equal(lines[0], title.Text);
+        Assert.False(title.Marquee);
+        Assert.True(title.Height > 0f && title.Width >= CareerLogbookChrome.TagWidth - 20f);
+        Assert.Contains(tag.Lines, l => l.Text == string.Join("\n", lines.Skip(1)) && !l.Marquee && l.Height > 0f);
+        Assert.Equal(CareerLogbookChrome.TagHeightFor(lines), body.Height, 2);
+    }
     // The Standing spread's faction rows on one page.
     private static System.Collections.Generic.List<OriginalRow> StandingRows(OriginalShell shell, bool right) =>
         shell.Rows.Where(r => r.Key.StartsWith(CareerReputationPage.StandingRowPrefix, StringComparison.Ordinal) && OnPage(r, right)).ToList();
