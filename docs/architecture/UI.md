@@ -863,6 +863,16 @@ this chapter's differing fields through `Effects/OceanSeas.cs` into the source t
 exported build. The sliders take no keyboard focus and the freecam looks on the right button. `--debug-ocean` is
 the scripted twin, checked at launch by `SessionSpec`.
 
+## src/UI/Labs/BiomeLab.cs
+The biome lab (Shift+F6), built by `InspectionLabs.BuildBiomeLab` in `--freecam` over a generated world alone: one slider
+per `Mech3/BiomeProfile.cs` number (`Numbers`), one step to twice the applied value, beside the file's value; `rock_slope`
+notes that the tile tool's cliffs follow only after a regeneration. Apply puts the edit in place of the read profile
+(`BiomeProfile.Replace`) and restarts the session, so every system built from the ground is laid again (meshes,
+colliders, tile objects, stones, clutter, plants, sea, surf, shore mask, map key); the camera pose
+(`SpectatorCamera.Pose`) and the open panel carry across in a static the next lab takes once. Save writes the applied
+profile through `BiomeProfile.Write` into the source tree's file, refused in an exported build. Each logs one `biome lab:`
+line. `--debug-biome` is the scripted twin, run on a launch's first frame, never after an apply. Suite: `biome-lab`.
+
 ## src/UI/Labs/LightingLab.cs
 The lighting lab (Shift+F5), built by `InspectionLabs.BuildLightingLab` in `--freecam` over a world with weather alone:
 a panel down the right edge with one slider per `Effects/ZoneLighting.cs` field for the zone shown. A dropdown

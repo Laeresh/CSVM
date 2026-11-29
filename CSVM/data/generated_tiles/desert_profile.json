@@ -12,16 +12,27 @@
   },
   "rock_slope": 0.7,
   "beach_top": 20,
-  "surf": { "ring_metres": 40, "along_metres": 12 },
-  "sea": { "layouts": ["landlocked", "coast"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0 },
+  "surf": { "ring_metres": 40, "along_metres": 12, "texture": "", "shore_u": 0, "sea_u": 1 },
+  "sea": {
+    "layouts": ["landlocked", "coast"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0,
+    "land_share": 0.18, "islands_min": 3, "islands_max": 5, "size_spread": 0.6, "margin_cells": 0
+  },
   "tone": { "metres": 1400, "depth": 0.22, "hue_metres": 900, "hue_depth": 0.12 },
   "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
-  "swell": { "metres": 2500, "depth": 25, "above_sea": 60 },
+  "swell": { "metres": 2500, "depth": 25, "above_sea": 60, "inland_rise": 0, "inland_metres": 1600 },
   "hills": {
     "metres": 1100, "depth": 130, "warp": 110, "ridge_width": 2.6,
     "region_metres": 3500, "region_above": 0.51, "region_soft": 0.04,
     "basin": 135, "sea_high": 100, "margin": 30, "hold_beyond": 600,
     "clear_metres": 600, "clear_share": 0.4
+  },
+  "ridges": {
+    "lift": 0, "cliff_tile": 40, "metres": 1500, "depth": 0, "warp": 150, "ridge_width": 2.4,
+    "region_metres": 3000, "region_above": 0.6, "region_soft": 0.04
+  },
+  "volcanoes": {
+    "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
+    "active_share": 0, "caldera_share": 0.5, "anim": "", "crater_texture": "", "pad_metres": 0
   },
   "channels": {
     "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,

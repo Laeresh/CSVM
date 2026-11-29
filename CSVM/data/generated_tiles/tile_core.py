@@ -33,6 +33,8 @@ The landform module, `land` below, provides:
   PATH_HIGH, PATH_LOW, PATH_FLOOR            corner classes an edge between two of has no port, the
                                              height paths stay under, the height their climb counts from
   OBJECTS, PAINT         what stands on and what is painted over tiles, by tile name
+  BEACH_TOP, SEA_CLIFF_TOP, BEACH_METRES, SEA_CLIFF_METRES, COAST_BAND, SEA_DEPTH
+                         the sea cut's shape (coast), for a landform whose tiles hold sea corners
   jobs()                 its tiles in order, each (name, cells or None, edges, weight, make), make(seed)
                          giving the heights over the tile's box and its ground string. Tile k takes seed
                          SEED + k, so a kind added last keeps every older tile's seed and the solver its
@@ -282,6 +284,33 @@ def joined(mask, starts):
         todo += [(b, a) for b, a in ((j - 1, i), (j + 1, i), (j, i - 1), (j, i + 1))
                  if 0 <= b < mask.shape[0] and 0 <= a < mask.shape[1] and mask[b, a] and not out[b, a]]
     return out
+
+
+def coast(land, h, seams, corners, x, z, nu, nv, rag, cliff):
+    """Land heights h cut down to the sea. The sea mask is the sea corners' share, bent to pass its
+    shore (0.5) at each coast seam's position and warped by nu, nv and rag as the landform warps its own
+    masks. Where `cliff` is 1 the land drops in a sea cliff; where 0 it steps down to a beach. Near an edge
+    the cut follows the mask, unwarped there, so it depends on the seam alone; inside, the distance to the
+    sea, since the warp packed the mask's beach band as steep as rock."""
+    u, v = x / CELL, z / CELL
+    p = [s[3] if (s[0] == "S") != (s[1] == "S") else 0.5 for s in seams]
+    bu = bend(u, p[3] + (1 - p[1] - p[3]) * v)
+    bv = bend(v, 1 - p[2] + (p[0] - 1 + p[2]) * u)
+    sea = corner_mask({c: float(corners[k] == "S") for k, c in enumerate(CORNERS)},
+                      np.clip(bu + nu, 0, 1), np.clip(bv + nv, 0, 1))
+    sea = sea + rag * sea * (1 - sea)
+    by_mask = (1 - cliff) * smoothstep(0.5, land.BEACH_TOP, sea) + cliff * smoothstep(0.5, land.SEA_CLIFF_TOP, sea)
+    # The warps can raise a pond of sea inland, a pit to sea level; only sea joined to a sea corner counts.
+    wet = joined(sea >= 0.5, [(N * (c[1]), N * c[0]) for k, c in enumerate(CORNERS) if corners[k] == "S"])
+    by_mask = np.where((sea >= 0.5) & ~wet, 1.0, by_mask)
+    if wet.any():
+        # Metres to the nearest sea sample, less half a sample for the shore between.
+        d = np.hypot(x[..., None] - x[wet], z[..., None] - z[wet]).min(-1) - SPACING / 2
+    else:
+        d = np.full_like(x, np.inf)
+    by_distance = (1 - cliff) * smoothstep(0, land.BEACH_METRES, d) + cliff * smoothstep(0, land.SEA_CLIFF_METRES, d)
+    edge = np.maximum.reduce([1 - smoothstep(BAND_IN, land.COAST_BAND, edge_frame(k, u, v)[1]) for k in range(4)])
+    return (h + land.SEA_DEPTH) * (by_mask * edge + by_distance * (1 - edge)) - land.SEA_DEPTH
 
 
 def rotation_key(items):

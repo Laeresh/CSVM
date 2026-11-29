@@ -929,6 +929,8 @@ public partial class GameSession : Node3D
         if (state.NodeSubtree == null)
             _labs!.BuildLightingLab(state, _sky?.Weather, _liveryResolver, SetGlobalIlluminationForFlight);
         var gamez = state.Gamez;
+        if (state.Gamez?.Generated is { } laid)
+            _labs!.BuildBiomeLab(laid.Profile, _restartSession);
         // The labs' ground under the cursor, built on the first ray, so a session that never asks never pays for it.
         var ground = new Lazy<Vector3[]>(() =>
         {
@@ -2206,7 +2208,7 @@ public partial class GameSession : Node3D
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
             : _career is { } careerStart ? new List<SpawnPoint> { careerStart.Start }
             : _spec.World.GeneratedBiome is { } startBiome && BiomeProfile.Named(startBiome) is { } over
-                ? new List<SpawnPoint> { new(new Vector3(GeneratedWorld.Centre.X, over.SpawnAltitude, GeneratedWorld.Centre.Y), 0f) }
+                ? new List<SpawnPoint> { new(new Vector3(GeneratedWorld.CentreOf(over).X, over.SpawnAltitude, GeneratedWorld.CentreOf(over).Y), 0f) }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
         _spawnPicker.PlanTeams(spawnList, spawnBase);

@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -23,6 +26,9 @@ public sealed record BiomeProfile
     /// <summary>The sea layout a <c>&lt;biome&gt;-coast</c> stage asks for: open sea along -z, the coast inland of it.</summary>
     public const string Coast = "coast";
 
+    /// <summary>The sea layout of an island world: the border all sea and several islands in it.</summary>
+    public const string Archipelago = "archipelago";
+
     private const string FileSuffix = "_profile.json";
 
     // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
@@ -33,7 +39,7 @@ public sealed record BiomeProfile
     };
 
     // The sea layouts the code lays; a profile listing another fails its load.
-    private static readonly string[] SeaLayouts = { Landlocked, Coast };
+    private static readonly string[] SeaLayouts = { Landlocked, Coast, Archipelago };
 
     // Each profile read once, by path.
     private static readonly ConcurrentDictionary<string, BiomeProfile> Read = new(StringComparer.Ordinal);
@@ -46,6 +52,10 @@ public sealed record BiomeProfile
     public static IReadOnlyList<string> Known =>
         (Folder.StartsWith("res://", StringComparison.Ordinal) ? Godot.DirAccess.GetFilesAt(Folder) : Directory.GetFiles(Folder).Select(Path.GetFileName))
         .Where(f => f!.EndsWith(FileSuffix, StringComparison.Ordinal)).Select(f => f![..^FileSuffix.Length]).Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>Every number a lab can tune: its key, the dotted snake_case path of the file (<c>hills.depth</c>), and
+    /// whether it is whole. The lists (the sea colour) are left out.</summary>
+    public static IReadOnlyList<(string Key, bool Whole)> Numbers { get; } = NumbersOf(typeof(BiomeProfile), string.Empty);
 
     /// <summary>The biome's name, as the stage spec and a port name it.</summary>
     public required string Biome { get; init; }
@@ -79,6 +89,10 @@ public sealed record BiomeProfile
 
     public required HillTune Hills { get; init; }
 
+    public required RidgeTune Ridges { get; init; }
+
+    public required VolcanoTune Volcanoes { get; init; }
+
     public required ChannelTune Channels { get; init; }
 
     public required PlantTune Plants { get; init; }
@@ -91,13 +105,20 @@ public sealed record BiomeProfile
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
         Known.FirstOrDefault(k => k.Equals(biome, StringComparison.OrdinalIgnoreCase)) is { } name
-            ? Read.GetOrAdd($"{Folder}/{name}{FileSuffix}", path => Load(path) is { } p && p.Biome == name ? p
+            ? Read.GetOrAdd(FileOf(name), path => Load(path) is { } p && p.Biome == name ? p
                 : throw new InvalidOperationException($"generated world: the biome profile at {path} names another biome"))
             : null;
 
+    /// <summary>The profile file of <paramref name="biome"/> in <see cref="Folder"/>.</summary>
+    public static string FileOf(string biome) => $"{Folder}/{biome}{FileSuffix}";
+
+    /// <summary>Puts <paramref name="profile"/> in place of its biome's read profile, so every later <see cref="Named"/>
+    /// reader (the next solve, the next session build, a career's sites) lays it. The biome lab's apply.</summary>
+    public static void Replace(BiomeProfile profile) => Read[FileOf(profile.Biome)] = profile;
+
     /// <summary>The profile in <paramref name="json"/>, no file IO and no engine call. A missing or unknown key, a ground
     /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>. So do sea layouts
-    /// outside the known ones or listed twice.</summary>
+    /// outside the known ones or listed twice, and an island count range below one or upside down.</summary>
     public static BiomeProfile Parse(string json)
     {
         var p = JsonSerializer.Deserialize<BiomeProfile>(json, Json) ?? throw new JsonException("no biome profile");
@@ -105,9 +126,10 @@ public sealed record BiomeProfile
         var layouts = p.Sea.Layouts;
         if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
             || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3
-            || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any())
+            || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any()
+            || p.Sea.IslandsMin < 1 || p.Sea.IslandsMax < p.Sea.IslandsMin)
         {
-            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, and its sea layouts from {string.Join(", ", SeaLayouts)}, each once");
+            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
         }
 
         return p;
@@ -133,6 +155,124 @@ public sealed record BiomeProfile
         }
     }
 
+    /// <summary>The profile file <paramref name="text"/> carrying <paramref name="profile"/>'s numbers. A number that differs
+    /// takes its shortest round-trip form and every other byte stays, so an unedited profile writes its file back as it was.
+    /// Throws <see cref="InvalidOperationException"/> where the two differ in more than numbers.</summary>
+    public static string Write(string text, BiomeProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        byte[] file = Encoding.UTF8.GetBytes(text);
+        var was = Raw(JsonSerializer.SerializeToUtf8Bytes(Parse(text), Json));
+        var now = Raw(JsonSerializer.SerializeToUtf8Bytes(profile, Json));
+        var written = new List<byte>(file.Length);
+        int at = 0;
+        foreach (var (key, start, length) in NumberSpans(file).Where(s => was[s.Key] != now[s.Key]))
+        {
+            written.AddRange(file[at..start]);
+            written.AddRange(Encoding.UTF8.GetBytes(now[key]));
+            at = start + length;
+        }
+
+        written.AddRange(file[at..]);
+        string result = Encoding.UTF8.GetString(written.ToArray());
+        return Parse(result).ToJson() == profile.ToJson() ? result
+            : throw new InvalidOperationException($"the {profile.Biome} profile differs from its file in more than its numbers, which a write keeps");
+    }
+
+    /// <summary>Each number that differs between <paramref name="from"/> and <paramref name="to"/>, as
+    /// <c>key from -&gt; to</c>, in <see cref="Numbers"/>' order.</summary>
+    public static IReadOnlyList<string> Changes(BiomeProfile from, BiomeProfile to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        var a = Raw(JsonSerializer.SerializeToUtf8Bytes(from, Json));
+        var b = Raw(JsonSerializer.SerializeToUtf8Bytes(to, Json));
+        return Numbers.Where(n => a[n.Key] != b[n.Key]).Select(n => $"{n.Key} {a[n.Key]} -> {b[n.Key]}").ToList();
+    }
+
+    /// <summary>The number at <paramref name="key"/>, one of <see cref="Numbers"/>.</summary>
+    public double Number(string key) =>
+        double.Parse(Raw(JsonSerializer.SerializeToUtf8Bytes(this, Json))[key], CultureInfo.InvariantCulture);
+
+    /// <summary>A copy with the number at <paramref name="key"/> set to <paramref name="value"/>. Throws
+    /// <see cref="ArgumentException"/> for a key naming no number, and <see cref="JsonException"/> for a fraction in a whole one.</summary>
+    public BiomeProfile With(string key, double value)
+    {
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(this, Json);
+        var (_, start, length) = NumberSpans(json).FirstOrDefault(s => s.Key == key);
+        if (length == 0)
+        {
+            throw new ArgumentException($"'{key}' names no number of a biome profile", nameof(key));
+        }
+
+        byte[] edited = [.. json[..start], .. Encoding.UTF8.GetBytes(value.ToString("R", CultureInfo.InvariantCulture)), .. json[(start + length)..]];
+        return Parse(Encoding.UTF8.GetString(edited));
+    }
+
+    /// <summary>The profile as compact snake_case JSON, equal for equal profiles.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
+    private static List<(string Key, bool Whole)> NumbersOf(Type type, string prefix) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance).SelectMany(p =>
+        {
+            string key = prefix + JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name);
+            return p.PropertyType == typeof(int) ? new[] { (key, true) }
+                : p.PropertyType == typeof(float) || p.PropertyType == typeof(double) ? new[] { (key, false) }
+                : p.PropertyType.DeclaringType == typeof(BiomeProfile) ? NumbersOf(p.PropertyType, key + ".").ToArray()
+                : Array.Empty<(string, bool)>();
+        }).ToList();
+
+    // Every number token's dotted key (a list element by its index), byte offset and length, in document order.
+    private static List<(string Key, int Start, int Length)> NumberSpans(byte[] json)
+    {
+        var spans = new List<(string, int, int)>();
+        var path = new List<string>();
+        var next = new List<int>(); // per open container: an array's next index, or -1 for an object
+        string name = string.Empty;
+        var reader = new Utf8JsonReader(json);
+        while (reader.Read())
+        {
+            var token = reader.TokenType;
+            if (token == JsonTokenType.PropertyName)
+            {
+                name = reader.GetString()!;
+                continue;
+            }
+
+            if (token is JsonTokenType.EndObject or JsonTokenType.EndArray)
+            {
+                next.RemoveAt(next.Count - 1);
+                if (path.Count > 0)
+                {
+                    path.RemoveAt(path.Count - 1);
+                }
+
+                continue;
+            }
+
+            string leaf = next.Count == 0 ? string.Empty : next[^1] < 0 ? name : (next[^1]++).ToString(CultureInfo.InvariantCulture);
+            if (token is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            {
+                if (next.Count > 0)
+                {
+                    path.Add(leaf);
+                }
+
+                next.Add(token == JsonTokenType.StartArray ? 0 : -1);
+            }
+            else if (token == JsonTokenType.Number)
+            {
+                spans.Add((string.Join('.', path.Append(leaf)), (int)reader.TokenStartIndex, reader.ValueSpan.Length));
+            }
+        }
+
+        return spans;
+    }
+
+    private static Dictionary<string, string> Raw(byte[] json) =>
+        NumberSpans(json).ToDictionary(s => s.Key, s => Encoding.UTF8.GetString(json, s.Start, s.Length));
+
     /// <summary>The names each ground kind draws with. Sand, scrub and rock answer the borrowed chapter's
     /// <see cref="GroundLook.Replaces"/>, so its clutter templates and Rich picks key on them. The sea is the chapter's own.</summary>
     public sealed record GroundNames
@@ -154,11 +294,16 @@ public sealed record BiomeProfile
         public string? Edge { get; init; }
     }
 
-    /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore.</summary>
+    /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore. It draws the
+    /// chapter's <see cref="Texture"/>, or its <c>srf</c> ring where that is empty. Its U is <see cref="ShoreU"/> at the
+    /// waterline and <see cref="SeaU"/> at the seaward edge.</summary>
     public sealed record SurfTune
     {
         public required float RingMetres { get; init; }
         public required float AlongMetres { get; init; }
+        public required string Texture { get; init; }
+        public required float ShoreU { get; init; }
+        public required float SeaU { get; init; }
     }
 
     /// <summary>The biome's sea. A plain stage lays the first of <see cref="Layouts"/>; a <c>-coast</c> stage asks for
@@ -171,6 +316,16 @@ public sealed record BiomeProfile
         public required int CoastCells { get; init; }
         public required int KnotCorners { get; init; }
         public required double NoiseGain { get; init; }
+
+        /// <summary>An <see cref="Archipelago"/>'s land, a share of the lattice corners, in <see cref="IslandsMin"/> to
+        /// <see cref="IslandsMax"/> islands. Each is <see cref="SizeSpread"/> times the one before, none within
+        /// <see cref="MarginCells"/> of the edge repeat. Its noise takes the same knot, weighed by the same gain against the
+        /// islands' bumps.</summary>
+        public required double LandShare { get; init; }
+        public required int IslandsMin { get; init; }
+        public required int IslandsMax { get; init; }
+        public required double SizeSpread { get; init; }
+        public required int MarginCells { get; init; }
     }
 
     /// <summary>The world-scale tone: metres per noise cell and depth of the brightness the vertex colours darken by, and
@@ -193,12 +348,16 @@ public sealed record BiomeProfile
     }
 
     /// <summary>The world swell: metres per noise cell, depth, and the tile height below which it fades out, so the sea stays
-    /// at y = 0.</summary>
+    /// at y = 0. With it the land rises by up to <see cref="InlandRise"/> metres (0 for none). The rise grows with the share
+    /// of land within <see cref="InlandMetres"/>, from a straight shore's half to all. So a coastal plain climbs inland, and
+    /// a small island stays low.</summary>
     public sealed record SwellTune
     {
         public required float Metres { get; init; }
         public required float Depth { get; init; }
         public required float AboveSea { get; init; }
+        public required float InlandRise { get; init; }
+        public required float InlandMetres { get; init; }
     }
 
     /// <summary>The hill field. Crests follow the middle contour of a warped two-octave noise of <see cref="Metres"/> a step, up to
@@ -221,6 +380,49 @@ public sealed record BiomeProfile
         public required float HoldBeyond { get; init; }
         public required float ClearMetres { get; init; }
         public required float ClearShare { get; init; }
+    }
+
+    /// <summary>The highlands. Where a region noise of <see cref="RegionMetres"/> a step passes <see cref="RegionAbove"/>, the
+    /// land stands <see cref="Lift"/> metres higher and carries ridges up to <see cref="Depth"/> high. The ridges are shaped
+    /// as the hills are (<see cref="HillTune"/>), on their own noise. Both grow in over the first <see cref="CliffTile"/> metres of tile
+    /// height above the sea, so a highland meets the sea in a cliff. A <see cref="Lift"/> and <see cref="Depth"/> of 0 lay none.</summary>
+    public sealed record RidgeTune
+    {
+        public required float Lift { get; init; }
+        public required float CliffTile { get; init; }
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float Warp { get; init; }
+        public required float RidgeWidth { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
+    }
+
+    /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its
+    /// foot is land and no highland. A cone stands <see cref="Summit"/> metres above the sea, its flanks falling at
+    /// <see cref="Slope"/>. A crater <see cref="CraterMetres"/> from vent to rim sinks <see cref="CraterDepth"/> to its vent.
+    /// On some seeds (<see cref="ActiveShare"/>) the first cone is an active volcano, where the chapter's def
+    /// <see cref="Anim"/> emits its world puffers. Some other cones (<see cref="CalderaShare"/>) carry a crater too; a
+    /// <see cref="Cones"/> of 0 lays none.</summary>
+    public sealed record VolcanoTune
+    {
+        public required int Cones { get; init; }
+        public required float Spacing { get; init; }
+        public required float Summit { get; init; }
+        public required float Slope { get; init; }
+        public required float CraterMetres { get; init; }
+        public required float CraterDepth { get; init; }
+        public required double ActiveShare { get; init; }
+        public required double CalderaShare { get; init; }
+        public required string Anim { get; init; }
+
+        /// <summary>The chapter texture a crater and its lip draw in, its rock's otherwise (empty).</summary>
+        public required string CraterTexture { get; init; }
+
+        /// <summary>The radius a dormant cone's top or caldera floor is level out to, room for a base. At most 0.9 of
+        /// <see cref="CraterMetres"/> counts.</summary>
+        public required float PadMetres { get; init; }
     }
 
     /// <summary>The plateau channels. Beds <see cref="Depth"/> deep and <see cref="HalfWidth"/> to an edge run along

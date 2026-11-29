@@ -35,6 +35,12 @@ public class GeneratedWorldTests
         Assert.Equal(new GeneratedStage("dunes", 3, false), GeneratedWorld.Parse("dunes,3", Named));
         Assert.Null(GeneratedWorld.Parse("dunes-coast,3", Named));
         Assert.Null(GeneratedWorld.Parse("desert,3", Named));
+
+        // The islands lay an archipelago and offer no coast.
+        Assert.Equal(new GeneratedStage("islands", 5, false), GeneratedWorld.Parse("islands,5"));
+        Assert.Null(GeneratedWorld.Parse("islands-coast,5"));
+        Assert.Equal(BiomeProfile.Archipelago, GeneratedWorld.LayoutOf(BiomeProfile.Named("islands")!, false));
+        Assert.Equal(BiomeProfile.Landlocked, GeneratedWorld.LayoutOf(BiomeProfile.Named("desert")!, false));
     }
 
     /// <summary>A coastal world's sea polygons are C2's sea material, flat at y = 0, at the repeat and tint C2's own

@@ -979,6 +979,18 @@ public class SessionSpecTests
         Assert.Null(S("--viewer", "--debug-ocean=height:1.4").Labs.DebugOcean);
     }
 
+    /// <summary>The biome lab's twin is a <c>--freecam</c> flag that keeps only the tokens the lab runs. Those are open,
+    /// apply, save and a known key with a number, whole where the key is.</summary>
+    [Fact]
+    public void TheBiomeLabTwinIsAFreecamFlag()
+    {
+        var s = S("--freecam", "--debug-biome=hills.depth:200,bogus,hills.height:3,sea.coast_cells:6.5,sea.coast_cells:7,apply,save,open");
+        Assert.Equal("hills.depth:200,sea.coast_cells:7,apply,save,open", s.Labs.DebugBiome);
+        Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("'sea.coast_cells:6.5'"));
+        Assert.Null(S("--fly", "--debug-biome=hills.depth:200").Labs.DebugBiome);
+        Assert.Null(S("--viewer", "--debug-biome=apply").Labs.DebugBiome);
+    }
+
     /// <summary>The lighting lab's twin is a <c>--freecam</c> flag too, keeping only the tokens the lab reads.</summary>
     [Fact]
     public void TheLightingLabTwinIsAFreecamFlag()

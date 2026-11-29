@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Utils;
 using Godot;
 
@@ -139,6 +140,9 @@ public sealed record LabSpec
     /// the lighting lab's twin, filtered through <see cref="Effects.LightingDebug.FilterTokens"/>.
     /// Null outside <c>--freecam</c>, the only mode the lab exists in.</summary>
     public string? DebugLighting { get; private set; }
+    /// <summary>Resolved. <c>--debug-biome=&lt;key&gt;:&lt;value&gt;,...[,apply][,save][,open]</c>: the biome lab's script,
+    /// run in order on the first frame, filtered through <see cref="FilterBiomeScript"/>. Null outside <c>--freecam</c>.</summary>
+    public string? DebugBiome { get; private set; }
 
     /// <summary><c>--debug-wake=speed[,turn]</c>: the wave ocean sails its first wake ship on an arc,
     /// at the speed in m/s and turning the degrees a second. A capture then shows a chosen speed and turn.</summary>
@@ -382,6 +386,8 @@ public sealed record LabSpec
         else if (arg.StartsWith("--debug-ocean=")) { DebugOcean = arg["--debug-ocean=".Length..]; }
         else if (arg == "--debug-lighting") { DebugLighting ??= ""; }
         else if (arg.StartsWith("--debug-lighting=")) { DebugLighting = arg["--debug-lighting=".Length..]; }
+        else if (arg == "--debug-biome") { DebugBiome ??= ""; }
+        else if (arg.StartsWith("--debug-biome=")) { DebugBiome = arg["--debug-biome=".Length..]; }
         else if (arg.StartsWith("--debug-wake=")) { DebugWake = ParseDebugWake(arg["--debug-wake=".Length..]); }
         else if (arg == "--markers") { MarkersOverlay = true; }
         else if (arg == "--weapon-lab") { WeaponLab = true; }
@@ -500,6 +506,11 @@ public sealed record LabSpec
             notes.Add(new SessionSpec.Note("ui", "--debug-lighting is the --freecam lighting lab's twin; ignoring it here"));
             DebugLighting = null;
         }
+        if (DebugBiome != null && mode != SessionMode.Freecam)
+        {
+            notes.Add(new SessionSpec.Note("ui", "--debug-biome is the --freecam biome lab's twin; ignoring it here"));
+            DebugBiome = null;
+        }
     }
 
     /// <summary>The rules that read only this record, run by <see cref="SessionSpec.Parse"/> at the
@@ -516,6 +527,26 @@ public sealed record LabSpec
             "is not open or <field>:<number> over a SeaState field");
         DebugLighting = FilterSpec(notes, DebugLighting, Effects.LightingDebug.FilterTokens, "--debug-lighting token",
             "is not open/off, zone:/plane:<name>, heading:/pitch:/bank:<deg> or <field>:<number> over a ZoneLighting field");
+        DebugBiome = FilterSpec(notes, DebugBiome, FilterBiomeScript, "--debug-biome token",
+            "is not open, apply, save or <key>:<number> over a biome profile number, whole where the key is");
+    }
+
+    /// <summary>The biome lab's script with every token it cannot run dropped into <paramref name="rejected"/>:
+    /// <c>open</c>, <c>apply</c>, <c>save</c> and <c>&lt;key&gt;:&lt;number&gt;</c> over <see cref="Mech3.BiomeProfile.Numbers"/>.</summary>
+    internal static string FilterBiomeScript(string spec, List<string>? rejected)
+    {
+        var kept = new List<string>();
+        foreach (string token in spec.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool runs = token is "open" or "apply" or "save"
+                || (token.Split(':') is [var key, var number]
+                    && Mech3.BiomeProfile.Numbers.FirstOrDefault(n => n.Key == key) is { Key: not null } known
+                    && double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    && double.IsFinite(value) && (!known.Whole || value == Math.Floor(value)));
+            (runs ? kept : rejected)?.Add(token);
+        }
+
+        return string.Join(',', kept);
     }
 
     // Runs a lab flag's token grammar over its value and reports each dropped token as a note.

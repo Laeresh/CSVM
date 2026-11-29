@@ -346,7 +346,7 @@ public sealed record PlacementSpec
         // flies from its own start over the new ground, which an override would beat.
         if (generated != null)
         {
-            var over = new Vector3(Mech3.GeneratedWorld.Centre.X, generated.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y);
+            var over = new Vector3(Mech3.GeneratedWorld.CentreOf(generated).X, generated.SpawnAltitude, Mech3.GeneratedWorld.CentreOf(generated).Y);
             if (!fly)
             {
                 CamPos ??= over;

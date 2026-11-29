@@ -339,6 +339,7 @@ public sealed class WorldSession
             // and lets generic ANIMATION_ROOT_NAMEs anchor definitions that have nothing to do
             // with it. Refused here so the lab's picker lists what actually belongs to the stage.
             SuppressRootLift = o.NodeSubtree != null,
+            PufferMove = gamez.Generated is { Volcano: { } volcano } laidVolcano ? (laidVolcano.Profile.Volcanoes.Anim, volcano.Position) : null,
         };
         s.Runtime = animRuntime;
         animRuntime.CallbackHost = o.CallbackHost;

@@ -117,7 +117,7 @@ public sealed class GeneratedStones
         float m = GeneratedWorld.MeshMetres;
         var t = grid.Profile.Stones;
         int stride = (int)(m / grid.Spacing);
-        float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+        float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent;
         // Each row of quads is placed on its own, then joined in row order.
         var rows = new List<Stone>[grid.Quads];
         System.Threading.Tasks.Parallel.For(0, grid.Quads, qz =>
@@ -270,7 +270,7 @@ public sealed class GeneratedStones
         for (int v = 0; v < Variants; v++)
             _drawn[v] = _scene.SharedMesh(_meshes[v], clutterFade: true);
         float cell = GeneratedWorld.ChunkMetres;
-        float x0 = GeneratedWorld.Centre.X - _grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - _grid.HalfExtent;
+        float x0 = _grid.Centre.X - _grid.HalfExtent, z0 = _grid.Centre.Y - _grid.HalfExtent;
         foreach (var group in _stones.GroupBy(s => ((int)MathF.Floor((s.At.X - x0) / cell), (int)MathF.Floor((s.At.Z - z0) / cell))))
         {
             foreach (var drawn in Draw(group.ToList()))

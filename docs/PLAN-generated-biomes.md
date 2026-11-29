@@ -73,15 +73,15 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ The tile generator splits into a shared core and the desert's landforms
 3. ☑ The ground texture generator takes a biome
 4. ☑ Any biome launches by name
-5. ☐ A biome lab retunes a biome live and saves its profile
+5. ☑ A biome lab retunes a biome live and saves its profile
 
 ### Wave B, the island biome
 
-6. ☐ The island profile and ground over C3
-7. ☐ An archipelago sea
-8. ☐ The island base terrain: beaches, coastal plain, hills
-9. ☐ Sea cliffs and ridges
-10. ☐ Volcanic peaks
+6. ☑ The island profile and ground over C3
+7. ☑ An archipelago sea
+8. ☑ The island base terrain: beaches, coastal plain, hills
+9. ☑ Sea cliffs and ridges
+10. ☑ Volcanic peaks
 11. ☐ Reefs and lagoons
 12. ☐ Jungle valleys
 
@@ -100,6 +100,70 @@ island tile meets), then B8 (the base terrain every landform sits in). B9 to B12
 parallel only with a stated file boundary: B9 and B10 both edit the island tile generator and B11
 edits the sea code in `GeneratedWorld.cs` that B7 wrote. C13 needs B8; C14 needs C13 and follows
 Barstow, the desert's port (PLAN-generated-worlds D12).
+
+## Biome rules
+
+A starting point for any new biome, drawn from the user's verdicts on this plan's montages. Every item agent
+reads them; at the plan's close they move into a lasting doc.
+
+**The reference.** Every biome is built against a reference the user has agreed to before any landform item starts.
+
+- A biome a chapter already shows (the islands over C3) takes that chapter as its reference: its measured
+  numbers, its textures, objects and effects, and its look in the montages.
+- A biome no chapter shows (snow, forest, canyon) gets a look brief instead, which its first item writes and the user
+  signs off. The brief holds:
+  - a description of the land in the user's words;
+  - target numbers for height, slope, relief, the ground shares and the highest point, taken from real landforms
+    of that kind;
+  - pictures the user supplies or points to, which stay outside the repo.
+  - The target numbers stand where a chapter's measured numbers would, and the user's pictures stand in the montages
+    where the chapter's shots would.
+- A brief can still borrow. A chapter can lend parts without being the reference: C1's buildings, C3's smoke, a
+  chapter's sky or sea state.
+- What no chapter has is generated, never copied: ground pictures from `ground_textures.py` recipes, plants and
+  objects from the Blender generators beside the vegetation and city models.
+- The first montage of a briefed biome is a look check of its ground pictures and palette, before any landform
+  item. A wrong palette is cheap to fix there and costly once every later shot carries it.
+
+**How a biome is built**
+
+- Measure the reference first: land height, slope and relief percentiles, cliff-shore share, ground shares,
+  highest point. Every item reports a table of now, the previous item and the reference.
+- Look is the user's. Every item ends with a montage beside the reference at the same framing: overviews,
+  Enhanced obliques, Rich on and off. A number near the reference does not settle a look.
+- Other biomes do not move. A1's hash harness gives the desert's hash before and after. A new profile group
+  gets values in every other profile that lay nothing.
+- Borrow from the chapters and decode before building. A volcano, a surf strip or a building comes from the
+  reference's own data, read through the existing loaders. Search every naming family before calling a thing
+  absent (C3's surf is `shore1`, not `srf*`).
+- Cost a shape in tiles before choosing it. A new corner class or seam multiplies the guaranteed-solve set; a
+  world-space field held off pins costs none (B8's inland rise, B9's highlands, B10's cones).
+- Every tunable is a profile key, so the biome lab can retune it live.
+
+**How a biome looks**
+
+- No grid lines in natural areas. A ground edge (beach, rock, crater, forest) never follows the 64 m quads or
+  the 1 km tiles; it follows the height, the waterline or a noise.
+- Natural forms are rounded. Crests, summits and cone tops are broad and smooth, never mesh-faceted pyramids.
+- Vegetation covers the land as it does on the reference. Bare rock shows only where the reference shows it
+  (C3: sea cliffs and the crater), not on every steep slope.
+- Material borders blend. Use a texture's own fade (C3's `crateredge` fades to forest) and draw no overlay band
+  where two grounds meet.
+- Map a texture the way the reference maps it (a crater radially round its vent).
+- Features never stack. A cone keeps off a highland, a field lays over the ground with a maximum, and the map's
+  top stays near the reference's highest point.
+- With Rich off, the land still carries the reference's sparse plants (C3's palms on its beaches).
+- The shore uses the reference's own surf texture and foam width.
+- Some features appear on only some seeds (the volcano on about half), so worlds differ.
+
+**What a biome offers missions**
+
+- Landmarks a mission can name (a volcano for a patrol waypoint or a zeppelin's circuit), exposed read-only
+  from the solved world.
+- Flat pads for bases in three sizes (about 100 m, 300 m, and a 1 km patch on a 2 x 2 tile set piece), zero to a
+  few of each per world, flat by the career's placement rule. Natural flats count, such as a dormant caldera's
+  floor or a cone's top.
+- A pinned set piece (the airfield) stays level: every field is held off pins.
 
 ---
 
@@ -381,7 +445,56 @@ sea-bordered>
 
 **⚠ Traps.** <TODO>
 
-## A5 ☐ A biome lab retunes a biome live and saves its profile
+## A5 ☑ A biome lab retunes a biome live and saves its profile
+
+**Landed.** The biome lab (`src/UI/Labs/BiomeLab.cs`, Shift+F6, `--freecam` over a generated world alone) puts every
+number of the world's biome profile on a slider beside the value its file holds, and `--debug-biome=<key>:<value>,...
+[,apply][,save][,open]` is its scripted twin. The three design questions:
+
+- **The framework is the ocean lab's.** A panel down the right edge built on first open, sliders with no keyboard focus,
+  a `--debug-*` twin filtered by `LabSpec` at launch, and Save into the source tree's file (`res://` globalised, refused
+  with a warning in an exported build), as `OceanLab` and `--xr-tune` do. The rows are not a hand-kept table:
+  `BiomeProfile.Numbers` finds every number of the profile's records by reflection, so the island's profile and any
+  later key get a slider with no lab edit. A slider runs from one step to twice the applied value.
+- **An apply restarts the session; the ground is not re-laid in place.** `GeneratedWorld.Apply` rewrites a decode of the
+  chapter's gamez before `WorldSession.Build`, so everything built from the ground is built from that gamez: chunk meshes
+  and colliders, the tile objects stood on the ground (destructible world content in the anim runtime), stones,
+  clutter, Rich plants and bed plants, the sea sheet and surf ring, the map edge's copies of the border cells, the
+  ocean's shore mask and the coast spray. Re-laying them in place means re-running most of the session build beside a
+  live anim runtime. The Launcher's restart path already frees a session and builds one from the same spec behind the
+  load screen, so Apply puts the edit in place of the read profile (`BiomeProfile.Replace`) and calls it. Every later
+  reader (`SeamTiles.Load`, `GeneratedSites`, the next solve) takes the profile from `Named`, so none is left stale. The
+  camera pose (`SpectatorCamera.Pose`, exact) and the open panel carry across, and the script never reruns after an
+  apply. The cost is a restart, about 4.3 s on the desert behind the load screen.
+- **The writer patches the file's own text.** The profile is hand-laid (inline ground objects, wrapped hill rows, `2.0`
+  and `0.30` tokens), which a serializer would have to restate. `BiomeProfile.Write` keeps every byte of the file and
+  replaces only the number tokens whose value changed, each in its shortest round-trip form (a whole key an integer), and
+  refuses a profile that differs in more than numbers. So an unedited profile writes its file back byte for byte, line
+  endings included, and a save is a one-token diff.
+
+Values the tile generator owns: `rock_slope` alone (A2), which the runtime hills read too, so it applies live and its row
+notes that the tool's cliffs follow only once `<biome>_tiles.py` regenerates the tiles. `GeneratedMap.MapKey` now hashes the
+profile (`BiomeProfile.ToJson`), since the map draws its tone, sea colour and bed shade, which the drawn heights do not
+carry. Each apply and save logs one `biome lab:` line naming the changed keys, the save line its path.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,760, engine 13) and `-Suite biome-lab` passes. The build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver
+and SeamTile and the two lab-twin spec tests passes 73. `BiomeProfileTests` pins that writing the parsed
+`desert_profile.json` gives back its exact bytes (the checkout's CRLF) and its LF text, that an edit rewrites only its
+own tokens (`"depth": 200`, `0.3`, `"coast_cells": 7`) and reads back, and that a chapter change is refused. The
+`biome-lab` engine suite passes (an applied hill edit replaces the read profile and the next solve of seed 1 lays higher
+ground at 4096 sample points, none lower; one restart asked; the next lab stands its camera at the carried pose; Save to a
+scratch copy changes one token and reads back; no save path refuses Save and leaves the file alone). Probes at
+(-6144, 600, -6144) facing (1, -0.4, 0.6): the unedited `generated:desert,1` has pixmd5 `b22f02f9264e2c00f55cb8fd5866e6d4`
+(A4's). `--debug-biome=hills.depth:200,apply,save` logs the apply, the restart and the save (one line changed,
+`"depth": 130` to `200`), and its shot lands on sim frame 14 with pixmd5 `7015464f831397abfcdf4d6d4ceb4149`; a fresh launch
+reading the saved file, `--frames=14`, gives `7015464f831397abfcdf4d6d4ceb4149`. The profile was restored from its backup
+and `git status` shows it unchanged.
+
+**⚠ Traps.** A shot after a scripted apply lands one sim frame early (the first session's frame counts toward
+`--frames`), so its fresh-launch twin takes `--frames` one lower. Apply re-solves the world, so a career sortie's saved
+grid lays as before but its hills follow the edit.
+
+**Original approach (kept for reference).**
 
 **Goal.** In a generated world, a lab panel changes the profile's runtime values (hill height and
 spacing, swell, beach width, surf, rock rule, vegetation and clutter density), rebuilds the world's
@@ -406,7 +519,68 @@ the briefing map shows the old ground.
 
 # Wave B, the island biome
 
-## B6 ☐ The island profile and ground over C3
+## B6 ☑ The island profile and ground over C3
+
+**Landed.** `--stage=generated:islands,<seed>` launches a low island plain under hills over C3, from
+`CSVM/data/generated_tiles/islands_profile.json`, the tile set `islands.json` that `island_tiles.py` writes on
+`tile_core.py`, and the pictures `island_ground.py` writes on `ground_textures.py` (`island_*` stems, 256 px and `hd/`
+1024 px). The desert's bytes stand: A1's hash harness gives `e1818f31ebeaf8a8` before and after with no line different,
+and `desert.json` and every `desert_*.png.bin` are untouched.
+
+- **C3, measured** (a temporary engine-free test over C3's gamez: every textured `world1` triangle by
+  `VegetationGround.PaintedSurface`, and a 64 m height grid from the textures over 0.3 km², the highest at a sample).
+  `world1` is -16384..0 on both axes, 16 x 16 cells of 1024 m. Of the 66,045 samples 90.8 % are sea; the land is
+  24.8 km² in two islands (13.2 km², top 504 m, 43 km of coast; 11.1 km², top 367 m) and five islets. Land height
+  p10/p25/p50/p75/p90/p99 27/54/121/199/276/438 m, slope p10/p50/p90/p99 0.16/0.40/0.80/1.81, 15.3 % steeper than 0.7,
+  relief within 512 m p10/p50/p90 103/211/364 m (C2's 72/113/184). Ground by area: `forest1` 10.5 km² (mean height
+  166 m, slope 0.40), `forest1-128` 8.1, `cliff1` 3.4 (69 m, 0.59), `cliff1_toptrans` 2.5, `cliff1_sandtrans` 0.93
+  (1 m, flat: the beach palm stand), `hilltrans2` 0.84 (slope 1.6), `cliff1_sidetrans` 0.74, `sand128` 0.49 (the beach),
+  `falls-128` 0.37, `rockbase` 0.29 (slope 0.85), `rocktop128` 0.16, the shore strips `shore1`/`shore2` and
+  `cliff1_watertrans*` at y = 0, the sea `wtr00000`. Its one clutter template is `cliff1_sandtrans` (six `palmtree1`).
+  Its Rich entry (`vegetation.json`) lists `palmtree1` to `3` as the `palms` set, 23.55 a hectare, canopy, picked on
+  `forest1`, `forest1-128`, `cliff1`, `cliff1_toptrans` and `cliff1_sidetrans`, and is the Thicken brush.
+- **The ground roles.** Grass on sand's role `replaces` `cliff1`, jungle floor on scrub's `forest1` (both picked
+  `palms`, so `Vegetation` grows C3's palms on both at the profile's rates), volcanic rock on rock's `rockbase` (no
+  pick, as the desert's rock), the beach is `island_beach` (no `replaces`), paving `island_paved`. Palettes (k-means,
+  k = 5, sampled colours) from `cliff1`, `forest1`, `rockbase`, `sand128` and `gravelroad` (C3's packed road). The two
+  greens are close, since C3's are: grass is drawn as meadow sweeps and tussocks, jungle as lit crowns over dark gaps.
+- **The profile's values.** Measured: `chapter`, the four `replaces`, `plants.scrub_per_ha` 23.55 (C3's `palms`),
+  `bed_tree_models` (C3's palms), `map.sea_colour` (0.32, 0.49, 0.48, `wtr00000`'s mean). Tuned against C3 over Solve
+  seeds 1 to 10 (a temporary test, 64 m samples inside the border): `hills` `metres` 800, `depth` 300, `region_above`
+  0.42, `basin` 75, `sea_high` 50 give height p10/p50/p90/max 53/210/348/381 m, slope p10/p50/p90/p99
+  0.02/0.23/0.84/1.45 with 15.5 % past 0.7, relief p10/p50/p90 13/183/290 m, and grounds grass 55 %, jungle 21 %, rock
+  24 %; C3's broad hilliness (slope p50 0.40) is not reached, its peaks and cliffs being B9's and B10's. `swell.depth`
+  12, since 25 swelled the plain under `beach_top` and marked 1.9 % of an inland world beach. Every other value is the
+  desert's, TUNE: `spawn_altitude`, `lane_clearance`, `rock_slope`, `beach_top`, `surf`, the unused `sea` knobs, `tone`,
+  `density`, `channels` (no island ground reaches their 240 m plateau tops), the other `plants` rates and `stones`.
+  `sea.layouts` is `["landlocked"]`: the code lays no archipelago until B7, which changes it.
+- **The island tile set** is the plain alone: one corner class, the coastal plain `L` at 60 m (`PLAIN`, TUNE, between
+  C3's land p25 and p50 and 40 m over `beach_top`), one seam `LL` and four variants of the all-`LL` tile, the relief and
+  erosion as the desert's. Jungle floor is where a second seam-shared relief field passes `JUNGLE_ABOVE`, so its patches
+  cross tile edges; rock past `rock_slope`. 4 tiles, 24,607 bytes, written in 0.5 s. The hill field makes the hills.
+  The module names its classes in `CLASSES` and their crossings in `seam_names` and `seam_profile`, so B8 adds sea
+  corners and shores there and appends its tiles to `jobs()`, keeping these seeds. No base or airfield.
+- **`GeneratedWorld.Centre` is derived from the chapter.** `CentreOf(profile)` gives C3 (-8192, -8192) and every other
+  chapter (-6144, -6144), as `BorderCells` derives the edge repeat from the chapter; the `Grid` keeps it (`Grid.Centre`),
+  and `Apply`, the chunks, the density mask, `GeneratedStones`, `GeneratedMap`'s tone and marks
+  (`GeneratedMap.ExtentOf(grid)`) and the spawn over the middle (`GameSession`, `PlacementSpec`) read it. The area is the
+  chapter's fact, not a tuning value, and a career sortie solves its grid before any gamez is read, so a table beside
+  `BorderCells` is the read that needs nothing loaded. The static `Centre` stays the 12 km chapters' middle for the readers
+  without a grid, among them career code this item leaves alone (`GeneratedSites.From`'s lane area,
+  `GeneratedMap.Extent` and `MapPixel` on the briefing map), which over the islands sit 2 km off; C13 moves them to the grid's.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,760, engine 13).. In the worktree: the build has no warning; `dotnet test` over Generated,
+BiomeProfile, TileSolver, SeamTile, Career and Site passes 921, `BiomeProfileTests` among them checking the islands'
+tile set and pictures. `--det --freecam` probes of `generated:islands,1`, `7` and `24` build at solve ms 128 to 161 and
+meshes ms 268 to 330 (10 of 10 ground textures, 7 with normal maps); an overview at (-8192, 1400, -4000) and a low oblique
+from (-9500, 500, -9500) each, beside the same kinds of pose over C3 itself, in a montage for the user's judgement.
+
+**⚠ Traps.** With one seam every tile edge carries the same `LL` relief field, so the plain's gentle relief and its jungle
+patches repeat along every 1 km edge; the hill field and the density noise hide it, and B8's seams break it. The island
+greens are near each other because C3's are; the look is the user's call. A biome over C3 lays 2 km off any reader still
+on the static `Centre`.
+
+**Original approach (kept for reference).**
 
 **Goal.** An island profile borrowing C3's world, sky, sea, palms and canopy, with its own ground
 kinds and textures (sand, jungle floor, grass, volcanic rock, reef shallows <TODO: the list>).
@@ -426,7 +600,86 @@ sand as the beach, its paving), palettes read off the C3 textures the kinds `rep
 
 **⚠ Traps.** <TODO>
 
-## B7 ☐ An archipelago sea
+## B7 ☑ An archipelago sea
+
+**Landed.** `--stage=generated:islands,<seed>` lays an all-sea border round three to five islands with beaches. `archipelago`
+is a known layout (`BiomeProfile.Archipelago`), `islands_profile.json`'s `sea.layouts` is `["archipelago"]`, so
+`islands-coast` is refused with no further code, and `GeneratedWorld.LayoutOf(profile, coast)` names the layout a stage
+lays: `coast` for a `-coast` stage, else the profile's first. `SeaAllowed` lays it (`SeaCorners` for a coast,
+`IslandCorners` for an archipelago), and `Apply`'s sea checks and log follow the layout rather than the `-coast` flag.
+`--dump-generated-map` draws an island map with no change.
+
+- **Why not a threshold on noise alone.** A first prototype thresholded 2D noise over the whole lattice (as `SeaCorners`
+  does over its strip) at 15 to 18 % of the corners, with `TidySea`'s rules. On the 1 km lattice inside a 1-cell border
+  (13 x 13 corners that may be land) the land merged: a median of two islands, one alone on 10 % or more of 100 seeds, at
+  every knot spacing (3 to 6 corners) and octave weight tried. A tidy that only sinks land kept them apart but still
+  gave a median of two.
+- **The algorithm (`IslandCorners`).** The island count is drawn in `islands_min..islands_max`; island j takes
+  `size_spread`^j of the land, so sizes fall by a fixed ratio. Each lays a cone (1 at a seeded centre, 0 at a radius from
+  its share, plus half a corner) on a rank field that starts as the sea noise (a knot every `knot_corners`, weighed by
+  `noise_gain`); a centre is redrawn (up to 100 tries) until its cone clears every earlier one by 1.5 corners. The first
+  island's middle holds `StrikeCorners`, the airfield's 4 x 3 corners (either way round), ranked infinite. The highest
+  ranked corners inside the border and `margin_cells` become land, as many as leave `land_share` of the 17 x 17 corners
+  after `TidyIslands`; the count grows until they do. `TidyIslands` (a sibling of `TidySea`) sinks a one-wide land corner,
+  sinks the lower ranked of two land corners across a one-wide sea corner (so islands never join), sinks the lower
+  ranked land corner of a cell holding two opposite corners alone, and fills sea not joined to the border.
+- **The knobs, in the profile's `sea` group, TUNE.** `land_share` 0.18 of the corners, which draws 19.8 % land (p50); C3
+  is 9.2 %. More, because the lattice cannot draw an islet under about 3.4 km² (an island is at least 2 x 2 corners), so
+  C3's five islets cannot be drawn and its share would sit in fewer, smaller islands; and a strike needs a 3 x 2 km airfield on land with targets clear of it, and the other
+  jobs need ground sites, which a fifth of the map gives on two or three islands besides the base's. `islands_min` 3 and
+  `islands_max` 5 for "several"; `size_spread` 0.6, so the second is about 0.6 of the first, as C3's 11.1 km² is 0.84 of its
+  13.2; `margin_cells` 0, so land comes within 2 km of the map's edge (1 km of open sea and the shore cut beyond the
+  repeated border); `knot_corners` 2 and `noise_gain` 0.8, between 0.6 and 1.0, which gave like counts in the prototype
+  (four islands the median); the shapes they draw are the user's to judge. The
+  desert carries the five new knobs unread, as the islands carry the coast's: every key is required.
+- **The island tile set.** `tile_core.coast` is the desert's sea cut moved into the core with its cliff weight as an
+  argument (`desert_tiles.py` passes its old mesa-height smoothstep; `desert.json` regenerates byte-identical, SHA256
+  `0836bb2e...`, blob `b51d03c5`). `island_tiles.py` adds the sea corner `S` and the beach shores `LS5`/`LS6`
+  (`BEACH_AT`, the desert's beach constants, `cliff` 0) and one `shore` tile per rotation class of the 15 sea-holding
+  corner patterns over `L` and `S`, appended to `jobs()`: 23 new tiles (27 in all, `SS-SS-SS-SS` the open sea),
+  163,364 bytes (was 24,607, +0.14 MB), written in 6.7 s. No cliff, reef or lagoon.
+- **Where a strike's airfield pin goes (rule for C13).** The pin goes on the `StrikeCorners` block of land corners that
+  `IslandCorners(seed, profile)` holds on the largest island, its 3 x 2 cells all-land, so `SeaAllowed` (which admits a
+  multi-cell tile only where no corner is sea) and the tile's `LL` seams both fit. `TheIslandCornersLayAnArchipelago`
+  proves the block on 200 of 200 seeds. `GeneratedSites.PinsFor` cannot pin it today: it reads rows past the coast cells,
+  and `islands.json` has no `airfield` tile.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,762, engine 13).
+
+In the worktree: A1's hash harness gives `e1818f31ebeaf8a8` before and after, all lines identical. The build has no warning;
+`dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career and Site passes 923 (B6's 921 and two new:
+`TheIslandCornersLayAnArchipelago`, 200 seeds of border sea, no one-wide corner, no lone opposite pair, no lake, the share
+reached, two to six islands and the airfield block; `AnIslandWorldSolvesItsArchipelago`, 8 seeds solved, every link
+matching, the border open sea). `BiomeProfileTests` and `GeneratedWorldTests` pin the new keys, the island count range's
+refusal and `islands-coast`'s.
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve` (a temporary test; land is ground above y = 0 at 64 m samples
+over the 16 km grid; coast is land-sea sample edges times 64 m times pi/4; min/p10/p50/p90/max):
+
+| Measure | Value |
+|---|---|
+| Maps solved | 100 of 100 |
+| Islands per map (2/3/4/5) | 3/22/55/20 |
+| Land share, % | 19.2/19.4/19.8/20.4/22.2 |
+| Island area, km² (all) | 3.4/3.8/12.0/25.1/45.5 |
+| Largest island, km² | 15.1/18.2/24.1/33.8/45.5 |
+| Second island, km² | 5.9/10.0/14.3/18.6/23.5 |
+| Coast per island, km | 7.5/8.8/16.0/25.7/42.3 |
+| Solve, ms | 78/86/119/167/578 (the first is JIT) |
+
+No islet under 0.25 km² and no stray shore scrap appears. Probes of `islands,1`, `7`, `24` and `42`: `--dump-generated-map`
+and a `--det --freecam --no-fog` overview from (-8192, 7000, 3000) facing (0, -0.8, -1), C3's fog hiding the map from any
+height that shows it (a fogged shot from 2500 m shows one shore). The game logs seeds 7 and 42 at solve ms 246 and 173,
+meshes ms 222 and 133, about 52,200 water quads and 1,845 and 2,098 beach quads. The montage is `.scratch/b7/b7_montage.png` in the worktree, for
+the user's judgement. C3 draws no surf ring material, so the islands have none (the log's "surf ring none").
+
+**⚠ Traps.** The coasts are smoother than C3's: its 13.2 km² island has 43 km of coast, an island of 12 km² here about
+16 km, since the shore wanders only within each 1 km cell. `TidyIslands` fills every sea not joined to the border, so
+B11's lagoons need their own rule. The map's sea draws grey under the world tone, a `GeneratedMap` look the user has not
+judged. The two-to-six count: a bump finding no room in 100 tries drops an island, and the noise can raise one islet more
+(one map in 200).
+
+**Original approach (kept for reference).**
 
 **Goal.** An island world's border is all sea, and several islands of different sizes stand in it,
 laid from 2D noise over the whole map.
@@ -437,7 +690,7 @@ cells repeating at the map edge (PLAN-generated-worlds decision 7).
 
 **Approach.** Generalise `SeaCorners` from a strip to the whole map, with the border forced to sea. The island profile's
 `sea.layouts` is `["archipelago"]` (A4): add `archipelago` to `BiomeProfile`'s known layouts, and have `SeaAllowed` lay
-it for a plain stage whose profile lists it first.
+it for a plain stage whose profile lists it first. B6 left `islands_profile.json` at `["landlocked"]`; this item makes it `["archipelago"]`, and its grid centre is C3's (-8192, -8192), not C2's.
 <TODO: the island count and size distribution, TUNE> <TODO: where a strike's airfield pin goes when
 land is scarce>
 
@@ -449,7 +702,91 @@ solves; captures of maps.
 **⚠ Traps.** `TidySea` turns sea not joined to the open sea into land; B11's lagoons are water inside
 a reef, so the rule must know a lagoon from a stray pool.
 
-## B8 ☐ The island base terrain: beaches, coastal plain, hills
+## B8 ☑ The island base terrain: beaches, coastal plain, hills
+
+**Landed.** An island now reads as a coastal plain that climbs from its beaches to hills inland. The desert draws as
+before: A1's hash harness gives `e1818f31ebeaf8a8` before and after with no line different, and `desert.json` and every
+`desert_*.png.bin` are untouched (`tile_core.py` did not change). The four design questions:
+
+- **The coastal plain is a world-space field, not an upland corner class.** A second class `H` with plain-to-upland seams
+  multiplies the guaranteed-solve set again (the corner patterns over `L`, `H` and `S` with their crossings), and its
+  height is fixed per lattice corner, so a 3 km island would rise in 1 km steps wherever the archipelago happened to lay
+  `H` corners. The runtime already has what the rise needs: `Grid.BoxShare` (the hills' clear rule) gives, per sample,
+  the share of ground within a box that is land. `swell.inland_rise` and `swell.inland_metres` (new profile keys) lift
+  the land by `inland_rise` times a smoothstep of that share from 0.5 (a straight shore) to 1 (no sea within
+  `inland_metres`), riding with the swell: faded out below `above_sea` on the tile height, so the shore ramp and the
+  beach stay, and held at a pin's centre value with the swell, so a pinned box stays level. The hill field grows in by
+  the same share (`Inward`), so the coast is plain and the hills stand inland; before it, the hills ran full height to
+  the shore ramp and fell over its 200 to 400 m, which put the slope's p90 at 1.2. A small island stays low, a large
+  one rises in its middle. The desert's `inland_rise` is 0, which skips the field; `BiomeProfileTests`' every-number check covers both keys.
+- **Seam variants: three plain seams, `LL`, `LLa` and `LLb`.** Each carries its own seam-shared relief and jungle field
+  (both keyed by the seam's name), so neighbouring cells differ and no one field repeats along every edge. Cost through
+  the guaranteed-solve set: 1 seam 24 patterns (1 plain, 23 coast), 2 seams 45, 3 seams 87 (24 plain, 63 coast), 4
+  seams 165. Three it is: 90 tiles (B7's 27 kept first with their names and seeds, 63 appended; the shore tiles' heights follow the narrower beach ramp below), 546,553 bytes (B7 163,364, so
+  +0.38 MB), written in about 8 s. Over 100 seeds the solver lays 80 of the 90. The all-`LL` plain tile's four variants
+  now weigh a quarter each, so all-`LL` counts as one pattern.
+- **The surf is C3's own `shore1`.** B7's "C3 has no surf ring material" was a lookup miss: `SceneBuilder.IsSurfTexture`
+  matches names starting `srf` (C1B's `srf0001`..`srf0016`, C2's `srf0001`), and C3 draws its foam with `shore1`, a
+  painted coast strip (`TextureArchive`'s soft-alpha and painted coastlines; `CoastProfileTests`: U axis, water at 0,
+  crossing 0.188). Read off C3's gamez: 487 `shore1` polygons flat at y = 0, 50 m a U across and 127 m a V along, the
+  sand side at U 1 (its high-U corner nearer land on 390 of 480); its picture is transparent water, a band of breaking
+  foam and then sand. `shore2` (1,030 polygons, 38 m a U) is C3's painted shallows with faint foam, on the sea. The
+  profile's `surf` gains `texture` (a chapter texture stem; empty takes the `srf` lookup), `shore_u` and `sea_u` (the
+  ring's U at the waterline and at its seaward edge). The islands' are `shore1`, 0.5 and 0, with `ring_metres` 25 and
+  `along_metres` 127: the generated ring lies on the sea from the drawn waterline out, and land rises from y = 0
+  behind it, so the strip's sand edge (U 0.5) sits at the waterline and its foam band lies in the first metres of sea,
+  where C3 lays it flat. The desert's are empty, 0 and 1, and its U is written `f * (sea - shore) - (0 - shore)`, since
+  adding a zero turned a -0 U at the waterline into +0 and moved the coastal desert's mesh hash.
+- **The hills, tuned toward C3 over the archipelago's land.** `hills.metres` 800 to 650, `depth` 300 to 250,
+  `region_above` 0.42 to 0.3 (more of the land is hill country), `swell.inland_rise` 40, `inland_metres` 800 (TUNE). A
+  sweep of 30 seeds per setting first: `inland_metres` 1600 left most islands too small to reach a share of 1, so the
+  hills faded away (slope p50 0.17); 800 with a 90 m rise put land height p50 at 194 m. The beach ramp inside a shore
+  tile (`island_tiles.py` `BEACH_METRES`) is 220 m, not the desert's 380, which marked about 18 % of the land quads
+  beach; C3's beaches are narrow strips.
+
+The airfield block (B7's `StrikeCorners`): the inland rise and the hills are held over a pinned tile as the swell and
+hills already are (level within 0.7 of its half-size), so the 3 x 2 km block C13 pins is flat; its middle is the
+largest island's, where the rise is near its top and changes least. Unpinned, the block carries the hills as the rest
+of the island does, which is why C13 must pin it.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes.
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career and
+Site passes 924 (B7's 923 and `AnIslandsLandRisesInlandAndItsPlainEdgesVary`: seeds 1 to 4, land in all-land cells
+stands more than 40 m over land in shore cells, and every plain seam variant is laid).
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve` (a temporary engine-free test measuring as B6 measured C3:
+land is a 64 m sample above 0.5 m inside the repeated border, slope the central difference over 128 m, relief the span
+within 256 m of every second land sample, the lowest clamped at 0):
+
+| Measure | Islands, B8 | B7's hills, no rise, 380 m ramp (30 seeds) | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 30 of 30 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 30/79/164/271/326/355 | 24/56/163/302/345/368 | 27/54/121/199/276/438 |
+| Highest, m | 371 | 380 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.36/0.77/1.35 | 0.03/0.29/1.18/2.65 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 13.2 % | 23.0 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 97/205/275 | 37/228/354 | 103/211/364 |
+| Beach, % of land quads, min/p10/p50/p90/max | 12.4/13.3/15.3/16.9/18.5 | 11.9/12.6/14.0/15.8/16.7 | |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 6.4/6.1/5.2/79.2/3.2 | 6.0/5.5/5.8/79.8/2.9 | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 82/88/94/101/137 | | |
+
+The land stands higher than C3's in the middle (p50 164 m against 121 m) and lower at the top (no peak past 371 m; C3's
+500 m summits are B10's); slope and relief sit within a few hundredths and metres of C3's at the median and p90, with
+the steep tail (p99) short of C3's cliffs (B9). The probes log solve ms 128 to 226 and meshes ms 417 to 518 (B7's 133 and 222), 1,701 to 2,424 beach quads, and "surf ring in shore1.tif material 239, 25 m" on every seed.
+
+Probes (`--det --freecam`) of `generated:islands,1`, `7`, `24` and `42`: a no-fog overview at B7's pose and a low oblique
+from 300 m toward the shore nearest the middle, beside C3 at the same overview pose and a low oblique, in
+`.scratch/b8/b8_montage.png`, for the user's judgement.
+
+**⚠ Traps.** `inland_metres` is a box half-width over the 32 m samples: an island narrower than about twice it never
+reaches a share of 1, so its hills stay small; raising it flattens small islands. The rise and the hills' fade read the
+tile heights below 0 as sea, so a lagoon (B11) or a cliff foot below 0 counts as sea too. The ring's `shore1` is a land
+strip in the original (`ClassifySurface` calls it land, the ocean mask splits it at its crossing and gives it the
+breakers' swash), drawn here on the sea. In the probes it draws a thin white line along every waterline, where C3's own shore shows a band of foam and shallows some tens of metres wide (`c3_low` in the montage); widening it (`ring_metres`, `shore_u`) or adding `shore2` seaward of it is the user's call and B11's shallows. The meshes take about twice B7's time; the ring's 16 m parts over a longer, more ragged waterline are the likely cost, not measured apart.
+A seam flag letter is the landform's own; the islands' `a` and `b` mean nothing to the runtime.
+
+**Original approach (kept for reference).**
 
 **Goal.** Island tiles carry beaches, a coastal plain and hills; with B7 an island world solves and
 flies.
@@ -460,7 +797,7 @@ ring, swash and hill field are biome-neutral mechanisms (PLAN-generated-worlds B
 **Approach.** The island landform module (A2) with low and coastal corner classes; the hill field
 tuned in the island profile. The module (`island_tiles.py`) defines the names `tile_core.py`'s docstring lists and
 calls `tile_core.write` on itself; the desert's sea cut (`coast`) reads the desert's heights, so it moves into the
-core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. <TODO>
+core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. B6 left the module with one class, the plain `L` at `PLAIN` 60 m, one seam `LL` and four plain tiles; add the sea corner `S` and its shores in `CLASSES`, `seam_names` and `seam_profile`, and append the new tiles to `jobs()` so the plain tiles keep their seeds. The 60 m plain stands 40 m over `beach_top`, so a beach comes from the shore cut, not the plain. B7 added `S`, the beach shores `LS5`/`LS6` and 23 shore tiles on the core's `coast` (the desert's cut, moved), so an island world already solves and flies with beaches; B8 tunes them and the plain, keeping the shore tiles' seeds by appending. <TODO>
 
 **Model recommendation.** high.
 
@@ -468,7 +805,118 @@ core with those as arguments if the island's shores cut the same way, the desert
 
 **⚠ Traps.** <TODO>
 
-## B9 ☐ Sea cliffs and ridges
+## B9 ☑ Sea cliffs and ridges
+
+**Landed.** Parts of the islands now stand as rounded, forested highlands that meet the sea in cliffs (235 to 345 m at each probed seed's tallest), where
+the rest keep B8's beaches and coastal plain. The desert draws as before: A1's hash harness gives `e1818f31ebeaf8a8`
+before and after with no line different, `tile_core.py`, `island_tiles.py`, `desert.json` and `islands.json` are untouched.
+
+- **The highlands are a world-space field, not a corner class.** A ridge class `R` beside `L` and `S` would turn the
+  guaranteed-solve set from patterns over two classes (B8's 87 tiles, 0.55 MB) into patterns over three: every corner
+  pattern of `L`, `R` and `S` times each edge's seam choices (three plain seams, the plain-to-ridge crossings, two
+  shore positions on each of `LS` and `RS`), several hundred tiles and megabytes, and the solver would lay `R` corners
+  wherever it pleased, as 1 km steps (B8's objection to an upland class). The runtime already has the shape: the hill
+  field's crests. `Grid.Highland` reads the profile's new `ridges` group (`BiomeProfile.RidgeTune`): where a region
+  noise of `region_metres` passes `region_above`, the land stands `lift` metres higher and carries ridges up to `depth`
+  high, in the hills' crest shape on their own noise channels (16 to 19; `Hill` and `Highland` share `Crests`, and the
+  hills' floats are unchanged). No tile byte changes, so the cost is 0 MB.
+- **A cliff, the desert's way at runtime.** The desert cuts a sea cliff in the tile tool where a mesa corner meets a sea
+  corner (`tile_core.coast`, cliff weight 1: the land keeps its height to within `SEA_CLIFF_METRES` of the sea). The
+  highlands do the same over any island shore their region reaches: they grow in over the first `cliff_tile` metres of
+  tile height above y = 0 instead of by the inland share (`Inward`), which the hills follow. In a shore tile the ramp
+  climbs its first 40 m within about 100 m of the waterline, so the lift rises over three 32 m samples, a face of 150 m
+  or more at a slope near 1.5 to 2. A first `cliff_tile` of 3 m put the whole rise between two samples: the waterline
+  snapped to the sea samples and the cliff edge drew as 64 m stairs seen from the overview (`ct3_*` shots), for the same
+  distribution (30 seeds, slope p99 1.46 against 1.50). Under a highland the rock rule tips steep sand and scrub to rock only on a quad
+  whose lowest corner stands below `beach_top` plus `cliff_tile` (60 m): the sea cliff, which draws as rock rather than
+  as the beach its low corner would make it. The slopes above keep their jungle and grass, as C3's mountains are forested
+  to the top and its `cliff1` family lies on its coasts. Off a highland the hill rule stands, and beyond a highland's
+  region the coast keeps its beach and plain. A first cut that tipped every steep highland quad to rock drew the
+  highlands as grey rock, which the user turned down beside C3 (the `v1_*` shots).
+- **Pins and the airfield block.** The highlands are held off pinned tiles as the hills are (`Hold` with
+  `hills.hold_beyond`), so B7's `StrikeCorners` block stays level once C13 pins it; unpinned, it carries a highland as
+  it carries the hills. A highland under the block would leave a pinned airfield in a pit (the hills do the same).
+- **Rounded crests, tuned toward C3** (TUNE, the look is the user's), over 30-seed sweeps: `ridges` `lift` 50,
+  `cliff_tile` 40, `metres` 1500, `depth` 160, `warp` 150, `ridge_width` 2.4, `region_metres` 3000, `region_above` 0.6,
+  `region_soft` 0.04, and `hills.depth` 250 to 190, so a hill crest, a ridge crest and the lift together stop near
+  C3's top. A `ridge_width` near the hills' 2.6 and a wavelength twice the hills' give broad, rounded crests; the first
+  cut's 0.55 at 700 m meshed as sharp pyramids at 64 m quads, which the user turned down. The wider crests also lift the
+  slope's p99 to C3's (1.82), since broad high ground meets the cliffs. The desert's `ridges` carry the same numbers
+  with `lift` and `depth` 0, which lay none.
+- **Coast spray.** `OceanStage` gave the cliff spray `,quays` (the bare sites a generated coast's cliffs are) only for
+  a `-coast` stage. It now gives it for any generated world whose layout lays sea: a `-coast` stage, or a biome whose
+  first `sea.layouts` entry is not `landlocked` (the archipelago). A landlocked world is unchanged. The islands still
+  draw no spray: their probes log `ocean: spray sites cliff=0 bare=0 drawn=0 mechanism=Sprites quays off by the sea`.
+  C3's sea state sprays nothing (C3 itself logs `cliff=22 bare=771 drawn=22 ... off by the sea`), and the island
+  cliffs give the mask no site, where `desert-coast,2` logs `bare=199 drawn=199`. Why no site is a lead only: the
+  islands' surf ring is `shore1`, a painted coast the mask reads as `Coast`, and a bare site is rock off every painted
+  coast.
+- **B8's mesh time, measured.** The meshes went from B7's 133 to 222 ms to B8's 417 to 518 ms because B8 gave the
+  islands a surf ring (`shore1`) where B7 drew none. A temporary engine-free test over a hand-built C3 world (Debug test
+  host, best of three) times `Apply` with and without the ring material: 424 to 504 ms against 196 to 225 ms on seeds 1,
+  7, 24 and 42, the ring 228 to 279 ms of it. Building the waterline is 8 to 17 ms. `AddSurf` reads `ShoreDistance` at
+  the four corners of every sea quad before its early out, about 52,000 quads and 5 million quad lookups, 73 to 175 ms;
+  the 1,000 to 1,400 quads near a shore then cut 16 parts each, the rest. The desert's coast pays 74 to 192 ms for its
+  ring over its smaller sea. It is cost, not a defect. `AddSurf` now first asks `Grid.NoWaterlineNear` whether any
+  waterline piece lies in the quads the four corner reads would scan (a 6 x 6 block) and, if none does and all four
+  corners stand under the sea, returns before them, since each read would be `float.MaxValue`. The mesh does not
+  change: A1's harness stays `e1818f31ebeaf8a8` with no line different, and the islands' chunk meshes over seeds 1, 7, 24
+  and 42 (the harness's mesh hash over the hand-built C3 world) hash the same before and after. The ring then cost 150
+  to 309 ms (from 228 to 336 ms on the same, loaded machine); the timings are noisy and the gain is the early-out's share.
+
+**Verified.** The user judged the rework's montage beside C3 and kept it as it is, sheer sea cliffs included (taller
+and steeper than C3's coasts). `RunTests.ps1 -Quick` passes on the item's tree (units 1,764, engine 13).
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career
+and Site passes 925 (B8's 924 and `AnIslandsHighlandsMeetTheSeaInCliffs`: seeds 1 to 4 each have a highland shore with
+land 100 m up within 128 m of the waterline, no steep highland quad is beach, and the desert's `Highland` is 0).
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve`, measured as B8 measured (a temporary engine-free test; land
+a 64 m sample above 0.5 m inside the repeated border, slope the central difference over 128 m, relief the span within
+256 m of every second land sample). A cliff shore is a land sample with a sea 4-neighbour whose land within 128 m (a
+5 x 5 window of 64 m samples) stands 100 m or more; C3's from the 64 m grid B6 built from its ground textures, by the
+same rule:
+
+| Measure | Islands, B9 | Islands, B8 | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 100 of 100 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 39/94/185/266/329/465 | 30/79/164/271/326/355 | 27/54/121/199/276/438 |
+| Highest, m (per map min/p50/max) | 357/498/519 | 353/367/373 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.34/0.78/1.82 | 0.10/0.36/0.77/1.35 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 12.8 % | 13.2 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 98/183/297 | 97/205/275 | 103/211/364 |
+| Cliff shores, land 100 m up within 128 m (50 m up) | 41.2 % (83.4 %) | 20.5 % (76.1 %) | 50.2 % (92.6 %) |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 7.9/7.5/2.9/79.2/2.6 | 6.4/6.1/5.2/79.2/3.2 | |
+| Tiles laid, of 90 | 80 | 80 | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 122/140/175/252/631 | 92/96/108/138/243 | |
+
+The summits reach C3's (per-map p50 499 m, C3 504 m) and height p99 is near it (465 m, C3 438 m); the cliff shores
+double toward C3's; slope p90 and p99 sit at C3's (0.78 and 1.82 against 0.80 and 1.81) and the share past 0.7 two
+points under it. Rock falls from B8's 5.2 % of the map to 2.9 %, the highland slopes drawing jungle and grass. The middle of the land stands higher than C3's, as in B8. The highland noise adds about
+40 to 60 ms to the solve (p50 175 ms on a loaded machine, B8's 108). Tiles and bytes are B8's: 90 tiles, 546,553 bytes.
+
+Probes (`--freecam`) of `generated:islands,1`, `7`, `24` and `42`: B8's no-fog overview from (-8192, 7000, 3000) facing
+(0, -0.8, -1), and a `--graphics=enhanced` oblique from 300 m, 700 m out to sea, facing the highest cliff near the middle;
+then `--graphics=enhanced --vegetation-quality=rich` low obliques of seeds 1 and 7 from 250 m over jungle floor, and the
+same of seed 1 with `--vegetation-quality=original`. C3 is shot at the overview pose, a 500 m oblique of an island
+coast and a low oblique with Rich on and off. Earlier island shots were `--det` in Original graphics, so they drew
+neither the wave ocean nor the Rich plants. The montage is `.scratch/b9/b9_montage.png` in the worktree, for the
+user's judgement: overviews, the cliff obliques with C3's, and Rich on for seeds 1 and 7 and C3 beside two first-cut
+cliff shots (`v1_*`, the sharp crests and the grey rock flanks the user turned down). The `ct3_*` shots are the first
+`cliff_tile` of 3 m. With Rich off the islands carry no
+plants: the original clutter places 0 stamps (`clutter uv lattice: placed=0`, C3 707), since C3's one template is on
+`cliff1_sandtrans`, which no island ground answers. What the shots show beside C3: rounded highlands with jungle to
+their tops, ending at the sea in rock walls up to 345 m high, taller and sheerer than C3's coasts, where its `cliff1`
+family runs down to a beach or a shelf.
+
+**⚠ Traps.** A highland reaches the sea wherever its region noise crosses a coast, so which shores are cliffs is the
+region's draw, not the island's shape; a small island inside a region is a cliffed block. The cliff rises over about three 32 m samples; the surf ring and the swash still run along its foot, and a
+low quad at its foot can draw as a scrap of beach. A highland is held off a pin as the hills are, so a pinned airfield inside one sits in a pit until C13 keeps
+the highlands off the strike block or holds them at the pin's centre as the inland rise is held. `Grid.Highland` reads
+tile height below 0 as sea, as the rise and the hills do: a lagoon (B11) or a reef flat below 0 takes no highland. The
+highlands read `hills.hold_beyond` for their hold, not a key of their own.
+
+**Original approach (kept for reference).**
 
 **Goal.** Steep ridged highlands that meet the sea in cliffs.
 
@@ -477,7 +925,7 @@ meets a sea corner (PLAN-generated-worlds B4).
 
 **Approach.** <TODO: a ridged high corner class, or a world-space ridge field as the hill field>
 A ridged corner class is a new letter in the island module's `seam_names`, `seam_profile` and the corner
-assignments it hands `tile_core.patterns`, with no core change; count its tiles first (A2's trap).
+assignments it hands `tile_core.patterns`, with no core change; count its tiles first (A2's trap). B8 made the plain three seams (`LL`, `LLa`, `LLb`): a ridge class meeting the plain crosses all three, so each plain-to-ridge crossing kind is counted against B8's 87 patterns; the hills grow in by the inland share (`Inward`), so a cliff coast needs its own height at the shore, not the hill field.
 
 **Model recommendation.** high.
 
@@ -485,36 +933,170 @@ assignments it hands `tile_core.patterns`, with no core change; count its tiles 
 
 **⚠ Traps.** <TODO>
 
-## B10 ☐ Volcanic peaks
+## B10 ☑ Volcanic peaks
 
-**Goal.** A few tall cones or calderas give an island a summit.
+**Landed.** Up to three volcanic cones stand in the islands' middles, off the highlands, and on 43 of 100 seeds the
+first is an active volcano that runs C3's own smoke at its vent. The desert draws as before: A1's hash harness gives
+`e1818f31ebeaf8a8` before and after with no line different, and no tile file or tile tool changes.
+
+- **C3's volcano, decoded.** It is the terrain node `volcano1` (model 751, a 1 km cell, x -5121..-4096, z
+  -7168..-6144, up to 490.3 m), with two children: `tags` (model 750, four decal triangles in `rocktop128`,
+  `crateredge` and `forest1`) and `zwfall01` (no model). The crater's rim stands 471 to 490 m up, 112 m from the vent at
+  (-4480, 394, -6400), and the bowl falls straight from the rim to the vent. The flanks fall about 0.7 to the sea 770 to
+  810 m out (380 m at 256 m, 277 m at 384 m, 126 m at 640 m). `crateredge` paints the crater out to 181 m, `cliff1_toptrans`
+  128 to 405 m, `forest1` the rest, and `falls-128` a waterfall down one flank. The effect is the def `volcano1`
+  (`ACTIVATION ON_STARTUP`, root node `volcano1`), from C3's reader `volcanosmoke.zrd`: one sequence `bigsmoke` with a
+  `PUFFER_STATE bigsmoke1` `AT_NODE world1` at (-4480, 390, -6400), every 5 s, world velocity (0, 50, 0), acceleration
+  (2, 5, 0), friction 0.9, wind 0.1, size 34.5 to 44.2 growing to 2.5, life 40 to 65 s, textures `fire_f01` to
+  `fire_f06`, colours white for the first 5 % of a puff's life, then grey 0.1 fading to black and clear, `NEAR_FADE` 1
+  to 75 m and `FAR_FADE` 2000 to 3000 m (the install's one `FAR_FADE` spelling), looping for ever. The glow is the puff's
+  first 5 %, its fire frames drawn white; the def carries no light, sound or effect. The compiled def is in the
+  `mis_anim` of IA1, M01, M04, M05 and MP1 to MP3, not M02 or M03; M01's objectives 26 and 30 wait on it as `EXECUTED`.
+  C3 builds it as any world puffer: the log says `puffer 'bigsmoke1' on 'world1' built ... [def volcano1]`.
+- **Why it never ran on an island world.** The generated world drops every partition entry with geometry, `volcano1`
+  among them, so the def finds no root and never starts: an island probe at C3's vent logs no `bigsmoke1`, where C3's
+  logs it among 11 puffer emitters.
+- **Cones are a world field, as the hills and highlands are.** No tile byte changes. `Grid` tries samples 256 m apart in
+  a seeded order and keeps up to `volcanoes.cones` of them: all tile ground within the foot land (`BoxShare`), no
+  `Highland` at the middle or at 64 points round half the foot and the foot, clear of every pin by the foot and
+  `hills.hold_beyond`, and `spacing` from earlier cones. A cone stands over the ground beneath it (`Math.Max`) up to
+  `summit`, its flanks at `slope` from its rim; one with a crater sinks inside a `crater_metres` rim to a vent
+  `crater_depth` below, as model 751 is shaped. A cone with no crater rounds its top over the crater's width into the
+  flanks' slope: a first cut ran the flanks to a point, which the 64 m mesh drew as a sharp pyramid (the `pre_islands3_cone` shot),
+  the look the user turned down for B9's first ridges. The numbers are C3's: `summit` 490, `slope` 0.7, `crater_metres`
+  112, `crater_depth` 90, so a crater cone's foot is 812 m out and a plain cone's 852 m (with its pad, below). Since a cone tops out at C3's summit
+  and never stands on a highland, nothing stacks: no map's top passes B9's 519 m, and the lowest map top rises from
+  357 m to 488 m.
+- **Ground.** A crater's lip square is rock ground drawn in C3's own `crateredge` material (`volcanoes.crater_texture`,
+  `Grid.CraterVent`, `Grid.CraterAt`). The square is the crater's radius in whole 64 m quads each way from the vent
+  (`Grid.CraterLip`, 128 m for 112 m), which is the square C3's `crateredge` spans: model 751 lays the texture four
+  ways mirrored round the vent, UV (1, 1) at the vent and (0, 0) at the square's corners 181 m out, and the chunk
+  mesh lays it the same way, `u = 1 - |dx| / 128`, `v = 1 - |dz| / 128`. The texture runs from dark rock at (1, 1) to
+  forest green at (0, 0), so the lip fades to the jungle round it, and the quads round the square take no island rock
+edge overlay (`AddEdges`), which had drawn a grey band round it (the `v3_*` shots). A first cut drew the crater in the island rock (the
+  `pre_islands1_crater` and `pre_islands2_caldera` shots, pale grey), and a second drew `crateredge` top-down over a
+  disc 1.6 rim radii across, which the 64 m quads cut into a ragged ring with blocks of jungle at the lip (the
+  `v2_islands1_crater` shot); the user turned both down. A cone's flanks keep the tile's grass and jungle, off the hills'
+  steep-rock rule, as C3's flanks are forest. The map's rock falls from 2.9 % to 2.5 %, where a cone covers a hill
+  region's steep quads. The funnel keeps C3's 90 m from rim to vent: the 64 m mesh holds the vent and the ring 64 to
+  91 m out (451 to 462 m), as model 751 holds only the vent and its 112 m rim.
+- **Pads for bases.** A dormant cone's top, and a dormant caldera's floor, are level out to `volcanoes.pad_metres` (96 m)
+  at the summit (490 m) or the vent (400 m); the rounded top or the funnel begins past it, and a caldera's pad stops at
+  0.9 of its rim. On the 64 m mesh every vertex within 91 m of the middle stands level, so the four quads round it, a
+  128 m square, are flat: a 100 m footprint rises 0 m, where the career's placement rule (`GroundPlacer.Fits`,
+  `CareerTunes.MaxPlacementSlopeDeg` 8 degrees) allows 14 m across 100 m. Without the pad a rounded top rose 13 m over
+  the first 64 m and a funnel was a point. The active volcano has no pad. The pad widens a plain cone's foot from 756 m
+  to 852 m, and the site test reads the wider foot, so a few seeds lose a cone (3 maps of 100 lay none, 43 seeds carry a
+  volcano where 45 did).
+- **The active volcano.** `active_share` 0.5 of the seeds make their first cone the volcano, always with a crater;
+  `caldera_share` 0.5 of the other cones carry a crater too. On a volcano seed `Apply` adds an empty node named `anim`
+  (`volcano1`) in the vent's cell, so C3's def binds and runs, and `WorldSession` gives `AnimRuntime.PufferMove` the vent:
+  the def's `PUFFER_STATE` offset is a world point off `world1` at the origin, so the vent replaces it whole (one copy
+  of the payload kept per event, as the def re-asserts each frame). A seed without a volcano adds no node, so the def
+  stays idle. Nothing of the game's files enters the repo: the def, the puffer and its textures are read from the
+  install at runtime.
+- **The landmark.** `Grid.Landmarks` lists the cones as `Landmark(Kind, Position, Radius, PadRadius)`, the volcano
+  first: `GeneratedWorld.VolcanoKind` at its vent (400 m on every volcano seed), `ConeKind` at a dormant cone's top or
+  vent, the foot's radius, and the pad's radius (96 m on a dormant cone, 0 on the volcano), level at the position's
+  height. `Grid.Volcano` is the active one or null. It is read-only: the career's site catalogue, the
+  patrol waypoint or a zeppelin's circuit round it, is C13's to wire.
+
+**Verified.** The user judged the montages beside C3. They asked for the crater to be smoothed (radial `crateredge`, no
+jungle blocks at the lip) and for the grey rock band round it to go, and kept about half the seeds active. `RunTests.ps1
+-Quick` passes on the item's tree (units 1,765, engine 13).
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career
+and Site passes, with `AnIslandsConesStandOffHighlandsAndSomeSeedsCarryAVolcano`: seeds 1 to 8 each lay one to three
+cones on land, 300 m up or more, with no highland at their middles or round half their feet and their feet; the
+volcano seeds among them (1, 5, 6, 8) have the vent 90 m under the summit in a `crateredge` rock crater with a rim
+above it and no pad, the others (2, 3, 4, 7) none; every dormant cone's pad is 50 m or more and level across 100 m by
+the career's 8 degree rule; the desert, landlocked and coastal, lays no cone. `BiomeProfileTests` lists `volcanoes.cones`
+among the whole numbers.
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve`, measured as B8 and B9 measured (a temporary engine-free test;
+land a 64 m sample above 0.5 m inside the repeated border, slope the central difference over 128 m, relief the span
+within 256 m of every second land sample, a cliff shore a land sample with a sea 4-neighbour whose land within 128 m
+stands 100 m or more). The B9 column is the same tree with `volcanoes.cones` 0, which reproduces B9's table to the
+digit; C3's is B9's:
+
+| Measure | Islands, B10 | Islands, B9 | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 100 of 100 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 39/95/190/271/346/471 | 39/94/185/266/329/465 | 27/54/121/199/276/438 |
+| Highest, m (per map min/p50/max) | 488/498/519 | 357/498/519 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.35/0.76/1.81 | 0.10/0.34/0.78/1.82 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 12.5 % | 12.8 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 103/191/312 | 98/183/297 | 103/211/364 |
+| Cliff shores, land 100 m up within 128 m (50 m up) | 41.2 % (83.4 %) | 41.2 % (83.4 %) | 50.2 % (92.6 %) |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 8.1/7.6/2.5/79.2/2.6 | 7.9/7.5/2.9/79.2/2.6 | |
+| Cones per map 0/1/2/3 | 3/15/35/47 | | one volcano |
+| Seeds with an active volcano | 43 of 100 | | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 112/121/145/163/238 | 101/106/138/202/288 | |
+
+The volcano seeds are 1, 5, 6, 8, 11, 16 to 20, 22, 24 to 26, 28, 33, 36 to 39, 41, 45 to 47, 50, 55, 56, 77, 78, 80
+to 84, 88, 89, 91, 93 to 97 and 100. Every cone keeps off the highlands (0 of 64 points round each foot and half foot on
+a highland, over all 226 cones). The land's upper half rises a little (p90 329 to 346 m) and the relief with it; the
+summits, the slope tail and the cliff shores stay B9's. The cones add about 10 to 30 ms to the solve on a loaded
+machine (an earlier back-to-back pair gave p50 160 ms against 138 ms).
+
+Probes (`--freecam`): B9's no-fog overview of `generated:islands,1` and `5` (volcano seeds), `2` and `7` (none) and
+C3; `--graphics=enhanced` obliques 1800 m west of the landmark and 250 m above it, facing east, of the volcanoes of
+seeds 1 and 6 after 15 s, the dormant cone of seed 3 and caldera of seed 2, and C3's volcano at the same framing; then
+the plume after 40 s from 600 m off the vent of seeds 1 and 8 and C3, and the crater from 300 m over its west rim after
+10 s on seed 1 and C3. On every volcano seed the log reads `puffer 'bigsmoke1' on 'world1' built ... [def volcano1]`
+and `1 puffer emitter(s): bigsmoke1`; seed 8's plume and C3's draw alike. The montage is `.scratch/b10/b10_montage.png`
+in the worktree, for the user's judgement, with the first cuts as `pre_*` and `v2_*` shots. Row 1's far overviews
+predate the crater mapping and the pads, which they are too far out to show; a close overview of seed 1's volcano from
+1.9 km up (`islands1_close`) and the seed 1 volcano, seed 1 crater, seed 3 cone and seed 2 caldera shots are taken
+on the final tree.
+
+**⚠ Traps.** The landmark is the volcano's vent in its crater, 90 m under the rim, not the summit: a waypoint flown at
+the landmark's height flies into the crater wall, so a mission's circuit wants the foot's radius out and the rim's height
+up. The def runs only in a mission whose `mis_anim` carries it: IA1 (the career's `CareerDirector.HostMission`), M01,
+M04, M05 and MP1 to MP3, not M02 or M03. `PufferMove` assumes `world1` stands at the origin, as every chapter's does, and
+names the def by its anim name, which for C3's is also its root node's. A cone stands over the ground with `Math.Max`, so
+a hill rising past a cone's flank shows through it, and the hills' steep-rock rule is off under a cone's foot. The map
+(`GeneratedMap`) draws a cone by its shade only, not its crater's runtime rock, as it skips the hills' rock. Ground targets
+(`GeneratedSites`) are not kept off a cone or its crater. A dormant caldera's pad is crater rock, which the catalogue's
+ground candidates refuse (`!rock`), so C13 offering it as a base reads `Landmark.PadRadius` rather than the rock rule; a
+dormant dome's pad keeps the tile's grass or jungle. A pad is level only on the chunk mesh's vertices within 91 m of the
+middle: a footprint wider than the 128 m square round it reaches the rounded top or the crater wall. `Grid.Highland` reads tile height below 0 as sea and the cones
+need all land within the foot, so a lagoon (B11) inside an island's middle keeps a cone off it.
+
+**Original approach (kept for reference).**
+
+**Goal.** A few tall cones or calderas give an island a summit. One of them may be an active volcano,
+borrowed from C3, which has one: its crater and the effects C3 runs on it, read off C3's world and anim
+data rather than invented. Only some seeds carry
+one, and it is a landmark the site catalogue names, so a mission can send the flight to it (a patrol
+waypoint, a zeppelin's circuit round it); C13 wires that.
 
 **Evidence (confidence: lead-only).** Decision 3. Multi-cell set pieces are laid after the fill by
 `TileSolver.Overlay` with no world re-rolls (PLAN-generated-worlds B18).
 
-**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins>
+**Approach.** B8's inland rise and hills are world fields held off pins; a cone field keyed on the same inland share (`BoxShare` of land) would stand peaks in island middles with no tile cost. B9's highlands already put each map's top near C3's (per-map p50 499 m, land p99 417 m): a cone standing on a highland adds to its lift and ridges, so B10 keeps cones off highland regions (`Grid.Highland` above 0) or lowers `ridges` and `hills.depth` to make room, and re-measures B9's table.
 
 **Model recommendation.** high.
 
-**Verify.** <TODO>
-
-**⚠ Traps.** <TODO>
-
 ## B11 ☐ Reefs and lagoons
 
-**Goal.** Shallow water inside a reef ring, with surf breaking on the reef.
+**Goal.** Shallow water inside a reef ring, with surf breaking on the reef. First, the beaches lose their blocks
+(the user's direction): seen from above, the sand's edge steps along the 64 m ground quads (B7 to B10 overviews).
+The beach should follow the waterline and the height smoothly, as C3's painted coasts do.
 
 **Evidence (confidence: lead-only).** Decision 3. The sea is flat at y = 0 and the surf ring follows
 the drawn waterline (`Grid.ShoreDistance`, PLAN-generated-worlds B4).
 
 **Approach.** <TODO: a shallow depth band in the sea's tint or texture, and a second surf ring on the
-reef line>
+reef line> B8 draws the shore's surf with C3's `shore1` through `surf.texture`; C3's `shore2` (painted shallows, 38 m a U) is the candidate for the shallows band. The inland share reads every tile height below 0 as sea, so a lagoon counts as sea and the plain beside it stays low. B9's highlands also read tile height below 0 as sea and meet it in a cliff with no beach, so a reef belongs off the beach coasts; a reef laid off a highland shore runs at a cliff's foot.
 
 **Model recommendation.** high.
 
 **Verify.** <TODO>
 
-**⚠ Traps.** See B7: lagoons are water the sea tidy must keep.
+**⚠ Traps.** See B7: lagoons are water the sea tidy must keep. `TidyIslands` fills every lattice corner of sea not
+joined to the border, so a lagoon laid on corners needs an exemption there; one inside a tile (below the 1 km lattice)
+never meets it. C3 draws no surf ring material, so a reef's surf has no ring to borrow.
 
 ## B12 ☐ Jungle valleys
 
@@ -523,7 +1105,7 @@ reef line>
 **Evidence (confidence: lead-only).** Decision 3. Rich plants and clutter key on the ground
 textures (PLAN-generated-worlds B19: new rock grows none).
 
-**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field>
+**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field> B8's jungle floor follows a seam-shared relief field per tile (three plain seams now); the inland share (`Inward`) is a ready field for keying canopy to low inland ground. B9's highland ridges (`Grid.Highland`, the hills' crest shape) leave floors between crests, the valleys to key on; under a highland only the sea cliff is rock, so its slopes keep jungle and grass and the Rich plants that pick them.
 
 **Model recommendation.** medium.
 
@@ -542,7 +1124,23 @@ the zeppelin jobs if PLAN-generated-worlds A20 landed.
 (PLAN-generated-worlds, the career merge's probes); sites come from the solved grid, and spawns
 are lifted to 150 m over their ground (`GeneratedSites.Lift`).
 
-**Approach.** <TODO: lanes over sea and islands; the airfield's place when land is scarce>
+**Approach.** <TODO: lanes over sea and islands> The airfield's place (B7): `GeneratedSites.PinsFor` pins the base on the
+`StrikeCorners` block of land that `GeneratedWorld.IslandCorners(seed, profile)` holds whole on the largest island (4 x 3
+corners, either way round), so its 3 x 2 cells have no sea corner. Its row rule (past the coast cells) does not hold over
+an archipelago. `islands.json` needs an `airfield` tile with `LL` seams first, and `GeneratedSites.From`'s lane area moves
+to the grid's centre (B6). The volcano (B10), where a seed has one, is a landmark the site catalogue names, so a
+patrol can take it as a waypoint and a zeppelin can circle it; the career's mission builders (career-owned) decide
+when to use it. Bases (the user's direction): the island tiles gain flat-ground pad tiles, laid in several places
+per world, on which a strike's buildings are placed at random within a radius as a strike already places them on a
+chapter map's flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's
+direction): a few buildings on about 100 x 100 m, a settlement on about 300 x 300 m, and a small city on a 2 x 2 tile
+set piece holding a 1 km x 1 km flat patch, as C2's city tiles on the Hollywood map do. A mission states the pad sizes
+it needs, and the map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's
+direction), so the pad tiles and the mission's size request are built biome-neutral in the tile core and the
+site catalogue. A world lays zero to a few pads of each size. A mission with no
+ground target, flown where there is no human activity on the ground, needs no pads. A dormant caldera's floor or
+a dormant cone's top can hold a base too, where it is flat enough (the user's direction): B10's `Grid.Landmarks`
+names them, and the catalogue offers them as pads of the size their flat ground allows.
 
 **Model recommendation.** medium.
 
