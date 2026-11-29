@@ -153,6 +153,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☐ D7 Farmsteads, towns and pirate bases on the grid
 8. ☐ D8 Shelterbelts and farmstead trees
+11. ☐ D11 Crops on the fields, explored
 
 ### Wave E, missions
 
@@ -163,7 +164,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 A1 blocks everything. A2 then B3 then B4 is a chain, each waiting for the user's verdict on its
 montage. C5 needs only A1 (its models are judged against the brief) and can run beside A2 to B4; C6
-needs C5's wreck variants. D7 needs B4 and C6; D8 needs B4 and can run beside C5 and C6. E9 needs D7;
+needs C5's wreck variants. D7 needs B4 and C6; D8 needs B4 and can run beside C5 and C6. D11 needs B4
+and touches no profile file D7 or D8 edits until it lands a `cover` entry, so it can run beside them. E9 needs D7;
 E10 needs E9. File contention: B3, B4, D7 and D8 all edit `plains_profile.json` and `plains_tiles.py`,
 so never run two of them in parallel worktrees; C5 owns `CSVM/data/plains_models/` (or wherever the
 generator lands), C6 owns the C# destructible path.
@@ -490,6 +492,34 @@ generators exist. <TODO: whether rows along a line fit the plant scatter or need
 **Verify.** A montage, Rich on and off, for the user's verdict.
 
 **⚠ Traps.** <TODO>
+
+## D11 ☐ Crops on the fields, explored
+
+**Goal.** Standing crops on B4's fields under Rich, near the camera: wheat rows on ripe and young wheat
+(gold and green), short straw on stubble, bare fallow, judged in a montage at low altitude. An
+exploration: the outcome may be a landed cover, or a recorded reason it does not fit.
+
+**Evidence (confidence: lead-only).** C1's fields already grow crops: `GroundCover`
+(`CSVM/src/Mech3/GroundCover.cs`, its summary) grows grass tufts and crop rows from new-art cards on the
+textures a chapter's `vegetation.json` entry picks as `cover`, near the camera only, on a lattice in the
+ground's texture space so a crop row runs along its field's painted rows (`RowsAlongV`, the row map);
+`GroundCoverShells` is the shells alternative under the same Ground Cover word. Generated ground is not a
+chapter texture with a `cover` pick, and B4 turns a field's rows by swapping its u and v.
+
+**Approach.** Trace how `cover` reaches `GroundCover` and `VegetationGround.PaintedSurface` for a chapter
+texture, then find the smallest way for a biome profile to name cover for its own grounds (wheat ripe,
+wheat young, stubble) and for the row direction to follow B4's turned fields. Reuse C1's crop cards where
+their look fits; generate cards beside the vegetation models where it does not. Prairie tufts (the
+gap B3 found: Rich adds almost nothing on prairie) may ride the same path.
+
+**Model recommendation.** <TODO>
+
+**Verify.** A montage at 30 to 150 m over a ripe, a young and a stubble field with Rich on and off, rows
+on a turned and an unturned field, for the user's verdict; desert and islands hashes unchanged; frame
+cost near the ground noted for the Deck.
+
+**⚠ Traps.** Cover is a render-side Rich layer: it must not touch the deterministic world or the
+goldens. A card row that ignores B4's u/v swap runs across the painted rows.
 
 # Wave E, missions
 
