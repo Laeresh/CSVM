@@ -1,0 +1,217 @@
+"""The generated Plains' ground recipe for ground_textures.py (PLAN-plains-biome A2, decision 4): short-grass
+prairie, red-brown breaks earth, ripe and young wheat, ploughed fallow, stubble, and the drought's scoured earth
+and drift sand, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track edge overlay that
+section roads and farm lanes draw along quad sides. No chapter shows the
+Plains, so the palettes were read off the look brief's pictures (k-means, k=5, outside the repo) where they are
+in colour, and coloured to the brief's black-and-white ones' brightness where they are not; each PALETTES entry
+names its picture.
+
+The field kinds' rows run along u, so a field's rows lie across v in the texture. The world turns a field's rows
+by 90 degrees by swapping its quads' u and v (the ground normal arm reads its frame off the UVs), so no turned
+picture is drawn. Every period is a divisor of the 256 m repeat, so the rows tile.
+
+Run it to write the Plains' pictures: python plains_ground.py. Until plains_profile.json is written, FILES
+names the files; ground_textures.py says what a recipe provides.
+"""
+
+import os
+import sys
+
+import numpy as np
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ground_textures  # noqa: E402
+from ground_textures import BASE, SCALE, SIZE, band, paint, relief  # noqa: E402
+
+BIOME = "plains"
+SEED = 53
+
+FILES = {
+    "prairie": {"texture": "plains_prairie"},
+    "breaks": {"texture": "plains_breaks", "edge": "plains_breaks_edge"},
+    "wheat_ripe": {"texture": "plains_wheat_ripe"},
+    "wheat_young": {"texture": "plains_wheat_young"},
+    "fallow": {"texture": "plains_fallow"},
+    "stubble": {"texture": "plains_stubble"},
+    "scoured": {"texture": "plains_scoured"},
+    "drift": {"texture": "plains_drift", "edge": "plains_drift_edge"},
+}
+
+# TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the fallow's furrows deepest.
+RELIEF = {"prairie": 0.2, "breaks": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
+          "scoured": 0.15, "drift": 0.15}
+
+# (sRGB colour, share of the texture) darkest first. TUNE.
+PALETTES = {
+    # prairie-01 (dry short grass, overcast) brightness, warmed halfway to prairie-03's olive.
+    "prairie": [((0.300, 0.300, 0.200), 0.10), ((0.390, 0.380, 0.270), 0.24), ((0.460, 0.440, 0.320), 0.32),
+                ((0.530, 0.500, 0.380), 0.24), ((0.610, 0.570, 0.450), 0.10)],
+    # breaks-02's red slopes (pixels with r > 1.25 g), a little darker than the sunlit photograph.
+    "breaks": [((0.300, 0.190, 0.080), 0.10), ((0.460, 0.310, 0.180), 0.20), ((0.570, 0.400, 0.260), 0.25),
+               ((0.670, 0.490, 0.340), 0.27), ((0.770, 0.580, 0.430), 0.18)],
+    # wheat-field-04's gold-brown middle field, pushed toward gold.
+    "wheat_ripe": [((0.470, 0.370, 0.170), 0.10), ((0.600, 0.480, 0.220), 0.22), ((0.680, 0.560, 0.270), 0.34),
+                   ((0.750, 0.630, 0.320), 0.24), ((0.820, 0.710, 0.400), 0.10)],
+    # prairie-03's green grass brightness, greener, then each green a fifth of the way back to prairie-03's olive
+    # at its rank; the darkest share is the soil between the drill rows.
+    "wheat_young": [((0.300, 0.270, 0.170), 0.13), ((0.295, 0.388, 0.174), 0.30), ((0.356, 0.448, 0.219), 0.32),
+                    ((0.425, 0.509, 0.280), 0.20), ((0.517, 0.585, 0.365), 0.05)],
+    # fallow-01's ploughed ground (black and white): its five brightnesses and shares in a loam brown.
+    "fallow": [((0.200, 0.150, 0.110), 0.15), ((0.290, 0.230, 0.170), 0.14), ((0.380, 0.310, 0.230), 0.18),
+               ((0.450, 0.370, 0.280), 0.27), ((0.520, 0.440, 0.340), 0.26)],
+    # wheat-field-04's foreground straw, greyed toward soil.
+    "stubble": [((0.380, 0.320, 0.210), 0.15), ((0.530, 0.460, 0.300), 0.25), ((0.630, 0.550, 0.380), 0.33),
+                ((0.720, 0.640, 0.470), 0.20), ((0.800, 0.730, 0.580), 0.07)],
+    # drought-03's pale scoured ground (black and white), in a grey-brown hardpan.
+    "scoured": [((0.450, 0.380, 0.290), 0.05), ((0.560, 0.480, 0.370), 0.15), ((0.630, 0.550, 0.430), 0.30),
+                ((0.680, 0.600, 0.480), 0.32), ((0.730, 0.650, 0.530), 0.18)],
+    # breaks-02's dry sandbar hue at drought-01's drift shares, darkened from the overexposed photograph.
+    "drift": [((0.580, 0.500, 0.370), 0.06), ((0.660, 0.570, 0.430), 0.16), ((0.730, 0.640, 0.500), 0.26),
+              ((0.780, 0.700, 0.570), 0.29), ((0.820, 0.750, 0.630), 0.23)],
+}
+
+# The desert's edge overlays. TUNE.
+EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
+
+# Each pixel row's v in metres (a pixel is a metre at 256 px).
+V = np.arange(SIZE)[:, None] / SCALE
+
+
+def rows(rng, period, wobble):
+    """Rows along u, `period` metres apart (a divisor of 256), their lines bent up to about `wobble` metres."""
+    assert BASE % period == 0, "rows that do not divide the repeat break at its edge"
+    return np.cos(2 * np.pi * (V + wobble * band(rng, 48)) / period)
+
+
+def passes(rng, width):
+    """A shade per pass of the plough or drill, `width` metres wide: rows of passes along u."""
+    n = int(BASE // width)
+    assert n * width == BASE, "passes that do not divide the repeat break at its edge"
+    return np.broadcast_to(rng.standard_normal(n)[(V // width).astype(int) % n], (SIZE, SIZE))
+
+
+def prairie(rng):
+    # As the islands' grass: broad sweeps, a fine blade grain, the darkest share as buffalo-grass tussocks.
+    sweep = band(rng, 80) + 0.5 * band(rng, 24)
+    grain = band(rng, 2, 0.7)
+    tuft = np.maximum(band(rng, 5, 0.6), 0) ** 2
+    field = sweep + 0.4 * grain - 1.0 * tuft
+    return relief(paint(field, PALETTES["prairie"]), field, 0.02), 0.5 * sweep + grain + 2.0 * tuft
+
+
+def breaks(rng):
+    # Isotropic blotches cut by gullies, so a wall stretched down its slope shows no grain.
+    blotch = band(rng, 40) + 0.6 * band(rng, 12) + 0.25 * band(rng, 3, 0.7) + 0.12 * band(rng, 0.75, 0.7)
+    groove = np.clip(0.8 - np.abs(band(rng, 20, 0.4)) - 0.55, 0, None) * 4
+    field = blotch - 1.2 * groove
+    return relief(paint(field, PALETTES["breaks"]), blotch, 0.05), blotch - groove
+
+
+def wheat(kind):
+    def draw(rng):
+        # Drill rows 2 m apart in 8 m drill passes, over broad patches of thicker and thinner stand.
+        stand = band(rng, 96) + 0.6 * band(rng, 32)
+        drill = rows(rng, 2, 0.15)
+        # A field is far more even than the noise: the drill rows, not the patches, set which pixels take the soil.
+        field = 0.3 * stand + 0.5 * passes(rng, 8) + 0.7 * drill + 0.25 * band(rng, 1.5, 0.7)
+        return relief(paint(field, PALETTES[kind]), drill, 0.02), drill + 0.2 * stand
+    return draw
+
+
+def fallow(rng):
+    # Lister furrows 2 m apart, ridged, in 8 m plough passes, over damp and dry patches and a clod grain.
+    c = rows(rng, 2, 0.2)
+    furrow = np.sign(c) * np.abs(c) ** 0.6
+    damp = band(rng, 64) + 0.5 * band(rng, 20)
+    clods = band(rng, 0.75, 0.7)
+    field = furrow + 0.4 * passes(rng, 8) + 0.35 * damp + 0.25 * clods
+    return relief(paint(field, PALETTES["fallow"]), furrow, 0.03), furrow + 0.2 * clods
+
+
+def stubble(rng):
+    # Cut straw rows 2 m apart in 4 m swaths, a straw windrow every 16 m, soil showing through in specks.
+    straw = rows(rng, 2, 0.15)
+    windrow = np.maximum(rows(rng, 16, 0.5), 0) ** 6
+    soil = np.maximum(band(rng, 4, 0.6), 0) ** 2
+    field = (0.3 * band(rng, 96) + 0.4 * passes(rng, 4) + 0.35 * straw + 0.8 * windrow
+             + 0.3 * band(rng, 1.5, 0.7) - 0.6 * soil)
+    return relief(paint(field, PALETTES["stubble"]), field, 0.015), 0.5 * straw + windrow - 0.5 * soil
+
+
+def scoured(rng):
+    # Hardpan blown bare: broad pale and dark blotches cut by a fine crust of cracks.
+    blotch = band(rng, 64) + 0.6 * band(rng, 16)
+    crust = np.clip(0.8 - np.abs(band(rng, 6, 0.4)) - 0.6, 0, None) * 4
+    field = blotch + 0.2 * band(rng, 1.5, 0.7) - 0.8 * crust
+    return relief(paint(field, PALETTES["scoured"]), blotch, 0.015), 0.3 * blotch - crust
+
+
+def drift(rng):
+    # As the desert's beach: broad drifts under a fine grain of wind ripples, the crests shaded a little more.
+    dune = band(rng, 96) + 0.5 * band(rng, 24)
+    ripple = band(rng, 2, 0.6)
+    field = dune + 0.4 * ripple
+    return relief(paint(field, PALETTES["drift"]), field, 0.025), 0.3 * dune + ripple
+
+
+def smooth(lo, hi, x):
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+# The dirt track's colours, outward from the line: a grassy crown, the wheel ruts, the dust beside them, a darker verge.
+# Dusty brown-grey at farmstead-02's and derelict-02's track brightness (black and white). TUNE.
+TRACK = {"crown": (0.460, 0.440, 0.310), "rut": (0.430, 0.390, 0.320), "dust": (0.600, 0.550, 0.460),
+         "verge": (0.380, 0.370, 0.260)}
+
+
+def track(rng):
+    # Half a 7 m section-line track in an edge strip: the line at v = 1, the strip 64 m (one quad) across, so the quad
+    # beyond the line draws the other half mirrored. The ruts wander a little along the line; the verge's far side frays.
+    rows_n = SIZE // 4
+    d = (1 - np.linspace(0.0, 1.0, rows_n)[:, None]) * 64.0
+    wander = 0.15 * band(rng, 24)[:1]
+    patch = band(rng, 16)[:rows_n]
+    grit = band(rng, 1.5, 0.7)[:rows_n]
+    rut = smooth(0.35, 0.55, d + wander) * (1 - smooth(1.15, 1.35, d + wander))
+    dust = smooth(1.15, 1.35, d + wander) * (1 - smooth(2.6, 3.0, d + 0.3 * patch))
+    verge = smooth(2.6, 3.0, d + 0.3 * patch)
+    crown = np.clip(1 - rut - dust - verge, 0, 1)
+    rgb = sum(w[..., None] * np.array(TRACK[k]) for k, w in (("crown", crown), ("rut", rut), ("dust", dust), ("verge", verge)))
+    rgb = np.clip(rgb * (1 + 0.06 * patch + 0.05 * grit)[..., None], 0, 1)
+    alpha = 1 - smooth(3.2, 3.8, d + 0.25 * patch)
+    return np.dstack([np.broadcast_to(rgb, (rows_n, SIZE, 3)), np.broadcast_to(alpha, (rows_n, SIZE))])
+
+
+def junction(rng):
+    # A quarter of a worn junction, for a quad whose two track sides meet at a corner: that corner at (0, 0), the strip
+    # 64 m (one quad) each way, mirrored by the other quads round the corner. Packed dust over both tracks' near halves
+    # out to about 6 m, fading by 12 m so their ruts come back; the inside corner rounded where wheels cut it, with one
+    # faint rut curving across. It draws over the two side passes.
+    n = SIZE // 4
+    x = (np.arange(n)[None, :] + 0.5) / n * 64.0
+    z = (np.arange(n)[:, None] + 0.5) / n * 64.0
+    patch = band(rng, 16)[:n, :n]
+    grit = band(rng, 1.5, 0.7)[:n, :n]
+    rf = 5.0
+    near = 2.8 + 0.3 * patch
+    fillet = (x < near + rf) & (z < near + rf) & (np.hypot(x - near - rf, z - near - rf) > rf)
+    arm = np.minimum(x, z)
+    body = np.where(fillet | (x < near) | (z < near), 1.0, 0.0)
+    alpha = body * (1 - smooth(6.0, 12.0, np.maximum(x, z) - 0.5 * arm + 0.6 * patch))
+    r = 0.85 + rf + 1.0
+    curve = (1 - smooth(0.25, 0.55, np.abs(np.hypot(x - r, z - r) - (r - 0.85)))) * (x < r) * (z < r)
+    dust = np.array(TRACK["dust"]) * (1 + 0.06 * patch + 0.05 * grit)[..., None]
+    rgb = dust + 0.5 * curve[..., None] * (np.array(TRACK["rut"]) - dust)
+    return np.dstack([np.clip(rgb, 0, 1), np.clip(alpha, 0, 1)])
+
+
+OVERLAYS = {"plains_track_edge": track, "plains_track_junction": junction}
+
+GROUNDS = {"prairie": prairie, "breaks": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
+           "fallow": fallow, "stubble": stubble, "scoured": scoured, "drift": drift}
+GROUPS = (("prairie", "breaks", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "drift"),)
+
+if __name__ == "__main__":
+    ground_textures.main(sys.modules[__name__], sys.argv[1:])

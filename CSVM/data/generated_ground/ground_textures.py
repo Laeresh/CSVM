@@ -11,6 +11,7 @@ PNG bytes as written). --sheet <path> also writes a contact sheet for review.
 
 A recipe module provides:
   BIOME    its name, which finds its profile.
+  FILES    only while the biome has no profile: the profile's `grounds` it stands in for.
   SEED     the first noise generator's seed.
   GROUNDS  {kind: function(rng) -> (rgb, height)}, keyed by the profile's ground kinds: the picture,
            sRGB 0..1 at SIZE x SIZE, and the height-like field its normal map is cut from. The
@@ -20,6 +21,7 @@ A recipe module provides:
            SEED plus the group's index: each kind's picture in order, then the edge overlays of the
            kinds whose profile names an `edge`. A kind added to a biome goes in a new group, so the
            grounds already drawn keep their bytes.
+  OVERLAYS optional {file name: function(rng) -> RGBA strip, SIZE x SIZE/4} for overlays no ground owns.
   EDGE     the edge overlays' shape: `from`, the height (0 top, 1 bottom) its opaque ramp starts
            at; `ramp`, how fast it turns opaque below that; `patches`, (gain, wavelength) noise
            layers that break the line into patches.
@@ -117,8 +119,13 @@ def save(rgb, path):
 
 
 def main(recipe, argv):
-    with open(os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json"), encoding="utf-8") as f:
-        grounds = json.load(f)["grounds"]
+    profile = os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json")
+    if os.path.exists(profile):
+        with open(profile, encoding="utf-8") as f:
+            grounds = json.load(f)["grounds"]
+    else:
+        # A biome whose profile is not written yet names its files in its recipe, as the profile would.
+        grounds = recipe.FILES
     kinds = [kind for group in recipe.GROUPS for kind in group]
     # The runtime reads a picture for every kind the profile names, and nothing else.
     assert sorted(kinds) == sorted(grounds), f"{recipe.BIOME}: GROUPS draws {kinds}, the profile names {sorted(grounds)}"
@@ -134,6 +141,9 @@ def main(recipe, argv):
     # The edge overlays blend over a ground that has its own, so they take none.
     for kind, (_, height) in drawn.items():
         textures[grounds[kind]["texture"] + "_normal"] = normals(height, recipe.RELIEF[kind])
+    # Overlays no ground owns, each on a generator after the groups', so the grounds keep their bytes.
+    for k, (name, draw) in enumerate(getattr(recipe, "OVERLAYS", {}).items()):
+        textures[name] = draw(np.random.default_rng(recipe.SEED + len(recipe.GROUPS) + k))
     # A height rising along +u leans the normal toward -u.
     assert normals(np.tile(np.sin(np.linspace(0, 2 * np.pi, SIZE, endpoint=False)), (SIZE, 1)), 0.5)[0, 0, 0] < 0.5
     os.makedirs(os.path.join(HERE, "hd"), exist_ok=True)
