@@ -56,6 +56,9 @@ internal class CareerLogbookPage
     /// <summary>Back on the page; false leaves it to the router, which closes the log onto the chart.</summary>
     public virtual bool Back() => false;
 
+    /// <summary>A click that lands on no row, such as the bare paper; true when the page closed something with it.</summary>
+    public virtual bool ClickOff() => false;
+
     /// <summary>What the page lays on the table itself, under its paper: the chart's map. Nothing by default.</summary>
     public virtual void ComposeTable(BoardLayers table)
     {

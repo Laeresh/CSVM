@@ -1419,42 +1419,65 @@ public class OriginalLogbookTests
         pilot.Experience = state.Tunes.SkillPointCosts[rating];
         Press(shell, OriginalLogbookScreen.TabKey(3));
 
-        // The crew down the left page by name over the Articles and CHANGE; the captain shown first, with no FIRE and no raises.
+        // The crew down the left page by name over the Articles and CHANGE. Nobody is picked, so the right page holds the
+        // recruits, and there is no FIRE and no raise.
         var members = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(state.Hands.Crew.Select(c => c.Name), members.Select(r => r.Label));
         Assert.All(members.Append(Row(shell, CareerCrewSpread.ChangeKey)), r => Assert.True(OnPage(r, right: false), r.Key));
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.FireRowPrefix, StringComparison.Ordinal) || r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal));
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
         var lines = Lines(shell);
+        Assert.Contains("RECRUITS", lines);
+        Assert.DoesNotContain("PERSONNEL FILE", lines);
         Assert.Contains(CareerCrewContent.CrewHeading(state), lines);
-        Assert.All(CareerCrewContent.CrewLines(state, state.Hands.Captain), l => Assert.Contains(l, lines));
         Assert.All(state.Hands.Crew, c => Assert.Contains(CareerCrewContent.ListLine(state, c), lines));
         Assert.Contains("THE ARTICLES", lines);
         Assert.Contains(CareerCrewContent.WageBillLine(state), lines);
         Assert.Contains(CareerCrewContent.ArticlesLine(state), lines);
         Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Wages), lines);
 
-        // A pick washes its row and turns the right page to its file, FIRE and its raises; a skill at 9 is greyed.
+        // A pick washes its row and lays its personnel file over the right page, hiding the recruits. The file holds the
+        // name, the photo box and the four skills on six ruled stat rows, with the caption lines below them. FIRE and the
+        // raises stand on it, a skill at 9 with its raise greyed.
         string pick = CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Press(shell, pick);
         Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f is { R: 255, G: 255, B: 255 } && f.Y == Row(shell, pick).Y);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain("RECRUITS", Lines(shell));
+        Assert.DoesNotContain(state.Voyage.Recruits.Candidates[0].Name, Lines(shell));
+        var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
+        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Gun", "Air", "Nerve", "Team" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        var rules = sheet.Strokes.Where(s => s.Y1 == s.Y2 && s.Width <= 1f).GroupBy(s => s.X2 - s.X1).OrderByDescending(g => g.Key).First().ToList();
+        Assert.Equal(CareerCrewSpread.StatRows, rules.Count);
+        Assert.All(CareerCrewContent.CrewLines(state, pilot), l => Assert.True(sheet.Lines.Single(s => s.Text == l).Y > rules.Max(r => r.Y1), l));
         Assert.True(OnPage(Row(shell, CareerCrewPage.FireRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture)), right: true));
-        Assert.All(CareerCrewContent.CrewLines(state, pilot), l => Assert.Contains(l, Lines(shell)));
         Assert.False(Row(shell, CrewRaise(index, PilotSkill.Airmanship)).Enabled);
         Assert.True(Row(shell, CrewRaise(index, PilotSkill.Gunnery)).Enabled);
 
         Press(shell, CrewRaise(index, PilotSkill.Gunnery));
 
         Assert.Equal((rating + 1, 0), (pilot[PilotSkill.Gunnery], pilot.Experience));
-        Assert.Equal($"Gun {rating + 1}", Row(shell, CrewRaise(index, PilotSkill.Gunnery)).Label);
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
         Assert.True(career.Open(state.Name));
         Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
 
-        // The mechanic has a file and FIRE but no raises.
+        // Back puts the file away and the recruits come back.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain("PERSONNEL FILE", Lines(shell));
+
+        // The mechanic's file has FIRE and its one skill but no raises; a click on the bare paper puts it away.
         var mechanic = career.Current.Hands.Crew.ToList().FindIndex(c => c.Role == CrewRole.Mechanic);
         Press(shell, CareerCrewSpread.MemberRowPrefix + mechanic.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Contains(shell.Rows, r => r.Key == CareerCrewPage.FireRowPrefix + mechanic.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal));
+        Assert.Contains("Skill", Lines(shell));
+        var blank = (X: CareerLogbookChrome.TextX(right: false) + 20f, Y: shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).Max(r => r.Y + r.Height) + 20f);
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(blank.X, blank.Y, true, true) });
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(blank.X, blank.Y, false, false) });
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain("PERSONNEL FILE", Lines(shell));
     }
 
     [Fact]
@@ -1490,6 +1513,8 @@ public class OriginalLogbookTests
         Press(shell, OriginalShell.DialogYesKey);
         Assert.DoesNotContain(pool[0], state.Hands.Crew);
         Assert.Equal(bill, state.Hands.WageBill);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerCrewSpread.SheetKey);
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
         Assert.True(career.Open(state.Name));
         Assert.DoesNotContain(career.Current!.Hands.Crew, c => c.Id == pool[0].Id);
 
@@ -1569,7 +1594,7 @@ public class OriginalLogbookTests
         Assert.All(CareerCrewContent.CrewLines(state, state.Hands.Crew[^1]), l => Assert.Contains(l, Lines(shell)));
 
         // No row lies over another, no member's line passes the Articles, and nothing passes the page's foot.
-        var rows = shell.Rows.Skip(OriginalLogbookScreen.Tabs.Length + 1).ToList();
+        var rows = shell.Rows.Skip(OriginalLogbookScreen.Tabs.Length + 1).Where(r => r.Key != CareerCrewSpread.SheetKey).ToList();
         foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
         {
             Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");

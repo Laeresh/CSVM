@@ -316,8 +316,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
 
-    /// <inheritdoc/>
-    public bool CloseDropdown() => false;
+    /// <summary>A click on no row goes to the page showing, whose sheet it may close (<see cref="CareerLogbookPage.ClickOff"/>).</summary>
+    public bool CloseDropdown() => Page?.ClickOff() ?? false;
 
     /// <inheritdoc/>
     public MenuExit? Activate(OriginalRow row)

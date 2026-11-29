@@ -23,6 +23,9 @@ internal static class CareerCrewContent
     // The pilot skills' words on the crew page.
     private static readonly string[] SkillWords = { "Gun", "Air", "Nerve", "Team" };
 
+    /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
+    public static string SkillWord(int s) => SkillWords[s];
+
     /// <summary>A pilot's raise row for skill <paramref name="s"/> (an index into <see cref="Skills"/>): its word and rating.</summary>
     public static string RaiseLabel(CrewMember member, int s) =>
         string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[s], member[Skills[s]]);
