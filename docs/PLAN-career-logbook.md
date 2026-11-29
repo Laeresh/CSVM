@@ -3331,7 +3331,7 @@ CONTINUE and QUEUE ALL slots with `CareerCornerInset` and `CareerCornerY`), and 
 (`OpenCareer`, `CareerMode`, `CareerShipped`, `PaintGangKey`, the career fields, fits, refusal line and list mapping) with
 `HangarPreviewPose.Shipped`, which only that mode set.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 77d7401b4, which holds the dead-code cleanup, genworld's C13 and the island chart crop, passed in 456.9 s: units 9733 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
