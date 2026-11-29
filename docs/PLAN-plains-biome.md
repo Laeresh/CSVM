@@ -1,0 +1,355 @@
+# Generated worlds, the Plains biome
+
+**ACTIVE PLAN** (written 2026-11-29). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan builds the first biome no chapter shows (#450): the Great Plains wheat belt of Kansas,
+Oklahoma and the Texas Panhandle in the 1930s, a mixed belt of living fields and drought ground on the
+one-mile survey grid, with farmsteads, grain towns and pirate bases at derelict farms. It follows
+[`generated-biomes.md`](generated-biomes.md)'s recipe on its untried path: a look brief the user signs
+off stands where a chapter's measurements and shots would, and everything no chapter has (ground
+pictures, buildings, tents, crates, trees) is generated. It also builds the first destructible
+generated models, which every map can reuse. #450 is the plan's source; it was filed in this session
+and is open.
+
+Out of scope, each its own parked issue: roads, rail lines and rivers (#452, with the depot and the
+water tower), animated tumbleweed (#453), and a biome's own sky, light and weather (#454; the Plains
+borrow C2's until then). The sandstorm weather event and oil derricks are out with no issue. The work
+lives on the `genworld` branch and reaches main only with the career milestone; nothing lands on main.
+
+## Milestone goal
+
+- `--stage=generated:plains,<seed>` lays a rolling plain cut by dry breaks, with a rare butte, under a
+  true-mile survey grid of wheat, fallow and stubble fields, and drought patches on some seeds.
+- Farmsteads (some derelict), grain towns with an elevator, and pirate bases (derelict farms with tents
+  and crates) stand on the grid, with shelterbelts and farmstead trees.
+- Every new model is generated, destructible, and swaps to a wreck variant on death.
+- Missions name the elevators as landmarks and the towns and pirate bases as sites; Amarillo's board
+  offers the biome's contracts, and every career job flies over it.
+- The desert's and the islands' worlds do not move.
+
+**No network lines.** Roads, rails and rivers are #452's layer; this plan lays nothing that a line
+would carry, so that layer starts from a clean world.
+
+## Decisions (2026-11-29)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Which Great Plains | **Mixed belt**: gold and green wheat with brown fallow strips; drought ground (scoured fields, drifted fence lines) on some seeds, its share a profile value |
+| 2 | Survey grid against the 1 km tiles | **World-space field at the true mile** (1,609 m sections, 402 m quarter-quarters), like the pads and highlands; costs no tile classes; tiles carry only the natural land |
+| 3 | Field edges on 64 m quad texturing | **Snap each survey line to the nearest quad edge**: straight lines, fields 6 or 7 quads (384 or 448 m), the mile true on average; the no-grid rule still holds for natural ground |
+| 4 | Palette | **Ripe wheat, young wheat, ploughed fallow, stubble** (each with a 90 degree row variant), **scoured earth and drift sand**, **short-grass prairie, red-brown breaks earth**; no creek-bottom green |
+| 5 | Water | **Dry draws only**; a flowing river is #452's |
+| 6 | Relief | **Rolling**: swells of about 10 to 30 m, breaks 40 to 80 m deep on most seeds, a butte of 30 to 90 m on some; the exact targets come from real elevation data in the brief |
+| 7 | Buildings | **Farmstead** (frame house, gambrel barn, windmill, round grain bins) and **grain town** (elevator, false-front stores, houses); rail buildings wait for #452 |
+| 8 | Missions | **Elevator a landmark, towns sites** for strikes and ground defences; **derelict farms with tents and crates are pirate bases**; farmsteads otherwise scenery; pads as shipped |
+| 9 | Pirate props | **All generated** (tents and crates), the first destructible generated models, reusable on every map |
+| 10 | Destruction | **Every new model gets a wreck variant** from its generator, swapped in on death with the borrowed explosion and smoke, under the chapters' hit-point and wreck rules |
+| 11 | Plants | **Shelterbelts** along some section lines and round farms, **farmstead trees** (dead at derelict farms); no scrub, no lone cottonwoods; tumbleweed is #453 |
+| 12 | Borrowed chapter | **C2** for sky, light, effects and set pieces; a biome's own sky is #454 |
+| 13 | Density | **About one farmstead per section, a third derelict; 2 to 4 towns and 2 to 4 pirate bases a world**, all profile values; Deck frame time checked before any rise |
+| 14 | Port | **Amarillo**: grain, cattle, helium |
+| 15 | Reference pictures | **Gathered by the orchestrator** (public-domain FSA photographs at the Library of Congress, aerial views of the survey grid), kept outside the repo; the user strikes any before signing the brief |
+
+## ⚠ Read this before implementing anything
+
+No claim here has been disproven yet. The evidence is uneven:
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code, with the data that proves it** | none | |
+| **Direction sound, magnitude a judgement call** | none | |
+| **Leads only, no mechanism yet** | A1 to E10 | Everything rests on the grilling and on `generated-biomes.md`'s recipe, which no briefed biome has tested. Correct the recipe wherever it proves incomplete. |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy. Item agents run in their own worktrees.
+
+## What the data actually ships
+
+What the session established about the existing machinery (from a read-only search, not yet traced
+per item):
+
+- A profile names its borrowed chapter in one field (`"chapter": "C2"`, `desert_profile.json:3`).
+  Profiles name no buildings; their only model names are `plants.bed_tree_models`.
+- Buildings are placed by the tile scripts' `OBJECTS` dicts, `(kind, name, x, z, heading, radius[,
+  chapter])`, a node copied by name from a chapter (C2 by default), checked and written by
+  `tile_core.add_objects` (`tile_core.py:435`). The base-flat takes C2's filmbuild08/01, apbuild03 and
+  resbuild04; the airfield adds C1's hangars, water tower and fuel station.
+- No chapter object is named tent, barrel, barn, farm, windmill or silo. C3 has destructible crates
+  (`crate**`, `CSVM.Tests/NameResolverTests.cs:62-68`), which decision 9 does not use.
+- A building generator exists: `CSVM/data/city_models/c5.py` on `city_blender.py`, run by
+  `scripts/MakeVegetationModel.ps1 -Folder city_models -Species c5 -NoRender`, exporting
+  `<chapter>/<model>.glb.bin` that `CSVM/src/Mech3/CityModels.cs` loads. Those models dress existing
+  chapter nodes, which keep the original mesh's collision; no generated model yet stands alone, collides,
+  or dies.
+- Generated ground textures one 64 m quad at a time (`GeneratedWorld.AddTextures`), on 1 km tiles.
+
+<TODO: trace how a generated world's objects become scene nodes, collide, and take damage, before C6.>
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the reference
+
+1. ☐ A1 The look brief, signed off
+2. ☐ A2 Ground pictures and palette contact sheet
+
+### Wave B, the land
+
+3. ☐ B3 Profile and tiles: rolling land, dry breaks, rare butte
+4. ☐ B4 The survey grid, field kinds and drought patches
+
+### Wave C, the models
+
+5. ☐ C5 The farm and town model generator, with wreck variants
+6. ☐ C6 Destructible generated models
+
+### Wave D, the settlement
+
+7. ☐ D7 Farmsteads, towns and pirate bases on the grid
+8. ☐ D8 Shelterbelts and farmstead trees
+
+### Wave E, missions
+
+9. ☐ E9 Elevator landmarks, town and pirate-base sites
+10. ☐ E10 The Amarillo port, and every career job flown
+
+## Dependency and parallelism notes
+
+A1 blocks everything. A2 then B3 then B4 is a chain, each waiting for the user's verdict on its
+montage. C5 needs only A1 (its models are judged against the brief) and can run beside A2 to B4; C6
+needs C5's wreck variants. D7 needs B4 and C6; D8 needs B4 and can run beside C5 and C6. E9 needs D7;
+E10 needs E9. File contention: B3, B4, D7 and D8 all edit `plains_profile.json` and `plains_tiles.py`,
+so never run two of them in parallel worktrees; C5 owns `CSVM/data/plains_models/` (or wherever the
+generator lands), C6 owns the C# destructible path.
+
+---
+
+# Wave A, the reference
+
+## A1 ☐ The look brief, signed off
+
+**Goal.** A look brief the user signs off: the land in the user's words (decisions 1 to 15), target
+numbers from real landforms, and reference pictures, so every later montage has something to stand
+beside.
+
+**Evidence (confidence: lead-only).** `generated-biomes.md` "The reference" defines a brief's contents;
+no brief has been written before.
+
+**Approach.** Gather public-domain FSA photographs (farmsteads, elevators, fields, shelterbelts, drought
+ground) and aerial views of the survey grid into a folder outside the repo. Measure height, slope and
+relief percentiles, breaks depth and butte height from public elevation data over rolling central and
+western Kansas and the Panhandle breaks; set ground-share targets from the decisions. Write the brief,
+send a contact sheet of the pictures, and ask the user to strike any and sign off.
+<TODO: which elevation dataset and which sample areas.>
+<TODO: where the brief's text lives: the run log, or a repo doc without the pictures.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** The user's sign-off through AskUserQuestion.
+
+**⚠ Traps.** No picture or downloaded data enters the repo. Real numbers stand where a chapter's would;
+a number near them does not settle a look.
+
+## A2 ☐ Ground pictures and palette contact sheet
+
+**Goal.** The Plains ground pictures (decision 4), 256 px and 1024 px, judged on a contact sheet before
+any landform work.
+
+**Evidence (confidence: lead-only).** `generated-biomes.md` step 2; `CSVM/data/generated_ground/
+<biome>_ground.py` on `ground_textures.py` makes them.
+
+**Approach.** Write `plains_ground.py` (`BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`,
+`GROUPS`) with ripe wheat, young wheat, ploughed fallow and stubble, each with a 90 degree row variant,
+scoured earth, drift sand, short-grass prairie and breaks earth. Show the contact sheet beside A1's
+pictures.
+
+**Model recommendation.** <TODO>
+
+**Verify.** The user's verdict on the contact sheet. <TODO: a tiling check at quad scale.>
+
+**⚠ Traps.** A wrong palette is cheap here and costly once every shot carries it. The drought and breaks
+grounds sit close to the desert's palette; the fields are what separate the biomes.
+
+# Wave B, the land
+
+## B3 ☐ Profile and tiles: rolling land, dry breaks, rare butte
+
+**Goal.** `--stage=generated:plains,<seed>` lays rolling land with dry breaks and a butte on some seeds,
+textured with A2's prairie and breaks grounds, matching A1's numbers.
+
+**Evidence (confidence: lead-only).** `generated-biomes.md` step 3; `BiomeProfile.Known` discovers
+`plains_profile.json`; `plains_tiles.py` on `tile_core.py` writes `plains.json`.
+
+**Approach.** Copy the desert profile, set `"chapter": "C2"`, the ground kinds and the pad values; write
+`plains_tiles.py`. Cost each shape in tiles first: a world-space field held off pins costs none, a new
+corner class or seam multiplies the solve set. The breaks are cut as dry draws; the butte as a field
+or a set piece. <TODO: which shapes are tiles and which are fields.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** A table of now against A1's targets; a montage beside A1's pictures (overviews, Enhanced
+obliques, Rich on and off); the desert's world hash unmoved (seeds 1 to 40, both layouts, as `git log
+--grep="generated-biomes A1"` describes); `RunTests.ps1 -Quick`.
+
+**⚠ Traps.** Every profile key is required, and a new group lays nothing in the desert and island
+profiles. Natural ground keeps the no-grid rule.
+
+## B4 ☐ The survey grid, field kinds and drought patches
+
+**Goal.** A true-mile survey grid laid in world space over the rolling land, its lines snapped to quad
+edges, its quarter-quarters textured as wheat, fallow and stubble with alternating row directions, the
+breaks left as prairie, and drought patches on some seeds.
+
+**Evidence (confidence: lead-only).** Decisions 2, 3 and 1. Pads and the islands' highlands are the
+existing world-space fields to follow.
+
+**Approach.** A new profile group (section size, quarter split, field-kind shares, drought share and
+patch size) that lays nothing in the other profiles. Lines round to the nearest 64 m quad edge, so a
+field is 6 or 7 quads wide and the grid drifts against the 1 km tiles. Fields stop at the breaks and
+on steep ground. <TODO: how the grid sets a quad's ground kind, and whether a pad overrides a field.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** A montage (overview from altitude, low oblique across the grid, a drought patch) for the
+user's verdict; the desert hash unmoved; `-Quick`.
+
+**⚠ Traps.** A field edge falling on a tile seam must not show the seam. Snapped fields read blocky up
+close: if the user rejects the look, a field mask in the ground shader is the alternative decision 3
+turned down.
+
+# Wave C, the models
+
+## C5 ☐ The farm and town model generator, with wreck variants
+
+**Goal.** Generated models for the farmstead (frame house, gambrel barn, windmill, grain bins, with
+derelict variants), the grain town (elevator, false-front stores, houses), wall and bell tents and
+crates, each with a wreck variant, judged in a montage beside A1's pictures.
+
+**Evidence (confidence: lead-only).** The C5 generator (`CSVM/data/city_models/c5.py`,
+`city_blender.py`, `MakeVegetationModel.ps1`) is the pattern to follow.
+
+**Approach.** A new Blender generator beside `city_models` on `city_blender.py`'s helpers, writing
+`.glb.bin` near and far variants and wrecks. <TODO: folder name, texture approach, polygon budgets, LOD
+distances.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** A model montage (each model, its derelict variant and its wreck) for the user's verdict.
+<TODO: a Deck draw-cost check.>
+
+**⚠ Traps.** Nothing copies a game asset; the models are original. Crates and tents are meant for every
+map, so they carry no Plains-only texture.
+
+## C6 ☐ Destructible generated models
+
+**Goal.** A generated model placed in a world collides, takes damage, plays the borrowed explosion and
+smoke on death, and swaps to its wreck, under the same hit-point and wreck rules as chapter objects.
+
+**Evidence (confidence: lead-only).** Chapter destructibles swap to a wreck model; no generated model
+stands alone, collides or dies today (C5's city models dress existing chapter nodes).
+<TODO: trace the chapter destructible path (hit points, wreck swap, effects, collision) and decide how a
+generated model joins it.>
+
+**Approach.** <TODO: after the trace.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: an engine suite that destroys each model and checks the wreck; a probe strike on a
+generated crate stack.> Goldens unmoved; the 8-chapter regression unchanged.
+
+**⚠ Traps.** Damage is simulation state: a generated destructible must stay deterministic and must not
+move the chapters' goldens.
+
+# Wave D, the settlement
+
+## D7 ☐ Farmsteads, towns and pirate bases on the grid
+
+**Goal.** About one farmstead per section (a third derelict), 2 to 4 grain towns and 2 to 4 pirate bases
+at derelict farms (tents and crates beside them) stand on the grid, all profile values.
+
+**Evidence (confidence: lead-only).** Decisions 8 and 13.
+
+**Approach.** Place farmsteads at field corners from B4's grid, towns at section crossings on flat ground,
+pirate bases at a share of the derelict farms; derelict farms follow the drought patches. <TODO: world-
+space placement or tile objects; how placement keeps off pads and breaks.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** A montage for the user's verdict; a Deck frame-time check at the shipped density; the desert
+hash unmoved; `-Quick`.
+
+**⚠ Traps.** Density is frame time on the Deck; measure before raising it.
+
+## D8 ☐ Shelterbelts and farmstead trees
+
+**Goal.** Windbreak tree rows along some section lines and round farmsteads, and a tree cluster at each
+farmstead (dead at derelict farms), under Rich and with Rich off.
+
+**Evidence (confidence: lead-only).** Decision 11. `plants.bed_tree_models` and the vegetation
+generators exist. <TODO: whether rows along a line fit the plant scatter or need their own placement.>
+
+**Approach.** <TODO>
+
+**Model recommendation.** <TODO>
+
+**Verify.** A montage, Rich on and off, for the user's verdict.
+
+**⚠ Traps.** <TODO>
+
+# Wave E, missions
+
+## E9 ☐ Elevator landmarks, town and pirate-base sites
+
+**Goal.** Each town's elevator is a landmark (patrol waypoint, zeppelin circuit); a town and a pirate base
+are sites a strike or ground defence can name, beside the pads.
+
+**Evidence (confidence: lead-only).** `SiteCatalogue`, `MissionGenerator.PadsFor` and the volcano
+landmarks are the pattern (`git log --grep="generated-biomes C15"`).
+
+**Approach.** <TODO>
+
+**Model recommendation.** <TODO>
+
+**Verify.** Probe strikes on a town and a pirate base won with zero engine errors. <TODO: seeds.>
+
+**⚠ Traps.** A chapter catalogue offers no towns, so chapter sorties stay as they were.
+
+## E10 ☐ The Amarillo port, and every career job flown
+
+**Goal.** Amarillo's board offers the Plains contracts (grain, cattle, helium), and every career job flies
+over a Plains world.
+
+**Evidence (confidence: lead-only).** `generated-biomes.md` step 5: a `career_ports.json` row and a
+`CareerTunes.CargoPortGoods` row, appended so saved port indices stand.
+
+**Approach.** <TODO>
+
+**Model recommendation.** <TODO>
+
+**Verify.** Every career job won on a Plains world by probe; the complete battery.
+
+**⚠ Traps.** Port rows are appended, never inserted. The career screens are placeholders.
