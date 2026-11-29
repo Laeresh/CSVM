@@ -98,6 +98,9 @@ public class OriginalCoverageTests : IDisposable
     // The career's bridge through the scratch store's one gang.
     private static readonly string[] CareerBridge = { OriginalShell.CareerKey, CareerRosterPage.GangRowPrefix + "0" };
 
+    // The logbook's Chart: the roster's spine picks the gang's log, OPEN opens it.
+    private static readonly string[] LogbookChart = Then(CareerBridge, CareerRosterShelf.OpenKey);
+
     // A contract taken and flown to its briefing, and the way off the board that drops it again. The
     // scratch gang's board reads client defence, cargo raid, cargo raid, escort, zeppelin assault; the
     // walk takes its fourth, which seats wingmen.
@@ -206,11 +209,11 @@ public class OriginalCoverageTests : IDisposable
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         // The three logbook tabs the scrapbook has no page for, under --career-logbook. A blank spread
         // has no row of its own, so Back closes it onto the chart and Back again leaves the career.
-        new("career-logbook-aircraft", OriginalScreen.CareerAircraft, Then(CareerBridge, OriginalLogbookScreen.TabKey(5)),
+        new("career-logbook-aircraft", OriginalScreen.CareerAircraft, Then(LogbookChart, OriginalLogbookScreen.TabKey(5)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
-        new("career-logbook-zeppelin", OriginalScreen.CareerZeppelin, Then(CareerBridge, OriginalLogbookScreen.TabKey(6)),
+        new("career-logbook-zeppelin", OriginalScreen.CareerZeppelin, Then(LogbookChart, OriginalLogbookScreen.TabKey(6)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
-        new("career-logbook-timeline", OriginalScreen.CareerTimeline, Then(CareerBridge, OriginalLogbookScreen.TabKey(9)),
+        new("career-logbook-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open

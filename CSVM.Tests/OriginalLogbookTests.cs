@@ -263,7 +263,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheChart_OffersNoScuttle_AndTheRosterScuttlesTheGangUnderItsPlaque_AfterAsking()
+    public void TheChart_OffersNoScuttle_AndTheRosterScuttlesThePickedGangOnly_AfterAsking()
     {
         var shell = Bridge(logbook: true, out var career);
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerBridgePage.ScuttleKey);
@@ -274,20 +274,98 @@ public class OriginalLogbookTests
         Press(shell, CareerRosterPage.StartKey);
         shell.Step(new MenuCommands { Back = true });
         Press(shell, OriginalShell.CareerKey);
-        string kestrels = CareerRosterShelf.ScuttleRowPrefix + career.Careers.ToList().IndexOf("Black Kestrels").ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        Press(shell, kestrels);
+        // No log is picked yet, so neither OPEN nor SCUTTLE stands.
+        Assert.DoesNotContain(shell.Rows, r => r.Key is CareerRosterShelf.OpenKey or CareerRosterShelf.ScuttleKey);
+        Press(shell, GangKey(career, "Black Kestrels"));
+        Press(shell, CareerRosterShelf.ScuttleKey);
         Assert.Equal("Scuttle Black Kestrels? The gang and its save are gone for good.", shell.Dialog!.Message);
         Press(shell, OriginalShell.DialogNoKey);
         Assert.Equal(2, career.Careers.Count);
-        Press(shell, kestrels);
+        Press(shell, CareerRosterShelf.ScuttleKey);
         Press(shell, OriginalShell.DialogYesKey);
 
         Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
         Assert.Null(career.Current);
         Assert.Equal(new[] { "Rusty Gulls" }, career.Careers);
-        Assert.Equal(new[] { CareerRosterPage.GangRowPrefix + "0", CareerRosterShelf.ScuttleRowPrefix + "0", CareerRosterPage.NameKey, CareerRosterPage.StartKey },
-            shell.Rows.Select(r => r.Key));
+        Assert.Equal(new[] { CareerRosterPage.GangRowPrefix + "0", CareerRosterPage.NameKey, CareerRosterPage.StartKey }, shell.Rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public void TheRoster_PicksALogOnTheFirstPress_MovesThePickOnAnother_AndOpensItOnOpen()
+    {
+        var shell = Shell(logbook: true, out var career);
+        Assert.True(career.Start("Black Kestrels"));
+        Assert.True(career.Start("Rusty Gulls"));
+        career.Close();
+        Press(shell, OriginalShell.CareerKey);
+
+        Press(shell, GangKey(career, "Rusty Gulls"));
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
+        Assert.Null(career.Current);
+        Assert.Equal("RUSTY GULLS", OpenLogHeading(shell));
+
+        // A second gang's spine moves the pick; its log lies open in place of the first's.
+        Press(shell, GangKey(career, "Black Kestrels"));
+        Assert.Equal("BLACK KESTRELS", OpenLogHeading(shell));
+        Assert.Null(career.Current);
+
+        // Back puts the log back on the shelf; OPEN opens the picked gang onto the Chart.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRosterShelf.OpenKey);
+        Press(shell, GangKey(career, "Black Kestrels"));
+        Press(shell, CareerRosterShelf.OpenKey);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal(0, shell.Logbook!.Tab);
+        Assert.Equal("Black Kestrels", career.Current!.Name);
+
+        // Coming back, no log lies open.
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.CareerKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRosterShelf.OpenKey);
+    }
+
+    [Fact]
+    public void ThePickedLog_ShowsTheSavesFigures_AndWhatsNext()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        var before = DateTime.Now.AddSeconds(-2);
+        Assert.True(career.Wait());
+        var after = DateTime.Now.AddSeconds(2);
+        shell.Step(new MenuCommands { Back = true });
+
+        // Last saved is the save file's write time: the save holds no time of its own.
+        var saved = career.Peek("Rusty Gulls")!.Value.Saved;
+        Assert.InRange(saved, before, after);
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, GangKey(career, "Rusty Gulls"));
+
+        var summary = CareerRosterContent.Summary(career.Peek("Rusty Gulls")!.Value.State, saved);
+        Assert.Equal(new[]
+        {
+            "Last saved " + saved.ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            "Day 1, week 1",
+            "Cash " + CareerWords.Money(state.Ledger.Cash),
+            "Planes " + state.Planes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "Crew " + state.Hands.Crew.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        }, summary);
+        var lines = Lines(shell);
+        Assert.All(summary, l => Assert.Contains(l, lines));
+        Assert.Contains("WHAT'S NEXT", lines);
+
+        // With no contract taken, what's next is the Chart's first coming event; with one, its two telegram lines.
+        var read = career.Peek("Rusty Gulls")!.Value.State;
+        Assert.Equal(new[] { CareerChartContent.Coming(read)[0] }, CareerRosterContent.Next(read));
+        Assert.Equal("Next payday: day 7", CareerRosterContent.Next(read)[0]);
+        Assert.Contains("Next payday: day 7", lines);
+        Assert.True(career.Open("Rusty Gulls") && career.Accept(career.Current!.Voyage.Board.Offers[0].Id));
+        career.Close();
+        var taken = career.Peek("Rusty Gulls")!.Value.State;
+        Assert.Equal(CareerChartContent.Orders(taken).Take(2), CareerRosterContent.Next(taken));
+        Assert.StartsWith("Contract: ", CareerRosterContent.Next(taken)[0]);
+        Assert.Null(career.Current);
     }
 
     [Fact]
@@ -322,12 +400,17 @@ public class OriginalLogbookTests
         Assert.False(Row(shell, CareerRosterPage.StartKey).Enabled);
         Assert.Contains(Lines(shell), l => l == CareerRosterContent.Refusal(career, "Rusty Gulls"));
 
-        // The saved gang's spine stands left of the blank log, both inside the board, and opens it onto the Chart.
+        // The saved gang's spine stands left of the blank log, both inside the board; picked, then OPEN, it opens onto the Chart.
         var spine = Row(shell, CareerRosterPage.GangRowPrefix + "0");
         Assert.Equal("Rusty Gulls", spine.Label);
         Assert.True(spine.X + spine.Width < Row(shell, CareerRosterPage.NameKey).X && spine.X > 0f);
         Assert.Contains(Lines(shell), l => l == "RUSTY GULLS");
         Press(shell, CareerRosterPage.GangRowPrefix + "0");
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
+        var open = Row(shell, CareerRosterShelf.OpenKey);
+        var start = Row(shell, CareerRosterPage.StartKey);
+        Assert.True(open.X + open.Width < start.X, "the open log keeps clear of START");
+        Press(shell, CareerRosterShelf.OpenKey);
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal(0, shell.Logbook!.Tab);
         Assert.Equal("Rusty Gulls", career.Current!.Name);
@@ -347,7 +430,6 @@ public class OriginalLogbookTests
 
         var spines = shell.Rows.Where(r => r.Key.StartsWith(CareerRosterPage.GangRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(8, spines.Count);
-        Assert.Equal(8, shell.Rows.Count(r => r.Key.StartsWith(CareerRosterShelf.ScuttleRowPrefix, StringComparison.Ordinal)));
         var start = Row(shell, CareerRosterPage.StartKey);
         Assert.True(spines[0].X > 0f && start.X + start.Width < BoardFit.WideWidth);
         Assert.All(spines.Zip(spines.Skip(1)), p => Assert.True(p.First.X + p.First.Width < p.Second.X));
@@ -356,6 +438,14 @@ public class OriginalLogbookTests
         // The empty name box asks for a name while the cursor stands elsewhere.
         Assert.Equal(spines[0].Key, shell.FocusedKey);
         Assert.Contains(Lines(shell), l => l == "NAME THE GANG");
+
+        // The last gang's log lies open on the board, clear of START, its plaques pressable over the spines' feet.
+        Press(shell, spines[^1].Key);
+        var open = Row(shell, CareerRosterShelf.OpenKey);
+        var cover = Row(shell, CareerRosterShelf.OpenLogKey);
+        Assert.True(cover.X > 0f && cover.X + cover.Width < start.X && cover.Y + cover.Height <= BoardFit.AuthoredHeight);
+        Assert.True(open.Enabled && Row(shell, CareerRosterShelf.ScuttleKey).Enabled);
+        Assert.Equal(-1, OriginalRow.HitTest(shell.Rows, spines[5].X + 4f, cover.Y + 4f));
     }
 
     [Fact]
@@ -1407,6 +1497,14 @@ public class OriginalLogbookTests
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    // The first line on the roster's open log, below the spines' labels: the picked gang's name.
+    private static string OpenLogHeading(OriginalShell shell) =>
+        shell.Compose().Overlays.SelectMany(o => o.Lines).First(l => l.Y >= CareerRosterShelf.OpenY).Text;
+
+    // The roster's spine of a saved gang.
+    private static string GangKey(CareerFeature career, string gang) =>
+        CareerRosterPage.GangRowPrefix + career.Careers.ToList().IndexOf(gang).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string PortIndex(string id) =>
         CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);

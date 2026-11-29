@@ -130,21 +130,34 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // career:roster-shelf fills the roster aid's shelf to eight gangs, the cursor in the name box. On roster-picked the
-        // cursor stands on the third gang's spine, and on roster-scuttle that gang's SCUTTLE asks.
-        bool scuttle = aid == CareerPoseAid.Aid + ":roster-scuttle", picked = scuttle || aid == CareerPoseAid.Aid + ":roster-picked";
-        if ((picked || aid == CareerPoseAid.Aid + ":roster-shelf") && _scrapbook.Pose(CareerPoseAid.Aid))
+        // career:roster-shelf fills the roster aid's shelf to eight gangs, the cursor in the name box. On roster-picked
+        // Hollywood Hellcats' log lies open with the cursor on OPEN, and on roster-scuttle its SCUTTLE asks. On
+        // roster-contract Rusty Gulls take the board's first offer and their log lies open.
+        string? roster = aid.StartsWith(CareerPoseAid.Aid + ":roster-", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 8)..] : null;
+        if (roster is "shelf" or "picked" or "scuttle" or "contract" && _scrapbook.Pose(CareerPoseAid.Aid))
         {
             foreach (string gang in new[] { "Rusty Gulls", "Black Kestrels", "Gulf Raiders", "Hollywood Hellcats", "Salton Sea Dogs", "Red Mesa Flyers" })
             {
                 _career.Start(gang);
             }
 
-            _career.Close();
-            _host.FocusKey(picked ? CareerRosterPage.GangRowPrefix + "2" : CareerRosterPage.NameKey);
-            if (scuttle)
+            if (roster == "contract" && _career.Open("Rusty Gulls"))
             {
-                _shelf.Activate(new OriginalRow(CareerRosterShelf.ScuttleRowPrefix + "2", string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+                _career.Accept(_career.Current!.Voyage.Board.Offers[0].Id);
+            }
+
+            _career.Close();
+            static OriginalRow Press(string key) => new(key, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null);
+            int picked = _career.Careers.ToList().IndexOf(roster == "contract" ? "Rusty Gulls" : "Hollywood Hellcats");
+            if (roster != "shelf")
+            {
+                _shelf.Activate(Press(CareerRosterPage.GangRowPrefix + picked.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            _host.FocusKey(roster == "shelf" ? CareerRosterPage.NameKey : CareerRosterShelf.OpenKey);
+            if (roster == "scuttle")
+            {
+                _shelf.Activate(Press(CareerRosterShelf.ScuttleKey));
             }
 
             return true;
@@ -306,7 +319,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool Back()
     {
-        if ((Page?.Back() ?? false) || (SortiePage?.Back() ?? false))
+        if ((Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
         {
             return true;
         }

@@ -75,6 +75,11 @@ public sealed class CareerFeature : IMenuFeature
         return finished;
     }
 
+    /// <summary>The saved career <paramref name="name"/> as read, without opening it, and when it was last saved; null when it
+    /// does not read. The roster's picked log shows it.</summary>
+    public (CareerState State, DateTime Saved)? Peek(string name) =>
+        _store().Load(name) is { } state ? (state, _store().SavedAt(name)) : null;
+
     /// <summary>Why <paramref name="name"/> cannot start a career, or null when it can.</summary>
     public string? NameRefusal(string name)
     {

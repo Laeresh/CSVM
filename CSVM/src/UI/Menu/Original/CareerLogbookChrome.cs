@@ -359,6 +359,9 @@ internal sealed class CareerLogbookChrome
         }
     }
 
+    /// <summary>The focus mark round a row that draws nothing else.</summary>
+    public void ComposeFocus(OriginalRow row, BoardLayers layers) => Outline(row, 0f, layers);
+
     /// <summary>A closed log standing spine out with its body's top left at (x, y), a saved gang's or the
     /// <paramref name="blank"/> one. Its <paramref name="words"/> run down the label, top to bottom as a spine reads.
     /// They stand centred, or from the top as a name box's with a <paramref name="caret"/>. <paramref name="focus"/> outlines a row on it.</summary>
@@ -405,6 +408,28 @@ internal sealed class CareerLogbookChrome
         float cx = anchor.X < x + (TagWidth / 2f) ? x + TagTipInset : x + TagWidth - TagTipInset;
         float cy = anchor.Y < y + (height / 2f) ? y + TagTipInset : y + height - TagTipInset;
         return (cx, cy);
+    }
+
+    /// <summary>A log lying open on the table, its leather's top left at (x, y), each half <paramref name="half"/> wide and
+    /// <paramref name="height"/> tall. It is <see cref="ComposeLog"/>'s boards and pages stretched, with no veil.</summary>
+    internal static void ComposeOpenLog(BoardLayers layers, float x, float y, float half, float height)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float sx = half / LogHalf, sy = height / LogHeight;
+        layers.Pictures.Add(Picture("log_board_left", x - (BoardMargin * sx), y - (BoardMargin * sy), 493f, 578f, drawnWidth: 493f * sx, drawnHeight: 578f * sy));
+        layers.Pictures.Add(Picture("log_board_right", x + half - (BoardMargin * sx), y - (BoardMargin * sy), 493f, 578f, drawnWidth: 493f * sx, drawnHeight: 578f * sy));
+        var (left, right) = OpenPages(x, y, half, height);
+        layers.Pictures.Add(Picture("page_left", left.X, left.Y, PageWidth, PageHeight, drawnWidth: left.Width, drawnHeight: left.Height));
+        layers.Pictures.Add(Picture("page_right", right.X, right.Y, PageWidth, PageHeight, drawnWidth: right.Width, drawnHeight: right.Height));
+    }
+
+    /// <summary>The two pages of <see cref="ComposeOpenLog"/>'s log, left then right.</summary>
+    internal static ((float X, float Y, float Width, float Height) Left, (float X, float Y, float Width, float Height) Right) OpenPages(
+        float x, float y, float half, float height)
+    {
+        float sx = half / LogHalf, sy = height / LogHeight;
+        (float X, float Y, float Width, float Height) left = (x + (17f * sx), y + (16f * sy), PageWidth * sx, PageHeight * sy);
+        return (left, left with { X = x + half });
     }
 
     /// <summary>A standing log's label, where its words run, for the body's top left at (x, y) (<c>slots.json</c>'s spine).</summary>

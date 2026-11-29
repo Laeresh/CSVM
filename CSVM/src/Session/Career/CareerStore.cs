@@ -586,6 +586,9 @@ public sealed class CareerStore
     /// <summary>The file a career named <paramref name="name"/> saves to.</summary>
     public string PathFor(string name) => Path.Combine(_dir, CustomPlaneStore.FileKey(name) + Extension);
 
+    /// <summary>When the career <paramref name="name"/> was last saved: its file's write time, local. The save holds no time of its own.</summary>
+    public DateTime SavedAt(string name) => File.GetLastWriteTime(PathFor(name));
+
     private static CareerState? Read(string path) => AtomicFile.ReadAllText(path) is { } text ? Deserialize(text) : null;
 
     private static void WriteLedger(Utf8JsonWriter w, Ledger ledger)
