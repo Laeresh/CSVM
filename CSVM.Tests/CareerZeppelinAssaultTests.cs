@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Extraction;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.Session.Career;
@@ -133,6 +134,31 @@ public class CareerZeppelinAssaultTests
         Assert.True(record.CannonFireRange > 0f);
         Assert.Empty(record.Targets);
         Assert.NotNull(AiNets.ByName(nets, record.Net));
+    }
+
+    // #433: a struck prize boards at its crane's hook point or else its cargo bay, never at the hull's origin.
+    // The generated stages borrow C2's and C3's hulls.
+    [ExtractedDataTheory]
+    [InlineData("C1")]
+    [InlineData("C1B")]
+    [InlineData("C1C")]
+    [InlineData("C2")]
+    [InlineData("C2B")]
+    [InlineData("C3")]
+    [InlineData("C4")]
+    [InlineData("C5")]
+    public void EachWorldsPrizes_CarryADock(string chapter)
+    {
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var gamez = GameZ.Load(SessionPaths.ChapterGamez(TestData.ExtractedRoot!, chapter));
+        IEnumerable<GameZNode> Under(GameZNode node) => node.Children.SelectMany(i => Under(gamez.Nodes[i]).Prepend(gamez.Nodes[i]));
+        foreach (var prize in new[] { harvested.Assault!.Value, harvested.Cargo!.Value })
+        {
+            var docks = Under(gamez.FindByName(prize.Node)!).Select(n => n.Name)
+                .Where(n => n.Equals("hookpoint", StringComparison.OrdinalIgnoreCase) || n.Equals(SiteCatalogue.CargoBayNode, StringComparison.OrdinalIgnoreCase)).ToList();
+            _out.WriteLine($"{chapter}: {prize.Node} from {prize.Mission} docks at {string.Join(", ", docks)}");
+            Assert.NotEmpty(docks);
+        }
     }
 
     [ExtractedDataFact]
