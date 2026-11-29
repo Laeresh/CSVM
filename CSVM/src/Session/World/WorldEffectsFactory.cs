@@ -264,6 +264,16 @@ public sealed class WorldEffectsFactory
         return set;
     }
 
+    /// <summary>Hands the world runtime's effect calls to the world-effects runtime, and its copy
+    /// moves to that runtime's followers. Public so a suite replicating the session wires the same.</summary>
+    public static void RouteEffects(AnimRuntime worldRuntime, AnimRuntime effects)
+    {
+        worldRuntime.ExternalEffect = (name, pt, node, follow) =>
+            effects.Handles(name) && effects.PlayEffectAt(name, pt, node, follow: follow);
+        worldRuntime.ExternalEffectStop = name => effects.Stop(name);
+        worldRuntime.CopyMoving = effects.ReleaseFollowersOf;
+    }
+
     /// <summary>The session's one world-effects runtime, the only way to reach
     /// <see cref="BuildWorldEffectsRuntime"/>; a second entry point recreates the two-runtimes bug.
     /// Wired into <see cref="AnimRuntime.ExternalEffect"/> and (when <paramref name="projectiles"/>
@@ -295,11 +305,7 @@ public sealed class WorldEffectsFactory
         effects.ContributeLightsTo(worldRuntime.Lights);
         effects.LightReplacedAnimNames = ReplacedLightAnimNames();
         if (worldRuntime.ExternalEffect == null)
-        {
-            worldRuntime.ExternalEffect = (name, pt, node, follow) =>
-                effects.Handles(name) && effects.PlayEffectAt(name, pt, node, follow: follow);
-            worldRuntime.ExternalEffectStop = name => effects.Stop(name);
-        }
+            RouteEffects(worldRuntime, effects);
         if (projectiles != null && projectiles.EffectSink == null)
         {
             projectiles.EffectSink = (name, pt, orient, ringOrient, ttl) =>

@@ -443,6 +443,9 @@ public sealed class TemplateStage<TNode>
             _follows.Add((root!, site, local));
     }
 
+    /// <summary>Ends every follow whose site matches; those roots hold where they stand.</summary>
+    public void Unfollow(Func<TNode, bool> siteMatches) => _follows.RemoveAll(f => siteMatches(f.Site));
+
     /// <summary>Re-places every following root on its site's current pose, once per frame from the
     /// runtime's advance, BEFORE the emitters read their hosts. A root whose site was freed stops
     /// where it is.</summary>
