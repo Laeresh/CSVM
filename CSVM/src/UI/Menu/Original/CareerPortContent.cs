@@ -65,6 +65,39 @@ internal static class CareerPortContent
         string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
         + (state.Market.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
 
+    /// <summary>The logbook Market tab's table, BUY's or <paramref name="sell"/>'s: each row's port page key, cells and
+    /// refusal. BUY is the shelf's rounds and rockets, then the market's guns and engines; SELL the hold's crates, then its
+    /// parts, rounds and rockets. Airframes, the gang's planes and the prizes are the Aircraft and Zeppelin tabs', and the
+    /// brig stays on the sale page. A trade row's key is its <see cref="TradeLines"/> index with no found plane asking.</summary>
+    public static List<(string Key, string Text, string? Why)> MarketLines(CareerFeature career, CareerState state, bool sell)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<(string Key, string Text, string? Why)>();
+        var shelf = sell ? new List<(AmmoLine? Rounds, string? Rocket)>() : ShelfLines(state);
+        for (int i = 0; i < shelf.Count; i++)
+        {
+            lines.Add((CareerPortPage.ShelfRowPrefix + i.ToString(CultureInfo.InvariantCulture), ShelfText(career, state, shelf[i]), Short(state, Price(state, shelf[i]))));
+        }
+
+        // The sale's prize rows run two a found plane, two a zeppelin, two a crate kind, three a captive, then the planes.
+        var spoils = state.Spoils;
+        int crates = 2 * (spoils.FoundPlanes.Count + spoils.ZeppelinPrizes.Count);
+        int cratesEnd = crates + (2 * spoils.Crates.Count(c => c.Value > 0));
+        int hold = cratesEnd + (3 * spoils.Captives.Count) + state.Planes.Count;
+        int airframes = state.Voyage.Shelf.Airframes.Count();
+        var trade = TradeLines(career, state, !sell, null, _ => { });
+        for (int i = 0; i < trade.Count; i++)
+        {
+            if (sell ? (i >= crates && i < cratesEnd) || i >= hold : i >= airframes)
+            {
+                lines.Add((CareerPortPage.TradeRowPrefix + i.ToString(CultureInfo.InvariantCulture), trade[i].Text, trade[i].Why));
+            }
+        }
+
+        return lines;
+    }
+
     /// <summary>The market page's or the sale page's table rows, each with why it is refused (null when live) and
     /// what a press does. A buy is refused when cash does not cover it, and an airframe with the deck full; a
     /// plane's sale while no other could fly. A row leads with what is left or held. The sale page's prize rows

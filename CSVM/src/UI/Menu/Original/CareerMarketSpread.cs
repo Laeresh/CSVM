@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Session.Career;
+using CSVM.UI.Boards;
+using static CSVM.UI.Menu.Original.CareerLogbookChrome;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// The logbook's Market tab, the port's ammunition and parts as a spread. BUY and SELL are paper tabs along the spread's
+/// top. Each shows only its own table (<see cref="CareerPortContent.MarketLines"/>) down the left page.
+/// The picked line stands on the right page with its one BUY or SELL plaque. That plaque keeps <see cref="CareerPortPage"/>'s
+/// key and enabled rule, and a press goes to that page.
+/// </summary>
+internal sealed class CareerMarketSpread : CareerLogbookPage
+{
+    /// <summary>The BUY and SELL paper tabs.</summary>
+    public const string BuyKey = "LM_BUY";
+    public const string SellKey = "LM_SELL";
+
+    /// <summary>A table line's row on the left page ahead of its index; a press picks it.</summary>
+    public const string ItemRowPrefix = "LM_ITEM_";
+
+    // The paper tabs stand up from the left page's top edge over the leather.
+    private const float SubTabY = PageY - 20f;
+    private const float SubTabWidth = 84f;
+    private const float SubTabHeight = 22f;
+    private const float SubTabGap = 6f;
+
+    // The table: its column heads at the body's top, then a line a row. The count stands right-aligned before the name,
+    // the price against the writing's right edge.
+    private const float RowPitch = 20f;
+    private const float ListTop = BodyTop + 20f;
+    private const float CountWidth = 40f;
+    private const float NameX = CountWidth + 10f;
+    private const float PriceWidth = 76f;
+
+    // The right page: two figures under the pick's name, what a press does under them, the port's lines and the
+    // refusal above the plaque.
+    private const float LinePitch = 18f;
+    private const float NoteTop = BodyTop + (2f * LinePitch) + 10f;
+    private const float PortTop = PageFoot - FootPlaqueHeight - 66f;
+    private const float RefusalY = PageFoot - FootPlaqueHeight - 22f;
+
+    private static readonly BoardTint Paper = new(250, 246, 232);
+    private static readonly BoardTint Shade = new(206, 192, 160);
+
+    private readonly CareerPortPage _port;
+    private readonly Scroll _table = new(CareerScrapbookPage.ListKey, right: false, ListTop, PageFoot);
+    private bool _sell;
+    private int _pick;
+
+    /// <summary>The Market spread of <paramref name="router"/>'s, pressing through to <paramref name="port"/>.</summary>
+    public CareerMarketSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerPortPage port)
+        : base(router, career, chrome, OriginalScreen.CareerPort)
+    {
+        _port = port ?? throw new ArgumentNullException(nameof(port));
+    }
+
+    /// <inheritdoc/>
+    public override void BuildRows(List<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        float x = TextX(right: false);
+        rows.Add(new OriginalRow(BuyKey, "BUY", OriginalRowKind.TextButton, x, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
+        rows.Add(new OriginalRow(SellKey, "SELL", OriginalRowKind.TextButton, x + SubTabWidth + SubTabGap, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
+        var lines = Lines(state);
+        foreach (int i in _table.Shown(lines.Count, RowPitch))
+        {
+            rows.Add(CareerChrome.ListRow(ItemRowPrefix, i, Cells(lines[i].Text)[1], x - 4f, _table.Y(i, RowPitch) - 2f) with
+            { Width = TextWidth + 8f, Height = RowPitch - 2f });
+        }
+
+        if (Pick(lines) is { } pick)
+        {
+            rows.Add(FootPlaque(lines[pick].Key, _sell ? "SELL" : "BUY", 1, 2, lines[pick].Why == null));
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Lists(List<OriginalList> lists)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        if (Career.Current is { } state)
+        {
+            lists.Add(_table.List(Lines(state).Count, RowPitch));
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Activate(OriginalRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.Key is BuyKey or SellKey)
+        {
+            Show(row.Key == SellKey, 0);
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, ItemRowPrefix) is { } item)
+        {
+            _pick = item;
+            return;
+        }
+
+        // The port page reads a trade key against the table of its market or sale page.
+        _port.TurnTo(_sell ? CareerPortPage.SellPage : CareerPortPage.MarketPage);
+        Router.ScrapbookAction(row);
+    }
+
+    /// <summary>The sub-tab's heading and column heads over its table; the pick's name, figures and plaque on the right.</summary>
+    public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        float left = TextX(right: false), right = TextX(right: true);
+        var lines = Lines(state);
+        ComposeHeading(layers, _sell ? "THE HOLD" : "THE MARKET", right: false);
+        _table.ComposeCount(layers, lines.Count, RowPitch);
+        _table.ComposeBar(layers, lines.Count, RowPitch);
+        ComposeCells(layers, new[] { _sell ? "Held" : "Shelf", "Item", "Price" }, left, BodyTop, Faded, bold: true);
+        if (lines.Count == 0)
+        {
+            Write(layers, _sell ? "Nothing in the hold to sell." : "Nothing on the shelf this week.", left, ListTop, TextWidth, DetailSize, bold: false, Faded);
+        }
+
+        Write(layers, CareerPortContent.PortLine(state), right, PortTop, TextWidth, DetailSize, bold: false, Faded);
+        // SELL's note names the broker already (SalePays).
+        if (!_sell && CareerPortContent.BrokerLine(state) is { } broker)
+        {
+            Write(layers, broker, right, PortTop + 15f, TextWidth, DetailSize, bold: false, Faded);
+        }
+
+        if (Pick(lines) is not { } pick)
+        {
+            return;
+        }
+
+        var cells = Cells(lines[pick].Text);
+        ComposeHeading(layers, cells[1], right: true);
+        Write(layers, (_sell ? "In the hold: " : "On the shelf: ") + cells[0], right, BodyTop, TextWidth, RowSize, bold: true);
+        Write(layers, (_sell ? "The port pays " : "Price ") + cells[2], right, BodyTop + LinePitch, TextWidth, RowSize, bold: true);
+        Block(layers, new[]
+        {
+            _sell ? CareerPortContent.SalePays(state) : $"A press buys one lot of {PortShelf.RoundsPerLot} rounds, or one rocket, gun or engine, into the hold.",
+            _sell ? "A press sells one; a crate kind's ALL sells every crate." : "Gun rounds are for the calibres the gang's planes mount.",
+        }, right, NoteTop, TextWidth, 14f);
+        if (lines[pick].Why is { } why)
+        {
+            Write(layers, why + ".", right, RefusalY, TextWidth, DetailSize, bold: false, Alarm);
+        }
+    }
+
+    /// <summary>A sub-tab draws as a paper tab, the showing one pale. A table line is a list row with its three cells,
+    /// washed while picked. The plaque is a plaque.</summary>
+    public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (row.Key is BuyKey or SellKey)
+        {
+            bool on = (row.Key == SellKey) == _sell;
+            var tint = on ? Paper : Shade;
+            layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, tint.R, tint.G, tint.B));
+            layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 58, 47, 31, Border: true));
+            layers.Lines.Add(new BoardLine(row.Label, row.X, BoardLine.InkCentredTop(row.Y, row.Height, DetailSize), row.Width, DetailSize, BoardInk.Row,
+                Justify: BoardJustify.Center, Bold: true, Colour: on ? Ink : Faded));
+            if (focused)
+            {
+                Chrome.ComposeFocus(row, layers);
+            }
+
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, ItemRowPrefix) is { } item && Career.Current is { } state && Lines(state) is var lines && item < lines.Count)
+        {
+            Chrome.ComposeListRow(row with { Label = string.Empty }, focused, item == Pick(lines), layers);
+            ComposeCells(layers, Cells(lines[item].Text), row.X + 4f, row.Y + 2f, lines[item].Why == null ? Ink : Faded, bold: false);
+            return;
+        }
+
+        Chrome.ComposePlaque(row, focused, layers);
+    }
+
+    /// <summary>Shows the BUY table, or SELL's, at its top with line <paramref name="pick"/> picked.</summary>
+    internal void Show(bool sell, int pick)
+    {
+        (_sell, _pick) = (sell, pick);
+        _table.Reveal(0, 1, RowPitch);
+    }
+
+    // A table line's three cells: the count, the name and the price.
+    private static string[] Cells(string text) => text.Split('\t');
+
+    // The count right-aligned in its column, the name after it and the price against the writing's right edge.
+    private static void ComposeCells(BoardLayers layers, IReadOnlyList<string> cells, float x, float y, BoardTint ink, bool bold)
+    {
+        layers.Lines.Add(new BoardLine(cells[0], x, y, CountWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: ink));
+        Write(layers, cells[1], x + NameX, y, TextWidth - NameX - PriceWidth - 6f, DetailSize, bold, ink);
+        layers.Lines.Add(new BoardLine(cells[2], x + TextWidth - PriceWidth, y, PriceWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: ink));
+    }
+
+    // The showing sub-tab's table.
+    private List<(string Key, string Text, string? Why)> Lines(CareerState state) => CareerPortContent.MarketLines(Career, state, _sell);
+
+    // The picked line, held on the table as lines go; none on an empty table.
+    private int? Pick(List<(string Key, string Text, string? Why)> lines) => lines.Count == 0 ? null : Math.Min(_pick, lines.Count - 1);
+}

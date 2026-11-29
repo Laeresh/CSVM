@@ -83,6 +83,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The bridge page, whose WAIT A DAY and skip the logbook's Timeline presses.</summary>
     internal CareerBridgePage Bridge => _bridge;
 
+    /// <summary>The port page, whose shelf and trade rows the logbook's Market spread keeps.</summary>
+    internal CareerPortPage Port => _port;
+
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>
         _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey;

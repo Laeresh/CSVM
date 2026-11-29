@@ -67,6 +67,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
             OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome),
+            OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, scrapbook.Port),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
             OriginalScreen.CareerTimeline => new CareerTimelineSpread(this, career, _chrome),
@@ -103,7 +104,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-picked</c>, <c>crew-hire</c>, <c>crew-scrolled</c> and <c>articles</c> pose the Crew spread, and <c>career:timeline</c> the Timeline. False for any other aid,
+    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-picked</c>, <c>crew-hire</c>, <c>crew-scrolled</c> and <c>articles</c> pose the Crew spread, <c>career:market-buy</c> and <c>market-sell</c> the Market's two tables, and <c>career:timeline</c> the Timeline. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -240,7 +241,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        if (PoseCrew(aid))
+        if (PoseCrew(aid) || PoseMarket(aid))
         {
             return true;
         }
@@ -492,6 +493,34 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _host.FocusKey(CareerCrewPage.HireRowPrefix + Math.Max(0, live).ToString(CultureInfo.InvariantCulture));
         }
 
+        return true;
+    }
+
+    // The Market spread's poses over the scrapbook's port aid. Market-buy leaves the cash at the first lot's price and picks
+    // the first part, so its BUY greys. Market-sell stocks the hold with guns, an engine, rockets and crates, on SELL.
+    private bool PoseMarket(string aid)
+    {
+        bool sell = aid == CareerPoseAid.Aid + ":market-sell";
+        if ((!sell && aid != CareerPoseAid.Aid + ":market-buy") || !_scrapbook.Pose(CareerPoseAid.Aid + ":port"))
+        {
+            return false;
+        }
+
+        var state = _career.Current!;
+        if (sell)
+        {
+            state.Hold.AddGuns(new GunStock(2), 3);
+            state.Hold.AddEngines(EngineStock.Of(state.Planes[0].Build.Airframe, 3), 1);
+            state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.Min(StringComparer.Ordinal)!, 4);
+            state.Spoils.StowCrates(GoodsKind.Valuables, 2);
+        }
+        else if (CareerPortContent.ShelfLines(state).FirstOrDefault() is { Rounds: not null } lot)
+        {
+            state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash - CareerPortContent.Price(state, lot));
+        }
+
+        var lines = CareerPortContent.MarketLines(_career, state, sell);
+        ((CareerMarketSpread)_pages[4]).Show(sell, sell ? 0 : Math.Max(0, lines.FindIndex(l => l.Key.StartsWith(CareerPortPage.TradeRowPrefix, StringComparison.Ordinal))));
         return true;
     }
 

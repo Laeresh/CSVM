@@ -110,7 +110,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 21. ☑ Hangar spread, with stripping
 22. ☑ Crew spread
-23. ☐ Market tab: ammunition and parts
+23. ☑ Market tab: ammunition and parts
 24. ☑ Aircraft rules: stock fit on offer, whole-plane sale
 25. ☐ Aircraft tab
 26. ☐ Zeppelin tab
@@ -1394,7 +1394,81 @@ every kind of line.
 
 **⚠ Traps.** None known.
 
-## C23 ☐ Market tab: ammunition and parts
+## C23 ☑ Market tab: ammunition and parts
+
+**Landed.** The Market tab is the port's ammunition, parts and cargo as a spread. Two paper tabs, BUY and
+SELL, stand up from the left page's top edge, and each shows only its own table and price. BUY lists the
+shelf's rounds and rockets, then the market's guns and engines; SELL lists the hold's crates (one and ALL),
+then its guns, engines, round lots and rockets. The picked line stands on the right page with one BUY or
+SELL plaque. Every quantity, refusal and price is the port page's: no economy rule, save change or dice
+draw is added, and no art slot.
+
+*Buy and sell (the first TODO).* The user chose "Two paper sub-tabs". The tabs are plain fills with their
+word, the showing one pale, the other shaded; a press on one opens its table at the top with its first
+line picked.
+
+*The prizes (the second TODO).* The user chose "Aircraft tab, SELL side": the found planes list with the
+gang's planes on the Aircraft tab (C25), marked PRIZE, sold or kept there, and the full-deck question
+becomes a prompt there; a captured zeppelin goes to the Zeppelin tab (C26). So the Market tab lists no
+airframe, gang plane, found plane, zeppelin prize or captive. Today's sale page keeps its aircraft, prize
+and full-deck flow untouched for C25 and C26 to take over before D41 deletes it, and the brig's captives
+stay there too: nothing names a tab for them, and they are neither ammunition, parts nor cargo. The crates
+are cargo, not prizes (`Spoils.PrizePending` counts only found planes and zeppelins), so they sell here.
+
+*No room.* No non-aircraft buy has a room limit: `Market.BuyRounds`, `BuyRockets`, `BuyGuns` and
+`BuyEngine` refuse only on the shelf's stock and the cash (`Session/Career/Market.cs:50-132`); the deck-full
+refusal is the airframe's, C25's. The cash refusal ("Not enough cash.") greys the plaque and stands in red
+over it.
+
+By file:
+- `UI/Menu/Original/CareerMarketSpread.cs` (new, with its `.uid`): the page. The tabs are `LM_BUY` and
+  `LM_SELL`; the table lines are list rows (`LM_ITEM_n`, a press picks), three cells each under bold
+  column heads (Shelf or Held, Item, Price), faded while refused, in a `CareerLogbookChrome.Scroll` with
+  its count and bar. The right page: the pick's name, its count and price, what a press does (SELL's
+  line is the sale page's `SalePays`), the port's line and on BUY the broker's, the refusal in red, and
+  the plaque. The plaque keeps the line's `CareerPortPage` key (`CS_SHELF_n`, or `CS_TRADE_n` at its
+  `TradeLines` index) and enabled rule; a press turns the port page to its market or sale table
+  (`TurnTo`) and goes through `ScrapbookAction` to it.
+- `UI/Menu/Original/CareerPortContent.cs`: `MarketLines(career, state, sell)`, the BUY or SELL table with
+  each line's port key, cells and refusal: the shelf lines, then the trade rows past the airframes, or the
+  sale's crate rows and hold rows, picked out of `TradeLines` by the prize rows' fixed counts (two a found
+  plane, two a zeppelin, two a crate kind, three a captive, then the planes). The scrapbook page is
+  unchanged.
+- `UI/Menu/Original/OriginalCareerScreen.cs`: `Port`, the port page the spread presses through.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Market tab (`CareerPort`) builds the spread in place of
+  the blank page it was. The scrapbook's `:port` aid lands on it. `Pose` takes `career:market-buy` (the
+  port aid, the cash left at the first lot's price, the first part picked so its BUY greys over "Not
+  enough cash.") and `career:market-sell` (the port aid's hold given three .50 guns, an engine, four
+  rockets and two Valuables crates, on SELL).
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: BUY lists the shelf's rounds and rockets and the market's
+  guns and engines by name on the left page, no airframe, the first line picked with BUY on the right; a
+  lot of rounds, a rocket, a gun and an engine each take their price and land in the hold, saved. SELL,
+  after a capture with found planes, a zeppelin and captives, lists the hold's crates, guns, engine, round
+  lot and rockets and no plane, prize or captive row; a gun, the engine, a lot, a rocket and a crate each
+  leave the hold for the port's price, the found planes still waiting. With no cash every BUY line is
+  refused, the plaque greys under the red "Not enough cash." and a press changes nothing. The sub-tabs
+  stand above the page and switch the table, each at its top with its first line picked.
+- Docs: a new `CareerMarketSpread` entry with its index bullet; the `CareerPortContent` and
+  `OriginalLogbookScreen` entries; the `--career-logbook` bullet in `docs/cli.md`, trimmed back under its
+  cap.
+
+*Runs on lb-c23:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`CareerMarketTests`, `CareerCargoTests`, `PageOverlayTests`, `LogbookArtTests` and `CareerFeatureTests`,
+145 passed; `-Filter career` 26 engine suites passed (the pinned `--career-seed=` suites among them);
+`-Filter menu-original` 36 passed, engine errors clean.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C23/`: `market-buy` (BUY on, THE MARKET "1 to 18 of 25" with its bar: Kapuai's
+.30, .40 and .50 rounds, the rockets, then the .30 and .40 guns; cash $16, so only the $16 .30 Dum-dum lot
+stays live; the .30 gun picked, "On the shelf: 3", "Price $240", "Not enough cash." in red over the greyed
+BUY) and `market-sell` (SELL on, THE HOLD: Valuables crate and Valuables, ALL, the .50 gun, the medium
+engine, the .30 Dum-dum lot and the Armor-piercing rockets; the crate picked, "In the hold: 2", "The port
+pays $1,200", the sale page's 40 % line with the broker's, SELL live).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Market tab buys and sells ammunition, rockets, parts and cargo on one spread: a table
 on the left, the picked item on the right.
@@ -1404,11 +1478,12 @@ on the left, the picked item on the right.
 Decision 6 moves ammunition and parts here and splits selling between this tab and Aircraft.
 
 **Approach.** One page over the content of the port's ammunition page and the non-aircraft lines of
-its market and sale pages. <TODO: how buy and sell share the spread, as two paper sub-tabs or as one
-table with both prices; the prototype shows Buy and Sell marks without settling it.> <TODO: where
-the prize and found-plane lines of today's sale page go.>
+its market and sale pages. How buy and sell share the spread and where the prize and found-plane lines
+go are answered above: two paper sub-tabs, and the Aircraft tab's SELL side (the zeppelin's prize on the
+Zeppelin tab).
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern over the port's content, whose
+rows and actions it keeps through `ScrapbookAction`; both open questions were the user's calls.
 
 **Verify.** The port suites' buy and sell cases for rounds, rockets, parts and goods through the
 new page.
