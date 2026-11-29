@@ -109,7 +109,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the pages
 
 21. ☑ Hangar spread, with stripping
-22. ☐ Crew spread
+22. ☑ Crew spread
 23. ☐ Market tab: ammunition and parts
 24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
 25. ☐ Aircraft tab
@@ -1260,7 +1260,90 @@ a sold plane. The prototype's jobs, hours, prices and its eight hours a day are 
 ticket's figures come from the work orders and the queue's hours a day moored here. The Timeline
 (C29) shows the same done days, so both read one source.
 
-## C22 ☐ Crew spread
+## C22 ☑ Crew spread
+
+**Landed.** The Crew tab is the crew page as a spread, in the prototype's design D. The crew stands
+down the left page, scrolled, over the Articles with CHANGE. The right page shows the picked member's
+file, FIRE and a pilot's raises, then the port's recruits with HIRE. Every word and figure is the
+career's own (`CareerCrewContent`); the prototype's crew, wages, fees and skill costs are not used.
+No save change and no dice draw.
+
+*The Articles (the TODO).* The user chose "Foot of the crew list": THE ARTICLES stand at the left
+page's foot under the list, with the wage bill of the Articles in force at the heading's right end,
+then the scrapbook's line naming those in force and those signed with the payday they take effect
+from (`ArticlesLine`), then what those in force pay a hand (`ArticlesPay`, the words the choice's tag
+already used). CHANGE under them opens the existing choice in its place: WAGES, SHARES and MIXED along
+the foot, the cursor on the Articles signed (else in force), the focused one wearing its tag
+(`ArticlesTip`) above the Articles block so the block stays readable. A choice signs through
+`CareerCrewPage` and closes onto CHANGE; Back closes it unsigned.
+
+*Where the scrapbook page's lines went.* Every line the crew page shows is on the spread: the name
+and morale cell (red when leaving, angry or low) on each list row; under it one line, the injury in
+red for a hurt member, else the first caption line (role, wage paid under the Articles in force,
+sorties and kills; the captain's record). The picked member's file on the right repeats every
+caption line (`CrewLines`: the pilot's experience and four point costs, traits, the injury in red),
+with FIRE at the name's end (none for the captain) and a pilot's four raise plaques (Gun, Air, Nerve,
+Team with the rating, live when the banked experience covers the point). RECRUITS lists the week's
+candidates with the hire fee and HIRE at each name's end and the recruit's lines under it; "No one
+left to hire until payday." stands for an empty pool, and HIRE's refusals ("Not enough cash.", "The
+crew quarters are full.") foot the right page in red. The wage bill moved from under RECRUITS to the
+Articles' heading. The heading adds the crew against the quarters' bunks ("THE CREW, 4 OF 6"), as the
+hangar's heads its deck. The scrapbook page shows no traitor and no code line, so neither does the
+spread; a Loyal pilot's code shows as its trait. MORE and the paging line are gone: the list is a
+`CareerLogbookChrome.Scroll` with its count and bar.
+
+By file:
+- `UI/Menu/Original/CareerCrewSpread.cs` (new, with its `.uid`): the page. Members are list rows
+  (`LW_MEMBER_n`, a press picks), seven a window at a 40 pitch, a new pick scrolled into view once.
+  CHANGE is `LW_ARTICLES`. FIRE (`CW_FIRE_n`), the raises (`CW_RAISE_n`), HIRE (`CW_HIRE_n`) and the
+  choices (`CW_ARTICLES_n`) keep `CareerCrewPage`'s keys and enabled rules, and a press goes through
+  `ScrapbookAction` to that page, whose FIRE asks first. The pick is the captain until another is
+  picked, held on the crew as members leave.
+- `UI/Menu/Original/CareerCrewContent.cs`: `CrewHeading`, `WageBillLine`, `ListLine` and
+  `ArticlesPay` (split out of `ArticlesTip`, which reads it); the scrapbook page is unchanged.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Crew tab builds the spread. The scrapbook's `:crew`
+  aid lands on it with the captain shown. `Pose` takes `career:crew-picked` (the `:crew` aid, its
+  starting pilot picked with a raise live), `career:crew-hire` (the cash spent to one dollar under the
+  dearest fee, so that HIRE greys with its refusal, the first live HIRE focused), `career:crew-scrolled`
+  (the scrapbook aid's seven with two more pilots in quarters raised to hold them, the last picked)
+  and `career:articles` (the scrapbook aid's day 3 with Shares signed and the morale marks, CHANGE
+  opened on SHARES with its tag).
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread lists the crew by name on the left page
+  with CHANGE, the captain's file without FIRE or raises, each member's list line and the Articles'
+  lines; a pick washes its row and shows the pilot's file, FIRE and the raises, a skill at 9 greyed;
+  a raise spends the experience, relabels the row, greys the rest and is saved; the mechanic has FIRE
+  and no raises. HIRE rows match the pool on the right page with the recruit's name, lines and fee;
+  HIRE takes the recruit and the fee and updates the wage bill; FIRE on the hire asks, Keep keeps and
+  Fire removes them, saved; with no cash every HIRE greys under "Not enough cash.". CHANGE opens the
+  three choices on the left page's foot with the cursor on the Articles in force and its tag whole;
+  Back closes it; on day 0 SHARES takes effect at once and the choice closes onto CHANGE with the
+  wage bill at $0; a day on, CHANGE lands on SHARES, MIXED is signed for the payday, both saved. A
+  crew with every seat filled and four badly hurt pilots more shows a count and bar, a walk off the last row brings the next into view, the last
+  member's file shows whole, no row overlaps another, no list line runs into the Articles, nothing
+  passes the page's foot, and the wheel returns the list to its top.
+- Docs: a new `CareerCrewSpread` entry with its index bullet; the `CareerCrewContent` and
+  `OriginalLogbookScreen` entries; the `--career-logbook` bullet in `docs/cli.md`.
+
+*Runs on lb-c22:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests`, `LogbookArtTests`, `CareerCrewTests` and `CareerArticlesTests`, 136 passed;
+`-Filter career` 26 engine suites passed; `-Filter menu-original` 36 passed, engine errors clean.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C22/`: `crew-picked` (THE CREW, 4 OF 6: the captain, the starting pilot
+picked and washed, the mechanic, a pilot "Badly hurt, 21 day(s) left" in red; the right page the
+pilot's three file lines, Gun 3 and Team 3 live, Air 4 and Nerve 4 greyed, FIRE; four recruits with
+fees and HIRE; THE ARTICLES "Wages in force. A choice takes effect now." over "The full asking wage,
+no share", wage bill $1,138), `crew-hire` (cash $1,207, the $1,208 recruit's HIRE greyed, "Not enough
+cash." at the foot, the first HIRE focused, the captain's file), `crew-scrolled` (THE CREW, 9 OF 16,
+"3 to 9 of 9" with the bar, the last pilot picked, the wage bill $3,327) and `articles` (day 3:
+"morale 18, angry", "morale 8, leaving", "morale 25, low" in red, the wounded pilot's injury line;
+WAGES, SHARES and MIXED along the foot, SHARES focused with its tag above "Wages in force; Shares
+from payday, day 7.").
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Crew tab lists the crew on the left and shows the picked member's file, skills and
 raises on the right, with the port's recruits and HIRE.
@@ -1269,9 +1352,11 @@ raises on the right, with the port's recruits and HIRE.
 today because they run past one scrapbook page.
 
 **Approach.** The spread over the crew page's content, with a scrolled list in place of the paging.
-<TODO: where the Articles are shown; the prototype has no place for them.>
+The Articles are answered above: the foot of the crew list, as the user chose.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern over a content class that
+already holds every line; the Articles' place was the user's call, and the choice reuses the
+scrapbook page's rows through `ScrapbookAction`.
 
 **Verify.** The crew suites' raise, hire and fire cases through the new page; a posed capture with
 every kind of line.

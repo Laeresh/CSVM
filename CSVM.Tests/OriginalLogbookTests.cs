@@ -1347,6 +1347,188 @@ public class OriginalLogbookTests
         Assert.Equal(new[] { ("day 0  Arrears", "debt $40", true), ("day 0  Wages", "$0", false) }, CareerLedgerContent.Entries(state).Take(2));
     }
 
+    [Fact]
+    public void TheCrewSpread_ListsTheCrew_ShowsThePicksFile_AndRaisesASkill()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        var pilot = state.Hands.Crew.Single(c => c.IsPilot);
+        int index = state.Hands.Crew.ToList().IndexOf(pilot);
+        pilot[PilotSkill.Airmanship] = CrewMember.MaxSkill;
+        int rating = pilot[PilotSkill.Gunnery];
+        pilot.Experience = state.Tunes.SkillPointCosts[rating];
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+
+        // The crew down the left page by name over the Articles and CHANGE; the captain shown first, with no FIRE and no raises.
+        var members = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(state.Hands.Crew.Select(c => c.Name), members.Select(r => r.Label));
+        Assert.All(members.Append(Row(shell, CareerCrewSpread.ChangeKey)), r => Assert.True(OnPage(r, right: false), r.Key));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.FireRowPrefix, StringComparison.Ordinal) || r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal));
+        var lines = Lines(shell);
+        Assert.Contains(CareerCrewContent.CrewHeading(state), lines);
+        Assert.All(CareerCrewContent.CrewLines(state, state.Hands.Captain), l => Assert.Contains(l, lines));
+        Assert.All(state.Hands.Crew, c => Assert.Contains(CareerCrewContent.ListLine(state, c), lines));
+        Assert.Contains("THE ARTICLES", lines);
+        Assert.Contains(CareerCrewContent.WageBillLine(state), lines);
+        Assert.Contains(CareerCrewContent.ArticlesLine(state), lines);
+        Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Wages), lines);
+
+        // A pick washes its row and turns the right page to its file, FIRE and its raises; a skill at 9 is greyed.
+        string pick = CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Press(shell, pick);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f is { R: 255, G: 255, B: 255 } && f.Y == Row(shell, pick).Y);
+        Assert.True(OnPage(Row(shell, CareerCrewPage.FireRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture)), right: true));
+        Assert.All(CareerCrewContent.CrewLines(state, pilot), l => Assert.Contains(l, Lines(shell)));
+        Assert.False(Row(shell, CrewRaise(index, PilotSkill.Airmanship)).Enabled);
+        Assert.True(Row(shell, CrewRaise(index, PilotSkill.Gunnery)).Enabled);
+
+        Press(shell, CrewRaise(index, PilotSkill.Gunnery));
+
+        Assert.Equal((rating + 1, 0), (pilot[PilotSkill.Gunnery], pilot.Experience));
+        Assert.Equal($"Gun {rating + 1}", Row(shell, CrewRaise(index, PilotSkill.Gunnery)).Label);
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
+
+        // The mechanic has a file and FIRE but no raises.
+        var mechanic = career.Current.Hands.Crew.ToList().FindIndex(c => c.Role == CrewRole.Mechanic);
+        Press(shell, CareerCrewSpread.MemberRowPrefix + mechanic.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains(shell.Rows, r => r.Key == CareerCrewPage.FireRowPrefix + mechanic.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheCrewSpread_HiresARecruit_AndFiresAMemberAfterAsking()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        var pool = state.Voyage.Recruits.Candidates.ToList();
+        var hires = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(pool.Count, hires.Count);
+        Assert.All(hires, r => Assert.True(OnPage(r, right: true) && r.Enabled, r.Key));
+        Assert.Contains(pool[0].Name, Lines(shell));
+        Assert.All(CareerCrewContent.RecruitLines(pool[0]), l => Assert.Contains(l, Lines(shell)));
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "fee ${0:N0}", state.Hands.HireFee(pool[0])), Lines(shell));
+        int bill = state.Hands.WageBill, cash = state.Ledger.Cash;
+
+        Press(shell, CareerCrewPage.HireRowPrefix + "0");
+
+        Assert.Contains(pool[0], state.Hands.Crew);
+        Assert.Equal(cash - state.Hands.HireFee(pool[0]), state.Ledger.Cash);
+        Assert.Equal(pool.Count - 1, shell.Rows.Count(r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)));
+        Assert.Contains(CareerCrewContent.WageBillLine(state), Lines(shell));
+        Assert.Contains(pool[0].Name, shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).Select(r => r.Label));
+
+        // FIRE on the hire's file asks; Keep leaves them, Fire takes them off the crew and the save.
+        string hired = state.Hands.Crew.ToList().IndexOf(pool[0]).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Press(shell, CareerCrewSpread.MemberRowPrefix + hired);
+        Press(shell, CareerCrewPage.FireRowPrefix + hired);
+        Press(shell, OriginalShell.DialogNoKey);
+        Assert.Contains(pool[0], state.Hands.Crew);
+        Press(shell, CareerCrewPage.FireRowPrefix + hired);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.DoesNotContain(pool[0], state.Hands.Crew);
+        Assert.Equal(bill, state.Hands.WageBill);
+        Assert.True(career.Open(state.Name));
+        Assert.DoesNotContain(career.Current!.Hands.Crew, c => c.Id == pool[0].Id);
+
+        // With the cash gone every HIRE greys, and the refusal foots the right page.
+        career.Current.Ledger.TrySpend(career.Current.Day, LedgerCategory.Market, career.Current.Ledger.Cash);
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.Contains(CareerWords.NoCash + ".", Lines(shell));
+    }
+
+    [Fact]
+    public void TheCrewSpread_ChangeOpensTheArticlesChoice_WhichSignsAndCloses()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.ArticlesRowPrefix, StringComparison.Ordinal));
+
+        // CHANGE opens the three choices at the left page's foot, the cursor on the Articles in force, wearing its tag.
+        Press(shell, CareerCrewSpread.ChangeKey);
+        var choices = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.ArticlesRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(new[] { "WAGES", "SHARES", "MIXED" }, choices.Select(r => r.Label));
+        Assert.All(choices, r => Assert.True(OnPage(r, right: false), r.Key));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerCrewSpread.ChangeKey);
+        Assert.Equal(CareerCrewPage.ArticlesRowPrefix + "0", shell.FocusedKey);
+        AssertTagLinesWhole(shell, CareerCrewContent.ArticlesTip(state, ArticlesMode.Wages));
+
+        // Back closes it unsigned. On day 0 a choice takes effect at once and the choice closes onto CHANGE.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal((OriginalScreen.CareerCrew, CareerCrewSpread.ChangeKey), (shell.Screen, shell.FocusedKey));
+        Press(shell, CareerCrewSpread.ChangeKey);
+        Press(shell, CareerCrewPage.ArticlesRowPrefix + "1");
+        Assert.Equal(ArticlesMode.Shares, state.Hands.ArticlesMode);
+        Assert.Equal(CareerCrewSpread.ChangeKey, shell.FocusedKey);
+        Assert.Contains("Shares in force. A choice takes effect now.", Lines(shell));
+        Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Shares), Lines(shell));
+        Assert.Contains("Wage bill $0 a week", Lines(shell));
+
+        // A day on: signed for the next payday, the Shares still in force; both saved.
+        Assert.True(career.Wait());
+        Press(shell, CareerCrewSpread.ChangeKey);
+        Assert.Equal(CareerCrewPage.ArticlesRowPrefix + "1", shell.FocusedKey);
+        Press(shell, CareerCrewPage.ArticlesRowPrefix + "2");
+        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (state.Hands.ArticlesMode, state.Hands.ArticlesSigned));
+        Assert.Contains($"Shares in force; Mixed from payday, day {state.NextPayday}.", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (career.Current!.Hands.ArticlesMode, career.Current.Hands.ArticlesSigned));
+    }
+
+    [Fact]
+    public void TheCrewSpread_ScrollsALargeCrew_WithNothingOverlappingOrPassingThePage()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        CareerPoseAid.FillSeats(state);
+        for (int n = 0; n < 4; n++)
+        {
+            var pilot = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), (9, 9), state.Tunes));
+            (pilot.Traits, pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Morale) = (PilotTraits.Gunslinger | PilotTraits.Careful | PilotTraits.Hothead, 9999, 999, 999, 8);
+            (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.BadlyHurt, 28);
+        }
+
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        string Key(int i) => CareerCrewSpread.MemberRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var shown = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).ToList();
+        int total = state.Hands.Crew.Count;
+        Assert.True(shown.Count < total, $"{total} members show {shown.Count}");
+        Assert.Contains("1 to " + shown.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + total.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+        Assert.NotNull(Thumb(shell, right: false));
+
+        // Walking down off the last row showing brings the next into view; picking the last shows its whole file.
+        ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(Key(shown.Count), shell.FocusedKey);
+        var list = shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).Window;
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 50) });
+        Press(shell, Key(total - 1));
+        Assert.All(CareerCrewContent.CrewLines(state, state.Hands.Crew[^1]), l => Assert.Contains(l, Lines(shell)));
+
+        // No row lies over another, no member's line passes the Articles, and nothing passes the page's foot.
+        var rows = shell.Rows.Skip(OriginalLogbookScreen.Tabs.Length + 1).ToList();
+        foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
+        {
+            Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+        }
+
+        var articles = Lines(shell, page: false).Single(l => l.Text == "THE ARTICLES");
+        Assert.All(Lines(shell, page: false).Where(l => l.Y < articles.Y), l => Assert.True(l.Y + l.Size <= articles.Y, l.Text));
+        Assert.All(Lines(shell, page: false).Concat(Lines(shell, page: true)), l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
+
+        // The wheel takes the list back to its top.
+        var window = shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).Window;
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(window.X + 10f, window.Y + 10f, false, false, -50) });
+        Assert.Equal(Key(0), shell.Rows.First(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).Key);
+    }
+
+    // A pilot's raise row key on the crew page and its spread.
+    private static string CrewRaise(int member, PilotSkill skill) =>
+        CareerCrewPage.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar.
     private static BoardFill? Thumb(OriginalShell shell, bool right)
     {

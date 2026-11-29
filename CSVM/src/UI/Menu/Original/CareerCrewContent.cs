@@ -106,21 +106,42 @@ internal static class CareerCrewContent
         ? string.Format(CultureInfo.InvariantCulture, "{0} in force; {1} from payday, day {2}.", state.Hands.ArticlesMode, signed, state.NextPayday)
         : state.Hands.ArticlesMode + " in force." + (state.Day == 0 ? " A choice takes effect now." : string.Empty);
 
-    /// <summary>An Articles choice's tag: what it pays a hand and the wage bill it would make, none of which the page shows.</summary>
-    public static string[] ArticlesTip(CareerState state, ArticlesMode mode)
+    /// <summary>The crew spread's heading: the crew against the quarters' bunks, as the hangar's heads its deck.</summary>
+    public static string CrewHeading(CareerState state) =>
+        string.Format(CultureInfo.InvariantCulture, "THE CREW, {0} OF {1}", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap);
+
+    /// <summary>The weekly wage bill of the Articles in force, which each payday charges.</summary>
+    public static string WageBillLine(CareerState state) =>
+        string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week", Money(state.Hands.WageBill));
+
+    /// <summary>A member's line under the name in the crew spread's list: the hurt member's injury, else the first caption line.</summary>
+    public static string ListLine(CareerState state, CrewMember member)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        var t = state.Tunes;
-        string pay = mode switch
+        var lines = CrewLines(state, member);
+        return member.IsFit ? lines[0] : lines[^1];
+    }
+
+    /// <summary>What Articles <paramref name="mode"/> pay a hand: a wage, a share, or both.</summary>
+    public static string ArticlesPay(CareerTunes t, ArticlesMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return mode switch
         {
             ArticlesMode.Shares => string.Format(CultureInfo.InvariantCulture, "No wage; {0:0.#} % of each fee and sale a hand", t.SharesShare * 100),
             ArticlesMode.Mixed => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the wage and {1:0.#} % a hand", t.MixedWageShare * 100, t.MixedShare * 100),
             _ => "The full asking wage, no share",
         };
+    }
+
+    /// <summary>An Articles choice's tag: what it pays a hand and the wage bill it would make, none of which the page shows.</summary>
+    public static string[] ArticlesTip(CareerState state, ArticlesMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var t = state.Tunes;
         return new[]
         {
             mode.ToString(),
-            pay,
+            ArticlesPay(t, mode),
             string.Format(CultureInfo.InvariantCulture, "Greedy hands take x{0:0.##} of a share", t.GreedyShareFactor),
             string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week", Money(state.Hands.Crew.Sum(c => Articles.WageOf(c, mode, t)))),
         };

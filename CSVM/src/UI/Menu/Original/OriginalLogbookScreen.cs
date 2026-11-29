@@ -66,6 +66,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerBridge => new CareerChartPage(this, career, _chrome),
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
+            OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
@@ -98,10 +99,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
         || Array.Exists(_sorties, s => s.Screen == screen && Framed(screen));
 
-    /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
-    /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread.
+    /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
+    /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. False for any other aid,
+    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-picked</c>, <c>crew-hire</c>, <c>crew-scrolled</c> and <c>articles</c> pose the Crew spread. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -218,6 +219,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 _career.StripPlane(0);
             }
 
+            return true;
+        }
+
+        if (PoseCrew(aid))
+        {
             return true;
         }
 
@@ -415,6 +421,50 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             AskEvent();
         }
+    }
+
+    // The Crew spread's poses over the scrapbook's crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
+    // member. Crew-hire spends the cash below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
+    private bool PoseCrew(string aid)
+    {
+        string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
+        if (page is not ("crew-picked" or "crew-hire" or "crew-scrolled" or "articles")
+            || !_scrapbook.Pose(CareerPoseAid.Aid + (page == "crew-hire" || page == "crew-picked" ? ":crew" : ":" + page)))
+        {
+            return false;
+        }
+
+        var state = _career.Current!;
+        var crew = (CareerCrewSpread)_pages[3];
+
+        // Seven fill the list's window, so two more pilots in quarters raised to hold them make it scroll.
+        for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
+        {
+            state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+        }
+
+        int? pick = page switch
+        {
+            "crew-picked" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
+            "crew-scrolled" => state.Hands.Crew.Count - 1,
+            _ => null,
+        };
+        string key = pick is { } at ? CareerCrewSpread.MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture) : page == "articles" ? CareerCrewSpread.ChangeKey : string.Empty;
+        if (key.Length > 0)
+        {
+            crew.Activate(new OriginalRow(key, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
+        if (page == "crew-hire")
+        {
+            var fees = state.Voyage.Recruits.Candidates.Select(state.Hands.HireFee).ToList();
+            state.Ledger.TrySpend(state.Day, LedgerCategory.Market, Math.Max(0, state.Ledger.Cash - fees.DefaultIfEmpty(0).Max() + 1));
+            int live = fees.FindIndex(state.Ledger.CanAfford);
+            _host.FocusKey(CareerCrewPage.HireRowPrefix + Math.Max(0, live).ToString(CultureInfo.InvariantCulture));
+        }
+
+        return true;
     }
 
     // Whether a sortie step's page stands: the briefing always, the flight check while the frame is switched on.
