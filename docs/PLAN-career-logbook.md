@@ -133,7 +133,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, final art and motion
 
-51. ☐ The Blender scene and the final stills
+51. ☑ The Blender scene and the final stills
 52. ☐ Flat motion: the log's flight, the notes, the hands, the chart
 53. ☐ The opening and the page turn as frame strips
 54. ☐ At-the-controls batch
@@ -2336,8 +2336,8 @@ passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 *The bookshelf and the ribbon (the user's words: "The gang selection could have a shelf background and the
 last flown gang needs some highlight"; the user's call: "Ribbon bookmark").* The spines stand on a wooden
 bookshelf instead of the bare table: `CareerRosterShelf.Compose` lays the new `shelf` slot (1007x516 at
-`ShelfX` 40, `ShelfY` 24) under them, a back panel of nine upright boards, darker out of the lamp, recessed
-between two sides and a top 40 px proud of it (so the lamp casts their shadow into it), and the shelf board
+`ShelfX` 40, `ShelfY` 24) under them, two sides and a top 40 px proud of what lies behind (so the lamp casts
+their shadow into the opening), open at the back since E51's third round, and the shelf board
 whose lit top edge is the spines' feet at y 470. The last flown gang, `CareerRosterContent.LastFlown`, is the
 one saved most recently (`CareerFeature.SavedAt`, the save file's write time, the same time the open log's
 "Last saved" reads). A sortie's return saves (`Launcher` calls `CareerFeature.CompleteSortie`, which saves),
@@ -2347,8 +2347,8 @@ words turned together), and the new `ribbon` slot, red silk with a swallowtail e
 shelf board, drawn under the spine so its top tucks under the foot. The blank NEW GANG log never takes it. The
 spine's row stays upright, and its focus mark leans with the log. Both slots are E51's pipeline: `logbook_scene.py` gains
 `build_shelf` and `build_ribbon` (`wood` takes a shade and an upright grain, and a `silk` material), rendered
-with `RenderLogbookArt.ps1 -Slots shelf,ribbon`; every other slot's file is hash-identical. The table's
-compass and coffee ring now lie partly under the shelf. Tests in `OriginalLogbookTests`:
+with `RenderLogbookArt.ps1 -Slots shelf,ribbon`; every other slot's file is hash-identical. E51's third round
+hangs the shelf on a panelled wall (the `wall` slot) in place of the table. Tests in `OriginalLogbookTests`:
 `TheShelf_HangsTheRibbonOnTheLastSavedGang_WhoseLogLeansOut_AndNeverOnTheBlankLog` (the blank log alone has
 the shelf and no ribbon or lean; with two gangs whose save times are set either way round the ribbon and the
 lean follow the later one). Captures in the career worktree's `.scratch/logbook/captures/roster5/`.
@@ -3429,7 +3429,7 @@ deleting their old homes.
 
 # Wave E, final art and motion
 
-## E51 ☐ The Blender scene and the final stills
+## E51 ☑ The Blender scene and the final stills
 
 **Goal.** Every placeholder of B11 is replaced by a rendered picture of the same slot and size, in
 the pre-rendered look of the original game's boards.
@@ -3479,6 +3479,46 @@ structure too". The brass plaques and tab, the brass stopwatches and the cream p
 - Re-rendered: `table`, `log_board_left`, `log_board_right`, `page_left`, `page_right`, `note`.
 
 **Verified.** The user approved round 2 on its captures ("Approve, render the rest"). On the branch `LogbookArtTests` and `OriginalLogbookTests` passed 93, `-Filter menu-original` 36 engine suites with engine errors clean; only the six re-rendered stills, the scene and its script changed. The complete battery on the career branch at b263e0223, which holds the pilot and round 2, passed in 430.2 s: units 9736 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
+
+*Round 3, the rest.* The user on round 2: "Approve, render the rest"; and of the roster's shelf, "Keep it, move
+the props". `logbook_scene.py` now draws every slot in `slots.json`, each in the same lamp light and from
+primitives and procedural materials. No frame, `body` or other rectangle in `slots.json` moved, and the faces
+the game writes on stay flat and plain.
+- *The roster's spines.* The open log's leather rounded over the spine, raised bands at head and tail with gilt
+  fillets beside them, and the label: the cover's brass plate in a gilt rim for a gang, bare paper on paler
+  leather for the blank log.
+- *The rail.* A dark wooden batten with a brass strip along its foot and brass dividers, each with two screws,
+  between the gang, the tabs and the cash.
+- *The sortie frame.* The chart's paper round a clear map window, its grid letters, neat line, faint grid and
+  compass rose in ink; the title card ruled with a heavy and a fine line; the rolled end a paper cylinder; the
+  map pins round glass heads, blue and red; the orders slip typing paper folded in three and opened flat.
+- *The flight check.* A pressed-board clipboard, a brass clip with a rolled hinge, a rib and two rivets, and its
+  sheets flat white paper and a buff chit.
+- *The refit.* Cyanotype paper, mottled and faded at its edges, with the grid, neat line, title blocks and
+  weight bar's box in white; the slot pins enamel buttons in brass rims, white and yellow while lit.
+- *The Zeppelin tab.* The cutaway on a card of the same blueprint paper, each module's compartments washed in its
+  colour; each highlight frame that module's compartments in full colour with a heavy white edge.
+- *The papers.* The telegram buff paper folded once; the string tag manila card with nothing that changes down
+  its stretched middle (frame y 40 to 117).
+- *Slots no screen draws yet.* The leaf (the page's paper shaded toward its gutter), the port tacks (red and
+  blue enamel, a brass rim when picked), the two rubber stamps (broken ink) and the swatch's gilt frame.
+- A slot with several frames (`FRAMED`: the spines, the tacks, the slot pins, the highlights) renders one frame
+  at a time at the same place, so every frame takes the same light, and the frames are laid side by side in one
+  file.
+- *The wall.* The user on the round's captures: "place the gang select screen on a wall instead of the table",
+  as "Dark wood panelling". The roster's shelf hangs on the new `wall` slot (1067x600, opaque like the table):
+  upright oak boards darker than the shelf, under the same lamp, with a dado rail across the strip below the
+  shelf. Of the shelf's back panel against the panelling, the user chose "Drop the shelf's back": the `shelf`
+  slot is now its two sides, its top and its shelf board, open at the back, so the wall shows between the sides
+  and the frame's shadow falls on it. Its frame and its `body` and `board` rectangles do not move.
+- *The props.* The pencil, the compass and the coffee ring lie in the table's lower strip (y 502 to 590). The
+  compass stays above y 590, where the Chart's paper ends. The roster no longer draws the table, and on the Chart
+  and the spreads the chart's paper covers the table but for a border about 10 px wide, so no prop shows on any
+  screen; they stay in the table's art.
+- Re-rendered: the 23 slots above, the table, the shelf, and the new `wall`. The pilot's other eleven slots and the
+  ribbon keep their files. `OriginalLogbookTests`' shelf test checks that the roster draws the wall and no table.
+
+**Verified.** The user approved round 3 on its captures ("Approve, close E51"), after the wall and the open-backed shelf. On the branch the logbook units passed 98 and `-Filter menu-original` passed (units 9747, 36 engine suites, 14 goldens hash-identical), `-Filter career` 27 engine suites; only the slots named above changed. The complete battery follows on the merged career branch.
 
 **Model recommendation.** <TODO: not settled in the session.>
 

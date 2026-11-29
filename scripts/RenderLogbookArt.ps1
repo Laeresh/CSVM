@@ -3,8 +3,8 @@
 # Runs CSVM/data/logbook/blender/logbook_scene.py in Blender 5.3 with --background (never a window),
 # which builds the lamp-lit scene from primitives and procedural materials and writes each slot's
 # <slot>.png.bin at the size and frames CSVM/data/logbook/slots.json gives (PLAN-career-logbook E51).
-# A slot the scene does not draw keeps B11's placeholder from RenderLogbookPlaceholders.ps1. No image
-# is read, so no original-game picture can enter the set.
+# The scene draws every slot slots.json lists; -Slots renders some and leaves the other files as they
+# are. No image is read, so no original-game picture can enter the set.
 #
 # The built scene is saved first as CSVM/data/logbook/blender/logbook_scene.blend, every object and
 # procedural material named by its slot, so it can be re-rendered or its models reused as 3D assets.

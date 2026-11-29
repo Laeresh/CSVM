@@ -560,11 +560,13 @@ public class OriginalLogbookTests
         var shell = Shell(out var career, out var store);
         static bool Is(BoardPicture p, string slot) => p.Art.Name.EndsWith(slot + ".png.bin", StringComparison.Ordinal);
 
-        // The blank log alone stands on the shelf, with no ribbon and no lean.
+        // The blank log alone stands on the shelf, which hangs on the panelled wall, not over the table; no ribbon, no lean.
         Assert.Null(CareerRosterContent.LastFlown(career, career.Careers));
         Press(shell, OriginalShell.CareerKey);
         var board = shell.Compose();
         Assert.Contains(board.Pictures, p => Is(p, "shelf"));
+        Assert.Contains(board.Backdrop, p => Is(p, "wall"));
+        Assert.DoesNotContain(board.Backdrop.Concat(board.Pictures), p => Is(p, "table"));
         Assert.DoesNotContain(board.Pictures, p => Is(p, "ribbon"));
         Assert.All(board.Pictures.Where(p => Is(p, "spine")), p => Assert.Equal(0f, p.Revs));
         shell.Step(new MenuCommands { Back = true });

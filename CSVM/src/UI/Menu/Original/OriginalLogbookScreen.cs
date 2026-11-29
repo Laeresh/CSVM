@@ -453,8 +453,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         layers.AuthoredWidth = BoardFit.WideWidth;
         if (Shelf is { } shelf)
         {
-            // The roster's shelf stands on the table, no rail over it.
-            layers.Backdrop.Add(CareerLogbookChrome.Picture("table", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
+            // The roster's shelf hangs on the panelled wall, no rail over it.
+            layers.Backdrop.Add(CareerLogbookChrome.Picture("wall", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
             shelf.Compose(rows, focus, layers);
             return;
         }

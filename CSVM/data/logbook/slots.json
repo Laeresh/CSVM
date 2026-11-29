@@ -3,6 +3,7 @@
   "scale": 2,
   "slots": [
     { "name": "table", "file": "table.png.bin", "width": 1067, "height": 600, "frames": 1, "body": [0, 0, 1067, 600] },
+    { "name": "wall", "file": "wall.png.bin", "width": 1067, "height": 600, "frames": 1, "body": [0, 0, 1067, 600] },
     { "name": "log_board_left", "file": "log_board_left.png.bin", "width": 493, "height": 578, "frames": 1, "body": [42, 42, 409, 494], "page": [59, 58, 392, 462] },
     { "name": "log_board_right", "file": "log_board_right.png.bin", "width": 493, "height": 578, "frames": 1, "body": [42, 42, 409, 494], "page": [42, 58, 392, 462] },
     { "name": "page_left", "file": "page_left.png.bin", "width": 392, "height": 462, "frames": 1, "body": [0, 0, 392, 462] },

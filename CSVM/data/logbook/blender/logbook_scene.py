@@ -25,9 +25,17 @@ from mathutils import noise as mnoise
 
 S = 0.01  # Blender units per authored pixel.
 
-# The slots this script draws. Every other slot keeps B11's placeholder.
-PILOT = ["table", "log_board_left", "log_board_right", "page_left", "page_right", "cover",
-         "tab_plate", "plaque", "note", "watch_case", "watch_face", "watch_hand", "shelf", "ribbon"]
+# The slots this script draws: every slot in slots.json.
+SLOTS = ["table", "log_board_left", "log_board_right", "page_left", "page_right", "cover",
+         "tab_plate", "plaque", "note", "watch_case", "watch_face", "watch_hand", "shelf", "ribbon",
+         "spine", "leaf", "rail", "telegram", "string_tag", "port_pin", "sortie_sheet", "sortie_title",
+         "sortie_roll", "pin_objective", "pin_threat", "stamp_met", "stamp_missed", "orders_slip", "clipboard",
+         "clipboard_clip", "sheet_blank", "sheet_chit", "blueprint", "slot_pin", "swatch_frame",
+         "zeppelin_cutaway", "zeppelin_highlight", "wall"]
+
+# Slots whose frames are built one by one at the same place and rendered apart, then laid left to right in one
+# file, so every frame takes the same light. The tab plate's two frames stand side by side in one render instead.
+FRAMED = {"spine": 2, "port_pin": 4, "slot_pin": 2, "zeppelin_highlight": 9}
 
 # Each slot's frame top left on the screen, in authored pixels. The boards and pages are the chrome's
 # (CareerLogbookChrome: LogX 124.5, LogY 79, the 42 board margin, the pages at LogX+17 and LogX+409).
@@ -48,7 +56,48 @@ ORIGIN = {
     # first of nine spines, two thirds along its foot.
     "shelf": (40.0, 24.0),
     "ribbon": (135.5, 462.0),
+    # The first spine on the shelf.
+    "spine": (84.0, 64.0),
+    "leaf": (519.5, 81.0),
+    "rail": (0.0, 0.0),
+    # The Chart's standing orders.
+    "telegram": (20.0, 62.0),
+    "string_tag": (295.0, 344.0),
+    "port_pin": (500.0, 300.0),
+    # The sortie frame (CareerSortiePage: Sheet at 30, 50, its roll at 570, -6.7 on it, its title card) and the
+    # document column (Document at 637, 58), which the clipboard, its sheets and clip and the orders slip stand in.
+    "sortie_sheet": (14.0, 34.0),
+    "sortie_title": (47.3, 397.3),
+    "sortie_roll": (589.0, 32.3),
+    "pin_objective": (290.0, 240.0),
+    "pin_threat": (330.0, 240.0),
+    "stamp_met": (290.0, 280.0),
+    "stamp_missed": (350.0, 280.0),
+    "orders_slip": (634.0, 55.0),
+    "clipboard": (617.0, 38.0),
+    "clipboard_clip": (778.3, 43.7),
+    "sheet_blank": (643.0, 79.0),
+    "sheet_chit": (643.0, 79.0),
+    # The refit's blueprint lies where the sortie frame does.
+    "blueprint": (14.0, 34.0),
+    "slot_pin": (420.0, 180.0),
+    "swatch_frame": (700.0, 300.0),
+    # Centred on the right page, above its body.
+    "zeppelin_cutaway": (551.0, 139.0),
+    "zeppelin_highlight": (551.0, 139.0),
+    # The roster's wall, behind the shelf.
+    "wall": (0.0, 0.0),
 }
+
+# The zeppelin cutaway (the prototype's airship(), 640x204, laid in the slot's "ship" rectangle): the hull, and
+# each module's compartments as (module, x, y, width, height) clipped to the hull. Module n is highlight frame n.
+HULL = (320.0, 95.0, 300.0, 78.0)
+COMPARTMENTS = [(4, 20, 17, 150, 78), (4, 170, 17, 150, 78), (4, 320, 17, 150, 78), (4, 470, 17, 150, 78),
+                (5, 20, 95, 110, 78), (3, 130, 95, 100, 45), (8, 130, 140, 100, 33), (0, 230, 95, 170, 78),
+                (1, 400, 95, 70, 78), (7, 470, 95, 90, 45), (2, 470, 140, 90, 33), (6, 560, 95, 60, 78)]
+MODULE_COLOURS = [(0.69, 0.28, 0.23), (0.79, 0.54, 0.17), (0.52, 0.41, 0.68), (0.60, 0.29, 0.29), (0.56, 0.68, 0.42),
+                  (0.30, 0.44, 0.66), (0.80, 0.73, 0.27), (0.37, 0.61, 0.56), (0.78, 0.42, 0.60)]
+BLUEPRINT = (0.141, 0.314, 0.478)
 
 # The open log on the screen: its spine's x, its middle line and the half height of its pages, and how
 # far a page's head and tail edges dip into the gutter.
@@ -58,7 +107,12 @@ BOOK_HALF = 231.0
 BOOK_DIP = 4.0
 
 # Slots that fill their frame: no shadow catcher under them.
-NO_CATCHER = {"table", "page_left", "page_right", "watch_face", "watch_hand"}
+NO_CATCHER = {"table", "page_left", "page_right", "watch_face", "watch_hand", "port_pin", "stamp_met", "stamp_missed",
+              "swatch_frame", "zeppelin_highlight", "wall"}
+
+
+# Slots that fill their frame edge to edge, rendered without alpha.
+OPAQUE = {"table", "wall"}
 
 
 def srgb(r, g, b):
@@ -338,7 +392,9 @@ def spine_shade(nt, vec, spine_x, reach, depth):
     return math_node(nt, "ADD", math_node(nt, "MULTIPLY", t, depth), 1.0 - depth)
 
 
-def leather(name, base=(0.29, 0.135, 0.065), spine_x=None):
+def leather(name, base=(0.29, 0.135, 0.065), spine_x=None, round_x=None):
+    """Worn leather; spine_x darkens it toward a book's gutter, round_x = (middle x, half width) toward both edges
+    of a rounded spine, as the lamp falls off round it."""
     m, nt, bsdf = node_mat(name)
     v = coords(nt)
     grain = nt.nodes.new("ShaderNodeTexVoronoi")
@@ -354,6 +410,13 @@ def leather(name, base=(0.29, 0.135, 0.065), spine_x=None):
     col = mix_col(nt, worn, col, srgb(base[0] * 1.6, base[1] * 1.45, base[2] * 1.2))
     if spine_x is not None:
         col = times(nt, col, spine_shade(nt, v, spine_x, 0.22, 0.55))
+    if round_x is not None:
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(v, sep.inputs[0])
+        # Offset toward the lamp's side, so the left of the spine stays the lighter.
+        t = math_node(nt, "DIVIDE", math_node(nt, "ABSOLUTE", math_node(nt, "SUBTRACT", sep.outputs["X"], round_x[0] - 0.1 * round_x[1])),
+                      round_x[1] * 1.1, clamp=True)
+        col = times(nt, col, math_node(nt, "SUBTRACT", 1.0, math_node(nt, "MULTIPLY", math_node(nt, "POWER", t, 2.2), 0.62)))
     nt.links.new(col, bsdf.inputs["Base Color"])
     rough = math_node(nt, "ADD", math_node(nt, "MULTIPLY", grain.outputs["Distance"], 0.25), 0.45)
     nt.links.new(rough, bsdf.inputs["Roughness"])
@@ -525,6 +588,21 @@ def build_table(c, o, w, h):
     build_props(c)
 
 
+def build_wall(c, o, w, h):
+    """The roster's wall: dark oak panelling, upright boards darker than the shelf that hangs on it, and a dado
+    rail across the strip the shelf leaves bare below it (the shelf ends at y 502)."""
+    boards = wood("wall_boards", shade=0.48, upright=True)
+    rail = wood("wall_dado", shade=0.8)
+    n = 14
+    pitch = (w + 8) / n
+    for i in range(n):
+        slab(f"board{i}", c, rounded_rect(-4 + i * pitch + 0.9, -4, pitch - 1.8, h + 8, (1, 1, 1, 1), 2), 0, 8, boards,
+             bevel=1.4, origin=o)
+    slab("grooves", c, rounded_rect(-4, -4, w + 8, h + 8, (0, 0, 0, 0), 1), 0, 6.5, plain("wall_groove", (0.03, 0.015, 0.008), 0.9), origin=o)
+    slab("dado", c, rounded_rect(-4, 546, w + 8, 18, (0, 0, 0, 0), 1), 8, 18, rail, bevel=4.0, seg=5, origin=o)
+    slab("dado_bead", c, rounded_rect(-4, 564, w + 8, 4, (0, 0, 0, 0), 1), 8, 12, rail, bevel=1.6, seg=4, origin=o)
+
+
 def build_board(c, o, right):
     lea = leather("leather_board_" + ("r" if right else "l"),
                   spine_x=(o[0] + (42 if right else 451)) * S)
@@ -605,23 +683,31 @@ def build_plaque(c, o):
 def build_note(c, o):
     """A sheet of note paper with a fold across it, a crease at one corner, a slight cockle and
     edges worn darker; the creases are shallow, so lines written over them stay plain."""
-    ox, oy = o
-    mat = paper("note_paper", base=(0.90, 0.88, 0.80), fibre=0.12, worn=((ox + 8) * S, -(oy + 8) * S, (ox + 198) * S, -(oy + 158) * S))
-    ob = sheet("sheet", c, rounded_rect(8, 8, 190, 150, (1.5, 1.5, 1.5, 1.5), 2), 3.0, mat, origin=o)
-    bm = bmesh.new()
-    bm.from_mesh(ob.data)
-    for k in range(1, 48):
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=W(ox + 8 + k * 190 / 48, 0), plane_no=(1, 0, 0))
-    for k in range(1, 38):
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=W(0, oy + 8 + k * 150 / 38), plane_no=(0, 1, 0))
     # A fold across the middle, and a crease across the foot's right corner (lit on one side by the
     # lamp, shaded on the other), away from the heading at the top left.
-    folds = [((8, 76), (198, 70), -2.0, 3.5), ((146, 158), (198, 114), 1.5, 3.0)]
+    return paper_sheet(c, o, "note_paper", (8, 8, 190, 150), (0.90, 0.88, 0.80), 0.12, (48, 38),
+                       [((8, 76), (198, 70), -2.0, 3.5), ((146, 158), (198, 114), 1.5, 3.0)])
+
+
+def paper_sheet(c, o, mat_name, rect, base, fibre, cuts, folds, cockle=0.35, z0=3.0, radius=1.5, worn=True):
+    """A sheet of paper over rect (frame pixels) with folds ((a, b, depth, width), a crease along a-b), a cockle
+    of `cockle` px and edges worn darker. It is cut `cuts` (across, down) times so the folds bend smoothly."""
+    ox, oy = o
+    x0, y0, w, h = rect
+    wear = ((ox + x0) * S, -(oy + y0) * S, (ox + x0 + w) * S, -(oy + y0 + h) * S) if worn else None
+    mat = paper(mat_name, base=base, fibre=fibre, worn=wear)
+    ob = sheet("sheet", c, rounded_rect(x0, y0, w, h, (radius,) * 4, 2), z0, mat, origin=o)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for k in range(1, cuts[0]):
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=W(ox + x0 + k * w / cuts[0], 0), plane_no=(1, 0, 0))
+    for k in range(1, cuts[1]):
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=W(0, oy + y0 + k * h / cuts[1]), plane_no=(0, 1, 0))
     for v in bm.verts:
         x, y = v.co.x / S - ox, -v.co.y / S - oy
-        z = 0.35 * mnoise.noise(Vector((x / 45.0, y / 45.0, 0.5)))
+        z = cockle * mnoise.noise(Vector((x / 45.0, y / 45.0, 0.5)))
         for (ax, ay), (bx, by), depth, width in folds:
             dx, dy = bx - ax, by - ay
             d = abs((x - ax) * dy - (y - ay) * dx) / math.hypot(dx, dy)
@@ -653,10 +739,10 @@ def along(name, coll, p0, p1, s0, s1, r0, r1, z, mat, verts=6):
 
 
 def build_props(c):
-    """The table's props, at its edges where the table shows round the log and the roster: a pencil,
-    a brass pocket compass and a coffee ring."""
+    """The table's props, in the strip the roster's shelf leaves bare below it (the shelf ends at y 502): a pencil,
+    a brass pocket compass and a coffee ring. The compass stays above y 590, where the Chart's paper ends."""
     # A green lacquered pencil, brass ferrule and red eraser, sharpened to a graphite point.
-    p0, p1 = (30, 440), (98, 582)
+    p0, p1 = (52, 586), (204, 548)
     lacquer = plain("pencil_lacquer", (0.10, 0.24, 0.14), 0.35)
     for name, s0, s1, r0, r1, mat in (
             ("eraser", 0.0, 0.06, 3.3, 3.3, plain("pencil_eraser", (0.62, 0.22, 0.18), 0.8)),
@@ -671,7 +757,7 @@ def build_props(c):
     card = plain("compass_card", (0.90, 0.86, 0.74), 0.4)
     ink = plain("compass_ink", (0.10, 0.08, 0.06), 0.6)
     red = plain("compass_north", (0.62, 0.12, 0.08), 0.4)
-    cx, cy, turn = 1005.0, 165.0, math.radians(18)
+    cx, cy, turn = 990.0, 549.0, math.radians(18)
     slab("compass_case", c, circle(cx, cy, 40), 0, 9, case, bevel=4, seg=6)
     slab("compass_bezel", c, circle(cx, cy, 36.5), 8, 10.5, case, bevel=1.4, seg=4)
     slab("compass_card", c, circle(cx, cy, 32.5, 96), 8, 10.6, card)
@@ -697,6 +783,7 @@ def build_props(c):
     slab("compass_pivot", c, circle(cx, cy, 2.0, 24), 11, 12.6, case, bevel=0.8)
 
     # A coffee ring left by a cup: a darker rim and a faint stain inside, unevenly dried.
+    rx, ry = 318.0, 556.0
     stain = bpy.data.materials.new("coffee_ring")
     stain.use_nodes = True
     nt = stain.node_tree
@@ -706,8 +793,8 @@ def build_props(c):
     v = coords(nt)
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(v, sep.inputs[0])
-    dist = math_node(nt, "SQRT", math_node(nt, "ADD", math_node(nt, "POWER", math_node(nt, "SUBTRACT", sep.outputs["X"], 62 * S), 2),
-                                           math_node(nt, "POWER", math_node(nt, "ADD", sep.outputs["Y"], 150 * S), 2)))
+    dist = math_node(nt, "SQRT", math_node(nt, "ADD", math_node(nt, "POWER", math_node(nt, "SUBTRACT", sep.outputs["X"], rx * S), 2),
+                                           math_node(nt, "POWER", math_node(nt, "ADD", sep.outputs["Y"], ry * S), 2)))
     wobble = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", noise(nt, v, 12.0, 3.0, 0.5), 0.5), 0.03)
     rim = math_node(nt, "SUBTRACT", 1.0, math_node(nt, "DIVIDE", math_node(nt, "ABSOLUTE", math_node(
         nt, "SUBTRACT", math_node(nt, "ADD", dist, wobble), 0.31)), 0.022, clamp=True))
@@ -716,7 +803,7 @@ def build_props(c):
                       math_node(nt, "ADD", patchy, 0.35))
     inside = math_node(nt, "LESS_THAN", dist, 0.335)
     nt.links.new(math_node(nt, "MULTIPLY", alpha, inside), bsdf.inputs["Alpha"])
-    sheet("coffee_ring", c, circle(62, 150, 36, 96), 0.05, stain)
+    sheet("coffee_ring", c, circle(rx, ry, 36, 96), 0.05, stain)
 
 
 def build_watch_case(c, o):
@@ -778,20 +865,11 @@ def build_watch_hand(c, o):
 
 
 def build_shelf(c, o):
-    """The roster's bookshelf: a back panel of upright boards, darker out of the lamp, recessed between
-    two sides and a top that shade it, and the shelf board whose lit top edge the spines' feet stand on
-    (screen y 470)."""
-    back = wood("shelf_back", shade=0.65, upright=True)
+    """The roster's bookshelf, open at the back so the wall's panelling shows between its two sides and under
+    its top, and the shelf board whose lit top edge the spines' feet stand on (screen y 470)."""
     frame = wood("shelf_frame", shade=1.1)
     post = wood("shelf_side", shade=1.1, upright=True)
-    x0, y0, x1, y1, boards = 34.0, 22.0, 953.0, 446.0, 9
-    pitch = (x1 - x0) / boards
-    for i in range(boards):
-        slab(f"back{i}", c, rounded_rect(x0 + i * pitch + 0.8, y0, pitch - 1.6, y1 - y0, (1, 1, 1, 1), 2), 0, 4, back,
-             bevel=1.0, origin=o)
-    slab("back_grooves", c, rounded_rect(x0, y0, x1 - x0, y1 - y0, (0, 0, 0, 0), 1), 0, 2.5,
-         plain("shelf_groove", (0.03, 0.015, 0.008), 0.9), origin=o)
-    # The frame stands 40 px proud of the panel, so the low lamp casts the top's and the left side's shadow into it.
+    # The frame stands 40 px off the wall, so the low lamp casts the top's and the left side's shadow onto it.
     slab("top", c, rounded_rect(18, 6, 951, 16, (2, 2, 2, 2), 3), 0, 40, frame, bevel=4.0, seg=4, origin=o)
     for name, x in (("side_l", 18.0), ("side_r", 953.0)):
         slab(name, c, rounded_rect(x, 22, 16, 424, (0, 0, 0, 0), 1), 0, 40, post, bevel=4.0, seg=4, origin=o)
@@ -831,6 +909,408 @@ def build_ribbon(c, o):
     ob = bpy.data.objects.new(me.name, me)
     c.objects.link(ob)
     me.materials.append(silk("silk"))
+
+
+# ---------------------------------------------------------------- the rest of the slots
+
+def ink(name, rgb, alpha=1.0, grain=0.0, rough=0.7):
+    """Printed or stamped ink, `alpha` opaque; `grain` breaks it up the way a rubber stamp's ink lies."""
+    m, nt, bsdf = node_mat(name)
+    bsdf.inputs["Base Color"].default_value = srgb(*rgb)
+    bsdf.inputs["Roughness"].default_value = rough
+    if grain > 0:
+        speck = noise(nt, coords(nt), 160.0, 3.0, 0.6)
+        a = ramp(nt, speck, [(0.3, (1 - grain, 0, 0, 1)), (0.55, (1.0, 0, 0, 1))])
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(a, sep.inputs[0])
+        nt.links.new(math_node(nt, "MULTIPLY", sep.outputs[0], alpha), bsdf.inputs["Alpha"])
+    elif alpha < 1.0:
+        bsdf.inputs["Alpha"].default_value = alpha
+    return m
+
+
+def blueprint_paper(name, worn):
+    """Cyanotype paper: a deep blue, mottled and faded paler toward handled edges."""
+    m, nt, bsdf = node_mat(name)
+    v = coords(nt)
+    base = BLUEPRINT
+    mottle = noise(nt, v, 3.0, 6.0, 0.6)
+    fib = noise(nt, v, 90.0, 4.0, 0.7)
+    col = ramp(nt, mottle, [(0.3, srgb(base[0] * 0.82, base[1] * 0.84, base[2] * 0.86)), (0.5, srgb(*base)),
+                            (0.75, srgb(base[0] * 1.12, base[1] * 1.08, base[2] * 1.05))])
+    x0, y0, x1, y1 = worn
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(v, sep.inputs[0])
+    d = math_node(nt, "MINIMUM", math_node(nt, "MINIMUM", math_node(nt, "SUBTRACT", sep.outputs["X"], x0),
+                                             math_node(nt, "SUBTRACT", x1, sep.outputs["X"])),
+                  math_node(nt, "MINIMUM", math_node(nt, "SUBTRACT", y0, sep.outputs["Y"]), math_node(nt, "SUBTRACT", sep.outputs["Y"], y1)))
+    d = math_node(nt, "ADD", d, math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", noise(nt, v, 20.0, 4.0, 0.6), 0.5), 0.08))
+    fade = math_node(nt, "SUBTRACT", 1.0, math_node(nt, "DIVIDE", d, 0.10, clamp=True))
+    col = mix_col(nt, math_node(nt, "MULTIPLY", math_node(nt, "POWER", fade, 1.5), 0.45), col, srgb(0.36, 0.48, 0.58))
+    col = times(nt, col, math_node(nt, "ADD", math_node(nt, "MULTIPLY", fib, 0.08), 0.96))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.85
+    nt.links.new(bump(nt, fib, 0.05), bsdf.inputs["Normal"])
+    return m
+
+
+def hardboard(name):
+    """The clipboard's pressed board: brown, finely speckled, a little sheen, rubbed paler in places."""
+    m, nt, bsdf = node_mat(name)
+    v = coords(nt)
+    mottle = noise(nt, v, 6.0, 4.0, 0.5)
+    speck = noise(nt, v, 140.0, 3.0, 0.6)
+    col = ramp(nt, mottle, [(0.3, srgb(0.31, 0.19, 0.10)), (0.55, srgb(0.37, 0.23, 0.12)), (0.75, srgb(0.42, 0.27, 0.14))])
+    col = mix_col(nt, math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", speck, 0.55, clamp=True), 3.0, clamp=True), col,
+                  srgb(0.16, 0.09, 0.05))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    nt.links.new(math_node(nt, "ADD", math_node(nt, "MULTIPLY", mottle, 0.25), 0.35), bsdf.inputs["Roughness"])
+    nt.links.new(bump(nt, speck, 0.06), bsdf.inputs["Normal"])
+    return m
+
+
+def strip(name, coll, p0, p1, width, z, mat, origin):
+    """A flat band `width` px wide from p0 to p1 (frame pixels) at height z: a ruled or chalked line."""
+    (ax, ay), (bx, by) = p0, p1
+    length = math.hypot(bx - ax, by - ay)
+    nx, ny = -(by - ay) / length * width / 2, (bx - ax) / length * width / 2
+    return sheet(name, coll, [(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)], z, mat, origin)
+
+
+def outline(name, coll, pts, width, z, mat, origin, closed=True):
+    """A polyline of bands through pts, one mesh."""
+    obs = [strip(f"{name}{i}", coll, pts[i], pts[(i + 1) % len(pts)], width, z, mat, origin)
+           for i in range(len(pts) if closed else len(pts) - 1)
+           if math.dist(pts[i], pts[(i + 1) % len(pts)]) > 1e-4]
+    return join(obs, f"{coll.name}.{name}")
+
+
+def join(obs, name):
+    for ob in bpy.data.objects:
+        ob.select_set(False)
+    for ob in obs:
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.join()
+    obs[0].name = obs[0].data.name = name
+    return obs[0]
+
+
+def rect_pts(x, y, w, h):
+    return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+
+
+def frame_slabs(name, coll, outer, inner, z0, z1, mat, origin):
+    """A flat frame: the outer rectangle less the inner, as four slabs."""
+    ox0, oy0, ow, oh = outer
+    ix0, iy0, iw, ih = inner
+    for i, (x, y, w, h) in enumerate(((ox0, oy0, ow, iy0 - oy0), (ox0, iy0 + ih, ow, oy0 + oh - iy0 - ih),
+                                       (ox0, iy0, ix0 - ox0, ih), (ix0 + iw, iy0, ox0 + ow - ix0 - iw, ih))):
+        slab(f"{name}{i}", coll, rounded_rect(x, y, w, h, (0, 0, 0, 0), 1), z0, z1, mat, origin=origin, smooth=False)
+
+
+def sphere(name, coll, at, radius, squash, mat):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=radius * S, location=W(*at))
+    ob = bpy.context.active_object
+    ob.scale = (1, 1, squash)
+    ob.name = ob.data.name = f"{coll.name}.{name}"
+    for col in ob.users_collection:
+        col.objects.unlink(ob)
+    coll.objects.link(ob)
+    ob.data.materials.append(mat)
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    return ob
+
+
+def profile_bar(name, coll, x0, x1, y0, y1, zf, mat, origin, n=40, bevel=0.0):
+    """A bar from y0 to y1 whose cross-section across x0..x1 is the height zf(u), u running 0 to 1: a book's
+    rounded spine, seen from the front."""
+    ox, oy = origin
+    bm = bmesh.new()
+    rows = []
+    for y in (y0, y1):
+        top = [bm.verts.new(W(ox + x0 + (x1 - x0) * i / n, oy + y, zf(i / n))) for i in range(n + 1)]
+        foot = [bm.verts.new(W(ox + x1, oy + y, 0)), bm.verts.new(W(ox + x0, oy + y, 0))]
+        rows.append((top, foot))
+    (ta, fa), (tb, fb) = rows
+    for i in range(n):
+        bm.faces.new((ta[i], ta[i + 1], tb[i + 1], tb[i]))
+    bm.faces.new((ta[0], tb[0], fb[1], fa[1]))
+    bm.faces.new((ta[n], fa[0], fb[0], tb[n]))
+    bm.faces.new((fa[1], fa[0], fb[0], fb[1]))
+    bm.faces.new(ta + fa)
+    bm.faces.new(list(reversed(tb + fb)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new(f"{coll.name}.{name}")
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = abs(p.normal.z) > 0.05 and abs(p.normal.y) < 0.5
+    ob = bpy.data.objects.new(me.name, me)
+    coll.objects.link(ob)
+    me.materials.append(mat)
+    if bevel > 0:
+        mod = ob.modifiers.new("bevel", "BEVEL")
+        mod.width = bevel * S
+        mod.segments = 3
+        mod.limit_method = "ANGLE"
+    return ob
+
+
+def build_spine(c, o, frame):
+    """A closed log standing spine out: the open log's leather rounded over the spine, raised bands at head and
+    tail with gilt fillets beside them, and the label the game writes the name down: a brass plate for a gang
+    (frame 0), bare paper on paler leather for the blank log (frame 1). The label's face is flat."""
+    blank = frame == 1
+    tag = "blank" if blank else "gang"
+    lea = leather(f"spine_leather_{tag}", base=(0.52, 0.38, 0.24) if blank else (0.29, 0.135, 0.065),
+                  round_x=((o[0] + 50) * S, 42 * S))
+    gilt = brass(f"spine_gilt_{tag}", base=(0.75, 0.58, 0.30), rough=0.4, tarnish=0.2)
+    x0, x1, y0, y1 = 8.0, 92.0, 6.0, 406.0
+
+    def crown(u):
+        return 1.0 + 11.0 * max(0.0, 1.0 - (2 * u - 1) ** 2) ** 0.5
+
+    profile_bar("leather", c, x0, x1, y0, y1, crown, lea, o, bevel=1.5)
+    for i, top in enumerate((22.0, 40.0, 360.0, 378.0)):
+        profile_bar(f"band{i}", c, x0 + 0.3, x1 - 0.3, top, top + 6.0, lambda u: crown(u) + 2.6, lea, o, bevel=2.4)
+    for i, top in enumerate((31.5, 49.5, 56.5, 355.0, 369.5, 387.5)):
+        profile_bar(f"fillet{i}", c, x0 + 3, x1 - 3, top, top + 1.0, lambda u: crown(u) + 0.12, gilt, o)
+    label = (28.0, 66.0, 44.0, 280.0)
+    slab("label_rim", c, rounded_rect(label[0] - 1.5, label[1] - 1.5, label[2] + 3, label[3] + 3, (2.5,) * 4), 11.6, 12.6, gilt,
+         bevel=0.5, origin=o)
+    if blank:
+        face = paper("spine_label", base=(0.93, 0.90, 0.80), fibre=0.06)
+        slab("label", c, rounded_rect(*label, (1, 1, 1, 1)), 12.0, 12.9, face, bevel=0.3, origin=o)
+    else:
+        face = brass("spine_plate", base=(0.86, 0.68, 0.38), rough=0.22, tarnish=0.25)
+        slab("label", c, rounded_rect(*label, (2, 2, 2, 2)), 12.0, 13.6, face, bevel=1.2, seg=4, origin=o)
+
+
+def build_leaf(c, o):
+    """A loose leaf of the log, as the page turn lifts it: the page's paper, shaded toward its gutter at the left."""
+    mat = paper("leaf_paper", spine_x=(o[0] + 14) * S, gutter=(0.30, 0.5), fore_x=(o[0] + 406) * S)
+    sheet("leaf", c, rounded_rect(14, 14, 392, 462, (0, 1, 1, 0), 2), 3.0, mat, origin=o)
+
+
+def build_rail(c, o):
+    """The rail across the top: a dark wooden batten with a brass strip along its foot and brass dividers between
+    the gang, the tabs and the cash."""
+    w = 1067.0
+    batten = wood("rail_wood", shade=0.55)
+    trim = brass("rail_brass", base=(0.80, 0.62, 0.34), rough=0.28, tarnish=0.4)
+    slab("batten", c, rounded_rect(-4, -4, w + 8, 49.5, (0, 0, 0, 0), 1), 0, 6, batten, bevel=1.5, origin=o)
+    slab("trim", c, rounded_rect(-4, 43.2, w + 8, 3.8, (0, 0, 0, 0), 1), 5.0, 7.0, trim, bevel=0.8, origin=o)
+    for x in (142.0, 889.0):
+        slab(f"divider{int(x)}", c, rounded_rect(x - 1.2, 4, 2.4, 38, (1.2,) * 4), 5.0, 6.8, trim, bevel=0.5, origin=o)
+        for y in (4.5, 41.0):
+            sphere(f"screw{int(x)}_{int(y)}", c, (o[0] + x, o[1] + y, 6.5), 1.8, 0.5, trim)
+
+
+def build_telegram(c, o):
+    """A telegram form: buff paper folded once across, its edges handled."""
+    return paper_sheet(c, o, "telegram_paper", (8, 8, 197, 92), (0.93, 0.86, 0.56), 0.10, (48, 24),
+                       [((106, 8), (104, 100), -1.4, 3.0)])
+
+
+def build_tag(c, o):
+    """A string tag of manila card. The page stretches its middle (frame y 40 to 117), so nothing on it changes
+    down the card there: no cockle, no fold, faint fibres."""
+    ox, oy = o
+    mat = paper("tag_card", base=(0.93, 0.88, 0.74), fibre=0.03, worn=((ox + 20) * S, -(oy + 20) * S, (ox + 215) * S, -(oy + 137) * S))
+    slab("card", c, rounded_rect(20, 20, 195, 117, (4, 4, 4, 4)), 0, 1.0, mat, bevel=0.4, origin=o)
+
+
+def build_port_pin(c, o, frame):
+    """A map tack: red away, blue here; a picked tack has a brass rim."""
+    here, picked = frame % 2 == 1, frame >= 2
+    enamel = plain(f"tack_{frame}", (0.20, 0.32, 0.62) if here else (0.66, 0.16, 0.12), 0.25)
+    if picked:
+        slab("rim", c, rounded_rect(0.4, 0.4, 12.2, 12.2, (3,) * 4), 0, 2.0, brass(f"tack_rim_{frame}", base=(0.90, 0.72, 0.40), rough=0.22),
+             bevel=0.6, origin=o)
+        slab("tack", c, rounded_rect(2.2, 2.2, 8.6, 8.6, (2,) * 4), 0, 3.0, enamel, bevel=1.0, origin=o)
+    else:
+        slab("tack", c, rounded_rect(1.0, 1.0, 11.0, 11.0, (2.5,) * 4), 0, 3.0, enamel, bevel=1.2, origin=o)
+
+
+def build_sortie_sheet(c, o):
+    """The sortie chart's paper round the map window: the grid's letters in its margin, the neat line, the grid
+    and a compass rose over the window, which stays clear for the map."""
+    ox, oy = o
+    paper_mat = paper("chart_paper", base=(0.93, 0.90, 0.78), fibre=0.08, worn=((ox + 16) * S, -(oy + 16) * S, (ox + 600) * S, -(oy + 450) * S))
+    frame_slabs("paper", c, (16, 16, 584, 434), (28, 28, 560, 410), 0, 0.8, paper_mat, o)
+    dark = ink("chart_ink", (0.12, 0.09, 0.07))
+    brown = ink("chart_letters", (0.34, 0.25, 0.14))
+    grid = ink("chart_grid", (0.30, 0.46, 0.56), alpha=0.35)
+    k = 584 / 700.8
+    outline("neat", c, rect_pts(27.4, 27.4, 561.2, 411.2), 1.2, 0.85, dark, o)
+    for i in range(1, 7):
+        strip(f"grid_x{i}", c, (16 + 100 * i * k, 28.6), (16 + 100 * i * k, 437.4), 0.8, 0.3, grid, o)
+    for i in range(1, 5):
+        strip(f"grid_y{i}", c, (28.6, 16 + 100 * i * k), (587.4, 16 + 100 * i * k), 0.8, 0.3, grid, o)
+    for i, letter in enumerate("ABCDEFG"):
+        text(f"col_{letter}", c, letter, (ox + 16 + (100 * i + 50) * k, oy + 22.2, 0.9), 7.5, brown, bold=0.25)
+    for i in range(5):
+        text(f"row_{i + 1}", c, str(i + 1), (ox + 21.8, oy + 16 + (100 * i + 50) * k, 0.9), 7.5, brown, bold=0.25)
+    cx, cy = 16 + 640 * k, 16 + 76 * k
+    ring("rose", c, cx, cy, 19.6, 20.4, 0, 360, 0.9, dark, o, seg=96)
+    for half, frac in ((-1, 1.0), (1, 0.6)):
+        slab(f"needle{half}", c, [(cx, cy + half * 25 * k * frac), (cx + 5 * k, cy), (cx - 5 * k, cy)], 0.9, 1.3, dark, origin=o, smooth=False)
+    text("rose_N", c, "N", (ox + cx, oy + cy - 29 * k, 0.9), 7.5, dark, bold=0.25)
+
+
+def build_sortie_title(c, o):
+    """The chart's title card: card stock ruled with a heavy and a fine line, blank for the place's name."""
+    ox, oy = o
+    card = paper("title_card", base=(0.93, 0.90, 0.78), fibre=0.06, worn=((ox + 6) * S, -(oy + 6) * S, (ox + 186) * S, -(oy + 62.7) * S))
+    slab("card", c, rounded_rect(6, 6, 180, 56.7, (0.8,) * 4), 0, 1.2, card, bevel=0.3, origin=o)
+    dark = ink("title_ink", (0.12, 0.09, 0.07))
+    outline("rule_outer", c, rect_pts(6.6, 6.6, 178.8, 55.5), 1.25, 1.25, dark, o)
+    outline("rule_inner", c, rect_pts(9.3, 9.3, 173.4, 50.0), 0.6, 1.25, dark, o)
+
+
+def build_sortie_roll(c, o):
+    """The chart's rolled end standing along the sheet's right edge, the paper's lip at its left."""
+    mat = paper("roll_paper", base=(0.93, 0.90, 0.78), fibre=0.08)
+    cylinder("roll", c, (o[0] + 23.5, o[1] + 234.5, 12.5), 12.5, 447, (math.pi / 2, 0, 0), mat, verts=48, bevel=1.2)
+
+
+def build_pin(c, o, slot):
+    """A map pin's round head, blue for an objective and red for a threat, its number written on it. Its sheen is
+    broad and soft: a sharp highlight beside the number reads as a mark."""
+    rgb = (0.17, 0.29, 0.45) if slot == "pin_objective" else (0.64, 0.17, 0.12)
+    sphere("head", c, (o[0] + 19, o[1] + 19, 2.2), 10.8, 0.55, plain(f"{slot}_lacquer", rgb, 0.45))
+
+
+def build_stamp(c, o, slot):
+    """A rubber stamp's impression, the ink broken where the stamp lay light."""
+    met = slot == "stamp_met"
+    w = 52.0 if met else 76.0
+    mat = ink(f"{slot}_ink", (0.22, 0.42, 0.24) if met else (0.66, 0.15, 0.12), alpha=0.92, grain=0.65)
+    outline("box", c, rect_pts(1.2, 1.2, w - 2.4, 21.6), 1.6, 0.2, mat, o)
+    text("word", c, "MET" if met else "MISSED", (o[0] + w / 2, o[1] + 12.4, 0.2), 12.5, mat, bold=0.4)
+
+
+def build_orders(c, o):
+    """The orders slip: typing paper folded in three for the envelope and opened flat, its edges handled."""
+    return paper_sheet(c, o, "orders_paper", (8, 8, 392, 467), (0.94, 0.91, 0.82), 0.10, (98, 116),
+                       [((8, 164), (400, 162), -1.6, 4.0), ((8, 320), (400, 321), 1.2, 4.0)], cockle=0.4)
+
+
+def build_clipboard(c, o):
+    """The clipboard: a pressed board with rounded corners, the clip its own slot."""
+    slab("board", c, rounded_rect(20, 20, 403, 477, (8,) * 4, 6), 0, 4.5, hardboard("clipboard_board"), bevel=1.6, seg=4, origin=o)
+
+
+def build_clip(c, o):
+    """The clipboard's brass clip: a pressed plate with a rib, its hinge rolled along the top and two rivets."""
+    ox, oy = o
+    metal = brass("clip_brass", base=(0.80, 0.63, 0.36), rough=0.24, tarnish=0.35)
+    slab("plate", c, rounded_rect(6.5, 15, 107.3, 29, (2, 2, 7, 7), 6), 0, 2.4, metal, bevel=1.0, origin=o)
+    slab("rib", c, rounded_rect(24, 25, 72, 11, (5.5,) * 4, 6), 2.0, 3.6, metal, bevel=1.4, seg=4, origin=o)
+    cylinder("hinge", c, (ox + 60.15, oy + 12.5, 5.0), 5.0, 104, (0, math.pi / 2, 0), metal, verts=32, bevel=0.6)
+    for x in (15.0, 105.3):
+        sphere(f"rivet{int(x)}", c, (ox + x, oy + 31, 2.2), 2.6, 0.55, metal)
+
+
+def build_form(c, o, slot):
+    """A sheet on the clipboard, white or a buff chit, flat for the writing."""
+    base = (0.93, 0.86, 0.64) if slot == "sheet_chit" else (0.95, 0.92, 0.84)
+    return paper_sheet(c, o, f"{slot}_paper", (4, 4, 383.3, 441.7), base, 0.07, (40, 46), [], cockle=0.15, z0=1.0, radius=0.8)
+
+
+def build_blueprint(c, o):
+    """The refit's blueprint: cyanotype paper with a faint grid, the neat line, two title blocks and the weight bar's
+    box drawn in white."""
+    ox, oy = o
+    paper_mat = blueprint_paper("blueprint_paper", ((ox + 16) * S, -(oy + 16) * S, (ox + 600) * S, -(oy + 450) * S))
+    slab("paper", c, rounded_rect(16, 16, 584, 434, (1.5,) * 4), 0, 0.8, paper_mat, bevel=0.3, origin=o)
+    grid = ink("bp_grid", (0.90, 0.93, 0.96), alpha=0.12)
+    chalk = ink("bp_chalk", (0.90, 0.93, 0.96), alpha=0.92)
+    k = 584 / 700.8
+    for i in range(1, 14):
+        strip(f"grid_x{i}", c, (16 + 50 * i * k, 16.5), (16 + 50 * i * k, 449.5), 0.8, 0.85, grid, o)
+    for i in range(1, 10):
+        strip(f"grid_y{i}", c, (16.5, 16 + 50 * i * k), (599.5, 16 + 50 * i * k), 0.8, 0.85, grid, o)
+    outline("neat", c, rect_pts(27.67, 27.67, 560.67, 410.67), 1.25, 0.95, chalk, o)
+    for i, (x, y, w, h) in enumerate(((39.33, 376, 175, 50), (401, 376, 175, 50))):
+        sheet(f"title_ground{i}", c, rect_pts(x, y, w, h), 0.9, paper_mat, o)
+        outline(f"title{i}", c, rect_pts(x, y, w, h), 1.25, 0.95, chalk, o)
+    outline("weight_bar", c, rect_pts(417.67, 415.17, 141.67, 5), 0.83, 0.95, chalk, o)
+
+
+def build_slot_pin(c, o, frame):
+    """A refit's slot pin: an enamel button in a brass rim, white off and yellow while lit."""
+    rgb = (0.95, 0.80, 0.40) if frame == 1 else (0.90, 0.93, 0.95)
+    rim = brass(f"slot_rim_{frame}", base=(0.80, 0.62, 0.34), rough=0.25, tarnish=0.3)
+    slab("rim", c, circle(20, 20, 11, 64), 0, 2.4, rim, bevel=0.8, origin=o)
+    sphere("button", c, (o[0] + 20, o[1] + 20, 2.0), 9.6, 0.28, plain(f"slot_enamel_{frame}", rgb, 0.3))
+
+
+def build_swatch_frame(c, o):
+    """A gilt frame round a paint swatch, the swatch's window clear."""
+    frame_slabs("gilt", c, (0.4, 0.4, 36.2, 27.2), (2.4, 2.4, 32.2, 23.2), 0, 1.4, brass("swatch_gilt", base=(0.86, 0.68, 0.38), rough=0.25), o)
+
+
+def clip_poly(poly, rect):
+    """Sutherland-Hodgman: a convex polygon clipped to the rectangle (x, y, width, height)."""
+    x, y, w, h = rect
+    edges = [(lambda p: p[0] >= x, lambda a, b: (x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))),
+             (lambda p: p[0] <= x + w, lambda a, b: (x + w, a[1] + (b[1] - a[1]) * (x + w - a[0]) / (b[0] - a[0]))),
+             (lambda p: p[1] >= y, lambda a, b: (a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]), y)),
+             (lambda p: p[1] <= y + h, lambda a, b: (a[0] + (b[0] - a[0]) * (y + h - a[1]) / (b[1] - a[1]), y + h))]
+    for inside, cut in edges:
+        out = []
+        for i, b in enumerate(poly):
+            a = poly[i - 1]
+            if inside(b):
+                if not inside(a):
+                    out.append(cut(a, b))
+                out.append(b)
+            elif inside(a):
+                out.append(cut(a, b))
+        poly = out
+    return poly
+
+
+def ship_pt(p):
+    """A point of the prototype's 640x204 airship drawing in the cutaway's frame (its "ship" rectangle)."""
+    return (15.5 + p[0] * 326 / 640, 15.5 + p[1] * 104 / 204)
+
+
+def compartments(module=None):
+    """Each compartment's outline clipped to the hull, in frame pixels, with its module: every one or module's."""
+    cx, cy, rx, ry = HULL
+    hull = [(cx + rx * math.cos(2 * math.pi * i / 160), cy + ry * math.sin(2 * math.pi * i / 160)) for i in range(160)]
+    return [(m, [ship_pt(p) for p in clip_poly(hull, (x, y, w, h))]) for m, x, y, w, h in COMPARTMENTS if module in (None, m)]
+
+
+def build_cutaway(c, o):
+    """The zeppelin's cutaway on a card of blueprint paper: the hull, the tail and the gondolas in white, each
+    module's compartments washed in its colour."""
+    ox, oy = o
+    card = blueprint_paper("cutaway_paper", ((ox + 8) * S, -(oy + 8) * S, (ox + 349) * S, -(oy + 127) * S))
+    slab("card", c, rounded_rect(8, 8, 341, 119, (1,) * 4), 0, 0.8, card, bevel=0.3, origin=o)
+    chalk = ink("cutaway_chalk", (0.90, 0.93, 0.96), alpha=0.95)
+    for i, (m, pts) in enumerate(compartments()):
+        wash = tuple(0.45 * MODULE_COLOURS[m][j] + 0.55 * BLUEPRINT[j] for j in range(3))
+        sheet(f"cell{i}", c, pts, 0.85, plain(f"cell{i}_wash", wash, 0.85), o)
+        outline(f"cell_line{i}", c, pts, 0.5, 0.9, chalk, o)
+    cx, cy, rx, ry = HULL
+    outline("hull", c, [ship_pt((cx + rx * math.cos(2 * math.pi * i / 160), cy + ry * math.sin(2 * math.pi * i / 160))) for i in range(160)],
+            1.27, 0.95, chalk, o)
+    outline("tail", c, [ship_pt(p) for p in ((46, 58), (4, 20), (4, 170), (46, 132))], 1.27, 0.95, chalk, o)
+    for i, (x, y, w, h) in enumerate(((470, 175, 92, 20), (150, 177, 46, 14), (300, 177, 46, 14))):
+        outline(f"gondola{i}", c, [ship_pt(p) for p in rounded_rect(x, y, w, h, (7,) * 4, 6)], 1.27, 0.95, chalk, o)
+
+
+def build_highlight(c, o, frame):
+    """Module `frame`'s compartments in its full colour with a heavy white edge, laid over the cutaway."""
+    chalk = ink(f"highlight_chalk_{frame}", (0.92, 0.95, 0.97))
+    for i, (m, pts) in enumerate(compartments(frame)):
+        sheet(f"cell{i}", c, pts, 1.0, plain(f"highlight_{frame}_{i}", MODULE_COLOURS[m], 0.8), o)
+        outline(f"edge{i}", c, pts, 2.0, 1.05, chalk, o)
 
 
 # ---------------------------------------------------------------- scene, lights, render
@@ -958,9 +1438,32 @@ def clear_haze(path, floor=6):
     bpy.data.images.remove(img)
 
 
+def stitch(parts, path):
+    """Lays the frames' renders left to right in one PNG at path, and removes them."""
+    import numpy as np
+    rows = []
+    for part in parts:
+        img = bpy.data.images.load(part, check_existing=False)
+        img.alpha_mode = "STRAIGHT"
+        px = np.empty(len(img.pixels), dtype=np.float32)
+        img.pixels.foreach_get(px)
+        rows.append(px.reshape(img.size[1], img.size[0], 4))
+        bpy.data.images.remove(img)
+        os.remove(part)
+    strip_px = np.concatenate(rows, axis=1)
+    h, w = strip_px.shape[:2]
+    img = bpy.data.images.new("strip", w, h, alpha=True)
+    img.alpha_mode = "STRAIGHT"
+    img.pixels.foreach_set(strip_px.ravel())
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"--out": None, "--json": None, "--blend": None, "--slots": ",".join(PILOT), "--samples": "96", "--threads": "0"}
+    opts = {"--out": None, "--json": None, "--blend": None, "--slots": ",".join(SLOTS), "--samples": "96", "--threads": "0"}
     for k, v in zip(argv[::2], argv[1::2]):
         opts[k] = v
     out = opts["--out"]
@@ -991,12 +1494,42 @@ def main():
         "watch_hand": build_watch_hand,
         "shelf": build_shelf,
         "ribbon": build_ribbon,
+        "leaf": build_leaf,
+        "rail": build_rail,
+        "telegram": build_telegram,
+        "string_tag": build_tag,
+        "sortie_sheet": build_sortie_sheet,
+        "sortie_title": build_sortie_title,
+        "sortie_roll": build_sortie_roll,
+        "pin_objective": lambda c, o: build_pin(c, o, "pin_objective"),
+        "pin_threat": lambda c, o: build_pin(c, o, "pin_threat"),
+        "stamp_met": lambda c, o: build_stamp(c, o, "stamp_met"),
+        "stamp_missed": lambda c, o: build_stamp(c, o, "stamp_missed"),
+        "orders_slip": build_orders,
+        "clipboard": build_clipboard,
+        "clipboard_clip": build_clip,
+        "sheet_blank": lambda c, o: build_form(c, o, "sheet_blank"),
+        "sheet_chit": lambda c, o: build_form(c, o, "sheet_chit"),
+        "blueprint": build_blueprint,
+        "swatch_frame": build_swatch_frame,
+        "zeppelin_cutaway": build_cutaway,
+        "wall": lambda c, o: build_wall(c, o, slots["wall"]["width"], slots["wall"]["height"]),
     }
-    # The whole scene is built every run, so the saved .blend always holds every object.
-    colls = {}
-    for name in PILOT:
+    framed = {"spine": build_spine, "port_pin": build_port_pin, "slot_pin": build_slot_pin, "zeppelin_highlight": build_highlight}
+    # The whole scene is built every run, so the saved .blend always holds every object. A framed slot's frames are
+    # child collections, one per frame, at the same place.
+    colls, frames_of = {}, {}
+    for name in SLOTS:
         colls[name] = new_coll(name)
-        builders[name](colls[name], ORIGIN[name])
+        if name in FRAMED:
+            frames_of[name] = []
+            for k in range(FRAMED[name]):
+                child = bpy.data.collections.new(f"{name}#{k}")
+                colls[name].children.link(child)
+                framed[name](child, ORIGIN[name], k)
+                frames_of[name].append(child)
+        else:
+            builders[name](colls[name], ORIGIN[name])
     if opts["--blend"]:
         bpy.context.preferences.filepaths.save_version = 0  # no .blend1 backup beside it
         bpy.ops.wm.save_as_mainfile(filepath=opts["--blend"], compress=True, check_existing=False)
@@ -1008,21 +1541,33 @@ def main():
         for other, c in colls.items():
             c.hide_render = other != name
         catcher.hide_render = name in NO_CATCHER
-        sc.render.film_transparent = name != "table"
-        sc.render.image_settings.color_mode = "RGB" if name == "table" else "RGBA"
-        sc.render.resolution_x = int(round(scale * w * frames))
+        sc.render.film_transparent = name not in OPAQUE
+        sc.render.image_settings.color_mode = "RGB" if name in OPAQUE else "RGBA"
+        # A framed slot renders one frame at a time, so the camera spans one frame.
+        shots = frames_of.get(name, [None])
+        span = frames if len(shots) == 1 else 1
+        sc.render.resolution_x = int(round(scale * w * span))
         sc.render.resolution_y = int(round(scale * h))
         ox, oy = ORIGIN[name]
-        cam.location = W(ox + w * frames / 2, oy + h / 2, 3000)
+        cam.location = W(ox + w * span / 2, oy + h / 2, 3000)
         cam.rotation_euler = (0, 0, 0)
-        cam.data.ortho_scale = max(w * frames, h) * S
+        cam.data.ortho_scale = max(w * span, h) * S
         cam.data.clip_end = 100
         path = os.path.join(out, slot["file"])
-        sc.render.filepath = path
-        bpy.ops.render.render(write_still=True)
-        if not catcher.hide_render:
-            clear_haze(path)
-        print(f"LOGBOOK {name} {sc.render.resolution_x}x{sc.render.resolution_y} -> {path}", flush=True)
+        parts = []
+        for k, child in enumerate(shots):
+            for other in shots:
+                if other is not None:
+                    other.hide_render = other is not child
+            part = path if child is None else os.path.join(out, f".{name}.{k}.png")
+            sc.render.filepath = part
+            bpy.ops.render.render(write_still=True)
+            if not catcher.hide_render:
+                clear_haze(part)
+            parts.append(part)
+        if shots[0] is not None:
+            stitch(parts, path)
+        print(f"LOGBOOK {name} {int(round(scale * w * frames))}x{sc.render.resolution_y} -> {path}", flush=True)
 
 
 main()
