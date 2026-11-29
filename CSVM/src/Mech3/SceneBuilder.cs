@@ -1068,17 +1068,20 @@ void light() {{
         var t = texture.ToLowerInvariant();
         // 'bldgshadow'/'bld_shadow' are baked ground shadow decals, not building geometry.
         if (t.Contains("shadow"))
-            return t.StartsWith("water") || t.Contains("splash") ? "water" : null;
-        if (t.StartsWith("water") || t.StartsWith("wtr") || t.StartsWith("srf")
+            return Starts(t, "water") || t.Contains("splash") ? "water" : null;
+        if (Starts(t, "water") || Starts(t, "wtr") || Starts(t, "srf")
             || t.Contains("wakefront") || t.Contains("watersquirt"))
             return "water";
         // 'empire'/'chrysler' are the C2/C5 film-set skyscraper walls (empire1, chrysler1/2,
         // the only 3 matching textures install-wide, measured before widening the classifier).
-        if (t.Contains("build") || t.StartsWith("hangar") || t.StartsWith("bld")
+        if (t.Contains("build") || Starts(t, "hangar") || Starts(t, "bld")
             || t.Contains("cblock") || t.Contains("warehouse") || t.Contains("roof")
-            || t.Contains("filmblock") || t.StartsWith("empire") || t.StartsWith("chrysler"))
+            || t.Contains("filmblock") || Starts(t, "empire") || Starts(t, "chrysler"))
             return "buildings";
         return null;
+
+        // Ordinal: the culture compare goes through ICU, which cost the world and clutter builds ~0.1 s each.
+        static bool Starts(string t, string prefix) => t.StartsWith(prefix, StringComparison.Ordinal);
     }
 
     /// <summary>Whether a water texture is the open-sea base sheet the Enhanced wave ocean
