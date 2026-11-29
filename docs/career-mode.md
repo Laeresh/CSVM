@@ -1059,6 +1059,9 @@ phase builds on it.
      the crew page tells a pilot's story.
    - **Missions with several waypoints.** A strike with more than one base to hit, and a patrol
      flown along waypoints where the enemy is met on the way rather than waiting at one spot.
+   - **A 3D planning room.** The logbook's table, log, stopwatches and papers become a room the
+     player can move in, built from the Blender scene the logbook's art is rendered from (kept under
+     `CSVM/data/logbook/blender/` for that reason).
    - **Liveries for the map nations**, which fly a default livery.
    - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
    - **An economy retune**, salvage value first, judged over a long career.
