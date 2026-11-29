@@ -290,11 +290,16 @@ public sealed record BiomeProfile
         public string? Edge { get; init; }
     }
 
-    /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore.</summary>
+    /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore. It draws the
+    /// chapter's <see cref="Texture"/>, or its <c>srf</c> ring where that is empty. Its U is <see cref="ShoreU"/> at the
+    /// waterline and <see cref="SeaU"/> at the seaward edge.</summary>
     public sealed record SurfTune
     {
         public required float RingMetres { get; init; }
         public required float AlongMetres { get; init; }
+        public required string Texture { get; init; }
+        public required float ShoreU { get; init; }
+        public required float SeaU { get; init; }
     }
 
     /// <summary>The biome's sea. A plain stage lays the first of <see cref="Layouts"/>; a <c>-coast</c> stage asks for
@@ -339,12 +344,16 @@ public sealed record BiomeProfile
     }
 
     /// <summary>The world swell: metres per noise cell, depth, and the tile height below which it fades out, so the sea stays
-    /// at y = 0.</summary>
+    /// at y = 0. With it the land rises by up to <see cref="InlandRise"/> metres (0 for none). The rise grows with the share
+    /// of land within <see cref="InlandMetres"/>, from a straight shore's half to all. So a coastal plain climbs inland, and
+    /// a small island stays low.</summary>
     public sealed record SwellTune
     {
         public required float Metres { get; init; }
         public required float Depth { get; init; }
         public required float AboveSea { get; init; }
+        public required float InlandRise { get; init; }
+        public required float InlandMetres { get; init; }
     }
 
     /// <summary>The hill field. Crests follow the middle contour of a warped two-octave noise of <see cref="Metres"/> a step, up to

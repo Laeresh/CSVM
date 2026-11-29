@@ -79,7 +79,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 6. ☑ The island profile and ground over C3
 7. ☑ An archipelago sea
-8. ☐ The island base terrain: beaches, coastal plain, hills
+8. ☑ The island base terrain: beaches, coastal plain, hills
 9. ☐ Sea cliffs and ridges
 10. ☐ Volcanic peaks
 11. ☐ Reefs and lagoons
@@ -638,7 +638,91 @@ solves; captures of maps.
 **⚠ Traps.** `TidySea` turns sea not joined to the open sea into land; B11's lagoons are water inside
 a reef, so the rule must know a lagoon from a stray pool.
 
-## B8 ☐ The island base terrain: beaches, coastal plain, hills
+## B8 ☑ The island base terrain: beaches, coastal plain, hills
+
+**Landed.** An island now reads as a coastal plain that climbs from its beaches to hills inland. The desert draws as
+before: A1's hash harness gives `e1818f31ebeaf8a8` before and after with no line different, and `desert.json` and every
+`desert_*.png.bin` are untouched (`tile_core.py` did not change). The four design questions:
+
+- **The coastal plain is a world-space field, not an upland corner class.** A second class `H` with plain-to-upland seams
+  multiplies the guaranteed-solve set again (the corner patterns over `L`, `H` and `S` with their crossings), and its
+  height is fixed per lattice corner, so a 3 km island would rise in 1 km steps wherever the archipelago happened to lay
+  `H` corners. The runtime already has what the rise needs: `Grid.BoxShare` (the hills' clear rule) gives, per sample,
+  the share of ground within a box that is land. `swell.inland_rise` and `swell.inland_metres` (new profile keys) lift
+  the land by `inland_rise` times a smoothstep of that share from 0.5 (a straight shore) to 1 (no sea within
+  `inland_metres`), riding with the swell: faded out below `above_sea` on the tile height, so the shore ramp and the
+  beach stay, and held at a pin's centre value with the swell, so a pinned box stays level. The hill field grows in by
+  the same share (`Inward`), so the coast is plain and the hills stand inland; before it, the hills ran full height to
+  the shore ramp and fell over its 200 to 400 m, which put the slope's p90 at 1.2. A small island stays low, a large
+  one rises in its middle. The desert's `inland_rise` is 0, which skips the field; `BiomeProfileTests`' every-number check covers both keys.
+- **Seam variants: three plain seams, `LL`, `LLa` and `LLb`.** Each carries its own seam-shared relief and jungle field
+  (both keyed by the seam's name), so neighbouring cells differ and no one field repeats along every edge. Cost through
+  the guaranteed-solve set: 1 seam 24 patterns (1 plain, 23 coast), 2 seams 45, 3 seams 87 (24 plain, 63 coast), 4
+  seams 165. Three it is: 90 tiles (B7's 27 kept first with their names and seeds, 63 appended; the shore tiles' heights follow the narrower beach ramp below), 546,553 bytes (B7 163,364, so
+  +0.38 MB), written in about 8 s. Over 100 seeds the solver lays 80 of the 90. The all-`LL` plain tile's four variants
+  now weigh a quarter each, so all-`LL` counts as one pattern.
+- **The surf is C3's own `shore1`.** B7's "C3 has no surf ring material" was a lookup miss: `SceneBuilder.IsSurfTexture`
+  matches names starting `srf` (C1B's `srf0001`..`srf0016`, C2's `srf0001`), and C3 draws its foam with `shore1`, a
+  painted coast strip (`TextureArchive`'s soft-alpha and painted coastlines; `CoastProfileTests`: U axis, water at 0,
+  crossing 0.188). Read off C3's gamez: 487 `shore1` polygons flat at y = 0, 50 m a U across and 127 m a V along, the
+  sand side at U 1 (its high-U corner nearer land on 390 of 480); its picture is transparent water, a band of breaking
+  foam and then sand. `shore2` (1,030 polygons, 38 m a U) is C3's painted shallows with faint foam, on the sea. The
+  profile's `surf` gains `texture` (a chapter texture stem; empty takes the `srf` lookup), `shore_u` and `sea_u` (the
+  ring's U at the waterline and at its seaward edge). The islands' are `shore1`, 0.5 and 0, with `ring_metres` 25 and
+  `along_metres` 127: the generated ring lies on the sea from the drawn waterline out, and land rises from y = 0
+  behind it, so the strip's sand edge (U 0.5) sits at the waterline and its foam band lies in the first metres of sea,
+  where C3 lays it flat. The desert's are empty, 0 and 1, and its U is written `f * (sea - shore) - (0 - shore)`, since
+  adding a zero turned a -0 U at the waterline into +0 and moved the coastal desert's mesh hash.
+- **The hills, tuned toward C3 over the archipelago's land.** `hills.metres` 800 to 650, `depth` 300 to 250,
+  `region_above` 0.42 to 0.3 (more of the land is hill country), `swell.inland_rise` 40, `inland_metres` 800 (TUNE). A
+  sweep of 30 seeds per setting first: `inland_metres` 1600 left most islands too small to reach a share of 1, so the
+  hills faded away (slope p50 0.17); 800 with a 90 m rise put land height p50 at 194 m. The beach ramp inside a shore
+  tile (`island_tiles.py` `BEACH_METRES`) is 220 m, not the desert's 380, which marked about 18 % of the land quads
+  beach; C3's beaches are narrow strips.
+
+The airfield block (B7's `StrikeCorners`): the inland rise and the hills are held over a pinned tile as the swell and
+hills already are (level within 0.7 of its half-size), so the 3 x 2 km block C13 pins is flat; its middle is the
+largest island's, where the rise is near its top and changes least. Unpinned, the block carries the hills as the rest
+of the island does, which is why C13 must pin it.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes.
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career and
+Site passes 924 (B7's 923 and `AnIslandsLandRisesInlandAndItsPlainEdgesVary`: seeds 1 to 4, land in all-land cells
+stands more than 40 m over land in shore cells, and every plain seam variant is laid).
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve` (a temporary engine-free test measuring as B6 measured C3:
+land is a 64 m sample above 0.5 m inside the repeated border, slope the central difference over 128 m, relief the span
+within 256 m of every second land sample, the lowest clamped at 0):
+
+| Measure | Islands, B8 | B7's hills, no rise, 380 m ramp (30 seeds) | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 30 of 30 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 30/79/164/271/326/355 | 24/56/163/302/345/368 | 27/54/121/199/276/438 |
+| Highest, m | 371 | 380 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.36/0.77/1.35 | 0.03/0.29/1.18/2.65 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 13.2 % | 23.0 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 97/205/275 | 37/228/354 | 103/211/364 |
+| Beach, % of land quads, min/p10/p50/p90/max | 12.4/13.3/15.3/16.9/18.5 | 11.9/12.6/14.0/15.8/16.7 | |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 6.4/6.1/5.2/79.2/3.2 | 6.0/5.5/5.8/79.8/2.9 | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 82/88/94/101/137 | | |
+
+The land stands higher than C3's in the middle (p50 164 m against 121 m) and lower at the top (no peak past 371 m; C3's
+500 m summits are B10's); slope and relief sit within a few hundredths and metres of C3's at the median and p90, with
+the steep tail (p99) short of C3's cliffs (B9). The probes log solve ms 128 to 226 and meshes ms 417 to 518 (B7's 133 and 222), 1,701 to 2,424 beach quads, and "surf ring in shore1.tif material 239, 25 m" on every seed.
+
+Probes (`--det --freecam`) of `generated:islands,1`, `7`, `24` and `42`: a no-fog overview at B7's pose and a low oblique
+from 300 m toward the shore nearest the middle, beside C3 at the same overview pose and a low oblique, in
+`.scratch/b8/b8_montage.png`, for the user's judgement.
+
+**⚠ Traps.** `inland_metres` is a box half-width over the 32 m samples: an island narrower than about twice it never
+reaches a share of 1, so its hills stay small; raising it flattens small islands. The rise and the hills' fade read the
+tile heights below 0 as sea, so a lagoon (B11) or a cliff foot below 0 counts as sea too. The ring's `shore1` is a land
+strip in the original (`ClassifySurface` calls it land, the ocean mask splits it at its crossing and gives it the
+breakers' swash), drawn here on the sea. In the probes it draws a thin white line along every waterline, where C3's own shore shows a band of foam and shallows some tens of metres wide (`c3_low` in the montage); widening it (`ring_metres`, `shore_u`) or adding `shore2` seaward of it is the user's call and B11's shallows. The meshes take about twice B7's time; the ring's 16 m parts over a longer, more ragged waterline are the likely cost, not measured apart.
+A seam flag letter is the landform's own; the islands' `a` and `b` mean nothing to the runtime.
+
+**Original approach (kept for reference).**
 
 **Goal.** Island tiles carry beaches, a coastal plain and hills; with B7 an island world solves and
 flies.
@@ -666,7 +750,7 @@ meets a sea corner (PLAN-generated-worlds B4).
 
 **Approach.** <TODO: a ridged high corner class, or a world-space ridge field as the hill field>
 A ridged corner class is a new letter in the island module's `seam_names`, `seam_profile` and the corner
-assignments it hands `tile_core.patterns`, with no core change; count its tiles first (A2's trap).
+assignments it hands `tile_core.patterns`, with no core change; count its tiles first (A2's trap). B8 made the plain three seams (`LL`, `LLa`, `LLb`): a ridge class meeting the plain crosses all three, so each plain-to-ridge crossing kind is counted against B8's 87 patterns; the hills grow in by the inland share (`Inward`), so a cliff coast needs its own height at the shore, not the hill field.
 
 **Model recommendation.** high.
 
@@ -685,7 +769,7 @@ waypoint, a zeppelin's circuit round it); C13 wires that.
 **Evidence (confidence: lead-only).** Decision 3. Multi-cell set pieces are laid after the fill by
 `TileSolver.Overlay` with no world re-rolls (PLAN-generated-worlds B18).
 
-**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins>
+**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins> B8's inland rise and hills are world fields held off pins; a cone field keyed on the same inland share (`BoxShare` of land) would stand peaks in island middles with no tile cost.
 
 **Model recommendation.** high.
 
@@ -701,7 +785,7 @@ waypoint, a zeppelin's circuit round it); C13 wires that.
 the drawn waterline (`Grid.ShoreDistance`, PLAN-generated-worlds B4).
 
 **Approach.** <TODO: a shallow depth band in the sea's tint or texture, and a second surf ring on the
-reef line>
+reef line> B8 draws the shore's surf with C3's `shore1` through `surf.texture`; C3's `shore2` (painted shallows, 38 m a U) is the candidate for the shallows band. The inland share reads every tile height below 0 as sea, so a lagoon counts as sea and the plain beside it stays low.
 
 **Model recommendation.** high.
 
@@ -718,7 +802,7 @@ never meets it. C3 draws no surf ring material, so a reef's surf has no ring to 
 **Evidence (confidence: lead-only).** Decision 3. Rich plants and clutter key on the ground
 textures (PLAN-generated-worlds B19: new rock grows none).
 
-**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field>
+**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field> B8's jungle floor follows a seam-shared relief field per tile (three plain seams now); the inland share (`Inward`) is a ready field for keying canopy to low inland ground.
 
 **Model recommendation.** medium.
 

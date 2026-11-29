@@ -12,14 +12,14 @@
   },
   "rock_slope": 0.7,
   "beach_top": 20,
-  "surf": { "ring_metres": 40, "along_metres": 12 },
+  "surf": { "ring_metres": 40, "along_metres": 12, "texture": "", "shore_u": 0, "sea_u": 1 },
   "sea": {
     "layouts": ["landlocked", "coast"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0,
     "land_share": 0.18, "islands_min": 3, "islands_max": 5, "size_spread": 0.6, "margin_cells": 0
   },
   "tone": { "metres": 1400, "depth": 0.22, "hue_metres": 900, "hue_depth": 0.12 },
   "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
-  "swell": { "metres": 2500, "depth": 25, "above_sea": 60 },
+  "swell": { "metres": 2500, "depth": 25, "above_sea": 60, "inland_rise": 0, "inland_metres": 1600 },
   "hills": {
     "metres": 1100, "depth": 130, "warp": 110, "ridge_width": 2.6,
     "region_metres": 3500, "region_above": 0.51, "region_soft": 0.04,

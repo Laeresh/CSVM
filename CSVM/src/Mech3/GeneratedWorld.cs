@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Utils;
@@ -196,8 +196,9 @@ public static class GeneratedWorld
                 donors.Borrow(paint.Chapter, paint.Texture);
             }
         }
-        // The chapter's surf ring along the shore, at the tint its own ring draws; none where it has none.
-        int surf = MostUsedMaterial(gamez, SceneBuilder.IsSurfTexture);
+        // The surf ring along the shore, at the tint the chapter draws it with. It is the profile's surf texture, else the
+        // chapter's srf ring (C2's srf0001), else none. C3 draws its foam with shore1, a painted coast strip.
+        int surf = profile.Surf.Texture.Length > 0 ? MostUsedMaterial(gamez, profile.Surf.Texture) : MostUsedMaterial(gamez, SceneBuilder.IsSurfTexture);
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, g.Scrub.Edge!, scrub), AddMaterial(gamez, g.Rock.Edge!, rock),
             AddMaterial(gamez, g.Sand.Bare!, sand), AddMaterial(gamez, g.Scrub.Bare!, scrub), AddMaterial(gamez, g.Paved.Texture, sand),
             water < 0 ? sand : water, waterMetres, waterTint, paints)
@@ -887,8 +888,8 @@ public static class GeneratedWorld
     }
 
     // The surf ring over a sea quad within the profile's ring metres of the waterline, at sea level as C2 lays its srf ring.
-    // U runs from 0 at the waterline to 1 at the ring's seaward edge. Each of SurfCuts x SurfCuts parts reads it off
-    // its own corners. Under the land U falls below 0, so the coverage stays full against it. The Enhanced
+    // U runs from the profile's shore U at the waterline to its sea U at the ring's seaward edge (srf0001's 0 to 1). Each of
+    // SurfCuts x SurfCuts parts reads it off its own corners. Under the land U runs on past the shore U, so the coverage stays full against it. The Enhanced
     // ocean breaks its surf over that coverage.
     private static void AddSurf(GameZMesh mesh, int[] corners, Grid t, Palette palette)
     {
@@ -946,7 +947,8 @@ public static class GeneratedWorld
                     mesh.Normals.Add(Vector3.Up);
                     poly.VertexIndices.Add(mesh.Vertices.Count - 1);
                     poly.NormalIndices.Add(mesh.Vertices.Count - 1);
-                    poly.UvCoords.Add(new Vector2(c.D / surf.RingMetres, (c.P.X + c.P.Z) / surf.AlongMetres));
+                    // Less (0 - shore U), not plus shore U: adding a zero turns a -0 U at the waterline into +0.
+                    poly.UvCoords.Add(new Vector2((c.D / surf.RingMetres * (surf.SeaU - surf.ShoreU)) - (0f - surf.ShoreU), (c.P.X + c.P.Z) / surf.AlongMetres));
                     poly.VertexColors.Add(palette.SurfTint);
                 }
                 mesh.Polygons.Add(poly);
@@ -1304,7 +1306,14 @@ public static class GeneratedWorld
 
             // A world-scale swell and hill country over the tiles, functions of position and the tile height, so every
             // seam still meets. The swell is too gentle to change any quad's ground. Both fade out toward sea level.
-            var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y)).ToArray();
+            // The coastal plain's rise rides with the swell and is held on pins with it: none where half the ground near is sea.
+            var swell = _profile.Swell;
+            float[]? inland = swell.InlandRise > 0f ? BoxShare(h => h < 0f ? 0f : 1f, swell.InlandMetres) : null;
+            // 0 at a straight shore, 1 where no sea lies within the inland metres; the hills grow in with it, so a coast is plain.
+            float Inward(int i, int j) => inland == null ? 1f : Mathf.SmoothStep(0.5f, 1f, inland[(Math.Clamp(j, 0, Samples - 1) * Samples) + Math.Clamp(i, 0, Samples - 1)]);
+            float Rise(int i, int j) => inland == null ? 0f : swell.InlandRise * Inward(i, j);
+            int Sample(float metres, float centre) => (int)MathF.Round((metres - centre + HalfExtent) / Spacing);
+            var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
             // Hills thin out where the ground within their clear metres stands over the basin (ramped over 40 m), so buttes and
             // cliffs keep their feet.
             var hills = _profile.Hills;
@@ -1327,7 +1336,7 @@ public static class GeneratedWorld
                     {
                         hill *= 1f - Hold(k, x, z, holdBeyond);
                     }
-                    _h[(j * Samples) + i] += (PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, aboveSea, tile)) + (hill * HillWeight(tile, hill, hills, seaLow)) - (channelDepth * _wash[(j * Samples) + i]);
+                    _h[(j * Samples) + i] += (PinnedSwell(x, z, held, Rise(i, j)) * Mathf.SmoothStep(0f, aboveSea, tile)) + (hill * HillWeight(tile, hill, hills, seaLow) * Inward(i, j)) - (channelDepth * _wash[(j * Samples) + i]);
                     highest = Math.Max(highest, _h[(j * Samples) + i]);
                 }
                 rowHighest[j] = highest;
@@ -1741,11 +1750,11 @@ public static class GeneratedWorld
 
         private float Swell(float x, float z) => _profile.Swell.Depth * Math.Clamp((Noise(x, z, _profile.Swell.Metres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
 
-        // The swell, held at each pinned tile's centre value (held) within 0.7 of its half-size on both axes.
+        // The swell and the inland rise, held at each pinned tile's centre value (held) within 0.7 of its half-size on both axes.
         // So a pad, and a runway along a long box, stay level. It fades back by the box's edges.
-        private float PinnedSwell(float x, float z, float[] held)
+        private float PinnedSwell(float x, float z, float[] held, float rise)
         {
-            float swell = Swell(x, z);
+            float swell = Swell(x, z) + rise;
             for (int k = 0; k < held.Length; k++)
             {
                 swell = Mathf.Lerp(swell, held[k], Hold(k, x, z));

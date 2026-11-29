@@ -370,6 +370,37 @@ public class TileSolverTests
         }
     }
 
+    /// <summary>An island's land stands higher in its all-land cells than on its shore cells, the coastal plain rising inland.
+    /// Every plain seam variant turns up, so no one edge repeats along every cell.</summary>
+    [Fact]
+    public void AnIslandsLandRisesInlandAndItsPlainEdgesVary()
+    {
+        var seams = new HashSet<string>();
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            var g = GeneratedWorld.Solve(Islands, seed)!;
+            int per = Islands.Samples - 1;
+            double[] sum = new double[2], count = new double[2];
+            for (int c = 0; c < g.Placements.Count; c++)
+            {
+                var edges = Islands.Tiles[g.Placements[c].Tile].Edges;
+                seams.UnionWith(edges.Where(e => e.StartsWith("LL", StringComparison.Ordinal)));
+                int inland = edges.Any(e => e.Contains('S')) ? 0 : 1;
+                for (int k = 0; k <= per * per; k += 7)
+                {
+                    float h = g.At(((c % GeneratedWorld.ChunksPerSide) * per) + (k % per), ((c / GeneratedWorld.ChunksPerSide) * per) + (k / per));
+                    if (h > 0.5f)
+                    {
+                        sum[inland] += h;
+                        count[inland]++;
+                    }
+                }
+            }
+            Assert.True(sum[1] / count[1] > (sum[0] / count[0]) + 40, $"seed {seed}: inland {sum[1] / count[1]:0} m, shore {sum[0] / count[0]:0} m");
+        }
+        Assert.Equal(new[] { "LL", "LLa", "LLb" }, seams.Order(StringComparer.Ordinal));
+    }
+
     // How many islands: land corners joined through 4-neighbours.
     private static int LandPieces(bool[,] sea)
     {

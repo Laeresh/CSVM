@@ -1,9 +1,10 @@
 """The generated islands' landforms, the landform module tile_core writes islands.json from:
 python island_tiles.py. tile_core's docstring holds the tile format and what a landform module provides.
 
-The land is low island ground alone: one corner class, the coastal plain (L), whose edges carry the plain
-seam "LL" at PLAIN metres. Its tiles are the plain under the gentle relief, a few variants so the 1 km
-lattice does not repeat one tile; the game's hill field (islands_profile.json's hills) raises the hills.
+The land is low island ground alone: one corner class, the coastal plain (L), whose edges carry one of the
+plain seams (PLAIN_SEAMS) at PLAIN metres. The seams differ in the relief and jungle fields they carry, so
+the 1 km lattice does not repeat one edge. The game raises the rest (islands_profile.json): the swell's
+inland rise lifts the plain toward an island's middle, and the hill field, grown in with that rise, the hills.
 The ground is grass (the sand role) on the plain, jungle floor (the scrub role) where the relief rises
 past JUNGLE_ABOVE in a second relief field, and rock past the profile's rock_slope. That field is shared across
 each seam as the heights' is, so the jungle's patches run on across the tile edges.
@@ -55,16 +56,21 @@ CLIFF_SLOPE = PROFILE["rock_slope"]
 # which then went all jungle. TUNE.
 JUNGLE_ABOVE = -1.5
 
-# Plain tiles, each drawn from its own seed: enough that neighbouring cells rarely repeat one. TUNE.
+# The all-LL plain tile's variants, each drawn from its own seed. TUNE.
 PLAIN_VARIANTS = 4
+# The plain seams an edge between two plain corners may carry. Each carries its own relief and jungle field along the
+# edge, so neighbouring tiles differ and no one field repeats along every edge. Three take 24 plain and 63 coast
+# patterns (87 tiles, 0.5 MB); four would take 165. TUNE.
+PLAIN_SEAMS = ["LL", "LLa", "LLb"]
 
 # The shore, as the desert's beach (desert_tiles.py): positions in tenths from the plain corner, the sea
 # mask's value where the land starts down, the metres it rises over inside a tile, the band where the
 # cut hands over from the mask to the distance, and the sea floor below y = 0. A beach-only coast cuts no
-# cliff, so the cliff's two values are the beach's, never read (tile_core.coast with cliff 0). TUNE.
+# cliff, so the cliff's two values are the beach's, never read (tile_core.coast with cliff 0). The rise is
+# 220 m, not the desert's 380, which marked about 18 % of the land beach (C3's beaches are narrow). TUNE.
 BEACH_AT = (5, 6)
 BEACH_TOP = 0.16
-BEACH_METRES = 380.0
+BEACH_METRES = 220.0
 COAST_BAND = 300.0
 SEA_DEPTH = 8.0
 SEA_CLIFF_TOP = BEACH_TOP
@@ -82,11 +88,11 @@ PAINT = {}
 
 def seam_names(a, b):
     """Every seam an edge from corner a to corner b may carry: a shore at each BEACH_AT between plain and sea,
-    else the one seam of its two corners."""
+    each of PLAIN_SEAMS between two plains, else the one seam of its two corners."""
     if a != b and "S" in (a, b):
         names = [f"LS{d}" for d in BEACH_AT]
         return names if a == "L" else [reverse(n) for n in names]
-    return [a + b]
+    return PLAIN_SEAMS if a == b == "L" else [a + b]
 
 
 def seam_profile(label, s):
@@ -137,13 +143,23 @@ def shore(edges, seed):
 def jobs():
     """The islands' tiles in seed order; a kind added goes last, so every older tile keeps its seed."""
     out = []
-    for edges in patterns(LAND, [["L"] * 4]):
-        for v in range(PLAIN_VARIANTS):
-            out.append(("-".join(edges) + f"-plain{v + 1}", None, edges, 1.0, partial(plain, edges)))
+    plain_set = patterns(LAND, [["L"] * 4])
     # Every corner pattern holding the sea, as the game may lay any; the open sea is "SS-SS-SS-SS". The game lays
-    # the sea corners, so one weight serves: a cell's corners leave only its shore positions to choose between.
+    # the sea corners, so one weight serves: a cell's corners leave only its shore positions and plain seams to choose
+    # between.
     coast_set = patterns(LAND, [c for c in itertools.product("LS", repeat=4) if "S" in c])
-    for edges in coast_set:
+
+    def first(edges):
+        # The tiles laid before the plain seam variants, in their old order: patterns lists them first per corner set.
+        return not set(edges) & set(PLAIN_SEAMS[1:])
+    for edges in filter(first, plain_set):
+        for v in range(PLAIN_VARIANTS):
+            out.append(("-".join(edges) + f"-plain{v + 1}", None, edges, 1.0 / PLAIN_VARIANTS, partial(plain, edges)))
+    for edges in filter(first, coast_set):
+        out.append(("-".join(edges), None, edges, 1.0, partial(shore, edges)))
+    for edges in itertools.filterfalse(first, plain_set):
+        out.append(("-".join(edges) + "-plain1", None, edges, 1.0, partial(plain, edges)))
+    for edges in itertools.filterfalse(first, coast_set):
         out.append(("-".join(edges), None, edges, 1.0, partial(shore, edges)))
     return out
 
