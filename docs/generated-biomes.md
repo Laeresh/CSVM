@@ -1,0 +1,93 @@
+# Generated biomes
+
+A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Two biomes ship: `desert`
+over C2 and `islands` over C3. This page is how to add another: the files a biome is, the order to build it in, and
+the rules its look and its missions are held to. The code is described in
+[`architecture/Mech3.md`](architecture/Mech3.md) (`BiomeProfile`, `GeneratedWorld`, `TileSolver`) and
+[`architecture/Session.md`](architecture/Session.md) (`GeneratedSites`, `SiteCatalogue`, `MissionGenerator`). The
+career's view of generated worlds is in [`career-mode.md`](career-mode.md).
+
+## What a biome is
+
+A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<biome>_profile.json`.
+
+| File | What it holds | How it is made |
+|---|---|---|
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
+| `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
+| `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS` | Written by hand on `ground_textures.py` |
+| `<biome>_*.png.bin` and `hd/` | The ground pictures, 256 px and 1024 px | `python <biome>_ground.py` |
+| `career_ports.json` row, `CareerTunes.CargoPortGoods` row | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
+
+Every profile key is required. A group a biome does not use gets values that lay nothing, in every other profile
+too, so a new group never changes an older biome.
+
+## Adding a biome, in order
+
+1. **Agree the reference** (below) with the user before any landform work.
+2. **Ground pictures and palette first.** Write `<biome>_ground.py` and show its contact sheet. A wrong palette is
+   cheap to fix here and costly once every later shot carries it.
+3. **Profile and tiles.** Copy the nearest profile, set its chapter and ground kinds, write `<biome>_tiles.py`, and
+   launch `--stage=generated:<biome>,1`. Cost each new shape in tiles before choosing it: a new corner class or seam
+   multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
+   rise, highlands, cones and pads are fields).
+4. **One landform per step.** Each step measures the world against the reference, ends with a montage beside it at
+   the same framing (overviews, Enhanced obliques, Rich on and off), and waits for the user's verdict.
+5. **Missions.** Check that the world exposes landmarks and pads, add a port, and fly every career job over it.
+6. **Prove the other biomes did not move.** Hash the desert's worlds before and after the change (seeds 1 to 40,
+   landlocked and coastal, each chunk's mesh, the grid, plants, stones and sites, as `git log
+   --grep="generated-biomes A1"` describes) and expect no line to differ.
+
+## The reference
+
+- A biome a chapter already shows (the islands over C3) takes that chapter as its reference: its measured numbers,
+  its textures, objects and effects, and its look in the montages.
+- A biome no chapter shows (snow, forest, canyon) gets a look brief instead, which its first step writes and the
+  user signs off. The brief holds:
+  - a description of the land in the user's words;
+  - target numbers for height, slope, relief, the ground shares and the highest point, taken from real landforms
+    of that kind;
+  - pictures the user supplies or points to, which stay outside the repo.
+  - The target numbers stand where a chapter's measured numbers would, and the user's pictures stand in the montages
+    where the chapter's shots would.
+- A brief can still borrow. A chapter can lend parts without being the reference: C1's buildings, C3's smoke, a
+  chapter's sky or sea state.
+- What no chapter has is generated, never copied: ground pictures from `ground_textures.py` recipes, plants and
+  objects from the Blender generators beside the vegetation and city models.
+
+## How a biome is built
+
+- Measure the reference first: land height, slope and relief percentiles, cliff-shore share, ground shares, highest
+  point. Every step reports a table of now, the previous step and the reference.
+- Look is the user's. A number near the reference does not settle a look.
+- Borrow from the chapters and decode before building. A volcano, a surf strip or a building comes from the
+  reference's own data, read through the existing loaders. Search every naming family before calling a thing absent
+  (C3's surf is `shore1`, not `srf*`).
+- Every tunable is a profile key, so the biome lab (Shift+F6 under `--freecam`, or `--debug-biome=`) can retune it
+  live and save it.
+
+## How a biome looks
+
+- No grid lines in natural areas. A ground edge (beach, rock, crater, forest) never follows the 64 m quads or the
+  1 km tiles; it follows the height, the waterline or a noise.
+- Natural forms are rounded. Crests, summits and cone tops are broad and smooth, never mesh-faceted pyramids.
+- Vegetation covers the land as it does on the reference. Bare rock shows only where the reference shows it (C3: sea
+  cliffs and the crater), not on every steep slope.
+- Material borders blend. Use a texture's own fade (C3's `crateredge` fades to forest) and draw no overlay band where
+  two grounds meet.
+- Map a texture the way the reference maps it (a crater radially round its vent).
+- Features never stack. A cone keeps off a highland, a field lays over the ground with a maximum, and the map's top
+  stays near the reference's highest point.
+- With Rich off, the land still carries the reference's sparse plants (C3's palms on its beaches).
+- The shore uses the reference's own surf texture and foam width.
+- Some features appear on only some seeds (the volcano on about half), so worlds differ.
+
+## What a biome offers missions
+
+- Landmarks a mission can name (a volcano for a patrol waypoint or a zeppelin's circuit), exposed read-only from the
+  solved world.
+- Flat pads for bases in three sizes: small and medium field pads (60 m and 170 m radius) levelled in world space, and
+  a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
+  count too, such as a dormant caldera's floor or a cone's top.
+- A pinned set piece (the airfield) stays level: every field is held off pins.

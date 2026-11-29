@@ -835,7 +835,8 @@ America. Generated worlds would let the strategic map grow past them: each new r
 of read from a chapter. Generated areas also mix into the five original regions as **separate
 worlds** reached from the region's ports, beside its chapter worlds and never joined onto them,
 so a familiar region offers new ground as well. This section is a direction to prototype, not a commitment; the career
-works without it.
+works without it. The desert and island biomes are built; [`generated-biomes.md`](generated-biomes.md) is how to add
+another.
 
 ### Biomes
 
