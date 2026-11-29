@@ -2939,9 +2939,10 @@ void light() {{
             if (!planeShadow && !xrInterior)
                 sb.AppendLine("uniform vec3 light_origin = vec3(0.0);");
         }
-        // Enhanced clamps a surface inside the unit square in the shader, so it shares a tiling surface's
-        // shader. Each text costs every Enhanced load its advanced variants.
-        bool samplerClamp = clampUv && !GraphicsMode.Enhanced;
+        // Enhanced shader-clamps an opaque surface inside the unit square, sharing a tiling surface's text.
+        // ⚠ Keep a cutout or blend on the sampler clamp. At a far mip the inset lets the opposite edge's alpha in,
+        // and an edge-opaque cutout vanishes.
+        bool samplerClamp = clampUv && (!GraphicsMode.Enhanced || blend || scissor);
         if (textured)
         {
             // Anisotropic mipmap filtering: the world is viewed at grazing angles from the air,
