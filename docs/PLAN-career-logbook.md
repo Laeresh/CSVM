@@ -3518,7 +3518,7 @@ the game writes on stay flat and plain.
 - Re-rendered: the 23 slots above, the table, the shelf, and the new `wall`. The pilot's other eleven slots and the
   ribbon keep their files. `OriginalLogbookTests`' shelf test checks that the roster draws the wall and no table.
 
-**Verified.** The user approved round 3 on its captures ("Approve, close E51"), after the wall and the open-backed shelf. On the branch the logbook units passed 98 and `-Filter menu-original` passed (units 9747, 36 engine suites, 14 goldens hash-identical), `-Filter career` 27 engine suites; only the slots named above changed. The complete battery follows on the merged career branch.
+**Verified.** The user approved round 3 on its captures ("Approve, close E51"), after the wall and the open-backed shelf. On the branch the logbook units passed 98 and `-Filter menu-original` passed (units 9747, 36 engine suites, 14 goldens hash-identical), `-Filter career` 27 engine suites; only the slots named above changed. The complete battery on the career branch at 594aa09a9 passed in 370.3 s: units 9747 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
