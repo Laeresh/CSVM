@@ -1041,6 +1041,9 @@ phase builds on it.
      hunt is offered a choice of endings.
    - **Alliances between pirate gangs**, and more factions from the lore, added as data.
    - **The remaining jobs**: the smuggling run, recon, rescue and the air race wager.
+   - **Pilot portraits and biographies.** Each pilot gets a portrait and a short biography drawn from
+     a few dozen written texts with placeholders for the pilot's name (and other rolled facts), so
+     the crew page tells a pilot's story.
    - **Missions with several waypoints.** A strike with more than one base to hit, and a patrol
      flown along waypoints where the enemy is met on the way rather than waiting at one spot.
    - **Liveries for the map nations**, which fly a default livery.
