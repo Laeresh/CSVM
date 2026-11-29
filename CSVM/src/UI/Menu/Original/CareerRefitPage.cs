@@ -111,7 +111,7 @@ internal sealed class CareerRefitPage
 
     private readonly CareerFeature _career;
     private readonly CareerLogbookChrome _chrome;
-    private readonly CareerClipboard<RefitSheet> _clip = new("LB_REFIT_LIST");
+    private readonly CareerClipboard<RefitSheet> _clip;
 
     // The career as the visit found it, which SCRAP IT puts back, and the plane in it, which the hours count from.
     private readonly string _entry;
@@ -131,6 +131,7 @@ internal sealed class CareerRefitPage
     {
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _chrome = chrome ?? throw new ArgumentNullException(nameof(chrome));
+        _clip = new("LB_REFIT_LIST", chrome.Motion);
         _entry = career.Snapshot() ?? throw new InvalidOperationException("A refit needs an open career.");
         _before = CareerStore.Deserialize(_entry)!.Planes[plane];
         Plane = plane;
@@ -346,7 +347,7 @@ internal sealed class CareerRefitPage
         string focused = focus >= 0 && focus < rows.Count ? rows[focus].Key : string.Empty;
         CareerRefitBlueprint.Compose(state, Plane, layers, Selected(focused), _chrome.Motion.Unroll);
 
-        // The clipboard and its writing drop as one after the blueprint unrolls.
+        // The clipboard and its writing drop as one, landing as the blueprint unrolls.
         var document = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         var writing = _clip.Compose(document);
         switch (_clip.Showing)
@@ -389,7 +390,7 @@ internal sealed class CareerRefitPage
             }
         }
 
-        document.AddPage(writing, 0f);
+        _clip.Lay(document, writing);
         var column = CareerSortiePage.Document;
         _chrome.Motion.DropDocument(document, (column.X + (column.Width / 2f), column.Y + (column.Height / 2f)));
         layers.AddPage(document, 0f);

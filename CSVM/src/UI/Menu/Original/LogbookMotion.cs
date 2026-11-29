@@ -4,7 +4,7 @@ using CSVM.UI.Boards;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>How the logbook arrived at the screen showing, which picks the motion it plays (the prototype's
-/// <c>arrival()</c>). A turn and a sheet's lift are E53's frame strips; this item plays nothing for them.</summary>
+/// <c>arrival()</c>). The log's opening, a leaf's turn and a sheet's flip are rendered frame strips.</summary>
 internal enum LogbookArrival
 {
     /// <summary>No motion: a pick on the same screen, or off the logbook.</summary>
@@ -13,20 +13,23 @@ internal enum LogbookArrival
     /// <summary>The Chart from off the logbook or a sortie: the notes drop and the hands tick up.</summary>
     Hub,
 
-    /// <summary>A spread from the Chart or off the logbook: the log flies from its corner to the centre.</summary>
+    /// <summary>A spread from the Chart or off the logbook: the log flies from its corner to the centre, then opens on its spine.</summary>
     Open,
 
     /// <summary>The Chart from a spread: the log flies back to its corner.</summary>
     Close,
 
-    /// <summary>A spread from another spread: the page turn, E53's strip.</summary>
+    /// <summary>A spread from another spread: a leaf turns, backward to a tab left of the last.</summary>
     Turn,
 
-    /// <summary>A sortie chart or the refit blueprint from elsewhere: the sheet unrolls, then its pins and document drop.</summary>
+    /// <summary>A sortie chart or the refit blueprint from elsewhere: the sheet unrolls with its document coming in, then its pins drop.</summary>
     Unroll,
 
     /// <summary>Another step of the same sortie: the document changes.</summary>
     Step,
+
+    /// <summary>Another sheet on one clipboard: the top sheet turns up over the clip like a page, or backward turns down over the sheet under it.</summary>
+    Flip,
 }
 
 /// <summary>Where the logbook stands, the family a screen belongs to for <see cref="LogbookMotion.ArrivalFor"/>.</summary>
@@ -81,10 +84,28 @@ internal sealed class LogbookMotion
     /// <summary>The stopwatches' places in the pins' stagger, after five pins, as the prototype's weights.</summary>
     public const int WeightIndex = 5;
 
-    /// <summary>The document's drop on an unroll and on a step.</summary>
-    public const double DocumentDelay = 0.75;
+    /// <summary>The document's drop on an unroll and on a step. A dropping slip lands as the unroll does; a sliding clipboard comes
+    /// in over the whole unroll. The user: "Move Mission Map and clipboard at the same time".</summary>
     public const double DocumentTime = 0.45;
+    public const double DocumentDelay = UnrollTime - DocumentTime;
     public const double StepDocumentTime = 0.35;
+
+    /// <summary>A sliding clipboard's curve: how far below its place it enters, and its turn in revolutions. Both settle to 0 as
+    /// it lands, as a hand lays it down. The user: "Can we move the clipboard on a curve instead of straight in". TUNE.</summary>
+    public const float SlideLow = 90f;
+    public const float SlideTurn = -7f / 360f;
+
+    /// <summary>The log's opening on its spine after its flight, a leaf's turn and a sheet's flip, the strips' lengths. The flight
+    /// and the opening together run about the prototype's 1.13 s. TUNE.</summary>
+    public const double SwingTime = 0.6;
+    public const double TurnTime = 0.6;
+    public const double FlipTime = 0.45;
+
+    /// <summary>The frames of the strips <c>log_open</c>, <c>leaf_turn</c> and <c>sheet_flip</c> (<c>slots.json</c>). The flip holds its end,
+    /// the sheet turned up over the clip, as frame <see cref="FlipFrames"/>.</summary>
+    public const int OpenFrames = 8;
+    public const int TurnFrames = 8;
+    public const int FlipFrames = 8;
 
     /// <summary>A stamp's landing, its wait on an unroll and on a step, and the stagger between stamps.</summary>
     public const double StampTime = 0.25;
@@ -131,6 +152,9 @@ internal sealed class LogbookMotion
 
     /// <summary>The arrival the motion plays.</summary>
     public LogbookArrival Arrival { get; private set; }
+
+    /// <summary>Whether the arrival's strip plays backward: a turn to a tab left of the last, a sheet laid back.</summary>
+    public bool Backward { get; private set; }
 
     /// <summary>Seconds since the arrival, or the pin.</summary>
     public double Since => _pin ?? (_now - _start);
@@ -198,6 +222,16 @@ internal sealed class LogbookMotion
     /// <summary>The log's flight's easing, quick out of its start and settling slowly.</summary>
     public static float EaseFlight(float p) => Ease(p, 0.3f, 0.9f, 0.3f, 1f);
 
+    /// <summary>The prototype's opening on the spine: slow out of its start, settling quickly.</summary>
+    public static float EaseSwing(float p) => Ease(p, 0.45f, 0f, 0.2f, 1f);
+
+    /// <summary>CSS's <c>ease-in-out</c>, the prototype's leaf, and a clipboard sheet's flip.</summary>
+    public static float EaseInOut(float p) => Ease(p, 0.42f, 0f, 0.58f, 1f);
+
+    /// <summary>The frame of a strip of <paramref name="frames"/> that poses <paramref name="along"/> of its motion: -1 for the
+    /// still art of its start, <paramref name="frames"/> for its end. Frame k poses (k + 1) / (frames + 1) of the way.</summary>
+    public static int Frame(float along, int frames) => Math.Clamp((int)MathF.Round(along * (frames + 1)) - 1, -1, frames);
+
     /// <summary>A rectangle <paramref name="p"/> of the way from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public static (float X, float Y, float Width, float Height) Lerp(
         (float X, float Y, float Width, float Height) from, (float X, float Y, float Width, float Height) to, float p) =>
@@ -218,8 +252,18 @@ internal sealed class LogbookMotion
             : picture with { Width = picture.Width * share, Crop = crop with { Width = crop.Width * share } };
     }
 
-    /// <summary>Records <paramref name="arrival"/> as starting now.</summary>
-    public void Arrive(LogbookArrival arrival) => (Arrival, _start) = (arrival, _now);
+    /// <summary>Records <paramref name="arrival"/> as starting now, its strip played <paramref name="backward"/>.</summary>
+    public void Arrive(LogbookArrival arrival, bool backward = false) => (Arrival, Backward, _start) = (arrival, backward, _now);
+
+    /// <summary>The frame a strip of <paramref name="frames"/> shows on arrival <paramref name="on"/>, <paramref name="duration"/>
+    /// long after <paramref name="delay"/> and eased by <paramref name="ease"/>, as <see cref="Frame"/> numbers them. A backward
+    /// strip is the forward one run back in time. Null once it has landed, on any other arrival and under the settled pin.</summary>
+    public int? Strip(LogbookArrival on, double delay, double duration, int frames, Func<float, float> ease)
+    {
+        ArgumentNullException.ThrowIfNull(ease);
+        float p = Progress(on, delay, duration);
+        return p >= 1f ? null : Frame(Backward ? ease(1f - p) : ease(p), frames);
+    }
 
     /// <summary>Runs the clock on <paramref name="seconds"/>; a pinned one stays. True while it runs, so the screen moves.</summary>
     public bool Advance(double seconds)
@@ -263,23 +307,27 @@ internal sealed class LogbookMotion
         card.Scale *= DropSwell + ((1f - DropSwell) * p);
     }
 
-    /// <summary>Lays a sortie's document, whose middle is <paramref name="middle"/>, after the unroll or at once on a step. It
-    /// drops, or with a <paramref name="slide"/> comes in solid that far from the right.</summary>
+    /// <summary>Lays a sortie's document, whose middle is <paramref name="middle"/>, landing as the unroll does, or at once on a step.
+    /// It drops, or with a <paramref name="slide"/> comes in solid from that far right over the whole unroll. A sliding one curves up
+    /// from <see cref="SlideLow"/> below, turning, on the unroll's easing.</summary>
     public void DropDocument(BoardLayers document, (float X, float Y) middle, float slide = 0f)
     {
         ArgumentNullException.ThrowIfNull(document);
         var on = Arrival == LogbookArrival.Step ? LogbookArrival.Step : LogbookArrival.Unroll;
-        double delay = on == LogbookArrival.Step ? 0d : DocumentDelay, duration = on == LogbookArrival.Step ? StepDocumentTime : DocumentTime;
+        bool step = on == LogbookArrival.Step;
         if (slide <= 0f)
         {
-            Drop(document, on, delay, duration, middle);
+            Drop(document, on, step ? 0d : DocumentDelay, step ? StepDocumentTime : DocumentTime, middle);
             return;
         }
 
-        float p = Ease(Progress(on, delay, duration));
-        if (p < 1f && !Unborn(document, on, delay))
+        float rest = 1f - Ease(Progress(on, 0d, step ? StepDocumentTime : UnrollTime), 0.4f, 0f, 0.2f, 1f);
+        if (rest > 0f)
         {
-            document.Shift = (document.Shift.X + (slide * (1f - p)), document.Shift.Y);
+            // Across linearly, up by the square of what is left: an arc rising into place.
+            document.Shift = (document.Shift.X + (slide * rest), document.Shift.Y + (SlideLow * rest * rest));
+            document.Pivot = middle;
+            document.Revs = SlideTurn * rest;
         }
     }
 

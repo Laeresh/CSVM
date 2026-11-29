@@ -82,11 +82,12 @@ public class LogbookMotionTests
         var waiting = new BoardLayers();
         motion.Drop(waiting, LogbookArrival.Hub, 0.2, LogbookMotion.NoteTime);
         Assert.Equal(0f, waiting.Fade);
-        var pinned = new LogbookMotion(LogbookMotion.DocumentDelay);
+        var pinned = new LogbookMotion(0d);
         pinned.Arrive(LogbookArrival.Unroll);
         var clipboard = new BoardLayers();
         pinned.DropDocument(clipboard, (800f, 300f), 470f);
-        Assert.Equal((470f, 0f), clipboard.Shift);
+        Assert.Equal((470f, LogbookMotion.SlideLow), clipboard.Shift);
+        Assert.Equal(LogbookMotion.SlideTurn, clipboard.Revs);
         Assert.Equal(1f, clipboard.Scale);
         Assert.Equal(1f, clipboard.Fade);
 
@@ -117,6 +118,84 @@ public class LogbookMotionTests
         Assert.Equal(0.5f, laid.Fade);
         Assert.Equal(25f, laid.Pivot.X + laid.Shift.X);
         Assert.Equal(20f, laid.Pivot.Y + laid.Shift.Y);
+    }
+
+    [Fact]
+    public void ASlidingClipboard_CurvesInWithTheUnroll_AndLandsWithIt()
+    {
+        const float slide = 470f;
+        var mid = new LogbookMotion(LogbookMotion.UnrollTime / 2d);
+        mid.Arrive(LogbookArrival.Unroll);
+        var clipboard = new BoardLayers();
+        mid.DropDocument(clipboard, (800f, 300f), slide);
+
+        // Across as far as the sheet has unrolled, and below the straight line from its start to its place: an arc.
+        float rest = clipboard.Shift.X / slide;
+        Assert.Equal(1f - mid.Unroll, rest, 4);
+        Assert.InRange(rest, 0.05f, 0.95f);
+        Assert.True(clipboard.Shift.Y < (LogbookMotion.SlideLow * rest) - 1f);
+        Assert.InRange(clipboard.Revs, LogbookMotion.SlideTurn, -0.001f);
+        Assert.Equal((800f, 300f), clipboard.Pivot);
+
+        // At the unroll's end both have landed: the clipboard square in its place, the dropping slip too.
+        var landed = new LogbookMotion(LogbookMotion.UnrollTime);
+        landed.Arrive(LogbookArrival.Unroll);
+        var board = new BoardLayers();
+        landed.DropDocument(board, (800f, 300f), slide);
+        Assert.Equal(1f, landed.Unroll);
+        Assert.Equal(default, board.Shift);
+        Assert.Equal(0f, board.Revs);
+        var slip = new BoardLayers();
+        landed.DropDocument(slip, (800f, 300f));
+        Assert.Equal(default, slip.Shift);
+        Assert.Equal(1f, slip.Scale);
+        Assert.Equal(LogbookMotion.UnrollTime, LogbookMotion.DocumentDelay + LogbookMotion.DocumentTime, 6);
+    }
+
+    [Fact]
+    public void AStrip_ShowsTheFrameItsEasedShareReaches_AndABackwardOne_RunsBack()
+    {
+        // Frame k poses (k + 1) / 9 of the way: the start's still art before frame 0, the end's past frame 7.
+        Assert.Equal(-1, LogbookMotion.Frame(0f, 8));
+        Assert.Equal(0, LogbookMotion.Frame(1f / 9f, 8));
+        Assert.Equal(7, LogbookMotion.Frame(8f / 9f, 8));
+        Assert.Equal(8, LogbookMotion.Frame(1f, 8));
+
+        double at = LogbookMotion.TurnTime / 3d;
+        var forward = new LogbookMotion(at);
+        forward.Arrive(LogbookArrival.Turn);
+        var back = new LogbookMotion(at);
+        back.Arrive(LogbookArrival.Turn, backward: true);
+        int? ahead = forward.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
+        int? behind = back.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
+        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(1f / 3f), 8), ahead);
+        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(2f / 3f), 8), behind);
+        Assert.True(ahead < behind);
+
+        // Landed, on another arrival and under the settled pin, no strip shows.
+        var done = new LogbookMotion(LogbookMotion.TurnTime);
+        done.Arrive(LogbookArrival.Turn);
+        Assert.Null(done.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut));
+        Assert.Null(forward.Strip(LogbookArrival.Flip, 0d, LogbookMotion.FlipTime, LogbookMotion.FlipFrames, LogbookMotion.EaseInOut));
+        var settled = new LogbookMotion(LogbookMotion.Settled);
+        settled.Arrive(LogbookArrival.Open);
+        Assert.Null(settled.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing));
+    }
+
+    [Fact]
+    public void ATurnedPage_CarriesTheCardsLaidIntoIt()
+    {
+        // A page turned a quarter clockwise about (0, 0): a card whose middle stands at (10, 0) lands at (0, 10), turned with it.
+        var card = new BoardLayers { Revs = 0.1f, Pivot = (10f, 0f) };
+        var page = new BoardLayers { Revs = 0.25f };
+        page.AddPage(card, 0f);
+        var board = new BoardLayers();
+        board.AddPage(page, 0f);
+
+        var laid = board.Overlays[^1];
+        Assert.Equal(0.35f, laid.Revs, 5);
+        Assert.Equal(0f, laid.Pivot.X + laid.Shift.X, 4);
+        Assert.Equal(10f, laid.Pivot.Y + laid.Shift.Y, 4);
     }
 
     [Fact]

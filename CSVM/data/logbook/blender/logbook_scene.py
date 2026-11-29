@@ -20,7 +20,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils import noise as mnoise
 
 S = 0.01  # Blender units per authored pixel.
@@ -31,11 +31,22 @@ SLOTS = ["table", "log_board_left", "log_board_right", "page_left", "page_right"
          "spine", "leaf", "rail", "telegram", "string_tag", "port_pin", "sortie_sheet", "sortie_title",
          "sortie_roll", "pin_objective", "pin_threat", "stamp_met", "stamp_missed", "orders_slip", "clipboard",
          "clipboard_clip", "sheet_blank", "sheet_chit", "blueprint", "slot_pin", "swatch_frame",
-         "zeppelin_cutaway", "zeppelin_highlight", "wall"]
+         "zeppelin_cutaway", "zeppelin_highlight", "wall", "log_open", "leaf_turn", "sheet_flip"]
 
 # Slots whose frames are built one by one at the same place and rendered apart, then laid left to right in one
 # file, so every frame takes the same light. The tab plate's two frames stand side by side in one render instead.
 FRAMED = {"spine": 2, "port_pin": 4, "slot_pin": 2, "zeppelin_highlight": 9}
+
+# The strips: one rig posed for each frame and rendered apart, its frames laid left to right as a framed slot's.
+# Frame k of n poses the motion (k + 1) / (n + 1) of the way, so the board's still art stands for both ends. A strip that holds its end
+# poses (k + 1) / n instead: its last frame is the end, which the board keeps showing (the turned-up sheet over the clip).
+STRIPS = {"log_open", "leaf_turn", "sheet_flip"}
+HOLDS_END = {"sheet_flip"}
+
+# Strips seen in perspective from CAMERA_HEIGHT px over (x, y): the table's plane maps as the still art's
+# orthographic view does, and whatever rises from it looms toward the eye.
+PERSPECTIVE = {"log_open": (533.5, 326.0), "leaf_turn": (533.5, 326.0), "sheet_flip": (838.6, 304.0)}
+CAMERA_HEIGHT = 3000.0
 
 # Each slot's frame top left on the screen, in authored pixels. The boards and pages are the chrome's
 # (CareerLogbookChrome: LogX 124.5, LogY 79, the 42 board margin, the pages at LogX+17 and LogX+409).
@@ -87,6 +98,11 @@ ORIGIN = {
     "zeppelin_highlight": (551.0, 139.0),
     # The roster's wall, behind the shelf.
     "wall": (0.0, 0.0),
+    # The strips' frames: the open log with room for the cover standing up, the two pages likewise for a leaf,
+    # and the clipboard's top sheet turning up over its clip, cut at the rail's foot.
+    "log_open": (80.0, 24.0),
+    "leaf_turn": (128.0, 56.0),
+    "sheet_flip": (610.0, 49.0),
 }
 
 # The zeppelin cutaway (the prototype's airship(), 640x204, laid in the slot's "ship" rectangle): the hull, and
@@ -105,6 +121,9 @@ SPINE_X = 533.5
 BOOK_YC = 326.0
 BOOK_HALF = 231.0
 BOOK_DIP = 4.0
+
+# The height a turning half or leaf hinges at: over the pages (8 px), so a half turned shut lies on the other.
+HINGE_Z = 8.5
 
 # Slots that fill their frame: no shadow catcher under them.
 NO_CATCHER = {"table", "page_left", "page_right", "watch_face", "watch_hand", "port_pin", "stamp_met", "stamp_missed",
@@ -424,9 +443,10 @@ def leather(name, base=(0.29, 0.135, 0.065), spine_x=None, round_x=None):
     return m
 
 
-def paper(name, base=(0.86, 0.84, 0.75), spine_x=None, fibre=0.06, gutter=(0.30, 0.5), fore_x=None, worn=None):
+def paper(name, base=(0.86, 0.84, 0.75), spine_x=None, fibre=0.06, gutter=(0.30, 0.5), fore_x=None, worn=None, uv=False):
+    """Paper; `uv` reads its grain from the mesh's UVs, a bending sheet's resting place (grid_sheet), so it rides along."""
     m, nt, bsdf = node_mat(name)
-    v = coords(nt)
+    v = nt.nodes.new("ShaderNodeTexCoord").outputs["UV"] if uv else coords(nt)
     fib = noise(nt, v, 90.0, 4.0, 0.7)
     stain = noise(nt, v, 2.5, 6.0, 0.6)
     tone = math_node(nt, "ADD", math_node(nt, "MULTIPLY", fib, fibre), 1.0 - fibre / 2)
@@ -1315,6 +1335,158 @@ def build_highlight(c, o, frame):
 
 # ---------------------------------------------------------------- scene, lights, render
 
+# ---------------------------------------------------------------- the strips
+
+def grid_sheet(name, coll, x0, y0, w, h, nu, nv, mat):
+    """A flat sheet over (x0, y0, w, h) screen pixels at height 0, cut nu by nv. Its UVs hold each vertex's resting
+    world place, so a uv paper keeps its grain and shading on the sheet as a pose bends it. Answers the object and
+    each vertex's resting (x, y)."""
+    me = bpy.data.meshes.new(f"{coll.name}.{name}")
+    rest = [(x0 + w * i / nu, y0 + h * j / nv) for j in range(nv + 1) for i in range(nu + 1)]
+    row = nu + 1
+    faces = [(j * row + i, (j + 1) * row + i, (j + 1) * row + i + 1, j * row + i + 1) for j in range(nv) for i in range(nu)]
+    me.from_pydata([tuple(W(x, y)) for x, y in rest], [], faces)
+    layer = me.uv_layers.new(name="rest")
+    for loop in me.loops:
+        x, y = rest[loop.vertex_index]
+        layer.data[loop.index].uv = (x * S, -y * S)
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new(me.name, me)
+    coll.objects.link(ob)
+    me.materials.append(mat)
+    return ob, rest
+
+
+def built(coll, build):
+    """The objects build() adds to coll."""
+    before = set(coll.objects)
+    build()
+    return [ob for ob in coll.objects if ob not in before]
+
+
+def hang(obs, pivot, rest):
+    """Hangs obs, built where the pivot's turn of `rest` radians about Y puts them, on the pivot."""
+    inverse = (Matrix.Translation(pivot.location) @ Matrix.Rotation(rest, 4, "Y")).inverted()
+    for ob in obs:
+        ob.parent = pivot
+        ob.matrix_parent_inverse = inverse
+
+
+def catch(obs):
+    """The still art a strip moves over, as shadow catchers: unseen, it takes the strip's shadow at its own height."""
+    for ob in obs:
+        ob.is_shadow_catcher = True
+
+
+def build_cover_face(c):
+    """The closed log's outside on the left board's underside, laid where it lies once the half is turned shut over
+    the right half: the cover slot (build_cover) stretched as the flying cover is drawn, its 125x163 body onto the
+    half's 409x494 (CareerLogbookChrome.ComposeCover), so the landed flight hands over to the strip unseen. Its
+    leather, spine band, gilt tooling, plate and corners are the cover's, their heights a little deeper."""
+    sx, sy = 409.0 / 125.0, 494.0 / 163.0
+    z = 2 * HINGE_Z
+
+    def face(pts):
+        return [(SPINE_X + (x - 24) * sx, 79.0 + (y - 24) * sy) for x, y in pts]
+
+    lea = leather("leather_cover_face")
+    spine = leather("leather_spine_face", base=(0.26, 0.12, 0.055))
+    br = brass("brass_plate_face", base=(0.86, 0.68, 0.38), rough=0.22, tarnish=0.25)
+    gilt = brass("gilt_face", base=(0.75, 0.58, 0.30), rough=0.4, tarnish=0.2)
+    slab("face_leather", c, face(rounded_rect(24, 24, 122, 160, (2, 7, 7, 2))), z - 0.4, z + 1.2, lea, bevel=2.0)
+    # The spine band stands proud, over the board's own roll at the spine.
+    slab("face_spine", c, face(rounded_rect(24, 24, 12, 160, (2, 1, 1, 2))), z - 0.4, z + 6.0, spine, bevel=6.0, seg=5)
+    top = z + 1.2
+    for x0, y0, w, h in ((44, 32, 94, 1.2), (44, 175.8, 94, 1.2), (44, 32, 1.2, 145), (136.8, 32, 1.2, 145)):
+        slab("face_tooling", c, face(rounded_rect(x0, y0, w, h, (0, 0, 0, 0), 1)), top - 0.2, top + 0.4, gilt, smooth=False)
+    slab("face_plate_rim", c, face(rounded_rect(36.5, 84.5, 100, 42, (2.5,) * 4)), top - 0.1, top + 1.6, gilt, bevel=1.6)
+    slab("face_plate", c, face(rounded_rect(38.5, 86.5, 96, 38, (2,) * 4)), top + 0.6, top + 5.0, br, bevel=4.5, seg=5)
+    for at_top in (True, False):
+        slab("face_corner", c, face(corner_piece(146, 24 if at_top else 184, -1, 1 if at_top else -1, 7, 20)), top - 0.1, top + 1.6,
+             gilt, bevel=1.6)
+
+
+def build_log_open(c, o):
+    """The log opening on its spine: the open log's left half (its board, leaves and page) turns from shut over the
+    right half, outside up, to open. The right half is the still art under it. Answers the pose for a share of it."""
+    pivot = bpy.data.objects.new(f"{c.name}.spine", None)
+    c.objects.link(pivot)
+    pivot.location = W(SPINE_X, BOOK_YC, HINGE_Z)
+    hang(built(c, lambda: (build_board(c, ORIGIN["log_board_left"], False), build_page(c, ORIGIN["page_left"], False))), pivot, 0.0)
+    hang(built(c, lambda: build_cover_face(c)), pivot, math.pi)
+    catch(built(c, lambda: (build_board(c, ORIGIN["log_board_right"], True), build_page(c, ORIGIN["page_right"], True))))
+
+    def pose(share):
+        pivot.rotation_euler = (0.0, math.pi * (1.0 - share), 0.0)
+    return pose
+
+
+# How far a turning leaf's spine end leads its fore-edge, in radians at the turn's middle. TUNE.
+LEAF_LAG = 0.42
+
+
+def build_leaf_turn(c, o):
+    """A leaf turning from the right page to the left over the spine, its spine end leading and its fore-edge
+    trailing, so it bows. A turn back plays the strip backward. The pages are the still art under it."""
+    length = 392.0
+    mat = paper("leaf_turn_paper", spine_x=SPINE_X * S, gutter=(0.30, 0.5), fore_x=(SPINE_X + length) * S, uv=True)
+    ob, rest = grid_sheet("leaf", c, SPINE_X, 95.0, length, 462.0, 96, 4, mat)
+    catch(built(c, lambda: [f(c, ORIGIN[n], r) for f, n, r in ((build_board, "log_board_left", False), (build_board, "log_board_right", True),
+                                                                 (build_page, "page_left", False), (build_page, "page_right", True))]))
+    steps = 400
+
+    def pose(share):
+        theta = math.pi * share
+        lag = LEAF_LAG * math.sin(theta)
+        # The leaf's line across the book, walked from the spine: each step turned theta, the spine end more.
+        line, x, z = [(0.0, 0.0)], 0.0, 0.0
+        for k in range(steps):
+            a = min(math.pi, max(0.0, theta + lag * (1.0 - 2.0 * (k + 0.5) / steps)))
+            x, z = x + math.cos(a) * length / steps, z + math.sin(a) * length / steps
+            line.append((x, z))
+        for v, (rx, ry) in zip(ob.data.vertices, rest):
+            lx, lz = line[min(steps, round((rx - SPINE_X) / length * steps))]
+            v.co = W(SPINE_X + lx, ry, HINGE_Z + 0.5 + lz)
+        ob.data.update()
+    return pose
+
+
+# The clipboard's top sheet (sheet_blank's body on the board) and the clip's foot, the line it turns up over.
+FLIP_SHEET = (647.0, 83.0, 383.3, 441.7)
+CLIP_FOOT = 88.0
+
+# How far the turned sheet ends over the clip (radians), and how far its hinge end leads its foot at the turn's middle. TUNE.
+FLIP_END = math.radians(176.0)
+FLIP_LAG = 0.35
+
+
+def build_sheet_flip(c, o):
+    """The clipboard's top sheet turning up over the clip like a page, hinged at the clip's foot, its hinge end leading so
+    it bows, and folded back over the clip at the end, where its back stays. Laying it back plays the strip backward."""
+    x0, y0, w, h = FLIP_SHEET
+    worn = (x0 * S, -y0 * S, (x0 + w) * S, -(y0 + h) * S)
+    mat = paper("sheet_flip_paper", base=(0.95, 0.92, 0.84), fibre=0.07, worn=worn, uv=True)
+    length = y0 + h - CLIP_FOOT
+    ob, rest = grid_sheet("sheet", c, x0, CLIP_FOOT, w, length, 8, 160, mat)
+    steps = 400
+
+    def pose(share):
+        # Past upright the sheet is mostly above the frame, so the frames gather where it rises.
+        theta = FLIP_END * share ** 1.6
+        lag = FLIP_LAG * math.sin(theta)
+        # The sheet's line from the clip's foot toward its own foot, down the screen at rest, each step turned up theta.
+        line, y, z = [(0.0, 0.0)], 0.0, 0.0
+        for k in range(steps):
+            a = min(math.pi, max(0.0, theta + lag * (1.0 - 2.0 * (k + 0.5) / steps)))
+            y, z = y + math.cos(a) * length / steps, z + math.sin(a) * length / steps
+            line.append((y, z))
+        for v, (rx, ry) in zip(ob.data.vertices, rest):
+            ly, lz = line[min(steps, round((ry - CLIP_FOOT) / length * steps))]
+            v.co = W(rx, CLIP_FOOT + ly, 1.0 + lz)
+        ob.data.update()
+    return pose
+
 def setup_scene(samples, threads):
     sc = bpy.context.scene
     for ob in list(bpy.data.objects):
@@ -1516,12 +1688,16 @@ def main():
         "wall": lambda c, o: build_wall(c, o, slots["wall"]["width"], slots["wall"]["height"]),
     }
     framed = {"spine": build_spine, "port_pin": build_port_pin, "slot_pin": build_slot_pin, "zeppelin_highlight": build_highlight}
+    strips = {"log_open": build_log_open, "leaf_turn": build_leaf_turn, "sheet_flip": build_sheet_flip}
     # The whole scene is built every run, so the saved .blend always holds every object. A framed slot's frames are
-    # child collections, one per frame, at the same place.
-    colls, frames_of = {}, {}
+    # child collections, one per frame, at the same place; a strip is one rig and its pose.
+    colls, frames_of, posers = {}, {}, {}
     for name in SLOTS:
         colls[name] = new_coll(name)
-        if name in FRAMED:
+        if name in STRIPS:
+            posers[name] = strips[name](colls[name], ORIGIN[name])
+            posers[name](0.0)
+        elif name in FRAMED:
             frames_of[name] = []
             for k in range(FRAMED[name]):
                 child = bpy.data.collections.new(f"{name}#{k}")
@@ -1543,20 +1719,38 @@ def main():
         catcher.hide_render = name in NO_CATCHER
         sc.render.film_transparent = name not in OPAQUE
         sc.render.image_settings.color_mode = "RGB" if name in OPAQUE else "RGBA"
-        # A framed slot renders one frame at a time, so the camera spans one frame.
-        shots = frames_of.get(name, [None])
-        span = frames if len(shots) == 1 else 1
+        # A framed slot or a strip renders one frame at a time, so the camera spans one frame. A slot may give its own
+        # scale over the file's.
+        poser = posers.get(name)
+        shots = list(range(frames)) if poser else frames_of.get(name, [None])
+        span = frames if shots == [None] else 1
+        scale = slot.get("scale", doc["scale"])
         sc.render.resolution_x = int(round(scale * w * span))
         sc.render.resolution_y = int(round(scale * h))
         ox, oy = ORIGIN[name]
-        cam.location = W(ox + w * span / 2, oy + h / 2, 3000)
         cam.rotation_euler = (0, 0, 0)
-        cam.data.ortho_scale = max(w * span, h) * S
         cam.data.clip_end = 100
+        if name in PERSPECTIVE:
+            # Over (cx, cy), its frame shifted onto the slot's: a lens whose view spans the frame on the table's plane.
+            cx, cy = PERSPECTIVE[name]
+            big = max(w, h)
+            cam.data.type = "PERSP"
+            cam.data.sensor_fit = "AUTO"
+            cam.data.lens = cam.data.sensor_width * CAMERA_HEIGHT / big
+            cam.data.shift_x = (ox + w / 2 - cx) / big
+            cam.data.shift_y = -(oy + h / 2 - cy) / big
+            cam.location = W(cx, cy, CAMERA_HEIGHT)
+        else:
+            cam.data.type = "ORTHO"
+            cam.data.shift_x = cam.data.shift_y = 0.0
+            cam.location = W(ox + w * span / 2, oy + h / 2, 3000)
+            cam.data.ortho_scale = max(w * span, h) * S
         path = os.path.join(out, slot["file"])
         parts = []
         for k, child in enumerate(shots):
-            for other in shots:
+            if poser:
+                poser((k + 1) / (frames if name in HOLDS_END else frames + 1))
+            for other in shots if not poser else []:
                 if other is not None:
                     other.hide_render = other is not child
             part = path if child is None else os.path.join(out, f".{name}.{k}.png")

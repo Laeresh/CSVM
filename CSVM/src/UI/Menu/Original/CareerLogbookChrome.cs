@@ -209,8 +209,9 @@ internal sealed class CareerLogbookChrome
         var at = Unturned(layers, anchor);
         var corner = TagCorner(x, y, tall, at);
         var heads = (Anchor: PinHead(at, corner.X >= at.X ? 1f : -1f), Corner: PinHead(corner, corner.X < x + (TagWidth / 2f) ? -1f : 1f));
-        var thread = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Revs = layers.Revs, Pivot = layers.Pivot };
-        var pins = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Revs = layers.Revs, Pivot = layers.Pivot };
+        // Laid into the layers, the thread and the pins take their turn.
+        var thread = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Pivot = layers.Pivot };
+        var pins = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Pivot = layers.Pivot };
         foreach (var (tip, head) in new[] { (at, heads.Anchor), (corner, heads.Corner) })
         {
             thread.Strokes.Add(new BoardStroke(tip.X, tip.Y, head.X, head.Y, NeedleInk.R, NeedleInk.G, NeedleInk.B) { Smooth = true, Width = NeedleWidth });
@@ -263,14 +264,22 @@ internal sealed class CareerLogbookChrome
     }
 
     /// <summary>The open log into a page's own layers. A veil darkens the table below the rail, and the
-    /// leather's two halves carry the two blank pages.</summary>
-    public static void ComposeLog(BoardLayers log)
+    /// leather's two halves carry the two blank pages. Without its <paramref name="left"/> half, the log is opening.</summary>
+    public static void ComposeLog(BoardLayers log, bool left = true)
     {
         ArgumentNullException.ThrowIfNull(log);
         ComposeVeil(log, LogVeil);
-        log.Pictures.Add(Picture("log_board_left", LogX - BoardMargin, LogY - BoardMargin, 493f, 578f));
+        if (left)
+        {
+            log.Pictures.Add(Picture("log_board_left", LogX - BoardMargin, LogY - BoardMargin, 493f, 578f));
+        }
+
         log.Pictures.Add(Picture("log_board_right", RightPageX - BoardMargin, LogY - BoardMargin, 493f, 578f));
-        log.Pictures.Add(Picture("page_left", LeftPageX, PageY, PageWidth, PageHeight));
+        if (left)
+        {
+            log.Pictures.Add(Picture("page_left", LeftPageX, PageY, PageWidth, PageHeight));
+        }
+
         log.Pictures.Add(Picture("page_right", RightPageX, PageY, PageWidth, PageHeight));
     }
 
@@ -314,10 +323,19 @@ internal sealed class CareerLogbookChrome
     public static void ComposeCover(BoardLayers layers, (float X, float Y, float Width, float Height) body, string label, string gang)
     {
         ArgumentNullException.ThrowIfNull(layers);
-        float sx = body.Width / CareerChartPage.ClosedLog.Width, sy = body.Height / CareerChartPage.ClosedLog.Height, type = Math.Min(sx, sy);
+        float sx = body.Width / CareerChartPage.ClosedLog.Width, sy = body.Height / CareerChartPage.ClosedLog.Height;
         float left = body.X - (CoverMargin * sx), top = body.Y - (CoverMargin * sy);
         layers.Pictures.Add(Picture("cover", left, top, 173f, 211f, drawnWidth: 173f * sx, drawnHeight: 211f * sy));
-        float plateX = left + (38.5f * sx), plateY = top + (86.5f * sy);
+        ComposeCoverWords(layers, body, label, gang);
+    }
+
+    /// <summary>The words <see cref="ComposeCover"/> writes on the cover's plate, alone: the opening log lays them over its
+    /// rendered plate.</summary>
+    public static void ComposeCoverWords(BoardLayers layers, (float X, float Y, float Width, float Height) body, string label, string gang)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float sx = body.Width / CareerChartPage.ClosedLog.Width, sy = body.Height / CareerChartPage.ClosedLog.Height, type = Math.Min(sx, sy);
+        float plateX = body.X + ((38.5f - CoverMargin) * sx), plateY = body.Y + ((86.5f - CoverMargin) * sy);
         layers.Lines.Add(new BoardLine(label, plateX, plateY + (6f * sy), 96f * sx, ChromeType.Size(ChromeSize.Note) * type, BoardInk.Row,
             Justify: BoardJustify.Center, Bold: true, Colour: PlateInk));
         layers.Lines.Add(new BoardLine(gang, plateX + (3f * sx), plateY + (22f * sy), 90f * sx, ChromeType.Size(ChromeSize.Readout) * type, BoardInk.Row,
@@ -353,7 +371,12 @@ internal sealed class CareerLogbookChrome
         var art = Picture("plaque", x, y, PlaqueArtWidth, PlaqueArtHeight) with { Tint = row.Enabled ? null : PlaqueOffTint };
         float capSource = PlaqueCap * ArtScale, artHeight = PlaqueArtHeight * ArtScale;
         layers.Pictures.Add(art with { Width = cap, Height = height, Crop = new BoardCrop(0f, 0f, capSource, artHeight) });
-        layers.Pictures.Add(art with { X = x + cap, Width = middle, Height = height, Crop = new BoardCrop(capSource, 0f, (PlaqueArtWidth * ArtScale) - (2f * capSource), artHeight) });
+        // ⚠ Do not lay a middle of no width. A picture of width 0 draws at its art's own size, a brass strip past a small button.
+        if (middle > 0f)
+        {
+            layers.Pictures.Add(art with { X = x + cap, Width = middle, Height = height, Crop = new BoardCrop(capSource, 0f, (PlaqueArtWidth * ArtScale) - (2f * capSource), artHeight) });
+        }
+
         layers.Pictures.Add(art with { X = x + width - cap, Width = cap, Height = height, Crop = new BoardCrop((PlaqueArtWidth * ArtScale) - capSource, 0f, capSource, artHeight) });
         float size = ChromeType.Size(ChromeSize.Note);
         layers.Lines.Add(new BoardLine(row.Label, row.X + 4f, BoardLine.InkCentredTop(row.Y, row.Height, size), row.Width - 8f, size, BoardInk.Row,
@@ -496,12 +519,42 @@ internal sealed class CareerLogbookChrome
     internal static (float X, float Y) PinHead((float X, float Y) tip, float lean) => (tip.X + (lean * NeedleRun), tip.Y - NeedleRise);
 
     /// <summary>One frame of a logbook slot at its authored size, or stretched to a drawn size. A slot's frames
-    /// run left to right, where a board's strip stacks them, so a frame is a crop of the file.</summary>
-    internal static BoardPicture Picture(string slot, float x, float y, float width, float height, int frame = 0, float drawnWidth = 0f, float drawnHeight = 0f) =>
+    /// run left to right, where a board's strip stacks them, so a frame is a crop of the file. A strip's file is at
+    /// <paramref name="scale"/> 1 (<c>slots.json</c>).</summary>
+    internal static BoardPicture Picture(string slot, float x, float y, float width, float height, int frame = 0, float drawnWidth = 0f, float drawnHeight = 0f,
+        float scale = ArtScale) =>
         new(new BoardArt(BoardArtLibrary.Loose, Art + slot + ".png.bin"), x, y,
             Width: drawnWidth > 0f ? drawnWidth : width, Height: drawnHeight > 0f ? drawnHeight : height,
-            Crop: new BoardCrop(frame * width * ArtScale, 0f, width * ArtScale, height * ArtScale));
+            Crop: new BoardCrop(frame * width * scale, 0f, width * scale, height * scale));
 
+    /// <summary>What of <paramref name="source"/> stands inside <paramref name="area"/>: one page of a spread's writing, or one sheet's.
+    /// A shape stands where its top left does, a laid page where its pivot or its first shape does.</summary>
+    internal static BoardLayers Part(BoardLayers source, (float X, float Y, float Width, float Height) area)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        bool In(float x, float y) => x >= area.X && x < area.X + area.Width && y >= area.Y && y < area.Y + area.Height;
+        var part = new BoardLayers { AuthoredWidth = source.AuthoredWidth };
+        part.Backdrop.AddRange(source.Backdrop.Where(p => In(p.X, p.Y)));
+        part.Fills.AddRange(source.Fills.Where(f => In(f.X, f.Y)));
+        part.Pictures.AddRange(source.Pictures.Where(p => In(p.X, p.Y)));
+        part.Strokes.AddRange(source.Strokes.Where(s => In(s.X1, s.Y1)));
+        part.Lines.AddRange(source.Lines.Where(l => In(l.X, l.Y)));
+        part.Plaques.AddRange(source.Plaques.Where(p => In(p.X, p.Y)));
+        part.Notes.AddRange(source.Notes.Where(n => In(n.X, n.Y)));
+        part.Overlays.AddRange(source.Overlays.Where(o => Anchor(o) is { } at && In(at.X, at.Y)));
+        return part;
+    }
+
+    // Where a laid page stands: its pivot moved by its shift, or its first shape's top left.
+    private static (float X, float Y)? Anchor(BoardPanel page)
+    {
+        (float X, float Y)? at = page.Pivot != default ? page.Pivot
+            : page.Pictures.Count > 0 ? (page.Pictures[0].X, page.Pictures[0].Y)
+            : page.Fills.Count > 0 ? (page.Fills[0].X, page.Fills[0].Y)
+            : page.Lines.Count > 0 ? (page.Lines[0].X, page.Lines[0].Y)
+            : null;
+        return at is { } point ? (point.X + page.Shift.X, point.Y + page.Shift.Y) : null;
+    }
     // A board point in turned layers' own frame: the turn about the pivot undone, so laying the layers turns it back.
     private static (float X, float Y) Unturned(BoardLayers layers, (float X, float Y) point)
     {

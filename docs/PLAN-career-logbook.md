@@ -3560,13 +3560,18 @@ Each composer draws the pose at the clock's time, so a moving logbook is compose
 - *The sortie chart.* On `Unroll` the sheet's crop widens from its left edge with `sortie_roll`
   riding at it; the map's marks and the title card wait until the paper is out. Then the pins drop
   in turn and the stopwatches after them as weights. The briefing's orders slip drops with its
-  plaques; the flight check's and the debrief's clipboards slide in solid from the right edge, the
-  side they sit on (the user: "Clipboard can come in from the side for sorties"). On `Step` the
-  document comes in again. The pencilled line from the start to the first pin marches.
+  plaques; the flight check's and the debrief's clipboards come in solid from the right edge, the
+  side they sit on (the user: "Clipboard can come in from the side for sorties"). The document lands
+  with the map (the user: "Move Mission Map and clipboard at the same time"): a clipboard comes in
+  over the whole unroll on its easing, and the slip drops so that it lands as the paper is out. A
+  clipboard follows a curve (the user: "Can we move the clipboard on a curve instead of straight
+  in"): it enters low and to the right and rises into place, turned a few degrees that settle to 0
+  as it lands, like a hand laying it down. On `Step` the document comes in again. The pencilled
+  line from the start to the first pin marches.
 - *The debrief.* Its MET and MISSED stamps land one after another, shrinking onto the paper and
   fading in, the prototype's stamp.
 - *The refit.* The blueprint unrolls the same way behind the sortie sheet's roll, its drawing,
-  marks and pins waiting, and the clipboard drops after it from above.
+  marks and pins waiting, and the clipboard drops from above to land as it is out.
 
 Timings, the prototype's (lengths at 1/1.2) unless named, all TUNE:
 
@@ -3577,7 +3582,8 @@ Timings, the prototype's (lengths at 1/1.2) unless named, all TUNE:
 | The hands | after 0.6 s, over 1.5 s in 18 ticks |
 | The unroll | 0.85 s |
 | A pin's drop | 0.35 s from 0.85 s, 0.12 s apart, the stopwatches as the sixth and seventh; the same 60 px and 1.12 |
-| The document | 0.45 s after 0.75 s, 0.35 s on a step; the slip and the refit's clipboard drop 60 px from 1.12, the sortie clipboards slide in from 40 px past the right edge |
+| The document | With the unroll (the user's "Move Mission Map and clipboard at the same time"): the sortie clipboards come in over the unroll's 0.85 s on its easing, 0.35 s on a step; the slip and the refit's clipboard drop 60 px from 1.12 over 0.45 s from 0.4 s, landing with the unroll |
+| The clipboard's curve | The user's "Can we move the clipboard on a curve instead of straight in": from 40 px past the right edge and 90 px low, across in step with the unroll and up by the square of what is left, turned 7 degrees anticlockwise and settling to 0 as it lands; no fade |
 | A stamp | 0.25 s from 2.4 times its size, fading in, from 1.4 s (0.35 s on a step), 0.25 s apart |
 | The bob | 2 px either way over 5 s |
 | The march | 21.7 px a 1.3 s, on the sortie chart's line and the hub's route |
@@ -3616,24 +3622,104 @@ take a press while its spread is still unseen. Timings are TUNE.
 ## E53 ☐ The opening and the page turn as frame strips
 
 **Goal.** The log opens on its spine and a leaf turns between tabs, forwards or backwards by tab
-order, as rendered frames. The clipboard's top sheet lifts over its clip and drops back the same
-way.
+order, as rendered frames. The clipboard's top sheet turns up over its clip like a page to show the
+sheet under it, and turns back down over it.
+
+*Landed.* Three strips in `slots.json`, rendered by E51's `logbook_scene.py` (`STRIPS`): each one rig
+posed for each frame and rendered apart in the same lamp light, its frames laid left to right as a
+framed slot's. Frame k of n poses the motion (k + 1) / (n + 1) of the way, so the still art stands
+for both ends; `sheet_flip` holds its end (`HOLDS_END`), frame k of n posed (k + 1) / n, its last the
+sheet turned up over the clip. `RenderLogbookArt.ps1 -Slots log_open,leaf_turn,sheet_flip` rendered
+them; every other slot's file is hash-identical. The `.blend`, saved with no `.blend1`, is 1.38 MB.
+
+| Slot | Frames | Frame (authored px) | File | Bytes |
+|---|---|---|---|---|
+| `log_open` | 8 | 910x576 at (80, 24) | 7280x576 | 1,942,648 |
+| `leaf_turn` | 8 | 812x540 at (128, 56) | 6496x540 | 1,218,455 |
+| `sheet_flip` | 8, and the held end | 457x481 at (610, 49) | 4113x481 | 1,044,035 |
+
+- *The budget.* The strips add 4.21 MB to the 14.16 MB of `.png.bin` art (18.37 MB now), and about 39 MB of
+  texture memory while all three are loaded. They are rendered at the authored size, a slot's own
+  `scale` of 1 over the file's 2 (`LogbookArtTests` reads it): at twice the size they would add
+  about four times as much, and `log_open` would be 14,560 px wide, near the 16,384 px limit. The user:
+  "Strips stay at screen size". A strip shows only while it moves, for 0.45 to 0.6 s. 8 frames step a
+  turning half or leaf 20 degrees apart; at a turn's 0.6 s that is 13 frames a second on average, and
+  the easing holds the slow ends longer. 6 frames would step 26 degrees and strobe; 12 would add half
+  again for frames a 60 Hz screen shows for 3 refreshes at the fastest. TUNE at the controls in E54.
+- *The opening.* `log_open` is the open log's left half (its board, leaves and page) turned on its
+  spine from shut over the right half, outside up, to open, under a perspective camera 3000 px over
+  the spine: the table's plane matches the still art's orthographic view and the rising half looms.
+  Its outside is the `cover` slot's leather, spine band, gilt tooling, plate and corners stretched as
+  the flying cover is drawn (its 125x163 body onto the half), so the landed flight hands over to the
+  first frame unseen. The user on the plate: "Words on the swinging plate": while the plate faces up
+  (its slant's cosine at least 0.4, frames 0 to 2) FLIGHT LOG and the gang's name ride it, moved with
+  the plate's middle as the camera sees it, grown with its nearness and narrowed by its slant. The flat
+  board cannot tilt them. The right half is still art under it (shadow catchers in the render). After
+  the 0.5 s flight the landed cover holds until the first frame, then the half swings over 0.6 s on the
+  prototype's easing (0.45, 0, 0.2, 1); flight and opening run 1.1 s against the prototype's 1.13 s.
+- *The page turn.* `leaf_turn` is a leaf of the page's paper turning from the right page to the left
+  over the spine, its spine end leading by up to 0.42 rad (`LEAF_LAG`) so it bows, under the same
+  camera. A turn to a tab right of the last plays it forward over 0.6 s (CSS `ease-in-out`), one to
+  the left plays it backward: the forward strip run back in time (`LogbookMotion.Strip` with
+  `Backward`). The user: "Reverse is fine".
+- *The sheet flip.* The user on the clipboard's sheet change: "it should not be a roll but like a page
+  turn, you dont roll up a sheet on a clipboard", and for its end "stays under the clip". `sheet_flip`
+  is the top sheet (`sheet_blank`'s paper; every clipboard's top sheet is plain) turning up like a
+  page, hinged at the clip's foot (y 88), its hinge end leading by up to 0.35 rad (`FLIP_LAG`), to 176
+  degrees, folded back over the clip; past upright the sheet is mostly above the frame, so its frames
+  gather where it rises (the turn's share to the power 1.6). It is cut at the rail's foot, under the
+  same 3000 px camera over the sheet's middle. A `CareerClipboard.Lift` from the top sheet plays it
+  forward over 0.45 s (CSS `ease-in-out`) and a `Drop` backward. While a sheet is lifted the top sheet
+  stays turned up, the strip's last frame, under the clip, a strip of its back showing above the next
+  sheet's heading. The flight check's pilot, plane and chit sheets and the refit's parts, armour and
+  paint sheets flip this way. The debrief's report and salvage are two screens of one page, so a step
+  between them arrives as a `Flip` instead of a `Step` (backward to the report), the salvage is the
+  clipboard's lifted sheet (`CareerClipboard.Show`), and the clipboard stays where it lies.
+- *The text.* The user: "Show text as uncovered". No text rides a rendered frame: a strip is laid over
+  the writing. While the log opens the right page's writing shows as the cover swings off it, and the
+  left page's once the cover has landed there. While a leaf turns, the page it lands on keeps the last
+  spread's writing until the leaf covers it, and the page it uncovers shows the arriving spread's
+  (`CareerLogbookChrome.Part` cuts each page from its spread's writing). A sheet turning up uncovers
+  the lifted sheet's writing as it goes; one turning down covers the lifted sheet's writing as it goes,
+  and its own appears as it lands (`CareerClipboard.Lay`). The user on the flip's first blank tenth of a second:
+  "Merge, fix the 0.1 s gap". While the top sheet lies within about 20 degrees of flat (frames 0 and 1, at 5 and 16
+  degrees) its own writing rides it: the leaving sheet's as it starts up, the arriving one's as it lands. The plaques
+  under the board stay.
+- *The contracts terms.* The user on THE JOB's negotiation rows: "the negiotation points panel has text growing out of the
+  brass area, keep only the buttons brass". A plaque narrower than its two rounded ends laid its middle at width 0, which
+  draws at the art's own size: a brass strip under each term's words. `CareerLogbookChrome.ComposePlaque` lays no middle
+  there, so only the minus and plus buttons are brass and the terms stand in ink on the page.
+- *The pin.* Under `Settled` no motion plays; a lifted clipboard shows its top sheet turned up.
+  `--menu=career:turn` and `turn-back` (Contracts then Crew, or back) and `sheet-flip` and
+  `sheet-flip-back` (the flight check's roster lifted to wingman 1's pilots, or laid back) pose a turn
+  and a flip for `--menu-time=` captures.
+
+| Motion | Timing |
+|---|---|
+| The opening | 0.6 s after the 0.5 s flight, easing (0.45, 0, 0.2, 1), 8 frames, the plate's words on frames 0 to 2 |
+| The page turn | 0.6 s, `ease-in-out`, 8 frames, backward to a tab left of the last |
+| The sheet flip | 0.45 s, `ease-in-out`, 8 frames and the held end, backward laying it back |
 
 **Evidence (confidence: traced).** The board has no perspective: a picture can be scaled, sized and
 turned in the plane only (`ComposedBoard.cs:256-259`). A `BoardArt` holds stacked frames
 (`ComposedBoard.cs:248`), which a strip of rendered frames fits.
 
-**Approach.** E51's scene renders the cover's swing, the leaf's turn and the sheet's lift as strips; the router plays
-them over the spread or the clipboard. Until the strips exist, a leaf that narrows to the spine and widens on the
-other side stands in. <TODO: frame count and strip size against the texture budget.>
+**Approach.** E51's scene renders the cover's swing, the leaf's turn and the sheet's flip as strips;
+the router plays them over the spread or the clipboard. Frame count and strip size against the
+texture budget are the *budget* bullet above.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
-**Verify.** The user judges it at the controls in E54.
+**Verify.** The user judges it at the controls in E54. `LogbookMotionTests` covers the frame a strip
+shows, a backward strip and nothing under the settled pin; `OriginalLogbookTests` the opening and its
+plate's words, the turn's direction by tab order, the flip both ways and at rest, and the debrief's
+flip, each with each page's text shown as the strip uncovers it. Filmstrips and the raw strips are in
+the career worktree's `.scratch/logbook/captures/E53/`.
 
 **⚠ Traps.** The page's text cannot ride a rendered leaf, so the arriving page's text appears as
-the leaf lands, as the prototype does it.
+the leaf uncovers it, as the prototype does it.
 
+**Verified.** The user approved round 2 on its filmstrips ("Merge, fix the 0.1 s gap"); the motion itself is judged at the controls in E54. On the branch the logbook units passed 125, `-Filter menu-original` passed (units 9775, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites; every existing art slot stayed hash-identical. The complete battery follows on the merged career branch.
 ## E54 ☐ At-the-controls batch
 
 **Goal.** The user has flown the career on the new screens and given the verdicts: the screens

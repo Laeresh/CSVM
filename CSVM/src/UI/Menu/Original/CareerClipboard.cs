@@ -33,12 +33,30 @@ internal sealed class CareerClipboard<TSheet>
     // The sheet beneath peeks out by this much at the top sheet's right and foot.
     private const float Beneath = 3f;
 
-    private readonly string _listKey;
+    // The sheet_flip strip's frame and the top sheet's body on it (slots.json): wide for the turning sheet's nearness, cut at the rail.
+    private const float FlipWidth = 457f;
+    private const float FlipHeight = 481f;
+    private const float FlipSheetX = 37f;
+    private const float FlipSheetY = 34f;
 
-    /// <summary>A clipboard whose lifted sheets' lists are keyed <paramref name="listKey"/>.</summary>
-    public CareerClipboard(string listKey)
+    // The flip's frames that lie within about 20 degrees of flat (logbook_scene.py's posing: 5 and 16 degrees).
+    private const int FlatFrames = 2;
+
+    private readonly string _listKey;
+    private readonly LogbookMotion _motion;
+
+    // The art of the sheet last lifted to, which a sheet laid back turns down over.
+    private string _under = "sheet_blank";
+
+    // The writing last laid, and the one the sheet showing before a flip carried, which keeps showing until covered.
+    private BoardLayers? _writing;
+    private BoardLayers? _leaving;
+
+    /// <summary>A clipboard whose lifted sheets' lists are keyed <paramref name="listKey"/>, its sheets flipping on <paramref name="motion"/>.</summary>
+    public CareerClipboard(string listKey, LogbookMotion motion)
     {
         _listKey = listKey ?? throw new ArgumentNullException(nameof(listKey));
+        _motion = motion ?? throw new ArgumentNullException(nameof(motion));
         List = NewList();
     }
 
@@ -86,15 +104,39 @@ internal sealed class CareerClipboard<TSheet>
         layers.Lines.Add(new BoardLine(count, WritingX, y + 2f, WritingWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
     }
 
-    /// <summary>Lifts the top sheet to <paramref name="sheet"/> for <paramref name="subject"/>.</summary>
+    /// <summary>Lifts the top sheet to <paramref name="sheet"/> for <paramref name="subject"/>: the top sheet turns up over the clip.</summary>
     public void Lift(TSheet sheet, int subject)
     {
+        if (!Lifted)
+        {
+            _leaving = _writing;
+            _motion.Arrive(LogbookArrival.Flip);
+        }
+
         (Showing, Subject) = (sheet, subject);
         List = NewList();
     }
 
-    /// <summary>Drops a lifted sheet back, the top sheet showing.</summary>
-    public void Drop() => Showing = default;
+    /// <summary>Drops a lifted sheet back, the top sheet showing: it turns down over the lifted one.</summary>
+    public void Drop()
+    {
+        if (Lifted)
+        {
+            _leaving = _writing;
+            _motion.Arrive(LogbookArrival.Flip, backward: true);
+        }
+
+        Showing = default;
+    }
+
+    /// <summary>Shows <paramref name="sheet"/> as a screen of its own does, with no motion of its own: the router's arrival flips it.</summary>
+    public void Show(TSheet sheet)
+    {
+        if (!EqualityComparer<TSheet>.Default.Equals(Showing, sheet))
+        {
+            (_leaving, Showing) = (_writing, sheet);
+        }
+    }
 
     /// <summary>Lays the board, the sheet beneath and the showing sheet in the <paramref name="sheetSlot"/> art, then the
     /// clip, as one page of <paramref name="layers"/>. Answers the layers for the sheet's writing, which the caller lays
@@ -102,15 +144,75 @@ internal sealed class CareerClipboard<TSheet>
     public BoardLayers Compose(BoardLayers layers, string sheetSlot = "sheet_blank")
     {
         ArgumentNullException.ThrowIfNull(layers);
-        var doc = CareerSortiePage.Document;
         float sheetX = Sheet.X - SheetMargin, sheetY = Sheet.Y - SheetMargin;
         var board = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-        board.Pictures.Add(Picture("clipboard", doc.X - BoardMargin, doc.Y - BoardMargin, 443f, 517f));
+        board.Pictures.Add(Picture("clipboard", CareerSortiePage.Document.X - BoardMargin, CareerSortiePage.Document.Y - BoardMargin, 443f, 517f));
         board.Pictures.Add(Picture("sheet_blank", sheetX + Beneath, sheetY + Beneath, 392f, 450f));
         board.Pictures.Add(Picture(sheetSlot, sheetX, sheetY, 392f, 450f));
-        board.Pictures.Add(Picture("clipboard_clip", doc.X - BoardMargin + ClipOnBoardX - ClipMargin, doc.Y - BoardMargin + ClipOnBoardY - ClipMargin, 120f, 50f));
+        board.Pictures.Add(Clip());
         layers.AddPage(board, 0f);
+        _under = Lifted ? sheetSlot : _under;
         return new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+    }
+
+    /// <summary>Lays the sheet's writing over <see cref="Compose"/>'s board, then the top sheet where a flip or a lifted sheet puts
+    /// it, and the clip over it. A lifted sheet's top sheet lies turned up over the clip, under the clip, its back showing. Turning
+    /// up, it uncovers the writing under it as it goes. Turning down, it covers the lifted sheet's writing as it goes, and the top
+    /// sheet's writing appears as it lands. No writing rides the turning sheet.</summary>
+    public void Lay(BoardLayers layers, BoardLayers writing)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(writing);
+        layers.AddPage(writing, 0f);
+        _writing = writing;
+        // The pose in the strip's own order: -1 flat on the sheet under it, the last frame turned up over the clip.
+        int? frame = _motion.Strip(LogbookArrival.Flip, 0d, LogbookMotion.FlipTime, LogbookMotion.FlipFrames, LogbookMotion.EaseInOut);
+        if (frame == null && !Lifted)
+        {
+            return;
+        }
+
+        int pose = frame ?? LogbookMotion.FlipFrames;
+        bool back = frame != null && _motion.Backward;
+        float sheetX = Sheet.X - SheetMargin, sheetY = Sheet.Y - SheetMargin;
+        if (back ? pose >= 0 : pose < 0)
+        {
+            var under = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            // The sheet the flip leaves keeps its writing until the top sheet covers it. That is the top one before it turns up,
+            // or the lifted one while the top one turns down over it.
+            under.Pictures.Add(Picture(back ? _under : "sheet_blank", sheetX, sheetY, 392f, 450f));
+            if (_leaving != null)
+            {
+                under.AddPage(Part(_leaving, Sheet), 0f);
+            }
+
+            layers.AddPage(under, 0f);
+        }
+
+        var cover = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+
+        // Every clipboard's top sheet is plain paper, the strip's; flat it is the board's own sheet.
+        if (pose >= 0)
+        {
+            cover.Pictures.Add(Picture("sheet_flip", Sheet.X - FlipSheetX, Sheet.Y - FlipSheetY, FlipWidth, FlipHeight, pose, scale: 1f));
+        }
+
+        // While the top sheet still lies nearly flat its own writing rides it: the leaving one's turning up, the arriving one's landing.
+        if (frame != null && pose is >= 0 and < FlatFrames && (back ? writing : _leaving) is { } own)
+        {
+            cover.AddPage(Part(own, Sheet), 0f);
+        }
+
+        var clip = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        clip.Pictures.Add(Clip());
+        layers.AddPage(cover, 0f);
+        layers.AddPage(clip, 0f);
+    }
+
+    private static BoardPicture Clip()
+    {
+        var doc = CareerSortiePage.Document;
+        return Picture("clipboard_clip", doc.X - BoardMargin + ClipOnBoardX - ClipMargin, doc.Y - BoardMargin + ClipOnBoardY - ClipMargin, 120f, 50f);
     }
 
     private CareerLogbookChrome.Scroll NewList() => new(_listKey, WritingX, WritingWidth, ListTop, ListFoot);

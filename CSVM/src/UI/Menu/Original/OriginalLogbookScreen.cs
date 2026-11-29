@@ -27,6 +27,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The closed log on the chart, which opens the last spread shown.</summary>
     public const string ClosedLogKey = "LB_LOG_CLOSED";
 
+
     /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
     internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
     {
@@ -42,6 +43,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         ("TIMELINE", OriginalScreen.CareerTimeline),
     };
 
+    // The log_open strip's rig (logbook_scene.py). The plate's middle on the shut cover lies across from the spine and up from the
+    // hinge, at that y on the board. Then the hinge's height and the camera's over the table. The cover's words ride the plate while
+    // its slant's cosine stays above the last.
+    private const float PlateRun = 204.5f;
+    private const float PlateRise = 14.7f;
+    private const float PlateMiddleY = 326f;
+    private const float HingeHeight = 8.5f;
+    private const float StripCamera = 3000f;
+    private const float PlateWordsSlant = 0.4f;
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerLogbookChrome _chrome;
@@ -58,6 +68,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // Where the logbook stood when last composed, which the next screen's arrival is read against.
     private (LogbookPlace Place, OriginalScreen Screen) _seen = (LogbookPlace.Off, OriginalScreen.TopLevel);
+
+    // The spread's writing last laid, and the one a leaf turns away from, which keeps showing until the leaf covers it.
+    private BoardLayers? _shown;
+    private BoardLayers? _leaving;
 
     /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
     /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
@@ -270,6 +284,35 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OpenTab(1);
             See();
             OpenTab(0);
+            return true;
+        }
+
+        // The bridge aid's Contracts spread seen open, then the Crew tab, so under --menu-time a leaf turns forward. Turn-back turns
+        // from the Crew tab back to Contracts.
+        bool back = aid == CareerPoseAid.Aid + ":turn-back";
+        if ((back || aid == CareerPoseAid.Aid + ":turn") && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
+        {
+            OpenTab(back ? 3 : 1);
+            ComposeOnce();
+            OpenTab(back ? 1 : 3);
+            return true;
+        }
+
+        // The flight check seen with the roster on top, then wingman 1's pilot list lifted, so the roster turns up over the clip.
+        // Sheet-flip-back turns the roster back down over that lifted list.
+        bool flipBack = aid == CareerPoseAid.Aid + ":sheet-flip-back";
+        if ((flipBack || aid == CareerPoseAid.Aid + ":sheet-flip") && PoseFlightCheck(CareerPoseAid.Aid + (flipBack ? ":flight-pilots" : ":flight-check")))
+        {
+            ComposeOnce();
+            if (flipBack)
+            {
+                _sorties[1].Back();
+            }
+            else
+            {
+                _sorties[1].Activate(new OriginalRow(CareerSortieFlightCheck.PilotKeyPrefix + "1", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            }
+
             return true;
         }
 
@@ -490,26 +533,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         int tab = Tab;
         var log = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         page.ComposeTable(layers);
-        // While the log flies in, the spread waits unseen and its rows still take a press, so a press acts on the page arriving.
+        // While the log flies in, the spread waits unseen. Its rows still take a press, which acts on the page arriving.
         float? flying = page.Spread ? Motion.Flying(LogbookArrival.Open) : null;
-        if (page.Spread)
-        {
-            // The log opens over the chart, whose paper its veil dims and its pages cover (PLAN-career-logbook A3).
-            ((CareerChartPage)_pages[0]).ComposeUnder(layers);
-            if (flying is { } flown)
-            {
-                // E53's opening strip plays where the flight lands; until it exists the spread shows at once.
-                ComposeFlight(layers, flown, LogbookMotion.Ease(Motion.Progress(LogbookArrival.Open, 0d, LogbookMotion.VeilInTime)));
-            }
-            else
-            {
-                // The open log is laid on its own, so a page's fills (a picked row's wash) draw over its paper.
-                var paper = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-                CareerLogbookChrome.ComposeLog(paper);
-                layers.AddPage(paper, 0f);
-            }
-        }
-
         if (flying == null)
         {
             page.Compose(rows, focus, log);
@@ -528,7 +553,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
         }
 
-        layers.AddPage(log, 0f);
+        if (page.Spread)
+        {
+            // The log opens over the chart, whose paper its veil dims and its pages cover (PLAN-career-logbook A3).
+            ((CareerChartPage)_pages[0]).ComposeUnder(layers);
+            ComposeSpread(layers, log, flying);
+            _shown = flying == null ? log : _shown;
+        }
+        else
+        {
+            layers.AddPage(log, 0f);
+        }
         if (tab == 0 && Motion.Flying(LogbookArrival.Close) is { } back)
         {
             // The log flies back to its corner over the chart's paper, and the veil goes.
@@ -612,17 +647,115 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
     }
 
-    // Reads the arrival at the screen showing against the one last composed, and starts its motion.
+    // The rail index of tab `screen`, -1 off the tabs.
+    private static int TabOf(OriginalScreen screen) => Array.FindIndex(Tabs, t => t.Screen == screen);
+
+    // Composes the screen showing once, settled as at rest, so a pose's next motion leaves from what it showed.
+    private void ComposeOnce()
+    {
+        var (pin, rows) = (Motion.Pin, new List<OriginalRow>());
+        Motion.Pin = LogbookMotion.Settled;
+        BuildRows(rows);
+        Compose(rows, -1, new BoardLayers());
+        Motion.Pin = pin;
+    }
+
+    // Reads the arrival at the screen showing against the one last composed, and starts its motion. A leaf turns back to a tab
+    // left of the last. A step between one sortie page's two screens, the debrief's report and salvage, rolls its clipboard's sheet.
     private void See()
     {
         var now = (Place, _host.Screen);
         if (now != _seen)
         {
-            Motion.Arrive(LogbookMotion.ArrivalFor(_seen.Place, _seen.Screen, now.Place, now.Screen));
-            _seen = now;
+            var arrival = LogbookMotion.ArrivalFor(_seen.Place, _seen.Screen, now.Place, now.Screen);
+            bool backward = arrival == LogbookArrival.Turn && TabOf(now.Screen) < TabOf(_seen.Screen);
+            if (arrival == LogbookArrival.Step && SortiePage is { } sortie && sortie.Shows(_seen.Screen))
+            {
+                (arrival, backward) = (LogbookArrival.Flip, sortie.RailStep(now.Screen) < sortie.RailStep(_seen.Screen));
+            }
+
+            Motion.Arrive(arrival, backward);
+            (_leaving, _seen) = (_shown, now);
         }
     }
 
+    // The open log and the spread's writing `log`, laid as the flight, the opening or a leaf's turn has them. While the log
+    // opens, the right page's writing shows as the cover swings off it and the left page's once the cover lands there. While a
+    // leaf turns, the page it lands on keeps the last spread's writing and the page it uncovers shows the arriving one's. The
+    // leaf and the cover are drawn over the writing, so none rides them (slots.json's frames).
+    private void ComposeSpread(BoardLayers layers, BoardLayers log, float? flying)
+    {
+        int? swing = Motion.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing);
+        int? leaf = Motion.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
+        if (flying is { } flown)
+        {
+            ComposeFlight(layers, flown, LogbookMotion.Ease(Motion.Progress(LogbookArrival.Open, 0d, LogbookMotion.VeilInTime)));
+            return;
+        }
+
+        if (swing < 0)
+        {
+            // Landed and not yet opening: the flight's last pose.
+            ComposeFlight(layers, 1f, 1f);
+            return;
+        }
+
+        bool opening = swing < LogbookMotion.OpenFrames;
+        var paper = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        CareerLogbookChrome.ComposeLog(paper, left: !opening);
+        layers.AddPage(paper, 0f);
+        var left = (0f, 0f, CareerLogbookChrome.RightPageX, (float)BoardFit.AuthoredHeight);
+        var right = (CareerLogbookChrome.RightPageX, 0f, BoardFit.WideWidth - CareerLogbookChrome.RightPageX, (float)BoardFit.AuthoredHeight);
+        var moving = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        if (opening && swing is { } s)
+        {
+            layers.AddPage(CareerLogbookChrome.Part(log, right), 0f);
+            moving.Pictures.Add(CareerLogbookChrome.Picture("log_open", 80f, 24f, 910f, 576f, s, scale: 1f));
+            ComposePlateWords(moving, s);
+        }
+        else if (leaf is { } l && (Motion.Backward ? l >= 0 : l < LogbookMotion.TurnFrames))
+        {
+            // A turn's poses run in the forward strip's order, so a backward turn starts past its last frame and lands before its first.
+            bool back = Motion.Backward, lifting = back ? l >= LogbookMotion.TurnFrames : l < 0;
+            var leaving = _leaving ?? new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            layers.AddPage(lifting ? leaving : CareerLogbookChrome.Part(leaving, back ? right : left), 0f);
+            if (!lifting)
+            {
+                layers.AddPage(CareerLogbookChrome.Part(log, back ? left : right), 0f);
+                moving.Pictures.Add(CareerLogbookChrome.Picture("leaf_turn", 128f, 56f, 812f, 540f, l, scale: 1f));
+            }
+        }
+        else
+        {
+            layers.AddPage(log, 0f);
+        }
+
+        layers.AddPage(moving, 0f);
+    }
+
+    // The cover's words over the opening log's rendered plate while it faces up. The flat board turns no picture out of its
+    // plane, so the words keep their shape. They move with the plate's middle, grow with its nearness and narrow by its slant.
+    private void ComposePlateWords(BoardLayers layers, int frame)
+    {
+        double open = Math.PI * (frame + 1) / (LogbookMotion.OpenFrames + 1);
+        float slant = (float)Math.Cos(open);
+        if (slant < PlateWordsSlant)
+        {
+            return;
+        }
+
+        // The plate's middle turned about the spine's hinge (x across, z up), then seen from the strip's camera over the spine.
+        float x = (PlateRun * slant) - (PlateRise * (float)Math.Sin(open));
+        float z = HingeHeight + (PlateRun * (float)Math.Sin(open)) + (PlateRise * slant);
+        float near = StripCamera / (StripCamera - z);
+        var words = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        var half = (CareerLogbookChrome.RightPageX, CareerLogbookChrome.LogY, CareerLogbookChrome.LogHalf, CareerLogbookChrome.LogHeight);
+        CareerLogbookChrome.ComposeCoverWords(words, half, "FLIGHT LOG", _career.Current?.Name ?? string.Empty);
+        words.Pivot = (CareerLogbookChrome.RightPageX + PlateRun, PlateMiddleY);
+        words.Scale = near * slant;
+        words.Shift = ((x * near) - PlateRun, 0f);
+        layers.AddPage(words, 0f);
+    }
     // The closed log's cover `p` of the way from its corner on the chart to the open log's right half, which the folded log
     // covers. Under it the log's veil stands at `veil` of its own opacity. The cover stays opaque, unlike the prototype's.
     private void ComposeFlight(BoardLayers layers, float p, float veil)

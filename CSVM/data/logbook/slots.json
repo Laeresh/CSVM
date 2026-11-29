@@ -1,5 +1,5 @@
 {
-  "about": "PLAN-career-logbook B11: placeholder art rendered from analysis/career-ui-prototype/index.html by scripts/RenderLogbookPlaceholders.ps1, replaced slot for slot by E51. width and height are one frame in authored pixels; a file is scale times width times frames wide and scale times height tall, its frames left to right. body is the object itself inside a frame (outside it is margin and shadow); the other rectangles are [x, y, width, height] and points [x, y] in the same frame.",
+  "about": "PLAN-career-logbook B11: placeholder art rendered from analysis/career-ui-prototype/index.html by scripts/RenderLogbookPlaceholders.ps1, replaced slot for slot by E51. width and height are one frame in authored pixels; a file is scale times width times frames wide and scale times height tall, its frames left to right; a slot's own scale overrides the file's. A strip (log_open, leaf_turn, sheet_flip) is a motion's frames, frame k of n posed (k + 1) / (n + 1) of the way; sheet_flip holds its end, frame k of n posed (k + 1) / n, its last the sheet turned up over the clip. body is the object itself inside a frame (outside it is margin and shadow); the other rectangles are [x, y, width, height] and points [x, y] in the same frame.",
   "scale": 2,
   "slots": [
     { "name": "table", "file": "table.png.bin", "width": 1067, "height": 600, "frames": 1, "body": [0, 0, 1067, 600] },
@@ -39,6 +39,9 @@
     { "name": "slot_pin", "file": "slot_pin.png.bin", "width": 40, "height": 40, "frames": 2, "body": [9, 9, 22, 22], "frameNames": ["off", "on"], "pivot": [20, 20] },
     { "name": "swatch_frame", "file": "swatch_frame.png.bin", "width": 37, "height": 28, "frames": 1, "body": [0, 0, 37, 28] },
     { "name": "zeppelin_cutaway", "file": "zeppelin_cutaway.png.bin", "width": 357, "height": 135, "frames": 1, "body": [8, 8, 341, 119], "ship": [15.5, 15.5, 326, 104] },
-    { "name": "zeppelin_highlight", "file": "zeppelin_highlight.png.bin", "width": 357, "height": 135, "frames": 9, "body": [8, 8, 341, 119], "frameNames": ["Hangar deck", "Machine shop", "Crew quarters", "Gun deck", "Gas cells", "Engines", "Radio room", "Cargo hold", "Brig"], "ship": [15.5, 15.5, 326, 104] }
+    { "name": "zeppelin_highlight", "file": "zeppelin_highlight.png.bin", "width": 357, "height": 135, "frames": 9, "body": [8, 8, 341, 119], "frameNames": ["Hangar deck", "Machine shop", "Crew quarters", "Gun deck", "Gas cells", "Engines", "Radio room", "Cargo hold", "Brig"], "ship": [15.5, 15.5, 326, 104] },
+    { "name": "log_open", "file": "log_open.png.bin", "width": 910, "height": 576, "frames": 8, "scale": 1, "body": [44.5, 55, 818, 494] },
+    { "name": "leaf_turn", "file": "leaf_turn.png.bin", "width": 812, "height": 540, "frames": 8, "scale": 1, "body": [13.5, 39, 784, 462] },
+    { "name": "sheet_flip", "file": "sheet_flip.png.bin", "width": 457, "height": 481, "frames": 9, "scale": 1, "body": [37, 34, 383.3, 441.7] }
   ]
 }

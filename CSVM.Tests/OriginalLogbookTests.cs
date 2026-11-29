@@ -84,6 +84,151 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheLog_OpensOnItsSpine_ItsPlateWordsRiding_AndEachPagesTextShowsAsTheCoverClearsIt()
+    {
+        var shell = Bridge(out _);
+        var motion = shell.Logbook!.Motion;
+        shell.Compose();
+
+        // Early in the opening the cover's plate faces up and carries its words, grown and narrowed with the plate.
+        double early = LogbookMotion.FlightTime + (0.3 * LogbookMotion.SwingTime);
+        motion.Pin = early;
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Assert.InRange(LogbookMotion.Frame(LogbookMotion.EaseSwing(0.3f), LogbookMotion.OpenFrames), 0, 2);
+        var board = shell.Compose();
+        int strip = Overlay(board, o => o.Pictures.Any(p => Named(p, "log_open")));
+        var words = Assert.Single(board.Overlays.Skip(strip + 1), o => o.Lines.Any(l => l.Text == "FLIGHT LOG"));
+        Assert.InRange(words.Scale, 0.3f, 1f);
+        Assert.DoesNotContain("CONTRACT BOARD", Text(board));
+
+        // Half way the cover has swung off the right page, whose text shows; the left page's waits under the cover's landing.
+        motion.Pin = LogbookMotion.FlightTime + (LogbookMotion.SwingTime / 2d);
+        board = shell.Compose();
+        var strip2 = Assert.Single(Pictures(board), p => Named(p, "log_open"));
+        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseSwing(0.5f), LogbookMotion.OpenFrames) * 910f, strip2.Crop!.Value.X);
+        Assert.DoesNotContain(Pictures(board), p => Named(p, "page_left"));
+        Assert.Contains("THE JOB", Text(board));
+        Assert.DoesNotContain("CONTRACT BOARD", Text(board));
+
+        // Landed, and under the settled pin, the spread shows whole with its writing.
+        motion.Pin = LogbookMotion.FlightTime + LogbookMotion.SwingTime;
+        board = shell.Compose();
+        Assert.DoesNotContain(Pictures(board), p => Named(p, "log_open"));
+        Assert.Contains("CONTRACT BOARD", Text(board));
+        motion.Pin = LogbookMotion.Settled;
+        Assert.Contains(Pictures(shell.Compose()), p => Named(p, "page_left"));
+    }
+
+    [Fact]
+    public void ALeaf_TurnsForwardOrBack_ByTabOrder_ThePageItLandsOnKeepingItsText_AndThePageItUncoversShowingTheNew()
+    {
+        var shell = Bridge(out _);
+        var motion = shell.Logbook!.Motion;
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Assert.DoesNotContain(Pictures(shell.Compose()), p => Named(p, "leaf_turn"));
+
+        // To a tab right of the last the leaf turns forward. The left page keeps the Contracts board until the leaf lands there,
+        // and the right page it has uncovered shows the Crew spread's recruits.
+        motion.Pin = LogbookMotion.TurnTime / 2d;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        var board = shell.Compose();
+        var forward = Assert.Single(Pictures(board), p => Named(p, "leaf_turn"));
+        Assert.Equal((LogbookArrival.Turn, false), (motion.Arrival, motion.Backward));
+        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.5f), LogbookMotion.TurnFrames) * 812f, forward.Crop!.Value.X);
+        var text = Text(board);
+        Assert.Contains("CONTRACT BOARD", text);
+        Assert.Contains("RECRUITS", text);
+        Assert.DoesNotContain("THE JOB", text);
+        Assert.DoesNotContain(text, l => l.StartsWith("THE CREW", StringComparison.Ordinal));
+        Assert.True(Overlay(board, o => o.Pictures.Any(p => Named(p, "leaf_turn"))) > Overlay(board, o => o.Lines.Any(l => l.Text == "RECRUITS")));
+
+        // To one left of it the leaf turns back, its strip run backward: the right page keeps the Crew's recruits.
+        motion.Pin = LogbookMotion.TurnTime / 3d;
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        board = shell.Compose();
+        var back = Assert.Single(Pictures(board), p => Named(p, "leaf_turn"));
+        Assert.Equal((LogbookArrival.Turn, true), (motion.Arrival, motion.Backward));
+        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(2f / 3f), LogbookMotion.TurnFrames) * 812f, back.Crop!.Value.X);
+        Assert.Contains("RECRUITS", Text(board));
+        Assert.DoesNotContain(Text(board), l => l.StartsWith("THE CREW", StringComparison.Ordinal));
+
+        motion.Pin = LogbookMotion.TurnTime;
+        board = shell.Compose();
+        Assert.DoesNotContain(Pictures(board), p => Named(p, "leaf_turn"));
+        Assert.DoesNotContain("RECRUITS", Text(board));
+    }
+
+    [Fact]
+    public void TheClipboardsTopSheet_TurnsUpOverTheClip_StaysThere_AndTurnsBackDownOverTheSheetUnderIt()
+    {
+        var shell = Checked(out _);
+        var motion = shell.Logbook!.Motion;
+        shell.Compose();
+        Assert.DoesNotContain(Pictures(shell.Compose()), p => Named(p, "sheet_flip"));
+
+        // Lifting a seat's pilot list turns the roster up over the clip. While it is still nearly flat its writing rides it.
+        motion.Pin = 0.3 * LogbookMotion.FlipTime;
+        Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+        Assert.InRange(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.3f), LogbookMotion.FlipFrames), 0, 1);
+        var board = shell.Compose();
+        Assert.True(Overlay(board, o => o.Lines.Any(l => l.Text == "FLIGHT ROSTER")) > Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip"))));
+
+        // Once it lifts, the list's writing lies under it, uncovered as it goes.
+        motion.Pin = LogbookMotion.FlipTime / 2d;
+        board = shell.Compose();
+        Assert.Equal((LogbookArrival.Flip, false), (motion.Arrival, motion.Backward));
+        int flip = Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip")));
+        Assert.True(flip > Overlay(board, o => o.Lines.Any(l => l.Text.StartsWith("WINGMAN 1", StringComparison.Ordinal))));
+        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.5f), LogbookMotion.FlipFrames) * 457f,
+            board.Overlays[flip].Pictures.Single(p => Named(p, "sheet_flip")).Crop!.Value.X);
+        Assert.True(Overlay(board, o => o.Pictures.Any(p => Named(p, "clipboard_clip")) && !o.Pictures.Any(p => Named(p, "clipboard"))) > flip);
+
+        // At rest the roster stays turned up over the clip, under it: the strip's last frame.
+        motion.Pin = LogbookMotion.Settled;
+        var rest = Assert.Single(Pictures(shell.Compose()), p => Named(p, "sheet_flip"));
+        Assert.Equal(LogbookMotion.FlipFrames * 457f, rest.Crop!.Value.X);
+
+        // Back drops it: the roster turns down over the list, whose writing stays until the roster covers it. The roster's own
+        // writing lies under the list's paper until it lands.
+        motion.Pin = LogbookMotion.FlipTime / 2d;
+        shell.Step(new MenuCommands { Back = true });
+        board = shell.Compose();
+        Assert.Equal((LogbookArrival.Flip, true), (motion.Arrival, motion.Backward));
+        flip = Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip")));
+        int list = Overlay(board, o => o.Lines.Any(l => l.Text.StartsWith("WINGMAN 1", StringComparison.Ordinal)));
+        int paper = Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_blank")) && !o.Pictures.Any(p => Named(p, "clipboard")));
+        Assert.True(Overlay(board, o => o.Lines.Any(l => l.Text == "FLIGHT ROSTER")) < paper && paper < list && list < flip);
+
+        // Nearly flat as it lands, the roster carries its own writing again.
+        motion.Pin = 0.7 * LogbookMotion.FlipTime;
+        Assert.InRange(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.3f), LogbookMotion.FlipFrames), 0, 1);
+        board = shell.Compose();
+        Assert.True(board.Overlays.ToList().FindLastIndex(o => o.Lines.Any(l => l.Text == "FLIGHT ROSTER")) > Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip"))));
+
+        motion.Pin = LogbookMotion.Settled;
+        Assert.DoesNotContain(Pictures(shell.Compose()), p => Named(p, "sheet_flip"));
+    }
+
+    [Fact]
+    public void TheDebriefsReport_TurnsUpOverItsSalvage_WhileTheClipboardStays()
+    {
+        var shell = Shell(out _);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":debrief"));
+        var motion = shell.Logbook.Motion;
+        shell.Compose();
+        motion.Pin = LogbookMotion.FlipTime / 2d;
+
+        Press(shell, CareerSortieDebrief.ContinueKey);
+        var board = shell.Compose();
+        Assert.Equal((LogbookArrival.Flip, false), (motion.Arrival, motion.Backward));
+        Assert.Contains(Pictures(board), p => Named(p, "sheet_flip"));
+        Assert.All(board.Overlays.Where(o => o.Pictures.Any(p => Named(p, "clipboard"))), o => Assert.Equal(default, o.Shift));
+
+        Press(shell, CareerSortiePage.Key("DEBRIEF"));
+        shell.Compose();
+        Assert.Equal((LogbookArrival.Flip, true), (motion.Arrival, motion.Backward));
+    }
+    [Fact]
     public void AClick_ChangesTheHighlightedTab()
     {
         var shell = Bridge(out _);
@@ -3497,6 +3642,16 @@ public class OriginalLogbookTests
 
     // A pointer press and release on the row.
     private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
+
+    // Every picture over the board's page layers, a logbook slot's by its name, and the first overlay that matches.
+    private static System.Collections.Generic.List<BoardPicture> Pictures(ComposedBoard board) => board.Overlays.SelectMany(o => o.Pictures).ToList();
+
+    private static bool Named(BoardPicture picture, string slot) => picture.Art.Name.EndsWith("/" + slot + ".png.bin", StringComparison.Ordinal);
+
+    private static int Overlay(ComposedBoard board, Func<BoardPanel, bool> match) => board.Overlays.ToList().FindIndex(o => match(o));
+
+    // Every line of text on the board, its own and its laid pages'.
+    private static System.Collections.Generic.List<string> Text(ComposedBoard board) => board.Lines.Concat(board.Overlays.SelectMany(o => o.Lines)).Select(l => l.Text).ToList();
 
     // The board's refit pins.
     private static System.Collections.Generic.List<BoardPicture> Pins(ComposedBoard board) =>

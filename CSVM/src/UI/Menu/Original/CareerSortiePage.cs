@@ -111,22 +111,7 @@ internal class CareerSortiePage
     /// leaves it blank.</summary>
     protected virtual string? Title => Router.Draft?.ChartName;
 
-    private int Current
-    {
-        get
-        {
-            var rail = Rail;
-            for (int i = 0; i < rail.Count; i++)
-            {
-                if (rail[i].Screen == Chrome.Host.Screen)
-                {
-                    return i;
-                }
-            }
-
-            return -1;
-        }
-    }
+    private int Current => RailStep(Chrome.Host.Screen);
 
     /// <summary>The row key of step <paramref name="step"/>.</summary>
     public static string StepKey(int step) => Key(Steps[step].Label);
@@ -301,6 +286,21 @@ internal class CareerSortiePage
     /// <summary>The step's scrolled lists for the shell's wheel and walk; none by default.</summary>
     public virtual void Lists(List<OriginalList> lists)
     {
+    }
+
+    /// <summary>The rail step that opens <paramref name="screen"/>, -1 for none.</summary>
+    internal int RailStep(OriginalScreen screen)
+    {
+        var rail = Rail;
+        for (int i = 0; i < rail.Count; i++)
+        {
+            if (rail[i].Screen == screen)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary><see cref="MapWindow"/> as a chart over <paramref name="world"/>, which places a world point in it.</summary>

@@ -8,20 +8,20 @@ namespace CSVM.Tests;
 
 /// <summary>
 /// The career logbook's committed art in <c>CSVM/data/logbook</c>. Every slot <c>slots.json</c> lists is loose art: a
-/// PNG with its own alpha at twice its authored size per frame.
+/// PNG with its own alpha at twice its authored size per frame. A frame strip is at its own scale.
 /// </summary>
 [Trait("Tier", "Quick")]
 public sealed class LogbookArtTests
 {
     /// <summary>Each listed file exists, decodes, carries an alpha channel and is scale times its authored frame, its
-    /// frames side by side. Outside the object its ground is clear.</summary>
+    /// frames side by side. A strip's scale, 1, is its own. Outside the object its ground is clear.</summary>
     [Fact]
-    public void EverySlot_IsAnAlphaPngAtTwiceItsAuthoredSize()
+    public void EverySlot_IsAnAlphaPngAtItsScale()
     {
         string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "logbook");
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "slots.json")));
-        int scale = doc.RootElement.GetProperty("scale").GetInt32();
-        Assert.Equal(2, scale);
+        int fileScale = doc.RootElement.GetProperty("scale").GetInt32();
+        Assert.Equal(2, fileScale);
         var slots = doc.RootElement.GetProperty("slots");
         Assert.NotEqual(0, slots.GetArrayLength());
         foreach (var slot in slots.EnumerateArray())
@@ -37,6 +37,8 @@ public sealed class LogbookArtTests
             Assert.True(image != null, $"{file} does not decode");
             Assert.Equal(4, slot.GetProperty("body").GetArrayLength());
             int frames = slot.GetProperty("frames").GetInt32();
+            int scale = slot.TryGetProperty("scale", out var own) ? own.GetInt32() : fileScale;
+            Assert.True(scale == fileScale || slot.GetProperty("file").GetString() is "log_open.png.bin" or "leaf_turn.png.bin" or "sheet_flip.png.bin", $"{file} has a scale of its own");
             int width = slot.GetProperty("width").GetInt32();
             Assert.Equal((scale * width * frames, scale * slot.GetProperty("height").GetInt32()), (image!.Width, image.Height));
 

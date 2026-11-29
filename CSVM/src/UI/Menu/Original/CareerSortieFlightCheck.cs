@@ -59,7 +59,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private static readonly (float X, float Width)[] MountColumns = { (0f, 118f), (120f, 128f), (250f, 50f), (302f, 53f) };
     private static readonly (float X, float Width)[] HoldColumns = { (0f, 100f), (102f, 50f), (154f, 50f), (206f, 44f), (252f, 52f), (306f, 49f) };
 
-    private readonly CareerClipboard<FlightSheet> _clip = new("LB_FLIGHT_LIST");
+    private readonly CareerClipboard<FlightSheet> _clip;
 
     // The chit's list of what the hold has for the focused mount, laid under that plane's mounts on each lift.
     private Scroll _hold = new("LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, 0f, 1f);
@@ -74,6 +74,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     public CareerSortieFlightCheck(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
         : base(router, career, chrome, OriginalScreen.CareerFlightCheck)
     {
+        _clip = new("LB_FLIGHT_LIST", chrome.Motion);
     }
 
     /// <summary>The clipboard's sheets: the roster on top, then a seat's pilot or plane list or its armourer's chit.</summary>
@@ -285,7 +286,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
         }
 
-        layers.AddPage(writing, 0f);
+        _clip.Lay(layers, writing);
     }
 
     /// <summary>Every row is drawn with the clipboard's writing (<see cref="ComposeDocument"/>).</summary>

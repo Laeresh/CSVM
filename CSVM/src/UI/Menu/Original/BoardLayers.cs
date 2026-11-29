@@ -42,7 +42,7 @@ public sealed class BoardLayers
 
     /// <summary>The turn <see cref="AddPage"/> lays these layers at, in revolutions about <see cref="Pivot"/>:
     /// a card thrown on a chart. 0 lays them square.</summary>
-    public float Revs { get; init; }
+    public float Revs { get; set; }
 
     /// <summary>The authored point a turned page turns about.</summary>
     public (float X, float Y) Pivot { get; set; }
@@ -62,7 +62,7 @@ public sealed class BoardLayers
 
     /// <summary>Lays a page composed into its own layers over everything added so far, the open log over the chart. None
     /// of the screen's text shows through the page. A <paramref name="dim"/> over 0 darkens the screen under the page by
-    /// that opacity. The page's own overlays follow it with its growth, shift and fade, though not its turn. An overlay
+    /// that opacity. The page's own overlays follow it with its turn, growth, shift and fade. An overlay
     /// added after this call, a dialog, covers the page.
     /// ⚠ Its rows need an <see cref="OriginalRow.Cover"/> over the page's area, or a press on the page
     /// reaches a screen row under it.</summary>
@@ -92,17 +92,20 @@ public sealed class BoardLayers
         });
         foreach (var overlay in page.Overlays)
         {
-            Overlays.Add(page.Shift == default && page.Fade == 1f && page.Scale == 1f ? overlay : Within(overlay, page));
+            Overlays.Add(page.Shift == default && page.Fade == 1f && page.Scale == 1f && page.Revs == 0f ? overlay : Within(overlay, page));
         }
     }
 
-    // An overlay laid inside `page`: the page's growth about its pivot after the overlay's own, then its shift. The overlay
-    // keeps its pivot, so its own turn and growth stay about its middle and the page's growth moves that middle instead.
+    // An overlay laid inside `page`: the page's turn and growth about its pivot after the overlay's own, then its shift. The
+    // overlay keeps its pivot, so its own turn and growth stay about its middle and the page's move that middle instead.
     private static BoardPanel Within(BoardPanel overlay, BoardLayers page)
     {
         float s = page.Scale;
-        float x = ((s - 1f) * (overlay.Pivot.X - page.Pivot.X)) + (s * overlay.Shift.X) + page.Shift.X;
-        float y = ((s - 1f) * (overlay.Pivot.Y - page.Pivot.Y)) + (s * overlay.Shift.Y) + page.Shift.Y;
-        return overlay with { Scale = overlay.Scale * s, Shift = (x, y), Fade = overlay.Fade * page.Fade };
+        double angle = page.Revs * Math.Tau;
+        float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+        float dx = overlay.Pivot.X + overlay.Shift.X - page.Pivot.X, dy = overlay.Pivot.Y + overlay.Shift.Y - page.Pivot.Y;
+        float x = (s * ((cos * dx) - (sin * dy))) + page.Pivot.X + page.Shift.X - overlay.Pivot.X;
+        float y = (s * ((sin * dx) + (cos * dy))) + page.Pivot.Y + page.Shift.Y - overlay.Pivot.Y;
+        return overlay with { Revs = overlay.Revs + page.Revs, Scale = overlay.Scale * s, Shift = (x, y), Fade = overlay.Fade * page.Fade };
     }
 }

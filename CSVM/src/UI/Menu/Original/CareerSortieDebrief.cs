@@ -56,7 +56,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         ("SALVAGE", OriginalScreen.CareerSalvage),
     };
 
-    private readonly CareerClipboard<DebriefSheet> _clip = new("LB_SALVAGE_LIST");
+    private readonly CareerClipboard<DebriefSheet> _clip;
     private readonly Scroll _report = new("LB_REPORT_LIST", CareerClipboard<DebriefSheet>.WritingX, CareerClipboard<DebriefSheet>.WritingWidth,
         CareerClipboard<DebriefSheet>.ListTop, CareerClipboard<DebriefSheet>.ListFoot);
 
@@ -64,6 +64,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     public CareerSortieDebrief(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
         : base(router, career, chrome, OriginalScreen.CareerDebrief)
     {
+        _clip = new("LB_SALVAGE_LIST", chrome.Motion);
     }
 
     /// <summary>The clipboard's sheets: the report on top, the salvage under it.</summary>
@@ -209,6 +210,8 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     /// <summary>The clipboard and its showing sheet's writing; the focus mark round the focused line, cell or plaque.</summary>
     protected override void ComposeDocument(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
+        // The salvage is the clipboard's lifted sheet, a screen of its own, so the router's arrival flips it.
+        _clip.Show(Salvage ? DebriefSheet.Salvage : DebriefSheet.Report);
         var writing = _clip.Compose(layers);
         if (Salvage)
         {
@@ -232,7 +235,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             }
         }
 
-        layers.AddPage(writing, 0f);
+        _clip.Lay(layers, writing);
     }
 
     /// <summary>Every row is drawn with the clipboard's writing (<see cref="ComposeDocument"/>).</summary>
