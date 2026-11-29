@@ -3384,6 +3384,12 @@ void fragment() {{
     {
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetCylindricalShader(axis, blend, scissor, glow, lit, fogged, clampUv));
         mat.SetShaderParameter("albedo_tex", tex);
+        // The Enhanced opaque text reads these rather than taking them as key text (CylindricalShaderCode).
+        mat.SetShaderParameter("cyl_glow", glow);
+        mat.SetShaderParameter("cyl_lit", lit);
+        mat.SetShaderParameter("cyl_fogged", fogged);
+        if (clampUv)
+            mat.SetShaderParameter("uv_edge_inset", new Vector2(0.5f / tex.GetWidth(), 0.5f / tex.GetHeight()));
         NoteAlpha(mat, blend, scissor);
         return mat;
     }
@@ -3418,9 +3424,21 @@ void fragment() {{
         if (scissor && GraphicsMode.Enhanced)
             sb.Append(CoverageMode);
         sb.AppendLine(";");
+        // Enhanced reads lit, fogged and glow as uniforms and shader-clamps an opaque facade, so those keys share a text.
+        // Each text costs the first TAA frame its advanced variants. A blend's glow changes its alpha line, so stays text.
+        // ⚠ Keep a cutout or blend on the sampler clamp, as BiasShaderCode does.
+        bool shared = GraphicsMode.Enhanced;
+        bool glowUniform = shared && !blend;
+        bool shaderClamp = shared && !blend && !scissor;
         // Clamp when the facade's UVs never leave the unit square, see GetBillboardShader.
         sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, "
-            + (clampUv ? "repeat_disable;" : "repeat_enable;"));
+            + (clampUv && !shaderClamp ? "repeat_disable;" : "repeat_enable;"));
+        if (shared)
+            sb.AppendLine("uniform bool cyl_lit = true;\nuniform bool cyl_fogged = true;");
+        if (glowUniform)
+            sb.AppendLine("uniform bool cyl_glow = false;");
+        if (shaderClamp)
+            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // The chapter mip bias, as in GetBillboardShader. A facade stands in the same street as
         // the walls beside it, and must choose its level the same way.
         sb.AppendLine(MipBiasInclude);
@@ -3453,17 +3471,22 @@ void vertex() {{
     VERTEX = (VIEW_MATRIX * vec4(origin + spin * VERTEX, 1.0)).xyz;
 }}
 
-void fragment() {{
-    vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {SampleAlbedo("UV")};");
-        if (fogged)
+void fragment() {{{(shaderClamp ? "\n    vec2 suv = clamp(UV, uv_edge_inset, 1.0 - uv_edge_inset);" : "")}
+    vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {SampleAlbedo(shaderClamp ? "suv" : "UV")};");
+        if (fogged || shared)
             sb.AppendLine(@"    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
     float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
-        string cylLight = glow || !lit ? "col.rgb" : "col.rgb * csky_world_light_at(CAMERA_POSITION_WORLD)";
-        if (glow && GraphicsMode.Enhanced)
-            cylLight = $"col.rgb * {EmissiveLiteral}";
-        sb.AppendLine(fogged
-            ? $"    ALBEDO = mix({cylLight}, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);"
-            : $"    ALBEDO = {cylLight};");
+        const string worldLit = "col.rgb * csky_world_light_at(CAMERA_POSITION_WORLD)";
+        string cylLight = glow || !lit ? "col.rgb" : worldLit;
+        if (shared)
+        {
+            string unglowed = $"(cyl_lit ? {worldLit} : col.rgb)";
+            cylLight = glowUniform ? $"(cyl_glow ? col.rgb * {EmissiveLiteral} : {unglowed})"
+                : glow ? $"col.rgb * {EmissiveLiteral}" : unglowed;
+        }
+        string fogMix = $"mix({cylLight}, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt)";
+        sb.AppendLine(shared ? $"    ALBEDO = cyl_fogged ? {fogMix} : {cylLight};"
+            : fogged ? $"    ALBEDO = {fogMix};" : $"    ALBEDO = {cylLight};");
         // As in GetBillboardShader: csky_tint exists only where the preamble was taken.
         if (blend || scissor)
         {
