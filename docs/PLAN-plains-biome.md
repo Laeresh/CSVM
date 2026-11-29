@@ -518,7 +518,9 @@ technique rather than copy it. Prototype at least two candidates on the same fie
 one montage: for example shells whose height map is generated from the field's own rows (so the rows
 hold their shape from any heading), row-aligned geometry strips near the camera, or a depth effect in
 the field ground shader; and judge each looking along the rows, across them and diagonally, at 30 m
-and 150 m, against C1's card rows as the baseline.
+and 150 m, against C1's card rows as the baseline. Shells do not look good near the camera (the user's
+judgement): a shell candidate covers the far band only, fading in past a distance the montage settles,
+with a near technique (cards or row strips) inside it, and the hand-over between the two is judged too.
 
 **Model recommendation.** <TODO>
 
