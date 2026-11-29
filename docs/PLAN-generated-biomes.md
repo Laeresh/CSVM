@@ -101,6 +101,70 @@ parallel only with a stated file boundary: B9 and B10 both edit the island tile 
 edits the sea code in `GeneratedWorld.cs` that B7 wrote. C13 needs B8; C14 needs C13 and follows
 Barstow, the desert's port (PLAN-generated-worlds D12).
 
+## Biome rules
+
+A starting point for any new biome, drawn from the user's verdicts on this plan's montages. Every item agent
+reads them; at the plan's close they move into a lasting doc.
+
+**The reference.** Every biome is built against a reference the user has agreed to before any landform item starts.
+
+- A biome a chapter already shows (the islands over C3) takes that chapter as its reference: its measured
+  numbers, its textures, objects and effects, and its look in the montages.
+- A biome no chapter shows (snow, forest, canyon) gets a look brief instead, which its first item writes and the user
+  signs off. The brief holds:
+  - a description of the land in the user's words;
+  - target numbers for height, slope, relief, the ground shares and the highest point, taken from real landforms
+    of that kind;
+  - pictures the user supplies or points to, which stay outside the repo.
+  - The target numbers stand where a chapter's measured numbers would, and the user's pictures stand in the montages
+    where the chapter's shots would.
+- A brief can still borrow. A chapter can lend parts without being the reference: C1's buildings, C3's smoke, a
+  chapter's sky or sea state.
+- What no chapter has is generated, never copied: ground pictures from `ground_textures.py` recipes, plants and
+  objects from the Blender generators beside the vegetation and city models.
+- The first montage of a briefed biome is a look check of its ground pictures and palette, before any landform
+  item. A wrong palette is cheap to fix there and costly once every later shot carries it.
+
+**How a biome is built**
+
+- Measure the reference first: land height, slope and relief percentiles, cliff-shore share, ground shares,
+  highest point. Every item reports a table of now, the previous item and the reference.
+- Look is the user's. Every item ends with a montage beside the reference at the same framing: overviews,
+  Enhanced obliques, Rich on and off. A number near the reference does not settle a look.
+- Other biomes do not move. A1's hash harness gives the desert's hash before and after. A new profile group
+  gets values in every other profile that lay nothing.
+- Borrow from the chapters and decode before building. A volcano, a surf strip or a building comes from the
+  reference's own data, read through the existing loaders. Search every naming family before calling a thing
+  absent (C3's surf is `shore1`, not `srf*`).
+- Cost a shape in tiles before choosing it. A new corner class or seam multiplies the guaranteed-solve set; a
+  world-space field held off pins costs none (B8's inland rise, B9's highlands, B10's cones).
+- Every tunable is a profile key, so the biome lab can retune it live.
+
+**How a biome looks**
+
+- No grid lines in natural areas. A ground edge (beach, rock, crater, forest) never follows the 64 m quads or
+  the 1 km tiles; it follows the height, the waterline or a noise.
+- Natural forms are rounded. Crests, summits and cone tops are broad and smooth, never mesh-faceted pyramids.
+- Vegetation covers the land as it does on the reference. Bare rock shows only where the reference shows it
+  (C3: sea cliffs and the crater), not on every steep slope.
+- Material borders blend. Use a texture's own fade (C3's `crateredge` fades to forest) and draw no overlay band
+  where two grounds meet.
+- Map a texture the way the reference maps it (a crater radially round its vent).
+- Features never stack. A cone keeps off a highland, a field lays over the ground with a maximum, and the map's
+  top stays near the reference's highest point.
+- With Rich off, the land still carries the reference's sparse plants (C3's palms on its beaches).
+- The shore uses the reference's own surf texture and foam width.
+- Some features appear on only some seeds (the volcano on about half), so worlds differ.
+
+**What a biome offers missions**
+
+- Landmarks a mission can name (a volcano for a patrol waypoint or a zeppelin's circuit), exposed read-only
+  from the solved world.
+- Flat pads for bases in three sizes (about 100 m, 300 m, and a 1 km patch on a 2 x 2 tile set piece), zero to a
+  few of each per world, flat by the career's placement rule. Natural flats count, such as a dormant caldera's
+  floor or a cone's top.
+- A pinned set piece (the airfield) stays level: every field is held off pins.
+
 ---
 
 # Wave A, the biome profile
