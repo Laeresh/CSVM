@@ -3611,7 +3611,7 @@ the input rule. Filmstrips of each motion at fixed times are in the career workt
 arriving. The screen changes at the press and only the drawing moves, so the arriving page's rows
 take a press while its spread is still unseen. Timings are TUNE.
 
-**Verified.** The user saw the filmstrips and settled the route, the sway, the cover, the solid drop and the sortie clipboard; the motion itself is judged at the controls in E54. On the branch the logbook, motion and board units passed 161 and the engine suites `-Filter menu-original` 36, `-Filter career` 27 and `-Filter menu` 46; no golden poses a career screen. The complete battery follows on the merged career branch.
+**Verified.** The user saw the filmstrips and settled the route, the sway, the cover, the solid drop and the sortie clipboard; the motion itself is judged at the controls in E54. On the branch the logbook, motion and board units passed 161 and the engine suites `-Filter menu-original` 36, `-Filter career` 27 and `-Filter menu` 46; no golden poses a career screen. The complete battery on the career branch at ade568a76 passed in 432.4 s: units 9768 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 ## E53 ☐ The opening and the page turn as frame strips
 
