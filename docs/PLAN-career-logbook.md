@@ -3531,27 +3531,87 @@ must not move between the placeholder and the render. No original-game image is 
 ## E52 ☐ Flat motion: the log's flight, the notes, the hands, the chart
 
 **Goal.** The log flies from its corner to the centre and back, the veil fades, the hub's notes
-drop in, the stopwatch hands tick up, the zeppelin bobs, the route marches, the picked port pulses
-and the lamp's light sways. The sortie chart and the refit's blueprint unroll, and on the sortie chart its pins, weights and document drop in, the
-document changes between steps, and the debrief's stamps land one after another.
+drop in, the stopwatch hands tick up, the zeppelin bobs, the route marches and the picked port
+pulses. The sortie chart and the refit's blueprint unroll, and on the sortie chart its pins, weights
+and document come in, the document changes between steps, and the debrief's stamps land one after
+another. The lamp's light does not sway: the user on the filmstrips, "Drop the sway". No slot holds a
+lamp light (B11 left it out, and E51 bakes the light into the table).
+
+*Landed.* `UI/Menu/Original/LogbookMotion.cs` is one clock on the router's chrome
+(`CareerLogbookChrome.Motion`) that the Original presentation advances each frame through
+`OriginalLogbookScreen.Advance`. `Compose` reads the arrival against the screen it last composed
+(`ArrivalFor`, the prototype's `arrival()`): `Hub`, `Open`, `Close`, `Turn`, `Unroll` or `Step`.
+Each composer draws the pose at the clock's time, so a moving logbook is composed again every frame.
+- *The log's flight.* On `Open` the closed log's cover grows from its corner on the Chart to the
+  open log's right half, which the folded log covers, over the veil coming up; the spread shows
+  when it lands. On `Close` the cover flies back over the Chart's paper as the veil goes. The cover
+  stays opaque both ways, the user's "Opaque"; the prototype's starts home at 0.85 opacity, which
+  showed the chart through the leather. E53's opening strip plays where the flight lands
+  (`OriginalLogbookScreen.Compose`); a `Turn` plays nothing yet.
+- *The drops.* The user on the prototype's fade-in: "The other elements looked like they fade in,
+  can we move them in?", and chose "Dropped from above". A dropping element stays solid: it falls
+  from above its place and shrinks onto it from a little larger, as paper landing on the table, and
+  is not drawn before its turn comes (`LogbookMotion.Drop`).
+- *The hub.* On `Hub` (the Chart from the roster or a sortie) the telegram, the two notes, the two
+  stopwatches and the moored note drop in turn, and the hands tick up from 0 to their values. The
+  zeppelin bobs on every logbook screen. While a port is picked, a dashed pencil route runs from the
+  moored zeppelin to it, its dashes marching toward the port (the user's "Add a marching route"),
+  and the picked city sends out a red ring that spreads and fades. At rest the route still stands.
+- *The sortie chart.* On `Unroll` the sheet's crop widens from its left edge with `sortie_roll`
+  riding at it; the map's marks and the title card wait until the paper is out. Then the pins drop
+  in turn and the stopwatches after them as weights. The briefing's orders slip drops with its
+  plaques; the flight check's and the debrief's clipboards slide in solid from the right edge, the
+  side they sit on (the user: "Clipboard can come in from the side for sorties"). On `Step` the
+  document comes in again. The pencilled line from the start to the first pin marches.
+- *The debrief.* Its MET and MISSED stamps land one after another, shrinking onto the paper and
+  fading in, the prototype's stamp.
+- *The refit.* The blueprint unrolls the same way behind the sortie sheet's roll, its drawing,
+  marks and pins waiting, and the clipboard drops after it from above.
+
+Timings, the prototype's (lengths at 1/1.2) unless named, all TUNE:
+
+| Motion | Timing |
+|---|---|
+| The log's flight | 0.5 s; the veil 0.4 s in, 0.45 s out; the cover opaque |
+| A hub note's drop | 0.5 s, 0.07 s apart; falls 60 px from 1.12 times its size (the user's drop, picked to read in a filmstrip) |
+| The hands | after 0.6 s, over 1.5 s in 18 ticks |
+| The unroll | 0.85 s |
+| A pin's drop | 0.35 s from 0.85 s, 0.12 s apart, the stopwatches as the sixth and seventh; the same 60 px and 1.12 |
+| The document | 0.45 s after 0.75 s, 0.35 s on a step; the slip and the refit's clipboard drop 60 px from 1.12, the sortie clipboards slide in from 40 px past the right edge |
+| A stamp | 0.25 s from 2.4 times its size, fading in, from 1.4 s (0.35 s on a step), 0.25 s apart |
+| The bob | 2 px either way over 5 s |
+| The march | 21.7 px a 1.3 s, on the sortie chart's line and the hub's route |
+| The pulse | 1.8 s, 4.2 to 20 px, fading from 0.9 |
 
 **Evidence (confidence: traced).** A `BoardPicture` carries position, `Opacity`, `Revs`, `Width`,
 `Height`, `Scale` and a `Crop` (`CSVM/src/UI/Boards/ComposedBoard.cs:256-259`), and a board is
 composed per frame, so each of these is a value that changes with time. The unroll is the sheet's
 crop widening with a roller strip moving at its edge. The map page already turns a zeppelin
-icon by `Revs` (`CareerMapPage.cs:196`).
+icon by `Revs` (`CareerMapPage.cs:196`). No composer read time before this item: the cabin's memento
+is a fixed scale and turn, and the scrapbook's swelling scrap (`git log -S HoverGrow`) a focused
+state. The time-driven precedent is the view's marquee, whose clock `BoardMarquee.PinnedSeconds`
+holds still under `--det` and `--run-tests`. A card's words do not ride a picture's `Scale`, so a
+`BoardPanel` gained `Scale`, `Shift` and `Fade`, which `BoardLayers.AddPage` lays and hands on to
+the pages laid into it.
 
-**Approach.** A small clock on the new router feeds each composer; timings start from the
-prototype's. <TODO: how a composer reads time today; the cabin's memento and the scrapbook's
-swelling scrap are the precedents to read.>
+**Approach.** A small clock on the router feeds each composer; timings start from the prototype's.
+`LogbookMotion.LaunchPin` is what a new clock reads: settled unless the launcher lets it run, so
+unit suites, `--run-tests` and `--det` see every motion finished and every loop at rest, and
+`--menu-time=<seconds>` pins a time for a capture (`career:chart-close` poses the flight home).
 
 **Model recommendation.** <TODO: not settled in the session.>
 
 **Verify.** The user judges the motion at the controls in E54. Suites run with motion finished, so
-a golden never lands mid-flight.
+a golden never lands mid-flight. `CSVM.Tests/LogbookMotionTests.cs` covers the clock, the easing,
+the arrivals and the settled pin; `OriginalLogbookTests.APressWhileTheLogFlies_ActsOnThePageArriving`
+the input rule. Filmstrips of each motion at fixed times are in the career worktree's
+`.scratch/logbook/captures/E52/`.
 
 **⚠ Traps.** Input during a flight: a press while the log is moving must act on the page that is
-arriving. Timings are TUNE.
+arriving. The screen changes at the press and only the drawing moves, so the arriving page's rows
+take a press while its spread is still unseen. Timings are TUNE.
+
+**Verified.** The user saw the filmstrips and settled the route, the sway, the cover, the solid drop and the sortie clipboard; the motion itself is judged at the controls in E54. On the branch the logbook, motion and board units passed 161 and the engine suites `-Filter menu-original` 36, `-Filter career` 27 and `-Filter menu` 46; no golden poses a career screen. The complete battery follows on the merged career branch.
 
 ## E53 ☐ The opening and the page turn as frame strips
 

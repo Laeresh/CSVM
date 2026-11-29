@@ -87,8 +87,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// <summary>The pencilled start mark and its line to the first pinned objective. Then one numbered pin per objective
     /// at the middle of its sites, and one red pin per clump of threats. A pin for several carries their count. Every pin
     /// stands clear: one that would overlap another moves aside on a pencilled leader. The flight check's and the debrief's
-    /// charts show them too. Answers where each pinned objective's head stands, by its index, for the debrief's stamps.</summary>
-    internal static IReadOnlyList<(int Objective, float X, float Y)> ComposePins(EscapeMap window, BoardLayers layers, MissionSpec mission)
+    /// charts show them too, and answers where each pinned objective's head stands for the debrief's stamps. On
+    /// <paramref name="motion"/> the pins drop in one by one after the unroll and the line to the first marches.</summary>
+    internal static IReadOnlyList<(int Objective, float X, float Y)> ComposePins(EscapeMap window, BoardLayers layers, MissionSpec mission,
+        LogbookMotion? motion = null)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(layers);
@@ -119,7 +121,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var spots = new List<(int Objective, float X, float Y)>();
         for (int n = 0; n < objectives.Count; n++)
         {
-            var spot = Place(layers, pins, placed, "pin_objective", objectives[n].At, Number(objectives[n].Index), objectives[n].Count);
+            var spot = Place(layers, (pins, motion, n), placed, "pin_objective", objectives[n].At, Number(objectives[n].Index), objectives[n].Count);
             spots.Add((objectives[n].Index, spot.X, spot.Y));
             if (n == 0)
             {
@@ -133,18 +135,19 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             }
         }
 
+        int dropped = objectives.Count;
         foreach (var group in Clumps(window, CareerSortieDraft.Threats(mission)))
         {
             var (x, z) = Mean(group);
             if (window.TryProject(x, z, out var at))
             {
-                Place(layers, pins, placed, "pin_threat", at, null, group.Count);
+                Place(layers, (pins, motion, dropped++), placed, "pin_threat", at, null, group.Count);
             }
         }
 
         if (first is { } to)
         {
-            Dashes(layers, start, to, MarkRadius + 2f, (PinHead / 2f) + 2f);
+            Dashes(layers, start, to, MarkRadius + 2f, (PinHead / 2f) + 2f, motion?.March ?? 0f);
         }
 
         layers.AddPage(pins, 0f);
@@ -155,12 +158,35 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     internal static void Pencil(BoardLayers layers, float x1, float y1, float x2, float y2) =>
         layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, Graphite.R, Graphite.G, Graphite.B, 0.85f));
 
+    /// <summary>A dashed pencil line from <paramref name="from"/> to <paramref name="to"/>, kept <paramref name="skipFrom"/> and
+    /// <paramref name="skipTo"/> short of its ends. Its dashes stand <paramref name="march"/> further along it, wrapping round a
+    /// dash and a gap, so a running march moves them toward <paramref name="to"/>. The Chart's route takes it too.</summary>
+    internal static void Dashes(BoardLayers layers, (float X, float Y) from, (float X, float Y) to, float skipFrom, float skipTo, float march = 0f)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float dx = to.X - from.X, dy = to.Y - from.Y, length = MathF.Sqrt((dx * dx) + (dy * dy));
+        if (length <= skipFrom + skipTo)
+        {
+            return;
+        }
+
+        float ux = dx / length, uy = dy / length, phase = march % (Dash + DashGap);
+        for (float d = phase > 0f ? skipFrom + phase - Dash - DashGap : skipFrom; d < length - skipTo; d += Dash + DashGap)
+        {
+            float s = Math.Max(d, skipFrom), e = Math.Min(d + Dash, length - skipTo);
+            if (e > s)
+            {
+                Pencil(layers, from.X + (ux * s), from.Y + (uy * s), from.X + (ux * e), from.Y + (uy * e));
+            }
+        }
+    }
+
     /// <summary>The sortie's pins (<see cref="ComposePins"/>).</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
         if (Router.Draft?.Mission is { } mission)
         {
-            ComposePins(window, layers, mission);
+            ComposePins(window, layers, mission, Chrome.Motion);
         }
     }
 
@@ -261,9 +287,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     }
 
     // A pin for `count` sites at `at`, moved to the first Aside step where it overlaps nothing placed and stays in the
-    // window. A moved pin hangs on a pencilled leader from `at`. Answers where the pin's head stands.
-    private static (float X, float Y) Place(BoardLayers layers, BoardLayers pins, List<(float X0, float Y0, float X1, float Y1)> placed, string slot,
-        BriefingPoint at, string? number, int count)
+    // window. A moved pin hangs on a pencilled leader from `at`. Answers where the pin's head stands. While it drops after the
+    // unroll, in its turn `drop.Index`, the pin lies on a page of its own laid into `drop.Pins`.
+    private static (float X, float Y) Place(BoardLayers layers, (BoardLayers Pins, LogbookMotion? Motion, int Index) drop,
+        List<(float X0, float Y0, float X1, float Y1)> placed, string slot, BriefingPoint at, string? number, int count)
     {
         float badge = count > 1 ? BadgeWidth : 0f, half = Clear / 2f;
         (float X, float Y) spot = (at.X, at.Y);
@@ -284,7 +311,16 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             Dashes(layers, (at.X, at.Y), spot, 0f, PinHead / 2f);
         }
 
+        // A pin still dropping lies on a page of its own; one that has landed shares the page, as every pin does without a motion.
+        var pins = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        drop.Motion?.Drop(pins, LogbookArrival.Unroll, LogbookMotion.UnrollTime + (drop.Index * LogbookMotion.PinStagger), LogbookMotion.PinTime, spot);
+        pins = pins.Fade < 1f || pins.Shift != default ? pins : drop.Pins;
         Pin(pins, slot, spot.X, spot.Y, PinFrame, number, count);
+        if (pins != drop.Pins)
+        {
+            drop.Pins.AddPage(pins, 0f);
+        }
+
         return spot;
     }
 
@@ -315,23 +351,6 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     // The mean world position of some sites, an objective's pin.
     private static (float X, float Z) Mean(IReadOnlyList<(float X, float Z)> points) => (points.Average(p => p.X), points.Average(p => p.Z));
-
-    // A dashed pencil line from `from` to `to`, kept `skipFrom` and `skipTo` short of its ends.
-    private static void Dashes(BoardLayers layers, (float X, float Y) from, (float X, float Y) to, float skipFrom, float skipTo)
-    {
-        float dx = to.X - from.X, dy = to.Y - from.Y, length = MathF.Sqrt((dx * dx) + (dy * dy));
-        if (length <= skipFrom + skipTo)
-        {
-            return;
-        }
-
-        float ux = dx / length, uy = dy / length;
-        for (float d = skipFrom; d < length - skipTo; d += Dash + DashGap)
-        {
-            float e = Math.Min(d + Dash, length - skipTo);
-            Pencil(layers, from.X + (ux * d), from.Y + (uy * d), from.X + (ux * e), from.Y + (uy * e));
-        }
-    }
 
     private static string Number(int objective) => (objective + 1).ToString(CultureInfo.InvariantCulture);
 

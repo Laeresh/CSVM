@@ -112,6 +112,9 @@ public sealed partial class ComposedBoardView : Control
     // The turn of the panel being drawn, identity for a square one: a spun picture inside composes with it.
     private Transform2D _turn = Transform2D.Identity;
 
+    // The fade of the panel being drawn (BoardPanel.Fade), 1 outside one: every shape's opacity is multiplied by it.
+    private float _fade = 1f;
+
     // Whether this view is another's part, and how many of its board's panels it draws itself.
     private bool _isPart;
     private int _ownPanels = int.MaxValue;
@@ -647,8 +650,11 @@ public sealed partial class ComposedBoardView : Control
     };
 
     // A line's authored colour where it carries one, else its ink.
-    private Color InkOf(BoardLine line) =>
-        line.Colour is { } rgb ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f) : InkOf(line.Ink);
+    private Color InkOf(BoardLine line)
+    {
+        var ink = line.Colour is { } rgb ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f) : InkOf(line.Ink);
+        return _fade < 1f ? ink with { A = ink.A * _fade } : ink;
+    }
 
     // The face one line draws in: the langui face it names where the machine has it installed,
     // else a variation of the board's own. A slant wins over a weight rather than the two
@@ -698,8 +704,8 @@ public sealed partial class ComposedBoardView : Control
     private void DrawFill(BoardFit fit, BoardFill fill)
     {
         var colour = fill.Ink is { } ink
-            ? InkOf(ink) with { A = fill.Opacity }
-            : new Color(fill.R / 255f, fill.G / 255f, fill.B / 255f, fill.Opacity);
+            ? InkOf(ink) with { A = fill.Opacity * _fade }
+            : new Color(fill.R / 255f, fill.G / 255f, fill.B / 255f, fill.Opacity * _fade);
         var box = new Rect2(
             fit.X(fill.X), fit.Y(fill.Y), fit.Length(fill.Width), fit.Length(fill.Height));
         if (!fill.Border)
@@ -748,9 +754,10 @@ public sealed partial class ComposedBoardView : Control
             span = grown;
         }
 
+        float opacity = Mathf.Clamp(picture.Opacity, 0f, 1f) * _fade;
         var tint = picture.Tint is { } rgb
-            ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f, Mathf.Clamp(picture.Opacity, 0f, 1f))
-            : new Color(1f, 1f, 1f, Mathf.Clamp(picture.Opacity, 0f, 1f));
+            ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f, opacity)
+            : new Color(1f, 1f, 1f, opacity);
         return (texture, new Rect2(at, span), frame, tint);
     }
 
@@ -841,11 +848,15 @@ public sealed partial class ComposedBoardView : Control
     // One panel's shapes in its draw order, under its turn about its pivot while it has one.
     private void DrawPanel(BoardFit fit, Font? font, BoardPanel panel)
     {
-        if (panel.Revs != 0f)
+        _fade = Mathf.Clamp(panel.Fade, 0f, 1f);
+        if (panel.Moved)
         {
+            // Turned and grown about the pivot, which stays put, then moved by the shift.
             float angle = panel.Revs * Mathf.Tau;
             var pivot = new Vector2(fit.X(panel.Pivot.X), fit.Y(panel.Pivot.Y));
-            _turn = new Transform2D(angle, pivot - pivot.Rotated(angle));
+            var scale = new Vector2(panel.Scale, panel.Scale);
+            var shift = new Vector2(fit.Length(panel.Shift.X), fit.Length(panel.Shift.Y));
+            _turn = new Transform2D(angle, scale, 0f, pivot - (pivot * scale).Rotated(angle) + shift);
             DrawSetTransformMatrix(_turn);
         }
 
@@ -865,8 +876,8 @@ public sealed partial class ComposedBoardView : Control
                     DrawLine(
                         new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
                         new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
-                        new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                        Mathf.Max(1f, fit.Length(stroke.Width)), panel.Revs != 0f || stroke.Smooth);
+                        new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity * _fade),
+                        Mathf.Max(1f, fit.Length(stroke.Width)), panel.Revs != 0f || panel.Scale != 1f || stroke.Smooth);
                     break;
                 case BoardLine line:
                     DrawText(fit, Face(font, line), line);
@@ -880,11 +891,13 @@ public sealed partial class ComposedBoardView : Control
             }
         }
 
-        if (panel.Revs != 0f)
+        if (panel.Moved)
         {
             _turn = Transform2D.Identity;
             DrawSetTransformMatrix(_turn);
         }
+
+        _fade = 1f;
     }
 
     private void DrawPicture(BoardFit fit, BoardPicture picture)

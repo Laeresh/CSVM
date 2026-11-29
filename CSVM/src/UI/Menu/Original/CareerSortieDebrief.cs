@@ -82,6 +82,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     /// <summary>The flown sortie's chart's name.</summary>
     protected override string? Title => Chart()?.ChartName;
 
+    /// <summary>The clipboard comes in from the right edge.</summary>
+    protected override bool DocumentSlides => true;
+
     // A salvage item's SELL and TAKE cells' lefts.
     private static float SellX => CareerClipboard<DebriefSheet>.WritingX + CareerClipboard<DebriefSheet>.WritingWidth - SellWidth;
 
@@ -269,18 +272,20 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         }
 
         var stamps = Stamps(mission, debrief.Ending);
-        foreach (var (objective, x, y) in CareerSortieBriefing.ComposePins(window, layers, mission))
+        var pins = CareerSortieBriefing.ComposePins(window, layers, mission, Chrome.Motion);
+        for (int i = 0; i < pins.Count; i++)
         {
-            Stamp(layers, x, y + StampDrop, stamps[objective]);
+            Stamp(layers, pins[i].X, pins[i].Y + StampDrop, stamps[pins[i].Objective], card => Chrome.Motion.Stamp(card, i));
         }
     }
 
-    // A rubber stamp, MET or MISSED in a box, tilted, its middle at (x, y).
-    private static void Stamp(BoardLayers layers, float x, float y, bool met)
+    // A rubber stamp, MET or MISSED in a box, tilted, its middle at (x, y). It lands as `land` has it.
+    private static void Stamp(BoardLayers layers, float x, float y, bool met, Action<BoardLayers> land)
     {
         var ink = met ? MetInk : Alarm;
         float size = ChromeType.Size(ChromeSize.Readout), width = met ? 34f : 50f, height = 14f, left = x - (width / 2f), top = y - (height / 2f);
         var card = Card(StampTilt, x, y);
+        land(card);
         card.Fills.Add(new BoardFill(left, top, width, height, 236, 229, 200, 0.8f));
         foreach (var (x1, y1, x2, y2) in new[] { (left, top, left + width, top), (left + width, top, left + width, top + height), (left + width, top + height, left, top + height), (left, top + height, left, top) })
         {

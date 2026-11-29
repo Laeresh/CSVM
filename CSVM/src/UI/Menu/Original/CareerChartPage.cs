@@ -209,7 +209,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(table);
         if (Follow() is { } state)
         {
-            CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null);
+            CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
+                Chrome.Motion.Bob, Chrome.Motion.Pulse, Chrome.Motion.March);
         }
     }
 
@@ -256,9 +257,14 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
+        // While the log flies back to its corner the router draws it over the paper, and its row waits.
         if (row.Key == OriginalLogbookScreen.ClosedLogKey)
         {
-            Chrome.ComposeClosedLog(row, Career.Current?.Name ?? string.Empty, focused, layers);
+            if (Chrome.Motion.Flying(LogbookArrival.Close) == null)
+            {
+                Chrome.ComposeClosedLog(row, Career.Current?.Name ?? string.Empty, focused, layers);
+            }
+
             return;
         }
 
@@ -266,8 +272,10 @@ internal sealed class CareerChartPage : CareerLogbookPage
     }
 
     /// <summary>The hub's heat and fame stopwatches with the career's values, by their cases' top left in
-    /// <paramref name="at"/>, heat first. Each is a card at a fixed tilt of its own. The sortie sheet takes the same pair.</summary>
-    internal static void ComposeWatches(BoardLayers layers, CareerState state, IReadOnlyList<(float X, float Y)> at)
+    /// <paramref name="at"/>, heat first. Each is a card at a fixed tilt of its own. The sortie sheet takes the same pair.
+    /// <paramref name="lay"/> moves each card by its index as it drops, and the hands stand <paramref name="sweep"/> of the way up.</summary>
+    internal static void ComposeWatches(BoardLayers layers, CareerState state, IReadOnlyList<(float X, float Y)> at, Action<int, BoardLayers>? lay = null,
+        float sweep = 1f)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(at);
@@ -277,13 +285,15 @@ internal sealed class CareerChartPage : CareerLogbookPage
         {
             // Each lies tilted about its face's pivot, the case's (56, 86).
             var card = CareerLogbookChrome.Card(watches[i].Item3, at[i].X + 56f, at[i].Y + 86f);
-            CareerLogbookChrome.ComposeStopwatch(card, watches[i].Item1, watches[i].Item2, at[i].X, at[i].Y);
+            CareerLogbookChrome.ComposeStopwatch(card, watches[i].Item1, watches[i].Item2, at[i].X, at[i].Y, sweep);
+            lay?.Invoke(i, card);
             layers.AddPage(card, 0f);
         }
     }
 
     /// <summary>The chart under an open spread, dimmed by the log's veil and covered by its pages. It draws the map with
-    /// no port picked, the paper and the closed log. It lists no row, so none of it takes a press or the cursor.</summary>
+    /// no port picked, the paper and the closed log, which is away while it flies to the centre. It lists no row, so none
+    /// of it takes a press or the cursor.</summary>
     internal void ComposeUnder(BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(layers);
@@ -292,8 +302,13 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
-        CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null);
+        CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, Chrome.Motion.Bob);
         ComposePaper(state, null, Array.Empty<OriginalRow>(), -1, layers);
+        if (Chrome.Motion.Flying(LogbookArrival.Open) != null)
+        {
+            return;
+        }
+
         var closed = new OriginalRow(OriginalLogbookScreen.ClosedLogKey, "FLIGHT LOG", OriginalRowKind.TextButton,
             ClosedLog.X, ClosedLog.Y, ClosedLog.Width, ClosedLog.Height, false, 0, null);
         // Laid as a page, as on the Chart, so the cities' strokes on the sheet stay under its cover.
@@ -309,8 +324,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
         a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
 
     // A paper slot stretched round a body rectangle, a bold heading and the lines under it in one wrapped
-    // block. A fitted paper ends under its lines, never past the rectangle.
-    private static void Paper(BoardLayers layers, float degrees, string slot, float frameWidth, float frameHeight,
+    // block. A fitted paper ends under its lines, never past the rectangle. It is the hub's note `drop` to land.
+    private static void Paper(LogbookMotion motion, BoardLayers layers, int drop, float degrees, string slot, float frameWidth, float frameHeight,
         (float X, float Y, float Width, float Height) body, string heading, float headingSize, IReadOnlyList<string> lines, bool fit)
     {
         float height = fit ? Fitted(body.Height, lines.Count) : body.Height;
@@ -319,8 +334,13 @@ internal sealed class CareerChartPage : CareerLogbookPage
             drawnWidth: body.Width + (2f * NoteMargin), drawnHeight: height + (2f * NoteMargin)));
         CareerLogbookChrome.Write(card, heading, body.X + Pad, body.Y + Pad, body.Width - (2f * Pad), headingSize, bold: true);
         CareerLogbookChrome.Block(card, lines, body.X + Pad, body.Y + Pad + Pitch + 2f, body.Width - (2f * Pad), Pitch);
+        DropNote(motion, card, drop);
         layers.AddPage(card, 0f);
     }
+
+    // The hub's note `index` dropping onto the chart, in its turn after those before it.
+    private static void DropNote(LogbookMotion motion, BoardLayers card, int index) =>
+        motion.Drop(card, LogbookArrival.Hub, index * LogbookMotion.NoteStagger, LogbookMotion.NoteTime);
 
     // A fitted paper's body height for its heading and lines, never past the most.
     private static float Fitted(float most, int lines) => Math.Min(most, (2f * Pad) + Pitch + 2f + (lines * Pitch));
@@ -329,14 +349,15 @@ internal sealed class CareerChartPage : CareerLogbookPage
     private void ComposePaper(CareerState state, Port? picked, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         float caption = ChromeType.Size(ChromeSize.Caption), note = ChromeType.Size(ChromeSize.Note);
-        Paper(layers, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
-        Paper(layers, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
+        var motion = Chrome.Motion;
+        Paper(motion, layers, 0, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
+        Paper(motion, layers, 1, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
         var figures = CareerChartContent.Figures(state);
-        Paper(layers, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
-        ComposeWatches(layers, state, Watches);
+        Paper(motion, layers, 2, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
+        ComposeWatches(layers, state, Watches, (i, card) => DropNote(motion, card, 3 + i), motion.Hands);
 
         var moored = CareerMapContent.StatusLines(state, _trip);
-        Paper(layers, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
+        Paper(motion, layers, 5, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
         if (picked != null)
         {
             // TRAVEL stands on the tag, so it turns with the tag's card.

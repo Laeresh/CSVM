@@ -475,6 +475,15 @@ public class SessionSpecMenuTests
         Assert.Null(Cli("--debug-marquee=soon").Labs.DebugMarquee);
     }
 
+    [Fact]
+    public void TheMenuTimeTakesSecondsInTheInvariantCulture()
+    {
+        Assert.Null(Cli().Labs.MenuTime);
+        Assert.Equal(0.35, Cli("--menu-time=0.35").Labs.MenuTime);
+        Assert.Equal(0d, Cli("--menu-time=-1").Labs.MenuTime);
+        Assert.Null(Cli("--menu-time=soon").Labs.MenuTime);
+    }
+
     private static InstantActionDef WizardDef(string missionType) => new()
     {
         MissionType = missionType,

@@ -344,8 +344,11 @@ internal sealed class CareerRefitPage
         }
 
         string focused = focus >= 0 && focus < rows.Count ? rows[focus].Key : string.Empty;
-        CareerRefitBlueprint.Compose(state, Plane, layers, Selected(focused));
-        var writing = _clip.Compose(layers);
+        CareerRefitBlueprint.Compose(state, Plane, layers, Selected(focused), _chrome.Motion.Unroll);
+
+        // The clipboard and its writing drop as one after the blueprint unrolls.
+        var document = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        var writing = _clip.Compose(document);
         switch (_clip.Showing)
         {
             case RefitSheet.WorkOrder:
@@ -386,7 +389,10 @@ internal sealed class CareerRefitPage
             }
         }
 
-        layers.AddPage(writing, 0f);
+        document.AddPage(writing, 0f);
+        var column = CareerSortiePage.Document;
+        _chrome.Motion.DropDocument(document, (column.X + (column.Width / 2f), column.Y + (column.Height / 2f)));
+        layers.AddPage(document, 0f);
     }
 
     // A pattern's word: the menu's own label, else the pattern table's name in capitals.

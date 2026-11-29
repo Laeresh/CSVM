@@ -1,0 +1,309 @@
+using System;
+using CSVM.UI.Boards;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>How the logbook arrived at the screen showing, which picks the motion it plays (the prototype's
+/// <c>arrival()</c>). A turn and a sheet's lift are E53's frame strips; this item plays nothing for them.</summary>
+internal enum LogbookArrival
+{
+    /// <summary>No motion: a pick on the same screen, or off the logbook.</summary>
+    None,
+
+    /// <summary>The Chart from off the logbook or a sortie: the notes drop and the hands tick up.</summary>
+    Hub,
+
+    /// <summary>A spread from the Chart or off the logbook: the log flies from its corner to the centre.</summary>
+    Open,
+
+    /// <summary>The Chart from a spread: the log flies back to its corner.</summary>
+    Close,
+
+    /// <summary>A spread from another spread: the page turn, E53's strip.</summary>
+    Turn,
+
+    /// <summary>A sortie chart or the refit blueprint from elsewhere: the sheet unrolls, then its pins and document drop.</summary>
+    Unroll,
+
+    /// <summary>Another step of the same sortie: the document changes.</summary>
+    Step,
+}
+
+/// <summary>Where the logbook stands, the family a screen belongs to for <see cref="LogbookMotion.ArrivalFor"/>.</summary>
+internal enum LogbookPlace
+{
+    /// <summary>Off the logbook's table: the roster's wall, or another screen.</summary>
+    Off,
+
+    /// <summary>The Chart, the log closed in its corner.</summary>
+    Chart,
+
+    /// <summary>A tab's spread in the open log.</summary>
+    Spread,
+
+    /// <summary>A sortie step on its chart.</summary>
+    Sortie,
+
+    /// <summary>The Hangar tab's refit blueprint.</summary>
+    Refit,
+}
+
+/// <summary>
+/// The logbook's flat motion: one clock the router advances, the arrival it last saw and the timings each composer reads.
+/// A composer asks how far a motion has gone and draws that pose, so the board is still a function of state and time.
+/// A pinned clock reads one time for every motion; <see cref="Settled"/> reads every motion finished and every loop at rest.
+/// The timings are the design prototype's (<c>analysis/career-ui-prototype/index.html</c>), lengths at 1/1.2. All TUNE.
+/// </summary>
+internal sealed class LogbookMotion
+{
+    /// <summary>The pin that reads every motion finished and every loop at its rest pose.</summary>
+    public const double Settled = double.PositiveInfinity;
+
+    /// <summary>The log's flight between its corner and the centre, and the veil coming up and going.</summary>
+    public const double FlightTime = 0.5;
+    public const double VeilInTime = 0.4;
+    public const double VeilOutTime = 0.45;
+
+    /// <summary>A hub note's drop and the stagger between notes.</summary>
+    public const double NoteTime = 0.5;
+    public const double NoteStagger = 0.07;
+
+    /// <summary>The stopwatch hands' wait, their sweep up to the value and its ticks.</summary>
+    public const double HandDelay = 0.6;
+    public const double HandTime = 1.5;
+    public const int HandTicks = 18;
+
+    /// <summary>A sheet's unroll, then each pin's drop and the stagger between pins.</summary>
+    public const double UnrollTime = 0.85;
+    public const double PinTime = 0.35;
+    public const double PinStagger = 0.12;
+
+    /// <summary>The stopwatches' places in the pins' stagger, after five pins, as the prototype's weights.</summary>
+    public const int WeightIndex = 5;
+
+    /// <summary>The document's drop on an unroll and on a step.</summary>
+    public const double DocumentDelay = 0.75;
+    public const double DocumentTime = 0.45;
+    public const double StepDocumentTime = 0.35;
+
+    /// <summary>A stamp's landing, its wait on an unroll and on a step, and the stagger between stamps.</summary>
+    public const double StampTime = 0.25;
+    public const double StampDelay = 1.4;
+    public const double StepStampDelay = 0.35;
+    public const double StampStagger = 0.25;
+
+    /// <summary>How far a dropping card falls, solid, and how large it starts, as paper landing on the table. The user's
+    /// call over the prototype's fade-in: "Dropped from above". TUNE.</summary>
+    public const float DropHeight = 60f;
+    public const float DropSwell = 1.12f;
+
+    /// <summary>How large a landing stamp starts.</summary>
+    public const float StampSwell = 2.4f;
+
+    /// <summary>The moored zeppelin's bob, one way, and its reach either side of its place.</summary>
+    public const double BobTime = 5.0;
+    public const float BobReach = 2f;
+
+    /// <summary>The route's march: the time one run of dashes takes and its length.</summary>
+    public const double MarchTime = 1.3;
+    public const float MarchRun = 26f / 1.2f;
+
+    /// <summary>One pulse of the picked port's ring.</summary>
+    public const double PulseTime = 1.8;
+
+    private double? _pin;
+    private double _now;
+    private double _start;
+
+    /// <summary>A clock pinned at <paramref name="pin"/> seconds, <see cref="Settled"/>, or running on its steps when null.</summary>
+    public LogbookMotion(double? pin) => _pin = pin;
+
+    /// <summary>The pin every new router reads: <see cref="Settled"/> unless the launcher lets the clock run or poses a time.
+    /// ⚠ A deterministic run must keep it settled or pinned, or a capture lands mid-motion on the frame count.</summary>
+    public static double? LaunchPin { get; set; } = Settled;
+
+    /// <summary>The clock's pin, null while it runs.</summary>
+    public double? Pin
+    {
+        get => _pin;
+        set => _pin = value;
+    }
+
+    /// <summary>The arrival the motion plays.</summary>
+    public LogbookArrival Arrival { get; private set; }
+
+    /// <summary>Seconds since the arrival, or the pin.</summary>
+    public double Since => _pin ?? (_now - _start);
+
+    /// <summary>Whether every loop holds its rest pose.</summary>
+    public bool Still => _pin is Settled;
+
+    /// <summary>Seconds a loop has run: the pin, 0 when settled, else the clock.</summary>
+    public double Loop => _pin is { } pin ? (double.IsInfinity(pin) ? 0d : pin) : _now;
+
+    /// <summary>How far the zeppelin stands off its place, in authored pixels down.</summary>
+    public float Bob => Still ? 0f : BobReach * (float)Math.Sin(Math.PI * Loop / BobTime);
+
+    /// <summary>How far the route's dashes have marched along it, in authored pixels.</summary>
+    public float March => Still ? 0f : (float)(Loop / MarchTime * MarchRun);
+
+    /// <summary>How far into its pulse the picked port's ring is, 0 to 1, or null while the loops rest.</summary>
+    public float? Pulse => Still ? null : (float)(Loop % PulseTime / PulseTime);
+
+    /// <summary>How far the sheet has unrolled, 0 to 1.</summary>
+    public float Unroll => Ease(Progress(LogbookArrival.Unroll, 0d, UnrollTime), 0.4f, 0f, 0.2f, 1f);
+
+    /// <summary>How far the stopwatch hands have swept up to their values, 0 to 1 in whole ticks.</summary>
+    public float Hands => MathF.Floor(Progress(LogbookArrival.Hub, HandDelay, HandTime) * HandTicks) / HandTicks;
+
+    /// <summary>The arrival at <paramref name="to"/> on <paramref name="toScreen"/> from <paramref name="from"/> on
+    /// <paramref name="fromScreen"/>.</summary>
+    public static LogbookArrival ArrivalFor(LogbookPlace from, OriginalScreen fromScreen, LogbookPlace to, OriginalScreen toScreen) => to switch
+    {
+        LogbookPlace.Sortie => from != LogbookPlace.Sortie ? LogbookArrival.Unroll : fromScreen != toScreen ? LogbookArrival.Step : LogbookArrival.None,
+        LogbookPlace.Refit => from != LogbookPlace.Refit ? LogbookArrival.Unroll : LogbookArrival.None,
+        LogbookPlace.Spread => from != LogbookPlace.Spread ? LogbookArrival.Open : fromScreen != toScreen ? LogbookArrival.Turn : LogbookArrival.None,
+        LogbookPlace.Chart => from switch
+        {
+            LogbookPlace.Spread => LogbookArrival.Close,
+            LogbookPlace.Chart => LogbookArrival.None,
+            _ => LogbookArrival.Hub,
+        },
+        _ => LogbookArrival.None,
+    };
+
+    /// <summary>The CSS cubic-bezier easing through (x1, y1) and (x2, y2) at <paramref name="p"/>, 0 to 1.</summary>
+    public static float Ease(float p, float x1, float y1, float x2, float y2)
+    {
+        if (p <= 0f || p >= 1f)
+        {
+            return Math.Clamp(p, 0f, 1f);
+        }
+
+        // The curve's parameter whose x is p, by halving; x rises with it for every control point the prototype uses.
+        static float At(float t, float a, float b) => (3f * (1f - t) * (1f - t) * t * a) + (3f * (1f - t) * t * t * b) + (t * t * t);
+        float low = 0f, high = 1f;
+        for (int i = 0; i < 24; i++)
+        {
+            float mid = (low + high) / 2f;
+            (low, high) = At(mid, x1, x2) < p ? (mid, high) : (low, mid);
+        }
+
+        return At((low + high) / 2f, y1, y2);
+    }
+
+    /// <summary>CSS's own <c>ease</c>, the prototype's default.</summary>
+    public static float Ease(float p) => Ease(p, 0.25f, 0.1f, 0.25f, 1f);
+
+    /// <summary>The log's flight's easing, quick out of its start and settling slowly.</summary>
+    public static float EaseFlight(float p) => Ease(p, 0.3f, 0.9f, 0.3f, 1f);
+
+    /// <summary>A rectangle <paramref name="p"/> of the way from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    public static (float X, float Y, float Width, float Height) Lerp(
+        (float X, float Y, float Width, float Height) from, (float X, float Y, float Width, float Height) to, float p) =>
+        (from.X + ((to.X - from.X) * p), from.Y + ((to.Y - from.Y) * p), from.Width + ((to.Width - from.Width) * p), from.Height + ((to.Height - from.Height) * p));
+
+    /// <summary>The part of <paramref name="picture"/>, placed with its width, left of <paramref name="edge"/>: an unrolling
+    /// sheet's crop. Whole when the edge is past it, null when none of it shows.</summary>
+    public static BoardPicture? Unrolled(BoardPicture picture, float edge)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        float share = (edge - picture.X) / picture.Width;
+        if (share >= 1f)
+        {
+            return picture;
+        }
+
+        return share <= 0f || picture.Crop is not { } crop ? null
+            : picture with { Width = picture.Width * share, Crop = crop with { Width = crop.Width * share } };
+    }
+
+    /// <summary>Records <paramref name="arrival"/> as starting now.</summary>
+    public void Arrive(LogbookArrival arrival) => (Arrival, _start) = (arrival, _now);
+
+    /// <summary>Runs the clock on <paramref name="seconds"/>; a pinned one stays. True while it runs, so the screen moves.</summary>
+    public bool Advance(double seconds)
+    {
+        if (_pin != null)
+        {
+            return false;
+        }
+
+        _now += Math.Max(0d, seconds);
+        return true;
+    }
+
+    /// <summary>How far a motion of <paramref name="duration"/> after <paramref name="delay"/> has gone, 0 to 1, while
+    /// the arrival is <paramref name="on"/>; any other arrival reads it finished.</summary>
+    public float Progress(LogbookArrival on, double delay, double duration) =>
+        Arrival != on ? 1f : (float)Math.Clamp((Since - delay) / duration, 0d, 1d);
+
+    /// <summary>Whether the log is still in its <paramref name="flight"/>, <see cref="LogbookArrival.Open"/> or
+    /// <see cref="LogbookArrival.Close"/>; how far it has flown when it is.</summary>
+    public float? Flying(LogbookArrival flight) => Progress(flight, 0d, FlightTime) is var p && p < 1f ? EaseFlight(p) : null;
+
+    /// <summary>Drops <paramref name="card"/> onto the table on arrival <paramref name="on"/> over <paramref name="duration"/>
+    /// after <paramref name="delay"/>: solid, it falls from above its place and shrinks onto it from a little larger. Square
+    /// layers shrink about <paramref name="middle"/>; a turned card keeps its own pivot.</summary>
+    public void Drop(BoardLayers card, LogbookArrival on, double delay, double duration, (float X, float Y)? middle = null)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        float p = Ease(Progress(on, delay, duration));
+        if (p >= 1f || Unborn(card, on, delay))
+        {
+            return;
+        }
+
+        if (middle is { } at && card.Revs == 0f)
+        {
+            card.Pivot = at;
+        }
+
+        card.Shift = (card.Shift.X, card.Shift.Y - (DropHeight * (1f - p)));
+        card.Scale *= DropSwell + ((1f - DropSwell) * p);
+    }
+
+    /// <summary>Lays a sortie's document, whose middle is <paramref name="middle"/>, after the unroll or at once on a step. It
+    /// drops, or with a <paramref name="slide"/> comes in solid that far from the right.</summary>
+    public void DropDocument(BoardLayers document, (float X, float Y) middle, float slide = 0f)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var on = Arrival == LogbookArrival.Step ? LogbookArrival.Step : LogbookArrival.Unroll;
+        double delay = on == LogbookArrival.Step ? 0d : DocumentDelay, duration = on == LogbookArrival.Step ? StepDocumentTime : DocumentTime;
+        if (slide <= 0f)
+        {
+            Drop(document, on, delay, duration, middle);
+            return;
+        }
+
+        float p = Ease(Progress(on, delay, duration));
+        if (p < 1f && !Unborn(document, on, delay))
+        {
+            document.Shift = (document.Shift.X + (slide * (1f - p)), document.Shift.Y);
+        }
+    }
+
+    /// <summary>Lands stamp <paramref name="index"/> on <paramref name="card"/>: it shrinks onto the paper and fades in, one
+    /// after another, after the unroll or a step.</summary>
+    public void Stamp(BoardLayers card, int index)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        double delay = Arrival == LogbookArrival.Step ? StepStampDelay : StampDelay;
+        float p = Ease(Progress(Arrival == LogbookArrival.Step ? LogbookArrival.Step : LogbookArrival.Unroll, delay + (index * StampStagger), StampTime));
+        card.Scale = p < 1f ? StampSwell + ((1f - StampSwell) * p) : 1f;
+        card.Fade *= p;
+    }
+
+    // Whether layers coming in on `on` after `delay` have not started yet, which hides them: nothing hangs over the table
+    // waiting its turn.
+    private bool Unborn(BoardLayers layers, LogbookArrival on, double delay)
+    {
+        if (Arrival != on || Since >= delay)
+        {
+            return false;
+        }
+
+        layers.Fade = 0f;
+        return true;
+    }
+}

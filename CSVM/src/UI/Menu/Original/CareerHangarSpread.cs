@@ -109,7 +109,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     {
         if (_refit != null)
         {
-            CareerRefitBlueprint.ComposeTable(Career, table);
+            CareerRefitBlueprint.ComposeTable(Career, table, Chrome.Motion.Bob);
         }
     }
 

@@ -23,6 +23,9 @@ internal class CareerSortiePage
     internal const float StepPitch = 183.75f;
     internal const float StepWidth = 181.25f;
 
+    /// <summary>The roll's frame's left on the sheet's frame, where an unrolling blueprint's roll lands too.</summary>
+    internal const float RollAt = RollX - RollMargin + SheetMargin;
+
     /// <summary>The sortie's steps in rail order: each one's word and its screen. The Chart is the hub.</summary>
     internal static readonly (string Label, OriginalScreen Screen)[] Steps =
     {
@@ -36,6 +39,10 @@ internal class CareerSortiePage
     private const float RollMargin = 11f;
     private const float RollX = 570f;
     private const float RollY = -6.7f;
+    private const float SheetFrameWidth = 616f;
+
+    // How far past the board's right edge a sliding clipboard starts, its frame and shadow clear of the screen.
+    private const float SlideClear = 40f;
 
     // The title card's frame round its body, its body on the sheet's frame (slots.json), and its tilt in degrees.
     private const float TitleMargin = 6f;
@@ -66,6 +73,9 @@ internal class CareerSortiePage
     /// <summary>The sortie sheet's body, left of the document.</summary>
     internal static (float X, float Y, float Width, float Height) Sheet { get; } = (30f, 50f, 584f, 434f);
 
+    /// <summary>The roll's frame's top on the board.</summary>
+    internal static float RollTop => Sheet.Y + RollY - RollMargin;
+
     /// <summary>The sheet's map window, where the sortie's map picture shows.</summary>
     internal static (float X, float Y, float Width, float Height) MapWindow { get; } = (Sheet.X + 12f, Sheet.Y + 12f, 560f, 410f);
 
@@ -89,6 +99,10 @@ internal class CareerSortiePage
     /// <summary>The sortie's map in the window: its picture, stretched to <see cref="MapWindow"/>, and the world
     /// rectangle it shows, which the pins go through (<see cref="ComposeMap"/>). Null leaves the bare paper.</summary>
     protected virtual (BoardPicture Picture, EscapeRect World)? Map => null;
+
+    /// <summary>Whether the document comes in from the right edge rather than dropping as the orders slip does. A clipboard
+    /// does, the user's call: "Clipboard can come in from the side for sorties". False by default.</summary>
+    protected virtual bool DocumentSlides => false;
 
     /// <summary>The rail's steps, the sortie's (<see cref="Steps"/>) by default.</summary>
     protected virtual IReadOnlyList<(string Label, OriginalScreen Screen)> Rail => Steps;
@@ -201,30 +215,44 @@ internal class CareerSortiePage
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
         var state = Career.Current;
+        var motion = Chrome.Motion;
         if (state != null)
         {
-            CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null);
+            CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, motion.Bob);
         }
 
-        // Laid as one page, so none of the chart's names show through the sheet or the document.
+        // Laid as one page, so none of the chart's names show through the sheet or the document. The sheet unrolls from its
+        // left edge, the roll at the paper's edge; what lies on the paper waits until it is out.
         var sheet = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        float unroll = motion.Unroll, frame = Sheet.X - SheetMargin;
+        float edge = frame + (SheetFrameWidth * unroll);
         sheet.Fills.Add(new BoardFill(0f, CareerLogbookChrome.RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - CareerLogbookChrome.RailHeight, 26, 15, 8, Veil));
-        sheet.Fills.Add(new BoardFill(MapWindow.X, MapWindow.Y, MapWindow.Width, MapWindow.Height, 236, 229, 200));
-        var map = Map;
-        if (map != null)
+        if (edge > MapWindow.X)
         {
-            sheet.Pictures.Add(map.Value.Picture with { X = MapWindow.X, Y = MapWindow.Y, Width = MapWindow.Width, Height = MapWindow.Height });
+            sheet.Fills.Add(new BoardFill(MapWindow.X, MapWindow.Y, Math.Min(MapWindow.Width, edge - MapWindow.X), MapWindow.Height, 236, 229, 200));
         }
 
-        sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_sheet", Sheet.X - SheetMargin, Sheet.Y - SheetMargin, 616f, 466f));
-        sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_roll", Sheet.X + RollX - RollMargin, Sheet.Y + RollY - RollMargin, 47f, 469f));
-        if (map != null)
+        var map = Map;
+        if (map != null && LogbookMotion.Unrolled(map.Value.Picture with { X = MapWindow.X, Y = MapWindow.Y, Width = MapWindow.Width, Height = MapWindow.Height }, edge) is { } shown)
+        {
+            sheet.Pictures.Add(shown);
+        }
+
+        if (LogbookMotion.Unrolled(CareerLogbookChrome.Picture("sortie_sheet", frame, Sheet.Y - SheetMargin, SheetFrameWidth, 466f), edge) is { } paper)
+        {
+            sheet.Pictures.Add(paper);
+        }
+
+        // The roll rides over the paper's edge, landing where the slot puts it.
+        sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_roll", frame + (RollAt * unroll), RollTop, 47f, 469f));
+        if (map != null && unroll >= 1f)
         {
             ComposeMap(Window(map.Value.World), sheet);
         }
 
         float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
         var title = CareerLogbookChrome.Card(TitleTilt, titleX + (TitleWidth / 2f), titleY + (TitleHeight / 2f));
+        title.Fade = edge >= titleX + TitleWidth ? 1f : 0f;
         title.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
         if (Title is { } name)
         {
@@ -242,10 +270,14 @@ internal class CareerSortiePage
         sheet.AddPage(title, 0f);
         if (state != null)
         {
-            CareerChartPage.ComposeWatches(sheet, state, Watches);
+            // The stopwatches weigh the sheet down after its pins, as the prototype's weights.
+            CareerChartPage.ComposeWatches(sheet, state, Watches, (i, card) => motion.Drop(card, LogbookArrival.Unroll,
+                LogbookMotion.UnrollTime + ((LogbookMotion.WeightIndex + i) * LogbookMotion.PinStagger), LogbookMotion.PinTime));
         }
 
-        ComposeDocument(rows, focus, sheet);
+        // The document and its rows drop as one: after the unroll, or as a step changes it.
+        var document = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        ComposeDocument(rows, focus, document);
         int current = Current;
         for (int i = 0; i < rows.Count; i++)
         {
@@ -256,10 +288,13 @@ internal class CareerSortiePage
             }
             else if (!rows[i].Covers)
             {
-                ComposeRow(rows[i], focused, i, sheet);
+                ComposeRow(rows[i], focused, i, document);
             }
         }
 
+        motion.DropDocument(document, (Document.X + (Document.Width / 2f), Document.Y + (Document.Height / 2f)),
+            DocumentSlides ? BoardFit.WideWidth - Document.X + SlideClear : 0f);
+        sheet.AddPage(document, 0f);
         layers.AddPage(sheet, 0f);
     }
 

@@ -76,6 +76,16 @@ internal sealed class MapSheets
     private const float ZeppelinScale = 0.3f;
     private const float MooredLift = 14f;
 
+    // The picked port's pulse: the prototype's ring of radius 10 grown from half to 2.4 times, at 1/1.2, fading from 0.9.
+    private const float PulseFrom = 4.2f;
+    private const float PulseTo = 20f;
+    private const float PulseOpacity = 0.9f;
+    private const int PulseSegments = 24;
+
+    // The route's ends kept clear: of the zeppelin's middle, and of the picked city inside its ring.
+    private const float RouteFrom = 14f;
+    private const float RouteTo = 10f;
+
     // A port's city: three blocks on a base line, each (left, top, width) off the pin, their foot at
     // the pin's y plus CityFoot.
     private static readonly (float X, float Y, float W)[] CityBlocks = { (-6f, -1f, 3.5f), (-2f, -6f, 4f), (2.5f, -3f, 3.5f) };
@@ -142,8 +152,10 @@ internal sealed class MapSheets
     }
 
     /// <summary>The sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
-    /// <paramref name="picked"/> ringed, with the zeppelin's icon level above the moored city.</summary>
-    public void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked)
+    /// <paramref name="picked"/> ringed, with the zeppelin's icon level above the moored city, <paramref name="bob"/> lower.
+    /// A <paramref name="pulse"/> phase, 0 to 1, spreads a fading ring from the picked city. Given a <paramref name="march"/>,
+    /// a dashed pencil route runs from the zeppelin to the picked city, its dashes that far along it.</summary>
+    public void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, float bob = 0f, float? pulse = null, float? march = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
@@ -173,11 +185,33 @@ internal sealed class MapSheets
             if (port == picked)
             {
                 layers.Fills.Add(new BoardFill(x - (PickRing / 2f), y - (PickRing / 2f), PickRing, PickRing, 0, 0, 0, Border: true));
+                if (pulse is { } phase)
+                {
+                    Pulse(layers, x, y, phase);
+                }
             }
         }
 
         var (zx, zy) = PinAt(moored);
-        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy - MooredLift, Centered: true, Revs: 0.25f, Scale: ZeppelinScale));
+        if (march is { } run && picked != null && picked != moored)
+        {
+            CareerSortieBriefing.Dashes(layers, (zx, zy - MooredLift), PinAt(picked), RouteFrom, RouteTo, run);
+        }
+
+        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy - MooredLift + bob, Centered: true, Revs: 0.25f, Scale: ZeppelinScale));
+    }
+
+    // The pulse's ring round (x, y) at a phase of its spread: it grows from PulseFrom to PulseTo and fades as it goes.
+    private static void Pulse(BoardLayers layers, float x, float y, float phase)
+    {
+        float p = LogbookMotion.Ease(phase, 0f, 0f, 0.58f, 1f), radius = PulseFrom + ((PulseTo - PulseFrom) * p), opacity = PulseOpacity * (1f - p);
+        for (int s = 0; s < PulseSegments; s++)
+        {
+            double a0 = Math.Tau * s / PulseSegments, a1 = Math.Tau * (s + 1) / PulseSegments;
+            layers.Strokes.Add(new BoardStroke(x + (radius * (float)Math.Cos(a0)), y + (radius * (float)Math.Sin(a0)),
+                x + (radius * (float)Math.Cos(a1)), y + (radius * (float)Math.Sin(a1)), 165, 44, 32, opacity)
+            { Smooth = true });
+        }
     }
 
     // One nation's rings as one-pixel rows across the window, even-odd over every ring's edges.

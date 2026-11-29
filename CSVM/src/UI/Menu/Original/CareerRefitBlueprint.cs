@@ -80,32 +80,41 @@ internal static class CareerRefitBlueprint
     public static (float X, float Y) OnBoard(BlueprintView view, (float X, float Y) pixel) =>
         (Drawing.X + (pixel.X * Drawing.Width / view.Width), Drawing.Y + (pixel.Y * Drawing.Height / view.Height));
 
-    /// <summary>The strategic chart on the table under the blueprint, as under the sortie chart.</summary>
-    public static void ComposeTable(CareerFeature career, BoardLayers table)
+    /// <summary>The strategic chart on the table under the blueprint, as under the sortie chart, its zeppelin <paramref name="bob"/> low.</summary>
+    public static void ComposeTable(CareerFeature career, BoardLayers table, float bob = 0f)
     {
         ArgumentNullException.ThrowIfNull(career);
         if (career.Current is { } state)
         {
-            CareerChartPage.Sheets.Compose(table, career.Nations, state.Voyage.Moored, null);
+            CareerChartPage.Sheets.Compose(table, career.Nations, state.Voyage.Moored, null, bob);
         }
     }
 
     /// <summary>Plane <paramref name="index"/>'s blueprint over the veil: the paper and the title boxes. Then come its top
     /// view, pins and parts list once <see cref="HangarBlueprint.For"/> has them, else its condition report. The pins and
-    /// parts row of work order slot <paramref name="selected"/> are lit.</summary>
-    public static void Compose(CareerState state, int index, BoardLayers layers, int? selected = null)
+    /// parts row of work order slot <paramref name="selected"/> are lit. Under <paramref name="unroll"/> the paper is part
+    /// way out behind the sortie sheet's roll, and what lies on it waits.</summary>
+    public static void Compose(CareerState state, int index, BoardLayers layers, int? selected = null, float unroll = 1f)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(layers);
         var sheet = CareerSortiePage.Sheet;
-        float left = sheet.X - Margin, top = sheet.Y - Margin;
+        float left = sheet.X - Margin, top = sheet.Y - Margin, fade = unroll < 1f ? 0f : 1f;
         var plane = state.Planes[index];
         layers.Fills.Add(new BoardFill(0f, RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - RailHeight, 26, 15, 8, Veil));
-        layers.Pictures.Add(Picture("blueprint", left, top, FrameWidth, FrameHeight));
+        if (LogbookMotion.Unrolled(Picture("blueprint", left, top, FrameWidth, FrameHeight), left + (FrameWidth * unroll)) is { } paper)
+        {
+            layers.Pictures.Add(paper);
+        }
+
+        if (unroll < 1f)
+        {
+            layers.Pictures.Add(Picture("sortie_roll", left + (CareerSortiePage.RollAt * unroll), CareerSortiePage.RollTop, 47f, 469f));
+        }
 
         // A page's fills draw under its pictures, so the marks on the paper lie on a page of their own, the pins on another.
-        var marks = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-        var heads = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        var marks = new BoardLayers { AuthoredWidth = BoardFit.WideWidth, Fade = fade };
+        var heads = new BoardLayers { AuthoredWidth = BoardFit.WideWidth, Fade = fade };
         var bill = HangarEconomy.Price(plane.Build);
         var titles = new[]
         {
@@ -132,7 +141,7 @@ internal static class CareerRefitBlueprint
         else
         {
             // Halved onto the board, so it is sampled smoothly, as a turned card is.
-            var drawing = new BoardLayers { AuthoredWidth = BoardFit.WideWidth, Linear = true };
+            var drawing = new BoardLayers { AuthoredWidth = BoardFit.WideWidth, Linear = true, Fade = fade };
             if (shot.Picture is { } picture)
             {
                 drawing.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Held, "blueprint:" + Pose(plane).Node, 1, picture),

@@ -1119,6 +1119,8 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         changed |= Hangar.HangarBlueprint.TakeLanded();
+        // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
+        changed |= _shell.Logbook?.Advance(dt) ?? false;
         SyncShotViewer();
         if (changed)
         {

@@ -542,8 +542,20 @@ public sealed record BoardPanel(
     /// <summary>Whether the panel's pictures are sampled smoothly though it stands square, as a turned one's always are.</summary>
     public bool Linear { get; init; }
 
-    /// <summary>Whether the panel draws sampled smoothly: turned, or <see cref="Linear"/>.</summary>
-    public bool Smooth => Revs != 0f || Linear;
+    /// <summary>The panel's growth about <see cref="Pivot"/> with its turn, as a stamp lands. 1, the default, draws it at size.</summary>
+    public float Scale { get; init; } = 1f;
+
+    /// <summary>How far the whole panel is moved, in authored pixels, after its turn: a note dropping onto the table.</summary>
+    public (float X, float Y) Shift { get; init; }
+
+    /// <summary>The opacity every shape in the panel is drawn at, over its own: a note fading in as it drops. 1 by default.</summary>
+    public float Fade { get; init; } = 1f;
+
+    /// <summary>Whether the panel draws sampled smoothly: turned, grown, or <see cref="Linear"/>.</summary>
+    public bool Smooth => Revs != 0f || Scale != 1f || Linear;
+
+    /// <summary>Whether the panel draws through a transform: turned, grown or moved.</summary>
+    public bool Moved => Revs != 0f || Scale != 1f || Shift != default;
 
     /// <summary>Every shape in the order it draws: backdrop, fills, pictures, strokes, lines, notes,
     /// plaques. The same order as the board's own layers, so a page composed as a screen draws the

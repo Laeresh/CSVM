@@ -22,6 +22,9 @@ internal sealed class CareerLogbookChrome
     /// <summary>The rail's height over the table, where the veil under an open log starts.</summary>
     internal const float RailHeight = 48f;
 
+    /// <summary>The veil's opacity under the open log.</summary>
+    internal const float LogVeil = 0.5f;
+
     /// <summary>The ten tab plates: the first's left edge, the pitch, the top and the size.</summary>
     internal const float TabX = 148.5f;
     internal const float TabPitch = 73.5f;
@@ -132,6 +135,9 @@ internal sealed class CareerLogbookChrome
 
     /// <summary>The shell the pages draw over and call back into.</summary>
     public IOriginalScreenHost Host { get; }
+
+    /// <summary>The clock and the arrival every page's motion reads, which the router advances.</summary>
+    public LogbookMotion Motion { get; } = new(LogbookMotion.LaunchPin);
 
     /// <summary>The ink of the writing on the table's paper.</summary>
     internal static BoardTint Ink { get; } = new(40, 28, 20);
@@ -261,19 +267,27 @@ internal sealed class CareerLogbookChrome
     public static void ComposeLog(BoardLayers log)
     {
         ArgumentNullException.ThrowIfNull(log);
-        log.Fills.Add(new BoardFill(0f, RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - RailHeight, 26, 15, 8, 0.5f));
+        ComposeVeil(log, LogVeil);
         log.Pictures.Add(Picture("log_board_left", LogX - BoardMargin, LogY - BoardMargin, 493f, 578f));
         log.Pictures.Add(Picture("log_board_right", RightPageX - BoardMargin, LogY - BoardMargin, 493f, 578f));
         log.Pictures.Add(Picture("page_left", LeftPageX, PageY, PageWidth, PageHeight));
         log.Pictures.Add(Picture("page_right", RightPageX, PageY, PageWidth, PageHeight));
     }
 
+    /// <summary>The veil darkening the table below the rail at <paramref name="opacity"/>.</summary>
+    public static void ComposeVeil(BoardLayers layers, float opacity)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Fills.Add(new BoardFill(0f, RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - RailHeight, 26, 15, 8, opacity));
+    }
+
     /// <summary>The row a page lists over the open log, so no press reaches the table under it.</summary>
     public static OriginalRow LogCover(string key) => OriginalRow.Cover(key, LogX, LogY, 2f * LogHalf, LogHeight);
 
     /// <summary>A pocket stopwatch whose case's top left stands at (x, y), its word and figure on the face. The
-    /// hand turns once for 0 to 100 and keeps turning past it; the rim's band marks each 25.</summary>
-    public static void ComposeStopwatch(BoardLayers layers, string label, int value, float x, float y)
+    /// hand turns once for 0 to 100 and keeps turning past it; the rim's band marks each 25. A <paramref name="sweep"/>
+    /// under 1 holds the hand that share of the way up from 0.</summary>
+    public static void ComposeStopwatch(BoardLayers layers, string label, int value, float x, float y, float sweep = 1f)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(label);
@@ -288,11 +302,27 @@ internal sealed class CareerLogbookChrome
 
         // The view spins a picture about its middle, so the hand's middle goes where a turn about the face's
         // pivot carries it. At 0 it stands HandReach above the pivot; y runs down, so the turn is clockwise.
-        float revs = (value % 100) / 100f;
+        float revs = (value % 100) / 100f * sweep;
         double angle = revs * 2.0 * Math.PI;
         float midX = faceX + 35f + (float)(HandReach * Math.Sin(angle));
         float midY = faceY + 35f - (float)(HandReach * Math.Cos(angle));
         layers.Pictures.Add(Picture("watch_hand", midX - 2f, midY - 19f, 4f, 38f) with { Revs = revs });
+    }
+
+    /// <summary>The closed log's cover stretched round <paramref name="body"/>, as it flies between its corner and the
+    /// open log's right half. Its plate's words grow with it.</summary>
+    public static void ComposeCover(BoardLayers layers, (float X, float Y, float Width, float Height) body, string label, string gang)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float sx = body.Width / CareerChartPage.ClosedLog.Width, sy = body.Height / CareerChartPage.ClosedLog.Height, type = Math.Min(sx, sy);
+        float left = body.X - (CoverMargin * sx), top = body.Y - (CoverMargin * sy);
+        layers.Pictures.Add(Picture("cover", left, top, 173f, 211f, drawnWidth: 173f * sx, drawnHeight: 211f * sy));
+        float plateX = left + (38.5f * sx), plateY = top + (86.5f * sy);
+        layers.Lines.Add(new BoardLine(label, plateX, plateY + (6f * sy), 96f * sx, ChromeType.Size(ChromeSize.Note) * type, BoardInk.Row,
+            Justify: BoardJustify.Center, Bold: true, Colour: PlateInk));
+        layers.Lines.Add(new BoardLine(gang, plateX + (3f * sx), plateY + (22f * sy), 90f * sx, ChromeType.Size(ChromeSize.Readout) * type, BoardInk.Row,
+            Justify: BoardJustify.Center, Colour: PlateInk)
+        { Marquee = true });
     }
 
     /// <summary>A tab plate stretched round its row with its word and the focus mark, on while its tab is the screen
@@ -359,13 +389,7 @@ internal sealed class CareerLogbookChrome
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
-        layers.Pictures.Add(Picture("cover", row.X - CoverMargin, row.Y - CoverMargin, 173f, 211f));
-        float plateX = row.X - CoverMargin + 38.5f, plateY = row.Y - CoverMargin + 86.5f;
-        layers.Lines.Add(new BoardLine(row.Label, plateX, plateY + 6f, 96f, ChromeType.Size(ChromeSize.Note), BoardInk.Row,
-            Justify: BoardJustify.Center, Bold: true, Colour: PlateInk));
-        layers.Lines.Add(new BoardLine(gang, plateX + 3f, plateY + 22f, 90f, ChromeType.Size(ChromeSize.Readout), BoardInk.Row,
-            Justify: BoardJustify.Center, Colour: PlateInk)
-        { Marquee = true });
+        ComposeCover(layers, (row.X, row.Y, row.Width, row.Height), row.Label, gang);
         if (focused)
         {
             Outline(row, 0f, layers);

@@ -51,6 +51,39 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void APressWhileTheLogFlies_ActsOnThePageArriving()
+    {
+        var shell = Bridge(out _);
+        var motion = shell.Logbook!.Motion;
+        motion.Pin = null;
+        shell.Compose();
+
+        // A tab opened: the cover flies to the centre over the coming veil and the spread waits, its rows already live.
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        shell.Compose();
+        shell.Logbook.Advance(0.1);
+        var flying = shell.Compose();
+        Assert.DoesNotContain(flying.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
+        var cover = flying.Overlays.SelectMany(o => o.Pictures).Single(p => p.Art.Name.EndsWith("cover.png.bin", StringComparison.Ordinal));
+        Assert.InRange(cover.Width, 174f, 560f);
+        Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
+
+        // Back mid-flight is the spread's: the log flies home to the Chart, whose closed log already opens the spread again.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        shell.Compose();
+        shell.Logbook.Advance(0.1);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("cover.png.bin", StringComparison.Ordinal) && p.Width > 174f);
+        Press(shell, OriginalLogbookScreen.ClosedLogKey);
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+
+        // Landed, the spread shows.
+        shell.Compose();
+        shell.Logbook.Advance(1.0);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AClick_ChangesTheHighlightedTab()
     {
         var shell = Bridge(out _);

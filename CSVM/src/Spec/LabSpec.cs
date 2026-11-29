@@ -158,6 +158,10 @@ public sealed record LabSpec
     /// its scroll (<see cref="CSVM.UI.Boards.BoardMarquee"/>), so a shot shows a long caption part
     /// way through. Null = not asked for, and <c>--det</c> then holds the start.</summary>
     public double? DebugMarquee { get; private set; }
+    /// <summary><c>--menu-time=seconds</c>: hold the career logbook's motion that long into the screen's arrival, its loops
+    /// at that phase (<see cref="CSVM.UI.Menu.Original.LogbookMotion"/>). A shot then shows a flight or a drop part way
+    /// through. Null = not asked for, and <c>--det</c> then shows every motion finished.</summary>
+    public double? MenuTime { get; private set; }
     /// <summary><c>--debug-wide-board</c> (the Original presentation only): compose every screen
     /// 1067 wide with a coloured frame on its edges. A capture then shows where a wide board ends.</summary>
     public bool DebugWideBoard { get; private set; }
@@ -326,6 +330,7 @@ public sealed record LabSpec
         else if (arg.StartsWith("--debug-pointer=")) { DebugPointer = ParseDebugPointer(arg["--debug-pointer=".Length..]); }
         else if (arg == "--debug-wide-board") { DebugWideBoard = true; }
         else if (arg == "--debug-page-overlay") { DebugPageOverlay = true; }
+        else if (arg.StartsWith("--menu-time=")) { MenuTime = double.TryParse(arg["--menu-time=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double at) ? Math.Max(0d, at) : null; }
         else if (arg.StartsWith("--debug-marquee=")) { DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
         else if (arg == "--debug-scoreboard") { DebugScoreboard = true; }
         else if (arg == "--debug-scores") { DebugScores = true; }

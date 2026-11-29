@@ -88,6 +88,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     /// <summary>The briefing's map, pinned the same way (<see cref="ComposeMap"/>).</summary>
     protected override (BoardPicture Picture, EscapeRect World)? Map => Router.Draft?.Window(MapWindow.Width / MapWindow.Height);
 
+    /// <summary>The clipboard comes in from the right edge.</summary>
+    protected override bool DocumentSlides => true;
+
     // The chit's foot line's top, above the sheet's foot.
     private static float FootY => CareerClipboard<FlightSheet>.Sheet.Y + CareerClipboard<FlightSheet>.Sheet.Height - 6f - FootRoom;
 
@@ -295,7 +298,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
         if (Router.Draft?.Mission is { } mission)
         {
-            CareerSortieBriefing.ComposePins(window, layers, mission);
+            CareerSortieBriefing.ComposePins(window, layers, mission, Chrome.Motion);
         }
     }
 

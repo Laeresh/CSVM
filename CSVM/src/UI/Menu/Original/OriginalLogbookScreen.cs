@@ -56,6 +56,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
 
+    // Where the logbook stood when last composed, which the next screen's arrival is read against.
+    private (LogbookPlace Place, OriginalScreen Screen) _seen = (LogbookPlace.Off, OriginalScreen.TopLevel);
+
     /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
     /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
     /// default. The Hangar tab's REFIT and STRIP ALL stand only where <paramref name="canRefit"/>.</summary>
@@ -113,6 +116,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The port's presses, which the Market, Aircraft, Zeppelin and Crew tabs keep.</summary>
     internal CareerPortPage Port { get; }
 
+    /// <summary>The motion's clock and the arrival it plays, which every page reads.</summary>
+    internal LogbookMotion Motion => _chrome.Motion;
+
     /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, or the refit's on the Hangar tab.</summary>
     internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
         || (Tab == 2 && Hangar.CapturingText);
@@ -124,6 +130,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
 
     private CareerRosterShelf? Shelf => _host.Screen == _shelf.Screen ? _shelf : null;
+
+    private LogbookPlace Place => SortiePage != null ? LogbookPlace.Sortie
+        : Page is not { } page ? LogbookPlace.Off
+        : Tab == 0 ? LogbookPlace.Chart
+        : page.Spread ? LogbookPlace.Spread : LogbookPlace.Refit;
 
     /// <summary>The row key of tab <paramref name="tab"/>.</summary>
     public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
@@ -250,6 +261,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (aid == CareerPoseAid.Aid + ":contracts-taken" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);
+            return true;
+        }
+
+        // The bridge aid's Chart come back to from the Contracts spread, seen open first, so the log flies home.
+        if (aid == CareerPoseAid.Aid + ":chart-close" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
+        {
+            OpenTab(1);
+            See();
+            OpenTab(0);
             return true;
         }
 
@@ -451,6 +471,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
         layers.AuthoredWidth = BoardFit.WideWidth;
+        See();
         if (Shelf is { } shelf)
         {
             // The roster's shelf hangs on the panelled wall, no rail over it.
@@ -469,18 +490,31 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         int tab = Tab;
         var log = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         page.ComposeTable(layers);
+        // While the log flies in, the spread waits unseen and its rows still take a press, so a press acts on the page arriving.
+        float? flying = page.Spread ? Motion.Flying(LogbookArrival.Open) : null;
         if (page.Spread)
         {
             // The log opens over the chart, whose paper its veil dims and its pages cover (PLAN-career-logbook A3).
             ((CareerChartPage)_pages[0]).ComposeUnder(layers);
-
-            // The open log is laid on its own, so a page's fills (a picked row's wash) draw over its paper.
-            var paper = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-            CareerLogbookChrome.ComposeLog(paper);
-            layers.AddPage(paper, 0f);
+            if (flying is { } flown)
+            {
+                // E53's opening strip plays where the flight lands; until it exists the spread shows at once.
+                ComposeFlight(layers, flown, LogbookMotion.Ease(Motion.Progress(LogbookArrival.Open, 0d, LogbookMotion.VeilInTime)));
+            }
+            else
+            {
+                // The open log is laid on its own, so a page's fills (a picked row's wash) draw over its paper.
+                var paper = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+                CareerLogbookChrome.ComposeLog(paper);
+                layers.AddPage(paper, 0f);
+            }
         }
 
-        page.Compose(rows, focus, log);
+        if (flying == null)
+        {
+            page.Compose(rows, focus, log);
+        }
+
         for (int i = 0; i < rows.Count; i++)
         {
             bool focused = i == focus && !_host.DialogOpen;
@@ -488,14 +522,23 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             {
                 _chrome.ComposeTab(rows[i], i == tab, focused, layers);
             }
-            else if (!rows[i].Covers)
+            else if (!rows[i].Covers && flying == null)
             {
                 page.ComposeRow(rows[i], focused, i, log);
             }
         }
 
         layers.AddPage(log, 0f);
+        if (tab == 0 && Motion.Flying(LogbookArrival.Close) is { } back)
+        {
+            // The log flies back to its corner over the chart's paper, and the veil goes.
+            ComposeFlight(layers, 1f - back, 1f - LogbookMotion.Ease(Motion.Progress(LogbookArrival.Close, 0d, LogbookMotion.VeilOutTime)));
+        }
     }
+
+    /// <summary>Runs the motion's clock on <paramref name="seconds"/>. True while the logbook's table shows and the clock
+    /// runs, since its loops never rest, so the screen is composed again.</summary>
+    public bool Advance(double seconds) => Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;
 
     /// <summary>Opens the gang roster, the career's door from the main menu.</summary>
     public void Open()
@@ -567,6 +610,30 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             AskEvent();
         }
+    }
+
+    // Reads the arrival at the screen showing against the one last composed, and starts its motion.
+    private void See()
+    {
+        var now = (Place, _host.Screen);
+        if (now != _seen)
+        {
+            Motion.Arrive(LogbookMotion.ArrivalFor(_seen.Place, _seen.Screen, now.Place, now.Screen));
+            _seen = now;
+        }
+    }
+
+    // The closed log's cover `p` of the way from its corner on the chart to the open log's right half, which the folded log
+    // covers. Under it the log's veil stands at `veil` of its own opacity. The cover stays opaque, unlike the prototype's.
+    private void ComposeFlight(BoardLayers layers, float p, float veil)
+    {
+        var shade = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        CareerLogbookChrome.ComposeVeil(shade, CareerLogbookChrome.LogVeil * veil);
+        layers.AddPage(shade, 0f);
+        var cover = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        var half = (CareerLogbookChrome.RightPageX, CareerLogbookChrome.LogY, CareerLogbookChrome.LogHalf, CareerLogbookChrome.LogHeight);
+        CareerLogbookChrome.ComposeCover(cover, LogbookMotion.Lerp(CareerChartPage.ClosedLog, half, p), "FLIGHT LOG", _career.Current?.Name ?? string.Empty);
+        layers.AddPage(cover, 0f);
     }
 
     // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the

@@ -628,6 +628,9 @@ public partial class Launcher : Node3D
         // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
         // every marquee at its start unless the aid names a phase.
         CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.Labs.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
+        // The logbook's motion likewise: those runs show every motion finished unless the aid names a time.
+        CSVM.UI.Menu.Original.LogbookMotion.LaunchPin = _spec.Labs.MenuTime
+            ?? (_spec.Det || _spec.Probes.RunTests ? CSVM.UI.Menu.Original.LogbookMotion.Settled : null);
 
         // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
         // clutter fade, which needs the mode to follow the pushed fog.

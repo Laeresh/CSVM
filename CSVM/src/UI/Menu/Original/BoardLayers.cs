@@ -45,16 +45,25 @@ public sealed class BoardLayers
     public float Revs { get; init; }
 
     /// <summary>The authored point a turned page turns about.</summary>
-    public (float X, float Y) Pivot { get; init; }
+    public (float X, float Y) Pivot { get; set; }
 
     /// <summary>Whether <see cref="AddPage"/> lays these layers sampled smoothly, as a turned page is, though square: a
     /// picture drawn at another size than its pixels.</summary>
     public bool Linear { get; init; }
 
-    /// <summary>Lays a page composed into its own layers over everything added so far, the open log
-    /// over the chart. None of the screen's text shows through the page. A <paramref name="dim"/>
-    /// over 0 darkens the screen under the page by that opacity. The page's own overlays follow it,
-    /// and an overlay added after this call, a dialog, covers the page.
+    /// <summary>The growth <see cref="AddPage"/> lays these layers at about <see cref="Pivot"/>, as a stamp lands. 1 lays them at size.</summary>
+    public float Scale { get; set; } = 1f;
+
+    /// <summary>How far <see cref="AddPage"/> moves these layers and the pages already laid into them, in authored pixels.</summary>
+    public (float X, float Y) Shift { get; set; }
+
+    /// <summary>The opacity <see cref="AddPage"/> lays these layers and the pages already laid into them at, 1 by default.</summary>
+    public float Fade { get; set; } = 1f;
+
+    /// <summary>Lays a page composed into its own layers over everything added so far, the open log over the chart. None
+    /// of the screen's text shows through the page. A <paramref name="dim"/> over 0 darkens the screen under the page by
+    /// that opacity. The page's own overlays follow it with its growth, shift and fade, though not its turn. An overlay
+    /// added after this call, a dialog, covers the page.
     /// ⚠ Its rows need an <see cref="OriginalRow.Cover"/> over the page's area, or a press on the page
     /// reaches a screen row under it.</summary>
     public void AddPage(BoardLayers page, float dim)
@@ -77,7 +86,23 @@ public sealed class BoardLayers
             Revs = page.Revs,
             Pivot = page.Pivot,
             Linear = page.Linear,
+            Scale = page.Scale,
+            Shift = page.Shift,
+            Fade = page.Fade,
         });
-        Overlays.AddRange(page.Overlays);
+        foreach (var overlay in page.Overlays)
+        {
+            Overlays.Add(page.Shift == default && page.Fade == 1f && page.Scale == 1f ? overlay : Within(overlay, page));
+        }
+    }
+
+    // An overlay laid inside `page`: the page's growth about its pivot after the overlay's own, then its shift. The overlay
+    // keeps its pivot, so its own turn and growth stay about its middle and the page's growth moves that middle instead.
+    private static BoardPanel Within(BoardPanel overlay, BoardLayers page)
+    {
+        float s = page.Scale;
+        float x = ((s - 1f) * (overlay.Pivot.X - page.Pivot.X)) + (s * overlay.Shift.X) + page.Shift.X;
+        float y = ((s - 1f) * (overlay.Pivot.Y - page.Pivot.Y)) + (s * overlay.Shift.Y) + page.Shift.Y;
+        return overlay with { Scale = overlay.Scale * s, Shift = (x, y), Fade = overlay.Fade * page.Fade };
     }
 }
