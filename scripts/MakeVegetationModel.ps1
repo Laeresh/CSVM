@@ -8,7 +8,9 @@
 # has no extracted/). Pipeline and conventions: docs/tooling.md, "Vegetation models".
 #
 # -Folder city_models runs a city generator from CSVM/data/city_models instead (docs/tooling.md,
-# "City models"); it writes its own files and prints CITY lines.
+# "City models"); it writes its own files and prints CITY lines. -Folder plains_models runs the
+# Plains model generator (CSVM/data/plains_models/plains.py, PLAINS lines; renders go to
+# .scratch/vegetation/plains/).
 #
 # Pure ASCII on purpose (CLAUDE.md): PowerShell 5.1 mangles a BOM-less non-ASCII script.
 #
@@ -21,7 +23,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Species,
     [string]$Chapter,
     [switch]$NoRender,
-    [ValidateSet('vegetation_models', 'city_models')][string]$Folder = 'vegetation_models',
+    [ValidateSet('vegetation_models', 'city_models', 'plains_models')][string]$Folder = 'vegetation_models',
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -50,7 +52,7 @@ $log = Join-Path $scratch "$Species.log"
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|PLAINS) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"
