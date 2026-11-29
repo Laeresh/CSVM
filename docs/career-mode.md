@@ -1041,6 +1041,8 @@ phase builds on it.
      hunt is offered a choice of endings.
    - **Alliances between pirate gangs**, and more factions from the lore, added as data.
    - **The remaining jobs**: the smuggling run, recon, rescue and the air race wager.
+   - **Missions with several waypoints.** A strike with more than one base to hit, and a patrol
+     flown along waypoints where the enemy is met on the way rather than waiting at one spot.
    - **Liveries for the map nations**, which fly a default livery.
    - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
    - **An economy retune**, salvage value first, judged over a long career.
