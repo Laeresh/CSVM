@@ -80,6 +80,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The hangar page, whose rows the logbook's Hangar spread keeps.</summary>
     internal CareerHangarPage Hangar { get; }
 
+    /// <summary>The bridge page, whose WAIT A DAY and skip the logbook's Timeline presses.</summary>
+    internal CareerBridgePage Bridge => _bridge;
+
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>
         _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey;

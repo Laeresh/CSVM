@@ -422,9 +422,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     internal void AskEvent() => _scrapbook.AskEvent();
 
     /// <summary>A press on a row a page keeps from its scrapbook twin with its key, such as WAIT A DAY or ACCEPT.
-    /// The scrapbook page of the screen showing does it. One set of actions serves both drawings until D41
-    /// moves them.</summary>
-    internal void ScrapbookAction(OriginalRow row) => _scrapbook.Activate(row);
+    /// The scrapbook page of the screen showing does it, the bridge for the Timeline, which has no twin. One set of
+    /// actions serves both drawings until D41 moves them.</summary>
+    internal void ScrapbookAction(OriginalRow row)
+    {
+        if (_host.Screen == OriginalScreen.CareerTimeline)
+        {
+            _scrapbook.Bridge.Activate(row);
+        }
+        else
+        {
+            _scrapbook.Activate(row);
+        }
+    }
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(_last);

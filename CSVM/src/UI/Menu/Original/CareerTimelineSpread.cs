@@ -11,7 +11,8 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Timeline tab: this week from today down the left page, the next week down the right. Each day is a row
 /// with its facts beside it. Facts past the next week follow at the right page's foot. Every line is
-/// <see cref="CareerTimelineContent"/>'s. The page has no rows: the chart's moored column waits and skips.
+/// <see cref="CareerTimelineContent"/>'s. The right page's foot holds the bridge's WAIT A DAY and skip as plaques,
+/// with the bridge's keys, words and enabled rules.
 /// </summary>
 internal sealed class CareerTimelineSpread : CareerLogbookPage
 {
@@ -27,6 +28,23 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
     {
     }
 
+    /// <inheritdoc/>
+    public override void BuildRows(List<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Career.Current is { } state)
+        {
+            rows.Add(FootPlaque(CareerBridgePage.WaitKey, "WAIT A DAY", 0, 2, CareerBridgeContent.CanWait(state)));
+            rows.Add(FootPlaque(CareerBridgePage.SkipKey, CareerBridgeContent.SkipLabel(state), 1, 2, !state.Finished));
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Activate(OriginalRow row) => Router.ScrapbookAction(row);
+
+    /// <inheritdoc/>
+    public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) => Chrome.ComposePlaque(row, focused, layers);
+
     /// <summary>Each page's week heading over its days, today's word in red.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
@@ -40,19 +58,19 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
         var (now, next) = CareerTimelineContent.Weeks(state);
         var later = entries.Where(e => e.Day > next.Last)
             .Select(e => string.Format(CultureInfo.InvariantCulture, "Later, day {0}: {1}", e.Day, e.Text)).ToList();
-        ComposeWeek(layers, state, entries, now, right: false, Array.Empty<string>());
-        ComposeWeek(layers, state, entries, next, right: true, later);
+        ComposeWeek(layers, state, entries, now, right: false, Array.Empty<string>(), PageFoot);
+        ComposeWeek(layers, state, entries, next, right: true, later, PageFoot - FootPlaqueHeight - FootPlaqueGap);
     }
 
-    // A page's days, each as tall as its facts, then the lines after them. A crowded page closes its pitch to fit.
+    // A page's days, each as tall as its facts, then the lines after them. A crowded page closes its pitch to end above foot.
     private static void ComposeWeek(BoardLayers layers, CareerState state, List<(int Day, string Text)> entries, CareerTimelineContent.Week week,
-        bool right, IReadOnlyList<string> after)
+        bool right, IReadOnlyList<string> after, float foot)
     {
         ComposeHeading(layers, week.Heading, right);
         var days = Enumerable.Range(week.First, week.Last - week.First + 1)
             .Select(d => (Day: d, Facts: entries.Where(e => e.Day == d).Select(e => e.Text).ToList())).ToList();
         int lines = days.Sum(d => Math.Max(1, d.Facts.Count)) + after.Count;
-        float pitch = Math.Min(Pitch, (PageFoot - BodyTop - (days.Count * DayGap)) / lines);
+        float pitch = Math.Min(Pitch, (foot - BodyTop - (days.Count * DayGap)) / lines);
         float x = TextX(right), y = BodyTop, factX = x + DayColumn, factWidth = TextWidth - DayColumn;
         foreach (var (day, facts) in days)
         {

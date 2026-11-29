@@ -1783,10 +1783,9 @@ By file:
 - `UI/Menu/Original/CareerTimelineContent.cs` (new, with its `.uid`): `Entries` (every fact as a day and
   a line, in day order, a finished career's "No payday comes any more" alone) and `Weeks` (the two
   pages' headings and days).
-- `UI/Menu/Original/CareerTimelineSpread.cs` (new, with its `.uid`): the page, no rows. A page whose
-  facts run past its foot closes its pitch to fit. Today with nothing due reads the map's "Moored at"
-  line, faded. The prototype's WAIT A DAY and skip plaques are not drawn: the Chart's moored column
-  holds them, and `ScrapbookAction` on this screen would not reach the bridge page.
+- `UI/Menu/Original/CareerTimelineSpread.cs` (new, with its `.uid`): the page, its only rows the time
+  plaques of the follow-up below. A page whose facts run past its foot closes its pitch to fit. Today
+  with nothing due reads the map's "Moored at" line, faded.
 - `UI/Menu/Original/CareerChartPage.cs`: the COMING EVENTS note is a row (`ComingKey`, `LB_COMING`)
   over its fitted paper, drawn only as its focus mark, whose press opens the Timeline (`OpenTab`).
   `Fitted` is the fitted paper's height, shared with `Paper`.
@@ -1816,6 +1815,23 @@ Day 9 a pilot fit to fly, Day 11 "Shipyard done: Radio room to level 2", and "La
 Haskins fit to fly" under Day 13).
 
 **Verified.** The complete battery on the career branch at a90d3d097, which holds C22's personnel file, C24's aircraft rules, C29's Timeline and C31's third roster round, passed in 306.1 s: units 9711 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
+
+*Follow-up: the time plaques.* The user's call: "keep the Timeline's 'Offer ends' / 'Contract ends'
+wording, and add the bridge's two time actions, WAIT A DAY and SKIP TO <next event>, as plaques at the
+foot of the Timeline's right page." The spread's rows are two `FootPlaque`s on the right page, WAIT A
+DAY and the skip, with `CareerBridgePage.WaitKey`/`SkipKey`, the bridge's words
+(`CareerBridgeContent.SkipLabel`, so FIGHT THE RAIDERS and ANSWER THE EVENT too) and its enabled rules
+(`CanWait`, the skip live until the career ends). A press goes through `ScrapbookAction`, which on the
+Timeline screen hands it to the bridge page (`OriginalCareerScreen.Bridge`), and the spread redraws from
+the new day. The right page closes its pitch above the plaques. Tests: the Timeline test's right page
+ends above the plaques; a new test puts both plaques on the right page's foot with their words, WAIT A
+DAY moves today's red word to Day 1, SKIP TO goes to day 7's payday, and a waiting event greys WAIT and
+names itself on the skip, as on the bridge. Runs on lb-c29b: the five units classes 108 passed;
+`-Filter menu-original` 36 passed, `-Filter career` 26 passed, engine errors clean. Capture
+`captures/C29/timeline-plaques.png` (the `career:timeline` pose: WAIT A DAY greyed under the raiders,
+FIGHT THE RAIDERS live, Later line clear of both).
+
+**Verified.** <pending orchestrator run>
 
 **Original approach (kept for reference).**
 

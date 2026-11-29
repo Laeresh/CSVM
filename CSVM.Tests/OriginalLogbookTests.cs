@@ -1327,7 +1327,51 @@ public class OriginalLogbookTests
         Assert.Contains(right, l => l.Text == "Payday");
         Assert.Contains(right, l => l.Text == "Shipyard done: Radio room to level 2");
         Assert.Contains(right, l => l.Text == "Later, day 20: " + pilot.Name + " fit to fly");
-        Assert.All(left.Concat(right), l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
+        Assert.All(left, l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
+
+        // The crowded right page closes its pitch above the foot's plaques.
+        var plaques = new[] { Row(shell, CareerBridgePage.WaitKey), Row(shell, CareerBridgePage.SkipKey) };
+        Assert.All(right.Where(l => !plaques.Any(p => p.Label == l.Text)), l => Assert.True(l.Y + l.Size <= plaques[0].Y, l.Text));
+    }
+
+    [Fact]
+    public void TheTimeline_WaitsAndSkipsThroughTheBridgesPlaquesAtTheRightPagesFoot()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(9));
+
+        // Both plaques stand on the right page's foot in the bridge's words, each written on its plaque.
+        var wait = Row(shell, CareerBridgePage.WaitKey);
+        var skip = Row(shell, CareerBridgePage.SkipKey);
+        Assert.Equal(("WAIT A DAY", "SKIP TO PAYDAY (7 DAYS)"), (wait.Label, skip.Label));
+        Assert.True(wait.Enabled && skip.Enabled);
+        Assert.All(new[] { wait, skip }, p => Assert.True(OnPage(p, right: true) && p.Y + p.Height == CareerLogbookChrome.PageFoot, p.Key));
+        Assert.True(wait.X + wait.Width < skip.X);
+        var right = Lines(shell, page: true).ToList();
+        Assert.Contains(right, l => l.Text == wait.Label && l.Y >= wait.Y && l.Y < wait.Y + wait.Height);
+        Assert.Contains(right, l => l.Text == skip.Label && l.Y >= skip.Y && l.Y < skip.Y + skip.Height);
+
+        // WAIT A DAY turns the day, and today's red word moves with it; the Timeline stays open.
+        Press(shell, CareerBridgePage.WaitKey);
+        Assert.Equal((1, OriginalScreen.CareerTimeline), (state.Day, shell.Screen));
+        var left = Lines(shell, page: false).ToList();
+        Assert.Contains(left, l => l.Text == "Day 1" && l.Colour == CareerLogbookChrome.Alarm);
+        Assert.DoesNotContain(left, l => l.Text == "Day 0");
+
+        // SKIP TO goes to the next event's day.
+        Assert.Equal("SKIP TO PAYDAY (6 DAYS)", Row(shell, CareerBridgePage.SkipKey).Label);
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Equal(7, state.Day);
+        Assert.Contains(Lines(shell, page: false), l => l.Text == "Day 7" && l.Colour == CareerLogbookChrome.Alarm);
+
+        // As on the bridge, a waiting event greys WAIT and names itself on the skip; the greyed press does nothing.
+        state.Jobs.PendingEvent = new PendingEvent(CareerEvents.DebtWarning, state.Day);
+        state.Jobs.MissedInstalment = 400;
+        Assert.False(Row(shell, CareerBridgePage.WaitKey).Enabled);
+        Assert.Equal("ANSWER THE EVENT", Row(shell, CareerBridgePage.SkipKey).Label);
+        Press(shell, CareerBridgePage.WaitKey);
+        Assert.Equal(7, state.Day);
     }
 
     [Fact]
