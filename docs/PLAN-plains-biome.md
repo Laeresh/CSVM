@@ -43,15 +43,24 @@ would carry, so that layer starts from a clean world.
 | 4 | Palette | **Ripe wheat, young wheat, ploughed fallow, stubble** (each with a 90 degree row variant), **scoured earth and drift sand**, **short-grass prairie, red-brown breaks earth**; no creek-bottom green |
 | 5 | Water | **Dry draws only**; a flowing river is #452's |
 | 6 | Relief | **Rolling**: swells of about 10 to 30 m, breaks 40 to 80 m deep on most seeds, a butte of 30 to 90 m on some; the exact targets come from real elevation data in the brief |
-| 7 | Buildings | **Farmstead** (frame house, gambrel barn, windmill, round grain bins) and **grain town** (elevator, false-front stores, houses); rail buildings wait for #452 |
+| 7 | Buildings | **Farmstead** (frame house, gambrel barn, windmill, round grain bins) and **grain town** (elevator, false-front stores, houses); rail buildings wait for #452. One **large barn open at both ends** that the smaller planes can fly through |
 | 8 | Missions | **Elevator a landmark, towns sites** for strikes and ground defences; **derelict farms with tents and crates are pirate bases**; farmsteads otherwise scenery; pads as shipped |
 | 9 | Pirate props | **All generated** (tents and crates), the first destructible generated models, reusable on every map |
-| 10 | Destruction | **Every new model gets a wreck variant** from its generator, swapped in on death with the borrowed explosion and smoke, under the chapters' hit-point and wreck rules |
+| 10 | Destruction | **Every new model gets a wreck variant** from its generator, swapped in on death with the borrowed explosion and smoke, under the chapters' hit-point and wreck rules. The models carry **their own destructible definition built in code** (no name match to a chapter definition), which can throw debris and pass blast damage to neighbours; each model names its effects in one place, so our own effects (#455, parked) only change those names |
 | 11 | Plants | **Shelterbelts** along some section lines and round farms, **farmstead trees** (dead at derelict farms); no scrub, no lone cottonwoods; tumbleweed is #453 |
 | 12 | Borrowed chapter | **C2** for sky, light, effects and set pieces; a biome's own sky is #454 |
 | 13 | Density | **About one farmstead per section, a third derelict; 2 to 4 towns and 2 to 4 pirate bases a world**, all profile values; Deck frame time checked before any rise |
 | 14 | Port | **Amarillo**: grain, cattle, helium |
 | 15 | Reference pictures | **Gathered by the orchestrator** (public-domain FSA photographs at the Library of Congress, aerial views of the survey grid), kept outside the repo; the user strikes any before signing the brief |
+
+## Brief verdicts (A1)
+
+| # | Question | Decision |
+|---|---|---|
+| 16 | Relief against the real plains | **Swell doubled**: the measured plains are about ten times flatter than C2; amplitude 20 to 30 m over about 3,000 m, slope p50 about 0.02 to 0.04 |
+| 17 | Wheat season | **Ripe and young wheat mix field by field** on every world |
+| 18 | Breaks and butte caps | **Decision 6 stands**: no Black Mesa-sized mesa |
+| 19 | Pictures with no reference | Gambrel barn, round grain bins and the 1930s grid from the air are **judged against the brief's descriptions** |
 
 ## ⚠ Read this before implementing anything
 
@@ -81,12 +90,23 @@ per item):
   (`crate**`, `CSVM.Tests/NameResolverTests.cs:62-68`), which decision 9 does not use.
 - A building generator exists: `CSVM/data/city_models/c5.py` on `city_blender.py`, run by
   `scripts/MakeVegetationModel.ps1 -Folder city_models -Species c5 -NoRender`, exporting
-  `<chapter>/<model>.glb.bin` that `CSVM/src/Mech3/CityModels.cs` loads. Those models dress existing
-  chapter nodes, which keep the original mesh's collision; no generated model yet stands alone, collides,
-  or dies.
+  `<chapter>/<model>.glb.bin` that `CSVM/src/Mech3/CityModels.cs` loads. Those models dress clutter
+  template stamps (`Clutter.cs` `CityOf`), not gamez nodes; stamps are not anim anchors, so a dressed
+  building never dies. No generated model yet stands alone, collides, or dies.
+- Tile objects reach the scene through `GeneratedWorld.AddObjects`: the donor node is copied by name
+  (`Donors.Copy`, `GameZ.CopySubtree`), placed by `Stand` and added to its partition cell, so
+  WorldBuilder builds its collision from `IntersectSurface`. A copy carries no hit points; it is
+  destructible only when a C2 anim definition's name matches it, and one copy can match many (huts
+  carry 18 `grasshut_fire` definitions, `git log --grep="generated-biomes"` 0d3845e74).
+- Chapter death: `DestructibleDamage.SpendHealth` runs the damage stages, then `RunDeathSequence`;
+  `ApplyDeathSwap` switches the definition's healthy role nodes off and its destroyed role on. A
+  collider's `Disabled` follows visibility (`WorldCollision`), so the wreck's colliders take over.
+  `Destructibles.Register(def, node, hp)` attaches a definition directly; `ZeppelinRuntime` does this
+  with a definition built in code.
 - Generated ground textures one 64 m quad at a time (`GeneratedWorld.AddTextures`), on 1 km tiles.
 
-<TODO: trace how a generated world's objects become scene nodes, collide, and take damage, before C6.>
+The trace behind these bullets is read-only (an orchestrator subagent); C6 re-reads each member before
+building on it.
 
 ## Ground rules
 
@@ -114,7 +134,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the reference
 
-1. ☐ A1 The look brief, signed off
+1. ☑ A1 The look brief, signed off
 2. ☐ A2 Ground pictures and palette contact sheet
 
 ### Wave B, the land
@@ -150,7 +170,30 @@ generator lands), C6 owns the C# destructible path.
 
 # Wave A, the reference
 
-## A1 ☐ The look brief, signed off
+## A1 ☑ The look brief, signed off
+
+**Landed.** The user signed the brief off. It lives outside the repo at
+`Z:\CSVM\.scratchKeep\plains-brief\` (`brief.md`, 32 public-domain pictures with `sources.md`, the
+elevation script and data); its numbers are below, its verdicts are decisions 16 to 19.
+
+Measured over 12 km windows at 64 m spacing from AWS Terrain Tiles (USGS 3DEP, public domain), with the
+definitions the desert and island tables use (slope across 64 m, relief within 512 m, a peak over the lowest
+ground within 1.5 km):
+
+| Reference | Slope p50/p90/p99 | Relief 512 m p10/p50/p90 (m) | Peaks p50/p90 (m) | Highest over lowest (m) |
+|---|---|---|---|---|
+| C2 hill country | 0.13/0.31/- | 72/113/184 | 153/222 | - |
+| Plains, rolling (7 windows) | 0.009/0.032/0.069 | 2/6/13 | 16/25 | 39 to 87 |
+| Plains, breaks (Gove, Beaver, Canadian) | 0.013-0.041/0.045-0.089/0.09-0.19 | 4-12/9-24/19-37 | 30-57/43-83 | 106 to 169 |
+
+No Plains window has a quad steeper than 0.7. B3's targets: swell amplitude 20 to 30 m over about 3,000 m
+(decision 16), no hills or ridges; slope p50 about 0.02 to 0.04, nothing over 0.7 (no rock); highest point 60
+to 110 m over the lowest; breaks 40 to 60 m deep (80 m on deep seeds) with walls of slope 0.15 to 0.3, on 0.7
+of seeds, the band 8 to 20 % of the map; dry draws 5 to 15 m deep and 200 to 400 m wide; a flat-topped butte
+40 to 90 m high and 300 to 800 m across on 0.3 of seeds. Ground shares (from the decisions, not measured):
+fields 65 to 75 % of the map (wheat 55 %, fallow 30 %, stubble 15 % of field area), prairie 15 to 25 %, breaks
+earth 3 to 10 % on breaks seeds, drought on half the seeds covering 10 to 30 % of field area there,
+settlements 1 to 2 %.
 
 **Goal.** A look brief the user signs off: the land in the user's words (decisions 1 to 15), target
 numbers from real landforms, and reference pictures, so every later montage has something to stand
@@ -247,7 +290,9 @@ turned down.
 
 **Goal.** Generated models for the farmstead (frame house, gambrel barn, windmill, grain bins, with
 derelict variants), the grain town (elevator, false-front stores, houses), wall and bell tents and
-crates, each with a wreck variant, judged in a montage beside A1's pictures.
+crates, each with a wreck variant, judged in a montage beside A1's pictures. One large barn is open at
+both ends, wide and high enough for the smaller planes to fly through, with a collision mesh that leaves
+the passage clear (decision 7).
 
 **Evidence (confidence: lead-only).** The C5 generator (`CSVM/data/city_models/c5.py`,
 `city_blender.py`, `MakeVegetationModel.ps1`) is the pattern to follow.
@@ -270,11 +315,19 @@ map, so they carry no Plains-only texture.
 smoke on death, and swaps to its wreck, under the same hit-point and wreck rules as chapter objects.
 
 **Evidence (confidence: lead-only).** Chapter destructibles swap to a wreck model; no generated model
-stands alone, collides or dies today (C5's city models dress existing chapter nodes).
-<TODO: trace the chapter destructible path (hit points, wreck swap, effects, collision) and decide how a
-generated model joins it.>
+stands alone, collides or dies today (the C5 city models dress clutter stamps). The chapter path is
+in "What the data actually ships" above.
 
-**Approach.** <TODO: after the trace.>
+**Approach.** Build each generated model as gamez nodes at world build, the way
+`GeneratedStones.AddMeshes` appends code-built meshes: a root, a `healthy` child and an inactive
+`destroyed` child (the wreck), `IntersectSurface` on, triangles read through the glTF loader CityModels
+uses. Attach a destructible definition built in code with `Destructibles.Register` after bootstrap
+(decision 10, the `ZeppelinRuntime` precedent), never by name match: hit points per model, damage stages
+(smoke, then fire), a death that swaps `healthy` for `destroyed`, thrown debris from wreck pieces the
+generator exports, blast damage to neighbours for chain reactions, and the effects named in one place
+per model. **First step:** check that the borrowed effect calls (`large_fireball`,
+`large_black_smokeball` and the sputter smokes) resolve when C2's mission program is not the one loaded
+(the islands borrow C3), since tents and crates go on every map.
 
 **Model recommendation.** <TODO>
 
@@ -294,8 +347,12 @@ at derelict farms (tents and crates beside them) stand on the grid, all profile 
 **Evidence (confidence: lead-only).** Decisions 8 and 13.
 
 **Approach.** Place farmsteads at field corners from B4's grid, towns at section crossings on flat ground,
-pirate bases at a share of the derelict farms; derelict farms follow the drought patches. <TODO: world-
-space placement or tile objects; how placement keeps off pads and breaks.>
+pirate bases at a share of the derelict farms; derelict farms follow the drought patches. World-space
+placement, not tile objects (sections do not line up with tiles): a profile-gated placer appends
+`PlacedObject`s in the `Grid` constructor after the pads, on its own `Random(seed*7919+k)`, keeping off
+`PadAt`, the held boxes, paving and cones as the pad field does. `Grid.Objects` then feeds `AddObjects`
+and `GridProbe.Occupied`, and `Solve` sees the same objects; the reserved `"model"` kind in `AddObjects`
+takes C6's generated models.
 
 **Model recommendation.** <TODO>
 
