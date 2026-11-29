@@ -209,6 +209,11 @@ internal class CareerSortiePage
         layers.AddPage(sheet, 0f);
     }
 
+    /// <summary>The step's scrolled lists for the shell's wheel and walk; none by default.</summary>
+    public virtual void Lists(List<OriginalList> lists)
+    {
+    }
+
     /// <summary><see cref="MapWindow"/> as a chart over <paramref name="world"/>, which places a world point in it.</summary>
     protected static EscapeMap Window(EscapeRect world) =>
         new(string.Empty, new BriefingPoint(MapWindow.X, MapWindow.Y), new EscapeRect(0, 0, (int)MapWindow.Width, (int)MapWindow.Height), world);
@@ -236,9 +241,15 @@ internal class CareerSortiePage
     protected virtual void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) =>
         Chrome.Host.ComposeGenericRow(row, focused, index == Chrome.Host.PressedRow, index, layers);
 
+    /// <summary>What the step puts back as it goes to another (<see cref="Go"/>); nothing by default.</summary>
+    protected virtual void Leave()
+    {
+    }
+
     /// <summary>Step <paramref name="step"/>: the Chart opens the hub, a page step its screen with the cursor on its plate.</summary>
     protected void Go(int step)
     {
+        Leave();
         if (step == 0)
         {
             Router.OpenTab(0);

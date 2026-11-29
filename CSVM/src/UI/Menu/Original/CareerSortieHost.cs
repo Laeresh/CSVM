@@ -114,9 +114,7 @@ internal sealed class CareerSortieHost
                 _host.Open(OriginalScreen.CareerFlightCheck);
                 break;
             case BoardButton.ChangeAmmo:
-                _sortie!.AmmoSeat = reference.Slot;
-                _ammo!.Discard();
-                _host.Open(OriginalScreen.CareerAmmo);
+                OpenAmmo(reference.Slot);
                 break;
             case BoardButton.ChangePlane:
                 _router.OpenPicker(reference.Slot);
@@ -212,6 +210,15 @@ internal sealed class CareerSortieHost
         };
         _host.Open(OriginalScreen.CareerDebrief);
         return true;
+    }
+
+    /// <summary>Opens the ammo board for seat <paramref name="seat"/> over a fresh working copy, CHANGE AMMO's door and
+    /// the logbook roster's load cell.</summary>
+    public void OpenAmmo(int seat)
+    {
+        _sortie!.AmmoSeat = seat;
+        _ammo!.Discard();
+        _host.Open(OriginalScreen.CareerAmmo);
     }
 
     /// <summary>The debrief's way on: the salvage page while a pool waits, else the bridge.</summary>

@@ -107,6 +107,10 @@ public class OriginalCoverageTests : IDisposable
     private static readonly string[] CareerSortie = Then(CareerBridge, CareerBridgePage.ContractsKey,
         CareerContractsPage.OfferRowPrefix + "3", CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey);
 
+    // The same contract taken on the logbook's Contracts spread and flown onto its flight check's clipboard.
+    private static readonly string[] LogbookSortie = Then(LogbookChart, OriginalLogbookScreen.TabKey(1), CareerContractsPage.OfferRowPrefix + "3",
+        CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey, CareerSortieBriefing.FlightCheckKey);
+
     private static readonly string[] LeaveContracts =
         { CareerContractsPage.AbandonKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey };
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
@@ -217,6 +221,20 @@ public class OriginalCoverageTests : IDisposable
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
         new("career-logbook-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
+
+        // The logbook's flight check: wingman 1 takes the captain's plane from its pick list and empties its pilot seat
+        // from its own. Back walks the briefing, the Contracts spread and the chart out of the career. The load cell opens
+        // the original ammo board, whose CANCEL lands back on the clipboard.
+        new("career-logbook-flight-check", OriginalScreen.CareerFlightCheck,
+            Then(LogbookSortie, CareerSortieFlightCheck.PlaneKey(1), CareerSortieFlightCheck.PickKeyPrefix + "0",
+                CareerSortieFlightCheck.PilotKeyPrefix + "1", CareerSortieFlightCheck.PickKeyPrefix + "0"),
+            new[] { SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true,
+            Expect: Enumerable.Range(1, CSVM.Session.Career.SortieOrder.MaxSeats - 1).SelectMany(seat => new[]
+            {
+                CareerSortieFlightCheck.PilotKeyPrefix + seat, CareerSortieFlightCheck.PlaneKey(seat), CareerSortieFlightCheck.LoadKey(seat),
+            }).Append(CareerSortieFlightCheck.LaunchKey).ToArray()),
+        new("career-logbook-ammo", OriginalScreen.CareerAmmo, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
+            new[] { nameof(BoardButton.CancelLoadout), SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.

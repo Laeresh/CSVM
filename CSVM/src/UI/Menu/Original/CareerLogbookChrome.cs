@@ -519,13 +519,21 @@ internal sealed class CareerLogbookChrome
         private const float BarBed = 0.2f;
 
         private readonly string _key;
-        private readonly bool _right;
+        private readonly float _x;
+        private readonly float _width;
         private readonly float _from;
         private float _foot;
         private int _top;
 
         /// <summary>A list keyed <paramref name="key"/> down the right page or the left, from <paramref name="from"/> to <paramref name="foot"/>.</summary>
-        public Scroll(string key, bool right, float from, float foot) => (_key, _right, _from, _foot) = (key, right, from, foot);
+        public Scroll(string key, bool right, float from, float foot)
+            : this(key, TextX(right), TextWidth, from, foot)
+        {
+        }
+
+        /// <summary>A list keyed <paramref name="key"/> whose writing starts at <paramref name="x"/>, <paramref name="width"/>
+        /// wide, as on a clipboard's sheet.</summary>
+        public Scroll(string key, float x, float width, float from, float foot) => (_key, _x, _width, _from, _foot) = (key, x, width, from, foot);
 
         /// <summary>The first entry showing.</summary>
         public int Top => _top;
@@ -578,7 +586,7 @@ internal sealed class CareerLogbookChrome
             {
                 _top = Math.Clamp(_top, 0, count - rows);
                 layers.Lines.Add(new BoardLine(string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}", _top + 1, _top + rows, count),
-                    TextX(_right), HeadingTop + 6f, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+                    _x, HeadingTop + 6f, _width, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
             }
         }
 
@@ -586,10 +594,10 @@ internal sealed class CareerLogbookChrome
         private ListWindow Window(int count, float pitch)
         {
             int rows = Math.Min(count, Fits(pitch));
-            float x = TextX(_right) - 4f, width = TextWidth + 8f, height = rows * pitch, top = _from - 2f;
+            float x = _x - 4f, width = _width + 8f, height = rows * pitch, top = _from - 2f;
             _top = Math.Clamp(_top, 0, Math.Max(0, count - rows));
             float thumb = ListWindow.ThumbHeightFor(height, rows, count, ThumbFloor);
-            return new ListWindow(x, top, width, height, TextX(_right) + TextWidth + BarGap, ListWindow.ThumbYFor(top, height, thumb, _top, count - rows),
+            return new ListWindow(x, top, width, height, _x + _width + BarGap, ListWindow.ThumbYFor(top, height, thumb, _top, count - rows),
                 count > rows ? BarHit : 0f, thumb, top, height, count, rows, _top);
         }
     }

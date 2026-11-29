@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;
@@ -30,7 +31,16 @@ internal static class CareerPlanePickContent
             : seated == 0 ? "fit, the captain's"
             : seated > 0 ? string.Format(CultureInfo.InvariantCulture, "fit, wingman {0}'s", seated)
             : "fit";
-        return string.Join('\t', p.Build.Name, career.AirframeLabel(p.Build.Airframe), p.CanFly ? where : "grounded: " + GroundedWhy(p));
+        return string.Join('\t', p.Build.Name, career.AirframeLabel(p.Build.Airframe), sortie.CanSeatPlane(plane) ? where : State(state, plane));
+    }
+
+    /// <summary>Plane <paramref name="plane"/>'s state on its own: fit, why it is grounded, or that a rebel flies it
+    /// against the gang (<see cref="CareerSortieDraft.CanSeatPlane"/>).</summary>
+    public static string State(CareerState state, int plane)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var p = state.Planes[plane];
+        return !p.CanFly ? "grounded: " + GroundedWhy(p) : state.Jobs.EventRebels.Any(r => r.Plane == plane) ? "flies against the gang" : "fit";
     }
 
     // Why a plane cannot fly, in the order its grounding is undone: the shop, the engine, then an

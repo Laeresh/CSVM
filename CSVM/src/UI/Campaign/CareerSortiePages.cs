@@ -363,6 +363,32 @@ public sealed class CareerSortieDraft
         return true;
     }
 
+    /// <summary>Whether wingman seat <paramref name="seat"/> may take <paramref name="pilot"/> by
+    /// <see cref="SwapPilot"/>: a fit pilot, seated elsewhere or not, or null for none.</summary>
+    public bool CanSwapPilot(int seat, int? pilot) => seat > 0 && seat < Picks.Count
+        && (pilot == null || State.Hands.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true });
+
+    /// <summary>Seats <paramref name="pilot"/> on wingman seat <paramref name="seat"/>, or empties it
+    /// with null. A pilot another seat names swaps places, that seat taking this seat's pilot, as
+    /// <see cref="SeatPlane"/> swaps planes (the logbook's flight check, C34). Refused where
+    /// <see cref="CanSwapPilot"/> refuses.</summary>
+    public bool SwapPilot(int seat, int? pilot)
+    {
+        if (!CanSwapPilot(seat, pilot))
+        {
+            return false;
+        }
+
+        int other = pilot == null ? -1 : Picks.FindIndex(p => p.Pilot == pilot);
+        if (other > 0 && other != seat)
+        {
+            Picks[other] = Picks[other] with { Pilot = Picks[seat].Pilot };
+        }
+
+        Picks[seat] = Picks[seat] with { Pilot = pilot };
+        return true;
+    }
+
     /// <summary>A gun group's full load in <paramref name="kind"/> on seat <paramref name="seat"/>'s plane.</summary>
     public int FullLoad(int seat, int group, AmmoKind kind) =>
         SortieOrder.FullLoad(State.Planes[Picks[seat].Plane].Build.Guns[group], kind, _cluster);
@@ -667,7 +693,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
                 if (seat > 0 && Compact)
                 {
                     var (headX, headY, headWidth) = CampaignBoards.TextSlot(Screen, seat, Layout);
-                    lines.Add(new BoardLine(LoadLine(seat), headX, headY + CompactLoadsDrop, headWidth, CompactLoadsFont, BoardInk.Row));
+                    lines.Add(new BoardLine(LoadLine(Draft, seat), headX, headY + CompactLoadsDrop, headWidth, CompactLoadsFont, BoardInk.Row));
                     continue;
                 }
 
@@ -692,6 +718,21 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
 
     // More than one wingman: the authored WINGMAN block cannot hold them, so each takes a seat pitch.
     private bool Compact => Draft.Picks.Count > 2;
+
+    /// <summary>A seat's loads on one line, a compact wingman's and the logbook roster's load cell. Its guns are grouped by
+    /// kind, then come the pylons loaded of those it has. Grouping keeps four guns of four kinds inside the line's width.</summary>
+    public static string LoadLine(CareerSortieDraft draft, int seat)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        var pick = draft.Picks[seat];
+        var build = draft.State.Planes[pick.Plane].Build;
+        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(g => build.Guns[g].Calibre != null).GroupBy(g => pick.Guns[g])
+            .Select(kind => string.Join(" ", kind.Select(g => Calibre(build.Guns[g].Calibre!.Value))) + " " + draft.Career.AmmoLabel(kind.Key))
+            .DefaultIfEmpty("none");
+        var pylons = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).ToList();
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Guns {string.Join(", ", guns)}. Rockets {pylons.Count(c => draft.Loaded(seat, c))} of {pylons.Count}.");
+    }
 
     public override BoardButtonRef Button(int row) => Rows()[row].Button;
 
@@ -747,6 +788,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
 
     /// <summary>Closes an open pilot list first; false when none was open.</summary>
     public override bool Back() => _pilotFields.Values.Any(f => f.Collapse());
+
 
     // A pilot's entry: name, the four skills, and why they cannot fly.
     private static string Label(CrewMember pilot) =>
@@ -814,20 +856,6 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         return Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).Select((c, n) =>
             (string.Create(CultureInfo.InvariantCulture, $"{n + 1}){(pick.Pylons[c] is { } id ? Draft.Career.RocketLabel(id) : "None")}"),
                 pick.Pylons[c] == null || Draft.Loaded(seat, c))).ToList();
-    }
-
-    // A compact wingman's loads on one line: its guns grouped by kind, then the pylons loaded of those it
-    // has. Grouping keeps four guns of four kinds inside the line's width.
-    private string LoadLine(int seat)
-    {
-        var pick = Draft.Picks[seat];
-        var build = Draft.State.Planes[pick.Plane].Build;
-        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(g => build.Guns[g].Calibre != null).GroupBy(g => pick.Guns[g])
-            .Select(kind => string.Join(" ", kind.Select(g => Calibre(build.Guns[g].Calibre!.Value))) + " " + Draft.Career.AmmoLabel(kind.Key))
-            .DefaultIfEmpty("none");
-        var pylons = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).ToList();
-        return string.Create(CultureInfo.InvariantCulture,
-            $"Guns {string.Join(", ", guns)}. Rockets {pylons.Count(c => Draft.Loaded(seat, c))} of {pylons.Count}.");
     }
 }
 

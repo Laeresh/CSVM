@@ -86,14 +86,13 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     /// <summary>The pencilled start mark and its line to the first pinned objective. Then one numbered pin per objective
     /// at the middle of its sites, and one red pin per clump of threats. A pin for several carries their count. Every pin
-    /// stands clear: one that would overlap another moves aside on a pencilled leader.</summary>
-    protected override void ComposeMap(EscapeMap window, BoardLayers layers)
+    /// stands clear: one that would overlap another moves aside on a pencilled leader. The flight check's chart shows them
+    /// too.</summary>
+    internal static void ComposePins(EscapeMap window, BoardLayers layers, MissionSpec mission)
     {
-        if (Router.Draft?.Mission is not { } mission)
-        {
-            return;
-        }
-
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(mission);
         var start = StartMark(window, mission);
         for (int s = 0; s < MarkSegments; s++)
         {
@@ -147,6 +146,15 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         }
 
         layers.AddPage(pins, 0f);
+    }
+
+    /// <summary>The sortie's pins (<see cref="ComposePins"/>).</summary>
+    protected override void ComposeMap(EscapeMap window, BoardLayers layers)
+    {
+        if (Router.Draft?.Mission is { } mission)
+        {
+            ComposePins(window, layers, mission);
+        }
     }
 
     /// <summary>FLIGHT CHECK and BACK TO THE LOG under the slip.</summary>

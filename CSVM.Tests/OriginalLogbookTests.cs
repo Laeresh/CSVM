@@ -645,17 +645,17 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheSortieFrame_LaysTheSheetOverTheChart_WithTheHubsWatches_AndAnEmptyDocument()
+    public void TheSortieFrame_LaysTheSheetOverTheChart_WithTheHubsWatches_ClearOfTheDocument()
     {
         var shell = Briefed(out var career);
         Press(shell, CareerSortiePage.StepKey(2));
 
-        Assert.Equal(new[] { "CHART", "BRIEFING", "FLIGHT CHECK", "LAUNCH" }, shell.Rows.Select(r => r.Label));
-        Assert.Equal(Enumerable.Range(0, 4).Select(CareerSortiePage.StepKey), shell.Rows.Select(r => r.Key));
+        Assert.Equal(new[] { "CHART", "BRIEFING", "FLIGHT CHECK", "LAUNCH" }, shell.Rows.Take(4).Select(r => r.Label));
+        Assert.Equal(Enumerable.Range(0, 4).Select(CareerSortiePage.StepKey), shell.Rows.Take(4).Select(r => r.Key));
         Assert.Equal(2, LitStep(shell));
         Assert.Equal(CareerSortiePage.StepKey(2), shell.FocusedKey);
 
-        // The chart's map on the table, the sheet and the watches laid over it as one page; nothing in the document.
+        // The chart's map on the table, the sheet and the watches laid over it as one page, no writing on it.
         var board = shell.Compose();
         Assert.Equal(BoardFit.WideWidth, board.AuthoredWidth);
         Assert.Contains(board.Backdrop, p => p.Art.Name.Contains("career_map_chart", StringComparison.Ordinal));
@@ -684,9 +684,8 @@ public class OriginalLogbookTests
     {
         var shell = Briefed(out var career);
         var state = career.Current!;
-        shell.Logbook!.SortieFrame = false;
 
-        // The briefing stands without the frame's switch; the slip is a card tilted beside the sheet.
+        // The slip is a card tilted beside the sheet.
         Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
         Assert.Equal(new[] { "FLIGHT CHECK", "BACK TO THE LOG" }, shell.Rows.Skip(4).Select(r => r.Label));
         var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
@@ -695,7 +694,7 @@ public class OriginalLogbookTests
         var job = state.Jobs.ActiveContract!;
         Assert.Equal("SORTIE ORDERS", lines[0]);
         Assert.Equal(CareerContractsContent.BoardHead(state, job, career.Weather), lines[1]);
-        Assert.Contains(shell.Logbook.Draft!.Briefing[0], lines);
+        Assert.Contains(shell.Logbook!.Draft!.Briefing[0], lines);
         Assert.Equal(new[] { "OBJECTIVES", "BONUS", "KNOWN THREATS", "TERMS" }, lines.Where(l => l is "OBJECTIVES" or "BONUS" or "KNOWN THREATS" or "TERMS"));
         Assert.Contains(CareerContractsContent.TermText(state, job, job.Terms, 0), lines);
         Assert.All(shell.Rows.Skip(4), r => Assert.True(r.Y >= CareerSortieBriefing.Slip.Y + CareerSortieBriefing.Slip.Height && r.Y + r.Height <= BoardFit.AuthoredHeight));
@@ -846,6 +845,176 @@ public class OriginalLogbookTests
         Assert.True(Row(shell, CareerSortiePage.StepKey(3)).Enabled);
         var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortiePage.StepKey(3)));
         Assert.Equal(career.Current.Jobs.ActiveContract, exit.Contract);
+    }
+
+    [Fact]
+    public void TheFlightCheck_IsTheRosterClipboard_FourSeatsWithTheCaptainsPilotCellClosed()
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        var draft = shell.Logbook!.Draft!;
+
+        Assert.Equal(4, draft.Picks.Count);
+        for (int seat = 0; seat < 4; seat++)
+        {
+            Assert.Equal(seat > 0, Row(shell, CareerSortieFlightCheck.PilotKeyPrefix + seat.ToString(System.Globalization.CultureInfo.InvariantCulture)).Enabled);
+            Assert.True(Row(shell, CareerSortieFlightCheck.PlaneKey(seat)).Enabled);
+            Assert.True(Row(shell, CareerSortieFlightCheck.LoadKey(seat)).Enabled);
+        }
+
+        Assert.Equal(state.Hands.Captain.Name, Row(shell, CareerSortieFlightCheck.PilotKeyPrefix + "0").Label);
+        Assert.Equal("ChangePlane:2", CareerSortieFlightCheck.PlaneKey(2));
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("clipboard.png.bin", StringComparison.Ordinal));
+        var lines = Lines(shell);
+        Assert.Contains("FLIGHT ROSTER", lines);
+        Assert.Contains("4 of 4 seats fly", lines);
+        Assert.Contains("The captain flies seat 1.", lines);
+
+        // LAUNCH and BRIEFING stand under the board; the captain's pilot cell lifts nothing.
+        Assert.All(new[] { CareerSortieFlightCheck.LaunchKey, CareerSortieFlightCheck.BriefingKey },
+            k => Assert.True(Row(shell, k).Y > CareerClipboard<CareerSortieFlightCheck.FlightSheet>.Sheet.Y + CareerClipboard<CareerSortieFlightCheck.FlightSheet>.Sheet.Height));
+        Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "0");
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.RosterKey);
+        Press(shell, CareerSortieFlightCheck.BriefingKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+    }
+
+    [Fact]
+    public void TheFlightChecksPilotList_SeatsAFreePilot_AndAPilotWithASeatSwapsPlaces()
+    {
+        var shell = Checked(out var career, s => s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.StartingSkill, s.Tunes)));
+        var state = career.Current!;
+        var draft = shell.Logbook!.Draft!;
+        var pilots = state.Hands.Crew.Where(c => c.IsPilot).ToList();
+        var free = Assert.Single(pilots, p => draft.Picks.All(s => s.Pilot != p.Id));
+
+        // The pilot cell lifts the roster to the list: no pilot, then every pilot, the seat's own washed.
+        Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+        Assert.True(Row(shell, CareerSortieFlightCheck.RosterKey).Enabled);
+        Assert.Equal(new[] { "No pilot" }.Concat(pilots.Select(p => p.Name)), shell.Rows.Where(r => r.Key.StartsWith(CareerSortieFlightCheck.PickKeyPrefix, StringComparison.Ordinal)).Select(r => r.Label));
+        Assert.Contains("free", Lines(shell));
+        Press(shell, Pick(pilots.IndexOf(free) + 1));
+        Assert.Equal(free.Id, draft.Picks[1].Pilot);
+        Assert.Equal(CareerSortieFlightCheck.PilotKeyPrefix + "1", shell.FocusedKey);
+
+        // Wingman 1 takes wingman 2's pilot, and wingman 2 takes wingman 1's.
+        int? one = draft.Picks[1].Pilot, two = draft.Picks[2].Pilot;
+        Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+        Press(shell, Pick(pilots.FindIndex(p => p.Id == two) + 1));
+        Assert.Equal((two, one), (draft.Picks[1].Pilot, draft.Picks[2].Pilot));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.RosterKey);
+    }
+
+    [Fact]
+    public void TheFlightChecksPlaneList_SeatsAFreePlane_AndAPlaneWithASeatSwapsPlaces()
+    {
+        // The last plane grounded as the sortie opens, so three seats fly; then it is mended and stands free.
+        var shell = Checked(out var career, s => s.Planes[^1].DamagedParts = PlaneParts.Engine);
+        var state = career.Current!;
+        var draft = shell.Logbook!.Draft!;
+        Assert.Equal(3, draft.Picks.Count);
+        Assert.Contains("Empty: no other plane can fly.", Lines(shell));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.PlaneKey(3));
+        state.Planes[^1].DamagedParts = PlaneParts.None;
+        int spare = state.Planes.Count - 1;
+
+        Press(shell, CareerSortieFlightCheck.PlaneKey(1));
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), shell.Rows.Where(r => r.Key.StartsWith(CareerSortieFlightCheck.PickKeyPrefix, StringComparison.Ordinal)).Select(r => r.Label));
+        Press(shell, Pick(spare));
+        Assert.Equal(spare, draft.Picks[1].Plane);
+        Assert.Equal(CareerSortieFlightCheck.PlaneKey(1), shell.FocusedKey);
+
+        // Wingman 1 takes the captain's plane, and the captain takes wingman 1's.
+        int captains = draft.Picks[0].Plane;
+        Press(shell, CareerSortieFlightCheck.PlaneKey(1));
+        Press(shell, Pick(captains));
+        Assert.Equal((captains, spare), (draft.Picks[1].Plane, draft.Picks[0].Plane));
+    }
+
+    [Fact]
+    public void TheFlightChecksLists_GreyAHurtPilotAndAPlaneInTheShop_WithWhy()
+    {
+        var shell = Checked(out var career, s =>
+        {
+            var hurt = s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.StartingSkill, s.Tunes));
+            (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.Wounded, 6);
+            int last = s.Planes.Count - 1;
+            s.Planes[last].DamagedParts = PlaneParts.Engine;
+            s.Ledger.Earn(s.Day, LedgerCategory.Sale, s.Workshop.ShopQuote(last).Cost, "test");
+            Assert.True(s.Workshop.QueueRepair(last));
+        });
+        var state = career.Current!;
+        int hurtAt = state.Hands.Crew.Where(c => c.IsPilot).ToList().FindIndex(c => !c.IsFit) + 1;
+
+        Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+        Assert.False(Row(shell, Pick(hurtAt)).Enabled);
+        Assert.Contains("Wounded, 6 day(s) left", Lines(shell));
+        Assert.Contains("A pilot who has a seat swaps places.", Lines(shell));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.RosterKey);
+
+        Press(shell, CareerSortieFlightCheck.PlaneKey(1));
+        Assert.False(Row(shell, Pick(state.Planes.Count - 1)).Enabled);
+        Assert.Contains("grounded: in the shop", Lines(shell));
+    }
+
+    [Fact]
+    public void TheFlightChecksLongPilotList_ScrollsOnTheSheet()
+    {
+        var shell = Checked(out var career, s =>
+        {
+            s.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
+            for (int n = 0; n < 10; n++)
+            {
+                s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", n), s.Tunes.StartingSkill, s.Tunes));
+            }
+        });
+        int entries = career.Current!.Hands.Crew.Count(c => c.IsPilot) + 1;
+
+        Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+        var shown = shell.Rows.Where(r => r.Key.StartsWith(CareerSortieFlightCheck.PickKeyPrefix, StringComparison.Ordinal)).ToList();
+        Assert.InRange(shown.Count, 2, entries - 1);
+        Assert.All(shown, r => Assert.True(r.Y + r.Height <= CareerClipboard<CareerSortieFlightCheck.FlightSheet>.ListFoot + 2f, r.Key));
+        Assert.True(Assert.Single(shell.Lists).Window.Scrolls);
+        ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(Pick(shown.Count), shell.FocusedKey);
+    }
+
+    [Fact]
+    public void TheFlightChecksLaunch_IsRefusedWhereTheFlightCheckRefuses_AndLaunchesWhereItAllows()
+    {
+        var shell = Checked(out var career);
+        var state = career.Current!;
+        var draft = shell.Logbook!.Draft!;
+        var pilot = state.Hands.Crew.First(c => c.Id == draft.Picks[1].Pilot);
+
+        (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.Wounded, 3);
+        Assert.Null(draft.Order(out string? refusal));
+        Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+        Assert.Contains(refusal!, Lines(shell));
+        Assert.Null(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+
+        (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.None, 0);
+        Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+        Assert.Equal(3, exit.Wingmen);
+    }
+
+    [Fact]
+    public void TheFlightChecksLoadCell_OpensTodaysAmmoBoard_ForItsSeat()
+    {
+        var shell = Checked(out _);
+        var draft = shell.Logbook!.Draft!;
+        Assert.Equal(CSVM.UI.Campaign.CareerFlightCheckPage.LoadLine(draft, 2), Row(shell, CareerSortieFlightCheck.LoadKey(2)).Label);
+
+        Press(shell, CareerSortieFlightCheck.LoadKey(2));
+        Assert.Equal(OriginalScreen.CareerAmmo, shell.Screen);
+        Assert.Equal(2, draft.AmmoSeat);
+        Press(shell, nameof(BoardButton.CancelLoadout));
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Assert.True(Row(shell, CareerSortieFlightCheck.LoadKey(2)).Enabled);
     }
 
     [Fact]
@@ -2091,61 +2260,6 @@ public class OriginalLogbookTests
         Assert.DoesNotContain("THE DECK IS FULL", Lines(shell));
     }
 
-    // The Aircraft spread's table rows.
-    private static System.Collections.Generic.List<OriginalRow> AircraftRows(OriginalShell shell) =>
-        shell.Rows.Where(r => r.Key.StartsWith(CareerAircraftSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
-
-    // A fresh gang's Crew spread after a won prize haul with the brig at its top, so the brig is full.
-    private static OriginalShell Brig(out CareerFeature career)
-    {
-        var shell = Bridge(logbook: true, out career);
-        var state = career.Current!;
-        state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
-        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
-        Assert.NotNull(career.CompleteSortie(contract, CareerPoseAid.PrizeHaul(state)));
-        Press(shell, OriginalLogbookScreen.TabKey(3));
-        return shell;
-    }
-
-    // The brig's rows on the Crew spread.
-    private static System.Collections.Generic.List<OriginalRow> CaptiveRows(OriginalShell shell) =>
-        shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.CaptiveRowPrefix, StringComparison.Ordinal)).ToList();
-
-    // Captive `index`'s RANSOM, RECRUIT or RELEASE (`k` 0 to 2), keyed as the sale page's row.
-    private static string CaptiveControl(CareerState state, int index, int k) =>
-        CareerPortPage.TradeRowPrefix + (CareerPrizesContent.CaptiveTop(state) + (3 * index) + k).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    // The shelf's first rounds mounted on the first plane, so the shelf offers their calibre (the test gang flies gunless).
-    private static AmmoLine Mount(CareerState state)
-    {
-        var line = state.Voyage.Shelf.SpecialistStock.First().Key;
-        state.Planes[0].Build.Guns[0] = new GunChoice(line.Calibre, false);
-        return line;
-    }
-
-    // The Market spread's table rows.
-    private static System.Collections.Generic.List<OriginalRow> MarketRows(OriginalShell shell) =>
-        shell.Rows.Where(r => r.Key.StartsWith(CareerMarketSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
-
-    // The Market spread's BUY or SELL plaque on its picked line.
-    private static OriginalRow MarketPlaque(OriginalShell shell, CareerFeature career, bool sell)
-    {
-        var keys = CareerPortContent.MarketLines(career, career.Current!, sell).Select(l => l.Key).ToHashSet();
-        return shell.Rows.Single(r => keys.Contains(r.Key));
-    }
-
-    // Picks the Market table's line that `match` finds, scrolled into view, and presses its live BUY or SELL.
-    private static void Deal(OriginalShell shell, CareerFeature career, bool sell, Func<(string Key, string Text, string? Why), bool> match)
-    {
-        var lines = CareerPortContent.MarketLines(career, career.Current!, sell);
-        int at = lines.FindIndex(l => match(l));
-        Assert.True(at >= 0, "no such line");
-        shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).ScrollTo(at);
-        Press(shell, CareerMarketSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.True(Row(shell, lines[at].Key).Enabled, lines[at].Text);
-        Press(shell, lines[at].Key);
-    }
-
     [Fact]
     public void TheZeppelinSpread_ListsEveryModuleAndTheCellRows_AndAPickHighlightsItsFrameOnTheCutaway()
     {
@@ -2262,6 +2376,61 @@ public class OriginalLogbookTests
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal));
     }
 
+    // The Aircraft spread's table rows.
+    private static System.Collections.Generic.List<OriginalRow> AircraftRows(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(CareerAircraftSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
+
+    // A fresh gang's Crew spread after a won prize haul with the brig at its top, so the brig is full.
+    private static OriginalShell Brig(out CareerFeature career)
+    {
+        var shell = Bridge(logbook: true, out career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        Assert.NotNull(career.CompleteSortie(contract, CareerPoseAid.PrizeHaul(state)));
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        return shell;
+    }
+
+    // The brig's rows on the Crew spread.
+    private static System.Collections.Generic.List<OriginalRow> CaptiveRows(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.CaptiveRowPrefix, StringComparison.Ordinal)).ToList();
+
+    // Captive `index`'s RANSOM, RECRUIT or RELEASE (`k` 0 to 2), keyed as the sale page's row.
+    private static string CaptiveControl(CareerState state, int index, int k) =>
+        CareerPortPage.TradeRowPrefix + (CareerPrizesContent.CaptiveTop(state) + (3 * index) + k).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // The shelf's first rounds mounted on the first plane, so the shelf offers their calibre (the test gang flies gunless).
+    private static AmmoLine Mount(CareerState state)
+    {
+        var line = state.Voyage.Shelf.SpecialistStock.First().Key;
+        state.Planes[0].Build.Guns[0] = new GunChoice(line.Calibre, false);
+        return line;
+    }
+
+    // The Market spread's table rows.
+    private static System.Collections.Generic.List<OriginalRow> MarketRows(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(CareerMarketSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
+
+    // The Market spread's BUY or SELL plaque on its picked line.
+    private static OriginalRow MarketPlaque(OriginalShell shell, CareerFeature career, bool sell)
+    {
+        var keys = CareerPortContent.MarketLines(career, career.Current!, sell).Select(l => l.Key).ToHashSet();
+        return shell.Rows.Single(r => keys.Contains(r.Key));
+    }
+
+    // Picks the Market table's line that `match` finds, scrolled into view, and presses its live BUY or SELL.
+    private static void Deal(OriginalShell shell, CareerFeature career, bool sell, Func<(string Key, string Text, string? Why), bool> match)
+    {
+        var lines = CareerPortContent.MarketLines(career, career.Current!, sell);
+        int at = lines.FindIndex(l => match(l));
+        Assert.True(at >= 0, "no such line");
+        shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).ScrollTo(at);
+        Press(shell, CareerMarketSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(Row(shell, lines[at].Key).Enabled, lines[at].Text);
+        Press(shell, lines[at].Key);
+    }
+
     // The cutaway's highlight frame drawn on the Zeppelin spread.
     private static int HighlightFrame(OriginalShell shell)
     {
@@ -2344,20 +2513,36 @@ public class OriginalLogbookTests
         return shell.Compose().Overlays.SelectMany(o => o.Lines).Where(l => l.X >= x && l.X < x + CareerLogbookChrome.PageWidth && l.Y > CareerLogbookChrome.PageY);
     }
 
-    // A taken contract flown from the Contracts spread, with the sortie frame standing on its briefing.
-    private static OriginalShell Briefed(out CareerFeature career)
+    // A taken contract flown from the Contracts spread onto its briefing, `setup` run on the career before FLY.
+    private static OriginalShell Briefed(out CareerFeature career, Action<CareerState>? setup = null)
     {
         var shell = Bridge(logbook: true, out career);
         Press(shell, OriginalLogbookScreen.TabKey(1));
         Press(shell, CareerContractsPage.OfferRowPrefix
             + career.Current!.Voyage.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel).ToString(System.Globalization.CultureInfo.InvariantCulture));
         Press(shell, CareerContractsPage.AcceptKey);
-        shell.Logbook!.SortieFrame = true;
+        setup?.Invoke(career.Current!);
         Press(shell, CareerContractsPage.FlyKey);
         Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
         ((IOriginalScreenHost)shell).FocusKey(CareerSortiePage.StepKey(1));
         return shell;
     }
+
+    // A briefed sortie's flight check with every seat the aid fills, `setup` run on the career before FLY.
+    private static OriginalShell Checked(out CareerFeature career, Action<CareerState>? setup = null)
+    {
+        var shell = Briefed(out career, s =>
+        {
+            CareerPoseAid.FillSeats(s);
+            setup?.Invoke(s);
+        });
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        return shell;
+    }
+
+    // A flight check pick list's entry.
+    private static string Pick(int entry) => CareerSortieFlightCheck.PickKeyPrefix + entry.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // A sortie of `job` with nothing in it, which a test fills.
     private static MissionSpec Sortie(JobType job) => new()

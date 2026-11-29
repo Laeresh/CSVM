@@ -121,7 +121,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 31. ☑ Gang roster: a logbook per gang
 32. ☑ The sortie frame: the sortie chart on the table
 33. ☑ Briefing on the sortie chart
-34. ☐ Flight check: the roster clipboard and its pick sheets
+34. ☑ Flight check: the roster clipboard and its pick sheets
 35. ☐ The armourer's chit: ammunition types
 36. ☐ Debrief on the stamped chart
 37. ☐ Refit: the blueprint and the work order
@@ -2590,7 +2590,92 @@ hidden item (an ambush, an unread bonus) gets no pin and no line that gives it a
 either waits for the generated map's picture or shows the bare paper until it arrives; pick one
 and say which.
 
-## C34 ☐ Flight check: the roster clipboard and its pick sheets
+## C34 ☑ Flight check: the roster clipboard and its pick sheets
+
+**Landed.** The sortie's flight check is the logbook's: the sortie chart keeps the briefing's map and pins, and beside it
+lies a clipboard whose top sheet is the flight roster, four seats each with a pilot, a plane and a load cell, with LAUNCH
+and BRIEFING under the board. A wingman's pilot cell or a plane cell lifts the roster to that seat's pick list; a pick
+drops it back with the change made, a pilot or plane another seat holds swapping places (the user's rule). The captain's
+pilot cell never opens. The load cell shows today's load summary, and pressing it opens today's original ammo board for
+that seat, as the flight check board's CHANGE AMMO does (`CareerSortieHost.cs:52`); its ACCEPT and CANCEL land back on
+the roster. C35's armourer's chit is the clipboard's fourth sheet and replaces that press. `SortieFrame` is gone. By file:
+- `UI/Menu/Original/CareerClipboard.cs` (new, with its `.uid`): the clipboard as a piece C36's debrief copies, generic
+  over a page's sheet enum (the default is the top sheet). It lays the `clipboard` board on the document column, a
+  `sheet_blank` peeking out under the showing sheet (whose slot the caller names, so the chit can take `sheet_chit`) and
+  the `clipboard_clip`, as one page, and answers the layers for the sheet's writing. It holds the sheet showing and its
+  subject (`Lift`, `Drop`), a lifted sheet's `Scroll` across the sheet's writing, and `Plaque` for the plaques under the
+  board. No new art slot: B11's `clipboard`, `clipboard_clip`, `sheet_blank` and `sheet_chit` already existed.
+- `UI/Menu/Original/CareerSortieFlightCheck.cs` (new, with its `.uid`): the page on C32's base. The roster heads FLIGHT
+  ROSTER with "N of 4 seats fly"; a seat's pilot cell gives the name and the four skills in the crew page's words (the
+  captain's "The captain flies seat 1.", an empty wingman seat's "No pilot: this plane stays home." from today's pilot
+  field), the plane cell the name, airframe and state (red when it cannot fly), the load cell
+  `CareerFlightCheckPage.LoadLine`. A seat the draft does not fill reads why (a duel flies the captain alone, else no other
+  plane can fly), and a launch the picks refuse writes the order's refusal in red at the sheet's foot. The keys are the
+  original board's where it has one: `ChangePlane[:seat]`, `ChangeAmmo[:seat]`, `FlyMission`, `ReturnToBriefing`; the
+  pilot cells are `LB_PILOT_<seat>`, the entries `LB_PICK_<index>`, BACK TO THE ROSTER `LB_ROSTER`. The plane cell is
+  live only while another plane can fly, as CHANGE PLANE stands; LAUNCH only while `CareerSortieDraft.Order` stands, and
+  it leaves through the same `OriginalLogbookScreen.Launch` as the rail. A pilot list is no pilot then the crew's pilots
+  ("this seat", another seat's, "free", or a hurt pilot's "Wounded, 6 day(s) left"); a plane list every gang plane with
+  the plane picker's airframe and state ("grounded: in the shop"). One that cannot take the seat is faded with the reason
+  in red; nine entries fit a sheet and the rest scroll with the bar. Back drops a lifted sheet, else steps back to the
+  briefing; a new draft or a step away puts the roster back on top.
+- `UI/Campaign/CareerSortiePages.cs`: `CareerSortieDraft.SwapPilot` and `CanSwapPilot` (any fit pilot or none, swapping
+  with the wingman seat holding them, as `SeatPlane` swaps planes); the scrapbook's pilot field keeps `SeatPilot`.
+  `CareerFlightCheckPage.LoadLine` is public and static, so the roster's load cell and a compact wingman share it.
+- `UI/Menu/Original/CareerPlanePickContent.cs`: `State`, a plane's state on its own; a rebel's plane now reads "flies
+  against the gang" in the scrapbook picker too, where it read "fit" greyed.
+- `UI/Menu/Original/CareerSortieBriefing.cs`: the pins are `ComposePins`, static, which the flight check's chart calls.
+- `UI/Menu/Original/CareerSortiePage.cs`: a virtual `Lists` and `Leave`, which `Go` calls first.
+- `UI/Menu/Original/CareerLogbookChrome.cs`: `Scroll` takes a writing's left and width, for a clipboard's sheet.
+- `UI/Menu/Original/CareerSortieHost.cs`, `OriginalCareerScreen.cs`, `OriginalLogbookScreen.cs`: `OpenAmmo(seat)`, CHANGE
+  AMMO's door, which the load cell calls; the logbook owns the flight check screen for good, routes `Lists` to a sortie
+  page, and poses `career:flight-check`, `-pilots` and `-planes`. The `career:sortie-frame` pose is gone with the switch;
+  `career:briefing` shows the same frame.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the roster's four seats with the captain's pilot cell closed and LAUNCH
+  and BRIEFING under the board; a free pilot seated and a pilot swap between wingmen 1 and 2; a free plane seated (the last
+  plane grounded at FLY, so three seats and the empty-seat line, then mended) and a plane swap with the captain; a wounded
+  pilot and a plane in the shop greyed with their reasons; a long pilot list that scrolls a walk off its end; LAUNCH refused
+  with the order's refusal on the sheet while a seated wingman is hurt, then leaving with three wingmen; the load cell
+  opening the ammo board for its seat and CANCEL landing back. C32's frame test now reads "clear of the document". In
+  `OriginalCoverageTests.cs`, two logbook journeys: a plane pick and an emptied pilot seat on the clipboard, and the load
+  cell onto the ammo board and back.
+- Docs: new `CareerClipboard` and `CareerSortieFlightCheck` entries and index bullets; the `OriginalLogbookScreen`,
+  `CareerSortiePage`, `CareerSortieBriefing`, `CareerSortieHost`, `CareerLogbookChrome`, `CareerSortiePages` and
+  `CareerPlanePickContent` entries; the `--career-logbook` bullet in `docs/cli.md` (596 characters).
+
+*What today's flight check and picker allow that the prototype does not show* (the TODO, from the code). The seats are the
+draft's: up to four fit planes that no rebel flies, or the captain alone on a duel
+(`UI/Campaign/CareerSortiePages.cs:40`, `SortieOrder.DefaultPlanes` at `Session/Career/SortieOrder.cs:206`). No action adds
+a seat or takes a plane off one, so the prototype's "Leave the seat without a plane" has no rule; a roster seat the draft
+does not fill stays empty with its reason. A wingman seat may have no pilot: its plane stays home and out of the order
+(`Flying`, `CareerSortiePages.cs:407`), which is the prototype's "Leave the seat empty". The captain's seat always seats
+the captain (`SeatPilot` refuses seat 0, `:357`). Today's pilot field offers only a fit pilot no other seat names
+(`CanSeat`, `:349`), so the swap is new, through `SwapPilot` (`:375`). CHANGE PLANE stands only while the gang has more than
+one fit plane (`CareerFlightCheckPage`'s rows, `:818`); CHANGE AMMO stands on every seat, a pilotless one too (`:828`). A plane
+change swaps with the seat flying it, and each seat keeps its pilot, takes its new plane's kept rockets and goes back to
+slug on its guns (`SeatPlane`, `:310` to `:330`). A rebel's plane cannot take a seat (`CanSeatPlane`, `:304`); a rebel pilot is
+refused only by the order (`SortieOrder.cs:309`). FLY MISSION's refusals are `SortieOrder.Refusal` (`SortieOrder.cs:251` to
+`:316`: no contract, a hurt captain, the seat count, a grounded or rebel plane, two seats on one pilot, a pilot who cannot
+fly) and a specialist load the hold cannot cover (`:157`), shown as the board's detail (`CareerFlightCheckPage.Detail`,
+`CareerSortiePages.cs:770`) and now on the roster's foot.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original --det
+--mute --frames=120`), in the orchestrator's `.scratch/logbook/captures/C34/`: `flight-check-1920x1080` shows the Hawaii
+sheet with the briefing's pin and start mark, and the clipboard's roster: Mabel Malone ("The captain flies seat 1.") on
+Devastator 1, Gus Haskins on Devastator 2, Mabel Hartley and Vera Vance on the two Brigand spares, each with skills,
+airframe, "fit" and the load line, LAUNCH and BRIEFING under the board (zoomed: `crop-roster.png`).
+`flight-pilots-1920x1080` lifts wingman 1's pilot list, "11 pilots aboard": No pilot, the seated pilots ("wingman 2's",
+"this seat" washed, "wingman 3's"), Ida Quill faded with "Wounded, 6 day(s) left" in red, the free pilots, nine rows and
+the bar, the swap rule at the foot, BACK TO THE ROSTER and LAUNCH. `flight-planes-1920x1080` lifts its plane list: the
+four planes with "fit, the captain's", "fit, this seat", "fit, wingman 2's", and Spare 2 faded, "grounded: in the shop".
+
+*Runs on lb-c34:* units `OriginalLogbookTests` 67 passed; `OriginalCoverageTests`, `OriginalCareerTests`,
+`PageOverlayTests`, `LogbookArtTests`, `ComposedBoardTests`, `CareerSortieTests`, `OriginalCareerSidesTests` and
+`CareerBriefingMapTests` 104 passed; `-Filter menu-original` 36 engine suites passed; `-Filter career` 26 passed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The flight check is a clipboard beside the sortie chart. Its top sheet lists the four
 seats, each with a pilot cell, a plane cell and a load cell, with LAUNCH under it. Accept on a
@@ -2608,8 +2693,8 @@ from it. The layout and the swap are the prototype's.
 chit. A list shows one candidate per row with the facts the choice needs, and says why one that
 cannot fly cannot. A list longer than a sheet scrolls. Picking a pilot who already flies another
 seat swaps the two seats' pilots, and picking a plane already chosen for another seat swaps the
-planes (the user's rule). <TODO: what today's flight check and picker allow that the prototype does
-not show, such as an empty seat's rules.>
+planes (the user's rule). What today's flight check and picker allow that the prototype does not show,
+such as an empty seat's rules: answered in the Landed text.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
