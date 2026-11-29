@@ -44,6 +44,9 @@ internal sealed class CareerSortieHost
     /// <summary>The sortie being readied, null outside its three boards.</summary>
     public CareerSortieDraft? Sortie => _sortie;
 
+    /// <summary>The flown sortie's debrief, null once it is left; the logbook's debrief draws it (C36).</summary>
+    public CareerDebriefPage? Debrief => _debrief;
+
     /// <summary>The sortie board showing, or null on the scrapbook screens.</summary>
     public ICampaignPage? Page => _host.Screen switch
     {

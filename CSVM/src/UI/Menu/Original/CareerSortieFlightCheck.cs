@@ -273,19 +273,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         });
     }
 
-    // A heading across the sheet's top with its count against the right.
-    private static void Heading(BoardLayers layers, string heading, string count)
-    {
-        float x = CareerClipboard<FlightSheet>.WritingX, width = CareerClipboard<FlightSheet>.WritingWidth, y = CareerClipboard<FlightSheet>.Sheet.Y + 12f;
-        Write(layers, heading, x, y, width - 110f, RowSize, bold: true);
-        layers.Lines.Add(new BoardLine(count, x, y + 2f, width, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
-    }
-
     // The roster: the heading, the cells' headings, each seat's band and the refusal of a launch the picks do not make.
     private void ComposeRoster(CareerSortieDraft draft, BoardLayers layers)
     {
         int flying = draft.Picks.Where((p, seat) => seat == 0 || p.Pilot != null).Count();
-        Heading(layers, "FLIGHT ROSTER", string.Format(CultureInfo.InvariantCulture, "{0} of {1} seats fly", flying, SortieOrder.MaxSeats));
+        CareerClipboard<FlightSheet>.Heading(layers, "FLIGHT ROSTER", string.Format(CultureInfo.InvariantCulture, "{0} of {1} seats fly", flying, SortieOrder.MaxSeats));
         var (pilot, plane, load) = Cells();
         float headY = CareerClipboard<FlightSheet>.Sheet.Y + 36f;
         foreach (var (word, x, width) in new[] { ("PILOT", pilot.X, pilot.Width), ("PLANE", plane.X, plane.Width), ("LOAD", load.X, load.Width) })
@@ -338,7 +330,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
         int seat = _clip.Subject, count = Count();
         bool pilots = _clip.Showing == FlightSheet.Pilots;
-        Heading(layers, pilots ? string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PILOT", seat) : CareerPlanePickContent.Heading(seat),
+        CareerClipboard<FlightSheet>.Heading(layers, pilots ? string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PILOT", seat) : CareerPlanePickContent.Heading(seat),
             string.Format(CultureInfo.InvariantCulture, pilots ? "{0} pilots aboard" : "{0} planes on the deck", pilots ? count - 1 : count));
         float x = CareerClipboard<FlightSheet>.WritingX, width = CareerClipboard<FlightSheet>.WritingWidth;
         foreach (int i in _clip.List.Shown(count, Pitch))

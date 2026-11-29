@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Display;
+using CSVM.UI.Boards;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -74,6 +75,15 @@ internal sealed class CareerClipboard<TSheet>
         float width = (doc.Width - ((count - 1) * FootPlaqueGap)) / count;
         return new OriginalRow(key, label, OriginalRowKind.TextButton, doc.X + (slot * (width + FootPlaqueGap)), doc.Y + BoardHeight + 12f,
             width, FootPlaqueHeight, enabled, 0, null);
+    }
+
+    /// <summary>A sheet's heading across its top, with its count against the right.</summary>
+    public static void Heading(BoardLayers layers, string heading, string count)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float y = Sheet.Y + 12f;
+        Write(layers, heading, WritingX, y, WritingWidth - 110f, RowSize, bold: true);
+        layers.Lines.Add(new BoardLine(count, WritingX, y + 2f, WritingWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
     }
 
     /// <summary>Lifts the top sheet to <paramref name="sheet"/> for <paramref name="subject"/>.</summary>

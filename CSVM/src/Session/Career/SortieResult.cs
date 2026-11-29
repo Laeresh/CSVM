@@ -54,9 +54,10 @@ public sealed class PlaneReport
 /// <summary>One enemy down in a sortie, as the spawned plane carried it at the down. Guns are per
 /// slot in the hangar's calibre row and twin bit, rockets the unfired count per <c>wep_*</c> id.
 /// The ground under the down point decides <c>OverLand</c>. <c>Third</c> marks a team 3 rival's plane (B11), and
-/// <c>Ace</c> a roster ace's roster id (B12), whose fate <c>Bailed</c> decides.</summary>
+/// <c>Ace</c> a roster ace's roster id (B12), whose fate <c>Bailed</c> decides. <c>At</c> is where it fell in world X and Z,
+/// which the debrief's chart pencils (C36); null where nothing recorded it.</summary>
 public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int Engine,
-    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false, int? Ace = null)
+    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false, int? Ace = null, (float X, float Z)? At = null)
 {
     /// <summary>The hangar calibre row (0 for .30 through 4 for .70) a gun weapon id fires. It reads
     /// the three gun tiers of <c>docs/formats/weapons.md</c>: base, player matrix and AI-detuned.
@@ -142,6 +143,10 @@ public sealed class SortieResult
 
     /// <summary>C23: each third party that joined the sortie (B11), by kind and faction, for the debrief to name.</summary>
     public List<(ThirdParty Kind, string? Faction)> ThirdParties { get; init; } = new();
+
+    /// <summary>C36: where the contract's ambush came in, its flights' mean spawn point in world X and Z, for the debrief's
+    /// chart. Null when none was released. Settable so a pose can place one.</summary>
+    public (float X, float Z)? Ambush { get; set; }
 }
 
 /// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.

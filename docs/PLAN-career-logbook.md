@@ -2139,7 +2139,25 @@ posed capture.
 **⚠ Traps.** This is new content, so it gets its own content class and tests instead of drawing
 straight from the state.
 
-## C30 ☐ Salvage spread
+## C30 ☑ Salvage spread
+
+**Landed.** Folded into C36 by the user's decision: "Do the debrief sheet in a clipboard too, similar to the flight roster.
+First summary then salvage then back to the chart." The salvage is the debrief clipboard's second sheet, beside the stamped
+sortie chart, on the `CareerSalvage` screen, which `CareerSortieDebrief` shows under `--career-logbook`; every door into it
+(the debrief's CONTINUE, a gang reopened from the roster with a pool waiting) lands there. The sheet heads SALVAGE with the
+picks left, then one band per listed item (today's ten, dearest first): the item's name in the port's words, a refused take's
+reason in red, a TAKE cell and a SELL cell with the sale price, and "The employer takes the rest." at the foot, DONE under the
+board. The keys and enabled rules are the salvage page's (`CV_TAKE_<n>`, `CV_SELL_<n>`, `CV_DONE`; TAKE refused for an airframe
+on a full deck, `CareerSalvageContent.TakeRefusal`), and a pick goes through the same `CareerFeature.PickSalvage`. The pick that
+ends the salvage, DONE and Back (after `EndSalvage`) leave onto the Chart, as today's page leaves onto the bridge. No new rule,
+no dice draw, no save change. The file list is C36's.
+
+*The TODO (salvage's place).* The user's decision above: a sheet of the debrief's clipboard, not a log spread. The scrapbook's
+salvage page stays for the scrapbook router until D41.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The salvage picks after a debrief show on the wide table.
 
@@ -2732,7 +2750,75 @@ planes want more of a rocket than the hold has.
 **⚠ Traps.** A type the hold has too little of stays listed, greyed, with its count, and stepping
 skips it. The cost on the roster and the cost on the chit come from the same sum.
 
-## C36 ☐ Debrief on the stamped chart
+## C36 ☑ Debrief on the stamped chart
+
+**Landed.** The user's decisions: "Do the debrief sheet in a clipboard too, similar to the flight roster. First summary then
+salvage then back to the chart." and, for the kill marks, "Record and draw them". After the flight the sortie chart lies on the
+table with the briefing's map and pins, each objective's pin stamped MET or MISSED, a pencil cross where each enemy fell and a
+red ring marked AMBUSH where an ambush came in. Beside it lies a clipboard whose top sheet is the after-action report: every
+line today's debrief gives, under OBJECTIVES (the contract, the primary, each secondary met, every bonus met or missed with
+the hidden ones marked, the captain down, a quit, a laid-up captain, a double-cross, each rival ace's fate, each third party,
+the career's end), THE FLIGHT (each plane's kills, armour, parts hit, repair, its flier's injury or a traitor's fate, then the
+capture), THE BILL (fee, bonus, a defence's plunder and cells, stock fired, standing, heat, fame) and RESULTS (the original
+block's run time, hit ratio, cash and planes downed), headed by the outcome. A long report scrolls on the sheet. QUEUE ALL
+and CONTINUE stand under the board; CONTINUE ("SALVAGE" while a pool waits, else "TO THE CHART") turns to C30's salvage sheet,
+else back to the Chart. The rail shows DEBRIEF and SALVAGE. By file:
+- `Session/Career/SortieResult.cs`: `EnemyDown.At`, where the enemy fell in world X and Z, and `SortieResult.Ambush`, where the
+  ambush came in; both null where nothing recorded them. `Session/Career/Opposition.cs` fills `At` from the down's world
+  position (`DownOf`, the point it already logged) and `AmbushAt` from the ambush flights' mean spawn point at the release;
+  `CareerDirector.Finish` puts it on the result. No dice draw, no save change (the result is consumed at the debrief).
+- `UI/Menu/Original/CareerSortieDebrief.cs` (new, with its `.uid`): the page on C32's base over the `CareerDebriefPage` the
+  scrapbook's sortie host holds. It shows `CareerDebrief` (the report) and `CareerSalvage` (the salvage sheet). `Report` gives
+  the report's lines, `Stamps` an objective's met or missed (a primary as the report's primary line, `PrimaryMet`; a secondary
+  when the ending counts it). The chart is the briefing's draft when it is of the flown contract, else bare paper. Keys are the
+  debrief board's (`Continue`, `QueueAllRepairs`, live as the board's) and the salvage page's; report lines are rows
+  (`LB_REPORT_<n>`) the walk scrolls through, a press doing nothing.
+- `UI/Campaign/CareerDebriefPage.cs`: `ObjectiveLines`, `FlightLines`, `BillRows`, `Results`, `Contract` and `Ending`, the text
+  its spread already drew, which its `Captions` now read too (the scrapbook debrief draws as before).
+- `UI/Campaign/CareerSortiePages.cs`: `CareerSortieDraft.Contract`, and `Open`'s `flown` contract for the pose.
+- `UI/Menu/Original/CareerSortiePage.cs`: a virtual `Rail` (the sortie's four `Steps` by default), `StepLive`, `Shows` and
+  `Key`; `CareerSortieBriefing.ComposePins` answers its objective pins' heads, and `Pencil` is internal;
+  `CareerClipboard.Heading` is the flight check's sheet heading, shared.
+- `UI/Menu/Original/CareerSortieHost.cs`, `OriginalCareerScreen.cs`, `OriginalLogbookScreen.cs`: `Debrief` and `LeaveDebrief`;
+  the logbook owns the debrief and salvage screens and poses `career:debrief`, `debrief-fates`, `last-debrief` and `salvage`
+  over the scrapbook's aids, the flown contract's chart drafted again and the aid's wrecks and an ambush placed on it.
+- `Testing/CareerSuites.cs`: `career-weather-flown`'s ambush sortie checks the result records the ambush at its wave's mean spawn
+  point and every down's position.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the stamps under each pin's head, the crosses and the ambush ring landing where
+  their world points project through the window's crop; a result with no positions pencilling nothing; `Stamps` for a primary
+  and secondaries; the three debrief aids' reports holding every line of today's debrief with the four headings (fates, a
+  traitor, aces, third parties and the career's end among them) and scrolling; the flow report, salvage, report, salvage, Back
+  onto the Chart; the salvage sheet's TAKE refused for an airframe on a full deck with its reason, a take, sales to the last
+  one landing on the Chart. In `OriginalCoverageTests.cs`, two logbook journeys: the debrief onto the Chart, and its salvage
+  sheet's DONE.
+- Docs: the new `CareerSortieDebrief` entry and index bullet; the `OriginalLogbookScreen`, `CareerSortiePage`,
+  `CareerSortieBriefing`, `CareerClipboard`, `CareerSortieHost`, `OriginalCareerScreen`, `CareerDebriefPage`,
+  `CareerSortiePages`, `SortieResult` and `Opposition` entries; the `--career-logbook` bullet in `docs/cli.md` (586 characters,
+  "map, ammo stay 4:3").
+
+*The TODO (does the result carry positions).* It did not: `EnemyDown` held no position (`SortieResult.cs:58` before this item)
+and the down point reached only the log (`Opposition.cs:476`, `:479`, "career: enemy ... down at (x,z)"), and the ambush's
+release recorded nothing. They are recorded now (`SortieResult.cs:59`, `:149`; `Opposition.cs:482`, `:531`;
+`CareerDirector.cs:701`). The result is not saved: no `CareerStore` code reads `SortieResult` (only `Session/Career`,
+`Launcher`, `CareerFeature` and the pose aid do), so the save format is unchanged.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original --det --mute
+--frames=120`), in the orchestrator's `.scratch/logbook/captures/C36/`: `debrief-1920x1080` shows a client defence's chart with
+its pin stamped MET, three crosses and the ambush ring, and the report scrolled at its head (objectives, four planes' lines with
+injuries and lost skill points, the bill) with QUEUE ALL and SALVAGE. `debrief-fates-1920x1080` stamps the strike's pin 1 MET and
+pin 2 MISSED, two crosses and the ambush, and reports the hidden bonuses missed, the double-cross, three aces' fates, three third
+parties and the plane gone with the traitor (zoomed: `crop-fates-chart.png`). `last-debrief-1920x1080` reads Mission Failed,
+the pin MISSED, "The collectors took the zeppelin. The career is over.", the plunder and cells, the results block, QUEUE ALL
+greyed and TO THE CHART. `salvage-1920x1080` lights SALVAGE on the rail: six items with TAKE and SELL and their prices, "1
+pick(s) left", the employer's line and DONE.
+
+*Runs on lb-c36:* units `OriginalLogbookTests` 77 passed; with `OriginalCoverageTests`, `OriginalCareer*`, `Career*`,
+`PageOverlayTests`, `LogbookArtTests`, `ComposedBoardTests` and `MenuSeam*`, 853 passed; `-Suite career-weather-flown` passed;
+`-Filter menu-original` 36 engine suites passed; `-Filter career` 26 passed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** After the flight the same sortie chart lies on the table with each objective stamped met
 or missed, and the after-action report beside it: the objectives, the bonus with the unread ones

@@ -392,7 +392,8 @@ internal static class CareerSuites
         + "differ from IA1's, the Enhanced lighting tune reads C4/M05's lighting.json block, and the world keeps its own day. "
         + "A --career-seed= patrol on C3 (seed 46) whose contract rolls an ambush, revealed: the radio calls it at the start, its wave "
         + "stands inert above the flight's start until half the first wave is down, then flies in with AMBUSH! on the HUD; with every "
-        + "objective met the sortie flies on while the ambush flies, and the ambush down wins it")]
+        + "objective met the sortie flies on while the ambush flies, and the ambush down wins it. Its result records where the ambush came "
+        + "in and where each enemy fell, for the debrief's chart")]
     internal static void CareerWeatherFlown(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
@@ -787,6 +788,13 @@ internal static class CareerSuites
         career.Step(1f / 60f);
         ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } end && end.Met.Count == mission.Objectives.Count,
             $"the ambush down wins the sortie: {career.Ending}");
+
+        // C36: the result records where the ambush came in, its wave's mean spawn point, and where each enemy fell.
+        var result = career.Ending?.Result;
+        var spawn = (X: ambush.Average(e => e.Flight.Position.X), Z: ambush.Average(e => e.Flight.Position.Z));
+        ctx.Check(result?.Ambush is { } came && Mathf.Abs(came.X - spawn.X) < 0.5f && Mathf.Abs(came.Z - spawn.Z) < 0.5f
+                && result.EnemyDowns.Count > 0 && result.EnemyDowns.All(d => d.At != null),
+            $"the result records the ambush at {result?.Ambush} (its wave spawned round ({spawn.X:0},{spawn.Z:0})) and {result?.EnemyDowns.Count(d => d.At != null)} of {result?.EnemyDowns.Count} downs' positions");
     }
 
     // B11: the three kinds of third party on one patrol, each on its own team, none of them an objective.

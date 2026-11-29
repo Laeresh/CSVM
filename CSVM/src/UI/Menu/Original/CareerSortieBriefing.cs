@@ -86,9 +86,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     /// <summary>The pencilled start mark and its line to the first pinned objective. Then one numbered pin per objective
     /// at the middle of its sites, and one red pin per clump of threats. A pin for several carries their count. Every pin
-    /// stands clear: one that would overlap another moves aside on a pencilled leader. The flight check's chart shows them
-    /// too.</summary>
-    internal static void ComposePins(EscapeMap window, BoardLayers layers, MissionSpec mission)
+    /// stands clear: one that would overlap another moves aside on a pencilled leader. The flight check's and the debrief's
+    /// charts show them too. Answers where each pinned objective's head stands, by its index, for the debrief's stamps.</summary>
+    internal static IReadOnlyList<(int Objective, float X, float Y)> ComposePins(EscapeMap window, BoardLayers layers, MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(layers);
@@ -116,9 +116,11 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
         // The first pin, then the line to it, which the other pins keep clear of so it never runs under one.
         (float X, float Y)? first = null;
+        var spots = new List<(int Objective, float X, float Y)>();
         for (int n = 0; n < objectives.Count; n++)
         {
             var spot = Place(layers, pins, placed, "pin_objective", objectives[n].At, Number(objectives[n].Index), objectives[n].Count);
+            spots.Add((objectives[n].Index, spot.X, spot.Y));
             if (n == 0)
             {
                 first = spot;
@@ -146,7 +148,12 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         }
 
         layers.AddPage(pins, 0f);
+        return spots;
     }
+
+    /// <summary>A pencil stroke on the chart.</summary>
+    internal static void Pencil(BoardLayers layers, float x1, float y1, float x2, float y2) =>
+        layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, Graphite.R, Graphite.G, Graphite.B, 0.85f));
 
     /// <summary>The sortie's pins (<see cref="ComposePins"/>).</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
@@ -308,9 +315,6 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     // The mean world position of some sites, an objective's pin.
     private static (float X, float Z) Mean(IReadOnlyList<(float X, float Z)> points) => (points.Average(p => p.X), points.Average(p => p.Z));
-
-    private static void Pencil(BoardLayers layers, float x1, float y1, float x2, float y2) =>
-        layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, Graphite.R, Graphite.G, Graphite.B, 0.85f));
 
     // A dashed pencil line from `from` to `to`, kept `skipFrom` and `skipTo` short of its ends.
     private static void Dashes(BoardLayers layers, (float X, float Y) from, (float X, float Y) to, float skipFrom, float skipTo)

@@ -82,6 +82,9 @@ internal sealed class Opposition
     /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>
     internal bool AmbushReleased { get; private set; }
 
+    /// <summary>Where the released ambush came in, its flights' mean spawn point in world X and Z; null before.</summary>
+    internal (float X, float Z)? AmbushAt { get; private set; }
+
     /// <summary>Whether the contract's double-cross flight has turned on the gang (B13); false on a sortie without one.</summary>
     internal bool DoubleCrossReleased => _crossAt != null;
 
@@ -475,7 +478,7 @@ internal sealed class Opposition
 
         var at = ai.WorldPosition;
         bool overLand = _director.Site.Ground?.Sample(at.X, at.Z) is { Water: false };
-        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster);
+        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster, At: (at.X, at.Z));
         Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {(rockets.Count == 0 ? "none" : string.Join(", ", rockets.Select(p => $"{p.Key} x{p.Value}")))}");
         return down;
     }
@@ -525,6 +528,7 @@ internal sealed class Opposition
             aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
         }
 
+        AmbushAt = ambush.Count > 0 ? (ambush.Average(a => a.Flight.Position.X), ambush.Average(a => a.Flight.Position.Z)) : null;
         Log.Info("core", $"career: ambush released after {_elapsed():0.0} s, {ambush.Count} aircraft{(_director.Mission.AmbushRevealed ? ", as the radio called it" : "")}");
         _post("AMBUSH!");
     }

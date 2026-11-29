@@ -698,6 +698,7 @@ public sealed class CareerDirector
             Rebels = Opposition.RebelReports(),
             CameraFilmed = primary && Opposition.CameraFlying,
             ThirdParties = Opposition.ThirdPartiesMet(),
+            Ambush = Opposition.AmbushAt,
             Crates = Site.Capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),

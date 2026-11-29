@@ -1017,6 +1017,187 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheDebrief_StampsEachObjectivesPin_AndPencilsTheWrecksAndTheAmbushWhereTheyCameDown()
+    {
+        var (shell, map) = Debriefed(out _, result =>
+        {
+            result.EnemyDowns.Add(Down((400f, -200f)));
+            result.EnemyDowns.Add(Down((-1500f, 1000f)));
+            result.Ambush = (300f, 300f);
+        });
+
+        Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("clipboard.png.bin", StringComparison.Ordinal));
+        Assert.Contains("AFTER-ACTION REPORT", Lines(shell));
+        Assert.Contains("Mission Completed", Lines(shell));
+
+        // The primary met, the secondary missed: each pin's stamp hangs under its head.
+        var overlays = shell.Compose().Overlays.ToList();
+        var page = Assert.Single(overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        var pins = overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, pins.Count);
+        var met = Assert.Single(overlays, o => o.Lines.Any(l => l.Text == "MET"));
+        var missed = Assert.Single(overlays, o => o.Lines.Any(l => l.Text == "MISSED"));
+        foreach (var (stamp, pin) in new[] { (met, pins[0]), (missed, pins[1]) })
+        {
+            Assert.NotEqual(0f, stamp.Revs);
+            Assert.InRange(stamp.Pivot.X - (pin.X + 19f), -0.5f, 0.5f);
+            Assert.InRange(stamp.Pivot.Y - (pin.Y + 19f + 15f), -0.5f, 0.5f);
+        }
+
+        // A cross for each recorded wreck, and the ring where the ambush came in. Each, carried back through the window's
+        // crop, lands where the whole sheet shows it.
+        var sheet = CSVM.UI.Campaign.CareerSortieDraft.OnSheet(map);
+        var chart = Assert.Single(page.Pictures, p => p.Art.Name == "c2map");
+        var crop = chart.Crop!.Value;
+        void AssertOn((float X, float Z) world, (float X, float Y) drawn)
+        {
+            Assert.True(sheet.TryProject(world.X, world.Z, out var on));
+            Assert.InRange(crop.X + ((drawn.X - chart.X) / chart.Width * crop.Width) - on.X, -2f, 2f);
+            Assert.InRange(crop.Y + ((drawn.Y - chart.Y) / chart.Height * crop.Height) - on.Y, -2f, 2f);
+        }
+
+        var crosses = page.Strokes.Where(s => Math.Abs(Math.Abs(s.X2 - s.X1) - 10f) < 0.01f && Math.Abs(Math.Abs(s.Y2 - s.Y1) - 10f) < 0.01f).ToList();
+        Assert.Equal(4, crosses.Count);
+        AssertOn((400f, -200f), ((crosses[0].X1 + crosses[0].X2) / 2f, (crosses[0].Y1 + crosses[0].Y2) / 2f));
+        AssertOn((-1500f, 1000f), ((crosses[2].X1 + crosses[2].X2) / 2f, (crosses[2].Y1 + crosses[2].Y2) / 2f));
+        var ring = page.Strokes.Where(s => s.R == CareerLogbookChrome.Alarm.R && s.G == CareerLogbookChrome.Alarm.G).ToList();
+        Assert.Equal(16, ring.Count);
+        AssertOn((300f, 300f), (ring.Average(s => s.X1), ring.Average(s => s.Y1)));
+        Assert.Contains(page.Lines, l => l.Text == "AMBUSH");
+    }
+
+    [Fact]
+    public void ADebriefWithNoRecordedPositions_PencilsNoCrossAndNoAmbush()
+    {
+        var (shell, _) = Debriefed(out _, result => result.EnemyDowns.Add(Down(null)));
+
+        var page = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        Assert.DoesNotContain(page.Strokes, s => Math.Abs(Math.Abs(s.X2 - s.X1) - 10f) < 0.01f && Math.Abs(Math.Abs(s.Y2 - s.Y1) - 10f) < 0.01f);
+        Assert.DoesNotContain(page.Strokes, s => s.R == CareerLogbookChrome.Alarm.R && s.G == CareerLogbookChrome.Alarm.G);
+        Assert.DoesNotContain(page.Lines, l => l.Text == "AMBUSH");
+
+        // A stamp still stands on each pin.
+        Assert.Contains(shell.Compose().Overlays, o => o.Lines.Any(l => l.Text == "MET"));
+    }
+
+    [Fact]
+    public void TheDebriefStamps_ReadThePrimaryAsTheReportDoes_AndEachSecondaryAsTheEndingCountsIt()
+    {
+        var mission = Sortie(JobType.Patrol) with
+        {
+            Objectives = new[]
+            {
+                new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve),
+                new MissionObjective(ObjectiveKind.DestroyAce, false),
+            },
+        };
+        var result = new SortieResult { PrimaryMet = true };
+
+        Assert.Equal(new[] { true, true, false }, CareerSortieDebrief.Stamps(mission, new SortieEnding(true, new[] { mission.Objectives[1] }, false, false, 1f, result)));
+        Assert.Equal(new[] { false, false, true }, CareerSortieDebrief.Stamps(mission, new SortieEnding(false, new[] { mission.Objectives[0], mission.Objectives[2] }, false, false, 1f, result)));
+    }
+
+    [Theory]
+    [InlineData("debrief")]
+    [InlineData("debrief-fates")]
+    [InlineData("last-debrief")]
+    public void TheDebriefsReport_GivesEveryLineOfTheDebrief_AndScrolls(string aid)
+    {
+        var shell = Shell(logbook: true, out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":" + aid));
+        Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
+        var debrief = shell.Career!.Debrief!;
+        var report = CareerSortieDebrief.Report(debrief).Select(l => l.Text + (l.Value.Length > 0 ? " " + l.Value : string.Empty)).ToList();
+
+        // Every line of today's debrief has its place, under the four headings.
+        var today = debrief.ObjectiveLines.Concat(debrief.FlightLines).Concat(debrief.BillRows.Select(r => r.Title + (r.Value.Length > 0 ? " " + r.Value : string.Empty)))
+            .Concat(debrief.Results.Rows.Select(r => r.Title + " " + r.Value)).ToList();
+        Assert.Equal(new[] { "OBJECTIVES", "THE FLIGHT", "THE BILL", "RESULTS" }, report.Except(today));
+        Assert.Equal(today.Count + 4, report.Count);
+        string expected = aid switch
+        {
+            "debrief" => "Primary met: ",
+            "debrief-fates" => "Double-cross: ",
+            _ => "The collectors took the zeppelin. The career is over.",
+        };
+        Assert.Contains(report, l => l.StartsWith(expected, StringComparison.Ordinal));
+        if (aid == "debrief-fates")
+        {
+            Assert.Contains(report, l => l.EndsWith("gone with the traitor", StringComparison.Ordinal));
+            Assert.Contains(report, l => l.EndsWith(" was killed.", StringComparison.Ordinal));
+            Assert.Contains(report, l => l.StartsWith("Bounty hunters of ", StringComparison.Ordinal));
+        }
+
+        // The sheet shows the report's head, and a report past it scrolls.
+        Assert.Equal("OBJECTIVES", Row(shell, CareerSortieDebrief.ReportKeyPrefix + "0").Label);
+        var shown = shell.Rows.Count(r => r.Key.StartsWith(CareerSortieDebrief.ReportKeyPrefix, StringComparison.Ordinal));
+        Assert.Equal(report.Count > shown, Assert.Single(shell.Lists).Window.Scrolls);
+        if (aid == "last-debrief")
+        {
+            Assert.True(career.Current!.Finished);
+            Assert.False(Row(shell, CareerSortieDebrief.QueueAllKey).Enabled);
+        }
+    }
+
+    [Fact]
+    public void TheDebrief_GoesFromTheReportToTheSalvage_ThenToTheChart()
+    {
+        var shell = Shell(logbook: true, out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":debrief"));
+        var state = career.Current!;
+        Assert.True(state.Spoils.Salvage.Count > 0);
+        Assert.Equal("SALVAGE", Row(shell, CareerSortieDebrief.ContinueKey).Label);
+
+        Press(shell, CareerSortieDebrief.ContinueKey);
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        Assert.Contains("SALVAGE", Lines(shell));
+        Assert.Contains(CareerSalvageContent.PicksLine(state), Lines(shell));
+
+        // The report's plate turns back to it; Back on the salvage is DONE, the employer taking the rest.
+        Press(shell, CareerSortiePage.Key("DEBRIEF"));
+        Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
+        Press(shell, CareerSortieDebrief.ContinueKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(0, shell.Logbook.Tab);
+        Assert.Empty(state.Spoils.Salvage);
+        Assert.Null(shell.Career!.Debrief);
+    }
+
+    [Fact]
+    public void TheDebriefsSalvageSheet_TakesAndSells_RefusesAnAirframeOnAFullDeck_AndItsLastPickLandsOnTheChart()
+    {
+        var shell = Shell(logbook: true, out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":salvage"));
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 1);
+        Assert.True(state.HangarFull);
+        var items = CareerSalvageContent.Listed(state).ToList();
+        int airframe = items.FindIndex(i => i.Kind == SalvageKind.Airframe);
+        Assert.True(airframe >= 0);
+
+        Assert.False(Row(shell, CareerSalvagePage.SalvageTakePrefix + airframe).Enabled);
+        Assert.Contains(CareerSalvageContent.TakeRefusal(state, items[airframe])!, Lines(shell));
+        Assert.Equal(CareerSalvageContent.SellText(state, items[0]), Row(shell, CareerSalvagePage.SalvageSellPrefix + "0").Label);
+
+        // A part taken goes into the hold, one pick fewer; the picks spent on sales, the last one lands on the Chart.
+        int picks = state.Spoils.SalvagePicks, take = items.FindIndex(i => i.Kind != SalvageKind.Airframe);
+        Assert.True(picks > 1);
+        Press(shell, CareerSalvagePage.SalvageTakePrefix + take);
+        Assert.Equal(picks - 1, state.Spoils.SalvagePicks);
+        Assert.Equal(state.Spoils.Salvage.Count, items.Count - 1);
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        for (int n = 0; n < 20 && shell.Screen == OriginalScreen.CareerSalvage; n++)
+        {
+            Press(shell, CareerSalvagePage.SalvageSellPrefix + "0");
+        }
+
+        Assert.Equal(0, shell.Logbook.Tab);
+        Assert.Empty(state.Spoils.Salvage);
+    }
+
+    [Fact]
     public void TheChartsCards_LieTilted_AndTravelTurnsWithItsTag()
     {
         var shell = Bridge(logbook: true, out _);
@@ -2599,6 +2780,32 @@ public class OriginalLogbookTests
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         return shell;
     }
+
+    // A briefed strike on a C2-sized chart, two dumps and a fighter pinned, flown to a won primary and a missed secondary.
+    // The record action fills the result before the career applies it. The debrief then opens as the return opens it.
+    private static (OriginalShell Shell, EscapeMap Map) Debriefed(out CareerFeature career, Action<SortieResult> record)
+    {
+        var shell = Briefed(out career);
+        var contract = career.Current!.Jobs.ActiveContract!;
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var mission = Sortie(JobType.Strike) with
+        {
+            PlayerStart = new Godot.Vector3(300f, 900f, 1400f),
+            Targets = new[] { new TargetPlacement("supply_dump", -600f, 300f, 1), new TargetPlacement("supply_dump", -500f, 500f, 1) },
+            Enemies = new[] { new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(1200f, 900f, -1500f), 0f, null, EnemyWave.Initial, 1) },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) },
+        };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0));
+        var result = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = career.Current.Hands.Captain.Id, Kills = 2 } } };
+        record(result);
+        var outcome = career.CompleteSortie(contract, result)!;
+        Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, new[] { mission.Objectives[0] }, false, false, 200f, result), outcome)));
+        return (shell, map);
+    }
+
+    // An enemy down at sea, by no one of the gang, so it leaves no salvage, fallen at `at` or nowhere recorded.
+    private static EnemyDown Down((float X, float Z)? at) =>
+        new(0, new GunChoice[4], 1, new System.Collections.Generic.Dictionary<string, int>(), OverLand: false, Bailed: false, ByGang: false, At: at);
 
     // A flight check pick list's entry.
     private static string Pick(int entry) => CareerSortieFlightCheck.PickKeyPrefix + entry.ToString(System.Globalization.CultureInfo.InvariantCulture);

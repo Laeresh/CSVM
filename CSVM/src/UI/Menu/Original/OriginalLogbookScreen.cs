@@ -10,11 +10,11 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The career's 16:9 screens, the table with the brass tab rail and the flight log laid over it, which
 /// <c>--career-logbook</c> stands ahead of <see cref="OriginalCareerScreen"/>. It takes over the screens
-/// whose content its tabs replace and adds three. The bridge is the Chart, the port the Market, the
-/// reputation page Standing, the ledger page Ledger. Every door into them then lands here unchanged, a sortie's way back
-/// included; the roster is <see cref="CareerRosterShelf"/>, a sortie's briefing <see cref="CareerSortieBriefing"/> and its
-/// flight check <see cref="CareerSortieFlightCheck"/>. The map, salvage, the plane picker, the ammo board and the debrief
-/// stay the scrapbook router's. It owns the tab order, the tabs as cursor rows and the previous-tab and next-tab steps.
+/// whose content its tabs replace (the bridge is the Chart, the port the Market) and adds three. Every door into
+/// them then lands here unchanged, a sortie's way back included. The roster is <see cref="CareerRosterShelf"/>; a sortie's
+/// briefing is <see cref="CareerSortieBriefing"/>, its flight check <see cref="CareerSortieFlightCheck"/>, its debrief and
+/// salvage <see cref="CareerSortieDebrief"/>. The map, the plane picker and the ammo board stay the scrapbook router's. It
+/// owns the tab order, the tabs as cursor rows and the steps between them.
 /// </summary>
 public sealed class OriginalLogbookScreen : IOriginalScreenModule
 {
@@ -75,7 +75,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerTimeline => new CareerTimelineSpread(this, career, _chrome),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
-        _sorties = new CareerSortiePage[] { new CareerSortieBriefing(this, career, _chrome), new CareerSortieFlightCheck(this, career, _chrome) };
+        _sorties = new CareerSortiePage[]
+        {
+            new CareerSortieBriefing(this, career, _chrome), new CareerSortieFlightCheck(this, career, _chrome), new CareerSortieDebrief(this, career, _chrome),
+        };
         _shelf = new CareerRosterShelf(this, career, _chrome, scrapbook);
     }
 
@@ -85,9 +88,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The sortie FLY opened, which the scrapbook's sortie host holds.</summary>
     internal Campaign.CareerSortieDraft? Draft => _scrapbook.Sortie;
 
+    /// <summary>The flown sortie's debrief, which the scrapbook's sortie host holds; null once it is left.</summary>
+    internal Campaign.CareerDebriefPage? Debrief => _scrapbook.Debrief;
+
     private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
 
-    private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Screen == _host.Screen);
+    private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
 
     private CareerRosterShelf? Shelf => _host.Screen == _shelf.Screen ? _shelf : null;
 
@@ -96,12 +102,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
-        || Array.Exists(_sorties, s => s.Screen == screen);
+        || Array.Exists(_sorties, s => s.Shows(screen));
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// Aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>-stripped</c> strips its second,
-    /// <c>-tickets</c> both Devastators; <c>refit-blueprint</c> or <c>-N</c> shows its first or Nth plane's blueprint. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c> and <c>flight-planes</c> pose the flight check's clipboard. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
+    /// <c>-tickets</c> both Devastators; <c>refit-blueprint</c> or <c>-N</c> shows its first or Nth plane's blueprint. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c> and <c>flight-planes</c> pose the flight check's clipboard; <c>debrief</c>, <c>debrief-fates</c>, <c>last-debrief</c> and <c>salvage</c> the debrief's. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -162,7 +168,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        if (PoseFlightCheck(aid))
+        if (PoseFlightCheck(aid) || PoseDebrief(aid))
         {
             return true;
         }
@@ -451,6 +457,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Opens the original ammo board for seat <paramref name="seat"/>, as the flight check board's CHANGE AMMO does.</summary>
     internal void OpenAmmo(int seat) => _scrapbook.OpenAmmo(seat);
 
+    /// <summary>The debrief's way on, as its board's CONTINUE: the salvage while a pool waits, else the Chart.</summary>
+    internal void LeaveDebrief() => _scrapbook.LeaveDebrief();
+
     /// <summary>Raises a pending event's box, as the bridge does on arrival.</summary>
     internal void AskEvent() => _scrapbook.AskEvent();
 
@@ -593,6 +602,49 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _host.FocusKey(CareerSortiePage.StepKey(2));
         }
 
+        return true;
+    }
+
+    // The debrief's poses over the scrapbook's debrief, debrief-fates and last-debrief aids, on the flown contract's chart.
+    // Salvage is the debrief aid on its salvage sheet. The aid's wrecks fell round the sortie's pins, and an ambush came in
+    // beyond the first, away from the start.
+    private bool PoseDebrief(string aid)
+    {
+        string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
+        if (page is not ("debrief" or "debrief-fates" or "last-debrief" or "salvage")
+            || !_scrapbook.Pose(CareerPoseAid.Aid + ":" + (page == "salvage" ? "debrief" : page)))
+        {
+            return false;
+        }
+
+        if (Debrief is not { } debrief)
+        {
+            return true;
+        }
+
+        var draft = Campaign.CareerSortieDraft.Open(_career, _host.Data, flown: debrief.Contract);
+        _scrapbook.OpenSortie(draft);
+        if (draft.Mission is { } mission)
+        {
+            var pins = mission.Objectives.SelectMany(o => Campaign.CareerSortieDraft.Sites(mission, o)).Concat(Campaign.CareerSortieDraft.Threats(mission)).ToList();
+            // Spread at a share of the start's distance to the first pin, so they stand apart at any chart's scale.
+            var result = debrief.Ending.Result;
+            var start = (X: mission.PlayerStart.X, Z: mission.PlayerStart.Z);
+            float away = pins.Count > 0 ? MathF.Sqrt(MathF.Pow(pins[0].X - start.X, 2) + MathF.Pow(pins[0].Z - start.Z, 2)) : 0f, reach = MathF.Max(1500f, away);
+            for (int i = 0; pins.Count > 0 && i < result.EnemyDowns.Count; i++)
+            {
+                var (x, z) = pins[i % pins.Count];
+                result.EnemyDowns[i] = result.EnemyDowns[i] with { At = (x + (0.4f * reach * MathF.Cos(0.8f + (2.4f * i))), z + (0.4f * reach * MathF.Sin(0.8f + (2.4f * i)))) };
+            }
+
+            if (pins.Count > 0)
+            {
+                var (ux, uz) = away > 1f ? ((pins[0].X - start.X) / away, (pins[0].Z - start.Z) / away) : (1f, 0f);
+                result.Ambush = (pins[0].X + (0.6f * reach * ux), pins[0].Z + (0.6f * reach * uz));
+            }
+        }
+
+        _host.Open(page == "salvage" ? OriginalScreen.CareerSalvage : OriginalScreen.CareerDebrief);
         return true;
     }
 

@@ -235,6 +235,14 @@ public class OriginalCoverageTests : IDisposable
             }).Append(CareerSortieFlightCheck.LaunchKey).ToArray()),
         new("career-logbook-ammo", OriginalScreen.CareerAmmo, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
             new[] { nameof(BoardButton.CancelLoadout), SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true),
+
+        // The logbook's debrief clipboard: CONTINUE lands on the Chart, or with a pool waiting turns to the salvage sheet,
+        // whose DONE lands there. Back on the Chart leaves the career.
+        new("career-logbook-debrief", OriginalScreen.CareerDebrief, Then(LogbookChart, DebriefStep),
+            new[] { CareerSortieDebrief.ContinueKey, SeatBackStep }, Logbook: true, Expect: new[] { CareerSortieDebrief.ContinueKey }),
+        new("career-logbook-salvage", OriginalScreen.CareerSalvage, Then(LogbookChart, SalvageStep, CareerSortieDebrief.ContinueKey),
+            new[] { CareerSalvagePage.SalvageDoneKey, SeatBackStep }, Logbook: true,
+            Expect: new[] { CareerSalvagePage.SalvageSellPrefix + "0", CareerSalvagePage.SalvageDoneKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.

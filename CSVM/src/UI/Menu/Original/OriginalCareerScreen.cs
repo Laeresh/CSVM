@@ -74,6 +74,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The sortie being readied, null outside its three boards.</summary>
     public CareerSortieDraft? Sortie => _sorties.Sortie;
 
+    /// <summary>The flown sortie's debrief, null once it is left.</summary>
+    internal CareerDebriefPage? Debrief => _sorties.Debrief;
+
     /// <summary>The contract board page, whose pick the logbook's Contracts spread draws.</summary>
     internal CareerContractsPage Contracts { get; }
 
@@ -274,6 +277,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Opens the sortie's three boards over a fresh draft, on the briefing.</summary>
     internal void OpenSortie(CareerSortieDraft draft) => _sorties.Open(draft);
+
+    /// <summary>The debrief's way on, its CONTINUE: the salvage while a pool waits, else the bridge.</summary>
+    internal void LeaveDebrief() => _sorties.LeaveDebrief();
 
     /// <summary>Leaves with the open sortie's order, null while its picks make none.</summary>
     internal CareerSortieExit? LaunchSortie() => _sorties.Launch();

@@ -71,6 +71,59 @@ public sealed class CareerDebriefPage : CareerPage
     /// <summary>The names a captive's seed picks from; with none each is a prisoner.</summary>
     public AceNames Names { get; init; } = AceNames.None;
 
+    /// <summary>The contract flown and how the sortie ended, which the logbook's chart stamps (C36).</summary>
+    public Contract Contract => _contract;
+
+    public SortieEnding Ending => _ending;
+
+    /// <summary>The left page's objectives: the contract, the primary, each secondary met and every bonus, the hidden ones
+    /// marked. Then how the sortie ended and what else it met, the career's end last.</summary>
+    public IReadOnlyList<string> ObjectiveLines => Objectives().ToList();
+
+    /// <summary>The left page's flight: each plane's kills, damage, repair and its flier's fate, then the capture.</summary>
+    public IReadOnlyList<string> FlightLines => _ending.Result.Planes.SelectMany(PlaneLines).Concat(CaptureLines()).ToList();
+
+    /// <summary>The right page's bill: fee and bonus, a defence's plunder and cells, the stock fired one line per kind. Then
+    /// the standing, heat and fame moved.</summary>
+    public IReadOnlyList<(string Title, string Value)> BillRows
+    {
+        get
+        {
+            // Fired stock one line per kind, the gang's planes summed, so the hold's own lines read back.
+            var result = _ending.Result;
+            var rounds = result.Planes.SelectMany(p => p.RoundsFired).Where(r => r.Value > 0)
+                .GroupBy(r => r.Key).OrderBy(g => g.Key.Calibre).ThenBy(g => g.Key.Kind)
+                .Select(g => (_roundsName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
+                .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            // A base defence pays no fee; what the raiders took and the cells' state stand under it.
+            var defence = _contract.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
+            {
+                ("Plundered", Money(_outcome.Plunder)),
+                ("Gas cells", _outcome.CellsWrecked ? "wrecked" : "sound"),
+            };
+            return new (string Title, string Value)[]
+            {
+                ("Contract fee", Money(_outcome.Fee)),
+                ("Secondary bonus", Money(_outcome.Bonus)),
+            }.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
+        }
+    }
+
+    /// <summary>The original results block in its own words: its outcome line, then each row's title and value. Those are
+    /// run time, gun hit ratio, cash earned and planes downed.</summary>
+    public (string Outcome, IReadOnlyList<(string Title, string Value)> Rows) Results
+    {
+        get
+        {
+            var result = _ending.Result;
+            var lines = CampaignScrapbookResults.Rows(_ending.PrimaryMet, (int)(_ending.Elapsed * 1000f), result.GunShots, result.GunHits,
+                _outcome.Paid, result.Planes.Sum(p => p.Kills), Layout);
+            return (lines[0].Text, lines.Skip(2).Chunk(2).Select(p => (p[0].Text, p[1].Text)).ToList());
+        }
+    }
+
     public override CampaignScreen Screen => CampaignScreen.Scrapbook;
 
     public override int RowCount => 2;
@@ -86,8 +139,8 @@ public sealed class CareerDebriefPage : CareerPage
         get
         {
             var result = _ending.Result;
-            var objectives = Objectives().ToList();
-            var planeLines = result.Planes.SelectMany(PlaneLines).Concat(CaptureLines()).ToList();
+            var objectives = ObjectiveLines;
+            var planeLines = FlightLines;
 
             // The left page in the block's hand, or in the tighter one when that runs the plane lines
             // past the page's foot.
@@ -108,24 +161,7 @@ public sealed class CareerDebriefPage : CareerPage
                 lines.Add(new BoardLine(planeLines[i], LeftX, top + (i * pitch), LeftWidth, font, BoardInk.Row, Italic: true));
             }
 
-            // Fired stock one line per kind, the gang's planes summed, so the hold's own lines read back.
-            var rounds = result.Planes.SelectMany(p => p.RoundsFired).Where(r => r.Value > 0)
-                .GroupBy(r => r.Key).OrderBy(g => g.Key.Calibre).ThenBy(g => g.Key.Kind)
-                .Select(g => (_roundsName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
-            var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
-                .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
-            // A base defence pays no fee; what the raiders took and the cells' state stand under it.
-            var defence = _contract.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
-            {
-                ("Plundered", Money(_outcome.Plunder)),
-                ("Gas cells", _outcome.CellsWrecked ? "wrecked" : "sound"),
-            };
-            var money = new (string Title, string Value)[]
-            {
-                ("Contract fee", Money(_outcome.Fee)),
-                ("Secondary bonus", Money(_outcome.Bonus)),
-            }.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
+            var money = BillRows;
             // The block's hand, else the tighter one short of the card.
             // ponytail: past fifteen rows even that reaches the card; page them then.
             var (rowFont, rowPitch) = LinesTop + (money.Count * LinePitch) > CardTop ? (TightFont, TightPitch) : (RowFont, LinePitch);

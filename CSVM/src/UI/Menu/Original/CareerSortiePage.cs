@@ -85,20 +85,44 @@ internal class CareerSortiePage
     /// rectangle it shows, which the pins go through (<see cref="ComposeMap"/>). Null leaves the bare paper.</summary>
     protected virtual (BoardPicture Picture, EscapeRect World)? Map => null;
 
-    private int Current => Array.FindIndex(Steps, s => s.Screen == Screen);
+    /// <summary>The rail's steps, the sortie's four (<see cref="Steps"/>) by default.</summary>
+    protected virtual IReadOnlyList<(string Label, OriginalScreen? Screen)> Rail => Steps;
+
+    private int Current
+    {
+        get
+        {
+            var rail = Rail;
+            for (int i = 0; i < rail.Count; i++)
+            {
+                if (rail[i].Screen == Chrome.Host.Screen)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
 
     /// <summary>The row key of step <paramref name="step"/>.</summary>
-    public static string StepKey(int step) => StepKeyPrefix + Steps[step].Label.Replace(' ', '_');
+    public static string StepKey(int step) => Key(Steps[step].Label);
 
-    /// <summary>The rail's steps, then the document's rows. LAUNCH is live while the picks make an order.</summary>
+    /// <summary>The row key of a step worded <paramref name="label"/>.</summary>
+    public static string Key(string label) => StepKeyPrefix + label.Replace(' ', '_');
+
+    /// <summary>Whether the page draws <paramref name="screen"/>: its own by default.</summary>
+    public virtual bool Shows(OriginalScreen screen) => screen == Screen;
+
+    /// <summary>The rail's steps, then the document's rows.</summary>
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        for (int i = 0; i < Steps.Length; i++)
+        var rail = Rail;
+        for (int i = 0; i < rail.Count; i++)
         {
-            bool live = Steps[i].Screen != null || Router.Draft?.Order(out _) != null;
-            rows.Add(new OriginalRow(StepKey(i), Steps[i].Label, OriginalRowKind.TextButton, CareerLogbookChrome.TabX + (i * StepPitch),
-                CareerLogbookChrome.TabY, StepWidth, CareerLogbookChrome.TabHeight, live, 0, null));
+            rows.Add(new OriginalRow(Key(rail[i].Label), rail[i].Label, OriginalRowKind.TextButton, CareerLogbookChrome.TabX + (i * StepPitch),
+                CareerLogbookChrome.TabY, StepWidth, CareerLogbookChrome.TabHeight, StepLive(i), 0, null));
         }
 
         DocumentRows(rows);
@@ -108,15 +132,26 @@ internal class CareerSortiePage
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        int step = Array.FindIndex(Steps, s => StepKeyPrefix + s.Label.Replace(' ', '_') == row.Key);
+        var rail = Rail;
+        int step = -1;
+        for (int i = 0; i < rail.Count && step < 0; i++)
+        {
+            step = Key(rail[i].Label) == row.Key ? i : -1;
+        }
+
         if (step < 0)
         {
             return ActivateDocument(row);
         }
 
-        if (Steps[step].Screen == null)
+        if (rail[step].Screen == null)
         {
             return Router.Launch();
+        }
+
+        if (!StepLive(step))
+        {
+            return null;
         }
 
         Go(step);
@@ -144,7 +179,7 @@ internal class CareerSortiePage
     public bool Step(int direction)
     {
         int next = Current + Math.Sign(direction);
-        if (direction == 0 || next < 0 || Steps[next].Screen == null)
+        if (direction == 0 || next < 0 || next >= Rail.Count || Rail[next].Screen == null || !StepLive(next))
         {
             return false;
         }
@@ -196,7 +231,7 @@ internal class CareerSortiePage
         for (int i = 0; i < rows.Count; i++)
         {
             bool focused = i == focus && !Chrome.Host.DialogOpen;
-            if (i < Steps.Length)
+            if (i < Rail.Count)
             {
                 Chrome.ComposeTab(rows[i], i == current, focused, layers);
             }
@@ -246,17 +281,21 @@ internal class CareerSortiePage
     {
     }
 
+    /// <summary>Whether rail step <paramref name="step"/> is live: a screen always, LAUNCH while the picks make an order.</summary>
+    protected virtual bool StepLive(int step) => Rail[step].Screen != null || Router.Draft?.Order(out _) != null;
+
     /// <summary>Step <paramref name="step"/>: the Chart opens the hub, a page step its screen with the cursor on its plate.</summary>
     protected void Go(int step)
     {
         Leave();
-        if (step == 0)
+        var screen = Rail[step].Screen!.Value;
+        if (screen == OriginalScreen.CareerBridge)
         {
             Router.OpenTab(0);
             return;
         }
 
-        Chrome.Host.Open(Steps[step].Screen!.Value);
-        Chrome.Host.FocusKey(StepKey(step));
+        Chrome.Host.Open(screen);
+        Chrome.Host.FocusKey(Key(Rail[step].Label));
     }
 }

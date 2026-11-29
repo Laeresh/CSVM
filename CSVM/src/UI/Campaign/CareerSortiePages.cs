@@ -29,15 +29,17 @@ public sealed class CareerSortieDraft
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
     /// answers a weapon id's cluster size, 0 for an unknown one. A duel seats the captain alone, so
-    /// its wingmen's planes stay aboard.</summary>
-    public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null)
+    /// its wingmen's planes stay aboard. The draft is of <paramref name="contract"/>, else the active one.</summary>
+    public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null,
+        Contract? contract = null)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
         Mission = mission;
         Map = map;
         Chart = chart;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
-        var planes = SortieOrder.DefaultPlanes(State, State.Jobs.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
+        Contract = contract ?? State.Jobs.ActiveContract;
+        var planes = SortieOrder.DefaultPlanes(State, Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -45,6 +47,9 @@ public sealed class CareerSortieDraft
     public CareerFeature Career { get; }
 
     public CareerState State => Career.Current ?? throw new InvalidOperationException("no career is open");
+
+    /// <summary>The contract the sortie flies, which its debrief matches (C36); null with none taken.</summary>
+    public Contract? Contract { get; }
 
     /// <summary>The generated sortie, or null where the chapter's sites could not be read.</summary>
     public MissionSpec? Mission { get; }
@@ -90,17 +95,16 @@ public sealed class CareerSortieDraft
         }
     }
 
-    /// <summary>The draft for <paramref name="career"/>'s active contract over the game data, on
-    /// <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from
-    /// its missions' readers and filtered to land, as the session does. The map is the chapter dialog
-    /// whose window holds the most of the sortie's marks. Over the contract's generated world the sites are its ground's,
-    /// as a launch's, and the rendered map fills the borrowed chapter's sheet's chart frame. Its first solve is kept on
-    /// the contract here, not per offer, so the flight lays the grid shown.</summary>
-    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null)
+    /// <summary>The draft for <paramref name="career"/>'s active contract, or a settled <paramref name="flown"/> one for the
+    /// debrief's pose, on <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from its
+    /// missions' readers and filtered to land, as the session does. The map is the chapter dialog whose window holds the most
+    /// of the sortie's marks. Over the contract's generated world the sites are its ground's, as a launch's, and the rendered
+    /// map fills the borrowed chapter's sheet's chart frame. Its first solve is kept on the contract, so the flight lays the grid shown.</summary>
+    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null, Contract? flown = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
-        var contract = career.Current?.Jobs.ActiveContract ?? throw new InvalidOperationException("no contract taken");
+        var contract = flown ?? career.Current?.Jobs.ActiveContract ?? throw new InvalidOperationException("no contract taken");
         var stage = contract.Generated;
         string world = stage != null ? CareerSorties.ChapterOf(contract) : chapter ?? CareerSorties.ChapterOf(contract);
         MissionSpec? mission = null;
@@ -150,7 +154,7 @@ public sealed class CareerSortieDraft
             Utils.Log.Warn("ui", $"career: no briefing for {contract.Job} seed {contract.Seed} ({e.Message})");
         }
 
-        return new CareerSortieDraft(career, mission, map, cluster, chart);
+        return new CareerSortieDraft(career, mission, map, cluster, chart, contract);
     }
 
     /// <summary>A generated world's chart inside the frame of chapter <paramref name="sheet"/>, whose bitmap the briefing
