@@ -12,8 +12,8 @@ namespace CSVM.UI.Menu.Original;
 /// <c>--career-logbook</c> stands ahead of <see cref="OriginalCareerScreen"/>. It takes over the screens
 /// whose content its tabs replace and adds three. The bridge is the Chart, the port the Market, the
 /// reputation page Standing, the ledger page Ledger. Every door into them then lands here unchanged, a sortie's way back
-/// included, and a sortie's briefing is <see cref="CareerSortieBriefing"/>. The roster, the map, salvage, the plane
-/// picker and the other sortie boards stay the scrapbook
+/// included; the roster is <see cref="CareerRosterShelf"/> and a sortie's briefing <see cref="CareerSortieBriefing"/>. The map,
+/// salvage, the plane picker and the other sortie boards stay the scrapbook
 /// router's. It owns the tab order, the tabs as cursor rows and the previous-tab and next-tab steps.
 /// </summary>
 public sealed class OriginalLogbookScreen : IOriginalScreenModule
@@ -48,6 +48,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly CareerLogbookChrome _chrome;
     private readonly CareerLogbookPage[] _pages;
     private readonly CareerSortiePage[] _sorties;
+    private readonly CareerRosterShelf _shelf;
 
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
@@ -70,6 +71,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
         _sorties = new[] { new CareerSortieBriefing(this, career, _chrome), new CareerSortiePage(this, career, _chrome, OriginalScreen.CareerFlightCheck) };
+        _shelf = new CareerRosterShelf(this, career, _chrome, scrapbook);
     }
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
@@ -87,11 +89,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Screen == _host.Screen && Framed(s.Screen));
 
+    private CareerRosterShelf? Shelf => _host.Screen == _shelf.Screen ? _shelf : null;
+
     /// <summary>The row key of tab <paramref name="tab"/>.</summary>
     public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
 
     /// <inheritdoc/>
-    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen)
+    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
         || Array.Exists(_sorties, s => s.Screen == screen && Framed(screen));
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
@@ -112,6 +116,26 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             var offers = state.Voyage.Board.Offers;
             _scrapbook.Contracts.Pick(offers[0].Id, Negotiation.None);
             _host.FocusKey(CareerContractsPage.OfferRowPrefix + (last ? offers.Count - 1 : 1).ToString(CultureInfo.InvariantCulture));
+            return true;
+        }
+
+        // career:roster-shelf fills the roster aid's shelf to eight gangs, the cursor in the name box. On roster-picked the
+        // cursor stands on the third gang's spine, and on roster-scuttle that gang's SCUTTLE asks.
+        bool scuttle = aid == CareerPoseAid.Aid + ":roster-scuttle", picked = scuttle || aid == CareerPoseAid.Aid + ":roster-picked";
+        if ((picked || aid == CareerPoseAid.Aid + ":roster-shelf") && _scrapbook.Pose(CareerPoseAid.Aid))
+        {
+            foreach (string gang in new[] { "Rusty Gulls", "Black Kestrels", "Gulf Raiders", "Hollywood Hellcats", "Salton Sea Dogs", "Red Mesa Flyers" })
+            {
+                _career.Start(gang);
+            }
+
+            _career.Close();
+            _host.FocusKey(picked ? CareerRosterPage.GangRowPrefix + "2" : CareerRosterPage.NameKey);
+            if (scuttle)
+            {
+                _shelf.Activate(new OriginalRow(CareerRosterShelf.ScuttleRowPrefix + "2", string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+            }
+
             return true;
         }
 
@@ -211,6 +235,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         ArgumentNullException.ThrowIfNull(rows);
         SortiePage?.BuildRows(rows);
+        Shelf?.BuildRows(rows);
         if (Page is not { } page)
         {
             return;
@@ -255,7 +280,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
         else
         {
-            Page?.Activate(row);
+            (Page ?? Shelf)?.Activate(row);
         }
 
         return null;
@@ -289,6 +314,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
         layers.AuthoredWidth = BoardFit.WideWidth;
+        if (Shelf is { } shelf)
+        {
+            // The roster stands on the bare table, no rail over it.
+            layers.Backdrop.Add(CareerLogbookChrome.Picture("table", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
+            shelf.Compose(rows, focus, layers);
+            return;
+        }
+
         CareerLogbookChrome.ComposeTable(_career.Current, layers);
         SortiePage?.Compose(rows, focus, layers);
         if (Page is not { } page)

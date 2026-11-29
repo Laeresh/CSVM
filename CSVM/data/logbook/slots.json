@@ -8,6 +8,7 @@
     { "name": "page_left", "file": "page_left.png.bin", "width": 392, "height": 462, "frames": 1, "body": [0, 0, 392, 462] },
     { "name": "page_right", "file": "page_right.png.bin", "width": 392, "height": 462, "frames": 1, "body": [0, 0, 392, 462] },
     { "name": "cover", "file": "cover.png.bin", "width": 173, "height": 211, "frames": 1, "body": [24, 24, 125, 163], "label": [38.5, 86.5, 96, 38] },
+    { "name": "spine", "file": "spine.png.bin", "width": 100, "height": 416, "frames": 2, "body": [8, 6, 84, 400], "frameNames": ["gang", "blank"], "label": [28, 66, 44, 280] },
     { "name": "leaf", "file": "leaf.png.bin", "width": 420, "height": 490, "frames": 1, "body": [14, 14, 392, 462] },
     { "name": "rail", "file": "rail.png.bin", "width": 1067, "height": 49, "frames": 1, "body": [0, 0, 1067, 47], "gang": [0, 0, 142, 47], "tabs": [142, 0, 747, 47], "cash": [889, 0, 178, 47] },
     { "name": "tab_plate", "file": "tab_plate.png.bin", "width": 71, "height": 38, "frames": 2, "body": [0, 0, 71, 38], "frameNames": ["off", "on"] },

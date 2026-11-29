@@ -263,6 +263,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>Raises a pending event's box over the showing page, as the bridge does on arrival.</summary>
     internal void AskEvent() => _bridge.AskEvent();
 
+    /// <summary>Asks before scuttling the saved gang <paramref name="name"/>, as the bridge's SCUTTLE does.</summary>
+    internal void AskScuttle(string name) => _bridge.AskScuttle(name);
+
     /// <summary>Opens the sortie's three boards over a fresh draft, on the briefing.</summary>
     internal void OpenSortie(CareerSortieDraft draft) => _sorties.Open(draft);
 

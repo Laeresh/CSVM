@@ -263,16 +263,99 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheHub_ScuttlesAfterAsking()
+    public void TheChart_OffersNoScuttle_AndTheRosterScuttlesTheGangUnderItsPlaque_AfterAsking()
     {
         var shell = Bridge(logbook: true, out var career);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerBridgePage.ScuttleKey);
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, CareerRosterPage.NameKey);
+        shell.Step(new MenuCommands { Typed = "Black Kestrels" });
+        Press(shell, CareerRosterPage.StartKey);
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.CareerKey);
+        string kestrels = CareerRosterShelf.ScuttleRowPrefix + career.Careers.ToList().IndexOf("Black Kestrels").ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        Press(shell, CareerBridgePage.ScuttleKey);
-        Assert.NotNull(career.Current);
+        Press(shell, kestrels);
+        Assert.Equal("Scuttle Black Kestrels? The gang and its save are gone for good.", shell.Dialog!.Message);
+        Press(shell, OriginalShell.DialogNoKey);
+        Assert.Equal(2, career.Careers.Count);
+        Press(shell, kestrels);
         Press(shell, OriginalShell.DialogYesKey);
 
         Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
-        Assert.Empty(career.Careers);
+        Assert.Null(career.Current);
+        Assert.Equal(new[] { "Rusty Gulls" }, career.Careers);
+        Assert.Equal(new[] { CareerRosterPage.GangRowPrefix + "0", CareerRosterShelf.ScuttleRowPrefix + "0", CareerRosterPage.NameKey, CareerRosterPage.StartKey },
+            shell.Rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public void TheRoster_StandsTheGangsSpinesOnTheBareWideTable_ATypedNameStartsAGang_AndASpineOpensOne()
+    {
+        var shell = Shell(logbook: true, out var career);
+        Press(shell, OriginalShell.CareerKey);
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
+        var board = shell.Compose();
+        Assert.Equal(BoardFit.WideWidth, board.AuthoredWidth);
+        Assert.DoesNotContain(board.Pictures, p => p.Art.Name.EndsWith("rail.png.bin", StringComparison.Ordinal));
+        Assert.Equal(CareerRosterPage.NameKey, shell.FocusedKey);
+        Assert.False(Row(shell, CareerRosterPage.StartKey).Enabled);
+
+        // The name box takes typing and an erase, and START lives once the name can start a gang.
+        Press(shell, CareerRosterPage.NameKey);
+        Assert.True(shell.CapturingText);
+        shell.Step(new MenuCommands { Typed = "Rusty Gullz" });
+        shell.Step(new MenuCommands { Erase = true });
+        shell.Step(new MenuCommands { Typed = "s" });
+        Assert.Equal("Rusty Gulls", Row(shell, CareerRosterPage.NameKey).Label);
+        Assert.True(Row(shell, CareerRosterPage.StartKey).Enabled);
+        Press(shell, CareerRosterPage.StartKey);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal(new[] { "Rusty Gulls" }, career.Careers);
+
+        // A taken name is refused under START.
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, CareerRosterPage.NameKey);
+        shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
+        Assert.False(Row(shell, CareerRosterPage.StartKey).Enabled);
+        Assert.Contains(Lines(shell), l => l == CareerRosterContent.Refusal(career, "Rusty Gulls"));
+
+        // The saved gang's spine stands left of the blank log, both inside the board, and opens it onto the Chart.
+        var spine = Row(shell, CareerRosterPage.GangRowPrefix + "0");
+        Assert.Equal("Rusty Gulls", spine.Label);
+        Assert.True(spine.X + spine.Width < Row(shell, CareerRosterPage.NameKey).X && spine.X > 0f);
+        Assert.Contains(Lines(shell), l => l == "RUSTY GULLS");
+        Press(shell, CareerRosterPage.GangRowPrefix + "0");
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal(0, shell.Logbook!.Tab);
+        Assert.Equal("Rusty Gulls", career.Current!.Name);
+    }
+
+    [Fact]
+    public void TheRoster_ShelvesEightGangsAndTheBlankLog_AcrossTheBoard()
+    {
+        var shell = Shell(logbook: true, out var career);
+        for (int i = 0; i < 9; i++)
+        {
+            Assert.True(career.Start("Gang " + i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        career.Close();
+        Press(shell, OriginalShell.CareerKey);
+
+        var spines = shell.Rows.Where(r => r.Key.StartsWith(CareerRosterPage.GangRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(8, spines.Count);
+        Assert.Equal(8, shell.Rows.Count(r => r.Key.StartsWith(CareerRosterShelf.ScuttleRowPrefix, StringComparison.Ordinal)));
+        var start = Row(shell, CareerRosterPage.StartKey);
+        Assert.True(spines[0].X > 0f && start.X + start.Width < BoardFit.WideWidth);
+        Assert.All(spines.Zip(spines.Skip(1)), p => Assert.True(p.First.X + p.First.Width < p.Second.X));
+        Assert.True(spines[^1].X + spines[^1].Width < start.X);
+
+        // The empty name box asks for a name while the cursor stands elsewhere.
+        Assert.Equal(spines[0].Key, shell.FocusedKey);
+        Assert.Contains(Lines(shell), l => l == "NAME THE GANG");
     }
 
     [Fact]

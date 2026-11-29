@@ -118,7 +118,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 28. ☑ Ledger spread
 29. ☐ Timeline spread
 30. ☐ Salvage spread
-31. ☐ Gang roster: a logbook per gang
+31. ☑ Gang roster: a logbook per gang
 32. ☑ The sortie frame: the sortie chart on the table
 33. ☑ Briefing on the sortie chart
 34. ☐ Flight check: the roster clipboard and its pick sheets
@@ -1554,7 +1554,71 @@ C34's plane sheet replaces it.
 (`CSVM/src/UI/Menu/Original/CareerPlanePickPage.cs:79`, `:92`); D41 deletes it only once C34 has
 landed.
 
-## C31 ☐ Gang roster: a logbook per gang
+## C31 ☑ Gang roster: a logbook per gang
+
+**Landed.** The CAREER door under `--career-logbook` opens the bare table, no rail, with the saved gangs'
+logs standing side by side spine out, each with its name down the spine and SCUTTLE under it, and the
+blank log for a new gang last, its label the name box with START under it. A spine opens its gang onto the
+Chart. SCUTTLE moved here from the Chart's moored column. No save change and no dice draw. By file:
+- `UI/Menu/Original/CareerRosterShelf.cs` (new, with its `.uid`): the page, over `CareerRosterContent` and
+  the scrapbook roster. Rows: per gang its spine (`CareerRosterPage.GangRowPrefix`, `GangLabel`, 84x400)
+  and SCUTTLE under it (`ScuttleRowPrefix`, `LB_SCUTTLE_<n>`), then the blank log's label as the name box
+  (`CareerRosterPage.NameKey`, its label `OriginalCareerScreen.Draft`) and START (`StartKey`, live while
+  `NameRefusal` passes). Up to eight gangs (the scrapbook's `ListedGangs`) and the blank log: nine logs at a
+  pitch of 100, the row centred (`SpineX`), the spines from y 70, the plaques 14 under them. A press on a
+  spine, the box or START goes through `OriginalLogbookScreen.ScrapbookAction` to `CareerRosterPage`, so
+  opening (onto the Chart, or salvage while a pool waits), starting and the typed name (the shell's
+  `TypeText` on `CareerRoster`, `CapturingText` on the box's key) are that page's. The empty box reads
+  "NAME THE GANG" faded while the cursor stands elsewhere; the name's refusal stands in red under START.
+- *SCUTTLE (the user's call: "move it to the screen where we choose the pirate gang, before entering
+  career mode").* `CareerBridgePage.AskScuttle(name)` is the bridge's own box and deletion, now internal and
+  taking the gang's name, reached by `OriginalCareerScreen.AskScuttle`; the roster raises it for the gang
+  under the plaque without opening it, and Scuttle deletes the save and leaves the roster standing. The
+  scrapbook bridge's SCUTTLE calls it with the open gang's name, unchanged. `CareerChartPage` drops the
+  plaque from the moored column and its comment.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: owns `CareerRoster` and routes it to the shelf; on the
+  roster `Compose` lays only the table, no rail. Back there is the router's Chart Back, which closes the
+  career to the top level as the scrapbook roster's does. `Pose` takes `career:roster-shelf` (the roster
+  aid filled to eight gangs, the cursor in the name box), `career:roster-picked` (the cursor on the third
+  spine) and `career:roster-scuttle` (that gang's scuttle box raised).
+- `UI/Menu/Original/CareerLogbookChrome.cs`: `ComposeSpine` (the slot, the words on a card turned 90
+  degrees so they run down the label, centred, or from the top with a caret for the name box) and
+  `SpineLabel`.
+- *Art.* B11 has a closed-log `cover` slot but no spine. `scripts/RenderLogbookPlaceholders.ps1` draws a
+  `spine` slot (100x416, body 8, 6, 84x400, label 28, 66, 44x280; frames `gang`, the cover's leather
+  with a brass label, and `blank`, paler leather with a paper label). Run with `-OutDir` in scratch,
+  every other slot's file came out byte-identical, so only `spine.png.bin` and the new `slots.json` line
+  were copied in.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: B14's hub scuttle case becomes the roster's: the Chart
+  has no `CB_SCUTTLE`, a second gang's SCUTTLE asks "Scuttle Black Kestrels? ...", Keep leaves both,
+  Scuttle deletes only it with no gang opened and the roster's rows follow; the roster stands on the wide
+  board without the rail, the name box takes typing and an erase, START lives once the name passes and
+  starts the gang onto the Chart, a taken name greys START and writes the refusal, the saved spine stands
+  left of the blank one and opens its gang on the Chart; nine saved gangs shelve eight spines with eight
+  SCUTTLEs and the blank log inside the board, apart, with the prompt on the empty box. Every logbook test
+  that starts a gang (`Bridge`) does so through the shelf.
+- Docs: a new `CareerRosterShelf` entry and index bullet; the `OriginalLogbookScreen`, `CareerChartPage`,
+  `CareerBridgePage` and `CareerLogbookChrome` entries and the Chart's index bullet; the `--career-logbook`
+  bullet in `docs/cli.md`.
+
+*The layout (the TODO, the user's call: "A row of spines").* The spines carry what the roster's content
+shows per gang, its name and "(finished)" once over; a gang's day is not shown, since the roster reads no
+save past `IsFinished`. *SCUTTLE per spine* is this item's reading of "for the picked gang": a press on a
+spine opens it at once, as the roster suites press it, so no gang stays picked on the roster for one
+SCUTTLE to act on, and a single SCUTTLE acting on the spine last under the cursor would scuttle whichever
+spine the pointer crossed on its way. Each gang's own plaque names no wrong one, and the box names the gang.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C31/`: `roster` (the scrapbook's roster aid: two gangs and New Gang typed),
+`roster-shelf` (eight gangs and the blank log, the caret turned with the name in its box, taken at
+`--frames=150` where the caret's blink is lit), `roster-picked` (the cursor on
+Hollywood Hellcats' spine), `roster-scuttle` (its scuttle box over the shelf) and `bridge` (the Chart
+with no SCUTTLE under WAIT A DAY and the skip).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The CAREER door shows the bare table with one closed log per saved gang and a blank one
 for a new gang; picking one slides the chart in and sets the log in its corner.
@@ -1562,10 +1626,12 @@ for a new gang; picking one slides the chart in and sets the log in its corner.
 **Evidence (confidence: lead-only).** Decision 10. The scrapbook roster lists up to eight gangs and
 has a name box and START.
 
-**Approach.** One page over the roster's content, with the name box on the blank log. <TODO: the
-layout for eight gangs plus the blank one.>
+**Approach.** One page over the roster's content, with the name box on the blank log. The layout for
+eight gangs plus the blank one (the user's call): a row of spines across the 16:9 board, each gang's
+name on its spine, the blank log last with the name box and START.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page over a content class that holds every line and
+action, on B15's pattern; the judgement is where SCUTTLE stands for a gang that a press opens at once.
 
 **Verify.** The roster suites' start, open and typed-name cases through the new page.
 

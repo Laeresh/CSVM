@@ -338,6 +338,26 @@ internal sealed class CareerLogbookChrome
         }
     }
 
+    /// <summary>A closed log standing spine out with its body's top left at (x, y), a saved gang's or the
+    /// <paramref name="blank"/> one. Its <paramref name="words"/> run down the label, top to bottom as a spine reads.
+    /// They stand centred, or from the top as a name box's with a <paramref name="caret"/>. <paramref name="focus"/> outlines a row on it.</summary>
+    public void ComposeSpine(BoardLayers layers, float x, float y, bool blank, string words, OriginalRow? focus, BoardCaret? caret = null, BoardTint? colour = null)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Pictures.Add(Picture("spine", x - 8f, y - 6f, 100f, 416f, frame: blank ? 1 : 0));
+        var (lx, ly, lw, lh) = SpineLabel(x, y);
+        float size = ChromeType.Size(ChromeSize.Body), midX = lx + (lw / 2f), midY = ly + (lh / 2f);
+        var card = Card(90f, midX, midY);
+        card.Lines.Add(new BoardLine(words.ToUpperInvariant(), midX - (lh / 2f) + 8f, BoardLine.InkCentredTop(midY - (lw / 2f), lw, size), lh - 16f, size, BoardInk.Row,
+            Justify: caret == null ? BoardJustify.Center : BoardJustify.Left, Caret: caret, Bold: true, Colour: colour ?? PlateInk)
+        { Marquee = caret == null });
+        layers.AddPage(card, 0f);
+        if (focus != null)
+        {
+            Outline(focus, 0f, layers);
+        }
+    }
+
     /// <summary>The top of a tag hung over a page's list beside <paramref name="row"/>: under it while the tag stays above
     /// the page's foot, else over it. Never on the row.</summary>
     internal static float TagTop(OriginalRow row)
@@ -355,6 +375,9 @@ internal sealed class CareerLogbookChrome
         float cy = anchor.Y < y + (TagHeight / 2f) ? y + TagPinInset : y + TagHeight - TagPinInset;
         return (cx, cy);
     }
+
+    /// <summary>A standing log's label, where its words run, for the body's top left at (x, y) (<c>slots.json</c>'s spine).</summary>
+    internal static (float X, float Y, float Width, float Height) SpineLabel(float x, float y) => (x + 20f, y + 60f, 44f, 280f);
 
     /// <summary>One frame of a logbook slot at its authored size, or stretched to a drawn size. A slot's frames
     /// run left to right, where a board's strip stacks them, so a frame is a crop of the file.</summary>

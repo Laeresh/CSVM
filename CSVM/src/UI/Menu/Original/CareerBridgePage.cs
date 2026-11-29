@@ -116,8 +116,8 @@ internal sealed class CareerBridgePage : CareerScrapbookPage
                 // As the base defence: a gang that cannot fly it lands on CONTRACTS, where ABANDON declines it.
                 FlyOrContracts();
                 break;
-            case ScuttleKey:
-                AskScuttle();
+            case ScuttleKey when Career.Current is { } state:
+                AskScuttle(state.Name);
                 break;
             case BridgeBackKey:
                 Back();
@@ -173,6 +173,21 @@ internal sealed class CareerBridgePage : CareerScrapbookPage
         Host.RaiseDialog(box.Message, DialogIcon.Query, answers);
     }
 
+    /// <summary>SCUTTLE asks first: the gang <paramref name="name"/> and its save are gone for good. The logbook's
+    /// roster asks the same of a gang it has not opened.</summary>
+    internal void AskScuttle(string name)
+    {
+        Host.RaiseDialog(
+            "Scuttle " + name + "? The gang and its save are gone for good.",
+            DialogIcon.Query,
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Scuttle", () =>
+            {
+                Career.Delete(name);
+                Host.Open(OriginalScreen.CareerRoster);
+            }),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
+    }
+
     // The taken base defence's or event sortie's boards, else CONTRACTS when the gang cannot fly it.
     private void FlyOrContracts()
     {
@@ -184,25 +199,5 @@ internal sealed class CareerBridgePage : CareerScrapbookPage
         {
             Host.Open(OriginalScreen.CareerContracts);
         }
-    }
-
-    // SCUTTLE asks first: the gang and its save are gone for good.
-    private void AskScuttle()
-    {
-        if (Career.Current is not { } state)
-        {
-            return;
-        }
-
-        string name = state.Name;
-        Host.RaiseDialog(
-            "Scuttle " + name + "? The gang and its save are gone for good.",
-            DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Scuttle", () =>
-            {
-                Career.Delete(name);
-                Host.Open(OriginalScreen.CareerRoster);
-            }),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
     }
 }

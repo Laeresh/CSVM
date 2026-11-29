@@ -121,6 +121,17 @@ $blueprint = '<div class="sheet bp"><div class="un" style="width:100%;height:100
     '<rect x="462" y="432" width="210" height="60" fill="#24507a" stroke="#e6eef5" stroke-width="1.5"/><rect x="482" y="479" width="170" height="6" fill="none" stroke="#e6eef5"/>' +
     '</svg></div></div>'
 
+# A closed log standing on the roster's shelf, spine out: the cover's leather with raised bands top
+# and bottom and an upright label the game writes the gang's name down. The blank log for a new gang
+# is paler, its label bare paper for the name box. Positions are fractions of the spine's body.
+$band = { param($top) "<i style=`"position:absolute;left:0;right:0;top:$top%;height:1.5%;background:#4a220e;box-shadow:0 1px 0 #c27a44`"></i>" }
+$spineBody = { param($leather, $label)
+    "<div style=`"border-radius:3px;background:linear-gradient(90deg,$leather);box-shadow:inset 0 0 0 2px #4a220e,2px 3px 5px #0009`">" +
+    (& $band 5) + (& $band 9.5) + (& $band 89) + (& $band 93.5) +
+    "<i style=`"position:absolute;left:23.81%;top:15%;width:52.38%;height:70%;background:$label;border:1px solid #3c2d10;box-sizing:border-box;box-shadow:0 1px 2px #0008`"></i></div>" }
+$spineGang = & $spineBody '#4a220e,#8a4a22 18%,#a45d2c 45%,#8a4a22 75%,#4a220e' 'linear-gradient(90deg,#a8823a,#e2c67c 50%,#a8823a)'
+$spineBlank = & $spineBody '#6e4a26,#b48a5a 18%,#c9a271 45%,#b48a5a 75%,#6e4a26' '#efe6cc'
+
 $pin = { param($fill, $on) "<div><svg class=`"mapsvg`" width=`"100%`" height=`"100%`" viewBox=`"-1.8 -1.8 15.6 15.6`"><g class=`"pin $on`"><rect width=`"12`" height=`"12`" style=`"fill:var(--$fill)`" stroke=`"#1e1711`"/></g></svg></div>" }
 
 $slots = @(
@@ -130,6 +141,7 @@ $slots = @(
     (Slot 'page_left' 392 462 @(0, 0, 392, 462) @(Put 0 0 392 462 '<div class="pg l"></div>') @{ Zoom = $ZLog })
     (Slot 'page_right' 392 462 @(0, 0, 392, 462) @(Put 0 0 392 462 '<div class="pg r"></div>') @{ Zoom = $ZLog })
     (Slot 'cover' 173 211 @(24, 24, 125, 163) @(Put 24 24 125 163 '<div class="closed"><span class="lbl" style="width:115.2px;height:45.6px"></span></div>') @{ Json = '"label": [38.5, 86.5, 96, 38]' })
+    (Slot 'spine' 100 416 @(8, 6, 84, 400) @((Put 8 6 84 400 $spineGang), (Put 8 6 84 400 $spineBlank)) @{ FrameNames = @('gang', 'blank'); Json = '"label": [28, 66, 44, 280]' })
     (Slot 'leaf' 420 490 @(14, 14, 392, 462) @(Put 14 14 392 462 '<div class="leaf" style="opacity:1"></div>') @{ Zoom = $ZLog })
     (Slot 'rail' 1067 49 @(0, 0, 1067, 47) @(Put 0 0 1067 46.667 '<div class="rail"><div class="id"></div><div class="tabs"></div><div class="cash"></div></div>') @{ Scope = 'vA'; Json = '"gang": [0, 0, 142, 47], "tabs": [142, 0, 747, 47], "cash": [889, 0, 178, 47]' })
     (Slot 'tab_plate' 71 38 @(0, 0, 71, 38) @((Put 0 0 71 38 '<span class="tab"></span>'), (Put 0 0 71 38 '<span class="tab on"></span>')) @{ Scope = 'vA'; FrameNames = @('off', 'on') })

@@ -11,7 +11,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Chart tab, the career's hub: the strategic map on the table below the rail with the log
 /// closed in its corner. A pin picks its port, whose string tag carries TRAVEL. The moored note heads WAIT A
-/// DAY, the skip, the event sortie and SCUTTLE. The telegram, the coming events, the stopwatches and the
+/// DAY, the skip and the event sortie. The telegram, the coming events, the stopwatches and the
 /// figures lie where no pin or tag can be. The words are <see cref="CareerChartContent"/>'s and the map's.
 /// </summary>
 internal sealed class CareerChartPage : CareerLogbookPage
@@ -120,8 +120,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 100f, PlaqueHeight - 4f, CareerMapContent.CanTravel(state, pick), 0, null));
         }
 
-        // The bridge's own rows under the moored note, its keys kept. SCUTTLE stays on the hub until the
-        // Ledger spread takes it (C28).
+        // The bridge's own rows under the moored note, its keys kept. SCUTTLE is the roster's (CareerRosterShelf).
         var plaques = new List<(string Key, string Label, bool Enabled)>
         {
             (CareerBridgePage.WaitKey, "WAIT A DAY", CareerBridgeContent.CanWait(state)),
@@ -132,7 +131,6 @@ internal sealed class CareerChartPage : CareerLogbookPage
             plaques.Add((CareerBridgePage.EventSortieKey, sortie.Label, sortie.Live));
         }
 
-        plaques.Add((CareerBridgePage.ScuttleKey, "SCUTTLE", true));
         for (int i = 0; i < plaques.Count; i++)
         {
             rows.Add(new OriginalRow(plaques[i].Key, plaques[i].Label, OriginalRowKind.TextButton,
