@@ -512,10 +512,19 @@ wheat young, stubble) and for the row direction to follow B4's turned fields. Re
 their look fits; generate cards beside the vegetation models where it does not. Prairie tufts (the
 gap B3 found: Rich adds almost nothing on prairie) may ride the same path.
 
+C1's crop rows only read well from the right perspective (the user's judgement). The Plains own their
+field textures, row spacing, row direction and crop heights, so D11 is free to improve on the
+technique rather than copy it. Prototype at least two candidates on the same fields and compare them in
+one montage: for example shells whose height map is generated from the field's own rows (so the rows
+hold their shape from any heading), row-aligned geometry strips near the camera, or a depth effect in
+the field ground shader; and judge each looking along the rows, across them and diagonally, at 30 m
+and 150 m, against C1's card rows as the baseline.
+
 **Model recommendation.** <TODO>
 
 **Verify.** A montage at 30 to 150 m over a ripe, a young and a stubble field with Rich on and off, rows
-on a turned and an unturned field, for the user's verdict; desert and islands hashes unchanged; frame
+on a turned and an unturned field, each candidate looking along, across and diagonally to the rows
+beside C1's card rows, for the user's verdict; desert and islands hashes unchanged; frame
 cost near the ground noted for the Deck.
 
 **⚠ Traps.** Cover is a render-side Rich layer: it must not touch the deterministic world or the
