@@ -448,7 +448,8 @@ public class TileSolverTests
         for (int seed = 1; seed <= 8; seed++)
         {
             var g = GeneratedWorld.Solve(Islands, seed)!;
-            Assert.InRange(g.Landmarks.Count, 1, v.Cones);
+            // A large pad (C15) may take the only land a cone fits on.
+            Assert.InRange(g.Landmarks.Count, g.Pads.Any(p => p.Size == GeneratedWorld.PadSize.Large) ? 0 : 1, v.Cones);
             foreach (var l in g.Landmarks)
             {
                 Assert.False(g.WaterAt(l.Position.X, l.Position.Z), $"seed {seed}: {l.Kind} at {l.Position} in the sea");
@@ -528,6 +529,25 @@ public class TileSolverTests
         Assert.All(Enumerable.Range(0, 64), k => Assert.False(desert.LagoonAt(desert.Centre.X + (k * 97f) - 3000f, desert.Centre.Y + (k * 131f % 6000f) - 6000f)));
     }
 
+    // Every pair of edges that meet carries matching seams, and an inner edge joins the same turned tile's next cell.
+    internal static void AssertLinksMatch(TileSolver.Placement[] placed, int n, int repeat, SeamTiles? tiles = null)
+    {
+        var set = tiles ?? Desert;
+        foreach (var (a, sa, b, sb) in TileSolver.Links(n, repeat))
+        {
+            var (pa, pb) = (placed[a], placed[b]);
+            string? ea = set.EdgeOf(pa.Tile, pa.Rotation, sa, pa.Dx, pa.Dz), eb = set.EdgeOf(pb.Tile, pb.Rotation, sb, pb.Dx, pb.Dz);
+            if (ea == null || eb == null)
+            {
+                var (sx, sz) = SeamTiles.Step(sa);
+                Assert.True(ea == null && eb == null && pa.Tile == pb.Tile && pa.Rotation == pb.Rotation && pb.Dx == pa.Dx + sx && pb.Dz == pa.Dz + sz,
+                    $"cells {a} and {b}: {pa} against {pb}");
+                continue;
+            }
+            Assert.Equal(SeamTiles.Reverse(ea), eb);
+        }
+    }
+
     // How many islands: land corners joined through 4-neighbours.
     private static int LandPieces(bool[,] sea)
     {
@@ -576,23 +596,4 @@ public class TileSolverTests
 
     // The 2 x 2 flat base, the pin these tests reason about; a strike pins the airfield (GeneratedSites.BaseTile).
     private static int BaseTile() => Desert.Tiles.Select(t => t.Name).ToList().IndexOf("base-flat");
-
-    // Every pair of edges that meet carries matching seams, and an inner edge joins the same turned tile's next cell.
-    private static void AssertLinksMatch(TileSolver.Placement[] placed, int n, int repeat, SeamTiles? tiles = null)
-    {
-        var set = tiles ?? Desert;
-        foreach (var (a, sa, b, sb) in TileSolver.Links(n, repeat))
-        {
-            var (pa, pb) = (placed[a], placed[b]);
-            string? ea = set.EdgeOf(pa.Tile, pa.Rotation, sa, pa.Dx, pa.Dz), eb = set.EdgeOf(pb.Tile, pb.Rotation, sb, pb.Dx, pb.Dz);
-            if (ea == null || eb == null)
-            {
-                var (sx, sz) = SeamTiles.Step(sa);
-                Assert.True(ea == null && eb == null && pa.Tile == pb.Tile && pa.Rotation == pb.Rotation && pb.Dx == pa.Dx + sx && pb.Dz == pa.Dz + sz,
-                    $"cells {a} and {b}: {pa} against {pb}");
-                continue;
-            }
-            Assert.Equal(SeamTiles.Reverse(ea), eb);
-        }
-    }
 }

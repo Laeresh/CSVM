@@ -341,7 +341,10 @@ public class GeneratedSitesTests
                 Assert.True(new Vector2(c.X - o.Position.X, c.Z - o.Position.Z).Length() >= o.Radius + 19f, $"candidate ({c.X:0},{c.Z:0}) on {o.Name}")));
             var strike = CareerSorties.Generate(Chapter, contract, catalogue, 1);
             Assert.NotNull(strike);
-            Assert.All(strike!.Targets, t => Assert.True(new Vector2(t.X, t.Z).DistanceTo(site.GetCenter()) <= GeneratedSites.BaseRadius));
+            // C15: its buildings stand on the pads it asks for, the airfield offered among them as a large one.
+            Assert.Contains(catalogue.Pads, p => p.Size == GeneratedWorld.PadSize.Large && new Vector2(p.Position.X, p.Position.Z) == site.GetCenter());
+            Assert.All(strike!.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab), t =>
+                Assert.Contains(catalogue.Pads, p => new Vector2(t.X - p.Position.X, t.Z - p.Position.Z).Length() <= p.Radius));
             // The pad is level: the tile writes it flat and the swell holds still over it.
             var heights = catalogue.GroundCandidates.Select(c => grid.HeightAt(c.X, c.Z)).ToList();
             Assert.True(heights.Max() - heights.Min() < 0.5f, $"base heights {heights.Min():0.0}..{heights.Max():0.0}");

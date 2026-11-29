@@ -266,6 +266,88 @@ def outline(rng, theta, radius, rough=0.25):
     return radius * r
 
 
+# Set pieces, the multi-cell flat tiles every biome lays the same way on its own plain (PLAN-generated-biomes C15).
+# The flat base ("base-flat"): 2 x 2 cells, (x, z) from the footprint's low corner, the plain seam on its eight outer
+# unit edges, a pad of BASE_PAD metres (ragged by about 12 %) easing over BASE_EASE into the relief: the large base pad,
+# a level patch over 1 km across that a world lays after its fill (GeneratedWorld's pads.large).
+BASE_CELLS = [(0, 0), (1, 0), (0, 1), (1, 1)]
+BASE_EDGES = 8
+BASE_PAD = 650.0
+BASE_EASE = 220.0
+
+# The airfield a strike pins: 3 x 2 cells, the plain seam on its ten outer unit edges, a level pad over AIRFIELD_PAD
+# (x0, z0, x1, z1 metres from the box's low corner) with a ragged rim about AIRFIELD_RAG wide, easing over BASE_EASE to
+# zero before the box's edges. AIRFIELD_PAVED lists its paved quads (a0, b0, a1, b1, 64 m quads, ends exclusive): a
+# 1280 x 64 m runway, a taxiway and an apron. Paved ground is where no clutter, stone or plant grows. TUNE.
+AIRFIELD_CELLS = [(x, z) for z in range(2) for x in range(3)]
+AIRFIELD_PAD = (640.0, 320.0, 2432.0, 1664.0)
+AIRFIELD_RAG = 50.0
+AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 20, 34, 22)]
+
+# What stands on each set piece: (kind, name, x, z, heading, radius[, chapter]), as a landform's OBJECTS. A node with no
+# chapter is C2's. The base is a small outpost round the pad's middle. The airfield's hangars line the apron's south
+# side under a row of lamps, C2's two big sound stages beside C1's airport hangars; C1's control tower and water tower
+# stand past the apron's east end, C2's radio masts beyond them, and C1's fuel depot well south-west. TUNE.
+BASE_OBJECTS = [
+    ("node", "filmbuild08.flt", 860.0, 1150.0, 90.0, 60.0),
+    ("node", "filmbuild01.flt", 760.0, 980.0, 0.0, 36.0),
+    ("node", "filmbuild01.flt", 830.0, 980.0, 0.0, 36.0),
+    ("node", "filmbuild08.flt", 860.0, 1230.0, 90.0, 60.0),
+    ("node", "radiofarm", 1330.0, 820.0, 0.0, 50.0),
+    ("node", "apbuild03.flt", 1000.0, 880.0, 0.0, 8.0),
+    ("node", "apbuild03.flt", 1030.0, 880.0, 0.0, 8.0),
+    ("node", "apbuild03.flt", 1060.0, 880.0, 0.0, 8.0),
+    ("node", "resbuild04.flt", 1080.0, 1250.0, 90.0, 12.0),
+    ("node", "resbuild04.flt", 1110.0, 1250.0, 90.0, 12.0),
+]
+AIRFIELD_OBJECTS = [
+    ("node", "filmbuild08.flt", 1720.0, 1210.0, 0.0, 60.0),
+    ("node", "filmbuild08.flt", 1800.0, 1210.0, 0.0, 60.0),
+    ("node", "aphngr02.flt", 1890.0, 1240.0, 0.0, 34.0, "C1"),
+    ("node", "aphngr01.flt", 1960.0, 1245.0, 0.0, 18.0, "C1"),
+    ("node", "apbuild01.flt", 2005.0, 1248.0, 0.0, 12.0, "C1"),
+    ("node", "apbuild01.flt", 2035.0, 1248.0, 0.0, 12.0, "C1"),
+    ("node", "aphngr02.flt", 2100.0, 1240.0, 0.0, 34.0, "C1"),
+    ("node", "ap_radiotwr", 2230.0, 1330.0, 0.0, 8.0, "C1"),
+    ("node", "ap_h2otwr.flt", 2280.0, 1220.0, 0.0, 6.0, "C1"),
+    ("node", "radiofarm", 2330.0, 1400.0, 0.0, 50.0),
+    ("node", "fuel_station.flt", 1000.0, 640.0, 0.0, 150.0, "C1"),
+    ("node", "fuel_truck01", 1600.0, 1300.0, 90.0, 10.0, "C1"),
+] + [("node", "ap_lightpole.flt", 1696.0 + 64.0 * k, 1271.0, 0.0, 2.0, "C1") for k in range(8)]
+
+# The textures over the airfield's paved quads in draw order, as a landform's PAINT: C1's own, tarmac01 (a 64 m runway,
+# dashed centre line, one repeat across) with tarmac_lines thresholds and tarmac_skid01 touchdown marks, tarmac_road01 (a
+# yellow-lined taxiway), tarmac06 apron under tarmac_planespot. The last field of the runway is the span of v its width
+# takes: tarmac01 carries a 5 m sand verge each side (rows 0..10 of 128), which crossed the taxiway's mouth.
+AIRFIELD_RUNWAY_ACROSS = (11.0 / 128.0, 117.0 / 128.0)
+AIRFIELD_PAINT = [
+    ("C1", "tarmac01", (960.0, 1536.0, 2112.0, 1600.0), "x", 64.0, False, AIRFIELD_RUNWAY_ACROSS),
+    ("C1", "tarmac_lines", (896.0, 1536.0, 960.0, 1600.0), "z", 64.0, False),
+    ("C1", "tarmac_lines", (2112.0, 1536.0, 2176.0, 1600.0), "z", 64.0, False),
+    ("C1", "tarmac_skid01", (960.0, 1536.0, 1216.0, 1600.0), "z", 64.0, True),
+    ("C1", "tarmac_skid01", (1856.0, 1536.0, 2112.0, 1600.0), "z", 64.0, True),
+    ("C1", "tarmac_road01", (1920.0, 1408.0, 1984.0, 1536.0), "z", 64.0, False),
+    ("C1", "tarmac06", (1664.0, 1280.0, 2176.0, 1408.0), "x", 64.0, False),
+    ("C1", "tarmac_planespot", (1664.0, 1280.0, 2176.0, 1408.0), "x", 128.0, True),
+]
+
+
+def base_pad(rng, x, z):
+    """The base's pad (BASE_CELLS): level ground about 1.3 km across in the footprint's middle, 1 on it."""
+    mx, mz = x.max() / 2, z.max() / 2
+    rim = outline(rng, np.arctan2(z - mz, x - mx), BASE_PAD, 0.12)
+    return smoothstep(rim + BASE_EASE, rim, np.hypot(x - mx, z - mz))
+
+
+def airfield_pad(rng, x, z):
+    """The airfield's pad: AIRFIELD_PAD level, its ragged rim easing out by BASE_EASE."""
+    x0, z0, x1, z1 = AIRFIELD_PAD
+    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+    out = np.hypot(np.maximum(np.abs(x - mx) - (x1 - x0) / 2, 0), np.maximum(np.abs(z - mz) - (z1 - z0) / 2, 0))
+    rim = outline(rng, np.arctan2(z - mz, x - mx), AIRFIELD_RAG, 0.5)
+    return smoothstep(rim + BASE_EASE, rim, out)
+
+
 def corner_mask(values, wu, wv):
     """The corners' values, bilinear at warped tile positions wu, wv."""
     return (values[(0, 0)] * (1 - wu) * (1 - wv) + values[(1, 0)] * wu * (1 - wv)

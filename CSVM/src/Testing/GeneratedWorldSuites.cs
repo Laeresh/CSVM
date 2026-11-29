@@ -54,12 +54,21 @@ internal static class GeneratedWorldSuites
             bool applied = lab.Apply();
             var after = GeneratedWorld.Solve(SeamTiles.Load("desert"), 1);
             int rose = 0, fell = 0;
+            float fade = before!.Profile.Pads.FadeMetres + 128f;
+            // Deeper hills move field pads, which level the ground to their own mean, so pad ground is not compared.
+            // The two quads past the fade cover the height samples the levelling's interpolation reaches.
+            bool OnPad(float x, float z) => before.Pads.Concat(after!.Pads).Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < (1.3f * p.Radius) + fade);
             for (int i = 0; i < 64; i++)
             {
                 for (int j = 0; j < 64; j++)
                 {
                     float x = GeneratedWorld.Centre.X + ((i - 31.5f) * 250f), z = GeneratedWorld.Centre.Y + ((j - 31.5f) * 250f);
-                    float dh = after!.HeightAt(x, z) - before!.HeightAt(x, z);
+                    if (OnPad(x, z))
+                    {
+                        continue;
+                    }
+
+                    float dh = after!.HeightAt(x, z) - before.HeightAt(x, z);
                     rose += dh > 0.01f ? 1 : 0;
                     fell += dh < -0.01f ? 1 : 0;
                 }

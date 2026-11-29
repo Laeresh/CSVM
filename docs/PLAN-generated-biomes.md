@@ -88,8 +88,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, missions over the islands
 
 13. ☑ Career missions fly over a generated island world
-14. ☐ The board offers island contracts
-15. ☐ Base pads in three sizes, on both biomes
+14. ☑ The board offers island contracts
+15. ☑ Base pads in three sizes, on both biomes
 
 ## Dependency and parallelism notes
 
@@ -1466,8 +1466,114 @@ when to use it. Base pads in sizes are C15; C13 places a strike's buildings as t
 
 **Model recommendation.** medium.
 
-## C15 ☐ Base pads in three sizes, on both biomes
+## C15 ☑ Base pads in three sizes, on both biomes
 
+**Landed.** A generated world lays flat base pads in three sizes on both biomes, and a strike or a ground defence asks for
+the sizes it needs and stands its buildings on them.
+
+- **The cost decided the shapes.** The small (about 100 m) and medium (about 300 m) pads are no tiles: a 1 km tile holds
+  either many times over, and a world-space levelling held like a pin costs no seam or tile. The large pad is the 2 x 2
+  tile set piece the desert already carried as `base-flat` (weight 0, unused since the airfield took the strike), its
+  level pad about 1.3 km across with C2's outpost on it. The islands gain the same tile on their plain with `LL` on its
+  eight outer edges: one tile, no seam, so the guaranteed-solve set is unchanged (B8's 87 patterns). `islands.json` is
+  92 tiles, 608,912 bytes (C13 584,417, +24 KB), its first 91 tiles equal to the committed file's (parsed). The desert's
+  tile file does not change.
+- **The core holds the set pieces.** `tile_core.py` now holds the flat base and the airfield (cells, pad shapes, objects
+  and paint), which `desert_tiles.py` and `island_tiles.py` both import, so the islands no longer import the desert. The
+  desert's two set pieces regenerate byte-identical (heights, ground, objects and paint checked against `desert.json`).
+- **Large pads after the fill.** `TileSolver.Lay` puts a count of `base-flat` (the profile's `pads.large_min` to
+  `large_max`, drawn on its own seeded stream) over a solved grid. A box needs a ring of one-cell cells round it off the
+  border, the pins and other multi-cell tiles, and no sea corner in it. Each neighbour across an outer edge takes the
+  one-cell tile with its own seams but `LL` facing the box. The islands' three plain seams would leave a box whose eight
+  edges are all `LL` in about 1 in 6,500 blocks, so overlaying where the fill already matched (as `Overlay` lays the upper
+  mesas) would almost never lay one; re-seaming the ring needs no new tile, since every corner-consistent seam set has
+  one. Only the box and its ring change. The grid holds the swell, hills, highlands and channels off a large pad as off a
+  pin, and a cone keeps its foot off its box (pins keep their wider hold).
+- **Small and medium pads in a world-space field.** After the fields, `Grid.FieldPads` tries sites 256 m apart in a
+  seeded order, medium first. A site's ground out to 1.3 times its radius plus `fade_metres` must stand 5 m over the beach,
+  off tile rock, water, paving and channel beds, its levelled part rising no more than `relief` and its fade's ring within
+  twice that of the level, clear of held boxes, cones' feet and `spacing` from other pads. `Level` sets the ground to the
+  middle's mean inside a noise-ragged rim (1 to 1.3 times the radius), easing back over the fade, so no edge follows the
+  quads, and turns the tile's scrub inside the rim to sand, a clearing the scrub edge field blends (B11's fields).
+  The Rich density mask is 0 on every pad, large ones included (`Grid.PadAt`), so the brush stands no plant there. No jungle valley turns
+  a pad's sand to scrub.
+- **The profile's `pads` group** (both biomes): `small` 1 to 3, `medium` 0 to 2, `large` 0 to 1, radii 60, 170 and 500 m,
+  `spacing` 1,500 m. The desert's `fade_metres` 150 and `relief` 30; the islands' 200 and 50, since their hills left a
+  medium pad on 22 of 100 worlds at 30 m (now 53).
+- **The catalogue offers them.** `SiteCatalogue.Pads` (`PadSite`: size, middle, level radius, the height a flight clears
+  it at). `GeneratedSites.Build` offers the grid's pads, each pinned base (the strike's airfield) as a large pad of
+  `BaseRadius`, and each landmark with a `PadRadius` (a dormant cone's top or caldera floor, 96 m) as a small pad. A
+  caldera floor is crater rock, so it comes from its pad radius, not through the `!rock` ground rule.
+- **The mission's request.** `MissionGenerator.PadsFor(contract)`, on its own `"pads"` stream: a strike asks one or two
+  pads of different sizes, a ground defence one small or medium, every other job none. `OnPads` takes, per size, a pad of
+  that size or the next larger, the first drawn and the rest the nearest within `CareerTunes.PadReach` (5 km), and puts
+  `CareerTunes.PadTargets` of each size's targets (2 to 3, 3 to 4, 4 to 5) round a ring at 0.6 to 1 of the pad's room;
+  the flak stays 200 m off a target as before. A catalogue with no pads (every chapter's) flies the old cluster and draws
+  as before. The strike still pins its airfield, which is offered as a large pad.
+
+**Verified.** The user judged the montage (islands clearings, desert pads, caldera floor) and landed it. Targeted runs pass with 0 warnings; A1's harness gives the desert's old hash with every pad count at 0. Career strikes on two-size pads won on islands and desert world 2, and a caldera-floor strike won; every probe logged 0 engine errors.
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career, Site
+and Mission passes 1,151, four of them new in `GeneratedPadsTests`. `APadMovesOnlyItsOwnGround`: desert worlds 1 to 4,
+landlocked and coastal, against the same profile with every count 0: every moved cell lies in a large pad's box or ring,
+every moved height within a large pad's box plus 1,624 m (its ring and the hills' 600 m look) or a field pad's fade, and
+elsewhere under a millimetre (the running box sums' rounding); every link still matches. `EveryPadIsLevelDryAndSpaced`:
+both biomes' worlds 1 to 10, every pad level within 2 m on the 64 m mesh, dry, holding a supply dump by `GroundPlacer.Fits`,
+spaced, counts within the profile, a large pad's cells `base-flat`, all three sizes seen. `AStrikeAsksForPadsAndBuildsOnThem`:
+`PadsFor`'s rules over 200 seeds; a two-size strike over worlds 1 to 4 per biome stands every building on a pad, on two pads
+on at least one world each, the placer dropping none; a patrol's enemies equal with and without pads. `ACalderaFloorHoldsABase`:
+island worlds 1 to 8 offer each cone's pad as a small pad at its level top, a caldera among them, and a strike sent there
+stands on it. The C13 tests now check the strike's buildings on the offered pads (the airfield among them), the valley
+floor test skips pads (a clearing, no jungle) and the density mask test reads 0 on pads.
+
+**Evidence.**
+
+The desert's hash (A1's harness, `.scratch/c15/A1LiftHashTests.cs.txt` in the worktree, seeds 1 to 40 landlocked and coastal): with every pad
+count 0 it gives `e1818f31ebeaf8a8`, as before. With the shipped counts it gives `35da5d6565c21c63`: every one of the 80
+world lines moves, since every desert world lays at least one small pad. The parts that move are the mesh, grid and
+pinned grid on all 80, the stones on 79, the plants (the density mask, 0 on pads) on 75, the sites on 67 and the pinned
+sites on 70. The cell-level test above
+shows what moves inside them.
+
+Pad counts over seeds 1 to 100 (worlds with 0, 1, 2, 3 of a size; `GeneratedWorld.Solve` with no pins):
+
+| | Small | Medium | Large | Cones (0, 1, 2, 3) |
+|---|---|---|---|---|
+| Desert | 0, 34, 33, 33 (mean 1.99) | 33, 34, 33 (1.00) | 53, 47 (0.47) | none |
+| Islands | 0, 34, 33, 33 (1.99) | 47, 32, 21 (0.74) | 49, 51 (0.51) | 5, 22, 37, 36 (no large pad: 3, 15, 35, 47) |
+
+A throwaway engine suite (reverted) through `RunProbe.ps1 --run-tests`, each `--career-seed=` strike on
+`--stage=generated:<biome>,<world>` built and forced to a win with the career suites' `Win`:
+
+| Career seed, world | Asks | Buildings stood on | Result |
+|---|---|---|---|
+| 70, islands 2 | medium + small | 4 on the medium pad at (-12352, -8768), 3 on a dormant cone's top at (-13568, -8192), 490 m | won |
+| 70, desert 2 | medium + small | 4 on the medium pad at (-1408, -9600), 3 on the small pad at (-3840, -7680) | won |
+| 155, islands 2 | small | 2 on the caldera floor at (-11008, -9216), 400 m, crater rock, and 3 flak there | won |
+| 229, islands 2 | small | 3 on the same caldera floor | won |
+
+Every run logged 0 engine errors. Seed 102 (a threat 1 strike, also on the caldera) ended with no ending under `Win`, and
+fails the same way on plain C3 with no stage, so the harness's threat 1 case, not the pads, is at fault (not chased).
+Shots in `.scratch/c15/shots` and the montage `.scratch/c15/c15_montage.png` in the worktree: each pad size from the air
+on islands and desert, the caldera, and the strike openings (two of them launch inside the moored zeppelin's hangar).
+
+**⚠ Traps.** The 64 m mesh draws a 60 m pad's rim between level and eased vertices, so a pad reads level within about
+1 m in its middle and up to 2.6 m across its whole radius (islands, worst of 100 worlds), under the placer's 5.3 m over a
+supply dump. A large pad takes island land a cone could have stood on: 5 of 100 island worlds lay no cone (3 without large
+pads). Any world laying a large pad changes every height after it in its rows and columns by float rounding (the box
+sums), so a hash moves even where the ground does not. The desert's strike always pins its airfield, which is a large
+pad, so a desert strike asking a large pad mostly flies to the airfield. `PadReach` keeps a second pad within 5 km of the
+first; past it the strike flies one base. The pads' field runs after the hills, so a later field added after it must keep
+off `Grid.Pads`. A ground defence on pads raids the pad, not the mooring.
+
+**Fenced change needed (not built).** None for the pads to fly: the briefing's `CareerSortieDraft.Open` calls
+`GeneratedSites.From`, which now offers the pads, so its mission matches the flight's. The briefing chart could mark each
+pad the strike hits (`MissionSpec.Targets` already holds the points); that is a `CareerSortiePages.cs` change left out.
+
+**Suggested next (not built).** A board's generated strike could roll its request against the world it names (C14's port),
+so a contract offers "two bases" or "a town" in its text. C2's own city blocks on the large pad in place of the outpost.
+
+**Original approach (kept for reference).**
 **Goal.** Bases (the user's direction): the tiles gain flat-ground pad tiles, laid in several places per world, on
 which a strike's buildings are placed at random within a radius as a strike already places them on a chapter map's
 flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's direction): a few
@@ -1484,28 +1590,76 @@ candidate, so the catalogue offers it from `PadRadius` instead.
 **Evidence (confidence: lead-only).** The user's direction. Flatness is judged by the career's `GroundPlacer.Fits`
 (`CareerTunes.MaxPlacementSlopeDeg` 8).
 
-**Approach.** <TODO: pad tiles per size in the tile core, the mission's size request in the site catalogue> Cost each
-pad tile's seams in tiles first (Biome rules). Needs C13.
+**Approach.** Pad tiles per size in the tile core, the mission's size request in the site catalogue. Cost each pad
+tile's seams in tiles first (Biome rules). Needs C13.
 
 **Model recommendation.** high.
 
-**Verify.** <TODO>
+**Verify.** A strike asking two sizes on each biome, a caldera strike, pad counts over seeds 1 to 100, a montage.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** See the landed record above.
 
-## C14 ☐ The board offers island contracts
+## C14 ☑ The board offers island contracts
 
-**Goal.** The career's board offers contracts flown over a generated island world.
+**Landed.** Waimea, on Kauai in the Hawaii region, is the islands' port: its board offers only contracts over the
+generated islands, and Kapuai's board adds one as Hollywood's and Catalina's add a desert one. No generated-world code
+changed, so the desert draws as before.
 
-**Evidence (confidence: lead-only).** Decision 7.
+- **The port.** `career_ports.json` appends `waimea` after Barstow (Waimea, C3, Hawaii, 21.96 -159.67, no shipyard,
+  Kingdom of Hawaii, `islands`, "the Garden Isles"), so every saved port and map index stands. Its pin lies inside the
+  kingdom's polygon and draws in the 4:3 map's Hawaii inset and on the logbook chart. `CareerTunes.CargoPortGoods` gives it
+  dear machine parts and cheap liquor, provisional as the other ports' are.
+- **The place.** The position is chosen so the logbook chart's tags fit: Kapuai's tag hangs above and right of its pin over
+  the main islands from Oahu east, so a pin there (Hilo, Lahaina) is covered by it and fails `TheHubsPaper_CoversNoPin`.
+  Kauai lies just west of that tag, and Waimea's own tag hangs right-below, clear of the figures note.
+- **No coast.** `Port.StageFor` rolls a coast only where the biome's profile lays one (`sea.layouts` holds `coast`). The
+  islands lay an archipelago only, so no island contract is coastal; the desert's draws are unchanged.
+- **The neighbour.** `ContractBoard.Refresh` already offers the generated port of a board's own region, so Kapuai, the start
+  port, gains island offers with no code change, on the same stream and chance (0.25, at most 2 standing, ids below 0).
+- **The name.** `CareerPorts.PlaceOf` now names island worlds "the Garden Isles"; it takes an optional port table, and
+  without Waimea C13's fallback still gives "Kapuai Islands".
 
-**Approach.** As PLAN-generated-worlds D12 builds it for the desert (its decision 25): an island port
-in the Hawaii region whose board offers only generated island contracts, plus an occasional island
-contract on neighbouring boards. `Port.StageFor` rolls a coast only where the port's biome profile offers `coast` (A4's
-`sea.layouts`), so an island contract is never coastal. <TODO: the port's name and place>
+**Verified.** The user chose Waimea on Kauai, "the Garden Isles", from three proposals, and kept Kapuai's island
+offer rate. `RunTests.ps1 -Quick` passes on genworld with the item merged; the complete battery runs before the next
+hand-over.
 
-**Model recommendation.** <TODO: tier>
+In the worktree, on genworld with the career's logbook changeover: the build has no warning. `dotnet test` over Career,
+Port, Board, Contract, Generated, Site, Mission, Original, Logbook, Biome and TileSolver passes 1,983. New in `CareerGeneratedWorldsTests`:
+`Waimea_IsTheIslandsPortInHawaii_WithNoShipyard_AndNeverFliesACoast` (2,000 contract seeds, none coastal, the desert still
+coastal), `WaimeasBoard_OffersOnlyTheIslands_AndEveryJobC3Flies` (200 days, every offer its stage, every job C3 flies),
+`Kapuai_OffersAnIslandContractAboutOneInSix_AfterItsOwn` (40 seeds x 150 days, own offers first, share 0.15 to 0.185) and
+`AnIslandWorld_IsNamedAfterWaimea_OrAfterKapuaiWithoutAnIslandPort`; `TheDesertDraw_MovesNoOwnOffer_OnAnyBoard` now covers
+Kapuai (more than 500 island offers seen, every own offer unchanged).
 
-**Verify.** <TODO>
+**Evidence.** A throwaway sweep (reverted), 300 seeds x 150 days on each board as the captain sees it:
 
-**⚠ Traps.** <TODO>
+| Board | Offers shown | Island | Desert | Coastal | Day-1 boards with an island offer |
+|---|---|---|---|---|---|
+| Waimea | 225,000 | 225,000 (100 %) | 0 | 0 | 300 of 300 |
+| Kapuai | 270,649 | 45,649 (16.9 %) | 0 | 0 | 227 of 300 |
+| Hollywood, Catalina | 270,649 | 0 | 45,649 (16.9 %) | 15,425 | 0 |
+| Barstow | 225,000 | 0 | 225,000 (100 %) | 76,520 | 0 |
+| Neah Bay, La Push, Astoria, Sky Haven, Manhattan | 225,000 | 0 | 0 | 0 | 0 |
+
+A throwaway engine suite (reverted) through `RunProbe.ps1 --run-tests`: a scratch career (seed 70) moored at Waimea, waited
+to day 11 for a strike, accepted it and flew it the menu's way (`SessionSpec.FromCareer` with the flight check order).
+The session laid `generated islands 1894035974 over C3` (not coastal), the threat 4 strike placed 8 of 8 targets on the
+airfield, the suite's `Win` ending met the primary, and `CompleteSortie` paid the fee and closed the contract on the save;
+0 engine errors. Board on day 11: escort, ground defence, client defence, escort, strike, each "Over the Garden Isles".
+Shots in `.scratch/c14/shots`: the opening from the moored zeppelin, the strike's airfield, the logbook chart and the 4:3
+map with Waimea's pin on Kauai.
+
+**⚠ Traps.** Kapuai is the start port, so a new career's first board shows an island contract about three times in four
+(each of its five offers brings one at 0.25). The pin position is held by the chart's tag rule: a port east of about
+159.6 W lies under Kapuai's tag, and Waimea clears it by under 2 px. The neighbour rule takes the first generated port of
+a region, so a second one in Hawaii would never be offered on Kapuai's board.
+
+**UI change wanted (career-owned UI).** A `contracts-waimea` pose in `CareerPoseAid` (as `contracts-barstow`) and its
+`docs/cli.md` entry, for a capture of the board. No UI test needs a change on the logbook UI.
+
+**Original approach (kept for reference).** As PLAN-generated-worlds D12 builds it for the desert (its decision 25): an
+island port in the Hawaii region whose board offers only generated island contracts, plus an occasional island contract
+on neighbouring boards. `Port.StageFor` rolls a coast only where the port's biome profile offers `coast` (A4's
+`sea.layouts`), so an island contract is never coastal.
+
+**Model recommendation.** medium.

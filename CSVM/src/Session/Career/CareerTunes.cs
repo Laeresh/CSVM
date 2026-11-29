@@ -404,6 +404,7 @@ public sealed class CareerTunes
             ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
             ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
             ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
+            ["waimea"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
         };
 
     public double CargoDearFactor { get; init; } = 1.3;
@@ -807,6 +808,13 @@ public sealed class CareerTunes
     public int MinStrikeTargets { get; init; } = 2;
 
     public int MaxStrikeTargets { get; init; } = 5;
+
+    /// <summary>Fewest and most ground targets a generated world's base pad takes, by its size: small, medium, large
+    /// (PLAN-generated-biomes C15). Provisional, the user to confirm.</summary>
+    public IReadOnlyList<(int Min, int Max)> PadTargets { get; init; } = new[] { (2, 3), (3, 4), (4, 5) };
+
+    /// <summary>How far, in metres, a strike's second base pad may lie from its first. Provisional, the user to confirm.</summary>
+    public float PadReach { get; init; } = 5000f;
 
     /// <summary>How far, in metres, a strike's targets may lie from its first target.</summary>
     public float StrikeRadius { get; init; } = 2500f;

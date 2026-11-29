@@ -105,7 +105,8 @@ public class GeneratedStonesTests
         for (int k = 0; k < 2000; k++)
         {
             float x = mask.MinX + ((rng.Next(mask.Side) + 0.5f) * texel), z = mask.MinZ + ((rng.Next(mask.Side) + 0.5f) * texel);
-            float want = grid.Density(x, z);
+            // A base pad is a clearing (C15).
+            float want = grid.PadAt(x, z) ? 0f : grid.Density(x, z);
             Assert.InRange(MathF.Abs(Math.Min(want, 255f / 128f) - mask.At(x, z)), 0f, 1.01f / 128f);
             bare += want == 0f ? 1 : 0;
             dense += want > 1.5f ? 1 : 0;

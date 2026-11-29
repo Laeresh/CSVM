@@ -22,6 +22,10 @@ public readonly record struct ZeppelinSite(Vector3 Position, float YawDeg, strin
 /// foot's radius. <paramref name="Route"/> names the route circling it, if one does.</summary>
 public readonly record struct LandmarkSite(string Kind, Vector3 Position, float Radius, string? Route = null);
 
+/// <summary>A flat base pad on a generated world a strike's buildings may stand on (PLAN-generated-biomes C15). It has a size,
+/// a middle on the level ground, the radius that ground is level to, and the height a flight clears it at.</summary>
+public readonly record struct PadSite(GeneratedWorld.PadSize Size, Vector3 Position, float Radius, float Altitude);
+
 /// <summary>One patrol route the generator can fly a patrol along: a fixed net, its points and
 /// its edges, and its total edge length in metres.</summary>
 public sealed record RouteSite(string Net, int NetId, IReadOnlyList<Vector3> Points, IReadOnlyList<(int A, int B)> Edges, float Length)
@@ -56,13 +60,14 @@ public sealed class SiteCatalogue
     public const string ClientFallbackNode = "multiplayer1zep";
 
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins,
-        IReadOnlyList<LandmarkSite>? landmarks = null)
+        IReadOnlyList<LandmarkSite>? landmarks = null, IReadOnlyList<PadSite>? pads = null)
     {
         Routes = routes;
         GroundCandidates = candidates;
         Spawns = spawns;
         Zeppelins = zeppelins;
         Landmarks = landmarks ?? Array.Empty<LandmarkSite>();
+        Pads = pads ?? Array.Empty<PadSite>();
         Mooring = MooringOf(zeppelins, spawns);
         Client = ClientOf(zeppelins);
         Assault = zeppelins.Where(z => z.Node.Equals(ClientFallbackNode, StringComparison.OrdinalIgnoreCase)).Cast<ZeppelinSite?>().FirstOrDefault();
@@ -79,6 +84,9 @@ public sealed class SiteCatalogue
 
     /// <summary>A generated world's landmarks, its volcano first where it has one; empty on a chapter's world.</summary>
     public IReadOnlyList<LandmarkSite> Landmarks { get; }
+
+    /// <summary>A generated world's flat base pads, the large first; empty on a chapter's world.</summary>
+    public IReadOnlyList<PadSite> Pads { get; }
 
     /// <summary>Where the gang's zeppelin moors on this world (decision 13), one of its zeppelin
     /// records: a Pandora record first, then a friendly one, then any. Of those, the one nearest the
@@ -173,11 +181,15 @@ public sealed class SiteCatalogue
 
     /// <summary>This catalogue with only the ground candidates <paramref name="keep"/> accepts.</summary>
     public SiteCatalogue WithGround(Func<GroundCandidate, bool> keep) =>
-        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks);
+        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads);
 
     /// <summary>This catalogue naming <paramref name="landmarks"/>.</summary>
     public SiteCatalogue WithLandmarks(IEnumerable<LandmarkSite> landmarks) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList());
+        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads);
+
+    /// <summary>This catalogue offering <paramref name="pads"/>.</summary>
+    public SiteCatalogue WithPads(IEnumerable<PadSite> pads) =>
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList());
 
     private static ZeppelinSite? MooringOf(IReadOnlyList<ZeppelinSite> zeppelins, IReadOnlyList<SpawnPoint> spawns)
     {

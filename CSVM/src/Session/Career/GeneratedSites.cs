@@ -137,18 +137,18 @@ public static class GeneratedSites
         var area = new Rect2(grid.Centre.X - inner, grid.Centre.Y - inner, 2f * inner, 2f * inner);
         float Wander(float x, float z, int channel) => LaneWander * Math.Clamp((grid.Noise(x, z, WanderMetres, channel) - 0.5f) / 0.15f, -1f, 1f);
         return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
-            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks);
+            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks, grid.Pads);
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
-    /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock.
-    /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.
-    /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its
-    /// <see cref="Clear"/> at the biome's <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
-    /// from the routes and the ground alone. The catalogue names <paramref name="landmarks"/>; a volcano gets a route circling it.</summary>
+    /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock. With
+    /// <paramref name="bases"/>, they are points within <see cref="BaseRadius"/> of a base's middle. Each joined point moves by <paramref name="wander"/>'s (x, z)
+    /// and lifts by its third value, never under its <see cref="Clear"/> at the <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
+    /// from the routes and the ground alone. It names <paramref name="landmarks"/>, a volcano with a route circling it. It offers
+    /// <paramref name="pads"/>, each base as a large pad and each landmark's level top as a small one.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
         CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null,
-        IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null)
+        IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null, IReadOnlyList<GeneratedWorld.Pad>? pads = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -205,11 +205,22 @@ public static class GeneratedSites
             named.Add(new LandmarkSite(mark.Kind, mark.Position, mark.Radius, circuit?.Name));
         }
 
+        // A landmark's pad (96 m on the islands) holds a few buildings. A caldera's floor is crater rock, which the ground
+        // rule below refuses, so it is offered from its pad radius alone.
+        PadSite Offer(GeneratedWorld.PadSize size, float x, float z, float radius) =>
+            new(size, new Vector3(x, ground.Sample(x, z)?.Height ?? 0f, z), radius, Clear(ground, x, z, clearance));
+        var offered = (pads ?? Array.Empty<GeneratedWorld.Pad>()).Select(p => Offer(p.Size, p.Position.X, p.Position.Z, p.Radius))
+            .Concat(bases.Select(b => Offer(GeneratedWorld.PadSize.Large, b.GetCenter().X, b.GetCenter().Y, BaseRadius)))
+            .Concat((landmarks ?? Array.Empty<GeneratedWorld.Landmark>()).Where(l => l.PadRadius > 0f)
+                .Select(l => Offer(GeneratedWorld.PadSize.Small, l.Position.X, l.Position.Z, l.PadRadius)))
+            .ToList();
+
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
         return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
-            .WithLandmarks(named);
+            .WithLandmarks(named)
+            .WithPads(offered);
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.

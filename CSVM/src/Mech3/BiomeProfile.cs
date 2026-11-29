@@ -115,6 +115,8 @@ public sealed record BiomeProfile
 
     public required MapTune Map { get; init; }
 
+    public required PadTune Pads { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -557,5 +559,26 @@ public sealed record BiomeProfile
     {
         public required IReadOnlyList<float> SeaColour { get; init; }
         public required float BedShade { get; init; }
+    }
+
+    /// <summary>The flat base pads a world lays, a count per size drawn from each min to max (PLAN-generated-biomes C15).
+    /// A small or medium pad levels the ground <see cref="SmallMetres"/> or <see cref="MediumMetres"/> round its middle,
+    /// easing back over <see cref="FadeMetres"/>. It goes where that ground rose no more than <see cref="Relief"/>.
+    /// A large pad is the tile set's flat base laid after the fill, offering <see cref="LargeMetres"/> round its middle.
+    /// Pads stand <see cref="Spacing"/> apart. Every count 0 lays none.</summary>
+    public sealed record PadTune
+    {
+        public required int SmallMin { get; init; }
+        public required int SmallMax { get; init; }
+        public required int MediumMin { get; init; }
+        public required int MediumMax { get; init; }
+        public required int LargeMin { get; init; }
+        public required int LargeMax { get; init; }
+        public required float SmallMetres { get; init; }
+        public required float MediumMetres { get; init; }
+        public required float LargeMetres { get; init; }
+        public required float FadeMetres { get; init; }
+        public required float Relief { get; init; }
+        public required float Spacing { get; init; }
     }
 }

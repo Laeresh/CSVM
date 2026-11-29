@@ -91,6 +91,102 @@ public static class TileSolver
         throw new InvalidOperationException($"tile solver: no fill of {n}x{n} after {MaxAttempts} attempts (seed {seed}, {pins.Count} pins)");
     }
 
+    /// <summary><paramref name="solved"/> with up to <paramref name="count"/> of the multi-cell <paramref name="tile"/> laid over
+    /// its fill, in a seeded order (PLAN-generated-biomes C15). Each covers cells off the border, pins and other multi-cell
+    /// tiles that <paramref name="allow"/> lets it hold, with a ring of such cells round it. Each neighbour across an outer
+    /// edge takes the one-cell tile that meets it there and keeps its other seams. So every link still matches and only
+    /// the box and its ring change. A neighbour no tile fits leaves the box unlaid.</summary>
+    public static Solution Lay(SeamTiles set, Solution solved, int n, int repeat, int tile, int count, int seed, Func<int, Placement, bool>? allow = null)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(solved);
+        if (count <= 0 || tile < 0)
+        {
+            return solved;
+        }
+
+        var placed = (Placement[])solved.Cells.Clone();
+        var held = new bool[n * n];
+        foreach (var pin in solved.Pins)
+        {
+            foreach (var (dx, dz) in set.CellsOf(pin.Tile, pin.Rotation))
+            {
+                held[((pin.Row + dz) * n) + pin.Col + dx] = true;
+            }
+        }
+
+        // The one-cell tiles with weight by their four seams, as the fill picks them.
+        var bySeams = new Dictionary<string, List<Placement>>();
+        for (int t = 0; t < set.Tiles.Count; t++)
+        {
+            for (int r = 0; r < 4 && set.Tiles[t].Cells.Count == 1 && set.Tiles[t].Weight > 0f; r++)
+            {
+                string key = Seams(t, r, -1, null);
+                (bySeams.TryGetValue(key, out var list) ? list : bySeams[key] = new List<Placement>()).Add(new Placement(t, r));
+            }
+        }
+
+        string Seams(int t, int r, int side, string? seam) =>
+            string.Join("|", Enumerable.Range(0, 4).Select(s => s == side ? seam : set.EdgeOf(t, r, s)));
+        bool Free(int col, int row) => col >= repeat && row >= repeat && col < n - repeat && row < n - repeat
+            && !held[(row * n) + col] && set.Tiles[placed[(row * n) + col].Tile].Cells.Count == 1;
+
+        var rng = new Random(unchecked((seed * 7919) + 101));
+        var order = Enumerable.Range(0, n * n).ToArray();
+        rng.Shuffle(order);
+        int laid = 0;
+        foreach (int low in order)
+        {
+            int rotation = rng.Next(4);
+            var (width, depth) = set.SizeOf(tile, rotation);
+            int col = low % n, row = low / n;
+            var cells = set.CellsOf(tile, rotation).Select(c => (Col: col + c.Dx, Row: row + c.Dz, c.Dx, c.Dz)).ToList();
+            bool fits = Enumerable.Range(col - 1, width + 2).All(c => Enumerable.Range(row - 1, depth + 2).All(r => Free(c, r)))
+                && cells.All(c => allow?.Invoke((c.Row * n) + c.Col, new Placement(tile, rotation, c.Dx, c.Dz)) != false);
+            var swaps = new List<(int Cell, List<Placement> Options)>();
+            foreach (var c in fits ? cells : Enumerable.Empty<(int Col, int Row, int Dx, int Dz)>())
+            {
+                for (int side = 0; side < 4 && fits; side++)
+                {
+                    if (set.EdgeOf(tile, rotation, side, c.Dx, c.Dz) is not { } seam)
+                    {
+                        continue;
+                    }
+                    var (sx, sz) = SeamTiles.Step(side);
+                    int cell = ((c.Row + sz) * n) + c.Col + sx;
+                    var was = placed[cell];
+                    var options = bySeams.GetValueOrDefault(Seams(was.Tile, was.Rotation, (side + 2) % 4, SeamTiles.Reverse(seam)))?
+                        .Where(o => allow?.Invoke(cell, o) != false).ToList();
+                    fits = options is { Count: > 0 };
+                    swaps.Add((cell, options!));
+                }
+            }
+            if (!fits)
+            {
+                continue;
+            }
+
+            foreach (var c in cells)
+            {
+                placed[(c.Row * n) + c.Col] = new Placement(tile, rotation, c.Dx, c.Dz);
+            }
+            foreach (var (cell, options) in swaps)
+            {
+                // The tile it has where it already meets the box, else one drawn by weight.
+                if (!options.Contains(placed[cell]))
+                {
+                    float roll = (float)rng.NextDouble() * options.Sum(o => set.Tiles[o.Tile].Weight);
+                    placed[cell] = options.FirstOrDefault(o => (roll -= set.Tiles[o.Tile].Weight) < 0f, options[^1]);
+                }
+            }
+            if (++laid == count)
+            {
+                break;
+            }
+        }
+        return new Solution(placed, solved.Pins);
+    }
+
     /// <summary>Every pair of edges that must match: (cell, side, other cell, other side). Grid
     /// neighbours, then each border cell against the copy the continuation lays beside it.</summary>
     internal static List<(int A, int SideA, int B, int SideB)> Links(int n, int repeat)
