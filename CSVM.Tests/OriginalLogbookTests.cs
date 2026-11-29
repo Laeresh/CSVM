@@ -763,19 +763,25 @@ public class OriginalLogbookTests
         var state = career.Current!;
         Press(shell, OriginalLogbookScreen.TabKey(2));
 
-        // The planes down the left page by name over QUEUE ALL; the first is reported on until another is picked.
+        // The planes down the left page by name over the hold; the first is shown until another is picked. Under its fit
+        // stand the empty queue and the planes whose repair waits, and the four plaques at the right page's foot.
         var planes = shell.Rows.Where(r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(state.Planes.Select(p => p.Build.Name), planes.Select(r => r.Label));
         Assert.All(planes, r => Assert.True(OnPage(r, right: false), r.Key));
-        Assert.True(OnPage(Row(shell, CareerHangarPage.QueueAllKey), right: false));
-        Assert.All(new[] { CareerHangarPage.QueueRowPrefix, CareerHangarPage.UpRowPrefix, CareerHangarPage.FirstRowPrefix, CareerHangarPage.RefitRowPrefix },
-            k => Assert.True(OnPage(Row(shell, k + "0"), right: true), k));
+        Assert.All(new[] { CareerHangarPage.QueueRowPrefix + "0", CareerHangarPage.QueueAllKey, CareerHangarPage.RefitRowPrefix + "0", CareerHangarPage.StripRowPrefix + "0" },
+            k => Assert.True(OnPage(Row(shell, k), right: true), k));
+        Assert.Equal("QUEUE REPAIR", Row(shell, CareerHangarPage.QueueRowPrefix + "0").Label);
         Assert.Contains(CareerHangarContent.DeckHeading(state), Lines(shell));
-        Assert.Contains("CONDITION REPORT", Lines(shell));
         Assert.Contains(CareerHangarContent.PlaneText(state, 1).State, Lines(shell));
+        Assert.Contains(state.Planes[0].Build.Name, Lines(shell));
         Assert.All(CareerHangarContent.FitLines(state, 0), l => Assert.Contains(l, Lines(shell)));
+        Assert.Contains(CareerHangarContent.DamageLine(state, 0), Lines(shell));
+        Assert.Contains("SHOP QUEUE", Lines(shell));
+        Assert.Contains("The shop is idle.", Lines(shell));
+        Assert.Contains(CareerHangarContent.NotQueued(state)!, Lines(shell));
+        Assert.All(state.Planes, p => Assert.Contains(p.Build.Name + ", repair ", CareerHangarContent.NotQueued(state)!, StringComparison.Ordinal));
 
-        // A pick washes its row and turns the report and its plaques to that plane.
+        // A pick washes its row and turns the fit and the plaques to that plane.
         Press(shell, CareerHangarSpread.PlaneRowPrefix + "1");
         Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f is { R: 255, G: 255, B: 255 } && f.X == planes[1].X && f.Y == planes[1].Y);
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerHangarPage.QueueRowPrefix + "0");
@@ -784,7 +790,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheHangarSpread_QueuesMovesUpAndQueuesAll_ThroughTheHangarsRows()
+    public void TheHangarSpread_QueuesMovesUpDropsAndQueuesAll_OnThePickedTicket()
     {
         var shell = Bridge(logbook: true, out var career);
         var state = career.Current!;
@@ -794,33 +800,98 @@ public class OriginalLogbookTests
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerHangarPage.RefitRowPrefix, StringComparison.Ordinal));
         Assert.False(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
 
+        // QUEUE REPAIR makes the first ticket, picked, with UP and FIRST greyed at the front and DROP live.
         Press(shell, CareerHangarPage.QueueRowPrefix + "0");
         Assert.True(state.Workshop.QueuedForRepair(0));
-        Assert.Equal("DROP", Row(shell, CareerHangarPage.QueueRowPrefix + "0").Label);
+        Assert.False(Row(shell, CareerHangarPage.QueueRowPrefix + "0").Enabled);
+        Assert.Equal(names[0], Row(shell, CareerHangarSpread.TicketRowPrefix + "0").Label);
+        Assert.True(OnPage(Row(shell, CareerHangarSpread.TicketRowPrefix + "0"), right: true));
         Assert.False(Row(shell, CareerHangarPage.UpRowPrefix + "0").Enabled);
+        Assert.False(Row(shell, CareerHangarPage.FirstRowPrefix + "0").Enabled);
+        Assert.True(Row(shell, CareerHangarPage.DropRowPrefix + "0").Enabled);
 
-        // The second plane joins behind, UP takes it to the front, and FIRST on the first takes it back; saved.
+        // The second plane's ticket joins behind and carries the buttons once picked; UP takes it to the front.
         Press(shell, CareerHangarSpread.PlaneRowPrefix + "1");
         Press(shell, CareerHangarPage.QueueRowPrefix + "1");
         Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
+        Assert.Equal(names, shell.Rows.Where(r => r.Key.StartsWith(CareerHangarSpread.TicketRowPrefix, StringComparison.Ordinal)).Select(r => r.Label));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerHangarPage.DropRowPrefix + "0");
         Assert.False(Row(shell, CareerHangarPage.QueueAllKey).Enabled);
         Press(shell, CareerHangarPage.UpRowPrefix + "1");
         Assert.Equal(names[1], state.Workshop.Shop[0].Plane);
-        Assert.Contains(Lines(shell), l => l.StartsWith("no. 1, ", StringComparison.Ordinal));
-        Press(shell, CareerHangarSpread.PlaneRowPrefix + "0");
+        Assert.Equal(names[1], Row(shell, CareerHangarSpread.TicketRowPrefix + "0").Label);
+
+        // A press on the second ticket picks its plane, and FIRST takes it back to the front; saved.
+        Press(shell, CareerHangarSpread.TicketRowPrefix + "1");
+        Assert.True(Row(shell, CareerHangarPage.FirstRowPrefix + "0").Enabled);
         Press(shell, CareerHangarPage.FirstRowPrefix + "0");
         Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
         Assert.True(career.Open(state.Name));
         Assert.Equal(names, career.Current!.Workshop.Shop.Select(j => j.Plane));
 
-        // Both dropped, QUEUE ALL queues them again in order.
+        // DROP takes the picked ticket out and names its plane under the tickets; both out, the shop is idle.
         state = career.Current;
-        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
-        Press(shell, CareerHangarSpread.PlaneRowPrefix + "1");
-        Press(shell, CareerHangarPage.QueueRowPrefix + "1");
+        Press(shell, CareerHangarPage.DropRowPrefix + "0");
+        Assert.Equal(new[] { names[1] }, state.Workshop.Shop.Select(j => j.Plane));
+        Assert.Contains(Lines(shell), l => l.StartsWith("Not queued: " + names[0] + ", repair ", StringComparison.Ordinal));
+        Press(shell, CareerHangarSpread.TicketRowPrefix + "0");
+        Press(shell, CareerHangarPage.DropRowPrefix + "1");
         Assert.Empty(state.Workshop.Shop);
+        Assert.Contains("The shop is idle.", Lines(shell));
         Press(shell, CareerHangarPage.QueueAllKey);
         Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
+    }
+
+    [Fact]
+    public void TheHangarSpread_TicketsShowEachWorkOrdersJobHoursAndDoneDay_OneTicketForARepairAndARefit()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        CareerPoseAid.FillSeats(state);
+        state.Planes[2].DamagedParts = PlaneParts.Engine;
+        Assert.True(state.Workshop.QueueRepair(0));
+        Assert.True(state.Workshop.Strip(0));
+        Assert.True(state.Workshop.Strip(1));
+        Assert.True(state.Workshop.QueueRepair(2));
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+
+        // Three work orders, the first plane's repair and refit one order: one ticket each, in work order.
+        var tickets = CareerHangarContent.Tickets(state);
+        Assert.Equal(new[] { 1, 2, 3 }, tickets.Select(t => t.Number));
+        Assert.Equal(new[] { 0, 1, 2 }, tickets.Select(t => t.Plane));
+        Assert.Equal(new[] { "repair and refit", "refit", "repair" }, tickets.Select(t => t.Job));
+        Assert.Equal(tickets.Select(t => t.Name), shell.Rows.Where(r => r.Key.StartsWith(CareerHangarSpread.TicketRowPrefix, StringComparison.Ordinal)).Select(r => r.Label));
+        Assert.All(tickets, t => Assert.Contains(t.Job + ", " + t.Hours, Lines(shell)));
+        Assert.Contains(CareerHangarContent.RateLine(state), Lines(shell));
+        Assert.StartsWith("Damaged: ", CareerHangarContent.DamageLine(state, 0), StringComparison.Ordinal);
+        Assert.EndsWith(
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, " armour; repair {0} h, {1} and refit {2} h.",
+                state.Workshop.ShopQuote(0).Hours, CareerWords.Money(state.Workshop.ShopQuote(0).Cost), state.Workshop.Shop[0].Refit),
+            CareerHangarContent.DamageLine(state, 0), StringComparison.Ordinal);
+        Assert.Equal("Damaged: engine; repair " + state.Workshop.ShopQuote(2).Hours + " h, " + CareerWords.Money(state.Workshop.ShopQuote(2).Cost) + ".",
+            CareerHangarContent.DamageLine(state, 2));
+
+        // The tickets stand on the planes left out, the last nearest the plaques, a short queue growing upward.
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerHangarSpread.TicketRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.True(rows.Zip(rows.Skip(1)).All(p => p.First.Y < p.Second.Y));
+        Assert.True(rows[^1].Y + rows[^1].Height < Row(shell, CareerHangarPage.QueueRowPrefix + "0").Y - 30f);
+
+        // Each ticket's hours are its job's left. Its done day is the day the queue, worked day by day, lets the plane go.
+        var orders = state.Workshop.WorkOrders();
+        Assert.Equal(Enumerable.Range(0, 3).Select(state.Workshop.ShopHoursLeft), orders.Select(o => o.HoursLeft));
+        Assert.All(tickets.Zip(orders), p => Assert.StartsWith(p.Second.HoursLeft + " h, done day " + p.Second.DoneDay, p.First.Hours, StringComparison.Ordinal));
+        var done = new int?[3];
+        for (int day = 0; day < 120 && done.Any(d => d == null); day++)
+        {
+            state.Jobs.PendingEvent = null;
+            state.AdvanceDays(1);
+            for (int i = 0; i < 3; i++)
+            {
+                done[i] ??= state.Planes[i].InShop ? null : state.Day;
+            }
+        }
+
+        Assert.Equal(orders.Select(o => o.DoneDay), done);
     }
 
     [Fact]

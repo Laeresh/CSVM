@@ -3,35 +3,71 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.UI.Boards;
 using static CSVM.UI.Menu.Original.CareerHangarContent;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page over QUEUE ALL, the
-/// picked one washed. The right page reports on the pick: its armour and fit, its repair and place in the queue, and
-/// the hold. QUEUE, UP, FIRST, REFIT and STRIP ALL stand at its foot. Those rows keep <see cref="CareerHangarPage"/>'s
-/// keys, and a press goes to that page. STRIP ALL takes every gun and the engine off into the hold at once.
+/// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page over the hold, the
+/// picked one washed. The right page shows the pick's armour and fit, then the shop queue as numbered job tickets in
+/// work order. The pick's ticket carries UP, FIRST and DROP. QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL stand at its
+/// foot. Those rows keep <see cref="CareerHangarPage"/>'s keys, and a press goes to that page.
 /// </summary>
 internal sealed class CareerHangarSpread : CareerLogbookPage
 {
     /// <summary>A plane's row on the left page ahead of its index; a press picks it.</summary>
     public const string PlaneRowPrefix = "LH_PLANE_";
 
-    // A plane's block: its name row, then its state line under it.
+    /// <summary>A job ticket's row ahead of its place in the queue; a press picks its plane.</summary>
+    public const string TicketRowPrefix = "LH_TICKET_";
+
+    // A plane's block: its name row, then its state line under it, all above the hold.
     private const float PlanePitch = 46f;
     private const float StateDrop = 20f;
-
-    // The report's fit lines under the pick's name, then after a gap its work lines, then the hold.
-    private const float ReportTop = BodyTop + 24f;
-    private const float ReportPitch = 15f;
-    private const float WorkTop = ReportTop + (6f * ReportPitch);
-    private const float HoldTop = WorkTop + (4f * ReportPitch);
+    private const float HoldTop = PageFoot - 52f;
     private const float HoldPitch = 13f;
 
+    // The pick's fit lines under its name, then its damage and work. The queue stands on the foot's plaques as the
+    // prototype's does. The planes left out are lowest, the tickets over them in work order, four a window, growing up.
+    private const float FitPitch = 15f;
+    private const float DamageY = BodyTop + 82f;
+    private const float UpperFoot = FootPlaqueHeight + FootPlaqueGap;
+    private const float NotQueuedY = PageFoot - FootPlaqueHeight - UpperFoot - 8f - (2f * HoldPitch);
+    private const float TicketPitch = 38f;
+    private const float TicketHeight = 34f;
+    private const float TicketsFoot = NotQueuedY - 6f + (TicketPitch - TicketHeight);
+    private const float ShownTickets = 4f;
+    private const float TicketsTop = TicketsFoot - (ShownTickets * TicketPitch);
+    private const float QueueHeadDrop = 20f;
+
+    // A ticket's number badge, the words right of it, and the picked ticket's three buttons at its name line's end.
+    private const float Badge = 18f;
+    private const float WordsX = 28f;
+    private const float JobDrop = 18f;
+    private const float ButtonHeight = 16f;
+    private const float ButtonTop = 1f;
+    private const float ButtonGap = 4f;
+
+    private static readonly (string Prefix, string Label, float Width)[] TicketButtons =
+    {
+        (CareerHangarPage.UpRowPrefix, "UP", 40f),
+        (CareerHangarPage.FirstRowPrefix, "FIRST", 52f),
+        (CareerHangarPage.DropRowPrefix, "DROP", 52f),
+    };
+
+    private static readonly float ButtonsWidth = TicketButtons.Sum(b => b.Width + ButtonGap);
+
+    private static readonly BoardTint Card = new(250, 246, 232);
+    private static readonly BoardTint BadgeBlue = new(36, 80, 122);
+
     private readonly CareerHangarPage _hangar;
+    private readonly Scroll _tickets = new(CareerScrapbookPage.ListKey, right: true, TicketsTop, TicketsFoot);
     private int _pick;
+
+    // The pick last scrolled into view, so a new pick shows its ticket without undoing the reader's own scroll.
+    private int? _revealed;
 
     /// <summary>The Hangar spread of <paramref name="router"/>'s, pressing through to <paramref name="hangar"/>.</summary>
     public CareerHangarSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerHangarPage hangar)
@@ -56,25 +92,54 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             { Width = TextWidth + 8f, Height = pitch - 3f });
         }
 
-        rows.Add(FootPlaque(CareerHangarPage.QueueAllKey, "QUEUE ALL", 0, 2, CanQueueAll(state), right: false));
         if (Pick(state) is not { } pick)
         {
             return;
         }
 
-        string at = pick.ToString(CultureInfo.InvariantCulture);
-        int count = _hangar.CanRefit ? 5 : 4;
-        bool up = CanMoveUp(state, pick);
-        rows.Add(FootPlaque(CareerHangarPage.QueueRowPrefix + at, state.Workshop.QueuedForRepair(pick) ? "DROP" : "QUEUE", 0, count, QueueLive(state, pick)));
-        rows.Add(FootPlaque(CareerHangarPage.UpRowPrefix + at, "UP", 1, count, up));
-        rows.Add(FootPlaque(CareerHangarPage.FirstRowPrefix + at, "FIRST", 2, count, up));
-        if (_hangar.CanRefit)
+        var tickets = Tickets(state);
+        if (pick != _revealed && tickets.FindIndex(t => t.Plane == pick) is var at and >= 0)
         {
-            rows.Add(FootPlaque(CareerHangarPage.RefitRowPrefix + at, "REFIT", 3, count, true));
+            _tickets.Reveal(at, tickets.Count, TicketPitch);
         }
 
-        // Stripping is the refit's take-off in one press, so it needs the hangar REFIT does.
-        rows.Add(FootPlaque(CareerHangarPage.StripRowPrefix + at, "STRIP ALL", count - 1, count, _hangar.CanRefit && state.Workshop.CanStrip(pick)));
+        _revealed = pick;
+        string of = pick.ToString(CultureInfo.InvariantCulture);
+        float right = TextX(right: true);
+        foreach (int n in _tickets.Shown(tickets.Count, TicketPitch))
+        {
+            float y = TicketY(n, tickets.Count);
+            bool picked = tickets[n].Plane == pick;
+            rows.Add(CareerChrome.ListRow(TicketRowPrefix, n, tickets[n].Name, right + WordsX - 4f, y, tickets[n].Plane >= 0) with
+            { Width = TextWidth - WordsX + 4f - (picked ? ButtonsWidth + ButtonGap : 0f), Height = TicketHeight });
+            float bx = right + TextWidth - ButtonsWidth;
+            foreach (var (prefix, label, width) in picked ? TicketButtons : Array.Empty<(string, string, float)>())
+            {
+                bool live = prefix == CareerHangarPage.DropRowPrefix ? state.Workshop.QueuedForRepair(pick) : CanMoveUp(state, pick);
+                rows.Add(new OriginalRow(prefix + of, label, OriginalRowKind.TextButton, bx, y + ButtonTop, width, ButtonHeight, live, 0, null));
+                bx += width + ButtonGap;
+            }
+        }
+
+        // The queue's two over the refit's two. Stripping is the refit's take-off in one press, so it needs the hangar REFIT does.
+        rows.Add(FootPlaque(CareerHangarPage.QueueRowPrefix + of, "QUEUE REPAIR", 0, 2, state.Workshop.CanQueueRepair(pick)) with { Y = PageFoot - FootPlaqueHeight - UpperFoot });
+        rows.Add(FootPlaque(CareerHangarPage.QueueAllKey, "QUEUE ALL", 1, 2, CanQueueAll(state)) with { Y = PageFoot - FootPlaqueHeight - UpperFoot });
+        if (_hangar.CanRefit)
+        {
+            rows.Add(FootPlaque(CareerHangarPage.RefitRowPrefix + of, "REFIT", 0, 2, true));
+        }
+
+        rows.Add(FootPlaque(CareerHangarPage.StripRowPrefix + of, "STRIP ALL", 1, 2, _hangar.CanRefit && state.Workshop.CanStrip(pick)));
+    }
+
+    /// <inheritdoc/>
+    public override void Lists(List<OriginalList> lists)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        if (Career.Current is { } state)
+        {
+            lists.Add(_tickets.List(state.Workshop.Shop.Count, TicketPitch));
+        }
     }
 
     /// <inheritdoc/>
@@ -87,10 +152,17 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
+        if (OriginalWidgets.Indexed(row.Key, TicketRowPrefix) is { } ticket && Career.Current is { } state)
+        {
+            _pick = Tickets(state).ElementAtOrDefault(ticket) is { Plane: >= 0 } owner ? owner.Plane : _pick;
+            return;
+        }
+
         Router.ScrapbookAction(row);
     }
 
-    /// <summary>The deck with each plane's state line, and the pick's report: its fit, its work and the hold.</summary>
+    /// <summary>The deck with each plane's state line and the hold, and the pick's fit over the queue's tickets and the
+    /// planes left out of it.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(layers);
@@ -106,32 +178,46 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             Write(layers, PlaneText(state, i).State, left, BodyTop + (i * pitch) + StateDrop, TextWidth, DetailSize, bold: false, Faded);
         }
 
-        ComposeHeading(layers, "CONDITION REPORT", right: true);
+        Write(layers, "THE HOLD", left, HoldTop, TextWidth, DetailSize, bold: true);
+        Block(layers, new[] { string.Join(", ", HoldLines(Career, state)) }, left, HoldTop + 16f, TextWidth, HoldPitch);
         if (Pick(state) is not { } pick)
         {
             return;
         }
 
-        Write(layers, state.Planes[pick].Build.Name, right, BodyTop, TextWidth, RowSize, bold: true);
+        ComposeHeading(layers, state.Planes[pick].Build.Name, right: true);
         var fit = FitLines(state, pick);
         for (int i = 0; i < fit.Count; i++)
         {
-            Write(layers, fit[i], right, ReportTop + (i * ReportPitch), TextWidth, DetailSize, bold: false);
+            Write(layers, fit[i], right, BodyTop + (i * FitPitch), TextWidth, DetailSize, bold: false);
         }
 
-        // Out of the queue, the shop line is why the plane cannot join it.
-        var (_, repair, shop) = PlaneText(state, pick);
-        var work = new[] { (repair, Ink), (shop, state.Planes[pick].InShop ? Ink : Alarm), (MechanicLine(state), Ink) }.Where(l => l.Item1.Length > 0).ToList();
-        for (int i = 0; i < work.Count; i++)
+        Block(layers, new[] { DamageLine(state, pick) }, right, DamageY, TextWidth, HoldPitch);
+
+        // The heading stands over the first ticket showing, or over the idle shop's one line.
+        var tickets = Tickets(state);
+        float head = (tickets.Count == 0 ? TicketsFoot - TicketPitch : TicketY(_tickets.Top, tickets.Count)) - QueueHeadDrop;
+        Write(layers, "SHOP QUEUE", right, head, TextWidth, DetailSize, bold: true);
+        layers.Lines.Add(new BoardLine(RateLine(state), right, head, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+        if (tickets.Count == 0)
         {
-            Write(layers, work[i].Item1, right, WorkTop + (i * ReportPitch), TextWidth, DetailSize, bold: false, work[i].Item2);
+            Write(layers, "The shop is idle.", right, head + QueueHeadDrop, TextWidth, DetailSize, bold: false, Faded);
         }
 
-        Write(layers, "THE HOLD", right, HoldTop, TextWidth, DetailSize, bold: true);
-        Block(layers, new[] { string.Join(", ", HoldLines(Career, state)) }, right, HoldTop + 18f, TextWidth, HoldPitch);
+        _tickets.ComposeBar(layers, tickets.Count, TicketPitch);
+        foreach (int n in _tickets.Shown(tickets.Count, TicketPitch))
+        {
+            ComposeTicket(layers, tickets[n], right, TicketY(n, tickets.Count), tickets[n].Plane == pick);
+        }
+
+        if (NotQueued(state) is { } idle)
+        {
+            Block(layers, new[] { idle }, right, NotQueuedY, TextWidth, HoldPitch);
+        }
     }
 
-    /// <summary>A plane draws as a page's list row, washed while picked; every other row is a plaque.</summary>
+    /// <summary>A plane draws as a page's list row, washed while picked. A ticket's name draws as one on its card. Every
+    /// other row is a plaque.</summary>
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -142,13 +228,40 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
+        if (OriginalWidgets.Indexed(row.Key, TicketRowPrefix) is not null)
+        {
+            Chrome.ComposeListRow(row, focused, picked: false, layers);
+            return;
+        }
+
         Chrome.ComposePlaque(row, focused, layers);
     }
 
-    // The planes' pitch, closer on a full deck, so every block stays above QUEUE ALL.
-    private static float Pitch(CareerState state) =>
-        Math.Min(PlanePitch, (PageFoot - FootPlaqueHeight - FootPlaqueGap - BodyTop) / Math.Max(1, state.Planes.Count));
+    // A ticket's card in plain fills: its shadow, the paper, a dark frame while its plane is picked, and the numbered
+    // badge. Its job and hours go under the name, which its row writes.
+    private static void ComposeTicket(BoardLayers layers, Ticket ticket, float x, float y, bool picked)
+    {
+        layers.Fills.Add(new BoardFill(x + 2f, y + 2f, TextWidth, TicketHeight, 0, 0, 0, 0.25f));
+        layers.Fills.Add(new BoardFill(x, y, TextWidth, TicketHeight, Card.R, Card.G, Card.B));
+        if (picked)
+        {
+            layers.Fills.Add(new BoardFill(x, y, TextWidth, TicketHeight, 58, 47, 31, Border: true));
+        }
 
-    // The plane the report shows, the first until another is picked, held on the deck as planes leave it; none on an empty deck.
+        float badgeY = y + ((TicketHeight - Badge) / 2f);
+        layers.Fills.Add(new BoardFill(x + 5f, badgeY, Badge, Badge, BadgeBlue.R, BadgeBlue.G, BadgeBlue.B));
+        layers.Lines.Add(new BoardLine(ticket.Number.ToString(CultureInfo.InvariantCulture), x + 5f, BoardLine.InkCentredTop(badgeY, Badge, DetailSize), Badge,
+            DetailSize, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: new BoardTint(255, 255, 255)));
+        Write(layers, ticket.Job + ", " + ticket.Hours, x + WordsX, y + JobDrop, TextWidth - WordsX - 4f, DetailSize, bold: false, Faded);
+    }
+
+    // The planes' pitch, closer on a full deck, so every block stays above the hold.
+    private static float Pitch(CareerState state) =>
+        Math.Min(PlanePitch, (HoldTop - 8f - BodyTop) / Math.Max(1, state.Planes.Count));
+
+    // Ticket n's top. A short queue sits down on the planes left out, so the tickets grow upward as jobs join.
+    private float TicketY(int n, int count) => _tickets.Y(n, TicketPitch) + ((ShownTickets - Math.Min(count, ShownTickets)) * TicketPitch);
+
+    // The plane the page shows, the first until another is picked, held on the deck as planes leave it; none on an empty deck.
     private int? Pick(CareerState state) => state.Planes.Count == 0 ? null : Math.Min(_pick, state.Planes.Count - 1);
 }

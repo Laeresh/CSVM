@@ -55,6 +55,65 @@ internal static class CareerHangarContent
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
 
+    /// <summary>Plane <paramref name="index"/>'s damage and its work in one line. It names each zone that lost armour and
+    /// each damaged part, then the repair's hours and price (<see cref="Workshop.ShopQuote"/>) and a queued refit's hours.</summary>
+    public static string DamageLine(CareerState state, int index)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var plane = state.Planes[index];
+        var damage = Enum.GetValues<ArmourZone>().Where(z => plane.ZoneDamage(z) > 0).Select(z => Words(z).ToLowerInvariant() + " armour")
+            .Concat(Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(s => plane.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))
+                .Select(s => "gun " + (s + 1).ToString(CultureInfo.InvariantCulture)))
+            .Concat(plane.DamagedParts.HasFlag(PlaneParts.Engine) ? new[] { "engine" } : Array.Empty<string>())
+            .ToList();
+        var (cost, hours) = state.Workshop.ShopQuote(index);
+        int refit = state.Workshop.Shop.FirstOrDefault(j => j.Plane == plane.Build.Name).Refit;
+        var work = new List<string>();
+        if (plane.NeedsRepair)
+        {
+            work.Add(string.Format(CultureInfo.InvariantCulture, "repair {0} h, {1}", hours, Money(cost)));
+        }
+
+        if (refit > 0)
+        {
+            work.Add(string.Format(CultureInfo.InvariantCulture, "refit {0} h", refit));
+        }
+
+        return (damage.Count == 0 ? "Nothing damaged" : "Damaged: " + string.Join(", ", damage)) + "; "
+            + (work.Count == 0 ? "no work" : string.Join(" and ", work)) + ".";
+    }
+
+    /// <summary>The queue as numbered job tickets in work order, from <see cref="Workshop.WorkOrders"/>.</summary>
+    public static List<Ticket> Tickets(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var names = state.Planes.Select(p => p.Build.Name).ToList();
+        return state.Workshop.WorkOrders().Select((order, n) => new Ticket(
+            n + 1,
+            names.IndexOf(order.Job.Plane),
+            order.Job.Plane,
+            JobWord(order.Job),
+            string.Format(CultureInfo.InvariantCulture, "{0} h{1}", order.HoursLeft, order.DoneDay is { } day ? FormattableString.Invariant($", done day {day}") : string.Empty)))
+            .ToList();
+    }
+
+    /// <summary>The planes whose repair is not queued, each with its quote and why it cannot join; null when none.</summary>
+    public static string? NotQueued(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var idle = Enumerable.Range(0, state.Planes.Count).Where(i => state.Planes[i].NeedsRepair && !state.Workshop.QueuedForRepair(i)).Select(i =>
+        {
+            var (cost, hours) = state.Workshop.ShopQuote(i);
+            string why = state.Workshop.QueueRepairRefusal(i) is { } refusal ? " (" + refusal.ToLowerInvariant() + ")" : string.Empty;
+            return string.Format(CultureInfo.InvariantCulture, "{0}, repair {1} h, {2}{3}", state.Planes[i].Build.Name, hours, Money(cost), why);
+        }).ToList();
+        return idle.Count == 0 ? null : "Not queued: " + string.Join("; ", idle) + ".";
+    }
+
+    /// <summary>The queue's hours a day moored here, short, for the tickets' heading.</summary>
+    public static string RateLine(CareerState state) =>
+        string.Format(CultureInfo.InvariantCulture, "{0} h a day moored here", state.Workshop.ShopHoursPerDay);
+
     /// <summary>The hangar deck's heading: the planes on it against its places.</summary>
     public static string DeckHeading(CareerState state) =>
         string.Format(CultureInfo.InvariantCulture, "HANGAR DECK, {0} OF {1}", state.Planes.Count, state.Zeppelin.HangarDeckCap);
@@ -102,4 +161,12 @@ internal static class CareerHangarContent
             .Take(ListedStock)
             .ToList();
     }
+
+    // A plane has one work order, its repair's fixes then its refit's hours (Workshop.AddRefit), so one ticket says both.
+    private static string JobWord(ShopJob job) =>
+        job.Plane == Workshop.GasCellsJob || (job.Repair && job.Refit == 0) ? "repair" : job.Repair ? "repair and refit" : "refit";
+
+    /// <summary>One job ticket: its number, the plane it works (-1 for the gas cells), its name and job, and its hours
+    /// with the done day.</summary>
+    internal readonly record struct Ticket(int Number, int Plane, string Name, string Job, string Hours);
 }

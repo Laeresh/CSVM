@@ -35,6 +35,10 @@ public readonly record struct RepairFix(PlaneParts Part, ArmourZone Zone, int Co
 /// <see cref="Repair"/> the plane is queued for that refit alone and its damage waits.</summary>
 public readonly record struct ShopJob(string Plane, int Worked, int Refit = 0, bool Repair = true);
 
+/// <summary>A queued <see cref="ShopJob"/> with its work hours left and the day it is done, null with nobody
+/// working (<see cref="Workshop.WorkOrders"/>).</summary>
+public readonly record struct WorkOrder(ShopJob Job, int HoursLeft, int? DoneDay);
+
 /// <summary>
 /// One plane the gang owns: its hangar build, the armour each zone has lost and the parts marked
 /// damaged. Damage persists between sorties until repaired; there is no airframe wear. The build

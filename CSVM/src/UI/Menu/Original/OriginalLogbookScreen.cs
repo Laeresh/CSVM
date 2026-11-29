@@ -101,7 +101,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
     /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. False for any other aid,
+    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -179,13 +179,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // The hangar aid's fourth plane picked (its engine damaged, its repair past the cash), or its second stripped.
-        bool stripped = aid == CareerPoseAid.Aid + ":hangar-stripped";
-        if ((stripped || aid == CareerPoseAid.Aid + ":hangar-picked") && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        // The tickets aid strips the first too, so its repair and refit share a ticket, and picks it.
+        bool stripped = aid == CareerPoseAid.Aid + ":hangar-stripped", tickets = aid == CareerPoseAid.Aid + ":hangar-tickets";
+        if ((stripped || tickets || aid == CareerPoseAid.Aid + ":hangar-picked") && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
         {
-            _pages[2].Activate(new OriginalRow(CareerHangarSpread.PlaneRowPrefix + (stripped ? "1" : "3"), string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
-            if (stripped)
+            _pages[2].Activate(new OriginalRow(CareerHangarSpread.PlaneRowPrefix + (stripped ? "1" : tickets ? "0" : "3"), string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            if (stripped || tickets)
             {
                 _career.StripPlane(1);
+            }
+
+            if (tickets)
+            {
+                _career.StripPlane(0);
             }
 
             return true;

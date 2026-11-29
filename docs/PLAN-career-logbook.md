@@ -108,7 +108,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ◐ Hangar spread, with stripping
+21. ☑ Hangar spread, with stripping
 22. ☐ Crew spread
 23. ☐ Market tab: ammunition and parts
 24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
@@ -1089,56 +1089,84 @@ pages are drawn costs ten pages.
 
 # Wave C, the pages
 
-## C21 ◐ Hangar spread, with stripping
+## C21 ☑ Hangar spread, with stripping
 
-**Open.** The prototype now draws the shop queue as numbered job tickets on the right page (the Goal
-below); the spread as landed shows the picked plane's place and hours instead. A follow-up draws the
-tickets.
+**Landed.** The Hangar tab is the hangar deck as a spread, in the prototype's design D at its
+artifact version 10. The planes stand down the left page over the hold. The right page shows the
+picked plane's condition and one line with its damage and its work's hours and price. The shop queue
+stands at the page's foot as numbered job tickets, over QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL.
+Stripping one part is REFIT's existing take-off flow. Asked whether that was enough, the user answered
+"Add STRIP ALL": one press takes every gun and the engine off into the hold through the same take-off
+and queues the work as READY does. No save change and no dice draw.
 
-**Landed.** The Hangar tab is the hangar deck as a spread: the planes down the left page over QUEUE
-ALL, the picked plane's condition report and the hold on the right over QUEUE, UP, FIRST, REFIT and
-STRIP ALL. Stripping one part is REFIT's existing take-off flow. Asked whether that was enough, the
-user answered "Add STRIP ALL": one press takes every gun and the engine off into the hold through the
-same take-off and queues the work as READY does. No save change and no dice draw. By file:
+*The job tickets.* A plane has one work order, so one ticket: `Workshop` keys the queue by build
+name (`ShopIndex`, `Workshop.cs:686`), `QueueRepair` on a plane with a queued refit sets `Repair` on
+that job (`:114`), and `AddRefit` adds a refit's hours to the plane's job when it has one (`:668-678`),
+the repair's fixes worked first (`ShopJob`, `PlaneInstance.cs:36`). The ticket reads "repair", "refit"
+or "repair and refit". Each ticket gives its number in work order, the plane, the job, its hours left
+and its done day. `Workshop.WorkOrders` is the one source of those (`Workshop.cs:494`): each job's
+hours left, and the day it is done at the moored rate after the jobs ahead, the day after at the
+soonest. `NextDone`, which the hub's coming events read, now reads it too, and the Timeline (C29)
+reads it. The queue's tickets stand above the planes whose repair is not queued, which a line names
+with their repair's hours, price and why it cannot join. A short queue sits down on that line and
+grows upward as jobs join, four tickets a window, then a bar scrolls them (`CareerLogbookChrome.Scroll`).
+The picked plane's ticket is framed and carries UP, FIRST and DROP; a press on a ticket picks its
+plane. The tickets are plain board fills, a card with a shadow and a blue numbered badge, since the
+prototype's ticket is a plain card.
+
+By file:
 - `Session/Career/Workshop.cs`: `Strip` takes each gun and the engine off through `FitGun` (empty) and
   `FitEngine(null)`, so a damaged part lands damaged, then queues `RefitHours` from a copy of the plane
   as it stood (`QueueRefit`): `RefitRemoveShare` of each part's fix hours. Armour and hardpoints stay.
   `CanStrip`: the plane has a gun or an engine. `CareerFeature.StripPlane` calls it and saves.
-  `Market.SellOff` is untouched (C24).
+  `Market.SellOff` is untouched (C24). `WorkOrders` and its `WorkOrder` record (`PlaneInstance.cs`)
+  give the queue with each job's hours left and done day, and `NextDone` reads them.
 - `UI/Menu/Original/CareerHangarSpread.cs` (new, with its `.uid`): the page. HANGAR DECK, n OF cap
   heads the planes, each a list row (`LH_PLANE_n`, a press picks it) with its state line faded under
-  it, closer on a full deck. The pick (the first plane until another is picked, held on the deck as
-  planes leave) is washed. CONDITION REPORT shows its name, armour by zone, engine, guns with a
-  damaged one marked, hardpoints, then its repair quote, its place in the queue (or in red why it
-  cannot join) and the mechanics' hours, then THE HOLD. QUEUE (DROP), UP, FIRST and REFIT keep
-  `CareerHangarPage`'s keys (`CH_QUEUE_n` and so on, for the pick) and enabled rules, and a press goes
-  through `ScrapbookAction` to that page; QUEUE ALL keeps `CH_ALL`. REFIT stands only with a hangar
-  feature, as on the scrapbook. STRIP ALL (`CH_STRIP_n`) is live with a hangar feature and something
-  to take off, greyed otherwise.
-- `UI/Menu/Original/CareerHangarContent.cs`: `DeckHeading` and `FitLines` (the report's five lines).
+  it, closer on a full deck, over THE HOLD. The pick (the first plane until another is picked, held
+  on the deck as planes leave) is washed. Its name heads the right page over its armour by zone,
+  engine, guns with a damaged one marked and hardpoints, then the damage and work line. SHOP QUEUE
+  with the hours a day moored here heads the tickets (`LH_TICKET_n`), and "The shop is idle." stands
+  in an empty queue's place. Two rows of plaques make the foot: QUEUE REPAIR (`CH_QUEUE_n`, live while
+  `CanQueueRepair`) and QUEUE ALL (`CH_ALL`), then REFIT (with a hangar feature, as on the scrapbook)
+  and STRIP ALL (`CH_STRIP_n`, live with a hangar feature and something to take off). The picked
+  ticket's UP and FIRST keep `CH_UP_n` and `CH_FIRST_n` with their rules, and DROP (`CH_DROP_n`) is
+  live while the plane's repair is queued. Every press but a pick goes through `ScrapbookAction` to
+  `CareerHangarPage`.
+- `UI/Menu/Original/CareerHangarContent.cs`: `DeckHeading`, `FitLines` (the condition's five lines),
+  `DamageLine` (each zone that lost armour and each damaged part; the repair's hours and price and a
+  queued refit's hours), `Tickets` (over `Workshop.WorkOrders`), `NotQueued` and `RateLine`.
 - `UI/Menu/Original/CareerHangarPage.cs`: `CanRefit`, one read-only property the spread asks, and
-  `StripRowPrefix`, which its `Activate` takes to `CareerFeature.StripPlane` with a hangar feature; the
-  page draws no such row. `OriginalCareerScreen.Hangar` hands the page to the logbook, as `Contracts` does.
+  `StripRowPrefix` and `DropRowPrefix`, which its `Activate` takes to `CareerFeature.StripPlane` (with a
+  hangar feature) and `CareerFeature.UnqueueRepair`; the page draws no such rows.
+  `OriginalCareerScreen.Hangar` hands the page to the logbook, as `Contracts` does.
 - `UI/Menu/Original/OriginalLogbookScreen.cs`: the Hangar tab builds the spread; `Pose` takes
-  `career:hangar-picked`, the hangar aid's fourth plane picked, and `career:hangar-stripped`, its
-  second plane picked and stripped. The scrapbook's `:hangar` aid already
-  lands on the spread, with the first plane reported on.
-- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread lists the deck by name on the left page
-  with its plaques on the right and reports on the first plane, then a pick washes its row and turns
-  the report and plaques to it; QUEUE, UP, FIRST, DROP and QUEUE ALL work the queue through the
-  spread, saved; REFIT on the spread opens the plane's hangar, the gun list's none takes a .50 off
+  `career:hangar-picked`, the hangar aid's fourth plane picked, `career:hangar-stripped`, its second
+  plane picked and stripped, and `career:hangar-tickets`, both Devastators stripped with the first
+  picked, so its repair and refit share a ticket. The scrapbook's `:hangar` aid already lands on the
+  spread, with the first plane shown.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread lists the deck by name on the left page,
+  shows the first plane's fit and damage line, the idle shop and the planes not queued, with the four
+  plaques on the right, then a pick washes its row and turns the page to it. QUEUE REPAIR makes a
+  picked ticket with UP and FIRST greyed at the front and DROP live; a second plane's ticket joins
+  behind, UP and FIRST reorder them and a press on a ticket picks its plane, saved; DROP names the
+  plane under the tickets, and QUEUE ALL queues both again. A queue holding a repair and a refit on
+  one plane, a refit alone and a repair alone shows three tickets in work order reading "repair and
+  refit", "refit" and "repair", each with its hours left and a done day that the queue, worked day
+  by day, matches; the damage lines and the tickets' upward order on the planes left out are checked
+  too. REFIT on the spread opens the plane's hangar, the gun list's none takes a .50 off
   into the hold, and READY lands back on the spread with the gun in the hold (saved, and named under
   THE HOLD) and the taking-off queued as refit work. STRIP ALL on a plane with a damaged twin, a
   single and an engine puts two damaged barrels, one whole and the engine into the hold (kept over a
   reload), leaves no gun and no engine with armour and hardpoints kept, queues the remove share's
   hours, and greys; it is greyed without a hangar feature. B12's empty-spread case now uses Timeline.
 - Docs: a new `CareerHangarSpread` entry with its index bullet; the `CareerHangarPage`,
-  `CareerHangarContent` and `OriginalLogbookScreen` entries; the `--career-logbook` bullet in
-  `docs/cli.md`.
+  `CareerHangarContent`, `OriginalLogbookScreen` and `Workshop` entries; the `--career-logbook`
+  bullet in `docs/cli.md`.
 
-*Runs on lb-c21:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
-`PageOverlayTests`, `LogbookArtTests` and `CareerRefitTests`, 87 passed; `-Filter career` 26 engine
-suites passed; `-Filter menu-original` 36 passed.
+*Runs on lb-c21t:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests`, `LogbookArtTests`, `CareerRefitTests` and the `CareerWorkshop`/`CareerHangar`
+tests, 103 passed; `-Filter career` 26 engine suites passed; `-Filter menu-original` 36 passed.
 
 *The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
 --presentation=original --det --mute --frames=120`), in the orchestrator's
@@ -1147,9 +1175,19 @@ second, DROP, UP and FIRST live) and `hangar-picked` (the fourth plane picked, i
 its repair past the cash in red, QUEUE, UP and FIRST greyed), both from before STRIP ALL;
 `hangar-strip` (the `hangar` pose with STRIP ALL live beside REFIT) and `hangar-stripped` (the second
 plane stripped: no engine, no guns, armour and hardpoints kept, its refit no. 3 in the queue, THE
-HOLD listing 2 x .30, 2 x .40, 2 x .50 guns and the medium engine, STRIP ALL greyed).
+HOLD listing 2 x .30, 2 x .40, 2 x .50 guns and the medium engine, STRIP ALL greyed); those four are
+from before the tickets. `hangar-tickets` (`career:hangar-tickets`): Devastator 1 picked, its line
+"Damaged: nose armour, tail armour, left wing armour, right wing armour; repair 9 h, $103 and refit
+10 h.", then SHOP QUEUE at 15 h a day over three tickets, 1 Spare 1 "repair, 8 h, done day 1", 2
+Devastator 1 framed with UP, FIRST and DROP "repair and refit, 19 h, done day 2", 3 Devastator 2
+"refit, 10 h, done day 3", and "Not queued: Devastator 2, repair 8 h, $92; Spare 2, repair 8 h, $638."
+over the plaques, QUEUE REPAIR and STRIP ALL greyed. `hangar-unqueued` (`career:hangar-picked`): Spare
+2 picked and out of the queue, "Damaged: engine; repair 8 h, $638.", two tickets sitting low on the
+not-queued line, which names Spare 2 "(not enough cash)", QUEUE REPAIR greyed.
 
-**Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
+**Verified.** <pending orchestrator run>
+
+*Earlier, before the tickets:* the complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1187,8 +1225,10 @@ back to the hold, damaged or whole as it was (`docs/career-mode.md`), and C37 re
 Stripping is answered above: the refit pick, and STRIP ALL as the user asked.
 
 **Approach.** The spread over the hangar page's content, with the queue drawn from the same work
-orders the page's place-and-hours word reads today; stripping per the TODO's answer. <TODO: what a
-ticket shows for a plane with a repair and a refit queued, one ticket or two.>
+orders the page's place-and-hours word reads today; stripping per the TODO's answer. A plane with a
+repair and a refit queued is one work order and so one ticket, "repair and refit": the queue holds
+one `ShopJob` per plane by build name (`Workshop.cs:686`), and a refit's hours join the plane's job
+(`:668-678`) as a repair joins a refit's (`:114`).
 
 **Model recommendation.** A mid-tier model: one page on B15's pattern, and the stripping question
 is answered by reading `Workshop` and the refit hangar.

@@ -487,6 +487,24 @@ public sealed class Workshop
         return true;
     }
 
+    /// <summary>The queue in working order, each job with its hours left and its done day. The day counts the jobs
+    /// ahead at the moored rate (<see cref="ShopHoursPerDay"/>), and there is none with nobody working. A job is done
+    /// the day after at the soonest, since a day's work comes with the day. The one source of a job's done day: the
+    /// hangar's tickets, the Timeline and <see cref="NextDone"/> read it.</summary>
+    public IReadOnlyList<WorkOrder> WorkOrders()
+    {
+        int rate = ShopHoursPerDay, ahead = 0;
+        var orders = new List<WorkOrder>(_shop.Count);
+        foreach (var job in _shop)
+        {
+            int left = Math.Max(0, JobHours(job, Planes.FirstOrDefault(p => p.Build.Name == job.Plane)) - job.Worked);
+            ahead += left;
+            orders.Add(new WorkOrder(job, left, rate > 0 ? _career.Day + Math.Max(1, (ahead + rate - 1) / rate) : null));
+        }
+
+        return orders;
+    }
+
     /// <summary>Restores a saved repair queue; the store's seam. A job whose plane has left the gang
     /// is dropped.</summary>
     internal void RestoreShop(IEnumerable<ShopJob> jobs)
@@ -514,18 +532,9 @@ public sealed class Workshop
 
     /// <summary>The front job's <see cref="CareerEventKind.ShopDone"/> at the moored rate, or null with the queue
     /// empty or nobody working it; the hub's <see cref="CareerState.NextEvent"/> reads it.</summary>
-    internal CareerEvent? NextDone()
-    {
-        int rate = ShopHoursPerDay;
-        if (_shop.Count == 0 || rate <= 0)
-        {
-            return null;
-        }
-
-        var front = _shop[0];
-        int left = JobHours(front, Planes.FirstOrDefault(p => p.Build.Name == front.Plane)) - front.Worked;
-        return new CareerEvent(CareerEventKind.ShopDone, Math.Max(1, (left + rate - 1) / rate), front.Plane);
-    }
+    internal CareerEvent? NextDone() => WorkOrders() is [{ DoneDay: { } day } front, ..]
+        ? new CareerEvent(CareerEventKind.ShopDone, day - _career.Day, front.Job.Plane)
+        : null;
 
     /// <summary>Takes the plane's job out of the queue: a sale's, a plane leaving the gang, or a dropped
     /// repair with no refit queued.</summary>
