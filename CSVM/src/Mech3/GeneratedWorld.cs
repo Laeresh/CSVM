@@ -162,6 +162,8 @@ public static class GeneratedWorld
             normals += normal != null ? 1 : 0;
         }
         Log.Info("world", $"generated world: {added} of {grounds.Length} ground textures, {normals} with normal maps, from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
+        if (grid.ModelStems.Count > 0)
+            Log.Info("world", $"generated world: {GeneratedModels.AddTextures(archive, grid.ModelStems)} of {grid.ModelStems.Count} model textures from {GeneratedModels.Folder}");
         return added;
     }
 
@@ -169,9 +171,10 @@ public static class GeneratedWorld
     /// solve for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
     /// along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads that chapter's world
     /// through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules.
+    /// <paramref name="debugModels"/> stands a row of generated models at the first pad, for <c>--debug-models</c>.
     /// ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
-        Func<string, GameZ?>? chapters = null, SavedGrid? saved = null)
+        Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -275,7 +278,10 @@ public static class GeneratedWorld
             int row = Math.Clamp((int)MathF.Floor((highZ - volcano.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
             cells[(row * ChunksPerSide) + col].Add(root.Index);
         }
-        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors);
+        var at = terrain.Pads.Count > 0 ? new Vector2(terrain.Pads[0].Position.X, terrain.Pads[0].Position.Z) : terrain.Centre;
+        var debugRow = debugModels is { Count: > 0 } names
+            ? GeneratedModels.Row(names, at, 4f, terrain.HeightAt) : new List<PlacedObject>();
+        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors, debugRow);
         terrain.Borrowed = donors.Textures;
         // Bound by its index, C2's program hid and moved chunks through its aircraft-archive pointers.
         for (int k = shipped; k < gamez.Nodes.Count; k++)
@@ -762,6 +768,13 @@ public static class GeneratedWorld
         return new Transform3D(basis, new Vector3(o.Position.X, low, o.Position.Z) - (basis * pivot));
     }
 
+    /// <summary>A PNG read from <paramref name="path"/>, or null where none is readable.</summary>
+    internal static Image? ReadPng(string path)
+    {
+        var image = new Image();
+        return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
+    }
+
     // The borrowed chapter's ground textures, each answered by the biome's own (data/generated_ground). Then the biome's
     // edge overlays, paving and beach, which the chapter has no texture for. The bare grounds, the paving and the beach
     // carry names no clutter template or Rich pick keys on, so nothing grows there.
@@ -775,12 +788,6 @@ public static class GeneratedWorld
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         };
-    }
-
-    private static Image? ReadPng(string path)
-    {
-        var image = new Image();
-        return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
     }
 
     // The corners of one kind joined through 4-neighbours to that kind in row `from`.
@@ -1375,13 +1382,31 @@ public static class GeneratedWorld
     }
 
     // Each node object copied from its chapter's node of its name into the partition cell under it. A copy
-    // drops the source's own transform, so a node authored in world coordinates stands where the tile says.
-    private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ, Donors donors)
+    // drops the source's own transform, so a node authored in world coordinates stands where the tile says. A model
+    // object stands one of our generated models, built as its own nodes (GeneratedModels).
+    private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ, Donors donors,
+        IEnumerable<PlacedObject> extra)
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int placed = 0;
-        foreach (var o in grid.Objects)
+        var models = new GeneratedModels.Builder(gamez);
+        int placed = 0, index = 0;
+        foreach (var o in grid.Objects.Concat(extra))
         {
+            int at = index++;
+            if (o.Kind == SeamTiles.TileObject.ModelKind)
+            {
+                if (models.Add(o, at, grid.HeightAt) is { } root)
+                {
+                    Cell(root, o);
+                    Log.Info("world", $"generated world: model '{o.Name}' at ({o.Position.X:0},{o.Position.Z:0}) heading {o.Heading:0}");
+                }
+                else if (skipped.Add($"model {o.Name}"))
+                {
+                    Log.Warn("world", $"generated world: no generated model '{o.Name}', so its objects are not placed");
+                }
+                continue;
+            }
+
             // FindByName meets the chapter's own node first, since every copy is appended after it.
             var from = donors.Of(o.Chapter);
             if (o.Kind != SeamTiles.TileObject.NodeKind || from?.FindByName(o.Name) is not { } source || Bounds(from, source) is not { } box)
@@ -1395,17 +1420,24 @@ public static class GeneratedWorld
 
             int copy = donors.Copy(o.Chapter, source);
             gamez.Nodes[copy].Local = Stand(box, o, grid.HeightAt);
-            int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
-            int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
-            cells[(row * ChunksPerSide) + col].Add(copy);
-            placed++;
+            Cell(copy, o);
             var foot = gamez.Nodes[copy].Local!.Value * box.Position;
             Log.Info("world", $"generated world: tile object {o.Chapter ?? grid.Profile.Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
         }
 
+        grid.Models = models.Placed;
+        grid.ModelStems = models.Stems;
         gamez.TablesGrew();
         donors.Report();
         return placed;
+
+        void Cell(int node, PlacedObject o)
+        {
+            int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
+            int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
+            cells[(row * ChunksPerSide) + col].Add(node);
+            placed++;
+        }
     }
 
     // The subtree's vertices in the node's own frame, its own transform left out. Null where it has no geometry.
@@ -1876,6 +1908,13 @@ public static class GeneratedWorld
 
         /// <summary>The objects the placed tiles stand on the ground, at their world positions and headings.</summary>
         public IReadOnlyList<PlacedObject> Objects { get; }
+
+        /// <summary>The generated models <see cref="Apply"/> built, for <see cref="GeneratedModels.Wire"/>; empty on a
+        /// grid laid with no mesh.</summary>
+        public IReadOnlyList<GeneratedModels.Placed> Models { get; internal set; } = Array.Empty<GeneratedModels.Placed>();
+
+        /// <summary>The texture stems those models draw, which <see cref="AddTextures"/> loads.</summary>
+        public IReadOnlyCollection<string> ModelStems { get; internal set; } = Array.Empty<string>();
 
         public int Seed { get; }
 

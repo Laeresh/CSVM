@@ -325,8 +325,8 @@ public sealed class SeamTiles
         internal string?[] Sides { get; init; } = Array.Empty<string?>();
     }
 
-    /// <summary>One object a tile places: a chapter node by name (<see cref="NodeKind"/>), or later one of our
-    /// own models. It stands at (<see cref="X"/>, <see cref="Z"/>) metres from the box's low corner. It is turned
+    /// <summary>One object a tile places: a chapter node by name (<see cref="NodeKind"/>), or one of our own
+    /// generated models (<see cref="ModelKind"/>). It stands at (<see cref="X"/>, <see cref="Z"/>) metres from the box's low corner. It is turned
     /// <see cref="Heading"/> degrees from +x toward +z, the way a tile turns. Strike targets keep clear of the
     /// ground <see cref="Radius"/> covers. A tile stores the name only, never the game's geometry. A node comes from
     /// <see cref="Chapter"/>'s world, or the borrowed chapter's when it is null.</summary>
@@ -334,6 +334,9 @@ public sealed class SeamTiles
     {
         /// <summary>The kind that copies a node of the borrowed chapter by its name.</summary>
         public const string NodeKind = "node";
+
+        /// <summary>The kind that stands one of <see cref="GeneratedModels.Names"/>, destructible.</summary>
+        public const string ModelKind = "model";
 
         /// <summary>The radius an object without one covers, metres.</summary>
         public const float DefaultRadius = 20f;

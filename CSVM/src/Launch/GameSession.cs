@@ -1556,8 +1556,11 @@ public partial class GameSession : Node3D
             var tiles = SeamTiles.Load(biome);
             bool coast = _spec.World.GeneratedCoast;
             var contract = CareerSorties.ContractFor(_spec)?.Contract;
+            var models = _spec.Labs.DebugModels is { } named
+                ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                : null;
             return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
-                state.Data.ReadChapterGamez, contract?.Generated?.Grid);
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models);
         }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's

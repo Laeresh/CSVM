@@ -147,7 +147,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the models
 
 5. ☑ C5 The farm and town model generator, with wreck variants
-6. ☐ C6 Destructible generated models
+6. ☑ C6 Destructible generated models
 
 ### Wave D, the settlement
 
@@ -392,7 +392,37 @@ distances.>
 **⚠ Traps.** Nothing copies a game asset; the models are original. Crates and tents are meant for every
 map, so they carry no Plains-only texture.
 
-## C6 ☐ Destructible generated models
+## C6 ☑ Destructible generated models
+
+**Landed.** `CSVM/src/Mech3/GeneratedModels.cs`: `GeneratedWorld.AddObjects` builds each `model`-kind
+object (`SeamTiles.TileObject.ModelKind`) as gamez nodes, a root `pm_<model>_<index>` over `pm_healthy`
+(near mesh, merged hulls), an inactive `pm_destroyed` (wreck, wreck hulls, debris) and an empty
+`pm_site`; only hulls are solid, and their meshes are hidden at wiring. After the bootstrap
+`WorldSession` registers one definition built in code per model with `Destructibles.Register`
+(reset state, the `{0.60, 0.30}` smoke and fire stages, the death swap and burst); the node then throws
+the debris on the session clock, seeded by the world seed and index, and passes delayed blast damage
+(crate, crate stack, grain bin) through `DamageAt`. Hit points with their chapter sources, the
+definition and the effect names are in `docs/formats/destructibles.md` "Generated models"; each model
+names its effects in one `ModelEffects` record in `Specs`. A derelict placement's wreck draws the
+`_derelict` twins and never swaps `char`. `--debug-models[=names]` stands a row at the first pad for
+probes; nothing else places a model yet (D7), so the desert's and islands' gamez are unchanged.
+
+What D7 and E9 inherit:
+- The effects resolve on every chapter a biome can borrow: all five names ship in each of the eight
+  chapters' `cam_anim`, a generated islands world (C3) binds and resolves 34 of 34 world effects
+  (`--effects-test`), and the `generated-models` suite checks C2's and C3's programs.
+- ⚠ A capture within about 70 m of a model shows no fire or smoke: the borrowed effects author a
+  near fade (`large_fireball`, the sputter and smokeball puffers: `NEAR_FADE` 70 m) that culls every
+  particle nearer than that view depth (`Puffer.DistanceAlpha`), as in the original. Frame a probe
+  from 100 m or more; the grasshut's own fire authors no near band, which is why it drew close up.
+- Models draw with no baked vertex shade (flat under Original); the far boxes and LOD distances are
+  not used yet; debris settles at the generator's rest pose, not on sloped ground.
+- A model's team is null (neutral scenery); a pirate base's structures need a team for E9.
+
+Montage: `Z:\CSVM\.scratchKeep\plains-brief\c6\montage.png` (standing, chain reaction, fire and
+smoke, the barn's death burst, wreck and debris at rest, Enhanced, derelict wreck paint).
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** A generated model placed in a world collides, takes damage, plays the borrowed explosion and
 smoke on death, and swaps to its wreck, under the same hit-point and wreck rules as chapter objects.
