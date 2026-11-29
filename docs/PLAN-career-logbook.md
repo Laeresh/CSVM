@@ -117,18 +117,18 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 27. ☑ Standing spread
 28. ☑ Ledger spread
 29. ☑ Timeline spread
-30. ☐ Salvage spread
+30. ☑ Salvage spread
 31. ☑ Gang roster: a logbook per gang
 32. ☑ The sortie frame: the sortie chart on the table
 33. ☑ Briefing on the sortie chart
 34. ☑ Flight check: the roster clipboard and its pick sheets
 35. ☑ The armourer's chit: ammunition types
-36. ☐ Debrief on the stamped chart
+36. ☑ Debrief on the stamped chart
 37. ☑ Refit: the blueprint and the work order
 
 ### Wave D, the changeover
 
-41. ☐ Switch the CAREER door and delete the scrapbook drawing
+41. ☑ Switch the CAREER door and delete the scrapbook drawing
 42. ☑ File the follow-up issue
 
 ### Wave E, final art and motion
@@ -3213,7 +3213,114 @@ with Instant Action, so D41 removes only the career's door to it.
 
 # Wave D, the changeover
 
-## D41 ☐ Switch the CAREER door and delete the scrapbook drawing
+## D41 ☑ Switch the CAREER door and delete the scrapbook drawing
+
+**Landed.** The CAREER door opens the logbook (`OriginalLogbookScreen.Open`, the roster's shelf) with no flag;
+`--career-logbook`, `ModeSpec.CareerLogbook` and `OriginalPresentation.CareerLogbook` are gone, and the shell builds
+one career module (`OriginalShell.Logbook`; `OriginalShell.Career` is gone).
+
+*The survey.* Every `OriginalScreen.Career*` screen and what drew it under the flag before the switch:
+
+| Screen | Drawn under the flag by | Home now |
+|---|---|---|
+| `CareerRoster` | `CareerRosterShelf` | the same |
+| `CareerBridge` | `CareerChartPage` | the same |
+| `CareerContracts`, `CareerHangar`, `CareerCrew`, `CareerPort`, `CareerReputation`, `CareerLedger` | the Contracts, Hangar, Crew, Market, Standing and Ledger spreads | the same |
+| `CareerAircraft`, `CareerZeppelin`, `CareerTimeline` | the logbook alone | the same |
+| `CareerBriefing`, `CareerFlightCheck` | `CareerSortieBriefing`, `CareerSortieFlightCheck` | the same |
+| `CareerDebrief`, `CareerSalvage` | `CareerSortieDebrief` (C36, C30) | the same |
+| `CareerMap` | the scrapbook's 4:3 map, reached only from the bridge page's MAP plaque, which no logbook row carries | (a) the Chart: the pins, a port's tag and TRAVEL with the same `CareerFeature.Travel`. The 4:3 map's animated zeppelin run is not on the Chart (B14's own call), the trip is the same |
+| `CareerPlanePick` | the scrapbook's plane picker, reached only from the 4:3 flight check's CHANGE PLANE | (a) the flight check's plane sheet (C34, `CareerSortieFlightCheck.cs:229`, `CareerSortieDraft.SeatPlane`) |
+| `CareerAmmo` | the original ammo board, reached only from the 4:3 flight check's CHANGE AMMO | (a) the armourer's chit (C35) over the same `CareerAmmoPage` content (`CareerSortieFlightCheck.cs:382`, its ACCEPT path) |
+
+No screen fell under (b), and no deletion takes an action from the player: the three screens with no logbook door
+were already unreachable under the flag. `CareerMap`, `CareerPlanePick` and `CareerAmmo` leave the enum. The traps'
+homes are in code: C23's prize flow on the Aircraft tab (found planes' SELL and KEEP and the full-deck question,
+`CareerAircraftSpread.cs:86`), the Zeppelin tab (`CareerZeppelinSpread`, `CareerPrizesContent.ZeppelinLines`) and the
+Crew tab's brig (`CareerCrewSpread.cs:174`, `CaptiveLines`); C30's salvage on the debrief's clipboard
+(`CareerSortieDebrief.cs:397`, `PickSalvage`); C34's plane sheet; C37's refit (`CareerHangarSpread.cs:215`,
+`ShowBlueprint`).
+
+*The shape: the pages' actions kept, their drawing deleted, one router.* The scrapbook pages that held presses the
+spreads used keep their keys, state and `Activate` as `CareerActionPage`s (the renamed `CareerScrapbookPage`, now
+keys, state and presses only): `CareerRosterPage` (the typed name, open, START), `CareerBridgePage` (WAIT A DAY, the
+skip, the event sortie, the event box, SCUTTLE's question), `CareerContractsPage` (the pick, the negotiation, ACCEPT,
+FLY, ABANDON), `CareerHangarPage` (the queue rows, STRIP ALL, `CanRefit`), `CareerPortPage` (the shelf, the trade with
+the prizes, the zeppelin rows, `TurnTo`, `Keeping`) and `CareerCrewPage` (FIRE, raises, HIRE, the Articles). Each lost
+its `BuildRows`, `Lists`, `Compose`, `ComposeRow`, 4:3 layout constants and the keys no logbook row carries (the
+bridge's door plaques and BACK, `PageBackKey`, the port's and crew's page plaques). `OriginalLogbookScreen` builds
+them and hands each to the spreads that show it, so `ScrapbookAction` is gone: a spread presses its page directly
+(the bridge's through `Bridge` from the Chart and the Timeline; the port's through `Port` from the Market, Aircraft,
+Zeppelin and Crew tabs). The router also took the scrapbook router's doors (`Open`, `OpenBridge`,
+`OpenBridgeOrSalvage`, `AskEvent`, `ShowDebrief`, `IsAid`), the roster's typing (`TypeText`, `CapturingText`,
+`TypedName`) and the sortie's state, `CareerSortieHost`, which keeps the draft, the ammo content, the debrief, LAUNCH
+and the debrief's way on and lost the 4:3 boards' rows, drawing, presses and Back. This is smaller than moving the
+logic into the spreads: the bridge's and the port's rules are shared by two and four spreads, the keys stay where the
+tests and the pose aids find them, and no rule moved twice.
+
+*Deleted* (20 files: seven source files with their `.uid`s, two test files and four map sheets; two files
+renamed; 6,257 lines out against 1,459 in across the change, this text included):
+`OriginalCareerScreen`, `CareerChrome`, `CareerLedgerPage`, `CareerReputationPage` (its standing and rival list keys
+moved to `CareerStandingSpread`), `CareerSalvagePage` (its keys moved to `CareerSortieDebrief`), `CareerPlanePickPage`,
+`OriginalTooltip` (the scrapbook pages' tag, with no other caller), the 4:3 map page (`CareerMapPage`; `MapWindow`
+and `MapSheets` stay as `MapSheets.cs`, and the chart's window, sheet, art, pin and TRAVEL keys moved to
+`CareerChartPage`: `Sheets`, `Chart`, `ChartArt`, `ChartMargin`, `PortRowPrefix`, `TravelKey`; `MapSheets` lost the
+voyage run and the 4:3 tag), the mainland and Hawaii sheets with their masks (`career_map_ground.json` and
+`CropCareerMapGround.ps1` now cut the chart alone), and the career's 4:3 board pages `CareerBriefingPage` and
+`CareerFlightCheckPage` (`UI/Campaign/CareerSortiePages.cs`; their one shared line, `LoadLine`, is now
+`CareerSortieDraft.LoadLine`). The original hangar loses only the career's door: the shell hands no REFIT callback,
+and `OriginalHangarScreen`'s career mode stays in place, now with no caller. `CareerLogbookChrome` took the
+`ListKey` and `ListRow` the spreads used from `CareerChrome`.
+
+*The poses.* `OriginalLogbookScreen.Pose` stands every `--menu=career[:page]` aid, falling back to `CareerPoseAid`'s
+state for an aid it adds nothing to, and every former scrapbook aid renders on the new screens: `map` is `chart`,
+`voyage` the chart after TRAVEL, `prizes` the Aircraft tab's sale (as `aircraft-sell`), `brig` the brig's ace (as
+`crew-brig`), `planepick` the captain's plane sheet and `ammo` the captain's chit; `port`, `market`, `zeppelin`,
+`reputation`, `crew`, `crew-scrolled` and `articles` open their tabs. The pose aid's `refit` and `refit-paint`
+(the original hangar's) are gone; the logbook's own `refit` aids stand. The prize texts that named PORT, SELL now
+name the tab that settles them ("sell or keep it on the AIRCRAFT tab", "sell or ransom it on the ZEPPELIN tab",
+ACCEPT's "settle it on the AIRCRAFT or ZEPPELIN tab").
+
+*Tests.* The `logbook:` switch is gone from every helper. `OriginalCareerTests` (52 facts on the scrapbook),
+`OriginalCareerPrizesTests` (5) and `OriginalCareerSidesTests` (6) became one `OriginalCareerTests` of 17 facts on
+the logbook for the rules no logbook test held: the door over a career feature, a hurt captain greying FLY and the
+skip's days, ACCEPT refused while a prize waits, a pool waiting on reopening, a finished career, the chart's travel
+refusals, the chart window against `career_map_ground.json` and `Clip`, the empty hold, the broker's line, the
+board's sides and tiers, the briefing's sides, and the debrief's words (injuries, standing, heat and fame, the aces'
+fates, a traitor, the collectors' win, a capture) read from `CareerSortieDebrief.Report`, which `OriginalLogbookTests`
+proves holds every line of the debrief. The rest were dropped with a logbook test holding their rule: the roster's
+typed start, the bridge's doors and Back (the tabs and Back tests), the board's take and fly, negotiation, reveals
+and tags (the Contracts spread tests), the sortie walk and the flight check's seats and pilots (the briefing, roster
+clipboard, pick list, chit and launch tests), the debrief's lines, QUEUE ALL and salvage (the debrief and salvage
+sheet tests), the hangar's queue rows (the Hangar spread tests), the refit (the work order, refusal, paint, name box
+tests), the port's shelf, market, sale, zeppelin page and brig (the Market, Aircraft, Zeppelin and Crew tests), the
+crew page (the Crew spread tests), the reputation page (the Standing tests), the map (the hub tests), the events and
+the event sortie (the hub test), scuttling and reopening (the roster tests), and the cash tag (the rail). Dropped
+with no replacement because they test only the 4:3 drawing: the flight check's and the debrief's 4:3 layouts, the
+4:3 map's sheets, insets and zeppelin run, the scrapbook tags' threads, the sale table's 4:3 cells and window, the
+crew page's 4:3 window, and the original hangar's career mode reached through REFIT (`Refit_OpensTheOriginalHangar...`,
+`Refit_ChargesArmour...`, `Refit_APaintPick...`, `Refit_TheNameBox...`, `Refit_ShowsASalvagedPlanesShippedSkins...`),
+whose door is gone; the refit's rules are the C37 tests'. `OriginalLogbookTests` lost `WithoutTheFlag_...`. The
+coverage journeys are the logbook's alone (the roster, a start, the Chart, each tab, negotiation, the refit, the
+briefing, the flight check, the chit, LAUNCH, the debrief and the salvage). No engine suite drove the scrapbook, so
+no suite, weight or headless limit changed.
+
+*Docs.* `docs/cli.md` drops the flag and lists the career poses under `--menu=career[:<pose>]`; the menu inventory's
+`career` row lists every pose on the new screens. `docs/career-mode.md`'s Screens section describes the logbook,
+and its map, refit, skip and salvage lines name the new screens. The UI architecture entries and index bullets are
+rewritten for the action pages, the router, `MapSheets`, the sortie host and the deleted modules.
+
+*Left for later.* Content members whose last caller was the scrapbook drawing stay (for example
+`CareerBridgeContent.Lines`, `CareerReputationContent.HeatLines`, `CareerPrizesContent.Counts`,
+`CareerMapContent.StatusLines`' under-way argument), as do `CareerSortieDraft.CanSeat` and `SeatPilot` and
+`CampaignBoards`' career flight-check slots, and `OriginalHangarScreen`'s career mode.
+
+Captures at 1920x1080 with no flag: `.scratch/logbook/captures/D41/` (`chart`, `roster-shelf`, `crew`,
+`briefing`, `debrief`, `refit`).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The CAREER door opens the new screens with no flag, and the scrapbook drawing of the
 career pages no longer exists.

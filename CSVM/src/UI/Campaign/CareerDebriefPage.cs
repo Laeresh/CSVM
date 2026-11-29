@@ -189,7 +189,7 @@ public sealed class CareerDebriefPage : CareerPage
 
     public override string Detail(int row) =>
         row == QueueAllRow ? "Queue every damaged plane for the mechanic"
-        : _state.Spoils.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
+        : _state.Spoils.Salvage.Count > 0 ? "On to the salvage" : "Back to the chart";
 
     private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
 
@@ -359,7 +359,7 @@ public sealed class CareerDebriefPage : CareerPage
                 yield return "Found " + plane.Build.Name + (waits ? ", the deck full" : ", now on the deck");
                 if (waits)
                 {
-                    yield return "    sell or keep it at PORT, SELL";
+                    yield return "    sell or keep it on the AIRCRAFT tab";
                 }
             }
         }
@@ -367,7 +367,7 @@ public sealed class CareerDebriefPage : CareerPage
         foreach (var zeppelin in _ending.Result.Prizes.Where(p => p.Kind == PrizeKind.Zeppelin))
         {
             yield return "Captured zeppelin " + zeppelin.Node;
-            yield return "    sell or ransom it at PORT, SELL";
+            yield return "    sell or ransom it on the ZEPPELIN tab";
         }
 
         if (_outcome.Captives is { } captives)

@@ -8,7 +8,7 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// What the career's strategic map shows, pure over the career's state: a port's tag, the status lines in
-/// the Atlantic and whether TRAVEL can go. The map page, <see cref="CareerMapPage"/>, draws them.
+/// the Atlantic and whether TRAVEL can go. The Chart, <see cref="CareerChartPage"/>, draws them.
 /// </summary>
 internal static class CareerMapContent
 {

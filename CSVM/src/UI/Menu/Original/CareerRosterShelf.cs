@@ -36,7 +36,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
     internal const float OpenX = (BoardFit.WideWidth / 2f) - OpenHalf;
     internal const float OpenY = (BoardFit.AuthoredHeight - OpenHeight) / 2f;
 
-    // The scrapbook roster lists eight gangs; nine logs fill the shelf.
+    // Eight gangs' logs and the blank one fill the shelf.
     private const int ListedGangs = 8;
 
     // The writing's inset on the open log's pages, the line pitch, the plaques' height and the name box's.
@@ -48,17 +48,17 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
     // The veil over the shelf under the open log, the career log's.
     private const float Veil = 0.5f;
 
-    private readonly OriginalCareerScreen _scrapbook;
+    private readonly CareerRosterPage _roster;
 
     // The picked gang and its save as read, never the open career, or the blank log opened.
     private string? _pick;
     private (CareerState State, DateTime Saved)? _peek;
     private bool _blank;
 
-    /// <summary>The roster of <paramref name="router"/>'s; <paramref name="scrapbook"/> holds the typed name and the actions.</summary>
-    public CareerRosterShelf(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, OriginalCareerScreen scrapbook)
+    /// <summary>The roster of <paramref name="router"/>'s; <paramref name="roster"/> holds the typed name and the presses.</summary>
+    public CareerRosterShelf(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerRosterPage roster)
         : base(router, career, chrome, OriginalScreen.CareerRoster, spread: false) =>
-        _scrapbook = scrapbook ?? throw new ArgumentNullException(nameof(scrapbook));
+        _roster = roster ?? throw new ArgumentNullException(nameof(roster));
 
     /// <summary>The picked gang's name, or null.</summary>
     public string? Picked => _pick;
@@ -90,7 +90,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                     OriginalRowKind.TextButton, SpineX(i, gangs.Count + 1), SpineY, SpineWidth, SpineHeight, true, 0, null));
             }
 
-            rows.Add(new OriginalRow(BlankKey, _scrapbook.Draft, OriginalRowKind.TextButton, SpineX(gangs.Count, gangs.Count + 1), SpineY, SpineWidth, SpineHeight, true, 0, null));
+            rows.Add(new OriginalRow(BlankKey, _roster.Draft, OriginalRowKind.TextButton, SpineX(gangs.Count, gangs.Count + 1), SpineY, SpineWidth, SpineHeight, true, 0, null));
             return;
         }
 
@@ -101,10 +101,10 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         float width = (right.Width - (2f * Inset) - 8f) / 2f, y = right.Y + right.Height - Inset - PlaqueHeight;
         if (_blank)
         {
-            rows.Add(new OriginalRow(CareerRosterPage.NameKey, _scrapbook.Draft, OriginalRowKind.TextField, left.X + Inset, left.Y + Inset + 48f,
+            rows.Add(new OriginalRow(CareerRosterPage.NameKey, _roster.Draft, OriginalRowKind.TextField, left.X + Inset, left.Y + Inset + 48f,
                 left.Width - (2f * Inset), BoxHeight, true, 0, null));
             rows.Add(new OriginalRow(CareerRosterPage.StartKey, "START", OriginalRowKind.TextButton, right.X + right.Width - Inset - width, y, width,
-                PlaqueHeight, Career.NameRefusal(_scrapbook.Draft) == null, 0, null));
+                PlaqueHeight, Career.NameRefusal(_roster.Draft) == null, 0, null));
             return;
         }
 
@@ -134,18 +134,18 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                 _blank = true;
                 Chrome.Host.FocusKey(CareerRosterPage.NameKey);
                 break;
-            case CareerRosterPage.NameKey or CareerRosterPage.StartKey when Career.NameRefusal(_scrapbook.Draft) == null:
+            case CareerRosterPage.NameKey or CareerRosterPage.StartKey when Career.NameRefusal(_roster.Draft) == null:
                 // START, or Enter in the box, starts the gang; a started gang comes back with no log open.
                 _blank = false;
-                Router.ScrapbookAction(row with { Key = CareerRosterPage.StartKey });
+                _roster.Activate(row with { Key = CareerRosterPage.StartKey });
                 break;
             case OpenKey when _pick != null && gangs.ToList().IndexOf(_pick) is >= 0 and var index:
                 // The roster's own open, so a pool left unpicked still waits for its picks.
                 (_pick, _peek) = (null, null);
-                Router.ScrapbookAction(row with { Key = CareerRosterPage.GangRowPrefix + index.ToString(CultureInfo.InvariantCulture) });
+                _roster.Activate(row with { Key = CareerRosterPage.GangRowPrefix + index.ToString(CultureInfo.InvariantCulture) });
                 break;
             case ScuttleKey when _pick != null:
-                _scrapbook.AskScuttle(_pick);
+                Router.Bridge.AskScuttle(_pick);
                 break;
         }
     }
@@ -180,10 +180,10 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             if (i == gangs.Count)
             {
                 // The blank log's label shows the name typed so far, or what it asks for; opened, its place is empty.
-                bool empty = _scrapbook.Draft.Length == 0;
+                bool empty = _roster.Draft.Length == 0;
                 if (!_blank)
                 {
-                    Chrome.ComposeSpine(layers, x, SpineY, blank: true, empty ? "Name the gang" : _scrapbook.Draft, mark,
+                    Chrome.ComposeSpine(layers, x, SpineY, blank: true, empty ? "Name the gang" : _roster.Draft, mark,
                         colour: empty ? CareerLogbookChrome.Faded : null);
                 }
             }
@@ -235,7 +235,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         CareerLogbookChrome.Block(log, CareerRosterContent.Next(peek.State), right.X + Inset, right.Y + Inset + 26f, width, Pitch);
     }
 
-    // The blank log's left page: its heading, the scrapbook roster's prompt and the name box, with the name's refusal
+    // The blank log's left page: its heading, the prompt and the name box, with the name's refusal
     // in red under it. START stands at the right page's foot.
     private void ComposeBlank(BoardLayers log, IReadOnlyList<OriginalRow> rows, string? focused)
     {
@@ -265,7 +265,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             Chrome.ComposeFocus(box with { X = bx - 3f, Y = by - 3f, Width = box.Width + 6f, Height = box.Height + 6f }, log);
         }
 
-        if (CareerRosterContent.Refusal(Career, _scrapbook.Draft) is { } refusal)
+        if (CareerRosterContent.Refusal(Career, _roster.Draft) is { } refusal)
         {
             CareerLogbookChrome.Write(log, refusal, box.X, box.Y + box.Height + 8f, width, CareerLogbookChrome.DetailSize, bold: true,
                 CareerLogbookChrome.Alarm);

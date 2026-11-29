@@ -10,7 +10,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// What the flight check's plane picker shows, pure over the career's state and the sortie being readied.
 /// That is its heading for the seat, and each gang plane's row with whether it can take the seat. The picker page,
-/// <see cref="CareerPlanePickPage"/>, lays them out.
+/// <see cref="CareerSortieFlightCheck"/>, lays them out.
 /// </summary>
 internal static class CareerPlanePickContent
 {

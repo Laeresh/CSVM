@@ -14,7 +14,7 @@ namespace CSVM.UI.Menu.Original;
 /// The sortie's briefing on the sortie chart. The map window shows the draft's map, the chapter's sheet or a generated
 /// world's chart. A numbered pin stands on each objective's site and a red pin on each known threat. Beside it lies the
 /// typed orders slip, thrown at a slight tilt, over FLIGHT CHECK and BACK TO THE LOG. The content is the
-/// <see cref="CareerSortieDraft"/> the scrapbook's sortie host holds.
+/// <see cref="CareerSortieDraft"/> the router's sortie host holds.
 /// </summary>
 internal sealed class CareerSortieBriefing : CareerSortiePage
 {

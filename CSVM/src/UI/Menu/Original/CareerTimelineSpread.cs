@@ -40,7 +40,7 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
     }
 
     /// <inheritdoc/>
-    public override void Activate(OriginalRow row) => Router.ScrapbookAction(row);
+    public override void Activate(OriginalRow row) => Router.Bridge.Activate(row);
 
     /// <inheritdoc/>
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) => Chrome.ComposePlaque(row, focused, layers);

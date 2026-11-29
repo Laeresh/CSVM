@@ -105,7 +105,7 @@ internal static class CareerCrewContent
     }
 
     /// <summary>The Articles line under the choices: those in force, and those signed with the day they take effect. The
-    /// scrapbook's adds the <paramref name="hint"/> that a first-day choice takes effect at once; the logbook writes no hints.</summary>
+    /// caller may add the <paramref name="hint"/> that a first-day choice takes effect at once; the Crew spread writes none.</summary>
     public static string ArticlesLine(CareerState state, bool hint = true) => state.Hands.ArticlesSigned is { } signed
         ? string.Format(CultureInfo.InvariantCulture, "{0} in force; {1} from payday, day {2}.", state.Hands.ArticlesMode, signed, state.NextPayday)
         : state.Hands.ArticlesMode + " in force." + (hint && state.Day == 0 ? " A choice takes effect now." : string.Empty);

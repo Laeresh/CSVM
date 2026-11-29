@@ -63,7 +63,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     private static readonly BoardTint BadgeBlue = new(36, 80, 122);
 
     private readonly CareerHangarPage _hangar;
-    private readonly Scroll _tickets = new(CareerScrapbookPage.ListKey, right: true, TicketsTop, TicketsFoot);
+    private readonly Scroll _tickets = new(CareerLogbookChrome.ListKey, right: true, TicketsTop, TicketsFoot);
     private int _pick;
 
     // The pick last scrolled into view, so a new pick shows its ticket without undoing the reader's own scroll.
@@ -131,7 +131,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         float x = TextX(right: false), pitch = Pitch(state);
         for (int i = 0; i < state.Planes.Count; i++)
         {
-            rows.Add(CareerChrome.ListRow(PlaneRowPrefix, i, state.Planes[i].Build.Name, x - 4f, BodyTop + (i * pitch) - 2f) with
+            rows.Add(CareerLogbookChrome.ListRow(PlaneRowPrefix, i, state.Planes[i].Build.Name, x - 4f, BodyTop + (i * pitch) - 2f) with
             { Width = TextWidth + 8f, Height = pitch - 3f });
         }
 
@@ -153,7 +153,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         {
             float y = TicketY(n, tickets.Count);
             bool picked = tickets[n].Plane == pick;
-            rows.Add(CareerChrome.ListRow(TicketRowPrefix, n, tickets[n].Name, right + WordsX - 4f, y, tickets[n].Plane >= 0) with
+            rows.Add(CareerLogbookChrome.ListRow(TicketRowPrefix, n, tickets[n].Name, right + WordsX - 4f, y, tickets[n].Plane >= 0) with
             { Width = TextWidth - WordsX + 4f - (picked ? ButtonsWidth + ButtonGap : 0f), Height = TicketHeight });
             float bx = right + TextWidth - ButtonsWidth;
             foreach (var (prefix, label, width) in picked ? TicketButtons : Array.Empty<(string, string, float)>())
@@ -222,7 +222,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        Router.ScrapbookAction(row);
+        _hangar.Activate(row);
     }
 
     /// <summary>The deck with each plane's state line and the hold, and the pick's fit over the queue's tickets and the

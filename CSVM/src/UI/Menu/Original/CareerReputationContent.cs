@@ -8,7 +8,7 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The words of the career's Reputation page, reached from the ledger. They are heat and fame, the standing
-/// with every faction met, and the rivals with their aces. Pure over the state; <see cref="CareerReputationPage"/>
+/// with every faction met, and the rivals with their aces. Pure over the state; <see cref="CareerStandingSpread"/>
 /// lays them out as its tables' rows (count, name and last cell, tab-separated).
 /// </summary>
 internal static class CareerReputationContent
@@ -152,7 +152,7 @@ internal static class CareerReputationContent
     }
 
     /// <summary>The factions the logbook's Standing spread gauges. Those met come first in <see cref="Met"/>'s order,
-    /// so a row's index is the scrapbook's. The rival gangs not met yet follow.</summary>
+    /// so a met faction's index is its place there. The rival gangs not met yet follow.</summary>
     public static List<string> Gauged(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);

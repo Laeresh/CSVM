@@ -1,10 +1,10 @@
-# Cuts the career map's paper sheets out of the Natural Earth raster into CSVM/data/: the 4:3 map
-# page's mainland and Hawaii, and the logbook chart's one wide sheet.
+# Cuts the career map's paper sheet out of the Natural Earth raster into CSVM/data/: the career's
+# Chart, one wide sheet.
 #
 # Reads Natural Earth's "Cross Blended Hypso with Shaded Relief and Water" 1:10m raster
-# (HYP_LR_SR_W.tif, with its .tfw world file beside it) and crops two plain latitude/longitude windows
-# without reprojecting (the map page maps the nation polygons and port pins linearly into the same
-# windows). Each crop is scaled to its own width and height, so a degree of longitude may be drawn
+# (HYP_LR_SR_W.tif, with its .tfw world file beside it) and crops a plain latitude/longitude window
+# without reprojecting (the chart maps the nation polygons and port pins linearly into the same
+# window). Each crop is scaled to its own width and height, so a degree of longitude may be drawn
 # shorter than a degree of latitude, and toned a little toward aged paper, its water staying blue.
 # It is laid on a sheet with a paper margin, a neatline round the map, and a ragged,
 # outlined deckle edge. The sheet is a JPEG; its shape is a sibling mask PNG, white where the paper
@@ -29,10 +29,6 @@ if (-not $OutDir) { $OutDir = Join-Path $root 'CSVM\data' }
 # Each window in whole degrees, the map's size in image pixels (twice the page's authored size),
 # the paper margin round it, the deckle's deepest bite into that margin and the deckle's seed.
 $Windows = @(
-    @{ Name = 'mainland'; File = 'career_map_mainland.jpg.bin'; Mask = 'career_map_mainland.mask.png.bin'
-        West = -135; East = -55; South = 15; North = 58; Width = 1536; Height = 1100; Margin = 20; Bite = 12; Seed = 1931 },
-    @{ Name = 'hawaii'; File = 'career_map_hawaii.jpg.bin'; Mask = 'career_map_hawaii.mask.png.bin'
-        West = -179; East = -151; South = 11; North = 32; Width = 288; Height = 232; Margin = 12; Bite = 7; Seed = 1898 },
     # The logbook's 16:9 chart: one sheet, Hawaii in its true place.
     @{ Name = 'chart'; File = 'career_map_chart.jpg.bin'; Mask = 'career_map_chart.mask.png.bin'
         West = -179; East = -57; South = 9; North = 55; Width = 2060; Height = 1036; Margin = 20; Bite = 12; Seed = 1937 }
@@ -142,11 +138,11 @@ finally { $src.Dispose() }
 
 $sb = New-Object Text.StringBuilder
 [void]$sb.Append("{`n")
-[void]$sb.Append('  "_about": "The career map''s paper sheets (the 4:3 page''s mainland and hawaii, the logbook''s chart): crops of Natural Earth''s Cross Blended Hypso with Shaded Relief and Water raster, 1:10m (')
+[void]$sb.Append('  "_about": "The career map''s paper sheet (the logbook''s chart): a crop of Natural Earth''s Cross Blended Hypso with Shaded Relief and Water raster, 1:10m (')
 [void]$sb.Append([IO.Path]::GetFileName($path))
 [void]$sb.Append(', naturalearthdata.com), cut by scripts/CropCareerMapGround.ps1 as plain latitude/longitude windows with no reprojection, toned toward paper, JPEG at quality ')
 [void]$sb.Append($Quality.ToString($inv))
-[void]$sb.Append(', each with a mask PNG giving its deckled shape. Natural Earth is public domain: no permission is needed to use, modify or distribute it. Each window is in degrees, west longitudes negative; width and height are the whole sheet in pixels, the map inset by the margin on every side. Read by src/UI/Menu/Original/CareerMapPage.cs.",')
+[void]$sb.Append(', each with a mask PNG giving its deckled shape. Natural Earth is public domain: no permission is needed to use, modify or distribute it. Each window is in degrees, west longitudes negative; width and height are the whole sheet in pixels, the map inset by the margin on every side. Read by src/UI/Menu/Original/CareerChartPage.cs.",')
 [void]$sb.Append("`n")
 [void]$sb.Append('  "images": {' + "`n")
 [void]$sb.Append(($images -join ",`n"))

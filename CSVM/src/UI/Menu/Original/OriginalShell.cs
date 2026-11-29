@@ -141,52 +141,43 @@ public enum OriginalScreen
     /// <summary>The <c>[@Hangar@]</c> inventory, SELL PLANES' destination.</summary>
     HangarInventory,
 
-    /// <summary>The remake-only career's gang roster (<see cref="OriginalCareerScreen"/>).</summary>
+    /// <summary>The remake-only career's gang roster (<see cref="OriginalLogbookScreen"/>), its logs on a shelf.</summary>
     CareerRoster,
 
-    /// <summary>The career's bridge, its hub.</summary>
+    /// <summary>The career's hub, the logbook's Chart tab.</summary>
     CareerBridge,
 
-    /// <summary>The career's contract board.</summary>
+    /// <summary>The career's contract board, the Contracts tab.</summary>
     CareerContracts,
 
-    /// <summary>The career's hangar: the gang's planes and their repairs, and the hold.</summary>
+    /// <summary>The career's hangar, the Hangar tab: the gang's planes, their repairs and refits, and the hold.</summary>
     CareerHangar,
 
-    /// <summary>The career's ledger.</summary>
+    /// <summary>The career's ledger, the Ledger tab.</summary>
     CareerLedger,
 
-    /// <summary>The career's port: the ammunition shelf and the hold.</summary>
+    /// <summary>The career's port, the Market tab: ammunition and parts, bought and sold.</summary>
     CareerPort,
 
-    /// <summary>The career sortie's briefing, the original briefing page over the chapter's map.</summary>
+    /// <summary>The career sortie's briefing on the sortie chart.</summary>
     CareerBriefing,
 
-    /// <summary>The career sortie's flight check, the original <c>[@FlightCheck@]</c> board.</summary>
+    /// <summary>The career sortie's flight check, the roster clipboard with its pick sheets and armourer's chit.</summary>
     CareerFlightCheck,
 
-    /// <summary>The career sortie's ammo selection, the original <c>[@OrdinanceLayout@]</c> board.</summary>
-    CareerAmmo,
-
-    /// <summary>The career sortie's debrief, the original scrapbook spread a mission ends on.</summary>
+    /// <summary>The career sortie's debrief on the stamped sortie chart.</summary>
     CareerDebrief,
 
-    /// <summary>The career's salvage page after a won sortie's debrief: the wreck pool and its picks.</summary>
+    /// <summary>The debrief's salvage sheet after a won sortie: the wreck pool and its picks.</summary>
     CareerSalvage,
 
-    /// <summary>The career's crew page: the crew with firing and skill raises, and the week's recruits to hire.</summary>
+    /// <summary>The career's crew, the Crew tab: the crew, the week's recruits and the brig.</summary>
     CareerCrew,
 
-    /// <summary>The career flight check's plane picker: the gang's planes for one seat, fit ones pickable.</summary>
-    CareerPlanePick,
-
-    /// <summary>The career's strategic map: the nations over the ground, the eight ports and TRAVEL.</summary>
-    CareerMap,
-
-    /// <summary>The career's Reputation page from the ledger: heat and fame, standing per faction, the rivals.</summary>
+    /// <summary>The career's standing, the Standing tab: standing per faction and the rival gangs.</summary>
     CareerReputation,
 
-    /// <summary>The logbook's Aircraft tab (<see cref="OriginalLogbookScreen"/>), which the scrapbook has no page for.</summary>
+    /// <summary>The logbook's Aircraft tab.</summary>
     CareerAircraft,
 
     /// <summary>The logbook's Zeppelin tab.</summary>
@@ -515,9 +506,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         // remembers nothing, which is what an engine-free test wants.
         Func<CSVM.Utils.OptionsStore>? netOptions = null,
         // The career the CAREER door stands over; null leaves the door off the main menu.
-        CareerFeature? career = null,
-        // --career-logbook: the logbook router takes the career's hub and tab screens over.
-        bool logbook = false)
+        CareerFeature? career = null)
     {
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));
         _free = free ?? throw new ArgumentNullException(nameof(free));
@@ -553,12 +542,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         Connection = new OriginalConnectionScreen(
             () => _net, this, dataRoot, Lobby.OpenHost, (hosting, then, password) => AskNetInfo(hosting, then, asksPassword: password));
         LocalLobby = new OriginalLocalLobby(this, Lobby, _setup, _free, _chapters, _flightDevices, _stock ?? (() => null), BeginLocalSeatWalk);
-        Career = career != null
-            ? new OriginalCareerScreen(
-                career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(),
-                Hangar != null ? plane => Hangar.OpenCareer(career, plane) : null)
+        Logbook = career != null
+            ? new OriginalLogbookScreen(
+                career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(), canRefit: Hangar != null)
             : null;
-        Logbook = Career != null && logbook ? new OriginalLogbookScreen(career!, this, Career) : null;
         var modules = new List<IOriginalScreenModule> { InstantAction, Options, Campaign };
         if (Hangar != null)
         {
@@ -566,15 +553,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         modules.AddRange(new IOriginalScreenModule[] { Wrapup, JoinBoard, Connection, Lobby, LocalLobby });
-        // Ahead of the scrapbook router, which still claims the screens the logbook takes over.
         if (Logbook != null)
         {
             modules.Add(Logbook);
-        }
-
-        if (Career != null)
-        {
-            modules.Add(Career);
         }
 
         _modules = modules;
@@ -678,7 +659,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _box.Standing == null
         && (NetInfo.CapturingText || TypingCheat || _screen == OriginalScreen.CampaignRoster || (Hangar?.CapturingText ?? false)
             || Connection.CapturingText || Lobby.CapturingText || JoinBoard.CapturingText || LocalLobby.CapturingText
-            || (Career?.CapturingText ?? false) || (Logbook?.CapturingText ?? false));
+            || (Logbook?.CapturingText ?? false));
 
     /// <summary>The hangar module behind the hangar screens, with its own state and inks, or null
     /// on a shell built without a hangar feature.</summary>
@@ -707,12 +688,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// </summary>
     public OriginalJoinBoard JoinBoard { get; }
 
-    /// <summary>The module behind the career's screens, or null on a shell built without a career
+    /// <summary>The module behind the career's 16:9 logbook screens, or null on a shell built without a career
     /// feature.</summary>
-    public OriginalCareerScreen? Career { get; }
-
-    /// <summary>The module behind the career's 16:9 logbook screens, or null without
-    /// <c>--career-logbook</c> or a career feature.</summary>
     public OriginalLogbookScreen? Logbook { get; }
 
     /// <summary>The module behind the Multiplayer Games list. It stands on a shell built without a
@@ -735,7 +712,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// the presentation picks the board's palette by. The campaign's own screens answer for
     /// themselves and the remake-only per-seat aircraft screen wears the plane-selection board.</summary>
     public CampaignScreen? CampaignPage =>
-        Campaign.Board ?? Career?.Board ?? (_screen == OriginalScreen.SeatPlane ? CampaignScreen.PlaneSelection : null);
+        Campaign.Board ?? (_screen == OriginalScreen.SeatPlane ? CampaignScreen.PlaneSelection : null);
 
     /// <summary>The list whose thumb the pointer is dragging, or null.</summary>
     public string? Dragging => _drag?.Key;
@@ -765,7 +742,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private CampaignCombo? CurrentCombo =>
         _screen == OriginalScreen.SeatPlane
             ? (_seatPage?.List is { Open: true } list ? list : null)
-            : Campaign.OpenCombo ?? Career?.OpenCombo;
+            : Campaign.OpenCombo;
 
     /// <summary>Opens the hangar from the screen showing, wallet-free from Instant Action's and the
     /// games list's Build Custom Plane and over <paramref name="wallet"/> from the cabin's
@@ -1023,8 +1000,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             OriginalScreen.Lobby => Lobby.TypeText(commands, cues),
             OriginalScreen.JoinBoard => JoinBoard.TypeText(commands),
             OriginalScreen.Dogfight => LocalLobby.TypeText(commands),
-            OriginalScreen.CareerRoster => Career?.TypeText(commands) ?? false,
-            OriginalScreen.CareerHangar => Logbook?.TypeText(commands, cues) ?? false,
+            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar => Logbook?.TypeText(commands, cues) ?? false,
             _ => Hangar?.TypeName(commands, cues) ?? false,
         };
 
@@ -1718,7 +1694,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                         JoinBoard.Open();
                         break;
                     case CareerKey:
-                        Career?.Open();
+                        Logbook?.Open();
                         break;
                     case CampaignKey:
                         Campaign.OpenCampaign();
@@ -1834,7 +1810,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                 rows.Add(TextButton(FreeFlightKey, "FREE FLIGHT", DoorX, DoorY, true, 0));
                 rows.Add(TextButton(DogfightKey, "DOGFIGHT", DoorX, DogfightDoorY, true, 0));
                 rows.Add(TextButton(JoinBoardKey, "JOIN BOARD", DoorX, JoinBoardDoorY, true, 0));
-                if (Career != null)
+                if (Logbook != null)
                 {
                     rows.Add(TextButton(CareerKey, "CAREER", DoorX, CareerDoorY, true, 0));
                 }

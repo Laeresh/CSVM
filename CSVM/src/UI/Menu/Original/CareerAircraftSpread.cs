@@ -52,7 +52,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
     private static readonly BoardTint Shade = new(206, 192, 160);
 
     private readonly CareerPortPage _port;
-    private readonly Scroll _table = new(CareerScrapbookPage.ListKey, right: false, ListTop, PageFoot);
+    private readonly Scroll _table = new(CareerLogbookChrome.ListKey, right: false, ListTop, PageFoot);
     private bool _sell;
     private int _pick;
 
@@ -78,7 +78,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         var lines = Lines(state);
         foreach (int i in _table.Shown(lines.Count, RowPitch))
         {
-            rows.Add(CareerChrome.ListRow(ItemRowPrefix, i, Cells(lines[i].Text)[1], x - 4f, _table.Y(i, RowPitch) - 2f) with
+            rows.Add(CareerLogbookChrome.ListRow(ItemRowPrefix, i, Cells(lines[i].Text)[1], x - 4f, _table.Y(i, RowPitch) - 2f) with
             { Width = TextWidth + 8f, Height = RowPitch - 2f });
         }
 
@@ -148,7 +148,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
             _port.TurnTo(_sell ? CareerPortPage.SellPage : CareerPortPage.MarketPage);
         }
 
-        Router.ScrapbookAction(row);
+        _port.Activate(row);
     }
 
     /// <summary>Back puts the full deck's question away, keeping no plane; otherwise it is the router's.</summary>

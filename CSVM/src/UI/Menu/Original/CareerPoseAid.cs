@@ -9,9 +9,9 @@ using CSVM.UI.Campaign;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The <c>--menu=career[:page]</c> aid on the launcher's scratch store, which <see cref="OriginalCareerScreen.Pose"/>
-/// stands. The roster shows two gangs and a typed name. Every other page opens the first gang, posed as
-/// <c>docs/org/menu-inventory.md</c> lists, through the pages' own doors.
+/// The <c>--menu=career[:page]</c> aid on the launcher's scratch store, the state under <see cref="OriginalLogbookScreen.Pose"/>.
+/// The roster shows two gangs and a typed name. Every other page opens the first gang, posed as
+/// <c>docs/org/menu-inventory.md</c> lists, through the screens' own doors.
 /// </summary>
 internal sealed class CareerPoseAid
 {
@@ -28,40 +28,29 @@ internal sealed class CareerPoseAid
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
-    private readonly OriginalCareerScreen _router;
+    private readonly OriginalLogbookScreen _router;
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerRosterPage _roster;
     private readonly CareerContractsPage _contracts;
-    private readonly CareerHangarPage _hangar;
-    private readonly CareerPortPage _port;
-    private readonly CareerCrewPage _crew;
-    private readonly CareerReputationPage _reputation;
-    private readonly CareerMapPage _map;
     private readonly CareerSortieHost _sorties;
 
     /// <summary>The aid over <paramref name="router"/>'s career, host and pages.</summary>
     public CareerPoseAid(
-        OriginalCareerScreen router, CareerFeature career, IOriginalScreenHost host, CareerRosterPage roster, CareerContractsPage contracts,
-        CareerHangarPage hangar, CareerPortPage port, CareerCrewPage crew, CareerReputationPage reputation, CareerMapPage map, CareerSortieHost sorties)
+        OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CareerRosterPage roster, CareerContractsPage contracts, CareerSortieHost sorties)
     {
         _router = router;
         _career = career;
         _host = host;
         _roster = roster;
         _contracts = contracts;
-        _hangar = hangar;
-        _port = port;
-        _crew = crew;
-        _reputation = reputation;
-        _map = map;
         _sorties = sorties;
     }
 
     /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value.</summary>
     public static bool IsAid(string? aid) => aid == Aid || (aid?.StartsWith(Aid + ":", StringComparison.Ordinal) ?? false);
 
-    /// <summary>Poses <paramref name="aid"/>; false when it is not a career aid. Prizes is the port's sale page and
+    /// <summary>Poses <paramref name="aid"/>; false when it is not a career aid. Prizes is the Aircraft tab's sale and
     /// prize-debrief the debrief after <see cref="PrizeHaul"/>'s capture.</summary>
     public bool Pose(string aid)
     {
@@ -146,28 +135,15 @@ internal sealed class CareerPoseAid
                 state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - 300, "aid");
                 _host.Open(OriginalScreen.CareerHangar);
                 break;
-            case "refit":
-            case "refit-paint":
-                // A spare engine and three .50 barrels in the hold, so the lists offer the hold's parts.
-                // Engine 3 weighs what the stock engine does, and a starter stands at its capacity.
-                var bare = state.Planes[0].Build;
-                state.Hold.AddEngines(EngineStock.Of(bare.Airframe, 3), 1);
-                state.Hold.AddGuns(new GunStock(2), 3);
-                _host.Open(OriginalScreen.CareerHangar);
-                _hangar.Refit(0);
-                _host.FocusKey(page == "refit" ? OriginalHangarScreen.EngineDropKey : "PX_B_PAINT");
-                _host.Frame(new MenuCommands { Accept = true });
-                break;
             case "port":
             case "market":
-                // A lot of the first specialist round on the shelf already in the hold, so both pages show stock.
+                // A lot of the first specialist round on the shelf already in the hold, so BUY and SELL both show stock.
                 if (state.Voyage.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
                 {
                     _career.BuyRounds(lot.Key, 1);
                 }
 
                 _host.Open(OriginalScreen.CareerPort);
-                _port.TurnTo(page == "market" ? CareerPortPage.MarketPage : 0);
                 break;
             case "ledger":
                 state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
@@ -191,8 +167,8 @@ internal sealed class CareerPoseAid
                     (aces[1].State, aces[2].State, aces[4].State, aces[^1].ReturnsOnWeek) = (AceState.Captive, AceState.Dead, AceState.Defected, state.Week + 3);
                 }
 
-                _reputation.Open();
-                _host.FocusKey(CareerReputationPage.StandingRowPrefix + CareerReputationContent.Met(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
+                _host.Open(OriginalScreen.CareerReputation);
+                _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
                 break;
             case "briefing":
             case DesertBriefing:
@@ -201,8 +177,8 @@ internal sealed class CareerPoseAid
             case "planepick":
             case "ammo":
                 // A strike, so the map carries pins; at Barstow an inland or a coastal one, else its first coastal offer.
-                // AP rounds and rockets in the hold, so the ammo board offers a specialist pick beside slug. The picker's
-                // gang has every seat and a grounded plane.
+                // AP rounds and rockets in the hold, so the armourer's chit offers a specialist pick beside slug. The plane
+                // list's gang has every seat and a grounded plane.
                 if (page is DesertBriefing or CoastBriefing)
                 {
                     state.Voyage.MoorAt("barstow");
@@ -244,30 +220,11 @@ internal sealed class CareerPoseAid
                     _host.Open(OriginalScreen.CareerFlightCheck);
                 }
 
-                if (page == "ammo")
-                {
-                    _host.Open(OriginalScreen.CareerAmmo);
-                }
-
-                if (page == "planepick")
-                {
-                    _router.OpenPicker(0);
-                }
-
                 break;
             case "map":
-                // Hollywood picked and focused, so its tag shows a trip's days, fuel and threat floor.
-                _router.OpenMap();
-                _map.Pick = CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood");
-                _host.FocusKey(CareerMapPage.PortRowPrefix + _map.Pick.Value.ToString(CultureInfo.InvariantCulture));
-                break;
             case "voyage":
-                // TRAVEL to Hollywood, its run held halfway across the map.
-                _router.OpenMap();
-                _map.Pick = CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood");
-                _host.FocusKey(CareerMapPage.TravelKey);
-                _router.Activate(new OriginalRow(CareerMapPage.TravelKey, "TRAVEL", OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
-                _map.HoldHalfway();
+                // The Chart; OriginalLogbookScreen.Pose picks Hollywood on it, and on voyage presses TRAVEL.
+                _host.Open(OriginalScreen.CareerBridge);
                 break;
             case "zeppelin":
                 // Every kind of row: $10,000 at a shipyard, the hangar deck at its top and the gun
@@ -277,11 +234,7 @@ internal sealed class CareerPoseAid
                 state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
                 state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
                 state.Zeppelin.WreckGasCells();
-                _host.Open(OriginalScreen.CareerPort);
-                _port.TurnTo(CareerPortPage.ZeppelinPage);
-
-                // The radio room focused, so its tag shows what it does and what an upgrade costs.
-                _host.FocusKey(CareerPortPage.ModuleRowPrefix + ((int)ZeppelinModule.RadioRoom).ToString(CultureInfo.InvariantCulture));
+                _host.Open(OriginalScreen.CareerZeppelin);
                 break;
             case "debrief":
                 PoseDebrief(state);
@@ -314,18 +267,16 @@ internal sealed class CareerPoseAid
                     _router.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, haul), outcome));
                 }
 
+                // OriginalLogbookScreen.Pose shows the Aircraft tab's SELL over prizes.
                 if (page == "prizes")
                 {
                     _sorties.LeaveDebrief();
-                    _host.Open(OriginalScreen.CareerPort);
-                    _port.TurnTo(CareerPortPage.SellPage);
-                    _host.FocusKey(CareerPortPage.TradeRowPrefix + "1");
                 }
 
                 break;
             case "brig":
-                // A corporation's pilot, a pirate gang's hand and a rival's captured ace on the sale page,
-                // the ace's RECRUIT focused so its tag shows.
+                // A corporation's pilot, a pirate gang's hand and a rival's captured ace in the brig; OriginalLogbookScreen.Pose
+                // picks the ace on the Crew tab.
                 state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
                 var takers = new[] { FactionKind.Corporation, FactionKind.PirateGang }
                     .Select(k => Factions.Shipped.All.FirstOrDefault(f => f.Kind == k)?.Id).ToList();
@@ -335,9 +286,7 @@ internal sealed class CareerPoseAid
                     state.SettleAce(caught.Id, downed: true, bailed: true, threat: 3);
                 }
 
-                _host.Open(OriginalScreen.CareerPort);
-                _port.TurnTo(CareerPortPage.SellPage);
-                _host.FocusKey(CareerPortPage.TradeRowPrefix + ((3 * state.Spoils.Captives.Count) - 2).ToString(CultureInfo.InvariantCulture));
+                _host.Open(OriginalScreen.CareerCrew);
                 break;
             case "crew":
             case "crew-scrolled":
@@ -349,22 +298,17 @@ internal sealed class CareerPoseAid
                 var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
                 (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Traits) = (15, 3, 1, PilotTraits.Careful | PilotTraits.Hothead);
                 (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
-                _router.OpenCrew();
+                _host.Open(OriginalScreen.CareerCrew);
 
-                // Three more pilots run the list past the page's foot, scrolled to its end.
+                // Three more pilots run the list long.
                 for (int n = 1; page == "crew-scrolled" && n <= 3; n++)
                 {
                     state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
                 }
 
-                if (page == "crew-scrolled")
-                {
-                    _crew.ScrollToEnd();
-                }
-
                 break;
             case "articles":
-                // Day 3 with shares signed for the next payday, SHARES focused so its tag shows. Each member past
+                // Day 3 with shares signed for the next payday. Each member past
                 // the captain wears a morale mark: the pilot angry, a hurt recruit low, the mechanic leaving.
                 state.AdvanceDays(3);
                 state.Hands.SetArticles(ArticlesMode.Shares);
@@ -376,8 +320,7 @@ internal sealed class CareerPoseAid
                     mechanic.Morale = 8;
                 }
 
-                _router.OpenCrew();
-                _host.FocusKey(CareerCrewPage.ArticlesRowPrefix + ((int)ArticlesMode.Shares).ToString(CultureInfo.InvariantCulture));
+                _host.Open(OriginalScreen.CareerCrew);
                 break;
             default:
                 _router.Open();

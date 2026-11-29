@@ -16,7 +16,7 @@ namespace CSVM.UI.Menu.Original;
 /// the Articles with CHANGE. The right page lists the port's recruits with HIRE. Picking a member lays their personnel
 /// file over the right page, hiding the recruits, with FIRE and a pilot's raises. A captive's file holds RANSOM, RECRUIT
 /// and RELEASE. Those rows keep
-/// <see cref="CareerCrewPage"/>'s or the sale page's keys, and a press goes to that page.
+/// <see cref="CareerCrewPage"/>'s or the port's sale keys, and a press goes to that page.
 /// </summary>
 internal sealed class CareerCrewSpread : CareerLogbookPage
 {
@@ -97,8 +97,9 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private static readonly BoardTint Paper = new(250, 246, 232);
     private static readonly string[] CaptiveControls = { "RANSOM", "RECRUIT", "RELEASE" };
 
-    private readonly Scroll _members = new(CareerScrapbookPage.ListKey, right: false, BodyTop, ListFoot);
+    private readonly Scroll _members = new(CareerLogbookChrome.ListKey, right: false, BodyTop, ListFoot);
     private readonly CareerPortPage _port;
+    private readonly CareerCrewPage _crew;
 
     // The picked member's id, whose file lies open; none shows the recruits. A member who leaves closes the file.
     private int? _pickId;
@@ -112,9 +113,14 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     // Whether CHANGE has opened the Articles' three choices.
     private bool _choosing;
 
-    /// <summary>The Crew spread of <paramref name="router"/>'s, whose brig presses go to <paramref name="port"/>'s sale page.</summary>
-    public CareerCrewSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerPortPage port)
-        : base(router, career, chrome, OriginalScreen.CareerCrew) => _port = port ?? throw new ArgumentNullException(nameof(port));
+    /// <summary>The Crew spread of <paramref name="router"/>'s, pressing through to <paramref name="crew"/>, its brig to
+    /// <paramref name="port"/>'s sale.</summary>
+    public CareerCrewSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerCrewPage crew, CareerPortPage port)
+        : base(router, career, chrome, OriginalScreen.CareerCrew)
+    {
+        _crew = crew ?? throw new ArgumentNullException(nameof(crew));
+        _port = port ?? throw new ArgumentNullException(nameof(port));
+    }
 
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
@@ -137,14 +143,14 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         float left = TextX(right: false), right = TextX(right: true);
         foreach (int i in _members.Shown(crew.Count, MemberPitch))
         {
-            rows.Add(CareerChrome.ListRow(MemberRowPrefix, i, crew[i].Name, left - 4f, _members.Y(i, MemberPitch) - 2f) with
+            rows.Add(CareerLogbookChrome.ListRow(MemberRowPrefix, i, crew[i].Name, left - 4f, _members.Y(i, MemberPitch) - 2f) with
             { Width = TextWidth + 8f, Height = MemberPitch - 3f });
         }
 
         var captives = state.Spoils.Captives;
         for (int i = 0; i < captives.Count; i++)
         {
-            rows.Add(CareerChrome.ListRow(CaptiveRowPrefix, i, captives[i].Name(Career.Names), left - 4f, brig + BrigHead + (i * BrigPitch) - 2f) with
+            rows.Add(CareerLogbookChrome.ListRow(CaptiveRowPrefix, i, captives[i].Name(Career.Names), left - 4f, brig + BrigHead + (i * BrigPitch) - 2f) with
             { Width = TextWidth + 8f, Height = BrigPitch - 2f });
         }
 
@@ -234,12 +240,6 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             return;
         }
 
-        // A captive's control is the sale page's row, so that page stands on its table for the press.
-        if (OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null)
-        {
-            _port.TurnTo(CareerPortPage.SellPage);
-        }
-
         if (row.Key == ChangeKey && Career.Current is { } state)
         {
             _choosing = true;
@@ -247,7 +247,15 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             return;
         }
 
-        Router.ScrapbookAction(row);
+        // A captive's control is the sale's row, so the port turns to its sale for the press.
+        if (OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null)
+        {
+            _port.TurnTo(CareerPortPage.SellPage);
+            _port.Activate(row);
+            return;
+        }
+
+        _crew.Activate(row);
         if (OriginalWidgets.Indexed(row.Key, CareerCrewPage.ArticlesRowPrefix) is not null)
         {
             Close();

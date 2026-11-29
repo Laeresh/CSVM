@@ -129,7 +129,6 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
                 DebugPointer = spec.Labs.DebugPointer,
                 DebugWideBoard = spec.Labs.DebugWideBoard,
                 DebugPageOverlay = spec.Labs.DebugPageOverlay,
-                CareerLogbook = cli.Kind.CareerLogbook,
                 CampaignProfiles = profiles,
             });
         var host = new MenuHost(registry, _audio, exit);
@@ -172,7 +171,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
             strings, StockAirframes.Node, _chapterCinema, _closingCinema)
         { Data = at.Data });
         // A career aid poses over a fresh scratch store with a fixed seed; no aid touches user://Careers.
-        host.Features.Add(UI.Menu.Original.OriginalCareerScreen.IsAid(cli.Kind.MenuStartScreen)
+        host.Features.Add(UI.Menu.Original.OriginalLogbookScreen.IsAid(cli.Kind.MenuStartScreen)
             ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load(), () => CareerWeather.Load(), names: () => AceNames.Load())
             : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load(), weather: () => CareerWeather.Load(), names: () => AceNames.Load()));
         // The keymap editor writes through the per-player binding store, with player 1's stick rows split

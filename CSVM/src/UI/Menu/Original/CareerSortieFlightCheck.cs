@@ -17,7 +17,7 @@ namespace CSVM.UI.Menu.Original;
 /// pilot cell or a plane cell lifts the roster to that seat's pick list. A pick drops it back with the change made, and a
 /// pilot or plane another seat holds swaps places. The load cell lifts it to the seat's armourer's chit, whose content,
 /// keys and greying are the original ammo board's (<see cref="CareerAmmoPage"/>), each pick live. The content and every rule are the
-/// <see cref="CareerSortieDraft"/>'s the scrapbook's sortie host holds, the original flight check's.
+/// <see cref="CareerSortieDraft"/>'s the router's sortie host holds.
 /// </summary>
 internal sealed class CareerSortieFlightCheck : CareerSortiePage
 {
@@ -190,7 +190,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 pilot.X, y, pilot.Width, SeatPitch - 6f, seat > 0, 0, null));
             rows.Add(new OriginalRow(PlaneKey(seat), draft.State.Planes[draft.Picks[seat].Plane].Build.Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
                 SeatPitch - 6f, Spare, 0, null));
-            rows.Add(new OriginalRow(LoadKey(seat), CareerFlightCheckPage.LoadLine(draft, seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, true, 0, null));
+            rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, true, 0, null));
         }
 
         rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, "LAUNCH", 0, 2, draft.Order(out _) != null));
@@ -418,7 +418,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             string state = CareerPlanePickContent.State(draft.State, pick.Plane);
             Cell(layers, p.Build.Name, Career.AirframeLabel(p.Build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
                 draft.CanSeatPlane(pick.Plane) ? null : Alarm);
-            layers.Lines.Add(new BoardLine(CareerFlightCheckPage.LoadLine(draft, seat) + "\nCost " + CareerWords.Money(draft.LoadCost(seat)),
+            layers.Lines.Add(new BoardLine(draft.LoadLine(seat) + "\nCost " + CareerWords.Money(draft.LoadCost(seat)),
                 load.X + 2f, y + 2f, load.Width - 4f, DetailSize, BoardInk.Row, Colour: Ink)
             {
                 Height = SeatPitch - 10f,

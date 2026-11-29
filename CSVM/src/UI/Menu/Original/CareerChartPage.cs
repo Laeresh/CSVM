@@ -16,6 +16,17 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal sealed class CareerChartPage : CareerLogbookPage
 {
+    /// <summary>A port's pin, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
+    public const string PortRowPrefix = "CM_PORT_";
+    public const string TravelKey = "CM_TRAVEL";
+
+    /// <summary>The chart's sheet, committed under a name the editor does not import. Its deckled shape is the
+    /// sibling <c>.mask.png.bin</c>.</summary>
+    public const string ChartArt = "res://data/career_map_chart.jpg.bin";
+
+    /// <summary>The chart sheet's paper round its map.</summary>
+    public const float ChartMargin = 10f;
+
     /// <summary>The moored note's column in the Gulf, below Manhattan's tag and left of the log.</summary>
     internal const float ColumnX = 755f;
     internal const float ColumnY = 392f;
@@ -61,6 +72,15 @@ internal sealed class CareerChartPage : CareerLogbookPage
     {
     }
 
+    /// <summary>The chart's one sheet on the 1067-wide table below the rail, with Hawaii in its true place. The hub's
+    /// notes lie on the open Pacific west of the coast. A degree of longitude is drawn three quarters as long as one of
+    /// latitude, true near 41 N. The window matches <c>CSVM/data/career_map_ground.json</c>, which
+    /// <c>scripts/CropCareerMapGround.ps1</c> cut the sheet to.</summary>
+    public static MapWindow Chart { get; } = new(-179, -57, 9, 55, 18f, 65f, 1030f, 518f);
+
+    /// <summary>The chart's sheets, which the sortie sheet and the refit's table draw too.</summary>
+    public static MapSheets Sheets { get; } = new((Chart, ChartArt, ChartMargin));
+
     /// <summary>The standing-orders telegram's body. Every paper on the chart lies clear of the pins and of
     /// each port's tag.</summary>
     internal static (float X, float Y, float Width, float Height) Telegram { get; } = (28f, 72f, 197f, 92f);
@@ -81,7 +101,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     /// <summary>The paper laid on the chart that a tag must keep clear of: the notes, the stopwatches, the
     /// moored column and the closed log.</summary>
     internal static IEnumerable<(float X, float Y, float Width, float Height)> Furniture =>
-        new[] { Telegram, ComingNote, FiguresNote, (ColumnX, ColumnY, ColumnWidth, CareerMapPage.Chart.Y + CareerMapPage.Chart.Height - ColumnY), ClosedLog }
+        new[] { Telegram, ComingNote, FiguresNote, (ColumnX, ColumnY, ColumnWidth, CareerChartPage.Chart.Y + CareerChartPage.Chart.Height - ColumnY), ClosedLog }
             .Concat(Watches.Select(w => (w.X + 14f, w.Y + 2f, 84f, 126f)));
 
     /// <summary>Where a port's tag body stands: left of the pin and below it, else right-below, left-above or
@@ -89,13 +109,13 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public static (float X, float Y) TagAt(Port port)
     {
         ArgumentNullException.ThrowIfNull(port);
-        var chart = CareerMapPage.Chart;
-        var (x, y) = CareerMapPage.ChartSheets.PinAt(port);
+        var chart = CareerChartPage.Chart;
+        var (x, y) = CareerChartPage.Sheets.PinAt(port);
         float left = x - TagGapX - TagWidth, right = x + TagGapX, below = y + TagGapY, above = y - TagGapY - TagHeight;
         var spots = new[] { (left, below), (right, below), (left, above), (right, above) };
         return spots.FirstOrDefault(s => s.Item1 >= chart.X && s.Item1 + TagWidth <= chart.X + chart.Width
             && s.Item2 >= chart.Y && s.Item2 + TagHeight <= chart.Y + chart.Height
-            && !CareerPorts.All.Where(o => o != port).Any(o => Covers(s, CareerMapPage.ChartSheets.PinAt(o)))
+            && !CareerPorts.All.Where(o => o != port).Any(o => Covers(s, CareerChartPage.Sheets.PinAt(o)))
             && !Furniture.Any(f => Overlaps((s.Item1, s.Item2, TagWidth, TagHeight), f)), spots[0]);
     }
 
@@ -110,8 +130,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         for (int i = 0; i < CareerPorts.All.Count; i++)
         {
-            var (x, y, width, height) = CareerMapPage.ChartSheets.PinBox(CareerPorts.All[i]);
-            rows.Add(new OriginalRow(CareerMapPage.PortRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerPorts.All[i].Name,
+            var (x, y, width, height) = CareerChartPage.Sheets.PinBox(CareerPorts.All[i]);
+            rows.Add(new OriginalRow(CareerChartPage.PortRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerPorts.All[i].Name,
                 OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
         }
 
@@ -119,7 +139,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         if (_pick is { } pick)
         {
             var (tx, ty) = TagAt(CareerPorts.All[pick]);
-            rows.Add(new OriginalRow(CareerMapPage.TravelKey, "TRAVEL", OriginalRowKind.TextButton, tx + 10f, ty + TagHeight - Pad - PlaqueHeight + 4f,
+            rows.Add(new OriginalRow(CareerChartPage.TravelKey, "TRAVEL", OriginalRowKind.TextButton, tx + 10f, ty + TagHeight - Pad - PlaqueHeight + 4f,
                 100f, PlaqueHeight - 4f, CareerMapContent.CanTravel(state, pick), 0, null));
         }
 
@@ -151,7 +171,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     {
         ArgumentNullException.ThrowIfNull(row);
         Follow();
-        if (OriginalWidgets.Indexed(row.Key, CareerMapPage.PortRowPrefix) is { } port && port < CareerPorts.All.Count)
+        if (OriginalWidgets.Indexed(row.Key, CareerChartPage.PortRowPrefix) is { } port && port < CareerPorts.All.Count)
         {
             (_pick, _trip) = (port, null);
             return;
@@ -159,7 +179,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         switch (row.Key)
         {
-            case CareerMapPage.TravelKey when _pick is { } destination:
+            case CareerChartPage.TravelKey when _pick is { } destination:
                 // A trip made drops the pick, so the moored note tells of it, then raises the event the trip or
                 // the arrival rolled. The chart plays no run; the zeppelin is moored on arrival.
                 if (Career.Travel(CareerPorts.All[destination].Id) is { Refusal: null } trip)
@@ -177,7 +197,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             default:
                 _trip = null;
-                Router.ScrapbookAction(row);
+                Router.Bridge.Activate(row);
                 break;
         }
     }
@@ -189,7 +209,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(table);
         if (Follow() is { } state)
         {
-            CareerMapPage.ChartSheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null);
+            CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null);
         }
     }
 
@@ -218,10 +238,10 @@ internal sealed class CareerChartPage : CareerLogbookPage
             // TRAVEL stands on the tag, so it turns with the tag's card.
             var (tx, ty) = TagAt(picked);
             var tag = CareerLogbookChrome.Card(TagTilt, tx + (TagWidth / 2f), ty + (TagHeight / 2f));
-            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked), CareerMapPage.ChartSheets.PinAt(picked), TagHeight);
+            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked), CareerChartPage.Sheets.PinAt(picked), TagHeight);
             for (int i = 0; i < rows.Count; i++)
             {
-                if (rows[i].Key == CareerMapPage.TravelKey)
+                if (rows[i].Key == CareerChartPage.TravelKey)
                 {
                     Chrome.ComposePlaque(rows[i], i == focus && !Chrome.Host.DialogOpen, tag);
                 }
@@ -236,18 +256,18 @@ internal sealed class CareerChartPage : CareerLogbookPage
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
-        if (OriginalWidgets.Indexed(row.Key, CareerMapPage.PortRowPrefix) is { } port)
+        if (OriginalWidgets.Indexed(row.Key, CareerChartPage.PortRowPrefix) is { } port)
         {
             if (focused)
             {
-                var (x, y) = CareerMapPage.ChartSheets.PinAt(CareerPorts.All[port]);
+                var (x, y) = CareerChartPage.Sheets.PinAt(CareerPorts.All[port]);
                 layers.Fills.Add(Chrome.Host.FocusMark(row) with { X = x - PinFocus, Y = y - PinFocus, Width = 2f * PinFocus, Height = 2f * PinFocus });
             }
 
             return;
         }
 
-        if (row.Key == CareerMapPage.TravelKey)
+        if (row.Key == CareerChartPage.TravelKey)
         {
             return;
         }

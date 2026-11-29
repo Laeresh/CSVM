@@ -14,10 +14,16 @@ namespace CSVM.UI.Menu.Original;
 /// is a row: its name, its tier word and standing, and a gauge from -100 to 100 ticked at the tier floors. The other
 /// factions stand down the left page, the rival gangs with their strength, grudge and aces down the right. Each page's
 /// list scrolls past its foot, and a focused row's tag says what its tier gives. The rows keep
-/// <see cref="CareerReputationPage"/>'s standing keys, indexed in that order. Heat and fame are the chart's stopwatches.
+/// its standing keys (<see cref="StandingRowPrefix"/>), indexed in that order. Heat and fame are the chart's stopwatches.
 /// </summary>
 internal sealed class CareerStandingSpread : CareerLogbookPage
 {
+    /// <summary>A faction's row, indexed in <see cref="CareerReputationContent.Gauged"/>'s order.</summary>
+    public const string StandingRowPrefix = "CN_STANDING_";
+
+    /// <summary>The rival gangs' list key; the factions scroll under <see cref="CareerLogbookChrome.ListKey"/>.</summary>
+    public const string RivalListKey = "CN_RIVALS";
+
     // A faction's block on the left page: its name row, its gauge under it.
     private const float FactionPitch = 38f;
     private const float GaugeDrop = 19f;
@@ -35,8 +41,8 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
     // The paper under a gauge's fill, the faded ink thinned.
     private const float GaugeBed = 0.2f;
 
-    private readonly Scroll _factions = new(CareerScrapbookPage.ListKey, right: false, BodyTop, PageFoot);
-    private readonly Scroll _gangs = new(CareerReputationPage.RivalListKey, right: true, BodyTop, PageFoot);
+    private readonly Scroll _factions = new(CareerLogbookChrome.ListKey, right: false, BodyTop, PageFoot);
+    private readonly Scroll _gangs = new(CareerStandingSpread.RivalListKey, right: true, BodyTop, PageFoot);
 
     /// <summary>The Standing spread of <paramref name="router"/>'s.</summary>
     public CareerStandingSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
@@ -109,7 +115,7 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
         foreach (var row in rows)
         {
-            if (OriginalWidgets.Indexed(row.Key, CareerReputationPage.StandingRowPrefix) is not { } at || at >= gauged.Count)
+            if (OriginalWidgets.Indexed(row.Key, CareerStandingSpread.StandingRowPrefix) is not { } at || at >= gauged.Count)
             {
                 continue;
             }
@@ -134,7 +140,7 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         // The tag says what the tier gives, which the row does not. It hangs on the other page beside the row, laid as
         // a page of its own so that page's words stay under it.
         if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen
-            && OriginalWidgets.Indexed(rows[focus].Key, CareerReputationPage.StandingRowPrefix) is { } tagged && tagged < gauged.Count)
+            && OriginalWidgets.Indexed(rows[focus].Key, CareerStandingSpread.StandingRowPrefix) is { } tagged && tagged < gauged.Count)
         {
             bool onLeft = rows[focus].X < RightPageX;
             var tip = Tip(state, gauged[tagged]);
@@ -185,7 +191,7 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         AcesDrop + (state.Rivals.All.Select(r => state.Rivals.Aces.Count(a => a.Gang == r.Faction)).DefaultIfEmpty(0).Max() * AcesPitch) + GangGap;
 
     private static OriginalRow Row(int index, string label, bool right, float y, float height) =>
-        CareerChrome.ListRow(CareerReputationPage.StandingRowPrefix, index, label, TextX(right) - 4f, y) with { Width = TextWidth + 8f, Height = height };
+        CareerLogbookChrome.ListRow(CareerStandingSpread.StandingRowPrefix, index, label, TextX(right) - 4f, y) with { Width = TextWidth + 8f, Height = height };
 
     // An ace's cells as one phrase: rank and name, then airframe and state.
     private static string Ace(string cells) => cells.Split('\t') is var c ? c[0] + " " + c[1] + ", " + c[2] + ", " + c[3] : cells;

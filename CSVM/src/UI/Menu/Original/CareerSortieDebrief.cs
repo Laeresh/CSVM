@@ -13,9 +13,9 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The sortie's debrief on the sortie chart, a clipboard (<see cref="CareerClipboard{TSheet}"/>) beside the briefing's map
 /// and pins. Each objective's pin is stamped met or missed, a pencil cross stands where each enemy fell and a red ring
-/// where an ambush came in. The top sheet is the after-action report, every line of the scrapbook's debrief
+/// where an ambush came in. The top sheet is the after-action report, every line of the debrief
 /// (<see cref="CareerDebriefPage"/>), with QUEUE ALL and CONTINUE under the board. CONTINUE turns to the salvage sheet
-/// while a pool waits, else to the Chart. The salvage sheet's picks and DONE are the salvage page's; its end lands on the Chart.
+/// while a pool waits, else to the Chart. The salvage sheet's picks and DONE go through the career; its end lands on the Chart.
 /// </summary>
 internal sealed class CareerSortieDebrief : CareerSortiePage
 {
@@ -26,6 +26,11 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     public const string ContinueKey = nameof(BoardButton.Continue);
 
     public const string QueueAllKey = nameof(BoardButton.QueueAllRepairs);
+
+    /// <summary>A salvage item's TAKE and SELL rows ahead of its index, and the salvage sheet's DONE.</summary>
+    public const string SalvageTakePrefix = "CV_TAKE_";
+    public const string SalvageSellPrefix = "CV_SELL_";
+    public const string SalvageDoneKey = "CV_DONE";
 
     // A report line's pitch and its value column's width; a salvage item's band and its TAKE and SELL cells.
     private const float LinePitch = 17f;
@@ -44,7 +49,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
 
     private static readonly BoardTint MetInk = new(34, 92, 46);
 
-    // The debrief's rail: the report and the salvage, each a screen of its own, so the scrapbook's doors land here.
+    // The debrief's rail: the report and the salvage, each a screen of its own, so every door into them lands here.
     private static readonly (string Label, OriginalScreen Screen)[] Flow =
     {
         ("DEBRIEF", OriginalScreen.CareerDebrief),
@@ -126,7 +131,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         }
     }
 
-    /// <summary>Back on the report is CONTINUE; on the salvage it is DONE, as the salvage page's.</summary>
+    /// <summary>Back on the report is CONTINUE; on the salvage it is DONE.</summary>
     public override bool Back()
     {
         if (Salvage)
@@ -171,7 +176,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, PoolWaits ? "SALVAGE" : "TO THE CHART", 1, 2, true));
     }
 
-    /// <summary>CONTINUE and QUEUE ALL as the debrief board's; TAKE, SELL and DONE as the salvage page's.</summary>
+    /// <summary>CONTINUE and QUEUE ALL as the debrief board's; TAKE, SELL and DONE on the salvage sheet.</summary>
     protected override MenuExit? ActivateDocument(OriginalRow row)
     {
         if (row.Key == ContinueKey && !Salvage)
@@ -182,15 +187,15 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         {
             Career.QueueAllRepairs();
         }
-        else if (row.Key == CareerSalvagePage.SalvageDoneKey && Salvage)
+        else if (row.Key == CareerSortieDebrief.SalvageDoneKey && Salvage)
         {
             Done();
         }
-        else if (OriginalWidgets.Indexed(row.Key, CareerSalvagePage.SalvageTakePrefix) is { } take && Salvage)
+        else if (OriginalWidgets.Indexed(row.Key, CareerSortieDebrief.SalvageTakePrefix) is { } take && Salvage)
         {
             Pick(take, sell: false);
         }
-        else if (OriginalWidgets.Indexed(row.Key, CareerSalvagePage.SalvageSellPrefix) is { } sale && Salvage)
+        else if (OriginalWidgets.Indexed(row.Key, CareerSortieDebrief.SalvageSellPrefix) is { } sale && Salvage)
         {
             Pick(sale, sell: true);
         }
@@ -290,7 +295,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     // A salvage item's band top.
     private static float ItemY(int item) => CareerClipboard<DebriefSheet>.ListTop + (item * ItemPitch);
 
-    // The draft the flown contract was briefed on, which the scrapbook's sortie host keeps; null for another contract's.
+    // The draft the flown contract was briefed on, which the router's sortie host keeps; null for another contract's.
     private CareerSortieDraft? Chart() =>
         Router.Debrief is { } debrief && Router.Draft is { Contract: { } flown } draft && flown.Id == debrief.Contract.Id && flown.Seed == debrief.Contract.Seed
             ? draft : null;
@@ -324,14 +329,14 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             for (int i = 0; i < items.Count; i++)
             {
                 string at = i.ToString(CultureInfo.InvariantCulture);
-                rows.Add(new OriginalRow(CareerSalvagePage.SalvageTakePrefix + at, "TAKE", OriginalRowKind.ListRow, TakeX, ItemY(i), TakeWidth, ItemPitch - 6f,
+                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageTakePrefix + at, "TAKE", OriginalRowKind.ListRow, TakeX, ItemY(i), TakeWidth, ItemPitch - 6f,
                     CareerSalvageContent.TakeRefusal(state, items[i]) == null, 0, null));
-                rows.Add(new OriginalRow(CareerSalvagePage.SalvageSellPrefix + at, CareerSalvageContent.SellText(state, items[i]), OriginalRowKind.ListRow, SellX, ItemY(i),
+                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageSellPrefix + at, CareerSalvageContent.SellText(state, items[i]), OriginalRowKind.ListRow, SellX, ItemY(i),
                     SellWidth, ItemPitch - 6f, true, 0, null));
             }
         }
 
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSalvagePage.SalvageDoneKey, "DONE", 0, 1, true));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(CareerSortieDebrief.SalvageDoneKey, "DONE", 0, 1, true));
     }
 
     // The salvage sheet: its heading with the picks left, each item's name over why it cannot be taken, its two cells.
@@ -359,7 +364,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
 
         foreach (var row in rows.Where(r => r.Kind == OriginalRowKind.ListRow))
         {
-            bool sell = row.Key.StartsWith(CareerSalvagePage.SalvageSellPrefix, StringComparison.Ordinal);
+            bool sell = row.Key.StartsWith(CareerSortieDebrief.SalvageSellPrefix, StringComparison.Ordinal);
             Write(layers, sell ? "SELL " + row.Label : row.Label, row.X + 4f, row.Y + 7f, row.Width - 8f, RowSize, bold: true, row.Enabled ? Ink : Faded);
         }
 

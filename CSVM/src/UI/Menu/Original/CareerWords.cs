@@ -9,7 +9,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The words every career page shares, engine-free: money, an enum as words and the status tag's text.
 /// It also holds a table row's tab-separated cells and the refusals a greyed row names. Each page's content class
-/// builds its texts from these, and <see cref="CareerChrome"/> draws them on the scrapbook.
+/// builds its texts from these, and the logbook's pages draw them.
 /// </summary>
 internal static class CareerWords
 {

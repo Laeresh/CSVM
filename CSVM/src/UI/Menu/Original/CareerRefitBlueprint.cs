@@ -86,7 +86,7 @@ internal static class CareerRefitBlueprint
         ArgumentNullException.ThrowIfNull(career);
         if (career.Current is { } state)
         {
-            CareerMapPage.ChartSheets.Compose(table, career.Nations, state.Voyage.Moored, null);
+            CareerChartPage.Sheets.Compose(table, career.Nations, state.Voyage.Moored, null);
         }
     }
 

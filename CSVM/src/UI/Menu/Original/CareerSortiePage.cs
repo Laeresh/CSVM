@@ -203,7 +203,7 @@ internal class CareerSortiePage
         var state = Career.Current;
         if (state != null)
         {
-            CareerMapPage.ChartSheets.Compose(layers, Career.Nations, state.Voyage.Moored, null);
+            CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null);
         }
 
         // Laid as one page, so none of the chart's names show through the sheet or the document.

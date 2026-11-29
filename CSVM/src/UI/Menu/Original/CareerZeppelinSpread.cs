@@ -113,7 +113,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
             return;
         }
 
-        Router.ScrapbookAction(row);
+        Router.Port.Activate(row);
     }
 
     /// <summary>The table's heads and the lines under it on the left; the pick on the cutaway, its tag and its refusals on the right.</summary>

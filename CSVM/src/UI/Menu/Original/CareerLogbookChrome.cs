@@ -9,14 +9,16 @@ using CSVM.UI.Boards;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The logbook chrome every 16:9 career screen draws with, beside the scrapbook's
-/// <see cref="CareerChrome"/>. It holds the wide layout: the table, the brass tab rail with the gang,
+/// The logbook chrome every 16:9 career screen draws with. It holds the wide layout: the table, the brass tab rail with the gang,
 /// the day and the cash, and the open log's two pages. Placement is the prototype's design D at
 /// 1/1.2 (<c>analysis/career-ui-prototype/index.html</c>); the art is <c>data/logbook/</c>'s, drawn
 /// at half its pixel size (<c>slots.json</c>).
 /// </summary>
 internal sealed class CareerLogbookChrome
 {
+    /// <summary>A page's scrolled list's key: the market's, the crew's, the standing table's and the like.</summary>
+    public const string ListKey = "CR_LIST";
+
     /// <summary>The rail's height over the table, where the veil under an open log starts.</summary>
     internal const float RailHeight = 48f;
 
@@ -218,6 +220,10 @@ internal sealed class CareerLogbookChrome
     /// with it. Each card keeps a fixed angle of its own.</summary>
     public static BoardLayers Card(float degrees, float x, float y) =>
         new() { AuthoredWidth = BoardFit.WideWidth, Revs = degrees / 360f, Pivot = (x, y) };
+
+    /// <summary>A list row at (x, y), keyed by <paramref name="prefix"/> and its index, at a default size its page resizes.</summary>
+    public static OriginalRow ListRow(string prefix, int index, string label, float x, float y, bool enabled = true) =>
+        new(prefix + index.ToString(CultureInfo.InvariantCulture), label, OriginalRowKind.ListRow, x, y, 300f, 22f, enabled, 0, null);
 
     /// <summary>A tab plate's row rectangle on the rail.</summary>
     public static OriginalRow TabRow(string key, string label, int tab) =>
@@ -511,7 +517,7 @@ internal sealed class CareerLogbookChrome
 
     /// <summary>
     /// A list down one page at a fixed pitch from <c>from</c> to <c>foot</c>. As many entries as fit show. The rest
-    /// scroll as the scrapbook's tables do (<see cref="CareerChrome.Shown"/>), by the wheel and by a walk off either end.
+    /// scroll a row at a time, by the wheel and by a walk off either end.
     /// The walk (<see cref="OriginalFocus.Move"/>) lands on the entry now where the focus stood, which needs the one
     /// pitch. The page keeps one per list and draws only <see cref="Shown"/>'s entries.
     /// </summary>
@@ -552,7 +558,12 @@ internal sealed class CareerLogbookChrome
         public int Fits(float pitch) => Math.Max(1, (int)((_foot - _from) / pitch));
 
         /// <summary>The entries of <paramref name="count"/> that show, the top clamped to the list.</summary>
-        public IEnumerable<int> Shown(int count, float pitch) => CareerChrome.Shown(ref _top, count, Fits(pitch));
+        public IEnumerable<int> Shown(int count, float pitch)
+        {
+            int window = Fits(pitch);
+            _top = Math.Clamp(_top, 0, Math.Max(0, count - window));
+            return Enumerable.Range(_top, Math.Min(window, count - _top));
+        }
 
         /// <summary>The top of entry <paramref name="index"/>'s block, where a showing one stands.</summary>
         public float Y(int index, float pitch) => _from + ((index - _top) * pitch);

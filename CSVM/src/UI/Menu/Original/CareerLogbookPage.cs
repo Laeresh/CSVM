@@ -5,8 +5,8 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// One tab of the logbook, which <see cref="OriginalLogbookScreen"/> routes the shell's calls to while
-/// the tab's screen shows; the logbook's twin of <see cref="CareerScrapbookPage"/>. A page owns its
-/// rows, what a press on them does and its drawing, over its content class as a scrapbook page does.
+/// the tab's screen shows. A page owns its
+/// rows, what a press on them does and its drawing, over its content class.
 /// The router draws the table, the rail and, for a spread, the open log; the page draws on them. As it
 /// stands it is a blank spread, which every tab is until its page lands.
 /// </summary>

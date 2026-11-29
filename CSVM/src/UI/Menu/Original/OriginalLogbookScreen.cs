@@ -8,13 +8,13 @@ using CSVM.Session.Career;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The career's 16:9 screens, the table with the brass tab rail and the flight log laid over it, which
-/// <c>--career-logbook</c> stands ahead of <see cref="OriginalCareerScreen"/>. It takes over the screens
-/// whose content its tabs replace (the bridge is the Chart, the port the Market) and adds three. Every door into
-/// them then lands here unchanged, a sortie's way back included. The roster is <see cref="CareerRosterShelf"/>; a sortie's
-/// briefing is <see cref="CareerSortieBriefing"/>, its flight check <see cref="CareerSortieFlightCheck"/>, its debrief and
-/// salvage <see cref="CareerSortieDebrief"/>. The map, the plane picker and the ammo board stay the scrapbook router's. It
-/// owns the tab order, the tabs as cursor rows and the steps between them.
+/// The career's screens, remake-only: the 16:9 table with the brass tab rail and the flight log laid over it, the
+/// CAREER door's. The roster is <see cref="CareerRosterShelf"/>, and the ten tabs are the spreads (the bridge's screen
+/// is the Chart, the port's the Market). A sortie's briefing is <see cref="CareerSortieBriefing"/>, its flight check
+/// <see cref="CareerSortieFlightCheck"/>, its debrief and salvage <see cref="CareerSortieDebrief"/>. The pages' keys
+/// and presses are the <see cref="CareerActionPage"/>s it holds and hands to the spreads; the sortie's state is
+/// <see cref="CareerSortieHost"/>'s. It owns the tab order, the tabs as cursor rows, the steps between them and the
+/// doors between screens. The <see cref="CareerFeature"/> saves after each change.
 /// </summary>
 public sealed class OriginalLogbookScreen : IOriginalScreenModule
 {
@@ -44,8 +44,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
-    private readonly OriginalCareerScreen _scrapbook;
     private readonly CareerLogbookChrome _chrome;
+    private readonly CareerRosterPage _roster;
+    private readonly CareerContractsPage _contracts;
+    private readonly CareerSortieHost _sortie;
+    private readonly CareerPoseAid _aid;
     private readonly CareerLogbookPage[] _pages;
     private readonly CareerSortiePage[] _sorties;
     private readonly CareerRosterShelf _shelf;
@@ -53,23 +56,33 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
 
-    /// <summary>The logbook over <paramref name="career"/>, calling back into <paramref name="host"/>.
-    /// The screens it does not draw yet are <paramref name="scrapbook"/>'s.</summary>
-    public OriginalLogbookScreen(CareerFeature career, IOriginalScreenHost host, OriginalCareerScreen scrapbook)
+    /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
+    /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
+    /// default. The Hangar tab's REFIT and STRIP ALL stand only where <paramref name="canRefit"/>.</summary>
+    public OriginalLogbookScreen(
+        CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null, bool canRefit = false)
     {
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _host = host ?? throw new ArgumentNullException(nameof(host));
-        _scrapbook = scrapbook ?? throw new ArgumentNullException(nameof(scrapbook));
+        ArgumentNullException.ThrowIfNull(layout);
         _chrome = new CareerLogbookChrome(host);
+        _roster = new CareerRosterPage(this, career, host);
+        Bridge = new CareerBridgePage(this, career, host);
+        _contracts = new CareerContractsPage(this, career, host);
+        Port = new CareerPortPage(this, career, host);
+        var hangar = new CareerHangarPage(this, career, host, canRefit);
+        var crew = new CareerCrewPage(this, career, host);
+        _sortie = new CareerSortieHost(this, career, host, Campaign.CampaignLayout.Over(layout), captainPads ?? (() => Array.Empty<int>()));
+        _aid = new CareerPoseAid(this, career, host, _roster, _contracts, _sortie);
         _pages = Array.ConvertAll(Tabs, t => t.Screen switch
         {
             OriginalScreen.CareerBridge => new CareerChartPage(this, career, _chrome),
-            OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
-            OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
-            OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome, scrapbook.Port),
-            OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, scrapbook.Port),
+            OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, _contracts),
+            OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, hangar),
+            OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome, crew, Port),
+            OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, Port),
             OriginalScreen.CareerZeppelin => new CareerZeppelinSpread(this, career, _chrome),
-            OriginalScreen.CareerAircraft => new CareerAircraftSpread(this, career, _chrome, scrapbook.Port),
+            OriginalScreen.CareerAircraft => new CareerAircraftSpread(this, career, _chrome, Port),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
             OriginalScreen.CareerTimeline => new CareerTimelineSpread(this, career, _chrome),
@@ -79,23 +92,33 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             new CareerSortieBriefing(this, career, _chrome), new CareerSortieFlightCheck(this, career, _chrome), new CareerSortieDebrief(this, career, _chrome),
         };
-        _shelf = new CareerRosterShelf(this, career, _chrome, scrapbook);
+        _shelf = new CareerRosterShelf(this, career, _chrome, _roster);
     }
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
 
-    /// <summary>The sortie FLY opened, which the scrapbook's sortie host holds.</summary>
-    internal Campaign.CareerSortieDraft? Draft => _scrapbook.Sortie;
+    /// <summary>The new gang's name as typed so far.</summary>
+    public string TypedName => _roster.Draft;
 
-    /// <summary>The flown sortie's debrief, which the scrapbook's sortie host holds; null once it is left.</summary>
-    internal Campaign.CareerDebriefPage? Debrief => _scrapbook.Debrief;
+    /// <summary>The sortie FLY opened, null before one.</summary>
+    internal Campaign.CareerSortieDraft? Draft => _sortie.Sortie;
 
-    /// <summary>The ammo board's content over the sortie, the scrapbook's sortie host's, which the armourer's chit edits.</summary>
-    internal Campaign.CareerAmmoPage? Ammo => _scrapbook.Ammo;
+    /// <summary>The flown sortie's debrief, null once it is left.</summary>
+    internal Campaign.CareerDebriefPage? Debrief => _sortie.Debrief;
 
-    /// <summary>Whether seat 0's typed characters feed the refit's name box on the Hangar tab.</summary>
-    internal bool CapturingText => Tab == 2 && Hangar.CapturingText;
+    /// <summary>The ammo board's content over the sortie, which the armourer's chit edits.</summary>
+    internal Campaign.CareerAmmoPage? Ammo => _sortie.Ammo;
+
+    /// <summary>The bridge's presses, which the Chart and the Timeline keep.</summary>
+    internal CareerBridgePage Bridge { get; }
+
+    /// <summary>The port's presses, which the Market, Aircraft, Zeppelin and Crew tabs keep.</summary>
+    internal CareerPortPage Port { get; }
+
+    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, or the refit's on the Hangar tab.</summary>
+    internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
+        || (Tab == 2 && Hangar.CapturingText);
 
     private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
 
@@ -108,21 +131,23 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The row key of tab <paramref name="tab"/>.</summary>
     public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
 
+    /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value, whose career store must be a scratch one.</summary>
+    public static bool IsAid(string? aid) => CareerPoseAid.IsAid(aid);
+
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
         || Array.Exists(_sorties, s => s.Shows(screen));
 
-    /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
-    /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
-    /// Aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>-stripped</c> strips its second,
-    /// <c>-tickets</c> both Devastators; the <c>refit</c> aids open its refit. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c>, <c>flight-planes</c> and <c>flight-chit</c> pose the flight check's clipboard; <c>debrief</c>, <c>debrief-fates</c>, <c>last-debrief</c> and <c>salvage</c> the debrief's. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
-    /// which the scrapbook's pose aid takes.</summary>
+    /// <summary>Poses a <c>--menu=career[:page]</c> aid over <see cref="CareerPoseAid"/>'s state; false when it is not one.
+    /// The aids each screen takes are listed in <c>docs/cli.md</c>'s <c>--menu</c> entry. An aid this screen does not pick,
+    /// focus or lift anything for is the pose aid's alone.</summary>
     public bool Pose(string aid)
     {
+        ArgumentNullException.ThrowIfNull(aid);
         // Hollywood's six offers with a full radio room and the first picked. The last or the second is focused, so the
         // reveals tag hangs above its offer or below it.
         bool last = aid == CareerPoseAid.Aid + ":contracts-tag-last";
-        if ((last || aid == CareerPoseAid.Aid + ":contracts-tag-first") && _scrapbook.Pose(CareerPoseAid.Aid + ":contracts-hollywood"))
+        if ((last || aid == CareerPoseAid.Aid + ":contracts-tag-first") && _aid.Pose(CareerPoseAid.Aid + ":contracts-hollywood"))
         {
             var state = _career.Current!;
             state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
@@ -139,7 +164,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
             (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
             var offers = state.Voyage.Board.Offers;
-            _scrapbook.Contracts.Pick(offers[0].Id, Negotiation.None);
+            _contracts.Pick(offers[0].Id, Negotiation.None);
             _host.FocusKey(CareerContractsPage.OfferRowPrefix + (last ? offers.Count - 1 : 1).ToString(CultureInfo.InvariantCulture));
             return true;
         }
@@ -148,7 +173,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // name. On roster-picked Hollywood Hellcats' log lies open with the cursor on OPEN, and on roster-scuttle its
         // SCUTTLE asks. On roster-contract Rusty Gulls take the board's first offer and their log lies open.
         string? roster = aid.StartsWith(CareerPoseAid.Aid + ":roster-", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 8)..] : null;
-        if (roster is "shelf" or "blank" or "picked" or "scuttle" or "contract" && _scrapbook.Pose(CareerPoseAid.Aid))
+        if (roster is "shelf" or "blank" or "picked" or "scuttle" or "contract" && _aid.Pose(CareerPoseAid.Aid))
         {
             foreach (string gang in new[] { "Rusty Gulls", "Black Kestrels", "Gulf Raiders", "Hollywood Hellcats", "Salton Sea Dogs", "Red Mesa Flyers" })
             {
@@ -182,7 +207,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // The reputation aid with two pilots defected to the last rival, so the rivals run past their page, scrolled to it.
-        if (aid == CareerPoseAid.Aid + ":standing-rivals" && _scrapbook.Pose(CareerPoseAid.Aid + ":reputation"))
+        if (aid == CareerPoseAid.Aid + ":standing-rivals" && _aid.Pose(CareerPoseAid.Aid + ":reputation"))
         {
             var state = _career.Current!;
             string gang = CareerReputationContent.Gauged(state).Last(f => state.Rivals.Of(f) != null);
@@ -192,13 +217,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
 
             ((CareerStandingSpread)_pages[7]).Reveal(gang);
-            _host.FocusKey(CareerReputationPage.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(gang).ToString(CultureInfo.InvariantCulture));
+            _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(gang).ToString(CultureInfo.InvariantCulture));
             return true;
         }
 
         // The ledger aid with a fee that pays three more paydays in full, then a sale. The week has money in and out, and the
         // entries scroll. One advance: a payday's pending event would stop a second.
-        if (aid == CareerPoseAid.Aid + ":ledger-payday" && _scrapbook.Pose(CareerPoseAid.Aid + ":ledger"))
+        if (aid == CareerPoseAid.Aid + ":ledger-payday" && _aid.Pose(CareerPoseAid.Aid + ":ledger"))
         {
             var state = _career.Current!;
             state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 6700, "aid");
@@ -209,7 +234,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         // The hangar aid's two queued repairs, a contract taken and raiders closing in. The captain and two pilots are hurt
         // and the radio room is in the yard, so facts fall across both weeks and one later.
-        if (aid == CareerPoseAid.Aid + ":timeline" && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        if (aid == CareerPoseAid.Aid + ":timeline" && _aid.Pose(CareerPoseAid.Aid + ":hangar"))
         {
             var state = _career.Current!;
             state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
@@ -225,7 +250,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        if (aid == CareerPoseAid.Aid + ":contracts-taken" && _scrapbook.Pose(CareerPoseAid.Aid + ":bridge"))
+        if (aid == CareerPoseAid.Aid + ":contracts-taken" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);
             return true;
@@ -234,7 +259,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // The hangar aid's fourth plane picked (its engine damaged, its repair past the cash), or its second stripped.
         // The tickets aid strips the first too, so its repair and refit share a ticket, and picks it.
         bool stripped = aid == CareerPoseAid.Aid + ":hangar-stripped", tickets = aid == CareerPoseAid.Aid + ":hangar-tickets";
-        if ((stripped || tickets || aid == CareerPoseAid.Aid + ":hangar-picked") && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        if ((stripped || tickets || aid == CareerPoseAid.Aid + ":hangar-picked") && _aid.Pose(CareerPoseAid.Aid + ":hangar"))
         {
             _pages[2].Activate(new OriginalRow(CareerHangarSpread.PlaneRowPrefix + (stripped ? "1" : tickets ? "0" : "3"), string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
             if (stripped || tickets)
@@ -260,10 +285,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // The scrapbook's zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
+        // The zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
         // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting.
         bool away = aid == CareerPoseAid.Aid + ":zeppelin-away";
-        if ((away || aid == CareerPoseAid.Aid + ":zeppelin") && _scrapbook.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
+        if ((away || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
         {
             var state = _career.Current!;
             if (away)
@@ -280,22 +305,28 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted";
-        if ((aid != CareerPoseAid.Aid + ":chart" && !hunted) || !_scrapbook.Pose(CareerPoseAid.Aid + ":map"))
+        // Hollywood picked on the chart, TRAVEL focused; voyage presses it. The hunted chart has heat past the closed line
+        // over the Northwest, so COMING EVENTS names the hunted region.
+        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage";
+        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
         {
-            return false;
+            return _aid.Pose(aid);
         }
 
-        // The hunt on: heat past the closed line over the Northwest, so COMING EVENTS names the hunted region.
         if (hunted)
         {
             (_career.Current!.Notoriety.Heat, _career.Current.Notoriety.HeatRegion) = (80, CareerRegion.Northwest);
         }
 
         OpenTab(0);
-        string pin = CareerMapPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood").ToString(CultureInfo.InvariantCulture);
+        string pin = CareerChartPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood").ToString(CultureInfo.InvariantCulture);
         _pages[0].Activate(new OriginalRow(pin, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
-        _host.FocusKey(CareerMapPage.TravelKey);
+        _host.FocusKey(CareerChartPage.TravelKey);
+        if (voyage)
+        {
+            _pages[0].Activate(new OriginalRow(CareerChartPage.TravelKey, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
         return true;
     }
 
@@ -450,37 +481,43 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         layers.AddPage(log, 0f);
     }
 
-    /// <summary>Opens the sortie's briefing over a fresh draft, which the scrapbook's sortie host keeps. Its other boards
-    /// stay the scrapbook router's 4:3 boards, and their way back reaches the logbook through the screens it owns.</summary>
-    internal void OpenSortie(Campaign.CareerSortieDraft draft) => _scrapbook.OpenSortie(draft);
-
-    /// <summary>Leaves with the sortie's order, as the flight check's FLY MISSION does; null while the picks make none.</summary>
-    internal MenuExit? Launch() => _scrapbook.LaunchSortie();
-
-    /// <summary>The debrief's way on, as its board's CONTINUE: the salvage while a pool waits, else the Chart.</summary>
-    internal void LeaveDebrief() => _scrapbook.LeaveDebrief();
-
-    /// <summary>Raises a pending event's box, as the bridge does on arrival.</summary>
-    internal void AskEvent() => _scrapbook.AskEvent();
-
-    /// <summary>A press on a row a page keeps from its scrapbook twin with its key, such as WAIT A DAY or ACCEPT.
-    /// The scrapbook page of the screen showing does it: the bridge for the Timeline, the port for the Zeppelin and
-    /// Aircraft, which have no twin. The Crew tab's brig rows are the sale page's, so the port does those. One set of
-    /// actions serves both drawings until D41 moves them.</summary>
-    internal void ScrapbookAction(OriginalRow row)
+    /// <summary>Opens the gang roster, the career's door from the main menu.</summary>
+    public void Open()
     {
-        if (_host.Screen == OriginalScreen.CareerTimeline)
+        _career.Close();
+        _roster.Draft = string.Empty;
+        _host.Open(OriginalScreen.CareerRoster);
+    }
+
+    /// <summary>Opens the debrief of a flown sortie whose result the open career already holds.
+    /// False, opening nothing, when no career is open.</summary>
+    public bool ShowDebrief(CareerDebriefReturn debrief) => _sortie.ShowDebrief(debrief);
+
+    /// <summary>Opens the sortie's briefing over a fresh draft.</summary>
+    internal void OpenSortie(Campaign.CareerSortieDraft draft) => _sortie.Open(draft);
+
+    /// <summary>Leaves with the sortie's order, the flight check's LAUNCH; null while the picks make none.</summary>
+    internal MenuExit? Launch() => _sortie.Launch();
+
+    /// <summary>The debrief's way on: the salvage while a pool waits, else the Chart.</summary>
+    internal void LeaveDebrief() => _sortie.LeaveDebrief();
+
+    /// <summary>Raises a pending event's box, as arriving at the Chart does.</summary>
+    internal void AskEvent() => Bridge.AskEvent();
+
+    /// <summary>Opens the Chart, raising a pending event's box on arrival.</summary>
+    internal void OpenBridge() => OpenTab(0);
+
+    /// <summary>Opens the debrief's salvage sheet while a pool waits, else the Chart.</summary>
+    internal void OpenBridgeOrSalvage()
+    {
+        if (_career.Current is { Spoils.Salvage.Count: > 0 })
         {
-            _scrapbook.Bridge.Activate(row);
-        }
-        else if (_host.Screen is OriginalScreen.CareerZeppelin or OriginalScreen.CareerAircraft
-            || OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null)
-        {
-            _scrapbook.Port.Activate(row);
+            _host.Open(OriginalScreen.CareerSalvage);
         }
         else
         {
-            _scrapbook.Activate(row);
+            OpenBridge();
         }
     }
 
@@ -491,8 +528,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Hangar.ShowBlueprint(plane);
     }
 
-    /// <summary>Typed characters and Backspace into the refit's name box.</summary>
-    internal bool TypeText(MenuCommands commands, List<string> cues) => CapturingText && Hangar.Refit!.Type(commands, cues);
+    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, or the refit's.</summary>
+    internal bool TypeText(MenuCommands commands, List<string> cues) =>
+        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(_last);
@@ -526,7 +564,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             && int.TryParse(aid.Length > blueprint.Length ? aid[(blueprint.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out plane) ? string.Empty
             : aid is CareerPoseAid.Aid + ":refit" or CareerPoseAid.Aid + ":refit-parts" or CareerPoseAid.Aid + ":refit-armour" or CareerPoseAid.Aid + ":refit-paint"
                 ? aid[(CareerPoseAid.Aid.Length + 1)..] : null;
-        if (sheet == null || !_scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        if (sheet == null || !_aid.Pose(CareerPoseAid.Aid + ":hangar"))
         {
             return false;
         }
@@ -557,21 +595,21 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The Crew spread's poses over the scrapbook's crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
+    // The Crew spread's poses over the crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
     // member. Crew-hire spends the cash below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
-    // Crew-brig picks the scrapbook brig aid's last captive, the rival ace.
+    // Crew-brig and brig pick the brig aid's last captive, the rival ace.
     private bool PoseCrew(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("crew-picked" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig")
-            || !_scrapbook.Pose(CareerPoseAid.Aid + (page == "crew-hire" || page == "crew-picked" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
+        if (page is not ("crew-picked" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
+            || !_aid.Pose(CareerPoseAid.Aid + (page == "crew-hire" || page == "crew-picked" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
         {
             return false;
         }
 
         var state = _career.Current!;
         var crew = (CareerCrewSpread)_pages[3];
-        if (page == "crew-brig")
+        if (page is "crew-brig" or "brig")
         {
             OpenTab(3);
             string captive = CareerCrewSpread.CaptiveRowPrefix + (state.Spoils.Captives.Count - 1).ToString(CultureInfo.InvariantCulture);
@@ -610,14 +648,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The flight check's poses over the scrapbook's flight check aid, every seat filled. Flight-pilots enlists pilots past
+    // The flight check's poses over the pose aid's flight check, every seat filled. Flight-pilots enlists pilots past
     // a sheet, one of them hurt, and lifts wingman 1's pilot list. Flight-planes sends the last plane to the shop before the
     // sortie opens again, and lifts wingman 1's plane list. Flight-chit lifts the captain's armourer's chit, the hold
-    // holding one full load of magnesium for its first gun and a rocket short of a rack.
+    // holding one full load of magnesium for its first gun and a rocket short of a rack. Ammo and planepick lift the captain's chit
+    // and plane list over their own aids.
     private bool PoseFlightCheck(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit") || !_scrapbook.Pose(CareerPoseAid.Aid + ":flightcheck"))
+        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "ammo" or "planepick")
+            || !_aid.Pose(CareerPoseAid.Aid + ":" + (page is "ammo" or "planepick" ? page : "flightcheck")))
         {
             return false;
         }
@@ -659,7 +699,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             "flight-pilots" => CareerSortieFlightCheck.PilotKeyPrefix + "1",
             "flight-planes" => CareerSortieFlightCheck.PlaneKey(1),
-            "flight-chit" => CareerSortieFlightCheck.LoadKey(0),
+            "flight-chit" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
+            "planepick" => CareerSortieFlightCheck.PlaneKey(0),
             _ => null,
         };
         if (lift != null)
@@ -674,14 +715,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The debrief's poses over the scrapbook's debrief, debrief-fates and last-debrief aids, on the flown contract's chart.
+    // The debrief's poses over the debrief, debrief-fates and last-debrief aids, on the flown contract's chart.
     // Salvage is the debrief aid on its salvage sheet. The aid's wrecks fell round the sortie's pins, and an ambush came in
     // beyond the first, away from the start.
     private bool PoseDebrief(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
         if (page is not ("debrief" or "debrief-fates" or "last-debrief" or "salvage")
-            || !_scrapbook.Pose(CareerPoseAid.Aid + ":" + (page == "salvage" ? "debrief" : page)))
+            || !_aid.Pose(CareerPoseAid.Aid + ":" + (page == "salvage" ? "debrief" : page)))
         {
             return false;
         }
@@ -692,7 +733,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         var draft = Campaign.CareerSortieDraft.Open(_career, _host.Data, flown: debrief.Contract);
-        _scrapbook.OpenSortie(draft);
+        OpenSortie(draft);
         if (draft.Mission is { } mission)
         {
             var pins = mission.Objectives.SelectMany(o => Campaign.CareerSortieDraft.Sites(mission, o)).Concat(Campaign.CareerSortieDraft.Threats(mission)).ToList();
@@ -717,12 +758,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The Market spread's poses over the scrapbook's port aid. Market-buy leaves the cash at the first lot's price and picks
+    // The Market spread's poses over the port aid. Market-buy leaves the cash at the first lot's price and picks
     // the first part, so its BUY greys. Market-sell stocks the hold with guns, an engine, rockets and crates, on SELL.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
-        if ((!sell && aid != CareerPoseAid.Aid + ":market-buy") || !_scrapbook.Pose(CareerPoseAid.Aid + ":port"))
+        if ((!sell && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
         {
             return false;
         }
@@ -746,11 +787,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     // The Aircraft spread's poses. Aircraft-buy is the port aid's shelf with the cash for its first plane. Aircraft-sell is the
-    // prizes aid's capture on SELL, its waiting prize picked; aircraft-full presses that prize's KEEP on the full deck.
+    // prizes aid's capture on SELL, its waiting prize picked, as is prizes; aircraft-full presses that prize's KEEP on the full deck.
     private bool PoseAircraft(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("aircraft-buy" or "aircraft-sell" or "aircraft-full") || !_scrapbook.Pose(CareerPoseAid.Aid + (page == "aircraft-buy" ? ":port" : ":prizes")))
+        if (page is not ("aircraft-buy" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (page == "aircraft-buy" ? ":port" : ":prizes")))
         {
             return false;
         }

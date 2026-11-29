@@ -10,7 +10,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// What the career's salvage page shows, pure over the career's state. That is the pool's first items by
 /// name, why one cannot be taken, its sale price, and the picks left. The salvage page,
-/// <see cref="CareerSalvagePage"/>, lays them out and acts on them.
+/// <see cref="CareerSortieDebrief"/>, lays them out and acts on them.
 /// </summary>
 internal static class CareerSalvageContent
 {

@@ -10,7 +10,7 @@ namespace CSVM.UI.Menu.Original;
 /// The logbook's Ledger tab, the ledger page as a spread. THIS WEEK down the left page: the week's cash in and out, then
 /// each kind of entry's total. THE LEDGER down the right: the cash and the debt, then every entry, newest first, a row
 /// each, scrolled once they run past the page. Every line is <see cref="CareerLedgerContent"/>'s. The rows do nothing
-/// on a press; the scrapbook page's REPUTATION is the Standing tab and its BACK the Back command.
+/// on a press.
 /// </summary>
 internal sealed class CareerLedgerSpread : CareerLogbookPage
 {
@@ -23,7 +23,7 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
     private const float Gap = 10f;
     private const float ListTop = BodyTop + (2f * LinePitch) + Gap;
 
-    private readonly Scroll _entries = new(CareerScrapbookPage.ListKey, right: true, ListTop, PageFoot);
+    private readonly Scroll _entries = new(CareerLogbookChrome.ListKey, right: true, ListTop, PageFoot);
 
     /// <summary>The Ledger spread of <paramref name="router"/>'s.</summary>
     public CareerLedgerSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
@@ -44,7 +44,7 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
         float x = TextX(right: true) - 4f;
         foreach (int n in _entries.Shown(entries.Count, EntryPitch))
         {
-            rows.Add(CareerChrome.ListRow(EntryRowPrefix, n, entries[n].Head, x, _entries.Y(n, EntryPitch) - 2f) with { Width = TextWidth + 8f, Height = EntryPitch - 2f });
+            rows.Add(CareerLogbookChrome.ListRow(EntryRowPrefix, n, entries[n].Head, x, _entries.Y(n, EntryPitch) - 2f) with { Width = TextWidth + 8f, Height = EntryPitch - 2f });
         }
     }
 

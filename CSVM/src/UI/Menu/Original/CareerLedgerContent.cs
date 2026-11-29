@@ -9,7 +9,7 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// What the career's ledger shows, pure over the career's state: its entries, newest first, and this week's money in
-/// and out, whole and by kind. The ledger page, <see cref="CareerLedgerPage"/>, and the logbook's
+/// and out, whole and by kind. The logbook's
 /// <see cref="CareerLedgerSpread"/> lay them out.
 /// </summary>
 internal static class CareerLedgerContent

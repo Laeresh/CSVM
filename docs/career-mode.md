@@ -181,7 +181,7 @@ ledger pays wages, upkeep and the debt. The calendar moves only when the player 
 day's wait, a skip to the next event, a sortie or travel. Repairs, refits and recoveries run over
 those days, so a grounded plane is mended while the others fly.
 
-**Skip to the next event.** The bridge's skip row passes the days, one at a time through the
+**Skip to the next event.** The skip plaque on the Chart and the Timeline passes the days, one at a time through the
 normal day, to the first of: a plane leaving the work queue, the hurt captain fit again, or payday (which also restocks every port's shelf, market and recruits). Its label
 names the event and the days, for example "SKIP TO PAYDAY (3 DAYS)".
 
@@ -195,10 +195,9 @@ atlas "An Atlas of Shattered States" (`Crimson Skies Timeline.kmz`, a local file
 the repo); the file's header names the atlas. Each nation is a named list of lat/long rings, so the
 career can colour, outline and label it at runtime (standing, heat, a rival's territory). The
 nations lie semi-transparent over a ground cut from Natural Earth's public-domain hypsometric
-raster by `scripts/CropCareerMapGround.ps1`, in plain latitude/longitude windows. The 4:3 map page
-shows the mainland from 135 W to 55 W and 15 N to 58 N with Hawaii in an inset; the logbook's 16:9
-chart is one sheet from 179 W to 57 W and 9 N to 55 N, Hawaii in its true place. The mainland and the
-chart draw a degree of longitude three quarters as long as one of latitude, true near 41 N. The map's
+raster by `scripts/CropCareerMapGround.ps1`, in a plain latitude/longitude window. The Chart is one
+sheet from 179 W to 57 W and 9 N to 55 N, Hawaii in its true place, a degree of longitude drawn three
+quarters as long as one of latitude, true near 41 N. The map's
 playable regions are the five the
 original's worlds cover, each a cluster of **ports**, listed from easiest to hardest:
 
@@ -327,8 +326,8 @@ uses the zeppelin systems CSVM already flies (`ZeppelinBroadside`, `ZeppelinDama
 `ZeppelinMotion`), with the player's hull on team id `1`. Gas cells lost in the fight must be
 repaired before the zeppelin can travel at full speed.
 
-As built in phase 3, the only trigger is a travel ambush. The bridge's skip row reads FIGHT THE
-RAIDERS and opens the flight check for the defence, a contract of no fee at the destination's
+As built in phase 3, the only trigger is a travel ambush. The skip plaque reads FIGHT THE
+RAIDERS and opens the briefing for the defence, a contract of no fee at the destination's
 threat floor. The gang's Pandora holds at the mooring with its broadside engaged on the raiders
 alone, and the flight launches from it. Two raider waves, bought as a contract's opposition and
 carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
@@ -391,7 +390,7 @@ constitution chance, the same fact its death cry speaks, and the captain bails w
 in the air and never when flown into the ground, as the player's eject is authored. The plane's
 state is the share of its armour lost in the sortie: half or more counts as shot to pieces, which
 worsens the odds. The captain never dies: a killed roll is badly hurt instead. While the captain
-is out no contract can be flown (one can still be taken), and the bridge counts the days to fit;
+is out no contract can be flown (one can still be taken), and the Chart counts the days to fit;
 the calendar does not skip ahead. A badly hurt pilot may lose a point of one skill. Wages run
 while anyone is out. A surgeon shortens each recovery by skill when the injury is rolled.
 
@@ -457,34 +456,29 @@ quote for it, so worn armour and damaged parts cost exactly what mending them wo
 quote passes that value sells for nothing, which still frees its place on the deck. Stripping
 parts into the hold is the hangar's work, never a sale's.
 
-**The hangar screen is the original custom-plane hangar in a career mode**, opened by REFIT beside
-each plane on the career's hangar page and edited in place. The Airframe tab is locked. The Engine
-list holds the plane's own engine, none, and each engine in the hold that fits; the Guns list per
+**REFIT on the Hangar tab opens the refit**: the plane's blueprint on the table and the mechanic's
+work order on a clipboard, with every slot's fit, change, hours and cost, the weight against the
+capacity and a name box that renames the plane. A slot's row lifts the sheet to its list. The airframe
+is locked. The Engine list holds the plane's own engine, none, and each engine in the hold that fits; the gun list per
 slot holds its own gun, none, and each calibre single or twinned the hold has the barrels for. A
 part taken off goes back to the hold, damaged or whole as it was. A turret slot takes a hold gun at
 no charge, the mount coming with the airframe. Each armour press and hardpoint added is charged to
 the ledger at the catalogue price, and one taken off refunds nothing; armour never comes off below a
-zone's damaged units. A pick the cash cannot cover, or one that would leave the plane over its
-weight capacity, is refused and changes nothing: its list stays open and the hangar names the reason
-in red. Every pick saves at once. READY TO PURCHASE returns
-to the hangar page keeping the visit's picks; CANCEL PURCHASE and Back return to it with the career
-put back as it stood when the refit opened, cash, hold and every plane's paint included.
+zone's damaged units; the armour and hardpoint presses press the wings' armour together and each
+wing's hardpoints apart. The paint sheet steps the pattern, colours and decals, with APPLY TO GANG. A
+pick the cash cannot cover, or one that would leave the plane over its weight capacity, is refused and
+changes nothing, its reason named in red. Every pick saves at once. BOOK THE WORK returns to the
+spread keeping the visit's picks; SCRAP IT and Back return to it with the career put back as it stood
+when the refit opened, cash, hold and every plane's paint included.
 
-**Under `--career-logbook`, REFIT on the Hangar spread opens the refit page instead**: the plane's
-blueprint on the table and the mechanic's work order on a clipboard, with every slot's fit, change,
-hours and cost, the weight against the capacity and a name box. A slot's row lifts the sheet to the
-hold's parts, the armour and hardpoint presses (the wings' armour together, each wing's hardpoints
-apart) or the paint with APPLY TO GANG. The rules above hold unchanged; BOOK THE WORK stands for
-READY TO PURCHASE, and SCRAP IT and Back for CANCEL PURCHASE.
-
-**A refit takes time.** READY TO PURCHASE keeps the visit's parts fitted and its money spent, and
+**A refit takes time.** BOOK THE WORK keeps the visit's parts fitted and its money spent, and
 the work to fit them grounds the plane until done. Each change has fixed work hours ("Economy
 tunes", Refit): a swap takes one and a half times a fit into an empty slot, a part taken off half,
 and paint nothing. The hours join the plane's place in the work queue, after any repair queued
-there. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
+there. SCRAP IT and Back undo the hours with the rest of the visit.
 
 **Repairs and refits share one work queue.** Every repair and refit is a work order in the queue
-the player orders on the hangar page (queue a plane or, with QUEUE ALL, every worn one; move a plane
+the player orders on the Hangar tab (queue a plane or, with QUEUE ALL, every worn one; move a plane
 up or to the front; drop it), worked in that order. A worn plane the cash cannot repair, while
 another can fly, names that beside its QUEUE. A repair splits
 into fixes (the engine, each damaged armour zone, each damaged gun), each costing work hours. Each
@@ -650,7 +644,7 @@ Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang do
 yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
 enemy's paint if the pilot bailed; no armour and no cargo. Only rockets the market stocks are loot:
 a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
-set the picks, and its negotiated Salvage points add to them. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
+set the picks, and its negotiated Salvage points add to them. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
 when the gang is opened again.
 
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
@@ -772,7 +766,7 @@ act of the story, in the story's order: Hawaii, Northwest, Hollywood, Colorado, 
 
 - **Each act opens on a fixed date.** The acts are spaced so the gang has weeks of contract work
   between them, whatever its fame.
-- **The gang is warned in advance.** The bridge and the strategic map show the next act's region
+- **The gang is warned in advance.** The Chart shows the next act's region
   and the date the zeppelin must be there. Arriving in time starts the act; missing the date counts
   as skipping it.
 - **An act is flown back to back.** Its missions come in their authored order, with only repair,
@@ -902,29 +896,36 @@ keeps the built meshes between sorties in the same region.
 
 ## Screens
 
-The career's out-of-mission screens are remake-only screens of the Original presentation, drawn
-on the scrapbook like the join board, behind a CAREER door under JOIN BOARD on the main menu
-(`OriginalCareerScreen`). Where a career screen matches an existing Original page (briefing, flight
-check, ammo selection, hangar), that page is reused. The career's state and operations stay
-engine-free in `CareerFeature` and `Session.Career`, and a screen only shows and edits them, so a
-later presentation can draw the same career without touching its logic.
+The career's out-of-mission screens are remake-only screens of the Original presentation, behind a
+CAREER door under JOIN BOARD on the main menu (`OriginalLogbookScreen`), drawn at 16:9 in the
+chart-table design: the strategic chart lies on a table, a brass tab rail runs across the top with the
+gang, the day and the cash, and each tab lays the gang's flight log open over the chart as a two-page
+spread. A window that is not 16:9 shows the fixed 1067x600 space letterboxed. Every picture is the
+project's own art; the one picture of the original game's is a chapter's sheet inside the sortie
+chart's map window. The career's state and operations stay engine-free in `CareerFeature` and
+`Session.Career`, and a screen only shows and edits them, so a later presentation can draw the same
+career without touching its logic.
 
-| Screen | Role | Closest existing page |
-|---|---|---|
-| Bridge | The hub: date, cash, heat, next payday, the crew's mood, buttons to every other screen | cabin |
-| Strategic map | Regions, ports, rivals' last known positions, travel orders | briefing map |
-| Contract board | The port's offers, with threat rating, fee and expiry | campaign mission list |
-| Negotiation | The three terms and the points to spend | none |
-| Briefing | The generated sortie's map, objectives and known threats | briefing |
-| Flight check | Which pilot flies which plane, and the cost of each loadout | flight check |
-| Hangar | Fit parts from the hold onto a plane, repair, paint | custom-plane hangar |
-| Market | Buy and sell planes, parts, ammunition and salvage | hangar purchase |
-| Crew | Pilots and crew, skills, morale, wages, hire and fire, the Articles | profile roster |
-| Ledger | Income and spending by week, debt, upkeep | none |
-| Debrief | Objectives, kills, the bill, the payment | debrief |
-| Salvage | The wreck pool and the picks | none |
-| Zeppelin | Modules, upgrades, repairs of the hull | none |
-| Event | One text event and its choices | none |
+| Screen | Role |
+|---|---|
+| Roster | The saved gangs' logs standing on a shelf; a picked log lies open with its figures, what's next, OPEN and SCUTTLE, and the blank log names a new gang |
+| Chart | The hub: the strategic map with a pin per port, a picked port's tag with its trip and TRAVEL, the standing orders, the coming events, the debt and each plane's state, heat and fame on two stopwatches, WAIT A DAY and the skip to the next event |
+| Contracts | The port's offers with threat rating, fee and expiry, what the radio reveals, the negotiation's points and terms, ACCEPT, FLY and ABANDON |
+| Hangar | The deck and the hold, the picked plane's condition and the shop queue's job tickets; REFIT lays the plane's blueprint on the table with the mechanic's work order, STRIP ALL strips it into the hold |
+| Crew | Pilots and crew with their skills, morale and personnel files, hire and fire, the Articles, and the brig's captives |
+| Market | Ammunition and parts bought, and the hold's parts, rounds, rockets and cargo sold |
+| Aircraft | Planes on offer at their stock fit, the gang's planes sold whole, and the found planes taken as prizes |
+| Zeppelin | Modules, upgrades and repairs of the hull, and the captured zeppelins |
+| Standing | Every faction's standing and tier, the rival gangs and their aces |
+| Ledger | The week's money in and out by kind, the cash, the debt and every entry |
+| Timeline | This week and the next, each dated fact on its day, WAIT A DAY and the skip |
+| Briefing | The sortie chart unrolled over the strategic chart, the objectives and known threats pinned on the sortie's map, and the typed orders |
+| Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition |
+| Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet for the wreck pool's picks |
+| Event | One text event and its choices, as a message box over the Chart |
+
+The tabs are rows the cursor walks, and LB and RB (Page Up and Page Down) step one tab either way,
+wrapping round; on a sortie they step its screens.
 
 ## What CSVM already has, and what is new
 

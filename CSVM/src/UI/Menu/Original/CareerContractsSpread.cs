@@ -34,7 +34,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private readonly CareerContractsPage _board;
 
     // The offers down the whole left page; the reveals tag hangs over them.
-    private readonly Scroll _offers = new(CareerScrapbookPage.ListKey, right: false, BodyTop, PageFoot);
+    private readonly Scroll _offers = new(CareerLogbookChrome.ListKey, right: false, BodyTop, PageFoot);
 
     // The pick last scrolled into view, so a new pick shows without undoing the reader's own scroll.
     private int? _revealed;
@@ -66,7 +66,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         float x = TextX(right: false);
         foreach (int i in _offers.Shown(offers.Count, OfferPitch))
         {
-            rows.Add(CareerChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather), x - 4f,
+            rows.Add(CareerLogbookChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather), x - 4f,
                 _offers.Y(i, OfferPitch) - 2f, state.Jobs.ActiveContract == null) with
             { Width = TextWidth + 8f, Height = OfferPitch - 3f });
         }
@@ -94,7 +94,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     }
 
     /// <inheritdoc/>
-    public override void Activate(OriginalRow row) => Router.ScrapbookAction(row);
+    public override void Activate(OriginalRow row) => _board.Activate(row);
 
     /// <summary>The board with each offer's two lines, and THE JOB with its lines. A pick adds its points, its terms
     /// and ACCEPT's refusal; the focused other offer wears a tag.</summary>
@@ -181,5 +181,5 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
 
     // A term's minus or plus button on the right page, a small plaque.
     private static OriginalRow TermRow(string prefix, int term, string label, float dx, float y, bool enabled) =>
-        CareerChrome.ListRow(prefix, term, label, TextX(right: true) + dx, y, enabled) with { Kind = OriginalRowKind.TextButton, Width = TermButton, Height = TermButton };
+        CareerLogbookChrome.ListRow(prefix, term, label, TextX(right: true) + dx, y, enabled) with { Kind = OriginalRowKind.TextButton, Width = TermButton, Height = TermButton };
 }
