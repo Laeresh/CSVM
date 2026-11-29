@@ -68,6 +68,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
             OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome),
             OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, scrapbook.Port),
+            OriginalScreen.CareerZeppelin => new CareerZeppelinSpread(this, career, _chrome),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
             OriginalScreen.CareerTimeline => new CareerTimelineSpread(this, career, _chrome),
@@ -104,7 +105,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-picked</c>, <c>crew-hire</c>, <c>crew-scrolled</c> and <c>articles</c> pose the Crew spread, <c>career:market-buy</c> and <c>market-sell</c> the Market's two tables, and <c>career:timeline</c> the Timeline. False for any other aid,
+    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -243,6 +244,26 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (PoseCrew(aid) || PoseMarket(aid))
         {
+            return true;
+        }
+
+        // The scrapbook's zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
+        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting.
+        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away";
+        if ((away || aid == CareerPoseAid.Aid + ":zeppelin") && _scrapbook.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
+        {
+            var state = _career.Current!;
+            if (away)
+            {
+                state.Zeppelin.WreckGasCells();
+                state.Spoils.RestorePrizes(Array.Empty<KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(),
+                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat) });
+            }
+
+            OpenTab(6);
+            string cells = CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
+            _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            _host.FocusKey(cells);
             return true;
         }
 
@@ -423,13 +444,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     internal void AskEvent() => _scrapbook.AskEvent();
 
     /// <summary>A press on a row a page keeps from its scrapbook twin with its key, such as WAIT A DAY or ACCEPT.
-    /// The scrapbook page of the screen showing does it, the bridge for the Timeline, which has no twin. One set of
-    /// actions serves both drawings until D41 moves them.</summary>
+    /// The scrapbook page of the screen showing does it, the bridge for the Timeline and the port for the Zeppelin, which
+    /// have no twin. One set of actions serves both drawings until D41 moves them.</summary>
     internal void ScrapbookAction(OriginalRow row)
     {
         if (_host.Screen == OriginalScreen.CareerTimeline)
         {
             _scrapbook.Bridge.Activate(row);
+        }
+        else if (_host.Screen == OriginalScreen.CareerZeppelin)
+        {
+            _scrapbook.Port.Activate(row);
         }
         else
         {

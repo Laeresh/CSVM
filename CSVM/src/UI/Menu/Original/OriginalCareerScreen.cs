@@ -83,7 +83,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The bridge page, whose WAIT A DAY and skip the logbook's Timeline presses.</summary>
     internal CareerBridgePage Bridge => _bridge;
 
-    /// <summary>The port page, whose shelf and trade rows the logbook's Market spread keeps.</summary>
+    /// <summary>The port page, whose shelf and trade rows the logbook's Market spread keeps and whose zeppelin rows its Zeppelin tab presses.</summary>
     internal CareerPortPage Port => _port;
 
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>

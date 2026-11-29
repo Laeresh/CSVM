@@ -113,7 +113,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 23. ☑ Market tab: ammunition and parts
 24. ☑ Aircraft rules: stock fit on offer, whole-plane sale
 25. ☐ Aircraft tab
-26. ☐ Zeppelin tab
+26. ☑ Zeppelin tab
 27. ☑ Standing spread
 28. ☑ Ledger spread
 29. ☑ Timeline spread
@@ -1599,7 +1599,84 @@ on a full deck, sell with another plane able to fly.
 **⚠ Traps.** The prototype's flight figures (speed, climb, turn) are invented; show only what the
 hangar's data gives.
 
-## C26 ☐ Zeppelin tab
+## C26 ☑ Zeppelin tab
+
+**Landed.** The Zeppelin tab is the port's zeppelin page as a spread. The left page holds the modules'
+table in the content's columns (Level, System, Days, Price), the wrecked cells' two repair rows under it,
+the zeppelin's lines (the wrecked cells' line in red), and CAPTURED ZEPPELINS with each prize's SELL and
+RANSOM. The right page shows the picked module on the cutaway, its tag, each control's refusal in red,
+and UPGRADE (plus REPAIR AT YARD and REPAIR IN SHOP for the wrecked cells) along the foot. Every word,
+figure, refusal and action is `CareerZeppelinContent`'s or the sale page's. No save change, no dice draw
+and no new economy rule.
+
+*The cutaway (the user's call: "Placeholder cutaway").* B11 had already rendered it: `zeppelin_cutaway`
+(one frame, every module at the prototype's dimmed fill) and `zeppelin_highlight` (nine frames, one
+module each at full fill), both 357x135 in `CSVM/data/logbook/slots.json:38-39`, from
+`scripts/RenderLogbookPlaceholders.ps1`. Their `frameNames` (Hangar deck, Machine shop, Crew quarters,
+Gun deck, Gas cells, Engines, Radio room, Cargo hold, Brig) are `CareerWords.Words` of
+`ZeppelinModule` in enum order (`Session/Career/Zeppelin.cs`), so frame n is module n and no art was
+re-rendered. No slot file changed. A new `LogbookArtTests` case pins that order.
+
+*Refusals away from a shipyard (the trap).* The tab is reachable at any port. A row the content refuses
+reads faded but stays pickable. The picked module's controls grey under the content's own words,
+prefixed by the control: away from a yard, "UPGRADE: No shipyard at this port" and "REPAIR AT YARD: No
+shipyard at this port" (`Zeppelin.YardRefusal`, `Zeppelin.cs:193-198`). REPAIR IN SHOP needs only a
+mechanic and stays live there, as the content gives it (`CareerZeppelinContent.cs:48-51`).
+
+*The captured zeppelin's prize (decision for C23/C25).* Today's sale page settles it as two separate rows,
+SELL and RANSOM, each straight to `CareerFeature.SettleZeppelinPrize` with no refusal and no tie to the
+found planes' KEEP IT flow (`CareerPrizesContent.cs:63-71` before this item). It is small and separate,
+so it shows here. The two rows move into `CareerPrizesContent.ZeppelinLines`, which the sale page's
+`Lines` still reads, so the scrapbook page is unchanged. C23 should leave these rows off the Market
+(they are `ZeppelinLines`' rows inside `Lines`).
+
+By file:
+- `UI/Menu/Original/CareerZeppelinSpread.cs` (new, with its `.uid`): the page. Module rows
+  (`LZ_MODULE_n`) and repair rows (`LZ_CELLS_0`, `_1`) pick; prize rows (`LZ_PRIZE_n`) settle through
+  `ZeppelinLines`' actions. The controls keep `CareerPortPage`'s keys (`CZ_MODULE_n`, `CZ_CELLS_YARD`,
+  `CZ_CELLS_QUEUE`) and the content's enabled rules, and a press goes through `ScrapbookAction`. The
+  hangar deck is picked until another is. Prizes past the page's foot are left off (a `ponytail:`
+  note; one prize fits under a wrecked, busy yard).
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Zeppelin tab builds the spread; `ScrapbookAction`
+  sends the Zeppelin screen's presses to the port page, as it sends the Timeline's to the bridge. `Pose`
+  takes `career:zeppelin` (the scrapbook's zeppelin aid: Hollywood's shipyard, $10,000, the hangar deck
+  at its top, the gun deck too dear, the cells wrecked; the cells picked) and `career:zeppelin-away`
+  (the bridge aid's start port with no shipyard, the cells wrecked and a captured zeppelin waiting; the
+  cells picked).
+- `UI/Menu/Original/OriginalCareerScreen.cs`: `Port`, the port page, beside `Bridge`.
+- `UI/Menu/Original/CareerPrizesContent.cs`: `ZeppelinLines`, split out of `Lines`.
+- Tests: `OriginalLogbookTests` (every module's row in the content's words on the left page with the
+  zeppelin's lines, no cell rows while sound; the hangar deck's frame on the cutaway first, a pick turns
+  the frame, heading, tag and UPGRADE key to that module; wrecked cells add both repair rows, which pick
+  the cells and put both repairs at the foot; at Hollywood, short of the price UPGRADE greys under
+  "Not enough cash", with cash it pays the quote, sets the yard and is saved, and the yard's refusal
+  follows; REPAIR AT YARD pays the yard's price and greys the shop's repair under "The shipyard is
+  mending them"; at the start port both yard controls grey under "No shipyard at this port", the shop's
+  repair queues, and RANSOM pays the ransom and the prize rows go). The empty-spread test moves to the
+  Aircraft tab. `OriginalCoverageTests`' zeppelin journey picks the hangar deck at a shipyard and
+  upgrades it through `CZ_MODULE_0`. `LogbookArtTests`: the highlight frames follow the modules' order.
+- Docs: a new `CareerZeppelinSpread` entry with its index bullet; the `OriginalLogbookScreen` and
+  `CareerPrizesContent` entries; the `--career-logbook` bullet in `docs/cli.md` (its opening shortened
+  to stay under the cap).
+
+*Runs on lb-c26:* units `OriginalLogbookTests`, `LogbookArtTests`, `OriginalCoverageTests`,
+`OriginalCareerTests`, `CareerZeppelin*`, `CareerCargoTests` and `PageOverlayTests`, 161 passed;
+`-Filter menu-original` 36 passed, engine errors clean; `-Filter career` 26 engine suites passed.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C26/`: `zeppelin` (Hollywood, $10,000: Hangar deck 3 with dashes and Gun
+deck 2 at $20,000 faded, the other seven live at $8,000, Repair at yard 3 days $3,000, Repair in shop
+24 h $2,250; "Gas cells wrecked, travel at half speed" in red, planes 2 of 8, crew 3 of 6, upkeep $950;
+the right page Gas cells with its frame lit on the cutaway, its tag, UPGRADE, REPAIR AT YARD and REPAIR
+IN SHOP all live) and `zeppelin-away` (the start port, $6,000: every module row faded, Repair at yard
+faded, Repair in shop live; CAPTURED ZEPPELINS with "Zeppelin: SELL $45,000" and "Zeppelin: RANSOM
+$27,000"; "UPGRADE: No shipyard at this port" and "REPAIR AT YARD: No shipyard at this port" in red over
+the greyed plaques, REPAIR IN SHOP live).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Zeppelin tab shows the modules with their levels and upgrades and the hull's state,
 with the picked module marked on a cutaway of the airship.
@@ -1610,7 +1687,8 @@ modules and two cell rows. The cutaway is the prototype's idea and has no art ye
 **Approach.** One page over the zeppelin page's content. The cutaway is a B11 and E51 art slot with
 one highlight picture per module.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern over a content class that
+already holds every row, with the art already in B11's set.
 
 **Verify.** The zeppelin suites' upgrade and repair cases through the new page; a posed capture
 with every kind of row.

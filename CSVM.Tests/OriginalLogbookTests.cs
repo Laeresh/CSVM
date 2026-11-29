@@ -38,9 +38,9 @@ public class OriginalLogbookTests
         var shell = Bridge(logbook: true, out _);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
 
-        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Press(shell, OriginalLogbookScreen.TabKey(5));
 
-        Assert.Equal(OriginalScreen.CareerZeppelin, shell.Screen);
+        Assert.Equal(OriginalScreen.CareerAircraft, shell.Screen);
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey && r.Covers);
         var board = shell.Compose();
         Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
@@ -1873,6 +1873,129 @@ public class OriginalLogbookTests
         Press(shell, CareerMarketSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.True(Row(shell, lines[at].Key).Enabled, lines[at].Text);
         Press(shell, lines[at].Key);
+    }
+
+    [Fact]
+    public void TheZeppelinSpread_ListsEveryModuleAndTheCellRows_AndAPickHighlightsItsFrameOnTheCutaway()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+
+        // Every module's row in the content's words down the left page, the zeppelin's lines under them; no cell rows while sound.
+        var modules = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.ModuleRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(Enum.GetValues<ZeppelinModule>().Length, modules.Count);
+        Assert.Equal(CareerZeppelinContent.Rows(career, state).Select(r => r.Text), modules.Select(r => r.Label));
+        Assert.All(modules, r => Assert.True(OnPage(r, right: false), r.Key));
+        Assert.All(CareerZeppelinContent.Lines(state), l => Assert.Contains(l, Lines(shell)));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.CellsRowPrefix, StringComparison.Ordinal));
+
+        // The hangar deck is picked first: its frame lies on the cutaway, its name heads the right page, UPGRADE at its foot.
+        Assert.Equal(0, HighlightFrame(shell));
+        Assert.Contains("Hangar deck", Lines(shell));
+        Assert.True(OnPage(Row(shell, CareerPortPage.ModuleRowPrefix + "0"), right: true));
+        Assert.Equal("UPGRADE", Row(shell, CareerPortPage.ModuleRowPrefix + "0").Label);
+
+        Press(shell, CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.RadioRoom).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal((int)ZeppelinModule.RadioRoom, HighlightFrame(shell));
+        Assert.Contains("Radio room", Lines(shell));
+        Assert.Contains("Negotiation points on every contract.", Lines(shell));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerPortPage.ModuleRowPrefix + "0");
+
+        // Wrecked cells add the yard's and the shop's rows; either picks the cells, whose foot holds both repairs.
+        state.Zeppelin.WreckGasCells();
+        Assert.Equal(new[] { "Repair at yard", "Repair in shop" },
+            shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.CellsRowPrefix, StringComparison.Ordinal)).Select(r => r.Label.Split('\t')[1]));
+        Press(shell, CareerZeppelinSpread.CellsRowPrefix + "1");
+        Assert.Equal((int)ZeppelinModule.GasCells, HighlightFrame(shell));
+        Assert.Equal(new[] { "UPGRADE", "REPAIR AT YARD", "REPAIR IN SHOP" },
+            new[] { CareerPortPage.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(System.Globalization.CultureInfo.InvariantCulture), CareerPortPage.CellsYardKey, CareerPortPage.CellsQueueKey }
+                .Select(k => Row(shell, k).Label));
+        Assert.Contains("Gas cells wrecked, travel at half speed", Lines(shell));
+    }
+
+    [Fact]
+    public void TheZeppelinSpread_UpgradesAndRepairsAtAShipyard_WithTheCashChecked()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+
+        // Short of the hangar deck's price: UPGRADE greys under the content's refusal, and a press changes nothing.
+        var (cost, _) = state.Zeppelin.UpgradeQuote(ZeppelinModule.HangarDeck);
+        Assert.True(state.Ledger.TrySpend(state.Day, LedgerCategory.Market, Math.Max(0, state.Ledger.Cash - cost + 1)));
+        string upgrade = CareerPortPage.ModuleRowPrefix + "0";
+        Assert.False(Row(shell, upgrade).Enabled);
+        Assert.Contains("UPGRADE: Not enough cash", Lines(shell));
+
+        // With the cash, UPGRADE pays the quote and sets the yard to work; saved. The next upgrade waits for the yard.
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 20_000);
+        int cash = state.Ledger.Cash;
+        Press(shell, upgrade);
+        Assert.Equal(cash - cost, state.Ledger.Cash);
+        Assert.Equal(ZeppelinModule.HangarDeck, state.Zeppelin.Work!.Value.Module);
+        Assert.Contains("UPGRADE: The shipyard is already at work", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(ZeppelinModule.HangarDeck, career.Current!.Zeppelin.Work!.Value.Module);
+
+        // A fresh gang at the yard with wrecked cells: REPAIR AT YARD pays the yard's price and the shop's repair stands down.
+        shell = Bridge(logbook: true, out career);
+        state = career.Current!;
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        state.Zeppelin.WreckGasCells();
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 20_000);
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Press(shell, CareerZeppelinSpread.CellsRowPrefix + "0");
+        cash = state.Ledger.Cash;
+        Press(shell, CareerPortPage.CellsYardKey);
+        Assert.Equal(cash - state.Tunes.GasCellsRepairCost, state.Ledger.Cash);
+        Assert.True(state.Zeppelin.Work is { Repair: true });
+        Assert.False(Row(shell, CareerPortPage.CellsQueueKey).Enabled);
+        Assert.Contains("REPAIR IN SHOP: The shipyard is mending them", Lines(shell));
+    }
+
+    [Fact]
+    public void TheZeppelinSpread_AwayFromAShipyard_ShowsTheContentsRefusals_QueuesTheShopsRepair_AndSettlesAPrize()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Assert.False(state.Voyage.Moored.Shipyard);
+        state.Zeppelin.WreckGasCells();
+        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("multiplayer1zep", 9000) });
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Press(shell, CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // The tab is reachable at any port: the yard's controls grey under the content's own refusal.
+        Assert.False(Row(shell, CareerPortPage.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(System.Globalization.CultureInfo.InvariantCulture)).Enabled);
+        Assert.False(Row(shell, CareerPortPage.CellsYardKey).Enabled);
+        Assert.Contains("UPGRADE: No shipyard at this port", Lines(shell));
+        Assert.Contains("REPAIR AT YARD: No shipyard at this port", Lines(shell));
+
+        // The mechanic's repair needs no shipyard: it joins the shop queue.
+        Assert.True(state.Hands.MechanicAboard);
+        Assert.True(Row(shell, CareerPortPage.CellsQueueKey).Enabled);
+        Press(shell, CareerPortPage.CellsQueueKey);
+        Assert.Contains(state.Workshop.Shop, j => j.Plane == Workshop.GasCellsJob);
+        Assert.Contains("REPAIR IN SHOP: " + CareerWords.QueuedCells, Lines(shell));
+
+        // The captured zeppelin's SELL and RANSOM in the sale page's words; RANSOM pays its ransom and the rows go.
+        Assert.Contains("CAPTURED ZEPPELINS", Lines(shell));
+        var prizes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(CareerPrizesContent.ZeppelinLines(career, state).Select(p => p.Text), prizes.Select(r => r.Label));
+        Assert.All(prizes, r => Assert.True(OnPage(r, right: false), r.Key));
+        int cash = state.Ledger.Cash, ransom = state.Spoils.ZeppelinPrizes[0].Ransom(state.Tunes);
+        Press(shell, CareerZeppelinSpread.PrizeRowPrefix + "1");
+        Assert.Equal(cash + ransom, state.Ledger.Cash);
+        Assert.Empty(state.Spoils.ZeppelinPrizes);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal));
+    }
+
+    // The cutaway's highlight frame drawn on the Zeppelin spread.
+    private static int HighlightFrame(OriginalShell shell)
+    {
+        var frame = Assert.Single(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("zeppelin_highlight.png.bin", StringComparison.Ordinal));
+        return (int)Math.Round(frame.Crop!.Value.X / frame.Crop.Value.Width);
     }
 
     // A pilot's raise row key on the crew page and its spread.

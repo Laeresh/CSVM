@@ -60,16 +60,7 @@ internal static class CareerPrizesContent
             lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(index), tag));
         }
 
-        for (int i = 0; i < state.Spoils.ZeppelinPrizes.Count; i++)
-        {
-            int index = i;
-            var prize = state.Spoils.ZeppelinPrizes[i];
-            int ransom = prize.Ransom(state.Tunes);
-            var tag = new[] { "Captured zeppelin " + prize.Node, "Sold for " + Money(prize.Price) + " or ransomed for " + Money(ransom) };
-            lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
-            lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
-        }
-
+        lines.AddRange(ZeppelinLines(career, state));
         foreach (var (kind, n) in state.Spoils.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key))
         {
             int price = state.Market.CargoPrice(kind);
@@ -125,6 +116,26 @@ internal static class CareerPrizesContent
 
             return kept;
         }
+    }
+
+    /// <summary>Each captured zeppelin's two rows, SELL then RANSOM, with what a press does and its tag; the sale page's
+    /// and the logbook's Zeppelin tab's.</summary>
+    public static List<(string Text, string? Why, Func<bool> Act, string[] Tag)> ZeppelinLines(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<(string Text, string? Why, Func<bool> Act, string[] Tag)>();
+        for (int i = 0; i < state.Spoils.ZeppelinPrizes.Count; i++)
+        {
+            int index = i;
+            var prize = state.Spoils.ZeppelinPrizes[i];
+            int ransom = prize.Ransom(state.Tunes);
+            var tag = new[] { "Captured zeppelin " + prize.Node, "Sold for " + Money(prize.Price) + " or ransomed for " + Money(ransom) };
+            lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
+            lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
+        }
+
+        return lines;
     }
 
     /// <summary>The sale page's right page lines: the crates and the brig against their caps. Under them stands

@@ -207,11 +207,13 @@ public class OriginalCoverageTests : IDisposable
                 CareerPortPage.PortPageKey, CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0",
                 CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0", CareerPortPage.TradeRowPrefix + "4"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        // The three logbook tabs the scrapbook has no page for, under --career-logbook. A blank spread
-        // has no row of its own, so Back closes it onto the chart and Back again leaves the career.
+        // The three logbook tabs the scrapbook has no page for, under --career-logbook. Back closes a
+        // spread onto the chart and Back again leaves the career. The Zeppelin tab picks the hangar deck
+        // at a shipyard and upgrades it through the port page's key, as the port's journey does.
         new("career-logbook-aircraft", OriginalScreen.CareerAircraft, Then(LogbookChart, OriginalLogbookScreen.TabKey(5)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
-        new("career-logbook-zeppelin", OriginalScreen.CareerZeppelin, Then(LogbookChart, OriginalLogbookScreen.TabKey(6)),
+        new("career-logbook-zeppelin", OriginalScreen.CareerZeppelin,
+            Then(LogbookChart, ShipyardStep, OriginalLogbookScreen.TabKey(6), CareerZeppelinSpread.ModuleRowPrefix + "0", CareerPortPage.ModuleRowPrefix + "0"),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
         new("career-logbook-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),

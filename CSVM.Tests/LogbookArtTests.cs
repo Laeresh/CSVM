@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using CSVM.Mech3;
 using Xunit;
@@ -49,5 +50,16 @@ public sealed class LogbookArtTests
                 }
             }
         }
+    }
+
+    /// <summary>The cutaway's highlight frames stand in the game's module order, so the Zeppelin tab draws module n's frame n.</summary>
+    [Fact]
+    public void TheZeppelinHighlights_FollowTheModulesOrder()
+    {
+        string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "logbook");
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "slots.json")));
+        var highlight = doc.RootElement.GetProperty("slots").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "zeppelin_highlight");
+        Assert.Equal(System.Enum.GetValues<CSVM.Session.Career.ZeppelinModule>().Select(m => CSVM.UI.Menu.Original.CareerWords.Words(m)),
+            highlight.GetProperty("frameNames").EnumerateArray().Select(n => n.GetString()));
     }
 }
