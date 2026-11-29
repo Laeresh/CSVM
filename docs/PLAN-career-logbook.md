@@ -2417,7 +2417,7 @@ and FLIGHT CHECK; LAUNCH is the flight check's plaque under the clipboard alone,
 press are gone. Tests: the frame test reads three steps and the card's name, `TheTitleCard_NamesAGeneratedWorldsPlace_AndStaysBlankWithNoName`,
 and the step test launches from the plaque.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b842027f4, which holds C35's chit with live loads, C37's work order and round 3, and the hint-line removal, passed in 297.5 s: units 9772 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 *Placement.* No spot on the table beside the sheet holds an 84 px watch clear of the grid: the sheet
 and the roll reach x 625 and the document starts at 637. So the sheet stands at y 50, just under the
@@ -2718,7 +2718,7 @@ four planes with "fit, the captain's", "fit, this seat", "fit, wingman 2's", and
 (`CareerSortieDraft.LoadCost`). LAUNCH is no longer on the rail (the user's call, "Only under the board"): the plaque under
 the clipboard is the sortie's only LAUNCH, and the rail reads CHART, BRIEFING and FLIGHT CHECK (C32's note).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b842027f4, which holds C35's chit with live loads, C37's work order and round 3, and the hint-line removal, passed in 297.5 s: units 9772 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
@@ -2832,13 +2832,13 @@ and THE MOJAVE DESERT COAST on two, centred on the tilted card (`crop-briefing-d
 `ComposedBoardTests`, 190 passed; every unit test matching Career, Campaign, Original or Logbook, 1719 passed; `-Filter
 menu-original` 36 engine suites passed; `-Filter career` 27 passed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b842027f4, which holds C35's chit with live loads, C37's work order and round 3, and the hint-line removal, passed in 297.5 s: units 9772 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 *Live loads* (the user's decision "Set loads live"). Every pick on the chit takes effect at once, as the roster's pilot and plane picks do, and supersedes the ACCEPT and CANCEL flow above. A sideways step, a pressed line and SAME ON EVERY HARDPOINT each commit through the ammo board's ACCEPT path once the pick changed something (`CareerSortieFlightCheck.Live` calls `CareerAmmoPage.Commit`, so `CareerSortieDraft.Commit` writes the seat and saves the kept rockets), and the board's greying and refusals are unchanged. ACCEPT LOADOUT and CANCEL LOADOUT are gone from the chit: BACK TO THE ROSTER (`RosterKey`, the pick sheets' plaque) stands under the board, and it and Back drop the chit with the loads kept and the cursor on the load cell. SAME ON EVERY HARDPOINT stays the row above the hold's list. The scrapbook's ammo board keeps ACCEPT and CANCEL until D41. Tests in `OriginalLogbookTests.cs`: each step and pressed line reads back from `draft.Picks` at once and Back keeps it, the chit has no `AcceptLoadout` row, and the all-hardpoints action lands in the seat; the `career-logbook-chit` journey returns through BACK TO THE ROSTER. The user's other C35 answers: the title card on a chapter chart names the port ("The port's name"), which `ChartName` already does (KAPUAI ISLANDS in the capture); the chit's prices are the catalogue's ("Catalogue price"), as above.
 
 *Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): the chit's foot drops "LEFT is what the hold keeps once every flying plane is loaded." and reads "Load cost $N". Capture: `.scratch/logbook/captures/hints/flight-chit-1920x1080.png`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b842027f4, which holds C35's chit with live loads, C37's work order and round 3, and the hint-line removal, passed in 297.5 s: units 9772 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -3027,7 +3027,7 @@ pins) and `part2-smoothing-before-after.png` (part 1's wing lines, then the anti
 and `LogbookArtTests`, 219 passed; `-Filter menu-original` 36 passed; `-Filter career`
 27 engine suites passed, `career-blueprint` among them.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b842027f4, which holds C35's chit with live loads, C37's work order and round 3, and the hint-line removal, passed in 297.5 s: units 9772 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Round 3: the user's verdict on part 2's captures.** "1. and the shade. Again no description text "APPLY TO GANG..."";
 wing armour stays one row ("Keep both wings together"), and leaving the Hangar tab still scraps the visit. By file, all in
@@ -3065,7 +3065,7 @@ the decals 40, 8 and 7 as their pictures, no line under them).
 `SuiteShardsTests`, `LogbookArtTests` and `HangarDescriptionsTests`, 234 passed; `-Filter menu-original` 36 passed;
 `-Filter career` 27 engine suites passed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at b842027f4, which holds C35's chit with live loads, C37's work order and round 3, and the hint-line removal, passed in 297.5 s: units 9772 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Part 1 (landed earlier): the blueprint with its pins on the sortie frame.** The work order's clipboard (part 2) waits for C34's
 clipboard. REFIT on the Hangar spread still opens the original hangar screen's career mode, the only place the edits

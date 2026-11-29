@@ -1582,10 +1582,14 @@ public class OriginalLogbookTests
         Assert.False(state.Planes[0].ShippedSkins);
 
         Press(shell, CareerRefitPage.GangKey);
-        Assert.Contains("Every plane of the gang now wears this paint.", Lines(shell));
+        Assert.False(Row(shell, CareerRefitPage.GangKey).Enabled);
         Assert.All(state.Planes.Skip(1), p => Assert.Equal(build.PaintColours, p.Build.PaintColours));
         Assert.True(career.Open(state.Name));
         Assert.Equal(build.PaintColours, career.Current!.Planes[1].Build.PaintColours);
+
+        // The next paint change makes APPLY TO GANG live again.
+        Press(shell, CareerRefitPage.PaintKey(7, next: true));
+        Assert.True(Row(shell, CareerRefitPage.GangKey).Enabled);
         _ = colour;
     }
 

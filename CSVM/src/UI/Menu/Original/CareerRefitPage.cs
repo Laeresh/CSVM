@@ -223,7 +223,8 @@ internal sealed class CareerRefitPage
         rows.Add(CareerClipboard<RefitSheet>.Plaque(BackKey, "BACK TO THE WORK ORDER", 0, paint ? 2 : 1, true));
         if (paint)
         {
-            rows.Add(CareerClipboard<RefitSheet>.Plaque(GangKey, "APPLY TO GANG", 1, 2, state.Planes.Count > 1));
+            // Greyed once applied, live again after the next paint change.
+            rows.Add(CareerClipboard<RefitSheet>.Plaque(GangKey, "APPLY TO GANG", 1, 2, state.Planes.Count > 1 && !_ganged));
         }
     }
 
@@ -801,11 +802,6 @@ internal sealed class CareerRefitPage
 
             layers.Pictures.Add(new BoardPicture(sheet, x + 4f, y + ((ButtonHeight - DecalTile) / 2f), decals[k], Width: DecalTile, Height: DecalTile));
             Cell(layers, decals[k].ToString(CultureInfo.InvariantCulture), FirstStepper + Button + DecalTile + 8f, y + 2f, ValueWidth - DecalTile - 8f, Ink, BoardJustify.Center);
-        }
-
-        if (_ganged)
-        {
-            Write(layers, "Every plane of the gang now wears this paint.", WritingX, StepY(7) + 4f, WritingWidth, DetailSize, bold: false, Faded);
         }
     }
 }
