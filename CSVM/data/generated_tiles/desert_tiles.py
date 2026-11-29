@@ -30,8 +30,8 @@ import numpy as np
 sys.dont_write_bytecode = True
 # After the flag, so no __pycache__ lands beside the tiles.
 from tile_core import (BAND_IN, BAND_OUT, CELL, CORNERS, LATTICE_SHIFT, N, PAVED, QUADS, ROCK, SAND,  # noqa: E402
-                       SCRUB, SPACING, WATER, bend, coarse, corner_mask, curve_distance, edge_frame, fbm,
-                       joined, load_profile, outer_edges, outline, parse, patterns, reverse, segment_distance,
+                       SCRUB, SPACING, WATER, bend, coarse, coast, corner_mask, curve_distance, fbm,
+                       load_profile, outer_edges, outline, parse, patterns, reverse, segment_distance,
                        settle, shares, smoothstep, value_noise, write)
 
 # This module is the landform tile_core reads.
@@ -354,7 +354,8 @@ def build(edges, seed, kind=None):
 
     h, wash = settle(LAND, rng, h, wash, outer_edges([(0, 0)], edges), x, z)
     if "S" in corners:
-        h = coast(h, seams, corners, x, z, nu, nv, rag)
+        # Land at mesa height drops in a sea cliff; at the basin it steps down to a beach.
+        h = coast(LAND, h, seams, corners, x, z, nu, nv, rag, smoothstep(BASIN + 40, BASIN + MESA_RISE - 40, h))
     return h, wash
 
 
@@ -365,34 +366,6 @@ def mesa_share(corners, k):
         return 1.0 if corners[k] == "H" else 0.0
     land = [corners[j] == "H" for j in ((k - 1) % 4, (k + 1) % 4) if corners[j] != "S"]
     return sum(land) / len(land) if land else 0.0
-
-
-def coast(h, seams, corners, x, z, nu, nv, rag):
-    """Land heights h cut down to the sea. The sea mask is the sea corners' share, bent to pass its
-    shore (0.5) at each coast seam's position and warped as the corner mask is. Land at mesa height
-    drops in a cliff; at the basin it steps down to a beach. Near an edge the cut follows the mask,
-    unwarped there, so it depends on the seam alone; inside, the distance to the sea, since the
-    warp packed the mask's beach band as steep as rock."""
-    u, v = x / CELL, z / CELL
-    p = [s[3] if (s[0] == "S") != (s[1] == "S") else 0.5 for s in seams]
-    bu = bend(u, p[3] + (1 - p[1] - p[3]) * v)
-    bv = bend(v, 1 - p[2] + (p[0] - 1 + p[2]) * u)
-    sea = corner_mask({c: float(corners[k] == "S") for k, c in enumerate(CORNERS)},
-                      np.clip(bu + nu, 0, 1), np.clip(bv + nv, 0, 1))
-    sea = sea + rag * sea * (1 - sea)
-    cliff = smoothstep(BASIN + 40, BASIN + MESA_RISE - 40, h)
-    by_mask = (1 - cliff) * smoothstep(0.5, BEACH_TOP, sea) + cliff * smoothstep(0.5, SEA_CLIFF_TOP, sea)
-    # The warps can raise a pond of sea inland, a pit to sea level; only sea joined to a sea corner counts.
-    wet = joined(sea >= 0.5, [(N * (c[1]), N * c[0]) for k, c in enumerate(CORNERS) if corners[k] == "S"])
-    by_mask = np.where((sea >= 0.5) & ~wet, 1.0, by_mask)
-    if wet.any():
-        # Metres to the nearest sea sample, less half a sample for the shore between.
-        d = np.hypot(x[..., None] - x[wet], z[..., None] - z[wet]).min(-1) - SPACING / 2
-    else:
-        d = np.full_like(x, np.inf)
-    by_distance = (1 - cliff) * smoothstep(0, BEACH_METRES, d) + cliff * smoothstep(0, SEA_CLIFF_METRES, d)
-    edge = np.maximum.reduce([1 - smoothstep(BAND_IN, COAST_BAND, edge_frame(k, u, v)[1]) for k in range(4)])
-    return (h + SEA_DEPTH) * (by_mask * edge + by_distance * (1 - edge)) - SEA_DEPTH
 
 
 def base_pad(rng, x, z):

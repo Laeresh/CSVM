@@ -78,7 +78,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the island biome
 
 6. ☑ The island profile and ground over C3
-7. ☐ An archipelago sea
+7. ☑ An archipelago sea
 8. ☐ The island base terrain: beaches, coastal plain, hills
 9. ☐ Sea cliffs and ridges
 10. ☐ Volcanic peaks
@@ -536,7 +536,86 @@ sand as the beach, its paving), palettes read off the C3 textures the kinds `rep
 
 **⚠ Traps.** <TODO>
 
-## B7 ☐ An archipelago sea
+## B7 ☑ An archipelago sea
+
+**Landed.** `--stage=generated:islands,<seed>` lays an all-sea border round three to five islands with beaches. `archipelago`
+is a known layout (`BiomeProfile.Archipelago`), `islands_profile.json`'s `sea.layouts` is `["archipelago"]`, so
+`islands-coast` is refused with no further code, and `GeneratedWorld.LayoutOf(profile, coast)` names the layout a stage
+lays: `coast` for a `-coast` stage, else the profile's first. `SeaAllowed` lays it (`SeaCorners` for a coast,
+`IslandCorners` for an archipelago), and `Apply`'s sea checks and log follow the layout rather than the `-coast` flag.
+`--dump-generated-map` draws an island map with no change.
+
+- **Why not a threshold on noise alone.** A first prototype thresholded 2D noise over the whole lattice (as `SeaCorners`
+  does over its strip) at 15 to 18 % of the corners, with `TidySea`'s rules. On the 1 km lattice inside a 1-cell border
+  (13 x 13 corners that may be land) the land merged: a median of two islands, one alone on 10 % or more of 100 seeds, at
+  every knot spacing (3 to 6 corners) and octave weight tried. A tidy that only sinks land kept them apart but still
+  gave a median of two.
+- **The algorithm (`IslandCorners`).** The island count is drawn in `islands_min..islands_max`; island j takes
+  `size_spread`^j of the land, so sizes fall by a fixed ratio. Each lays a cone (1 at a seeded centre, 0 at a radius from
+  its share, plus half a corner) on a rank field that starts as the sea noise (a knot every `knot_corners`, weighed by
+  `noise_gain`); a centre is redrawn (up to 100 tries) until its cone clears every earlier one by 1.5 corners. The first
+  island's middle holds `StrikeCorners`, the airfield's 4 x 3 corners (either way round), ranked infinite. The highest
+  ranked corners inside the border and `margin_cells` become land, as many as leave `land_share` of the 17 x 17 corners
+  after `TidyIslands`; the count grows until they do. `TidyIslands` (a sibling of `TidySea`) sinks a one-wide land corner,
+  sinks the lower ranked of two land corners across a one-wide sea corner (so islands never join), sinks the lower
+  ranked land corner of a cell holding two opposite corners alone, and fills sea not joined to the border.
+- **The knobs, in the profile's `sea` group, TUNE.** `land_share` 0.18 of the corners, which draws 19.8 % land (p50); C3
+  is 9.2 %. More, because the lattice cannot draw an islet under about 3.4 km² (an island is at least 2 x 2 corners), so
+  C3's five islets cannot be drawn and its share would sit in fewer, smaller islands; and a strike needs a 3 x 2 km airfield on land with targets clear of it, and the other
+  jobs need ground sites, which a fifth of the map gives on two or three islands besides the base's. `islands_min` 3 and
+  `islands_max` 5 for "several"; `size_spread` 0.6, so the second is about 0.6 of the first, as C3's 11.1 km² is 0.84 of its
+  13.2; `margin_cells` 0, so land comes within 2 km of the map's edge (1 km of open sea and the shore cut beyond the
+  repeated border); `knot_corners` 2 and `noise_gain` 0.8, between 0.6 and 1.0, which gave like counts in the prototype
+  (four islands the median); the shapes they draw are the user's to judge. The
+  desert carries the five new knobs unread, as the islands carry the coast's: every key is required.
+- **The island tile set.** `tile_core.coast` is the desert's sea cut moved into the core with its cliff weight as an
+  argument (`desert_tiles.py` passes its old mesa-height smoothstep; `desert.json` regenerates byte-identical, SHA256
+  `0836bb2e...`, blob `b51d03c5`). `island_tiles.py` adds the sea corner `S` and the beach shores `LS5`/`LS6`
+  (`BEACH_AT`, the desert's beach constants, `cliff` 0) and one `shore` tile per rotation class of the 15 sea-holding
+  corner patterns over `L` and `S`, appended to `jobs()`: 23 new tiles (27 in all, `SS-SS-SS-SS` the open sea),
+  163,364 bytes (was 24,607, +0.14 MB), written in 6.7 s. No cliff, reef or lagoon.
+- **Where a strike's airfield pin goes (rule for C13).** The pin goes on the `StrikeCorners` block of land corners that
+  `IslandCorners(seed, profile)` holds on the largest island, its 3 x 2 cells all-land, so `SeaAllowed` (which admits a
+  multi-cell tile only where no corner is sea) and the tile's `LL` seams both fit. `TheIslandCornersLayAnArchipelago`
+  proves the block on 200 of 200 seeds. `GeneratedSites.PinsFor` cannot pin it today: it reads rows past the coast cells,
+  and `islands.json` has no `airfield` tile.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,762, engine 13).
+
+In the worktree: A1's hash harness gives `e1818f31ebeaf8a8` before and after, all lines identical. The build has no warning;
+`dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career and Site passes 923 (B6's 921 and two new:
+`TheIslandCornersLayAnArchipelago`, 200 seeds of border sea, no one-wide corner, no lone opposite pair, no lake, the share
+reached, two to six islands and the airfield block; `AnIslandWorldSolvesItsArchipelago`, 8 seeds solved, every link
+matching, the border open sea). `BiomeProfileTests` and `GeneratedWorldTests` pin the new keys, the island count range's
+refusal and `islands-coast`'s.
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve` (a temporary test; land is ground above y = 0 at 64 m samples
+over the 16 km grid; coast is land-sea sample edges times 64 m times pi/4; min/p10/p50/p90/max):
+
+| Measure | Value |
+|---|---|
+| Maps solved | 100 of 100 |
+| Islands per map (2/3/4/5) | 3/22/55/20 |
+| Land share, % | 19.2/19.4/19.8/20.4/22.2 |
+| Island area, km² (all) | 3.4/3.8/12.0/25.1/45.5 |
+| Largest island, km² | 15.1/18.2/24.1/33.8/45.5 |
+| Second island, km² | 5.9/10.0/14.3/18.6/23.5 |
+| Coast per island, km | 7.5/8.8/16.0/25.7/42.3 |
+| Solve, ms | 78/86/119/167/578 (the first is JIT) |
+
+No islet under 0.25 km² and no stray shore scrap appears. Probes of `islands,1`, `7`, `24` and `42`: `--dump-generated-map`
+and a `--det --freecam --no-fog` overview from (-8192, 7000, 3000) facing (0, -0.8, -1), C3's fog hiding the map from any
+height that shows it (a fogged shot from 2500 m shows one shore). The game logs seeds 7 and 42 at solve ms 246 and 173,
+meshes ms 222 and 133, about 52,200 water quads and 1,845 and 2,098 beach quads. The montage is `.scratch/b7/b7_montage.png` in the worktree, for
+the user's judgement. C3 draws no surf ring material, so the islands have none (the log's "surf ring none").
+
+**⚠ Traps.** The coasts are smoother than C3's: its 13.2 km² island has 43 km of coast, an island of 12 km² here about
+16 km, since the shore wanders only within each 1 km cell. `TidyIslands` fills every sea not joined to the border, so
+B11's lagoons need their own rule. The map's sea draws grey under the world tone, a `GeneratedMap` look the user has not
+judged. The two-to-six count: a bump finding no room in 100 tries drops an island, and the noise can raise one islet more
+(one map in 200).
+
+**Original approach (kept for reference).**
 
 **Goal.** An island world's border is all sea, and several islands of different sizes stand in it,
 laid from 2D noise over the whole map.
@@ -570,7 +649,7 @@ ring, swash and hill field are biome-neutral mechanisms (PLAN-generated-worlds B
 **Approach.** The island landform module (A2) with low and coastal corner classes; the hill field
 tuned in the island profile. The module (`island_tiles.py`) defines the names `tile_core.py`'s docstring lists and
 calls `tile_core.write` on itself; the desert's sea cut (`coast`) reads the desert's heights, so it moves into the
-core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. B6 left the module with one class, the plain `L` at `PLAIN` 60 m, one seam `LL` and four plain tiles; add the sea corner `S` and its shores in `CLASSES`, `seam_names` and `seam_profile`, and append the new tiles to `jobs()` so the plain tiles keep their seeds. The 60 m plain stands 40 m over `beach_top`, so a beach comes from the shore cut, not the plain. <TODO>
+core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. B6 left the module with one class, the plain `L` at `PLAIN` 60 m, one seam `LL` and four plain tiles; add the sea corner `S` and its shores in `CLASSES`, `seam_names` and `seam_profile`, and append the new tiles to `jobs()` so the plain tiles keep their seeds. The 60 m plain stands 40 m over `beach_top`, so a beach comes from the shore cut, not the plain. B7 added `S`, the beach shores `LS5`/`LS6` and 23 shore tiles on the core's `coast` (the desert's cut, moved), so an island world already solves and flies with beaches; B8 tunes them and the plain, keeping the shore tiles' seeds by appending. <TODO>
 
 **Model recommendation.** high.
 
@@ -624,7 +703,9 @@ reef line>
 
 **Verify.** <TODO>
 
-**⚠ Traps.** See B7: lagoons are water the sea tidy must keep.
+**⚠ Traps.** See B7: lagoons are water the sea tidy must keep. `TidyIslands` fills every lattice corner of sea not
+joined to the border, so a lagoon laid on corners needs an exemption there; one inside a tile (below the 1 km lattice)
+never meets it. C3 draws no surf ring material, so a reef's surf has no ring to borrow.
 
 ## B12 ☐ Jungle valleys
 
@@ -652,7 +733,11 @@ the zeppelin jobs if PLAN-generated-worlds A20 landed.
 (PLAN-generated-worlds, the career merge's probes); sites come from the solved grid, and spawns
 are lifted to 150 m over their ground (`GeneratedSites.Lift`).
 
-**Approach.** <TODO: lanes over sea and islands; the airfield's place when land is scarce>
+**Approach.** <TODO: lanes over sea and islands> The airfield's place (B7): `GeneratedSites.PinsFor` pins the base on the
+`StrikeCorners` block of land that `GeneratedWorld.IslandCorners(seed, profile)` holds whole on the largest island (4 x 3
+corners, either way round), so its 3 x 2 cells have no sea corner. Its row rule (past the coast cells) does not hold over
+an archipelago. `islands.json` needs an `airfield` tile with `LL` seams first, and `GeneratedSites.From`'s lane area moves
+to the grid's centre (B6).
 
 **Model recommendation.** medium.
 

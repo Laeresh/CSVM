@@ -17,6 +17,10 @@ public class TileSolverTests
     /// <summary>The shipped desert tiles, read from the repo with the desert's profile.</summary>
     internal static readonly SeamTiles Desert = SeamTiles.Parse(File.ReadAllText(DesertPath), BiomeProfile.Named("desert"));
 
+    /// <summary>The shipped island tiles, read from the repo with the islands' profile.</summary>
+    internal static readonly SeamTiles Islands = SeamTiles.Parse(
+        File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "islands.json")), BiomeProfile.Named("islands"));
+
     /// <summary>Every seam name the set uses, from either side.</summary>
     private static readonly string[] Seams = Desert.Tiles.SelectMany(t => t.Edges)
         .SelectMany(e => new[] { e, SeamTiles.Reverse(e) }).Distinct().ToArray();
@@ -305,6 +309,93 @@ public class TileSolverTests
         }
         Assert.True(deep > 100, $"only {deep} of 200 maps hold a bay or headland 3 km deep");
     }
+
+    /// <summary>An archipelago's sea covers the border and its margin. Inside, nothing stands one corner wide, no cell holds two
+    /// opposite corners alone, and there is no lake. The land share stands in two or more islands, one holding the airfield's
+    /// block whole. The count may fall short where a bump finds no room, and the noise may raise one islet more.</summary>
+    [Fact]
+    public void TheIslandCornersLayAnArchipelago()
+    {
+        const int n = GeneratedWorld.ChunksPerSide;
+        var p = Islands.Profile!;
+        int lo = GeneratedWorld.BorderCells(p) + p.Sea.MarginCells + 1, hi = n - lo, target = (int)Math.Round(p.Sea.LandShare * (n + 1) * (n + 1));
+        var (bx, bz) = GeneratedWorld.StrikeCorners;
+        for (int seed = 1; seed <= 200; seed++)
+        {
+            var sea = GeneratedWorld.IslandCorners(seed, p);
+            for (int r = 0; r <= n; r++)
+            {
+                for (int i = 0; i <= n; i++)
+                {
+                    bool inside = i >= lo && i <= hi && r >= lo && r <= hi;
+                    Assert.True(inside || sea[i, r], $"seed {seed}: land at {i},{r} in the border");
+                    if (!inside)
+                        continue;
+                    Assert.False(sea[i - 1, r] != sea[i, r] && sea[i + 1, r] != sea[i, r], $"seed {seed}: corner {i},{r} one wide across x");
+                    Assert.False(sea[i, r - 1] != sea[i, r] && sea[i, r + 1] != sea[i, r], $"seed {seed}: corner {i},{r} one wide across z");
+                }
+            }
+            for (int r = lo - 1; r <= hi; r++)
+            {
+                for (int i = lo - 1; i <= hi; i++)
+                    Assert.False(sea[i, r] == sea[i + 1, r + 1] && sea[i + 1, r] == sea[i, r + 1] && sea[i, r] != sea[i + 1, r], $"seed {seed}: cell {i},{r} two opposite corners");
+            }
+            Assert.Equal(0, Pieces(sea, true));
+            Assert.True(sea.Cast<bool>().Count(s => !s) >= target, $"seed {seed}: less land than its share");
+            Assert.InRange(LandPieces(sea), 2, p.Sea.IslandsMax + 1);
+            bool Holds(int w, int h) => Enumerable.Range(0, n + 2 - h).Any(r => Enumerable.Range(0, n + 2 - w)
+                .Any(i => Enumerable.Range(r, h).All(b => Enumerable.Range(i, w).All(a => !sea[a, b]))));
+            Assert.True(Holds(bx, bz) || Holds(bz, bx), $"seed {seed}: no island holds the airfield's block");
+        }
+    }
+
+    /// <summary>An island world solves over its archipelago, every link matching, its border cells the open sea, with land
+    /// in it.</summary>
+    [Fact]
+    public void AnIslandWorldSolvesItsArchipelago()
+    {
+        const int n = GeneratedWorld.ChunksPerSide;
+        int repeat = GeneratedWorld.BorderCells(Islands.Profile!), open = Islands.Tiles.Select(t => t.Name).ToList().IndexOf(GeneratedWorld.OpenSea);
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var placed = TileSolver.Solve(Islands, n, seed, repeat, null, GeneratedWorld.SeaAllowed(Islands, seed, false)).Cells;
+            AssertLinksMatch(placed, n, repeat, Islands);
+            for (int c = 0; c < placed.Length; c++)
+            {
+                int row = c / n, col = c % n;
+                if (row < repeat || col < repeat || row >= n - repeat || col >= n - repeat)
+                    Assert.Equal(open, placed[c].Tile);
+            }
+            Assert.Contains(placed, q => !Islands.Tiles[q.Tile].Edges.Any(e => e.Contains('S')));
+        }
+    }
+
+    // How many islands: land corners joined through 4-neighbours.
+    private static int LandPieces(bool[,] sea)
+    {
+        int n = sea.GetLength(0), count = 0;
+        var seen = new bool[n, n];
+        for (int k = 0; k < n * n; k++)
+        {
+            if (sea[k % n, k / n] || seen[k % n, k / n])
+                continue;
+            count++;
+            var todo = new Stack<(int I, int R)>();
+            todo.Push((k % n, k / n));
+            while (todo.Count > 0)
+            {
+                var (i, r) = todo.Pop();
+                if (i < 0 || r < 0 || i >= n || r >= n || seen[i, r] || sea[i, r])
+                    continue;
+                seen[i, r] = true;
+                todo.Push((i + 1, r));
+                todo.Push((i - 1, r));
+                todo.Push((i, r + 1));
+                todo.Push((i, r - 1));
+            }
+        }
+        return count;
+    }
     // Corners of one kind (sea or land) not joined through 4-neighbours to the open sea's row 0 or the inland's last row.
     private static int Pieces(bool[,] sea, bool kind)
     {
@@ -329,12 +420,13 @@ public class TileSolverTests
     private static int BaseTile() => Desert.Tiles.Select(t => t.Name).ToList().IndexOf("base-flat");
 
     // Every pair of edges that meet carries matching seams, and an inner edge joins the same turned tile's next cell.
-    private static void AssertLinksMatch(TileSolver.Placement[] placed, int n, int repeat)
+    private static void AssertLinksMatch(TileSolver.Placement[] placed, int n, int repeat, SeamTiles? tiles = null)
     {
+        var set = tiles ?? Desert;
         foreach (var (a, sa, b, sb) in TileSolver.Links(n, repeat))
         {
             var (pa, pb) = (placed[a], placed[b]);
-            string? ea = Desert.EdgeOf(pa.Tile, pa.Rotation, sa, pa.Dx, pa.Dz), eb = Desert.EdgeOf(pb.Tile, pb.Rotation, sb, pb.Dx, pb.Dz);
+            string? ea = set.EdgeOf(pa.Tile, pa.Rotation, sa, pa.Dx, pa.Dz), eb = set.EdgeOf(pb.Tile, pb.Rotation, sb, pb.Dx, pb.Dz);
             if (ea == null || eb == null)
             {
                 var (sx, sz) = SeamTiles.Step(sa);

@@ -26,6 +26,9 @@ public sealed record BiomeProfile
     /// <summary>The sea layout a <c>&lt;biome&gt;-coast</c> stage asks for: open sea along -z, the coast inland of it.</summary>
     public const string Coast = "coast";
 
+    /// <summary>The sea layout of an island world: the border all sea and several islands in it.</summary>
+    public const string Archipelago = "archipelago";
+
     private const string FileSuffix = "_profile.json";
 
     // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
@@ -36,7 +39,7 @@ public sealed record BiomeProfile
     };
 
     // The sea layouts the code lays; a profile listing another fails its load.
-    private static readonly string[] SeaLayouts = { Landlocked, Coast };
+    private static readonly string[] SeaLayouts = { Landlocked, Coast, Archipelago };
 
     // Each profile read once, by path.
     private static readonly ConcurrentDictionary<string, BiomeProfile> Read = new(StringComparer.Ordinal);
@@ -111,7 +114,7 @@ public sealed record BiomeProfile
 
     /// <summary>The profile in <paramref name="json"/>, no file IO and no engine call. A missing or unknown key, a ground
     /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>. So do sea layouts
-    /// outside the known ones or listed twice.</summary>
+    /// outside the known ones or listed twice, and an island count range below one or upside down.</summary>
     public static BiomeProfile Parse(string json)
     {
         var p = JsonSerializer.Deserialize<BiomeProfile>(json, Json) ?? throw new JsonException("no biome profile");
@@ -119,9 +122,10 @@ public sealed record BiomeProfile
         var layouts = p.Sea.Layouts;
         if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
             || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3
-            || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any())
+            || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any()
+            || p.Sea.IslandsMin < 1 || p.Sea.IslandsMax < p.Sea.IslandsMin)
         {
-            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, and its sea layouts from {string.Join(", ", SeaLayouts)}, each once");
+            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
         }
 
         return p;
@@ -303,6 +307,16 @@ public sealed record BiomeProfile
         public required int CoastCells { get; init; }
         public required int KnotCorners { get; init; }
         public required double NoiseGain { get; init; }
+
+        /// <summary>An <see cref="Archipelago"/>'s land, a share of the lattice corners, in <see cref="IslandsMin"/> to
+        /// <see cref="IslandsMax"/> islands. Each is <see cref="SizeSpread"/> times the one before, none within
+        /// <see cref="MarginCells"/> of the edge repeat. Its noise takes the same knot, weighed by the same gain against the
+        /// islands' bumps.</summary>
+        public required double LandShare { get; init; }
+        public required int IslandsMin { get; init; }
+        public required int IslandsMax { get; init; }
+        public required double SizeSpread { get; init; }
+        public required int MarginCells { get; init; }
     }
 
     /// <summary>The world-scale tone: metres per noise cell and depth of the brightness the vertex colours darken by, and

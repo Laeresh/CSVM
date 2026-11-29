@@ -43,6 +43,10 @@ public static class GeneratedWorld
     /// <summary>TUNE. No stone stands below this height, metres, so none stands in the water or at its edge.</summary>
     internal const float DryAbove = 0.5f;
 
+    /// <summary>The lattice corners across x and z of the land an archipelago's largest island holds whole, either way round.
+    /// That is the desert's 3 x 2-cell airfield, the strike base (<c>GeneratedSites.BaseTile</c>).</summary>
+    internal static readonly (int X, int Z) StrikeCorners = (4, 3);
+
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
     internal static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
 
@@ -174,7 +178,8 @@ public static class GeneratedWorld
         }
         // The chapter's sea: the texture the Enhanced ocean takes for the sea-level sheet it replaces.
         int water = MostUsedMaterial(gamez, SceneBuilder.IsOceanBaseTexture);
-        if (water < 0 && coast)
+        string layout = LayoutOf(profile, coast);
+        if (water < 0 && layout != BiomeProfile.Landlocked)
         {
             Log.Error("world", $"generated world: {profile.Chapter} has no sea material, the sea draws as sand");
         }
@@ -293,9 +298,9 @@ public static class GeneratedWorld
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         double heightsMs = System.Diagnostics.Stopwatch.GetElapsedTime(start, generated).TotalMilliseconds;
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
-        if (coast)
+        if (layout != BiomeProfile.Landlocked)
         {
-            Log.Info("world", $"generated world: sea along -z, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {profile.Surf.RingMetres:0} m" : "none, the chapter draws none")}");
+            Log.Info("world", $"generated world: {(coast ? "sea along -z" : layout)}, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {profile.Surf.RingMetres:0} m" : "none, the chapter draws none")}");
         }
         Log.Info("world", $"generated world: {profile.Biome}{(coast ? CoastSuffix : "")} seed={seed} over {profile.Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
@@ -376,10 +381,14 @@ public static class GeneratedWorld
         return VegetationMask.FromBytes(bytes, x0, z0, x0 + (2f * grid.HalfExtent), z0 + (2f * grid.HalfExtent));
     }
 
-    /// <summary>Which placements each cell takes, by their sea corners. Without <paramref name="coast"/> no corner
-    /// is sea, so a world keeps the grid it had before the set held coasts. With it the -z border strip is open
-    /// sea, which the map edge repeats, and each lattice column's sea reaches <see cref="SeaDepths"/> corners on.
-    /// The sea corners are laid here, not drawn by the solve, so every sea joins the open sea.</summary>
+    /// <summary>The sea layout a stage lays over <paramref name="profile"/>: <see cref="BiomeProfile.Coast"/> for a
+    /// <c>-coast</c> stage, else the profile's first.</summary>
+    public static string LayoutOf(BiomeProfile profile, bool coast) => coast ? BiomeProfile.Coast : profile.Sea.Layouts[0];
+
+    /// <summary>Which placements each cell takes, by their sea corners, in the layout <see cref="LayoutOf"/> names. A
+    /// landlocked world has no sea corner, so it keeps the grid it had before the set held coasts. A coast lays
+    /// <see cref="SeaCorners"/>, an archipelago <see cref="IslandCorners"/>. The sea corners are laid here, not drawn by
+    /// the solve, so every sea joins the open sea.</summary>
     internal static Func<int, TileSolver.Placement, bool> SeaAllowed(SeamTiles tiles, int seed, bool coast)
     {
         const int n = ChunksPerSide;
@@ -395,12 +404,18 @@ public static class GeneratedWorld
                 }
             }
         }
-        if (coast && !corners.Contains(15))
+        string layout = tiles.Profile is { } profile ? LayoutOf(profile, coast) : BiomeProfile.Landlocked;
+        if (layout != BiomeProfile.Landlocked && !corners.Contains(15))
         {
             Log.Error("world", $"generated world: the tile set has no {OpenSea} tile, building without sea");
-            coast = false;
+            layout = BiomeProfile.Landlocked;
         }
-        var sea = coast ? SeaCorners(seed, tiles.Profile!) : null;
+        var sea = layout switch
+        {
+            BiomeProfile.Coast => SeaCorners(seed, tiles.Profile!),
+            BiomeProfile.Archipelago => IslandCorners(seed, tiles.Profile!),
+            _ => null,
+        };
         bool Sea(int i, int row) => sea != null && sea[i, row];
         var want = new int[n * n];
         for (int c = 0; c < want.Length; c++)
@@ -504,6 +519,140 @@ public static class GeneratedWorld
                 return;
         }
         Log.Warn("world", $"generated world: the sea corners did not settle");
+    }
+
+    /// <summary>The lattice corners [x, z] an archipelago's sea covers: all within the border and its margin of the map's edge,
+    /// and round the islands. Each island is a bump at a seeded centre, as wide as its share of the land, plus the sea noise.
+    /// The land is the highest corners, as many as stand <see cref="BiomeProfile.SeaTune.LandShare"/> after
+    /// <see cref="TidyIslands"/>. The first and largest holds <see cref="StrikeCorners"/> of land, room for a strike's airfield.</summary>
+    internal static bool[,] IslandCorners(int seed, BiomeProfile profile)
+    {
+        const int n = ChunksPerSide;
+        var t = profile.Sea;
+        int lo = BorderCells(profile) + t.MarginCells + 1, hi = n - lo, knot = t.KnotCorners;
+        var rng = new Random(unchecked((seed * 7919) + 29));
+        var knots = new double[(n / knot) + 2, (n / knot) + 2];
+        for (int b = 0; b < knots.GetLength(1); b++)
+        {
+            for (int a = 0; a < knots.GetLength(0); a++)
+                knots[a, b] = rng.NextDouble();
+        }
+        var rank = new double[n + 1, n + 1];
+        for (int r = 0; r <= n; r++)
+        {
+            for (int i = 0; i <= n; i++)
+                rank[i, r] = t.NoiseGain * (Knotted(knots, i / (double)knot, r / (double)knot) - 0.5);
+        }
+        int count = rng.Next(t.IslandsMin, t.IslandsMax + 1), target = (int)Math.Round(t.LandShare * (n + 1) * (n + 1));
+        double shares = Enumerable.Range(0, count).Sum(j => Math.Pow(t.SizeSpread, j));
+        var centres = new List<(double I, double R, double Radius)>();
+        for (int j = 0; j < count; j++)
+        {
+            double radius = Math.Sqrt(target * Math.Pow(t.SizeSpread, j) / shares / Math.PI) + 0.5;
+            for (int tries = 0; tries < 100; tries++)
+            {
+                double ci = lo + (rng.NextDouble() * (hi - lo)), cr = lo + (rng.NextDouble() * (hi - lo));
+                // Bumps this far apart leave a sea of two corners between their islands, which the tidy keeps.
+                if (centres.Any(c => Math.Sqrt(((c.I - ci) * (c.I - ci)) + ((c.R - cr) * (c.R - cr))) <= c.Radius + radius + 1.5))
+                    continue;
+                centres.Add((ci, cr, radius));
+                for (int r = 0; r <= n; r++)
+                {
+                    for (int i = 0; i <= n; i++)
+                        rank[i, r] += Math.Max(0.0, 1.0 - (Math.Sqrt(((i - ci) * (i - ci)) + ((r - cr) * (r - cr))) / radius));
+                }
+                break;
+            }
+        }
+        var (wi, wr) = rng.NextDouble() < 0.5 ? StrikeCorners : (StrikeCorners.Z, StrikeCorners.X);
+        int bi = Math.Clamp((int)Math.Round(centres[0].I - (wi / 2.0) + 0.5), lo, hi - wi + 1);
+        int br = Math.Clamp((int)Math.Round(centres[0].R - (wr / 2.0) + 0.5), lo, hi - wr + 1);
+        for (int r = br; r < br + wr; r++)
+        {
+            for (int i = bi; i < bi + wi; i++)
+                rank[i, r] = double.PositiveInfinity;
+        }
+        var order = new List<double>();
+        for (int r = lo; r <= hi; r++)
+        {
+            for (int i = lo; i <= hi; i++)
+                order.Add(rank[i, r]);
+        }
+        order.Sort((a, b) => b.CompareTo(a));
+        var sea = new bool[n + 1, n + 1];
+        for (int want = Math.Min(target, order.Count); want <= order.Count; want++)
+        {
+            for (int r = 0; r <= n; r++)
+            {
+                for (int i = 0; i <= n; i++)
+                    sea[i, r] = i < lo || i > hi || r < lo || r > hi || rank[i, r] < order[want - 1];
+            }
+            TidyIslands(sea, rank, lo, hi);
+            if (sea.Cast<bool>().Count(s => !s) >= target)
+                break;
+        }
+        return sea;
+    }
+
+    /// <summary>Settles an archipelago's <paramref name="sea"/> corners between <paramref name="lo"/> and <paramref name="hi"/> on
+    /// both axes, sinking land and never raising it but in a lake. No corner stands one corner wide, nor two opposite corners
+    /// alone in a cell. Where sea is one corner wide, the land beside it of lower <paramref name="rank"/> sinks, so islands
+    /// never join. Sea not joined to the border becomes land.</summary>
+    internal static void TidyIslands(bool[,] sea, double[,] rank, int lo, int hi)
+    {
+        for (int pass = 0; pass < 64; pass++)
+        {
+            bool changed = false;
+            void Sink(int i, int r)
+            {
+                changed |= !sea[i, r];
+                sea[i, r] = true;
+            }
+            void SinkLower(int ai, int ar, int bi, int br)
+            {
+                if (rank[ai, ar] < rank[bi, br])
+                    Sink(ai, ar);
+                else
+                    Sink(bi, br);
+            }
+            for (int r = lo; r <= hi; r++)
+            {
+                for (int i = lo; i <= hi; i++)
+                {
+                    if (!sea[i, r] && ((sea[i - 1, r] && sea[i + 1, r]) || (sea[i, r - 1] && sea[i, r + 1])))
+                        Sink(i, r);
+                    else if (sea[i, r] && !sea[i - 1, r] && !sea[i + 1, r])
+                        SinkLower(i - 1, r, i + 1, r);
+                    else if (sea[i, r] && !sea[i, r - 1] && !sea[i, r + 1])
+                        SinkLower(i, r - 1, i, r + 1);
+                }
+            }
+            for (int r = lo - 1; r <= hi; r++)
+            {
+                for (int i = lo - 1; i <= hi; i++)
+                {
+                    if (sea[i, r] == sea[i + 1, r + 1] && sea[i + 1, r] == sea[i, r + 1] && sea[i, r] != sea[i + 1, r])
+                    {
+                        if (sea[i, r])
+                            SinkLower(i + 1, r, i, r + 1);
+                        else
+                            SinkLower(i, r, i + 1, r + 1);
+                    }
+                }
+            }
+            var wet = Joined(sea, true, 0);
+            for (int r = lo; r <= hi; r++)
+            {
+                for (int i = lo; i <= hi; i++)
+                {
+                    changed |= sea[i, r] && !wet[i, r];
+                    sea[i, r] &= wet[i, r];
+                }
+            }
+            if (!changed)
+                return;
+        }
+        Log.Warn("world", $"generated world: the island corners did not settle");
     }
 
     /// <summary>The density noise's factor on the vegetation and open-ground stones. It is 0 at and below

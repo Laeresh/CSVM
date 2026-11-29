@@ -54,7 +54,7 @@ public class BiomeProfileTests
     }
 
     /// <summary>A profile missing a value, naming an unknown one, or leaving out a ground name the code reads is refused. So
-    /// are sea layouts that are none, unknown or listed twice.</summary>
+    /// are sea layouts that are none, unknown or listed twice, and an island count range below one or upside down.</summary>
     [Fact]
     public void AnIncompleteOrMisspeltProfileIsRefused()
     {
@@ -69,6 +69,9 @@ public class BiomeProfileTests
         {
             Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace(layouts, bad)));
         }
+        Assert.Equal(BiomeProfile.Archipelago, BiomeProfile.Parse(json.Replace(layouts, "[\"archipelago\"]")).Sea.Layouts[0]);
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"islands_min\": 3", "\"islands_min\": 0")));
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"islands_max\": 5", "\"islands_max\": 2")));
     }
 
     /// <summary>Every known biome has its tile set beside its profile. A biome is found by name in any case, the same profile
@@ -116,7 +119,8 @@ public class BiomeProfileTests
     public void ANumberIsSetByItsKey()
     {
         var desert = BiomeProfile.Load(DesertPath);
-        Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners" }, BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));
+        Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells" },
+            BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));
         Assert.DoesNotContain(BiomeProfile.Numbers, n => n.Key.StartsWith("map.sea_colour", StringComparison.Ordinal));
         Assert.Equal((130.0, 0.7, 2.0), (desert.Number("hills.depth"), desert.Number("rock_slope"), desert.Number("sea.noise_gain")));
         Assert.All(BiomeProfile.Numbers, n => Assert.Equal(desert.Number(n.Key), desert.With(n.Key, desert.Number(n.Key)).Number(n.Key)));

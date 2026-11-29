@@ -1,18 +1,24 @@
 """The generated islands' landforms, the landform module tile_core writes islands.json from:
 python island_tiles.py. tile_core's docstring holds the tile format and what a landform module provides.
 
-The set holds low island ground alone: one corner class, the coastal plain (L), whose edges carry the plain
+The land is low island ground alone: one corner class, the coastal plain (L), whose edges carry the plain
 seam "LL" at PLAIN metres. Its tiles are the plain under the gentle relief, a few variants so the 1 km
 lattice does not repeat one tile; the game's hill field (islands_profile.json's hills) raises the hills.
 The ground is grass (the sand role) on the plain, jungle floor (the scrub role) where the relief rises
 past JUNGLE_ABOVE in a second relief field, and rock past the profile's rock_slope. That field is shared across
 each seam as the heights' is, so the jungle's patches run on across the tile edges.
 
-The beaches, sea corners (S) and shores, the base and the airfield a strike pins, cliffs, peaks, reefs
-and jungle valleys come later (PLAN-generated-biomes B8 to B12): a corner class is a letter in CLASSES,
-the crossings an edge between two may carry go in seam_names, their heights in seam_profile, and each
-new tile kind is appended to jobs(), so the older tiles keep their seeds.
+A corner may also be sea (S), which the game lays as an archipelago round the islands. A plain to sea
+seam crosses at 5 or 6 tenths from the plain (BEACH_AT); its profile is the plain, which tile_core.coast
+cuts down to a beach and on to a sea floor SEA_DEPTH below y = 0. A quad wholly under the sea is water.
+
+The base and the airfield a strike pins, cliffs, peaks, reefs and jungle valleys come later
+(PLAN-generated-biomes B8 to B12): a corner class is a letter in CLASSES, the crossings an edge between
+two may carry go in seam_names, their heights in seam_profile, and each new tile kind is appended to
+jobs(), so the older tiles keep their seeds.
 """
+
+import itertools
 
 import sys
 from functools import partial
@@ -21,8 +27,8 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 # After the flag, so no __pycache__ lands beside the tiles.
-from tile_core import (N, ROCK, SAND, SCRUB, SPACING, WATER, load_profile, outer_edges, patterns,  # noqa: E402
-                       relief, settle, write)
+from tile_core import (BAND_IN, CELL, N, ROCK, SAND, SCRUB, SPACING, WATER, coast, fbm,  # noqa: E402
+                       load_profile, outer_edges, parse, patterns, relief, reverse, settle, smoothstep, write)
 
 # This module is the landform tile_core reads.
 LAND = sys.modules[__name__]
@@ -52,6 +58,18 @@ JUNGLE_ABOVE = -1.5
 # Plain tiles, each drawn from its own seed: enough that neighbouring cells rarely repeat one. TUNE.
 PLAIN_VARIANTS = 4
 
+# The shore, as the desert's beach (desert_tiles.py): positions in tenths from the plain corner, the sea
+# mask's value where the land starts down, the metres it rises over inside a tile, the band where the
+# cut hands over from the mask to the distance, and the sea floor below y = 0. A beach-only coast cuts no
+# cliff, so the cliff's two values are the beach's, never read (tile_core.coast with cliff 0). TUNE.
+BEACH_AT = (5, 6)
+BEACH_TOP = 0.16
+BEACH_METRES = 380.0
+COAST_BAND = 300.0
+SEA_DEPTH = 8.0
+SEA_CLIFF_TOP = BEACH_TOP
+SEA_CLIFF_METRES = BEACH_METRES
+
 BASE_SEAM = "LL"
 # No class is high ground yet, so every edge has a port; paths keep under 50 m over the plain.
 PATH_HIGH = ""
@@ -63,13 +81,19 @@ PAINT = {}
 
 
 def seam_names(a, b):
-    """Every seam an edge from corner a to corner b may carry: the plain seam between two plain corners."""
+    """Every seam an edge from corner a to corner b may carry: a shore at each BEACH_AT between plain and sea,
+    else the one seam of its two corners."""
+    if a != b and "S" in (a, b):
+        names = [f"LS{d}" for d in BEACH_AT]
+        return names if a == "L" else [reverse(n) for n in names]
     return [a + b]
 
 
 def seam_profile(label, s):
-    """Height and wash along an edge named `label`: its corners' plain, flat."""
-    return np.full_like(s, CLASSES[label[0]]), np.zeros_like(s)
+    """Height and wash along an edge named `label`, flat at its land corner's plain. A sea edge is the plain
+    under the sea, which coast cuts down."""
+    land = label[1] if label[0] == "S" else label[0]
+    return np.full_like(s, CLASSES.get(land, PLAIN)), np.zeros_like(s)
 
 
 def ground(h, patch):
@@ -93,12 +117,34 @@ def plain(edges, seed):
     return h, ground(h, relief(LAND, rng, outer, x, z))
 
 
+def shore(edges, seed):
+    """A one-cell coast tile: the plain under the shared relief, cut down to the sea by its sea corners. The sea
+    mask's warps are the desert's, faded near the edges so every shore crosses where its seam puts it."""
+    rng = np.random.default_rng(seed)
+    idx = np.arange(N + 1) * SPACING
+    x, z = np.meshgrid(idx, idx)
+    seams = [parse(e) for e in edges]
+    inner = smoothstep(BAND_IN, 300, np.minimum.reduce([x, CELL - x, z, CELL - z]))
+    nu = 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner
+    nv = 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner
+    rag = 0.3 * (fbm(rng, x, z, 200, 2) - 0.5) * inner * 4
+    outer = outer_edges([(0, 0)], edges)
+    h, _ = settle(LAND, rng, np.full_like(x, PLAIN), np.zeros_like(x), outer, x, z)
+    h = coast(LAND, h, seams, [s[0] for s in seams], x, z, nu, nv, rag, np.zeros_like(h))
+    return h, ground(h, relief(LAND, rng, outer, x, z))
+
+
 def jobs():
     """The islands' tiles in seed order; a kind added goes last, so every older tile keeps its seed."""
     out = []
     for edges in patterns(LAND, [["L"] * 4]):
         for v in range(PLAIN_VARIANTS):
             out.append(("-".join(edges) + f"-plain{v + 1}", None, edges, 1.0, partial(plain, edges)))
+    # Every corner pattern holding the sea, as the game may lay any; the open sea is "SS-SS-SS-SS". The game lays
+    # the sea corners, so one weight serves: a cell's corners leave only its shore positions to choose between.
+    coast_set = patterns(LAND, [c for c in itertools.product("LS", repeat=4) if "S" in c])
+    for edges in coast_set:
+        out.append(("-".join(edges), None, edges, 1.0, partial(shore, edges)))
     return out
 
 
