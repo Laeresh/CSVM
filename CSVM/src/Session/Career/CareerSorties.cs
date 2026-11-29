@@ -184,6 +184,7 @@ public static class CareerSorties
             Traitor = career.Hands.Turncoat(order),
             // B16: a pilot duel's opponent and a mutiny's deserters, each in the gang plane it takes, at its wear.
             Rebels = career.Jobs.EventRebels.Select(r => SeatOf(career.Planes[r.Plane], r.Plane, null) with { Pilot = SortieOrder.PilotOf(r.Member, career.Tunes) }).ToList(),
+            PilotDeath = career.Options.PilotDeath,
         };
     }
 

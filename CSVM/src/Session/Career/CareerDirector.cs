@@ -82,8 +82,9 @@ public sealed class CareerDirector
         _session = session;
         Contract = contract;
         Mission = mission;
+        Tunes = TunesOf(session);
         Mooring = new Mooring(mission.PlayerStart, () => _elapsed);
-        Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
+        Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, Tunes, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
         GangFlight = new GangFlight(this, session, () => _elapsed, Post, () => _rigs);
         Opposition = new Opposition(this, session, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, GangFlight.Score);
         Site = new Site(this, session, Opposition.Down, () => _elapsed, line => Post(line));
@@ -201,6 +202,9 @@ public sealed class CareerDirector
     /// posed by its own mission's resets and boarded on C4/M03's docking film through it. Unset, neither runs.</summary>
     internal Func<string, string, AnimArchive?>? MissionAnim { get; set; }
 
+    /// <summary>The career's tunes as far as the flight reads them (<see cref="TunesOf"/>).</summary>
+    internal CareerTunes Tunes { get; }
+
     /// <summary>The gang zeppelin's mooring: the hull's stow, the cargo-bay drop, the trapeze launch and its film, the hookup's arming and opening.</summary>
     internal Mooring Mooring { get; }
 
@@ -235,10 +239,11 @@ public sealed class CareerDirector
         }
 
         var (contract, wingmen) = launch;
+        var tunes = TunesOf(spec);
         string world = spec.World.Chapter;
         // B12: a --career-seed= launch hunts the roster ace a fresh career of that seed would.
         var ace = spec.World.CareerSortie?.Ace
-            ?? (spec.World.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, CareerTunes.Default).Target(contract, 0)?.Spec : null);
+            ?? (spec.World.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, tunes).Target(contract, 0)?.Spec : null);
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
@@ -299,12 +304,12 @@ public sealed class CareerDirector
         }
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
-        var modifiers = ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), CareerTunes.Default);
+        var modifiers = ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
-            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, CareerTunes.Default) : null) with
+            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,
@@ -375,6 +380,11 @@ public sealed class CareerDirector
 
         Finish(captainDown: false, quit: true);
     }
+
+    /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death rides the spec, since no other
+    /// option moves a flight tune. Fees and costs settle at the career's debrief, on the career's own tunes.</summary>
+    internal static CareerTunes TunesOf(SessionSpec spec) =>
+        CareerTunes.Default.For(CareerOptions.Default with { PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true });
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.</summary>
@@ -575,7 +585,7 @@ public sealed class CareerDirector
         }
 
         // B19: the site is lost past the loss share, checked beside the client hull's loss.
-        if (GroundDefence && CareerSorties.SiteLost(dumps.Count, down, CareerTunes.Default))
+        if (GroundDefence && CareerSorties.SiteLost(dumps.Count, down, Tunes))
         {
             Log.Info("core", $"career: the site loses {down} of {dumps.Count} buildings after {_elapsed:0.0} s, the ground defence is lost");
             Finish(captainDown: false, hullLost: true);
@@ -634,7 +644,7 @@ public sealed class CareerDirector
         }
 
         // B16: a mutiny's deserters still flying at the escape time get away with their planes.
-        if (Ending == null && Mission.Event == EventSortieKind.Mutiny && _elapsed >= CareerTunes.Default.DeserterEscapeSeconds)
+        if (Ending == null && Mission.Event == EventSortieKind.Mutiny && _elapsed >= Tunes.DeserterEscapeSeconds)
         {
             Log.Info("core", $"career: the deserters still flying get away after {_elapsed:0.0} s");
             Post("THE DESERTERS GET AWAY");
@@ -690,7 +700,7 @@ public sealed class CareerDirector
         int gunShots = _projectiles?.CannonRoundsFired ?? 0;
         int gunHits = _projectiles?.CannonHits ?? 0;
         var facts = Facts(primary, hullLost, gunShots, gunHits);
-        var bonusesMet = Mission.Bonuses.Select((b, i) => (b, i)).Where(x => x.b.Met(facts, CareerTunes.Default)).ToList();
+        var bonusesMet = Mission.Bonuses.Select((b, i) => (b, i)).Where(x => x.b.Met(facts, Tunes)).ToList();
         var result = new SortieResult
         {
             PrimaryMet = primary,
@@ -713,8 +723,8 @@ public sealed class CareerDirector
             ThirdParties = Opposition.ThirdPartiesMet(),
             Ambush = Opposition.AmbushAt,
             Crates = Site.Capture == null ? new()
-                : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
-                : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
+                : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, Tunes)
+                : Boarding.ZeppelinCargo(Contract.Seed, Tunes),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
@@ -727,7 +737,7 @@ public sealed class CareerDirector
         // A win that can hook up flies home instead, and the career takes the result at its end. It
         // keeps every control, the auto-land key among them, as a story mission's flight home does.
         bool homeward = Mooring.HookArmed && !captainDown && !quit && !hullLost;
-        _flyOut = quit ? 0f : homeward ? CareerTunes.Default.HomewardSeconds : FlyOutSeconds;
+        _flyOut = quit ? 0f : homeward ? Tunes.HomewardSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
             if (!quit && rig.Controller is { } pilot)

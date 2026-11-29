@@ -59,6 +59,21 @@ public sealed class CareerStore
             w.WriteString("name", state.Name);
             w.WriteNumber("seed", state.Seed);
             w.WriteNumber("day", state.Day);
+
+            // Optional, written only off the defaults: a file without it, an older one included, has the default options.
+            if (state.Options != CareerOptions.Default)
+            {
+                var o = state.Options;
+                w.WriteStartObject("options");
+                w.WriteString("region", o.Region.ToString());
+                w.WriteString("position", o.Position.ToString());
+                w.WriteString("economy", o.Economy.ToString());
+                w.WriteBoolean("pilotDeath", o.PilotDeath);
+                w.WriteBoolean("secondChances", o.SecondChances);
+                w.WriteBoolean("ironman", o.Ironman);
+                w.WriteEndObject();
+            }
+
             WriteLedger(w, state.Ledger);
             w.WriteStartArray("planes");
             foreach (var plane in state.Planes)
@@ -356,7 +371,8 @@ public sealed class CareerStore
                 root.GetProperty("day").GetInt32(),
                 ledger,
                 planes!,
-                active);
+                active,
+                root.TryGetProperty("options", out var options) ? ReadOptions(options) : CareerOptions.Default);
             if (version == CrewlessVersion)
             {
                 state.Hands.EnlistStartingCrew();
@@ -610,6 +626,17 @@ public sealed class CareerStore
 
         w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    // Each option is optional within the object: one it lacks takes its default.
+    private static CareerOptions ReadOptions(JsonElement o)
+    {
+        var d = CareerOptions.Default;
+        T Named<T>(string key, T fallback)
+            where T : struct, Enum => o.TryGetProperty(key, out var v) ? Enum.Parse<T>(v.GetString() ?? string.Empty) : fallback;
+        bool Flag(string key, bool fallback) => o.TryGetProperty(key, out var v) ? v.GetBoolean() : fallback;
+        return new CareerOptions(Named("region", d.Region), Named("position", d.Position), Named("economy", d.Economy),
+            Flag("pilotDeath", d.PilotDeath), Flag("secondChances", d.SecondChances), Flag("ironman", d.Ironman));
     }
 
     private static LedgerEntry ReadEntry(JsonElement e) => new(

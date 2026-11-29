@@ -87,7 +87,7 @@ public sealed class Jobs
                 _ => (JobType.Defence, (string?)null, hunters.Count == 0 ? null : hunters[dice.Range(1, 0, hunters.Count - 1)].Id),
             };
             int fee = kind == EventSortieKind.MerchantDefence
-                ? (int)Math.Round(Tunes.FeeBand(threat).Min * Tunes.MerchantFeeShare, MidpointRounding.AwayFromZero)
+                ? (int)Math.Round(Tunes.FeeBand(threat).Min * Tunes.MerchantFeeShare * Tunes.FeeScale, MidpointRounding.AwayFromZero)
                 : 0;
             ulong seed = dice.Next(0);
             return new Contract(0, job, EmployerKind.Militia, threat, fee, day, day, seed, moored.World,

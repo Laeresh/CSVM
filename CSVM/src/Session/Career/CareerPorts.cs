@@ -25,10 +25,10 @@ public enum CareerRegion
 /// law's fee, never closed, never refused. A port with a <see cref="Biome"/> flies a generated world of that biome over
 /// <see cref="World"/>, the chapter it borrows, and the board and briefing call it <see cref="Place"/>. A crate of
 /// <see cref="Dear"/> sells there at <see cref="CareerTunes.CargoDearFactor"/>, one of <see cref="Cheap"/> at
-/// <see cref="CareerTunes.CargoCheapFactor"/>, and every other kind at the base.
+/// <see cref="CareerTunes.CargoCheapFactor"/>, and every other kind at the base; <see cref="RegionStart"/> marks <see cref="CareerPorts.StartOf"/>.
 /// </summary>
 public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false,
-    string? Biome = null, string? Place = null, GoodsKind? Dear = null, GoodsKind? Cheap = null)
+    string? Biome = null, string? Place = null, GoodsKind? Dear = null, GoodsKind? Cheap = null, bool RegionStart = false)
 {
     /// <summary>The dice stream a contract's generated world is drawn on, keyed by the contract's seed.</summary>
     public const string StageStream = "generated world";
@@ -82,8 +82,13 @@ public static class CareerPorts
         internal set => _all = value;
     }
 
-    /// <summary>The port a new career starts moored at.</summary>
+    /// <summary>The first port, Hawaii's start, which keeps the career's own seed (<see cref="PortState"/>) wherever a career starts.</summary>
     public static Port Start => All[0];
+
+    /// <summary>The port a career started in <paramref name="region"/> moors at: the region's <see cref="Port.RegionStart"/>
+    /// port, else its first, else <see cref="Start"/>.</summary>
+    public static Port StartOf(CareerRegion region) =>
+        All.FirstOrDefault(p => p.Region == region && p.RegionStart) ?? All.FirstOrDefault(p => p.Region == region) ?? Start;
 
     /// <summary>The port with <paramref name="id"/>, or null.</summary>
     public static Port? Of(string id) => All.FirstOrDefault(p => p.Id == id);
@@ -106,7 +111,7 @@ public static class CareerPorts
 
     /// <summary>The ports of <paramref name="json"/> in its order. An unknown key or region, a row without an id,
     /// name, world, region or nation, or no port at all throws. So does a biome the game cannot build over that world,
-    /// or one without a place.</summary>
+    /// or one without a place, and a second start port in one region.</summary>
     public static IReadOnlyList<Port> Parse(string json)
     {
         var rows = (JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc()).Ports ?? new List<Row>();
@@ -121,7 +126,12 @@ public static class CareerPorts
             throw new JsonException($"a port's biome is one of {string.Join(", ", BiomeProfile.Known)}, over the chapter its profile borrows, with a place");
         }
 
-        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place, r.Dear, r.Cheap)).ToArray();
+        if (rows.Where(r => r.RegionStart).GroupBy(r => r.Region).Any(g => g.Count() > 1))
+        {
+            throw new JsonException("a region has at most one start port");
+        }
+
+        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place, r.Dear, r.Cheap, r.RegionStart)).ToArray();
     }
 
     /// <summary>The committed file. A career cannot run without its ports, so a missing or unreadable file throws.</summary>
@@ -176,6 +186,8 @@ public static class CareerPorts
         public GoodsKind? Dear { get; set; }
 
         public GoodsKind? Cheap { get; set; }
+
+        public bool RegionStart { get; set; }
     }
 }
 

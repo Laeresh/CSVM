@@ -673,13 +673,13 @@ public sealed class Workshop
         return true;
     }
 
-    // A repair the yard prices at yardCost, in-house at the tunes' share. A plane whose last pilot is
-    // still aboard and Careful pays less again.
+    // A repair the yard prices at yardCost, in-house at the tunes' share, times the economy's cost scale. A plane whose
+    // last pilot is still aboard and Careful pays less again.
     private int RepairPrice(PlaneInstance plane, int yardCost, bool inHouse)
     {
         bool careful = _career.LastPairing.TryGetValue(plane.Build.Name, out int id) && _career.Hands.Crew.FirstOrDefault(c => c.Id == id) is { } pilot
             && pilot.Traits.HasFlag(PilotTraits.Careful);
-        double share = (inHouse ? Tunes.InHouseRepairShare : 1.0) * (careful ? Tunes.CarefulRepairShare : 1.0);
+        double share = (inHouse ? Tunes.InHouseRepairShare : 1.0) * (careful ? Tunes.CarefulRepairShare : 1.0) * Tunes.CostScale;
         return (int)Math.Round(yardCost * share, MidpointRounding.AwayFromZero);
     }
 

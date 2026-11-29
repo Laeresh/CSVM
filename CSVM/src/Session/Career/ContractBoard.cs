@@ -223,7 +223,7 @@ public sealed class ContractBoard
         int FeeAt(int threat, double factor)
         {
             var (min, max) = tunes.FeeBand(threat);
-            return (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * factor, MidpointRounding.AwayFromZero) * 100;
+            return (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * factor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
         }
 
         int threat = reach ? Math.Max(low, high) : Math.Min(low, high);

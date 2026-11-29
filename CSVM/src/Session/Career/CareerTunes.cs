@@ -8,9 +8,10 @@ namespace CSVM.Session.Career;
 /// Every economy number the career uses, in one place. The career is remake-only, so each value
 /// is a tune for playtesting, not a decode; the design's starting figures are in
 /// <c>docs/career-mode.md</c>, "Economy tunes". Prices of planes, guns, engines and armour are not
-/// here: they are the decoded hangar economy's (<see cref="Flight.Hangar.HangarEconomy"/>).
+/// here: they are the decoded hangar economy's (<see cref="Flight.Hangar.HangarEconomy"/>). A record, so
+/// <see cref="For"/> derives a career's tunes from its options with <c>with</c>.
 /// </summary>
-public sealed class CareerTunes
+public sealed record CareerTunes
 {
     /// <summary>Days between paydays.</summary>
     public const int DaysPerWeek = 7;
@@ -22,7 +23,7 @@ public sealed class CareerTunes
     public static CareerTunes Default { get; } = new();
 
     /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
-    /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/>.</summary>
+    /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/> for its options.</summary>
     public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false };
 
     /// <summary>Cash a new career starts with, in dollars.</summary>
@@ -1034,6 +1035,75 @@ public sealed class CareerTunes
 
     /// <summary>Whether a missed instalment warns and then sends the collectors; <see cref="Quiet"/> switches it off with the events.</summary>
     public bool Collectors { get; init; } = true;
+
+    // PLAN-career-legends-coop A1: the career options' numbers (decisions 15, 17). Provisional, the user to confirm.
+
+    /// <summary>A Privateer start's cash and its standing with the starting region's nation, whose letter of marque it
+    /// holds. It owes nothing.</summary>
+    public (int Cash, int Standing) PrivateerStart { get; init; } = (3000, 40);
+
+    /// <summary>How many times <see cref="HeatDecayPerWeek"/> a Privateer's heat cools by.</summary>
+    public int PrivateerHeatDecayFactor { get; init; } = 2;
+
+    /// <summary>A Notorious start's cash, heat and standing with every map nation (every port's owner). It owes nothing.</summary>
+    public (int Cash, int Heat, int Standing) NotoriousStart { get; init; } = (40000, 60, -30);
+
+    /// <summary>The Generous economy's scales on contract fees and on what the gang pays; starting cash and debt keep theirs.</summary>
+    public (double Fees, double Costs) GenerousScales { get; init; } = (1.25, 0.8);
+
+    /// <summary>The Harsh economy's scales, as <see cref="GenerousScales"/>.</summary>
+    public (double Fees, double Costs) HarshScales { get; init; } = (0.8, 1.25);
+
+    /// <summary>The scale on every contract fee the board rolls, set by the economy (<see cref="For"/>). It sits inside the
+    /// board's rounding, so the offer shows what the debrief pays.</summary>
+    public double FeeScale { get; init; } = 1.0;
+
+    /// <summary>The scale on <see cref="Market.BuyPrice"/> and the queue's repair bill, inside their rounding, set by the
+    /// economy (<see cref="For"/>). Those price the decoded catalogue, which no tune holds.</summary>
+    public double CostScale { get; init; } = 1.0;
+
+    /// <summary>These tunes as a career started with <paramref name="options"/> runs on, called on base tunes once. The
+    /// position sets the starting cash and debt and a Privateer's heat decay. The economy sets <see cref="FeeScale"/> and
+    /// <see cref="CostScale"/>, and scales the costs the tunes hold, each rounded here. Pilot death off folds every
+    /// Killed odds into BadlyHurt, so the same roll lands badly hurt. Default options change no value.</summary>
+    public CareerTunes For(CareerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var (fees, costs) = options.Economy switch
+        {
+            CareerEconomy.Generous => GenerousScales,
+            CareerEconomy.Harsh => HarshScales,
+            _ => (1.0, 1.0),
+        };
+        int Cost(int dollars) => (int)Math.Round(dollars * costs, MidpointRounding.AwayFromZero);
+        (double, double, double) Odds((double Wounded, double BadlyHurt, double Killed) o) =>
+            options.PilotDeath ? o : (o.Wounded, o.BadlyHurt + o.Killed, 0.0);
+        var (cash, debt) = options.Position switch
+        {
+            StartingPosition.Privateer => (PrivateerStart.Cash, 0),
+            StartingPosition.Notorious => (NotoriousStart.Cash, 0),
+            _ => (StartingCash, StartingDebt),
+        };
+        return this with
+        {
+            StartingCash = cash,
+            StartingDebt = debt,
+            HeatDecayPerWeek = options.Position == StartingPosition.Privateer ? HeatDecayPerWeek * PrivateerHeatDecayFactor : HeatDecayPerWeek,
+            FeeScale = fees,
+            CostScale = costs,
+            WeeklyUpkeep = Cost(WeeklyUpkeep),
+            UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
+            UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
+            GasCellsRepairCost = Cost(GasCellsRepairCost),
+            FuelPerDay = Cost(FuelPerDay),
+            FerryFeePerThreat = Cost(FerryFeePerThreat),
+            LawFeePerHeat = Cost(LawFeePerHeat),
+            BailedInjuryOdds = Odds(BailedInjuryOdds),
+            BailedHeavyInjuryOdds = Odds(BailedHeavyInjuryOdds),
+            RodeDownInjuryOdds = Odds(RodeDownInjuryOdds),
+            RodeDownHeavyInjuryOdds = Odds(RodeDownHeavyInjuryOdds),
+        };
+    }
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

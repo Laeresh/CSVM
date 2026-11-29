@@ -22,16 +22,18 @@ internal readonly record struct RelaunchKeys(bool Respawn, bool Confirm, bool Up
 internal sealed class Relaunch
 {
     private readonly ulong _seed;
+    private readonly CareerTunes _tunes;
     private readonly CareerPilotSpec? _captainPilot;
     private readonly Func<FlightController?> _seat;
     private readonly Action<string> _post;
 
     /// <summary>A relaunch over the launch's <paramref name="seats"/>, its spares those past the captain's and the wingmen's.
     /// The seat answer gives the captain's seat as it stands; the post puts a line on every pane's HUD.
-    /// The injury roll is keyed by the seed.</summary>
-    internal Relaunch(ulong seed, IReadOnlyList<CareerSeatSpec> seats, int wingmanSeats, Func<FlightController?> seat, Action<string> post)
+    /// The injury roll is keyed by the seed, on the career's <paramref name="tunes"/>.</summary>
+    internal Relaunch(ulong seed, IReadOnlyList<CareerSeatSpec> seats, int wingmanSeats, CareerTunes tunes, Func<FlightController?> seat, Action<string> post)
     {
         _seed = seed;
+        _tunes = tunes;
         _captainPilot = seats.Count > 0 ? seats[0].Pilot : null;
         _seat = seat;
         _post = post;
@@ -74,7 +76,7 @@ internal sealed class Relaunch
 
         // Held whole, so the seat's own respawn stays refused while the offer stands.
         wreck.ControlHold = FlightControlHold.All;
-        Offered = new RelaunchOffer(Spares.Select(s => s.Build.Name).ToList(), CareerTunes.Default.RelaunchWaitSeconds);
+        Offered = new RelaunchOffer(Spares.Select(s => s.Build.Name).ToList(), _tunes.RelaunchWaitSeconds);
         Log.Info("core", $"career: the captain is down after {elapsed:0.0} s, relaunch offered for {Offered.Left:0} s over {Offered.Spares.Count} spare(s): {string.Join(", ", Offered.Spares)}");
         return true;
     }
@@ -98,7 +100,7 @@ internal sealed class Relaunch
 
         if (offer.Expired)
         {
-            Log.Info("core", $"career: no spare picked in {CareerTunes.Default.RelaunchWaitSeconds:0} s, the sortie ends");
+            Log.Info("core", $"career: no spare picked in {_tunes.RelaunchWaitSeconds:0} s, the sortie ends");
             return null;
         }
 
@@ -130,7 +132,7 @@ internal sealed class Relaunch
     /// effect is the career's, after the sortie. Keyed by the contract's seed and the plane.</summary>
     internal InjuryOutcome InjuryAtDown(CareerSeatSpec seat, IEnumerable<int> zoneDamage, bool bailed, bool captain)
     {
-        var tunes = CareerTunes.Default;
+        var tunes = _tunes;
         int capacity = Enum.GetValues<ArmourZone>().Sum(new PlaneInstance(seat.Build).ZoneCapacity);
         bool heavy = Hands.HeavyDamage(zoneDamage.Sum(), capacity, tunes);
         double roll = CareerDice.For(_seed, "injury", seat.Plane).Unit(0);

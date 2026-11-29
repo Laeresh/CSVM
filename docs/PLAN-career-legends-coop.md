@@ -249,7 +249,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the career's state (engine-free)
 
-1. ☐ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
+1. ☑ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
 2. ☐ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
 3. ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
 4. ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
@@ -310,7 +310,35 @@ file the item owns alone):
 
 # Wave A, the career's state
 
-## A1 ☐ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
+## A1 ☑ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
+
+**Landed.** `CareerOptions` (region, position, economy, pilot death, second chances, Ironman) is
+saved as an optional `options` object, written only when it differs from the defaults; a save
+without it, or missing a key, loads the default. `CareerTunes` is a record and `CareerTunes.For`
+derives a career's tunes from its options; `CareerState.Restore` re-derives them on load. The
+position sets starting cash and debt and a Privateer's doubled heat decay. The economy sets
+`FeeScale` (applied inside the board's fee roll, so the debrief pays what the board shows) and
+`CostScale` (inside `Market.BuyPrice` and `Workshop.RepairPrice`), and scales the costs the tunes
+hold: upkeep and its per-level share, upgrades, gas cells, fuel, the ferry fee and the law fee.
+Wages, hire fees, sale prices, ransoms, event cash and the arrears penalty are not scaled. Pilot
+death off folds each Killed chance into BadlyHurt, wingmen included; flight reads it through
+`CareerSortieSpec.PilotDeath`. Each region's start port is data: a `regionStart` flag on one
+`career_ports.json` row per region (Kapuai, Neah Bay, Hollywood, Sky Haven, Manhattan, a provisional
+default awaiting the user), and only the mooring moves, so Kapuai keeps the career seed. Privateer
+takes standing 40 with the start port's nation; Notorious heat 60 and standing -30 with every
+port-owning nation. The director's and `Relaunch`'s `CareerTunes.Default` reads go through the
+career's tunes; flight timing, footprint, ordnance and skill reads stay on Default until an option
+first touches them. Ironman forcing second chances off (decision 21) is not enforced here; A2 and
+C21 own it.
+
+**Verified.** `CareerOptionsTests` (24): the 12 pinned seeds' first offers under default options, a
+Colorado start leaving Kapuai's board identical, each position, each region's one start port and its
+threat floor, Generous and Harsh on a fee, a repair bill and the upkeep, pilot death off never
+Killed, pilot death through `SortieOf`, the store round trip and an older save. Agent run on lc-a1:
+-Filter career passed (units 9819, engine 29, goldens 14). The complete battery follows on the
+merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career is created with a set of options that is saved in its file, survives a reload,
 and decides its tunes: where it starts, what it starts with, how fees and costs scale, and whether

@@ -1033,7 +1033,8 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 - `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop, Market, Spoils, Hands, Jobs), and its operations: the day loop with its paydays, restocks and board refreshes, travel, and completing a sortie.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
-- `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class.
+- `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class, and a career's tunes derived from its options.
+- `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.
@@ -1042,7 +1043,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
 - `src/Session/Career/Hold.cs`, the zeppelin's hold: gun rounds per calibre and kind, rockets per weapon id.
-- `src/Session/Career/CareerPorts.cs`, the ports read from `CSVM/data/career_ports.json`, one per original chapter world, Barstow over the generated desert and Waimea over the generated islands, with their regions, positions and owner nations, and `PortState`, what a career keeps of each: shelf, recruits and board.
+- `src/Session/Career/CareerPorts.cs`, the ports read from `CSVM/data/career_ports.json`, one per original chapter world, Barstow over the generated desert and Waimea over the generated islands, with their regions, positions, owner nations and each region's start port, and `PortState`, what a career keeps of each: shelf, recruits and board.
 - `src/Session/Career/Zeppelin.cs`, the gang's zeppelin as an owned module of the career state: nine modules at levels 1 to 3 with their caps and factors, the upkeep, the shipyard's upgrades and gas cell repair, and the wrecked gas cells.
 - `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
 - `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.

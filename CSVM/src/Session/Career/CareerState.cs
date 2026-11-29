@@ -77,8 +77,12 @@ public sealed class CareerState
     /// <summary>Days since the career began; day 0 is the first.</summary>
     public int Day { get; private set; }
 
-    /// <summary>The economy numbers. Not saved: a career always runs on the current tunes.</summary>
+    /// <summary>The economy numbers, <see cref="CareerTunes.For"/> the <see cref="Options"/>. Not saved: a loaded career
+    /// re-derives them from the current tunes.</summary>
     public CareerTunes Tunes { get; private set; } = CareerTunes.Default;
+
+    /// <summary>The options the career was started with, saved with it.</summary>
+    public CareerOptions Options { get; private set; } = CareerOptions.Default;
 
     public Ledger Ledger { get; }
 
@@ -141,12 +145,15 @@ public sealed class CareerState
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
-    /// is rolled from the seed.</summary>
-    public static CareerState New(string name, ulong seed, IEnumerable<CustomPlaneDef> starters, CareerTunes? tunes = null)
+    /// is rolled from the seed. It runs on <paramref name="tunes"/> for <paramref name="options"/>, moored at the
+    /// region's start port with the position's heat and standing (<see cref="StartAt"/>).</summary>
+    public static CareerState New(string name, ulong seed, IEnumerable<CustomPlaneDef> starters, CareerTunes? tunes = null, CareerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(starters);
-        tunes ??= CareerTunes.Default;
-        var state = new CareerState(name, seed, new Ledger(tunes.StartingCash, tunes.StartingDebt)) { Tunes = tunes };
+        options ??= CareerOptions.Default;
+        tunes = (tunes ?? CareerTunes.Default).For(options);
+        var state = new CareerState(name, seed, new Ledger(tunes.StartingCash, tunes.StartingDebt)) { Tunes = tunes, Options = options };
+        state.StartAt();
         foreach (var build in starters)
         {
             var plane = new PlaneInstance(build);
@@ -163,7 +170,7 @@ public sealed class CareerState
         {
             port.Shelf.Restock(port.Seed, 0, tunes);
             port.Recruits.Restock(port.Seed, 0, tunes);
-            port.Board.Refresh(port.Seed, 0, tunes);
+            port.Board.Refresh(port.Seed, 0, tunes, state.Standing);
         }
 
         state.Market.RollBrokers();
@@ -485,10 +492,10 @@ public sealed class CareerState
         { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame };
     }
 
-    /// <summary>Restores a saved career exactly; the store's seam.</summary>
-    internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active)
+    /// <summary>Restores a saved career exactly, its tunes derived from its <paramref name="options"/>; the store's seam.</summary>
+    internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active, CareerOptions options)
     {
-        var state = new CareerState(name, seed, ledger) { Day = day };
+        var state = new CareerState(name, seed, ledger) { Day = day, Options = options, Tunes = CareerTunes.Default.For(options) };
         state.Jobs.ActiveContract = active;
         state._planes.AddRange(planes);
         foreach (var port in state.Voyage.Ports)
@@ -515,6 +522,27 @@ public sealed class CareerState
     {
         Workshop.Unqueue(plane);
         _planes.Remove(plane);
+    }
+
+    // A new career's mooring, heat and standing from its options, before its first boards roll at that standing.
+    // Only the mooring moves: every port keeps the seed it draws on, so Kapuai's board is a Kapuai start's.
+    private void StartAt()
+    {
+        var port = CareerPorts.StartOf(Options.Region);
+        Voyage.MoorAt(port.Id);
+        if (Options.Position == StartingPosition.Privateer)
+        {
+            Standing.Change(port.Nation, Tunes.PrivateerStart.Standing);
+        }
+        else if (Options.Position == StartingPosition.Notorious)
+        {
+            Notoriety.Heat = Tunes.NotoriousStart.Heat;
+            Notoriety.HeatRegion = port.Region;
+            foreach (string nation in CareerPorts.All.Select(p => p.Nation).Distinct())
+            {
+                Standing.Change(nation, Tunes.NotoriousStart.Standing);
+            }
+        }
     }
 
     // Away from port the shipyard holds its work and the queue runs at the trip's rate. A finished career's calendar stops.

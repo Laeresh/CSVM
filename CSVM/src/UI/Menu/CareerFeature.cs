@@ -103,9 +103,9 @@ public sealed class CareerFeature : IMenuFeature
             : null;
     }
 
-    /// <summary>Starts and saves a new career named <paramref name="name"/> and opens it. Refused,
-    /// with nothing written, when <see cref="NameRefusal"/> answers.</summary>
-    public bool Start(string name)
+    /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults
+    /// when null, and opens it. Refused, with nothing written, when <see cref="NameRefusal"/> answers.</summary>
+    public bool Start(string name, CareerOptions? options = null)
     {
         if (NameRefusal(name) != null)
         {
@@ -115,7 +115,7 @@ public sealed class CareerFeature : IMenuFeature
         var tunes = CareerTunes.Default;
         var starters = tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, StockFit(airframe)));
-        Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes);
+        Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
         Save();
         return true;
     }

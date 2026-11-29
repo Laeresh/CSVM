@@ -31,9 +31,9 @@ public sealed class Market
 
     /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
     /// less the best fit quartermaster's cut by skill, times the moored port owner's <see cref="CareerTunes.StandingPriceFactors"/>.
-    /// Every price at the port's shelf and market goes through here.</summary>
+    /// The economy's <see cref="CareerTunes.CostScale"/> multiplies it too. Every price at the port's shelf and market goes through here.</summary>
     public int BuyPrice(int catalogue) => (int)Math.Round(
-        catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())) * Tunes.StandingPriceFactors[_career.Standing.TierOf(_career.Voyage.Moored.Nation, Tunes)],
+        catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())) * Tunes.StandingPriceFactors[_career.Standing.TierOf(_career.Voyage.Moored.Nation, Tunes)] * Tunes.CostScale,
         MidpointRounding.AwayFromZero);
 
     /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:

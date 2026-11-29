@@ -823,6 +823,17 @@ Set when a career starts, shown in the career's save slot:
 | Second chances | On, Off |
 | Assisted flight | The existing assisted-flight settings, unchanged |
 
+The options are saved with the career and decide its tunes (`CareerTunes.For`); a save from before them loads
+with the defaults, which play as a career did before the options. Each region's start port is data
+(`regionStart` in `career_ports.json`): Kapuai, Neah Bay, Hollywood, Sky Haven and Manhattan. A start
+elsewhere than Kapuai leaves Kapuai's board as a Kapuai start's, since every port keeps its own seed.
+Debt-ridden starts with 6,000 in cash and 25,000 in debt; Privateer with 3,000, no debt, standing 40
+with the starting region's nation and heat cooling twice as fast; Notorious with 40,000, no debt, heat
+60 and standing -30 with every port's nation. Generous scales contract fees by 1.25 and prices, repairs,
+upkeep, upgrades, fuel and the law's and ferry fees by 0.8; Harsh by 0.8 and 1.25. Wages, sales and
+starting money are not scaled. With pilot death off every Killed roll is badly hurt instead, wingmen
+included. Every number is a provisional tune.
+
 ## Co-op
 
 A co-op career is the career of one **seated profile**, the host's, flown with the existing
