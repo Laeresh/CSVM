@@ -201,7 +201,6 @@ public class OriginalLogbookTests
         Assert.Equal(CareerPorts.All.Select(p => p.Name), pins.Select(r => r.Label));
         Assert.All(pins.Zip(CareerPorts.All), pin => Assert.True(pin.First.Contains(CareerMapPage.ChartSheets.PinAt(pin.Second).X, CareerMapPage.ChartSheets.PinAt(pin.Second).Y)));
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerMapPage.TravelKey);
-        Assert.Contains("Pick a port to see the trip", Lines(shell));
 
         // The moored port's tag refuses TRAVEL and says why.
         Press(shell, CareerMapPage.PortRowPrefix + "0");
@@ -492,7 +491,7 @@ public class OriginalLogbookTests
     {
         var shell = Bridge(logbook: true, out var career);
         var state = career.Current!;
-        Assert.Equal(new[] { "No contract taken", "Pick a job from the board, then ACCEPT it." }, CareerChartContent.Orders(state));
+        Assert.Equal(new[] { "No contract taken" }, CareerChartContent.Orders(state));
         Assert.Equal(new[] { "Next payday: day 7" }, CareerChartContent.Coming(state));
         Assert.Equal(state.Planes.Count + 1, CareerChartContent.Figures(state).Count);
         Assert.StartsWith("Debt $", CareerChartContent.Figures(state)[0], StringComparison.Ordinal);
@@ -581,7 +580,6 @@ public class OriginalLogbookTests
         Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerContractsPage.MoreRowPrefix, StringComparison.Ordinal));
         Assert.Contains("CONTRACT BOARD", Lines(shell));
-        Assert.Contains("Pick a job from the board, then ACCEPT it.", Lines(shell));
         Assert.Contains(CareerContractsContent.BoardTerms(state, state.Voyage.Board.Offers[0], career.Weather), Lines(shell));
 
         // A pick washes its row, shows THE JOB and its terms, and a point goes on the fee.
@@ -1052,9 +1050,10 @@ public class OriginalLogbookTests
         Assert.Equal(new[] { "None", career.RocketLabel(ChitRocket) }, Entries(shell).Select(r => r.Label));
         Assert.False(Row(shell, CareerSortieFlightCheck.AllPylonsKey).Enabled);
 
-        // CANCEL LOADOUT, the ammo board's key, drops the chit onto the roster with the cursor on the load cell.
-        Press(shell, CareerSortieFlightCheck.CancelKey);
-        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.CancelKey);
+        // Loads are live, so no ACCEPT: BACK TO THE ROSTER drops the chit onto the roster with the cursor on the load cell.
+        Assert.DoesNotContain(shell.Rows, r => r.Key == nameof(BoardButton.AcceptLoadout));
+        Press(shell, CareerSortieFlightCheck.RosterKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalWidgets.FieldKeyPrefix, StringComparison.Ordinal));
         Assert.Equal(CareerSortieFlightCheck.LoadKey(2), shell.FocusedKey);
     }
 
@@ -1080,22 +1079,23 @@ public class OriginalLogbookTests
         Assert.Equal(new[] { true, false, false, true }, Entries(shell).Select(r => r.Enabled));
         Assert.Contains("50", Lines(shell));
 
-        // Right steps over both to magnesium, left back to slug.
+        // Right steps over both to magnesium, left back to slug, each step written into the seat's order at once.
         shell.Step(new MenuCommands { MoveX = 1 });
-        Assert.Equal(AmmoKind.Magnesium, shell.Logbook.Ammo!.Loadout.Guns[gun]);
+        Assert.Equal(AmmoKind.Magnesium, draft.Picks[seat].Guns[gun]);
         Assert.Equal(Field(gun), shell.FocusedKey);
         shell.Step(new MenuCommands { MoveX = -1 });
-        Assert.Equal(AmmoKind.Slug, shell.Logbook.Ammo.Loadout.Guns[gun]);
+        Assert.Equal(AmmoKind.Slug, draft.Picks[seat].Guns[gun]);
 
-        // A picked line sets it; a greyed one does nothing. ACCEPT LOADOUT writes it into the seat.
+        // A picked line sets it live; a greyed one does nothing. Back keeps it.
         Press(shell, Entry((int)AmmoKind.DumDum));
-        Assert.Equal(AmmoKind.Slug, shell.Logbook.Ammo.Loadout.Guns[gun]);
+        Assert.Equal(AmmoKind.Slug, draft.Picks[seat].Guns[gun]);
         Press(shell, Entry((int)AmmoKind.Magnesium));
-        Assert.Equal(AmmoKind.Magnesium, shell.Logbook.Ammo.Loadout.Guns[gun]);
-        var (rounds, cost) = draft.Mount(seat, shell.Logbook.Ammo.Loadout, gun);
+        Assert.Equal(AmmoKind.Magnesium, draft.Picks[seat].Guns[gun]);
+        var (rounds, cost) = draft.Mount(seat, draft.Picks[seat], gun);
         Assert.True(cost > 0);
-        Assert.Equal(5000 - rounds, draft.Left(seat, shell.Logbook.Ammo.Loadout, new AmmoLine(calibre, AmmoKind.Magnesium)));
-        Press(shell, CareerSortieFlightCheck.AcceptKey);
+        Assert.Equal(5000 - rounds, draft.Left(seat, draft.Picks[seat], new AmmoLine(calibre, AmmoKind.Magnesium)));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(CareerSortieFlightCheck.LoadKey(seat), shell.FocusedKey);
         Assert.Equal(AmmoKind.Magnesium, draft.Picks[seat].Guns[gun]);
 
         // The roster's load cell and the chit's foot show the same sum of the mounts' costs.
@@ -1103,7 +1103,7 @@ public class OriginalLogbookTests
         Assert.Equal(total, draft.LoadCost(seat));
         Assert.Contains("Cost " + CareerWords.Money(total), Lines(shell));
         Press(shell, CareerSortieFlightCheck.LoadKey(seat));
-        Assert.Contains(Lines(shell), l => l.StartsWith("This plane's load costs " + CareerWords.Money(total) + ".", StringComparison.Ordinal));
+        Assert.Contains("Load cost " + CareerWords.Money(total), Lines(shell));
     }
 
     [Fact]
@@ -1118,16 +1118,16 @@ public class OriginalLogbookTests
         Assert.True(Row(shell, CareerSortieFlightCheck.AllPylonsKey).Enabled);
 
         Press(shell, CareerSortieFlightCheck.AllPylonsKey);
-        var pylons = shell.Logbook.Ammo!.Loadout.Pylons;
+        var pylons = draft.Picks[1].Pylons;
         Assert.Equal(new[] { ChitRocket, ChitRocket, null, null, ChitRocket, null, null, null }, pylons);
-        Assert.Equal(0, draft.Left(1, shell.Logbook.Ammo.Loadout, ChitRocket));
-        Assert.Equal((4, 4 * career.Current!.Tunes.RocketPrice(ChitRocket)), draft.Mount(1, shell.Logbook.Ammo.Loadout, CustomPlaneDef.GunSlots + 4));
+        Assert.Equal(0, draft.Left(1, draft.Picks[1], ChitRocket));
+        Assert.Equal((4, 4 * career.Current!.Tunes.RocketPrice(ChitRocket)), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots + 4));
 
         // On the fourth pylon the rocket stays listed, greyed with what the hold keeps, and a step skips it.
         Press(shell, Field(CustomPlaneDef.GunSlots + 5));
         Assert.False(Row(shell, Entry(1)).Enabled);
         shell.Step(new MenuCommands { MoveX = 1 });
-        Assert.Null(shell.Logbook.Ammo.Loadout.Pylons[5]);
+        Assert.Null(draft.Picks[1].Pylons[5]);
     }
 
     [Fact]
@@ -2265,7 +2265,7 @@ public class OriginalLogbookTests
         Assert.All(state.Hands.Crew, c => Assert.Contains(CareerCrewContent.ListLine(state, c), lines));
         Assert.Contains("THE ARTICLES", lines);
         Assert.Contains(CareerCrewContent.WageBillLine(state), lines);
-        Assert.Contains(CareerCrewContent.ArticlesLine(state), lines);
+        Assert.Contains(CareerCrewContent.ArticlesLine(state, hint: false), lines);
         Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Wages), lines);
 
         // A pick washes its row and lays its personnel file over the right page, hiding the recruits. The file holds the
@@ -2380,7 +2380,7 @@ public class OriginalLogbookTests
         Press(shell, CareerCrewPage.ArticlesRowPrefix + "1");
         Assert.Equal(ArticlesMode.Shares, state.Hands.ArticlesMode);
         Assert.Equal(CareerCrewSpread.ChangeKey, shell.FocusedKey);
-        Assert.Contains("Shares in force. A choice takes effect now.", Lines(shell));
+        Assert.Contains("Shares in force.", Lines(shell));
         Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Shares), Lines(shell));
         Assert.Contains("Wage bill $0 a week", Lines(shell));
 
@@ -2781,7 +2781,6 @@ public class OriginalLogbookTests
         // The prizes lead the gang's planes, each marked PRIZE; the first is picked with SELL and KEEP.
         Assert.Equal(found.Select(p => p.Build.Name).Concat(state.Planes.Select(p => p.Build.Name)), AircraftRows(shell).Select(r => r.Label));
         Assert.Equal(2, Lines(shell, page: false).Count(l => l.Text == "PRIZE"));
-        Assert.Contains("KEEP puts it on the deck.", Lines(shell));
         var lines = CareerPortContent.AircraftLines(career, state, sell: true);
         Assert.Equal(("SELL", "KEEP"), (Row(shell, lines[0].Key).Label, Row(shell, lines[0].KeepKey!).Label));
 
@@ -2809,7 +2808,6 @@ public class OriginalLogbookTests
         Assert.True(state.HangarFull);
         Press(shell, OriginalLogbookScreen.TabKey(5));
         Press(shell, CareerAircraftSpread.SellKey);
-        Assert.Contains("The deck is full: KEEP asks which plane to sell.", Lines(shell));
 
         // KEEP lays the question over the right page: a SELL with its price for each gang plane, then CANCEL.
         string keep = CareerPortContent.AircraftLines(career, state, sell: true)[0].KeepKey!;

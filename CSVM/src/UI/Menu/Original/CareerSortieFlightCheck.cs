@@ -16,18 +16,13 @@ namespace CSVM.UI.Menu.Original;
 /// the roster: four seats, each with a pilot, a plane and a load cell, and LAUNCH and BRIEFING under the board. A wingman's
 /// pilot cell or a plane cell lifts the roster to that seat's pick list. A pick drops it back with the change made, and a
 /// pilot or plane another seat holds swaps places. The load cell lifts it to the seat's armourer's chit, whose content,
-/// keys and greying are the original ammo board's (<see cref="CareerAmmoPage"/>). The content and every rule are the
+/// keys and greying are the original ammo board's (<see cref="CareerAmmoPage"/>), each pick live. The content and every rule are the
 /// <see cref="CareerSortieDraft"/>'s the scrapbook's sortie host holds, the original flight check's.
 /// </summary>
 internal sealed class CareerSortieFlightCheck : CareerSortiePage
 {
     /// <summary>The chit's action that puts the focused pylon's rocket on every hardpoint that takes it.</summary>
     public const string AllPylonsKey = "LB_ALL_PYLONS";
-
-    /// <summary>ACCEPT LOADOUT and CANCEL LOADOUT under the chit, the ammo board's keys.</summary>
-    public const string AcceptKey = nameof(BoardButton.AcceptLoadout);
-
-    public const string CancelKey = nameof(BoardButton.CancelLoadout);
 
     /// <summary>A seat's pilot cell ahead of its seat, as <c>LB_PILOT_1</c>; the captain's never opens.</summary>
     public const string PilotKeyPrefix = "LB_PILOT_";
@@ -122,8 +117,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
     }
 
-    /// <summary>Back drops a lifted sheet onto the roster, the chit's edits discarded as CANCEL LOADOUT does; else it steps
-    /// back to the briefing.</summary>
+    /// <summary>Back drops a lifted sheet onto the roster, the chit's loads kept as each pick set them; else it steps back to
+    /// the briefing.</summary>
     public override bool Back()
     {
         if (!_clip.Lifted)
@@ -131,7 +126,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             return base.Back();
         }
 
-        Chit()?.Discard();
         Drop();
         return true;
     }
@@ -153,7 +147,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             int entry = (((field.Selected + (n * Math.Sign(direction))) % count) + count) % count;
             if (field.IsAllowed(entry))
             {
-                ammo.Take(row, entry);
+                Live(ammo, ammo.Take(row, entry));
                 break;
             }
         }
@@ -380,6 +374,15 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         });
     }
 
+    // A chit pick is written into the seat at once through the ammo board's ACCEPT, so its rules and refusals stay the board's.
+    private static void Live(CareerAmmoPage ammo, bool taken)
+    {
+        if (taken)
+        {
+            ammo.Commit();
+        }
+    }
+
     // The roster: the heading, the cells' headings, each seat's band and the refusal of a launch the picks do not make.
     private void ComposeRoster(CareerSortieDraft draft, BoardLayers layers)
     {
@@ -432,7 +435,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
     }
 
-    // A lifted sheet: its heading and count, each entry that shows, the bar while it scrolls and the swap rule at its foot.
+    // A lifted sheet: its heading and count, each entry that shows and the bar while it scrolls.
     // The seat's own entry is washed, and one that cannot be picked is faded with why.
     private void ComposeList(CareerSortieDraft draft, BoardLayers layers)
     {
@@ -545,7 +548,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private CareerAmmoPage? Chit() => _clip.Showing == FlightSheet.Chit && Router.Draft != null ? Router.Ammo : null;
 
     // The chit's rows: one per mount, then the focused mount's list of what the hold has and, on a pylon, the action for all
-    // hardpoints. ACCEPT LOADOUT and CANCEL LOADOUT come last. The focused mount follows the cursor while it is on a mount.
+    // hardpoints. BACK TO THE ROSTER comes last. The focused mount follows the cursor while it is on a mount.
     private void ChitRows(CareerAmmoPage ammo, List<OriginalRow> rows)
     {
         // The pointer's hover moves the focus too, over the mounts on its way to the list, so only a press picks for it.
@@ -576,27 +579,21 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 actionWidth, LinePitch, ammo.Loadout.Pylons[_mount - CustomPlaneDef.GunSlots] != null, 0, null));
         }
 
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(AcceptKey, "ACCEPT LOADOUT", 0, 2, true));
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(CancelKey, "CANCEL LOADOUT", 1, 2, true));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 0, 2, true));
     }
 
-    // A chit press: a mount focuses it, a line of the hold sets the focused mount's load, and the action fills every
-    // hardpoint. ACCEPT and CANCEL go back to the roster, ACCEPT writing the working copy into the seat as the ammo board's.
+    // A chit press: a mount focuses it, a line of the hold sets the focused mount's load live, and the action fills every
+    // hardpoint. BACK TO THE ROSTER drops the chit with the loads kept.
     private void ActivateChit(CareerAmmoPage ammo, OriginalRow row)
     {
-        if (row.Key == AcceptKey)
+        if (row.Key == RosterKey)
         {
-            ammo.Commit();
-            Drop();
-        }
-        else if (row.Key == CancelKey)
-        {
-            ammo.Discard();
             Drop();
         }
         else if (row.Key == AllPylonsKey && _mount >= CustomPlaneDef.GunSlots)
         {
             ammo.RocketOnEveryPylon(_mount);
+            Live(ammo, true);
         }
         else if (OriginalWidgets.Indexed(row.Key, OriginalWidgets.FieldKeyPrefix) is { } mount && ammo.Combo(mount) != null)
         {
@@ -604,7 +601,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
         else if (OriginalWidgets.Entry(row.Key) is { } entry)
         {
-            ammo.Take(_mount, entry);
+            Live(ammo, ammo.Take(_mount, entry));
         }
     }
 
@@ -634,7 +631,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
         int total = mounts.Sum(m => draft.Mount(seat, pick, m).Cost);
         layers.Lines.Add(new BoardLine(
-            string.Format(CultureInfo.InvariantCulture, "This plane's load costs {0}. LEFT is what the hold keeps once every flying plane is loaded.", CareerWords.Money(total)),
+            "Load cost " + CareerWords.Money(total),
             CareerClipboard<FlightSheet>.WritingX, FootY, CareerClipboard<FlightSheet>.WritingWidth, DetailSize, BoardInk.Row, Colour: Faded)
         {
             Height = FootRoom - 2f,

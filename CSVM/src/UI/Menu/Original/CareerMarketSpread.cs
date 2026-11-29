@@ -150,11 +150,10 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         ComposeHeading(layers, cells[1], right: true);
         Write(layers, (_sell ? "In the hold: " : "On the shelf: ") + cells[0], right, BodyTop, TextWidth, RowSize, bold: true);
         Write(layers, (_sell ? "The port pays " : "Price ") + cells[2], right, BodyTop + LinePitch, TextWidth, RowSize, bold: true);
-        Block(layers, new[]
+        if (_sell)
         {
-            _sell ? CareerPortContent.SalePays(state) : $"A press buys one lot of {PortShelf.RoundsPerLot} rounds, or one rocket, gun or engine, into the hold.",
-            _sell ? "A press sells one; a crate kind's ALL sells every crate." : "Gun rounds are for the calibres the gang's planes mount.",
-        }, right, NoteTop, TextWidth, 14f);
+            Block(layers, new[] { CareerPortContent.SalePays(state) }, right, NoteTop, TextWidth, 14f);
+        }
         if (lines[pick].Why is { } why)
         {
             Write(layers, why + ".", right, RefusalY, TextWidth, DetailSize, bold: false, Alarm);

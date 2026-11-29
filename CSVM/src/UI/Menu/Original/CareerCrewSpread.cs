@@ -321,7 +321,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
 
         Write(layers, "THE ARTICLES", left, ArticlesTop, TextWidth, DetailSize, bold: true);
         layers.Lines.Add(new BoardLine(WageBillLine(state), left, ArticlesTop, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
-        Write(layers, ArticlesLine(state), left, ArticlesTop + ArticlesPitch + 3f, TextWidth, DetailSize, bold: false);
+        Write(layers, ArticlesLine(state, hint: false), left, ArticlesTop + ArticlesPitch + 3f, TextWidth, DetailSize, bold: false);
         Write(layers, ArticlesPay(state.Tunes, state.Hands.ArticlesMode), left, ArticlesTop + (2f * ArticlesPitch) + 3f, TextWidth, DetailSize, bold: false, Faded);
 
         if (Pick(state) is { } pick)

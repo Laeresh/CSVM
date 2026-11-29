@@ -219,18 +219,10 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         Block(layers, new[] { CareerHangarContent.ConditionLine(state, plane) }, right, ConditionTop, TextWidth, 13f);
         int whole = plane.WholeValue;
         Write(layers, (_sell ? "The port pays " : "Price ") + Cells(line.Text)[2], right, PriceTop, TextWidth, RowSize, bold: true);
-        var sum = new List<string>
-        {
-            _sell
-                ? $"Sold whole: its value {Money(whole)} fetches {Money(state.Market.SellPrice(whole))} here, less the repair quote of {Money(state.Workshop.ShopQuote(plane).Cost)}."
-                : $"Its value as fitted, {Money(whole)}, at the port's buy price.",
-        };
-        if (line.KeepKey != null)
-        {
-            sum.Add(state.HangarFull ? "The deck is full: KEEP asks which plane to sell." : "KEEP puts it on the deck.");
-        }
-
-        Block(layers, sum, right, PriceTop + 22f, TextWidth, 14f);
+        var sum = _sell
+            ? $"Sold whole: its value {Money(whole)} fetches {Money(state.Market.SellPrice(whole))} here, less the repair quote of {Money(state.Workshop.ShopQuote(plane).Cost)}."
+            : $"Its value as fitted, {Money(whole)}, at the port's buy price.";
+        Block(layers, new[] { sum }, right, PriceTop + 22f, TextWidth, 14f);
         if (line.Why is { } why)
         {
             Write(layers, why + ".", right, RefusalY, TextWidth, DetailSize, bold: false, Alarm);
@@ -298,7 +290,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         layers.Fills.Add(new BoardFill(RightPageX + 10f, PageY + 6f, PageWidth - 20f, PageHeight - 8f, 58, 47, 31, Border: true));
         ComposeHeading(layers, "THE DECK IS FULL", right: true);
         var found = state.Spoils.FoundPlanes[keeping];
-        Block(layers, new[] { "Sell a plane to keep " + found.Build.Name + ".", "It is sold whole at the price on its plaque." }, x, BodyTop, TextWidth, 14f);
+        Block(layers, new[] { "Sell a plane to keep " + found.Build.Name + "." }, x, BodyTop, TextWidth, 14f);
         var ask = CareerPortContent.TradeLines(Career, state, market: false, keeping, _ => { });
         if (ask.Find(a => a.Why != null).Why is { } why)
         {

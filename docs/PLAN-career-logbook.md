@@ -971,6 +971,8 @@ its full height, since TRAVEL stands on it. Captures `tags/chart-tag-2` and the 
 
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
+*Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): the telegram drops "Pick a job from the board, then ACCEPT it." (`CareerChartContent.Orders`), and the moored note drops "Pick a port to see the trip" (`CareerMapContent.StatusLines` with `prompt: false`; the scrapbook map keeps it).
+
 **Original approach (kept for reference).**
 **Goal.** The Chart tab is the career's hub: the map with pins, the picked port's tag with TRAVEL,
 the moored tag, WAIT A DAY and SKIP, the standing-orders telegram, the week's note, the figures
@@ -1084,6 +1086,8 @@ focuses that seventh, whose tag hangs above it. Captures `tags/contracts-tag-bel
 passed; `-Filter menu-original` 36 passed, engine errors clean.
 
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
+
+*Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): THE JOB drops "Pick a job from the board, then ACCEPT it." and stays blank until a pick.
 
 **Original approach (kept for reference).**
 
@@ -1420,6 +1424,8 @@ $18,000", Gun 9, Air 8, Nerve 8, Team 7, then "Pilot, $817 a week, RivalAce", "R
 
 **Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
+*Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): the Articles line drops the first day's " A choice takes effect now." (`CareerCrewContent.ArticlesLine` with `hint: false`; the scrapbook crew page keeps it).
+
 **Original approach (kept for reference).**
 
 **Goal.** The Crew tab lists the crew on the left and shows the picked member's file, skills and
@@ -1514,6 +1520,8 @@ engine, the .30 Dum-dum lot and the Armor-piercing rockets; the crate picked, "I
 pays $1,200", the sale page's 40 % line with the broker's, SELL live).
 
 **Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
+
+*Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): BUY's note drops "A press buys one lot of 100 rounds, or one rocket, gun or engine, into the hold." and "Gun rounds are for the calibres the gang's planes mount.", SELL's "A press sells one; a crate kind's ALL sells every crate."; SELL keeps `SalePays`. Capture: `.scratch/logbook/captures/hints/market-buy-1920x1080.png`.
 
 **Original approach (kept for reference).**
 
@@ -1710,6 +1718,8 @@ $4,191", its sum with a $0 quote, the full-deck note, SELL and KEEP) and `aircra
 over the right page, "Sell a plane to keep Hellhound 1.", three priced SELL plaques and CANCEL).
 
 **Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
+
+*Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): a prize's sheet drops "KEEP puts it on the deck." and "The deck is full: KEEP asks which plane to sell.", and the full-deck sheet drops "It is sold whole at the price on its plaque." Captures: `.scratch/logbook/captures/hints/aircraft-sell-1920x1080.png`, `aircraft-full-1920x1080.png`.
 
 **Original approach (kept for reference).**
 
@@ -2821,6 +2831,12 @@ and THE MOJAVE DESERT COAST on two, centred on the tilted card (`crop-briefing-d
 `CareerSortieTests`, `OriginalCareerSidesTests`, `CareerBriefingMapTests`, `PageOverlayTests`, `LogbookArtTests` and
 `ComposedBoardTests`, 190 passed; every unit test matching Career, Campaign, Original or Logbook, 1719 passed; `-Filter
 menu-original` 36 engine suites passed; `-Filter career` 27 passed.
+
+**Verified.** <pending orchestrator run>
+
+*Live loads* (the user's decision "Set loads live"). Every pick on the chit takes effect at once, as the roster's pilot and plane picks do, and supersedes the ACCEPT and CANCEL flow above. A sideways step, a pressed line and SAME ON EVERY HARDPOINT each commit through the ammo board's ACCEPT path once the pick changed something (`CareerSortieFlightCheck.Live` calls `CareerAmmoPage.Commit`, so `CareerSortieDraft.Commit` writes the seat and saves the kept rockets), and the board's greying and refusals are unchanged. ACCEPT LOADOUT and CANCEL LOADOUT are gone from the chit: BACK TO THE ROSTER (`RosterKey`, the pick sheets' plaque) stands under the board, and it and Back drop the chit with the loads kept and the cursor on the load cell. SAME ON EVERY HARDPOINT stays the row above the hold's list. The scrapbook's ammo board keeps ACCEPT and CANCEL until D41. Tests in `OriginalLogbookTests.cs`: each step and pressed line reads back from `draft.Picks` at once and Back keeps it, the chit has no `AcceptLoadout` row, and the all-hardpoints action lands in the seat; the `career-logbook-chit` journey returns through BACK TO THE ROSTER. The user's other C35 answers: the title card on a chapter chart names the port ("The port's name"), which `ChartName` already does (KAPUAI ISLANDS in the capture); the chit's prices are the catalogue's ("Catalogue price"), as above.
+
+*Hint lines.* The user does not want faded sentences that explain a control (they removed the flight check's swap hint and said of the refit's paint sheet "Again no description text "APPLY TO GANG...""): the chit's foot drops "LEFT is what the hold keeps once every flying plane is loaded." and reads "Load cost $N". Capture: `.scratch/logbook/captures/hints/flight-chit-1920x1080.png`.
 
 **Verified.** <pending orchestrator run>
 

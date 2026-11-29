@@ -211,7 +211,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         ComposeWatches(layers, state, Watches);
 
         var picked = _pick is { } pick ? CareerPorts.All[pick] : null;
-        var moored = CareerMapContent.StatusLines(state, picked, _trip, null);
+        var moored = CareerMapContent.StatusLines(state, picked, _trip, null, prompt: false);
         Paper(layers, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
         if (picked != null)
         {

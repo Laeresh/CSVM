@@ -16,7 +16,7 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerChartContent
 {
-    /// <summary>The telegram: the contract taken in the bridge's two lines, else the board's prompt, then
+    /// <summary>The telegram: the contract taken in the bridge's two lines, else that none is, then
     /// the camera plane while it waits for a contract. A finished career says so instead.</summary>
     public static List<string> Orders(CareerState state)
     {
@@ -28,7 +28,7 @@ internal static class CareerChartContent
 
         var lines = state.Jobs.ActiveContract is { } active
             ? new List<string> { "Contract: " + CareerBridgeContent.OfferHead(active), CareerBridgeContent.OfferTerms(active) }
-            : new List<string> { "No contract taken", "Pick a job from the board, then ACCEPT it." };
+            : new List<string> { "No contract taken" };
         if (state.Jobs.PendingEventSortie == EventSortieKind.CameraPlane)
         {
             lines.Add("The studio's camera plane flies with the next contract");

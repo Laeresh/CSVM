@@ -124,11 +124,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         var (pick, terms) = _board.Bargain;
         var picked = Picked(state, pick);
         var job = state.Jobs.ActiveContract ?? picked;
-        if (job == null)
-        {
-            Write(layers, "Pick a job from the board, then ACCEPT it.", right, BodyTop, TextWidth, DetailSize, bold: false);
-        }
-        else
+        if (job != null)
         {
             Write(layers, BoardHead(state, job, weather), right, BodyTop, TextWidth, RowSize, bold: true);
             var lines = JobLines(state, job, weather);

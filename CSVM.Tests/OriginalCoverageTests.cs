@@ -241,8 +241,8 @@ public class OriginalCoverageTests : IDisposable
                 CareerSortieFlightCheck.PilotKeyPrefix + seat, CareerSortieFlightCheck.PlaneKey(seat), CareerSortieFlightCheck.LoadKey(seat),
             }).Append(CareerSortieFlightCheck.LaunchKey).ToArray()),
         new("career-logbook-chit", OriginalScreen.CareerFlightCheck, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
-            new[] { nameof(BoardButton.CancelLoadout), SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true,
-            Expect: new[] { nameof(BoardButton.AcceptLoadout), nameof(BoardButton.CancelLoadout) }),
+            new[] { CareerSortieFlightCheck.RosterKey, SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true,
+            Expect: new[] { CareerSortieFlightCheck.RosterKey }),
 
         // The logbook's debrief clipboard: CONTINUE lands on the Chart, or with a pool waiting turns to the salvage sheet,
         // whose DONE lands there. Back on the Chart leaves the career.
