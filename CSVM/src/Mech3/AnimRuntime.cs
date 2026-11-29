@@ -77,6 +77,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// owns. Suppressed lifts are counted and reported, never silently dropped.</summary>
     public bool SuppressRootLift;
 
+    /// <summary>A generated world's volcano: the chapter def whose puffers emit at its vent, a world point, in place of the
+    /// chapter's own crater (PLAN-generated-biomes B10). Null everywhere else.</summary>
+    public (string Def, Vector3 At)? PufferMove;
+
     /// <summary>Refuses a COLLISION's damage on a struck destructible while the contact itself
     /// stands. Wired to <c>ZeppelinRuntime.GateCollisionDamage</c> so a rammed gasbag takes
     /// nothing; null gates nothing. It sits on the sink every rig shares, so AI aircraft need no
@@ -523,6 +527,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     private readonly HashSet<AnimDefinition> _everStarted = new();
 
     private readonly Dictionary<string, int> _unhandled = new(StringComparer.Ordinal);
+
+    // Each PufferMove event's payload with its offset moved to the vent, by the authored payload.
+    private readonly Dictionary<AnimData, AnimData> _moved = new(ReferenceEqualityComparer.Instance);
 
     // WAIT_FOR_COMPLETION: callee name -> how many holds it took. NAMES, not just a total: a hold's
     // whole effect is to keep a caller's sequence (and therefore its instance) alive longer, so it
@@ -3557,7 +3564,21 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // emitter is a no-op and a miss is already counted by name. Read off the director's own
         // total rather than re-deriving the verdict here.
         int built = Emitters.Built;
-        Emitters.Assert(pufferName, host, def, anchor, ev.Data);
+        var data = ev.Data;
+        if (PufferMove is { } move && string.Equals(def.AnimName ?? def.Name, move.Def, StringComparison.OrdinalIgnoreCase))
+        {
+            // The authored offset is a world point off world1 at the origin, so the vent replaces it whole. Kept per
+            // event, since a looping def re-asserts every frame.
+            if (!_moved.TryGetValue(ev.Data, out var moved))
+            {
+                _moved[ev.Data] = moved = new AnimData(new Dictionary<string, object?>(ev.Data.Props)
+                {
+                    ["translate"] = new Dictionary<string, object?> { ["x"] = move.At.X, ["y"] = move.At.Y, ["z"] = move.At.Z },
+                });
+            }
+            data = moved;
+        }
+        Emitters.Assert(pufferName, host, def, anchor, data);
         if (Emitters.Built != built)
             _opsApplied++;
     }

@@ -119,7 +119,7 @@ public class BiomeProfileTests
     public void ANumberIsSetByItsKey()
     {
         var desert = BiomeProfile.Load(DesertPath);
-        Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells" },
+        Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells", "volcanoes.cones" },
             BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));
         Assert.DoesNotContain(BiomeProfile.Numbers, n => n.Key.StartsWith("map.sea_colour", StringComparison.Ordinal));
         Assert.Equal((130.0, 0.7, 2.0), (desert.Number("hills.depth"), desert.Number("rock_slope"), desert.Number("sea.noise_gain")));

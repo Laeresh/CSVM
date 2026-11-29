@@ -31,6 +31,12 @@ public static class GeneratedWorld
     /// <summary>The stage spec's suffix asking for a biome's <see cref="BiomeProfile.Coast"/> layout.</summary>
     public const string CoastSuffix = "-coast";
 
+    /// <summary>The <see cref="Landmark.Kind"/> of an active volcano, whose position is its vent.</summary>
+    public const string VolcanoKind = "volcano";
+
+    /// <summary>The <see cref="Landmark.Kind"/> of a dormant volcanic cone.</summary>
+    public const string ConeKind = "cone";
+
     /// <summary>The middle of a 12 km chapter's <c>world1</c> area, -12288..0 on both axes (C1, C2, C4). A grid lays at its
     /// chapter's own middle, <see cref="Grid.Centre"/>; this is the one a reader without a grid assumes.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
@@ -207,6 +213,7 @@ public static class GeneratedWorld
             BeachEdge = AddMaterial(gamez, g.Beach.Edge!, sand),
             Surf = surf,
             SurfTint = WaterLook(gamez, surf).Tint,
+            Crater = profile.Volcanoes.CraterTexture.Length > 0 ? MostUsedMaterial(gamez, profile.Volcanoes.CraterTexture) : -1,
         };
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
@@ -239,6 +246,16 @@ public static class GeneratedWorld
                 gamez.Nodes.Add(node);
                 cells.Add(new List<int> { node.Index });
             }
+        }
+        // The chapter's volcano def binds on its root node, which left with the chapter's ground. An empty node of its name
+        // lets it run; the runtime moves its puffers to the vent (AnimRuntime.PufferMove).
+        if (terrain.Volcano is { } volcano && profile.Volcanoes.Anim.Length > 0)
+        {
+            var root = new GameZNode { Kind = "Object3d", Name = profile.Volcanoes.Anim, Index = gamez.Nodes.Count };
+            gamez.Nodes.Add(root);
+            int col = Math.Clamp((int)MathF.Floor((volcano.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
+            int row = Math.Clamp((int)MathF.Floor((highZ - volcano.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
+            cells[(row * ChunksPerSide) + col].Add(root.Index);
         }
         int objects = AddObjects(gamez, terrain, cells, left, highZ, donors);
         terrain.Borrowed = donors.Textures;
@@ -788,9 +805,10 @@ public static class GeneratedWorld
                 var ground = t.GroundAt(qx, qz);
                 var middle = (mesh.Vertices[corners[0]] + mesh.Vertices[corners[2]]) * 0.5f;
                 bool bare = t.Noise(middle.X, middle.Z, density.Metres, 2) < density.BareBelow;
+                var vent = palette.Crater >= 0 && ground == Ground.Rock ? t.CraterVent(middle.X, middle.Z) : null;
                 int material = ground switch
                 {
-                    Ground.Rock => palette.Rock,
+                    Ground.Rock => vent != null ? palette.Crater : palette.Rock,
                     Ground.Paved => palette.Paved,
                     Ground.Beach => palette.Beach,
                     Ground.Scrub => bare ? palette.ScrubBare : palette.Scrub,
@@ -832,7 +850,10 @@ public static class GeneratedWorld
                         var v = mesh.Vertices[c];
                         poly.VertexIndices.Add(c);
                         float su = (v.X / repeat) + UvOffset.X, sv = (v.Z / repeat) + UvOffset.Y;
-                        poly.UvCoords.Add(painted?.Invoke(v.X, v.Z) ?? new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
+                        // A crater mirrors its texture four ways round the vent, (1, 1) there and (0, 0) at the lip's
+                        // corners, as C3's volcano1 lays crateredge.
+                        poly.UvCoords.Add(vent is { } at ? new Vector2(1f - (MathF.Abs(v.X - at.X) / t.CraterLip), 1f - (MathF.Abs(v.Z - at.Y) / t.CraterLip))
+                            : painted?.Invoke(v.X, v.Z) ?? new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
                         float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                         float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                         // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
@@ -1027,7 +1048,9 @@ public static class GeneratedWorld
                 continue;
             }
             var next = t.GroundAt(nx, nz);
-            int edge = next == Ground.Rock && ground != Ground.Rock ? palette.RockEdge
+            // A crater's crateredge fades to forest itself, so no rock edge rings it.
+            bool crater = palette.Crater >= 0 && t.CraterAt(origin.X + ((dx + 0.5f) * MeshMetres), origin.Z + ((dz + 0.5f) * MeshMetres));
+            int edge = next == Ground.Rock && ground != Ground.Rock && !crater ? palette.RockEdge
                 : next == Ground.Scrub && ground == Ground.Sand ? palette.ScrubEdge
                 : next == Ground.Beach && ground is Ground.Sand or Ground.Scrub ? palette.BeachEdge
                 : -1;
@@ -1228,6 +1251,11 @@ public static class GeneratedWorld
     /// and radius, at <see cref="Position"/> on the ground under its middle.</summary>
     public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius, string? Chapter = null);
 
+    /// <summary>A landmark the grid lays for a mission to name: a <see cref="VolcanoKind"/> at its vent or a dormant
+    /// <see cref="ConeKind"/> at its top, on the ground. The <see cref="Radius"/> is its foot's. A dormant cone's top or
+    /// caldera floor is level out to <see cref="PadRadius"/> at the position's height, room for a base; 0 has none.</summary>
+    public readonly record struct Landmark(string Kind, Vector3 Position, float Radius, float PadRadius);
+
     // The materials the biome paints with: the chapter's three ground materials, whose textures AddTextures
     // replaces, and the biome's own overlays, bare grounds and paving. Water is the chapter's sea as drawn.
     // Paints holds a material per paint texture the world can draw.
@@ -1242,6 +1270,9 @@ public static class GeneratedWorld
         public int Surf { get; init; }
 
         public Color SurfTint { get; init; }
+
+        /// <summary>The chapter material a crater draws in, -1 where the profile names none.</summary>
+        public int Crater { get; init; }
     }
 
     // A polygon corner being cut: its position, normal and shore distance (the surf ring's U).
@@ -1258,6 +1289,10 @@ public static class GeneratedWorld
         private readonly int _fold;
         private readonly SeamTiles _tiles;
         private readonly BiomeProfile _profile;
+
+        // The volcanic cones the grid laid (B10), empty where the profile lays none.
+        private readonly List<Cone> _cones;
+
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
         // A summed-area table of the channel samples above 0, (Samples + 1) a side, made on the first BedReaches.
@@ -1329,6 +1364,7 @@ public static class GeneratedWorld
             var rise = BoxShare(h => Math.Clamp((h - basin) / 40f, 0f, 1f), hills.ClearMetres);
             int Folded(int i) => (int)MathF.Round((FoldBorder((i * Spacing) - HalfExtent, HalfExtent, BorderMetres) + HalfExtent) / Spacing);
             _wash = Channels();
+            var cones = _cones = Cones(holdBeyond);
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
             var rowHighest = new float[Samples];
             System.Threading.Tasks.Parallel.For(0, Samples, j =>
@@ -1351,6 +1387,11 @@ public static class GeneratedWorld
                         // Grown in over the first metres of tile above the sea, not with the inland share: a highland's coast is a cliff.
                         _h[(j * Samples) + i] += high * Mathf.SmoothStep(0f, cliffTile, tile);
                     }
+                    foreach (var cone in cones)
+                    {
+                        // A cone stands over the ground beneath it, which shows through only where it rises higher.
+                        _h[(j * Samples) + i] = Math.Max(_h[(j * Samples) + i], ConeTop(cone, x, z));
+                    }
                     highest = Math.Max(highest, _h[(j * Samples) + i]);
                 }
                 rowHighest[j] = highest;
@@ -1362,7 +1403,7 @@ public static class GeneratedWorld
 
             // Sand and scrub near the sea are beach (none in a world without sea, 99 m up at least). Steep sand and scrub in
             // hill country are rock, as the tool would draw them. Under a highland only a quad below the cliff's top is
-            // rock, so its slopes keep their jungle as C3's do. Elsewhere the tile's ground stands.
+            // rock, so its slopes keep their jungle as C3's do. Cones take ConeGround's rule; elsewhere the tile's ground stands.
             int stride = (int)(MeshMetres / Spacing);
             float rockSlope = _profile.RockSlope;
             for (int qz = 0; qz < _quads; qz++)
@@ -1374,7 +1415,12 @@ public static class GeneratedWorld
                     float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
                     float low = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11)), high = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
                     float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
-                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f))
+                    int cone = ConeGround(mx, mz);
+                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 2)
+                    {
+                        g = (byte)Ground.Rock;
+                    }
+                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f))
                     {
                         g = (byte)Ground.Rock;
                         SteepQuads++;
@@ -1409,6 +1455,7 @@ public static class GeneratedWorld
             }
             Objects = objects;
             Paths = paths;
+            Landmarks = cones.ConvertAll(c => new Landmark(c.Active ? VolcanoKind : ConeKind, new Vector3(c.X, HeightAt(c.X, c.Z), c.Z), Foot(c), c.Pad));
         }
 
         /// <summary>The placed tiles' AI path pieces as world (x, z) polylines, port to hub. Meeting tiles' ports coincide.</summary>
@@ -1468,6 +1515,16 @@ public static class GeneratedWorld
         /// <summary>The tiles' sand and scrub quads the hills tip past <see cref="BiomeProfile.RockSlope"/>, drawn as rock.</summary>
         public int SteepQuads { get; }
 
+        /// <summary>The volcanic cones as landmarks a mission can name, the active volcano first on a seed that has one
+        /// (PLAN-generated-biomes B10). Empty where the profile lays no cone.</summary>
+        public IReadOnlyList<Landmark> Landmarks { get; }
+
+        /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
+        public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>Half the side of a crater's lip square round its vent, the crater's radius in whole mesh quads. C3's
+        /// <c>crateredge</c> spans 128 m round its 112 m crater.</summary>
+        internal float CraterLip => MathF.Ceiling(_profile.Volcanoes.CraterMetres / MeshMetres) * MeshMetres;
 
         /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
@@ -1622,6 +1679,24 @@ public static class GeneratedWorld
             return (r.Lift * region) + ridge;
         }
 
+        /// <summary>Whether a world point lies on a cone's crater or its lip, the rock that draws in the profile's
+        /// <see cref="BiomeProfile.VolcanoTune.CraterTexture"/>.</summary>
+        internal bool CraterAt(float x, float z) => CraterVent(x, z) != null;
+
+        /// <summary>The vent of the crater whose lip square holds a world point, null off every crater.</summary>
+        internal Vector2? CraterVent(float x, float z)
+        {
+            float lip = CraterLip;
+            foreach (var c in _cones)
+            {
+                if (c.Crater && MathF.Abs(x - c.X) < lip && MathF.Abs(z - c.Z) < lip)
+                {
+                    return new Vector2(c.X, c.Z);
+                }
+            }
+            return null;
+        }
+
         /// <summary>A plateau channel's weight at a world point as the grid laid it, bilinear between the samples. It is 1 on
         /// a bed's middle and 0 past its edge, off plateau tops, on pinned tiles and off the grid.</summary>
         internal float Bed(float x, float z)
@@ -1728,6 +1803,79 @@ public static class GeneratedWorld
             // A round crest where the noise crosses its middle, a cosine down to flat valley floors past the ridge's width.
             float t = Math.Min(MathF.Sqrt((d * d) + 0.02f) / width, 1f);
             return depth * region * (0.5f + (0.5f * MathF.Cos(MathF.PI * t)));
+        }
+
+        // The profile's volcanic cones: samples 256 m apart, tried in a seeded order. A site's foot must be all land and no
+        // highland, clear of every pin by the hills' hold. It keeps the spacing from earlier cones. On some seeds the first
+        // is the active volcano.
+        private List<Cone> Cones(float holdBeyond)
+        {
+            var v = _profile.Volcanoes;
+            var cones = new List<Cone>();
+            if (v.Cones <= 0)
+            {
+                return cones;
+            }
+            float pad = Math.Min(v.PadMetres, 0.9f * v.CraterMetres);
+            float foot = Math.Max(Foot(new Cone(0f, 0f, false, true, pad)), Foot(new Cone(0f, 0f, false, false, pad)));
+            var land = BoxShare(h => h > 0f ? 1f : 0f, foot);
+            var sites = new List<(float Rank, int I, int J)>();
+            for (int j = _fold; j < Samples - _fold; j += 8)
+            {
+                for (int i = _fold; i < Samples - _fold; i += 8)
+                {
+                    if (land[(j * Samples) + i] > 0.999f)
+                    {
+                        sites.Add((Hash(i, j, 300), i, j));
+                    }
+                }
+            }
+            foreach (var (_, i, j) in sites.OrderBy(s => s.Rank))
+            {
+                float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
+                // The middle, then 32 points round half the foot and 32 round the foot.
+                float Ring(int k) => k == 0 ? 0f : k <= 32 ? 0.5f * foot : foot;
+                bool clear = cones.All(c => new Vector2(c.X - x, c.Z - z).Length() >= v.Spacing)
+                    && Enumerable.Range(0, 65).All(k => Highland(x + (Ring(k) * MathF.Cos(k * MathF.PI / 16f)), z + (Ring(k) * MathF.Sin(k * MathF.PI / 16f))) <= 0f)
+                    && Enumerable.Range(0, Pinned.Count).All(k => Hold(k, x, z, foot + holdBeyond) <= 0f);
+                if (clear)
+                {
+                    bool active = cones.Count == 0 && Hash(Seed, 0, 301) < v.ActiveShare;
+                    cones.Add(new Cone(x, z, active, active || Hash(i, j, 302) < v.CalderaShare, active ? 0f : pad));
+                }
+                if (cones.Count == v.Cones)
+                {
+                    break;
+                }
+            }
+            return cones;
+        }
+
+        // A cone's height above the sea at a world point, 0 past its foot. Its flanks fall at the profile's slope from its
+        // crater's rim, the crater falling straight to the vent as C3's volcano1 does. A cone with no crater rounds its top
+        // over the crater's width into the flanks' slope, so a 64 m mesh draws no sharp tip. A pad is level out to its radius.
+        private float ConeTop(Cone c, float x, float z)
+        {
+            var v = _profile.Volcanoes;
+            float r = new Vector2(x - c.X, z - c.Z).Length(), w = v.CraterMetres, p = c.Pad;
+            float top = c.Crater
+                ? (r < p ? v.Summit - v.CraterDepth : r < w ? v.Summit - (v.CraterDepth * (1f - ((r - p) / (w - p)))) : v.Summit - (v.Slope * (r - w)))
+                : r < p ? v.Summit : r < p + w ? v.Summit - (v.Slope * (r - p) * (r - p) / (2f * w)) : v.Summit - (v.Slope * (r - p - (0.5f * w)));
+            return Math.Max(0f, top);
+        }
+
+        // Where a cone's flanks reach the sea: past its rim, or half the crater's width past a rounded top's pad.
+        private float Foot(Cone c) => (_profile.Volcanoes.Summit / _profile.Volcanoes.Slope) + (c.Crater ? _profile.Volcanoes.CraterMetres : c.Pad + (0.5f * _profile.Volcanoes.CraterMetres));
+
+        // Two on a crater's lip square (CraterLip), as C3's crateredge spans 128 m each way round its vent. One on a cone's
+        // flanks, which keep their ground as C3's forest does. Zero off every cone.
+        private int ConeGround(float x, float z)
+        {
+            if (CraterAt(x, z))
+            {
+                return 2;
+            }
+            return _cones.Exists(c => new Vector2(x - c.X, z - c.Z).Length() < Foot(c)) ? 1 : 0;
         }
 
         private float Fbm(float x, float z, float metres, int channel, int octaves = 3)
@@ -1931,6 +2079,9 @@ public static class GeneratedWorld
             var (middle, half) = (Pinned[k].GetCenter(), 0.5f * Pinned[k].Size);
             return Mathf.SmoothStep(half.X + beyond, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y + beyond, 0.7f * half.Y, MathF.Abs(z - middle.Y));
         }
+
+        // A volcanic cone: its middle, whether it is the active volcano, whether it has a crater, and its level pad's radius.
+        private readonly record struct Cone(float X, float Z, bool Active, bool Crater, float Pad);
     }
 
     // The worlds of the chapters tile objects and paints borrow from, each read on first use and let go with this.

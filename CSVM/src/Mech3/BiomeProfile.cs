@@ -91,6 +91,8 @@ public sealed record BiomeProfile
 
     public required RidgeTune Ridges { get; init; }
 
+    public required VolcanoTune Volcanoes { get; init; }
+
     public required ChannelTune Channels { get; init; }
 
     public required PlantTune Plants { get; init; }
@@ -395,6 +397,32 @@ public sealed record BiomeProfile
         public required float RegionMetres { get; init; }
         public required float RegionAbove { get; init; }
         public required float RegionSoft { get; init; }
+    }
+
+    /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its
+    /// foot is land and no highland. A cone stands <see cref="Summit"/> metres above the sea, its flanks falling at
+    /// <see cref="Slope"/>. A crater <see cref="CraterMetres"/> from vent to rim sinks <see cref="CraterDepth"/> to its vent.
+    /// On some seeds (<see cref="ActiveShare"/>) the first cone is an active volcano, where the chapter's def
+    /// <see cref="Anim"/> emits its world puffers. Some other cones (<see cref="CalderaShare"/>) carry a crater too; a
+    /// <see cref="Cones"/> of 0 lays none.</summary>
+    public sealed record VolcanoTune
+    {
+        public required int Cones { get; init; }
+        public required float Spacing { get; init; }
+        public required float Summit { get; init; }
+        public required float Slope { get; init; }
+        public required float CraterMetres { get; init; }
+        public required float CraterDepth { get; init; }
+        public required double ActiveShare { get; init; }
+        public required double CalderaShare { get; init; }
+        public required string Anim { get; init; }
+
+        /// <summary>The chapter texture a crater and its lip draw in, its rock's otherwise (empty).</summary>
+        public required string CraterTexture { get; init; }
+
+        /// <summary>The radius a dormant cone's top or caldera floor is level out to, room for a base. At most 0.9 of
+        /// <see cref="CraterMetres"/> counts.</summary>
+        public required float PadMetres { get; init; }
     }
 
     /// <summary>The plateau channels. Beds <see cref="Depth"/> deep and <see cref="HalfWidth"/> to an edge run along

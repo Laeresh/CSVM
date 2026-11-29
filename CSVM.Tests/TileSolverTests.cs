@@ -438,6 +438,51 @@ public class TileSolverTests
         Assert.All(Enumerable.Range(0, 64), k => Assert.Equal(0f, desert.Highland(desert.Centre.X + (k * 97f) - 3000f, desert.Centre.Y + (k * 131f % 6000f) - 3000f)));
     }
 
+    /// <summary>An island world's volcanic cones stand on land with no highland round their feet. Some seeds carry an active
+    /// volcano, its landmark the vent in a rock crater below the rim, and others none. The desert lays no cone.</summary>
+    [Fact]
+    public void AnIslandsConesStandOffHighlandsAndSomeSeedsCarryAVolcano()
+    {
+        var v = Islands.Profile!.Volcanoes;
+        int volcanoes = 0, pads = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var g = GeneratedWorld.Solve(Islands, seed)!;
+            Assert.InRange(g.Landmarks.Count, 1, v.Cones);
+            foreach (var l in g.Landmarks)
+            {
+                Assert.False(g.WaterAt(l.Position.X, l.Position.Z), $"seed {seed}: {l.Kind} at {l.Position} in the sea");
+                Assert.InRange(l.Position.Y, v.Summit - v.CraterDepth - 1f, v.Summit + 1f);
+                for (int k = 1; k <= 64; k++)
+                {
+                    float r = l.Radius * (k <= 32 ? 0.5f : 1f);
+                    Assert.Equal(0f, g.Highland(l.Position.X + (r * MathF.Cos(k * MathF.PI / 16f)), l.Position.Z + (r * MathF.Sin(k * MathF.PI / 16f))));
+                }
+            }
+            foreach (var pad in g.Landmarks.Where(l => l.Kind == GeneratedWorld.ConeKind))
+            {
+                // Level across 100 m by the career's placement rule, so C13 can stand a base there.
+                var ring = Enumerable.Range(0, 16).Select(k => g.HeightAt(pad.Position.X + (50f * MathF.Cos(k * MathF.PI / 8f)), pad.Position.Z + (50f * MathF.Sin(k * MathF.PI / 8f)))).Append(pad.Position.Y).ToList();
+                Assert.True(pad.PadRadius >= 50f && ring.Max() - ring.Min() <= 100f * MathF.Tan(CareerTunes.Default.MaxPlacementSlopeDeg * MathF.PI / 180f), $"seed {seed}: pad rises {ring.Max() - ring.Min():0.0} m");
+                pads++;
+            }
+            if (g.Volcano is not { } volcano)
+            {
+                continue;
+            }
+            Assert.Equal(0f, volcano.PadRadius);
+            volcanoes++;
+            Assert.Equal(GeneratedWorld.VolcanoKind, volcano.Kind);
+            Assert.Equal(v.Summit - v.CraterDepth, volcano.Position.Y, 1f);
+            Assert.True(g.RockAt(volcano.Position.X, volcano.Position.Z) && g.CraterAt(volcano.Position.X, volcano.Position.Z), $"seed {seed}: the crater is not rock");
+            Assert.True(g.HeightAt(volcano.Position.X + v.CraterMetres + 16f, volcano.Position.Z) > volcano.Position.Y + 60f, $"seed {seed}: no rim");
+        }
+        Assert.InRange(volcanoes, 1, 7);
+        Assert.True(pads > 0);
+        Assert.Empty(GeneratedWorld.Solve(Desert, 1)!.Landmarks);
+        Assert.Empty(GeneratedWorld.Solve(Desert, 1, null, true)!.Landmarks);
+    }
+
     // How many islands: land corners joined through 4-neighbours.
     private static int LandPieces(bool[,] sea)
     {

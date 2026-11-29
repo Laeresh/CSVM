@@ -81,7 +81,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☑ An archipelago sea
 8. ☑ The island base terrain: beaches, coastal plain, hills
 9. ☑ Sea cliffs and ridges
-10. ☐ Volcanic peaks
+10. ☑ Volcanic peaks
 11. ☐ Reefs and lagoons
 12. ☐ Jungle valleys
 
@@ -869,28 +869,156 @@ assignments it hands `tile_core.patterns`, with no core change; count its tiles 
 
 **⚠ Traps.** <TODO>
 
-## B10 ☐ Volcanic peaks
+## B10 ☑ Volcanic peaks
+
+**Landed.** Up to three volcanic cones stand in the islands' middles, off the highlands, and on 43 of 100 seeds the
+first is an active volcano that runs C3's own smoke at its vent. The desert draws as before: A1's hash harness gives
+`e1818f31ebeaf8a8` before and after with no line different, and no tile file or tile tool changes.
+
+- **C3's volcano, decoded.** It is the terrain node `volcano1` (model 751, a 1 km cell, x -5121..-4096, z
+  -7168..-6144, up to 490.3 m), with two children: `tags` (model 750, four decal triangles in `rocktop128`,
+  `crateredge` and `forest1`) and `zwfall01` (no model). The crater's rim stands 471 to 490 m up, 112 m from the vent at
+  (-4480, 394, -6400), and the bowl falls straight from the rim to the vent. The flanks fall about 0.7 to the sea 770 to
+  810 m out (380 m at 256 m, 277 m at 384 m, 126 m at 640 m). `crateredge` paints the crater out to 181 m, `cliff1_toptrans`
+  128 to 405 m, `forest1` the rest, and `falls-128` a waterfall down one flank. The effect is the def `volcano1`
+  (`ACTIVATION ON_STARTUP`, root node `volcano1`), from C3's reader `volcanosmoke.zrd`: one sequence `bigsmoke` with a
+  `PUFFER_STATE bigsmoke1` `AT_NODE world1` at (-4480, 390, -6400), every 5 s, world velocity (0, 50, 0), acceleration
+  (2, 5, 0), friction 0.9, wind 0.1, size 34.5 to 44.2 growing to 2.5, life 40 to 65 s, textures `fire_f01` to
+  `fire_f06`, colours white for the first 5 % of a puff's life, then grey 0.1 fading to black and clear, `NEAR_FADE` 1
+  to 75 m and `FAR_FADE` 2000 to 3000 m (the install's one `FAR_FADE` spelling), looping for ever. The glow is the puff's
+  first 5 %, its fire frames drawn white; the def carries no light, sound or effect. The compiled def is in the
+  `mis_anim` of IA1, M01, M04, M05 and MP1 to MP3, not M02 or M03; M01's objectives 26 and 30 wait on it as `EXECUTED`.
+  C3 builds it as any world puffer: the log says `puffer 'bigsmoke1' on 'world1' built ... [def volcano1]`.
+- **Why it never ran on an island world.** The generated world drops every partition entry with geometry, `volcano1`
+  among them, so the def finds no root and never starts: an island probe at C3's vent logs no `bigsmoke1`, where C3's
+  logs it among 11 puffer emitters.
+- **Cones are a world field, as the hills and highlands are.** No tile byte changes. `Grid` tries samples 256 m apart in
+  a seeded order and keeps up to `volcanoes.cones` of them: all tile ground within the foot land (`BoxShare`), no
+  `Highland` at the middle or at 64 points round half the foot and the foot, clear of every pin by the foot and
+  `hills.hold_beyond`, and `spacing` from earlier cones. A cone stands over the ground beneath it (`Math.Max`) up to
+  `summit`, its flanks at `slope` from its rim; one with a crater sinks inside a `crater_metres` rim to a vent
+  `crater_depth` below, as model 751 is shaped. A cone with no crater rounds its top over the crater's width into the
+  flanks' slope: a first cut ran the flanks to a point, which the 64 m mesh drew as a sharp pyramid (the `pre_islands3_cone` shot),
+  the look the user turned down for B9's first ridges. The numbers are C3's: `summit` 490, `slope` 0.7, `crater_metres`
+  112, `crater_depth` 90, so a crater cone's foot is 812 m out and a plain cone's 852 m (with its pad, below). Since a cone tops out at C3's summit
+  and never stands on a highland, nothing stacks: no map's top passes B9's 519 m, and the lowest map top rises from
+  357 m to 488 m.
+- **Ground.** A crater's lip square is rock ground drawn in C3's own `crateredge` material (`volcanoes.crater_texture`,
+  `Grid.CraterVent`, `Grid.CraterAt`). The square is the crater's radius in whole 64 m quads each way from the vent
+  (`Grid.CraterLip`, 128 m for 112 m), which is the square C3's `crateredge` spans: model 751 lays the texture four
+  ways mirrored round the vent, UV (1, 1) at the vent and (0, 0) at the square's corners 181 m out, and the chunk
+  mesh lays it the same way, `u = 1 - |dx| / 128`, `v = 1 - |dz| / 128`. The texture runs from dark rock at (1, 1) to
+  forest green at (0, 0), so the lip fades to the jungle round it, and the quads round the square take no island rock
+edge overlay (`AddEdges`), which had drawn a grey band round it (the `v3_*` shots). A first cut drew the crater in the island rock (the
+  `pre_islands1_crater` and `pre_islands2_caldera` shots, pale grey), and a second drew `crateredge` top-down over a
+  disc 1.6 rim radii across, which the 64 m quads cut into a ragged ring with blocks of jungle at the lip (the
+  `v2_islands1_crater` shot); the user turned both down. A cone's flanks keep the tile's grass and jungle, off the hills'
+  steep-rock rule, as C3's flanks are forest. The map's rock falls from 2.9 % to 2.5 %, where a cone covers a hill
+  region's steep quads. The funnel keeps C3's 90 m from rim to vent: the 64 m mesh holds the vent and the ring 64 to
+  91 m out (451 to 462 m), as model 751 holds only the vent and its 112 m rim.
+- **Pads for bases.** A dormant cone's top, and a dormant caldera's floor, are level out to `volcanoes.pad_metres` (96 m)
+  at the summit (490 m) or the vent (400 m); the rounded top or the funnel begins past it, and a caldera's pad stops at
+  0.9 of its rim. On the 64 m mesh every vertex within 91 m of the middle stands level, so the four quads round it, a
+  128 m square, are flat: a 100 m footprint rises 0 m, where the career's placement rule (`GroundPlacer.Fits`,
+  `CareerTunes.MaxPlacementSlopeDeg` 8 degrees) allows 14 m across 100 m. Without the pad a rounded top rose 13 m over
+  the first 64 m and a funnel was a point. The active volcano has no pad. The pad widens a plain cone's foot from 756 m
+  to 852 m, and the site test reads the wider foot, so a few seeds lose a cone (3 maps of 100 lay none, 43 seeds carry a
+  volcano where 45 did).
+- **The active volcano.** `active_share` 0.5 of the seeds make their first cone the volcano, always with a crater;
+  `caldera_share` 0.5 of the other cones carry a crater too. On a volcano seed `Apply` adds an empty node named `anim`
+  (`volcano1`) in the vent's cell, so C3's def binds and runs, and `WorldSession` gives `AnimRuntime.PufferMove` the vent:
+  the def's `PUFFER_STATE` offset is a world point off `world1` at the origin, so the vent replaces it whole (one copy
+  of the payload kept per event, as the def re-asserts each frame). A seed without a volcano adds no node, so the def
+  stays idle. Nothing of the game's files enters the repo: the def, the puffer and its textures are read from the
+  install at runtime.
+- **The landmark.** `Grid.Landmarks` lists the cones as `Landmark(Kind, Position, Radius, PadRadius)`, the volcano
+  first: `GeneratedWorld.VolcanoKind` at its vent (400 m on every volcano seed), `ConeKind` at a dormant cone's top or
+  vent, the foot's radius, and the pad's radius (96 m on a dormant cone, 0 on the volcano), level at the position's
+  height. `Grid.Volcano` is the active one or null. It is read-only: the career's site catalogue, the
+  patrol waypoint or a zeppelin's circuit round it, is C13's to wire.
+
+**Verified.** The user judged the montages beside C3. They asked for the crater to be smoothed (radial `crateredge`, no
+jungle blocks at the lip) and for the grey rock band round it to go, and kept about half the seeds active. `RunTests.ps1
+-Quick` passes on the item's tree (units 1,765, engine 13).
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career
+and Site passes, with `AnIslandsConesStandOffHighlandsAndSomeSeedsCarryAVolcano`: seeds 1 to 8 each lay one to three
+cones on land, 300 m up or more, with no highland at their middles or round half their feet and their feet; the
+volcano seeds among them (1, 5, 6, 8) have the vent 90 m under the summit in a `crateredge` rock crater with a rim
+above it and no pad, the others (2, 3, 4, 7) none; every dormant cone's pad is 50 m or more and level across 100 m by
+the career's 8 degree rule; the desert, landlocked and coastal, lays no cone. `BiomeProfileTests` lists `volcanoes.cones`
+among the whole numbers.
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve`, measured as B8 and B9 measured (a temporary engine-free test;
+land a 64 m sample above 0.5 m inside the repeated border, slope the central difference over 128 m, relief the span
+within 256 m of every second land sample, a cliff shore a land sample with a sea 4-neighbour whose land within 128 m
+stands 100 m or more). The B9 column is the same tree with `volcanoes.cones` 0, which reproduces B9's table to the
+digit; C3's is B9's:
+
+| Measure | Islands, B10 | Islands, B9 | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 100 of 100 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 39/95/190/271/346/471 | 39/94/185/266/329/465 | 27/54/121/199/276/438 |
+| Highest, m (per map min/p50/max) | 488/498/519 | 357/498/519 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.35/0.76/1.81 | 0.10/0.34/0.78/1.82 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 12.5 % | 12.8 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 103/191/312 | 98/183/297 | 103/211/364 |
+| Cliff shores, land 100 m up within 128 m (50 m up) | 41.2 % (83.4 %) | 41.2 % (83.4 %) | 50.2 % (92.6 %) |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 8.1/7.6/2.5/79.2/2.6 | 7.9/7.5/2.9/79.2/2.6 | |
+| Cones per map 0/1/2/3 | 3/15/35/47 | | one volcano |
+| Seeds with an active volcano | 43 of 100 | | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 112/121/145/163/238 | 101/106/138/202/288 | |
+
+The volcano seeds are 1, 5, 6, 8, 11, 16 to 20, 22, 24 to 26, 28, 33, 36 to 39, 41, 45 to 47, 50, 55, 56, 77, 78, 80
+to 84, 88, 89, 91, 93 to 97 and 100. Every cone keeps off the highlands (0 of 64 points round each foot and half foot on
+a highland, over all 226 cones). The land's upper half rises a little (p90 329 to 346 m) and the relief with it; the
+summits, the slope tail and the cliff shores stay B9's. The cones add about 10 to 30 ms to the solve on a loaded
+machine (an earlier back-to-back pair gave p50 160 ms against 138 ms).
+
+Probes (`--freecam`): B9's no-fog overview of `generated:islands,1` and `5` (volcano seeds), `2` and `7` (none) and
+C3; `--graphics=enhanced` obliques 1800 m west of the landmark and 250 m above it, facing east, of the volcanoes of
+seeds 1 and 6 after 15 s, the dormant cone of seed 3 and caldera of seed 2, and C3's volcano at the same framing; then
+the plume after 40 s from 600 m off the vent of seeds 1 and 8 and C3, and the crater from 300 m over its west rim after
+10 s on seed 1 and C3. On every volcano seed the log reads `puffer 'bigsmoke1' on 'world1' built ... [def volcano1]`
+and `1 puffer emitter(s): bigsmoke1`; seed 8's plume and C3's draw alike. The montage is `.scratch/b10/b10_montage.png`
+in the worktree, for the user's judgement, with the first cuts as `pre_*` and `v2_*` shots. Row 1's far overviews
+predate the crater mapping and the pads, which they are too far out to show; a close overview of seed 1's volcano from
+1.9 km up (`islands1_close`) and the seed 1 volcano, seed 1 crater, seed 3 cone and seed 2 caldera shots are taken
+on the final tree.
+
+**⚠ Traps.** The landmark is the volcano's vent in its crater, 90 m under the rim, not the summit: a waypoint flown at
+the landmark's height flies into the crater wall, so a mission's circuit wants the foot's radius out and the rim's height
+up. The def runs only in a mission whose `mis_anim` carries it: IA1 (the career's `CareerDirector.HostMission`), M01,
+M04, M05 and MP1 to MP3, not M02 or M03. `PufferMove` assumes `world1` stands at the origin, as every chapter's does, and
+names the def by its anim name, which for C3's is also its root node's. A cone stands over the ground with `Math.Max`, so
+a hill rising past a cone's flank shows through it, and the hills' steep-rock rule is off under a cone's foot. The map
+(`GeneratedMap`) draws a cone by its shade only, not its crater's runtime rock, as it skips the hills' rock. Ground targets
+(`GeneratedSites`) are not kept off a cone or its crater. A dormant caldera's pad is crater rock, which the catalogue's
+ground candidates refuse (`!rock`), so C13 offering it as a base reads `Landmark.PadRadius` rather than the rock rule; a
+dormant dome's pad keeps the tile's grass or jungle. A pad is level only on the chunk mesh's vertices within 91 m of the
+middle: a footprint wider than the 128 m square round it reaches the rounded top or the crater wall. `Grid.Highland` reads tile height below 0 as sea and the cones
+need all land within the foot, so a lagoon (B11) inside an island's middle keeps a cone off it.
+
+**Original approach (kept for reference).**
 
 **Goal.** A few tall cones or calderas give an island a summit. One of them may be an active volcano,
 borrowed from C3, which has one: its crater and the effects C3 runs on it, read off C3's world and anim
-data rather than invented. <TODO: C3's volcano nodes, effects and anim definitions> Only some seeds carry
+data rather than invented. Only some seeds carry
 one, and it is a landmark the site catalogue names, so a mission can send the flight to it (a patrol
 waypoint, a zeppelin's circuit round it); C13 wires that.
 
 **Evidence (confidence: lead-only).** Decision 3. Multi-cell set pieces are laid after the fill by
 `TileSolver.Overlay` with no world re-rolls (PLAN-generated-worlds B18).
 
-**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins> B8's inland rise and hills are world fields held off pins; a cone field keyed on the same inland share (`BoxShare` of land) would stand peaks in island middles with no tile cost. B9's highlands already put each map's top near C3's (per-map p50 499 m, land p99 417 m): a cone standing on a highland adds to its lift and ridges, so B10 keeps cones off highland regions (`Grid.Highland` above 0) or lowers `ridges` and `hills.depth` to make room, and re-measures B9's table.
+**Approach.** B8's inland rise and hills are world fields held off pins; a cone field keyed on the same inland share (`BoxShare` of land) would stand peaks in island middles with no tile cost. B9's highlands already put each map's top near C3's (per-map p50 499 m, land p99 417 m): a cone standing on a highland adds to its lift and ridges, so B10 keeps cones off highland regions (`Grid.Highland` above 0) or lowers `ridges` and `hills.depth` to make room, and re-measures B9's table.
 
 **Model recommendation.** high.
 
-**Verify.** <TODO>
-
-**⚠ Traps.** <TODO>
-
 ## B11 ☐ Reefs and lagoons
 
-**Goal.** Shallow water inside a reef ring, with surf breaking on the reef.
+**Goal.** Shallow water inside a reef ring, with surf breaking on the reef. First, the beaches lose their blocks
+(the user's direction): seen from above, the sand's edge steps along the 64 m ground quads (B7 to B10 overviews).
+The beach should follow the waterline and the height smoothly, as C3's painted coasts do.
 
 **Evidence (confidence: lead-only).** Decision 3. The sea is flat at y = 0 and the surf ring follows
 the drawn waterline (`Grid.ShoreDistance`, PLAN-generated-worlds B4).
@@ -946,7 +1074,9 @@ set piece holding a 1 km x 1 km flat patch, as C2's city tiles on the Hollywood 
 it needs, and the map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's
 direction), so the pad tiles and the mission's size request are built biome-neutral in the tile core and the
 site catalogue. A world lays zero to a few pads of each size. A mission with no
-ground target, flown where there is no human activity on the ground, needs no pads.
+ground target, flown where there is no human activity on the ground, needs no pads. A dormant caldera's floor or
+a dormant cone's top can hold a base too, where it is flat enough (the user's direction): B10's `Grid.Landmarks`
+names them, and the catalogue offers them as pads of the size their flat ground allows.
 
 **Model recommendation.** medium.
 
