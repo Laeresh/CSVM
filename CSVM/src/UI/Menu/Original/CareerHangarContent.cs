@@ -176,6 +176,24 @@ internal static class CareerHangarContent
             : null;
     }
 
+    /// <summary><see cref="EngineWords"/> short enough for one line of the blueprint's parts list: "Engine: Medium 2".</summary>
+    public static string ShortEngineWords(PlaneInstance plane)
+    {
+        string words = EngineWords(plane).Replace(" engine", string.Empty, StringComparison.Ordinal);
+        return words.StartsWith("Engine: ", StringComparison.Ordinal) ? "Engine: " + char.ToUpperInvariant(words[8]) + words[9..] : words;
+    }
+
+    /// <summary><see cref="GunWords"/> short enough for one line of the blueprint's parts list: "Twin .50", or "No gun".</summary>
+    public static string ShortGunWords(PlaneInstance plane, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        var gun = plane.Build.Guns[slot];
+        return gun.Calibre is { } calibre
+            ? string.Format(CultureInfo.InvariantCulture, "{0} .{1}{2}", gun.Twin ? "Twin" : "Single", HangarEconomy.Calibre(calibre),
+                plane.DamagedParts.HasFlag(PlaneInstance.GunPart(slot)) ? ", damaged" : string.Empty)
+            : "No gun";
+    }
+
     /// <summary>The queue's hours a day moored here, the mechanics' or with none the yard's.</summary>
     public static string MechanicLine(CareerState state) => string.Format(
         CultureInfo.InvariantCulture,

@@ -47,6 +47,10 @@ public sealed class BoardLayers
     /// <summary>The authored point a turned page turns about.</summary>
     public (float X, float Y) Pivot { get; init; }
 
+    /// <summary>Whether <see cref="AddPage"/> lays these layers sampled smoothly, as a turned page is, though square: a
+    /// picture drawn at another size than its pixels.</summary>
+    public bool Linear { get; init; }
+
     /// <summary>Lays a page composed into its own layers over everything added so far, the open log
     /// over the chart. None of the screen's text shows through the page. A <paramref name="dim"/>
     /// over 0 darkens the screen under the page by that opacity. The page's own overlays follow it,
@@ -72,6 +76,7 @@ public sealed class BoardLayers
             Plaques = page.Plaques,
             Revs = page.Revs,
             Pivot = page.Pivot,
+            Linear = page.Linear,
         });
         Overlays.AddRange(page.Overlays);
     }

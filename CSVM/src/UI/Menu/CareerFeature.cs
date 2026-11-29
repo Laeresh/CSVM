@@ -289,6 +289,20 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Renames plane <paramref name="plane"/>, as <see cref="Workshop.RenamePlane"/> rules.</summary>
     public bool RenamePlane(int plane, string name) => Change(c => c.Workshop.RenamePlane(plane, name));
 
+    /// <summary>Repaints plane <paramref name="plane"/> through <paramref name="paint"/>, which answers whether it changed the
+    /// build; the plane then flies that paint, not its shipped skins. Paint is free and takes no work hours.</summary>
+    public bool Repaint(int plane, Func<Flight.Hangar.CustomPlaneDef, bool> paint) => Change(c =>
+    {
+        ArgumentNullException.ThrowIfNull(paint);
+        if (!HasPlane(c, plane) || !paint(c.Planes[plane].Build))
+        {
+            return false;
+        }
+
+        c.Planes[plane].ShippedSkins = false;
+        return true;
+    });
+
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane));
 

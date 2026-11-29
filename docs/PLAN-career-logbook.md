@@ -124,7 +124,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 34. ☑ Flight check: the roster clipboard and its pick sheets
 35. ☑ The armourer's chit: ammunition types
 36. ☐ Debrief on the stamped chart
-37. ◐ Refit: the blueprint and the work order
+37. ☑ Refit: the blueprint and the work order
 
 ### Wave D, the changeover
 
@@ -2941,9 +2941,79 @@ pencil crosses and ambush mark have no traced source and stay out unless it does
 **⚠ Traps.** The debrief carries more than the prototype shows (fates, a traitor, rival aces, the
 career's end). Every line today's debrief gives has a place before D41.
 
-## C37 ◐ Refit: the blueprint and the work order
+## C37 ☑ Refit: the blueprint and the work order
 
-**Part 1 landed: the blueprint with its pins on the sortie frame.** The work order's clipboard (part 2) waits for C34's
+**Landed.** REFIT on the Hangar spread opens the refit page under `--career-logbook`: the blueprint on C32's sheet and
+the mechanic's work order on C34's clipboard. The original hangar screen stays for Instant Action and the scrapbook
+drawing. Every rule and figure is `Workshop`'s and the catalogue's. By file:
+- `UI/Menu/Original/CareerRefitPage.cs` (new, with its `.uid`): one plane's visit. It takes the career's `Snapshot` as
+  it opens. The work order (`RefitSheet.WorkOrder`) holds the name box (`NameKey`) and a row a slot (`SlotKey`:
+  engine, guns 1 to 4, armour, hardpoints L and R, paint), each with what the visit found, the change, its hours
+  (`Workshop.RefitParts`) and what its picks paid (the cash each successful pick took). Under them stand the weight
+  against the capacity with a bar, the work's hours and the visit's cost. BOOK THE WORK (`CareerFeature.CommitRefit`)
+  and SCRAP IT (`CareerFeature.Restore`) close it. A slot's row lifts the sheet: the engine or a gun to the hold's
+  parts (`Workshop.EngineChoices`, `GunChoices`, each with its stock and the plane's weight after it, scrolled), the
+  armour and either wing's hardpoints to the presses (`StepKey`: nose, the wings together as `Workshop.FitArmour` sets
+  them, tail, then left and right hardpoints apart), the paint to the pattern, three colours and shades, and three
+  decals (`PaintKey`), with APPLY TO GANG (`CareerFeature.PaintGang`). Every pick saves at once; a refused one writes
+  `Workshop.FitRefusal` in red and changes nothing. Back drops a lifted sheet, and on the work order scraps the visit.
+  The name box renames through `CareerFeature.RenamePlane` with every keystroke, a refused draft kept with its reason.
+- `UI/Menu/Original/CareerRefitBlueprint.cs`: the pin marks centred on the head (the capitals' middle on the pin's,
+  not the ink box, which sat digits high); no line joins a gun group's two muzzles; an empty gun slot's pins (blueprint
+  and PARTS) fade; the work order slot in hand lights its pins and PARTS row on `slot_pin`'s second frame (`Compose`'s
+  `selected`). Each PARTS row is one line in short words (`CareerHangarContent.ShortEngineWords`, "Engine: Medium 2";
+  `ShortGunWords`, "Twin .50"). The top view lies on its own page marked `BoardLayers.Linear`.
+- `UI/Hangar/HangarBlueprint.cs`: the data pass renders at twice the picture's size (`PassScale`), and `Edges` draws
+  the lines two picture pixels wide and shrinks the pass with each pixel's alpha the share it covers, so the edges are
+  antialiased. `UI/Boards/ComposedBoard.cs` (`BoardPanel.Linear`, `Smooth`), `ComposedBoardView.ShowParts` and
+  `UI/Menu/Original/BoardLayers.cs` (`Linear`): a square panel can sample linear as a turned one does; no existing
+  board marks one, so no golden moves.
+- `UI/Menu/Original/CareerHangarSpread.cs`: REFIT opens the visit (`ShowBlueprint`), which owns the page's rows, lists,
+  presses, Back and drawing while it lies there; a closed visit leaves the spread with its plane picked and the cursor
+  on REFIT. `OriginalLogbookScreen`: leaving the Hangar tab scraps an open visit (`LeaveRefit`); `CapturingText` and
+  `TypeText` feed the name box (`OriginalShell`'s `CapturingText` and `TypeName`). The poses `career:refit` (gun 3 off,
+  a nose press bought), `career:refit-parts` (gun 1's parts), `-armour` and `-paint`, beside `refit-blueprint[-N]`.
+- `Session/Career/Workshop.cs`: `RefitParts` splits `RefitHours` by part (its sum). `UI/Menu/CareerFeature.cs`:
+  `Repaint`. `OriginalHangarScreen.TypeInto` is internal for the name box.
+- Tests (`CSVM.Tests/OriginalLogbookTests.cs`): the short one-line PARTS rows and unjoined muzzles; the cursor's stops
+  being the name box, nine slots and two plaques, the engine's then gun 1's pins lit with the focus, and gun 4's
+  faded; the work order's rows from `RefitParts` and the cash paid, each pick in the store before booking; a refused
+  press in red with the snapshot unchanged; each wing's hardpoints apart and the wings' armour together; the pattern,
+  colour and decal steps and APPLY TO GANG saved onto the second plane; the rename and another plane's name refused
+  in red; BOOK THE WORK queuing `RefitHours` as one refit job; SCRAP IT, Back and leaving the tab each restoring the
+  snapshot. The strip test goes through the new page. `HangarBlueprintTests`: a twice-sized pass shrinks with a half
+  covered pixel half opaque. `OriginalCoverageTests`: the `career-logbook-refit` journey.
+- Docs: the new `CareerRefitPage` entry and index bullet; the `CareerRefitBlueprint`, `CareerHangarSpread`,
+  `HangarBlueprint`, `ComposedBoardView`, `BoardLayers`, `CareerFeature`, `CareerHangarContent`,
+  `OriginalLogbookScreen` and `Workshop` entries; `docs/career-mode.md`'s hangar section; the `--career-logbook`
+  bullet in `docs/cli.md` (the refit poses folded in, the head trimmed to stay at 600).
+
+*Part 1's open points.* Leaving the Hangar tab closes the blueprint, scrapping the visit. No paint pin: the paint
+covers the whole plane, so it has no spot, and the paint sheet lights none. *What the original hangar shows that the
+prototype does not* (`docs/org/hangar.md`): the Paint tab's pattern, colours, shades and three decals are on the paint
+sheet (a decal by its number, not its picture); the turret rule holds (a turret slot mounts a hold gun free,
+`Workshop.FitGun`), but the gun rows say "Gun n" rather than the airframe's slot titles (Nose Turret, Rear Turret);
+the description box (prose and figures: top speed, nitro, calibre, fire rate, ammo, range, agility, base armour) is
+not on the page, the parts sheet giving each part's stock and the plane's weight after it instead. The last two are
+the user's call (questions in the report).
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original
+--det --mute --frames=120`), in the orchestrator's `.scratch/logbook/captures/C37/`: `part2-refit.png` (the work order:
+gun 3 None, 2 h; armour N 25 to 30, 2 h, $20; 4 hours, $20, 9,560 of 10,100 lb; the armour row focused and A lit;
+gun 3's and 4's pins faded), `part2-refit-parts.png` (gun 1's parts with the fitted twin washed, no gun and a single,
+each with its stock and weight; both 1 pins and the PARTS row lit), `part2-refit-armour.png` (the five rows with what
+the visit found, the damaged units that stay on, each kind's price, hours and paid), `part2-refit-paint.png` (pattern,
+three swatches with their shades, three decals, APPLY TO GANG), `part2-crop-pins.png` (the marks centred, the faded
+pins) and `part2-smoothing-before-after.png` (part 1's wing lines, then the antialiased ones at 3x).
+
+*Runs on lb-c37b:* units `OriginalLogbookTests`, `HangarBlueprintTests`, `CareerRefitTests`, `OriginalCoverageTests`,
+`OriginalCareerTests`, `ComposedBoardTests`, `PageOverlayTests`, `FamilyOrderTests`, `OriginalHangarTests`, `SuiteShardsTests`
+and `LogbookArtTests`, 219 passed; `-Filter menu-original` 36 passed; `-Filter career`
+27 engine suites passed, `career-blueprint` among them.
+
+**Verified.** <pending orchestrator run>
+
+**Part 1 (landed earlier): the blueprint with its pins on the sortie frame.** The work order's clipboard (part 2) waits for C34's
 clipboard. REFIT on the Hangar spread still opens the original hangar screen's career mode, the only place the edits
 can be made until the work order carries them; the blueprint is reached by a pose only, `career:refit-blueprint` (the
 hangar aid's first plane) or `career:refit-blueprint-N` (its Nth). By file:
@@ -3027,6 +3097,8 @@ suites passed, `career-blueprint` among them.
 
 **Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
+**Original approach (kept for reference).**
+
 **Goal.** REFIT on the Hangar spread rolls the plane's blueprint out over the chart: a top view with
 a pin on the engine, each gun slot, the armour, the hardpoints and the paint, each labelled with
 what is fitted. The clipboard's top sheet is the mechanic's work order: every slot with what is
@@ -3071,9 +3143,7 @@ whose pins never move. Outside Enhanced (the user's call): "Render it anyway", t
 view offscreen in either mode, and Enhanced controls only the live hangar stage. A gun group (the user's call): "Two
 pins, linked", a pin on each muzzle of the firepoint pair joined by a thin line, one label per group (in part 1 the
 label is the pin's row in the PARTS list). The engine table: its form and eleven entries are in part 1's text above.
-<TODO: what the original hangar shows that the
-prototype does not, such as the description box, the figures, turret slots and the Paint tab's own
-controls (`docs/org/hangar.md`).> The user's verdict on the prototype's refit screens: build as prototyped, with two
+What the original hangar shows that the prototype does not: filled in the Landed text above. The user's verdict on the prototype's refit screens: build as prototyped, with two
 differences, the hardpoints split into left and right wing (a separate count and pin set per wing, landed in part 1)
 and a way to rename the plane, which is the work order's name box (part 2).
 

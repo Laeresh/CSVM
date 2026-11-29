@@ -470,6 +470,13 @@ in red. Every pick saves at once. READY TO PURCHASE returns
 to the hangar page keeping the visit's picks; CANCEL PURCHASE and Back return to it with the career
 put back as it stood when the refit opened, cash, hold and every plane's paint included.
 
+**Under `--career-logbook`, REFIT on the Hangar spread opens the refit page instead**: the plane's
+blueprint on the table and the mechanic's work order on a clipboard, with every slot's fit, change,
+hours and cost, the weight against the capacity and a name box. A slot's row lifts the sheet to the
+hold's parts, the armour and hardpoint presses (the wings' armour together, each wing's hardpoints
+apart) or the paint with APPLY TO GANG. The rules above hold unchanged; BOOK THE WORK stands for
+READY TO PURCHASE, and SCRAP IT and Back for CANCEL PURCHASE.
+
 **A refit takes time.** READY TO PURCHASE keeps the visit's parts fitted and its money spent, and
 the work to fit them grounds the plane until done. Each change has fixed work hours ("Economy
 tunes", Refit): a swap takes one and a half times a fit into an empty slot, a part taken off half,

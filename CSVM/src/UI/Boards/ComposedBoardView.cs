@@ -798,19 +798,19 @@ public sealed partial class ComposedBoardView : Control
         }
     }
 
-    // Hands the panels from the first turned one on to the parts, one per run of turned or square panels.
-    // Each samples as its run needs, and parts left over are hidden. A board with no turned panel uses none.
+    // Hands the panels from the first smooth one on to the parts, one per run of smooth or sharp panels (BoardPanel.Smooth).
+    // Each samples as its run needs, and parts left over are hidden. A board with no smooth panel uses none.
     private void ShowParts(ComposedBoard board)
     {
         var panels = board.Panels().ToList();
-        int first = _isPart ? -1 : panels.FindIndex(p => p.Revs != 0f);
+        int first = _isPart ? -1 : panels.FindIndex(p => p.Smooth);
         _ownPanels = first < 0 ? panels.Count : first;
         int used = 0;
         for (int start = first; start >= 0 && start < panels.Count; used++)
         {
-            bool turned = panels[start].Revs != 0f;
+            bool turned = panels[start].Smooth;
             int end = start;
-            while (end < panels.Count && (panels[end].Revs != 0f) == turned)
+            while (end < panels.Count && panels[end].Smooth == turned)
             {
                 end++;
             }

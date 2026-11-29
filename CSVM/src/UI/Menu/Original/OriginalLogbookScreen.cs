@@ -94,6 +94,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The ammo board's content over the sortie, the scrapbook's sortie host's, which the armourer's chit edits.</summary>
     internal Campaign.CareerAmmoPage? Ammo => _scrapbook.Ammo;
 
+    /// <summary>Whether seat 0's typed characters feed the refit's name box on the Hangar tab.</summary>
+    internal bool CapturingText => Tab == 2 && Hangar.CapturingText;
+
+    private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
+
     private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
 
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
@@ -110,7 +115,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// Aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>-stripped</c> strips its second,
-    /// <c>-tickets</c> both Devastators; <c>refit-blueprint</c> or <c>-N</c> shows its first or Nth plane's blueprint. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c>, <c>flight-planes</c> and <c>flight-chit</c> pose the flight check's clipboard; <c>debrief</c>, <c>debrief-fates</c>, <c>last-debrief</c> and <c>salvage</c> the debrief's. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
+    /// <c>-tickets</c> both Devastators; the <c>refit</c> aids open its refit. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c>, <c>flight-planes</c> and <c>flight-chit</c> pose the flight check's clipboard; <c>debrief</c>, <c>debrief-fates</c>, <c>last-debrief</c> and <c>salvage</c> the debrief's. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -250,13 +255,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // The hangar aid's plane N, the first without one, on the refit blueprint.
-        const string refit = CareerPoseAid.Aid + ":refit-blueprint";
-        if (aid.StartsWith(refit, StringComparison.Ordinal)
-            && int.TryParse(aid.Length > refit.Length ? aid[(refit.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out int refitted)
-            && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        if (PoseRefit(aid))
         {
-            ShowBlueprint(refitted);
             return true;
         }
 
@@ -484,12 +484,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
     }
 
-    /// <summary>Opens the Hangar tab with plane <paramref name="plane"/>'s refit blueprint on the table.</summary>
+    /// <summary>Opens the Hangar tab with a refit of plane <paramref name="plane"/> on the table.</summary>
     internal void ShowBlueprint(int plane)
     {
         OpenTab(2);
-        ((CareerHangarSpread)_pages[2]).ShowBlueprint(plane);
+        Hangar.ShowBlueprint(plane);
     }
+
+    /// <summary>Typed characters and Backspace into the refit's name box.</summary>
+    internal bool TypeText(MenuCommands commands, List<string> cues) => CapturingText && Hangar.Refit!.Type(commands, cues);
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(_last);
@@ -498,12 +501,60 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
+        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would.
+        if (Tab == 2 && tab != 2)
+        {
+            Hangar.LeaveRefit();
+        }
+
         _host.Open(Tabs[tab].Screen);
         _host.FocusKey(TabKey(tab));
         if (tab == 0)
         {
             AskEvent();
         }
+    }
+
+    // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the
+    // first plane's third gun off and arms its nose a press more, so the work order shows changes. Refit-parts lifts its
+    // first gun slot's parts, refit-armour the presses and refit-paint the paint.
+    private bool PoseRefit(string aid)
+    {
+        const string blueprint = CareerPoseAid.Aid + ":refit-blueprint";
+        int plane = 0;
+        string? sheet = aid.StartsWith(blueprint, StringComparison.Ordinal)
+            && int.TryParse(aid.Length > blueprint.Length ? aid[(blueprint.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out plane) ? string.Empty
+            : aid is CareerPoseAid.Aid + ":refit" or CareerPoseAid.Aid + ":refit-parts" or CareerPoseAid.Aid + ":refit-armour" or CareerPoseAid.Aid + ":refit-paint"
+                ? aid[(CareerPoseAid.Aid.Length + 1)..] : null;
+        if (sheet == null || !_scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            return false;
+        }
+
+        ShowBlueprint(plane);
+        static OriginalRow Press(string key) => new(key, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null);
+        if (sheet == "refit")
+        {
+            Hangar.Activate(Press(CareerRefitPage.SlotKey(3)));
+            Hangar.Activate(Press(CareerRefitPage.PickKeyPrefix + "1"));
+            Hangar.Activate(Press(CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot)));
+            Hangar.Activate(Press(CareerRefitPage.StepKey(0, more: true)));
+            Hangar.Activate(Press(CareerRefitPage.BackKey));
+        }
+
+        string? lift = sheet switch
+        {
+            "refit-parts" => CareerRefitPage.SlotKey(1),
+            "refit-armour" => CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot),
+            "refit-paint" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
+            _ => null,
+        };
+        if (lift != null)
+        {
+            Hangar.Activate(Press(lift));
+        }
+
+        return true;
     }
 
     // The Crew spread's poses over the scrapbook's crew aids. Crew-picked picks the starting pilot and crew-scrolled the last

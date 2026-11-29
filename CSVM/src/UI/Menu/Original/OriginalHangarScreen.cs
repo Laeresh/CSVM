@@ -727,7 +727,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     }
 
     // One frame of typing into a plane-name box.
-    private static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
+    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
     {
         bool changed = false;
         foreach (char c in commands.Typed)

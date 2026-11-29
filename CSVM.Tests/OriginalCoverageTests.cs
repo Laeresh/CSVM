@@ -222,6 +222,13 @@ public class OriginalCoverageTests : IDisposable
         new("career-logbook-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)),
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
 
+        // The logbook's refit: REFIT opens the work order on the Hangar tab and the paint sheet steps the pattern. BOOK THE
+        // WORK lands back on the spread with REFIT live. Back closes the spread onto the chart, then leaves the career.
+        new("career-logbook-refit", OriginalScreen.CareerHangar,
+            Then(LogbookChart, OriginalLogbookScreen.TabKey(2), CareerHangarPage.RefitRowPrefix + "0", CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
+                CareerRefitPage.PaintKey(0, next: true), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
+            new[] { SeatBackStep, SeatBackStep }, Logbook: true, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
+
         // The logbook's flight check: wingman 1 takes the captain's plane from its pick list and empties its pilot seat
         // from its own. Back walks the briefing, the Contracts spread and the chart out of the career. The load cell lifts
         // the armourer's chit, whose CANCEL LOADOUT, the ammo board's key, drops it back onto the roster.

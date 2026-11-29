@@ -130,6 +130,14 @@ public sealed class Workshop
     /// taken off takes <see cref="CareerTunes.HardpointHours"/>. Paint takes none.</summary>
     public int RefitHours(PlaneInstance before, PlaneInstance after)
     {
+        var (engine, guns, armour, left, right) = RefitParts(before, after);
+        return engine + guns.Sum() + armour + left + right;
+    }
+
+    /// <summary><see cref="RefitHours"/> part by part, as the refit's work order lists them: the engine, each gun slot,
+    /// the armour of every zone together, and each wing's hardpoints.</summary>
+    public (int Engine, int[] Guns, int Armour, int LeftHardpoints, int RightHardpoints) RefitParts(PlaneInstance before, PlaneInstance after)
+    {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(after);
         int Part(bool had, bool has, bool same, int fit) => (had, has) switch
@@ -141,18 +149,19 @@ public sealed class Workshop
         };
 
         var (from, to) = (FittedEngine(before), FittedEngine(after));
-        int hours = Part(from != null, to != null, from == to, Tunes.EngineFixHours);
-        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        int engine = Part(from != null, to != null, from == to, Tunes.EngineFixHours);
+        var guns = new int[CustomPlaneDef.GunSlots];
+        for (int slot = 0; slot < guns.Length; slot++)
         {
             var (was, now) = (MountedGun(before, slot), MountedGun(after, slot));
-            hours += Part(!was.Gun.IsEmpty, !now.Gun.IsEmpty, was == now, Tunes.GunFixHours);
+            guns[slot] = Part(!was.Gun.IsEmpty, !now.Gun.IsEmpty, was == now, Tunes.GunFixHours);
         }
 
         var change = Enum.GetValues<ArmourZone>().Select(z => after.ZoneCapacity(z) - before.ZoneCapacity(z)).ToList();
-        hours += (int)Math.Ceiling(change.Where(d => d > 0).Sum() / (double)Tunes.ArmourUnitsPerHour);
-        hours += (int)Math.Ceiling(-change.Where(d => d < 0).Sum() * Tunes.RefitRemoveShare / Tunes.ArmourUnitsPerHour);
-        int hardpoints = Math.Abs(after.Build.LeftHardpoints - before.Build.LeftHardpoints) + Math.Abs(after.Build.RightHardpoints - before.Build.RightHardpoints);
-        return hours + (hardpoints * Tunes.HardpointHours);
+        int armour = (int)Math.Ceiling(change.Where(d => d > 0).Sum() / (double)Tunes.ArmourUnitsPerHour)
+            + (int)Math.Ceiling(-change.Where(d => d < 0).Sum() * Tunes.RefitRemoveShare / Tunes.ArmourUnitsPerHour);
+        return (engine, guns, armour, Math.Abs(after.Build.LeftHardpoints - before.Build.LeftHardpoints) * Tunes.HardpointHours,
+            Math.Abs(after.Build.RightHardpoints - before.Build.RightHardpoints) * Tunes.HardpointHours);
     }
 
     /// <summary>Sets the work a refit of plane <paramref name="index"/> from <paramref name="before"/>, the

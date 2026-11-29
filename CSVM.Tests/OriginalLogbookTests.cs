@@ -1382,52 +1382,282 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheRefitBlueprint_PinsTheTopViewsParts_WithTheFitsWords_AndBackTakesItUp()
+    public void TheRefitBlueprint_PinsTheTopViewsParts_WithShortWords_AndBackTakesItUp()
     {
         var shell = Bridge(logbook: true, out var career, hangar: true);
         var plane = career.Current!.Planes[0];
-        var view = new CSVM.UI.Hangar.BlueprintView(0f, 0f, 40f, CSVM.UI.Hangar.HangarBlueprint.Width, CSVM.UI.Hangar.HangarBlueprint.Height);
-        var markers = new System.Collections.Generic.Dictionary<string, Godot.Vector3>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["firepoint7"] = new(-2f, 0f, -1f),
-            ["firepoint8"] = new(2f, 0f, -1f),
-            ["pylon1"] = new(-4f, 0f, 0.5f),
-            ["pylon2"] = new(4f, 0f, 0.5f),
-        };
-        var engine = new Godot.Vector3(0f, 0f, 2.5f);
-        CSVM.UI.Hangar.HangarBlueprint.Hold(CareerRefitBlueprint.Pose(plane),
-            new CSVM.UI.Hangar.Blueprint(null, view, markers, new Godot.Aabb(new(-5f, -1f, -3f), new(10f, 2f, 6f)), new[] { engine }));
+        plane.Build.Guns[0] = new GunChoice(2, true);
+        plane.DamagedParts = PlaneInstance.GunPart(0);
+        var (view, markers, engine) = HoldBlueprint(plane);
         shell.Logbook!.ShowBlueprint(0);
 
         // The log lies shut on the Hangar tab: no cover and none of the spread's rows.
         Assert.Equal(2, Highlighted(shell));
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey || r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
 
-        // A pin on each muzzle of W1 joined by a thin line, one on the engine, one under each wing's pylons.
+        // A pin on each muzzle of W1 with no line joining them, one on the engine, one under each wing's pylons.
         var board = shell.Compose();
-        var pins = board.Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("slot_pin.png.bin", StringComparison.Ordinal)).ToList();
+        var pins = Pins(board);
         (float X, float Y) At(Godot.Vector3 v) => CareerRefitBlueprint.OnBoard(view, view.Pixel(v));
         bool Pinned((float X, float Y) at) => pins.Any(p => Math.Abs(p.X + (p.Width / 2f) - at.X) < 0.01f && Math.Abs(p.Y + (p.Height / 2f) - at.Y) < 0.01f);
         Assert.True(Pinned(At(markers["firepoint7"])) && Pinned(At(markers["firepoint8"])) && Pinned(At(engine)));
-        Assert.Contains(board.Overlays.SelectMany(o => o.Strokes), s => s.Width == 1f
-            && Math.Abs(s.X1 - At(markers["firepoint7"]).X) < 0.01f && Math.Abs(s.X2 - At(markers["firepoint8"]).X) < 0.01f);
-        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("blueprint.png.bin", StringComparison.Ordinal));
+        Assert.DoesNotContain(board.Overlays.SelectMany(o => o.Strokes), s => Math.Abs(s.X1 - At(markers["firepoint7"]).X) < 0.01f
+            && Math.Abs(s.X2 - At(markers["firepoint8"]).X) < 0.01f);
+        // The top view's own page is square and sampled smoothly; the paper under it is not.
+        var drawing = Assert.Single(board.Overlays, o => o.Linear);
+        Assert.Equal(0f, drawing.Revs);
+        Assert.DoesNotContain(board.Overlays.Where(o => o.Smooth).SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("blueprint.png.bin", StringComparison.Ordinal));
 
-        // Each pin's words are the condition report's, the hardpoints counted per wing.
+        // Each parts row is one line in short words; the zones and the per-wing hardpoints label the drawing.
         var lines = Lines(shell);
-        Assert.Contains(CareerHangarContent.EngineWords(plane), lines);
-        Assert.Contains(CareerHangarContent.GunWords(plane, 0) ?? "No gun", lines);
+        Assert.Contains(CareerHangarContent.ShortEngineWords(plane), lines);
+        Assert.Equal("Twin ." + HangarEconomy.Calibre(2).ToString(System.Globalization.CultureInfo.InvariantCulture) + ", damaged", CareerHangarContent.ShortGunWords(plane, 0));
+        var parts = board.Overlays.SelectMany(o => o.Lines).Where(l => l.X >= CareerRefitBlueprint.Parts.X + 20f && l.X < CareerRefitBlueprint.Parts.X + 40f).ToList();
+        Assert.Contains(parts, l => l.Text == CareerHangarContent.ShortGunWords(plane, 0));
+        Assert.All(parts, l => Assert.True(l.Marquee && !l.Text.Contains('\n', StringComparison.Ordinal), l.Text));
+        Assert.StartsWith("Engine: ", CareerHangarContent.ShortEngineWords(plane), StringComparison.Ordinal);
+        Assert.DoesNotContain(" engine ", CareerHangarContent.ShortEngineWords(plane), StringComparison.Ordinal);
         Assert.Contains("NOSE " + CareerHangarContent.ZoneWords(plane, ArmourZone.Nose), lines);
         Assert.Contains("Left hardpoints: " + plane.Build.LeftHardpoints.ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
         Assert.Contains("Right hardpoints: " + plane.Build.RightHardpoints.ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
         Assert.Contains("REFIT SHEET", lines);
-        Assert.Contains(plane.Build.Name, lines);
 
         // Back takes the blueprint up and the spread lies open again.
         shell.Step(new MenuCommands { Back = true });
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
     }
 
+    [Fact]
+    public void TheRefitPins_AreNoStops_TheFocusedSlotsLight_AndAnEmptySlotsFade()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var plane = career.Current!.Planes[0];
+        plane.Build.Guns[0] = new GunChoice(2, false);
+        plane.Build.Guns[3] = default;
+        var (view, markers, engine) = HoldBlueprint(plane);
+        shell.Logbook!.ShowBlueprint(0);
+        (float X, float Y) At(Godot.Vector3 v) => CareerRefitBlueprint.OnBoard(view, view.Pixel(v));
+        BoardPicture PinAt(Godot.Vector3 v) =>
+            Pins(shell.Compose()).Single(p => Math.Abs(p.X + (p.Width / 2f) - At(v).X) < 0.01f && Math.Abs(p.Y + (p.Height / 2f) - At(v).Y) < 0.01f);
+        static bool Lit(BoardPicture pin) => pin.Crop is { X: > 0f };
+
+        // The cursor's stops past the tabs are the work order's: the name box, the nine slots and the two plaques.
+        Assert.Equal(
+            new[] { CareerRefitPage.NameKey }.Concat(Enumerable.Range(0, CareerRefitBlueprint.Slots).Select(CareerRefitPage.SlotKey))
+                .Concat(new[] { CareerRefitPage.BookKey, CareerRefitPage.ScrapKey }),
+            shell.Rows.Skip(OriginalLogbookScreen.Tabs.Length).Select(r => r.Key));
+        Assert.Equal(CareerRefitPage.SlotKey(CareerRefitBlueprint.EngineSlot), shell.FocusedKey);
+
+        // The engine's pin lights with the focus on its row; a step down to gun 1 lights both its muzzles instead.
+        Assert.True(Lit(PinAt(engine)));
+        Assert.False(Lit(PinAt(markers["firepoint7"])));
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(CareerRefitPage.SlotKey(1), shell.FocusedKey);
+        Assert.True(Lit(PinAt(markers["firepoint7"])) && Lit(PinAt(markers["firepoint8"])));
+        Assert.False(Lit(PinAt(engine)));
+
+        // Gun 4 is empty: its two pins are faded, gun 1's are not.
+        Assert.All(new[] { "firepoint1", "firepoint2" }, m => Assert.Equal(0.45f, PinAt(markers[m]).Opacity));
+        Assert.Equal(1f, PinAt(markers["firepoint7"]).Opacity);
+    }
+
+    [Fact]
+    public void TheWorkOrder_ListsEachSlotsChangeHoursAndCost_FromTheWorkshop_EachPickSavedAtOnce()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        var plane = state.Planes[0];
+        plane.Build.Guns[0] = new GunChoice(2, false);
+        int nose = plane.Build.ArmourNose;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 50000, "test");
+        var before = CareerStore.Deserialize(CareerStore.Serialize(state))!.Planes[0];
+        int cash = state.Ledger.Cash, held = state.Hold.GunsOf(new GunStock(2)) + 1;
+        shell.Logbook!.ShowBlueprint(0);
+
+        // Gun 1's row lifts the parts sheet; its second part, none, takes the gun off into the hold and drops the sheet.
+        Press(shell, CareerRefitPage.SlotKey(1));
+        Assert.Equal(CareerRefitPage.PickKeyPrefix + "0", shell.FocusedKey);
+        Press(shell, CareerRefitPage.PickKeyPrefix + "1");
+        Assert.True(plane.Build.Guns[0].IsEmpty);
+        Assert.Equal(held, state.Hold.GunsOf(new GunStock(2)));
+        Assert.Equal(CareerRefitPage.SlotKey(1), shell.FocusedKey);
+
+        // The armour row lifts the presses; the nose's + buys a press at the catalogue price.
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot));
+        Press(shell, CareerRefitPage.StepKey(0, more: true));
+        Assert.True(nose + 1 == plane.Build.ArmourNose, state.Workshop.FitRefusal);
+        int paid = cash - state.Ledger.Cash;
+        Assert.Equal(state.Market.BuyPrice(HangarEconomy.ArmourStepCost), paid);
+        Press(shell, CareerRefitPage.BackKey);
+
+        // Saved at once: the store holds both picks before anything is booked.
+        Assert.True(career.Open(state.Name));
+        Assert.True(career.Current!.Planes[0].Build.Guns[0].IsEmpty);
+        Assert.Equal(nose + 1, career.Current.Planes[0].Build.ArmourNose);
+        state = career.Current;
+
+        // Each row: what was fitted, the change, the workshop's hours for it and what it paid; the totals under them.
+        var parts = state.Workshop.RefitParts(before, state.Planes[0]);
+        var lines = Lines(shell);
+        Assert.Contains("WORK ORDER", lines);
+        Assert.Contains(CareerHangarContent.GunWords(before, 0)!, lines);
+        Assert.Contains(parts.Guns[0].ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
+        Assert.Contains(parts.Armour.ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
+        Assert.True(parts.Guns[0] > 0 && parts.Armour > 0);
+        Assert.Contains(CareerWords.Money(paid), lines);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} hours in the shop", state.Workshop.RefitHours(before, state.Planes[0])), lines);
+        var bill = HangarEconomy.Price(state.Planes[0].Build);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:N0} of {1:N0} lb", bill.Total.Weight, bill.Capacity), lines);
+        Assert.Contains("no change", lines);
+    }
+
+    [Fact]
+    public void ARefusedPick_IsNamedInRed_AndChangesNothing()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash);
+        int nose = state.Planes[0].Build.ArmourNose;
+        string saved = career.Snapshot()!;
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot));
+
+        Press(shell, CareerRefitPage.StepKey(0, more: true));
+
+        Assert.Equal(nose, state.Planes[0].Build.ArmourNose);
+        Assert.NotNull(state.Workshop.FitRefusal);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Lines), l => l.Text == state.Workshop.FitRefusal && l.Colour == CareerLogbookChrome.Alarm);
+        Assert.Equal(saved, career.Snapshot());
+        Assert.Contains(shell.Rows, r => r.Key == CareerRefitPage.StepKey(0, more: true));
+    }
+
+    [Fact]
+    public void TheArmourSheet_PressesEachWingsHardpointsApart_AndTheWingsArmourTogether()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        var build = state.Planes[0].Build;
+        (build.LeftHardpoints, build.RightHardpoints) = (0, 0);
+        int wing = build.ArmourLeftWing;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 50000, "test");
+        string entry = career.Snapshot()!;
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.LeftSlot));
+        Assert.Equal(CareerRefitPage.StepKey(3, more: true), shell.FocusedKey);
+
+        Press(shell, CareerRefitPage.StepKey(3, more: true));
+        Assert.Equal((1, 0), (build.LeftHardpoints, build.RightHardpoints));
+        Press(shell, CareerRefitPage.StepKey(4, more: true));
+        Press(shell, CareerRefitPage.StepKey(4, more: true));
+        Assert.Equal((1, 2), (build.LeftHardpoints, build.RightHardpoints));
+        Press(shell, CareerRefitPage.StepKey(4, more: false));
+        Assert.Equal((1, 1), (build.LeftHardpoints, build.RightHardpoints));
+        Press(shell, CareerRefitPage.StepKey(1, more: false));
+        Assert.True((wing - 1, wing - 1) == (build.ArmourLeftWing, build.ArmourRightWing), state.Workshop.FitRefusal);
+
+        // The hardpoints' hours are each wing's own on the work order.
+        Press(shell, CareerRefitPage.BackKey);
+        var tunes = state.Tunes;
+        Assert.Equal(tunes.HardpointHours, state.Workshop.RefitParts(CareerStore.Deserialize(entry)!.Planes[0], state.Planes[0]).LeftHardpoints);
+    }
+
+    [Fact]
+    public void ThePaintSheet_StepsThePatternAndColours_AndApplyToGangCopiesThem()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        Assert.True(state.Planes.Count > 1);
+        var build = state.Planes[0].Build;
+        int pattern = build.PaintPattern, colour = build.PaintColours[0];
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot));
+
+        Press(shell, CareerRefitPage.PaintKey(0, next: true));
+        Assert.NotEqual(pattern, build.PaintPattern);
+        Assert.True(HangarPaintTables.Default.Available(build.PaintPattern, build.Airframe));
+        Press(shell, CareerRefitPage.PaintKey(1, next: true));
+        Assert.Equal(HangarPaintTables.Default.DefaultShadeFor(build.PaintColours[0]), build.PaintShades[0]);
+        Press(shell, CareerRefitPage.PaintKey(7, next: true));
+        Assert.True(build.NoseDecal >= 0);
+        Assert.False(state.Planes[0].ShippedSkins);
+
+        Press(shell, CareerRefitPage.GangKey);
+        Assert.Contains("Every plane of the gang now wears this paint.", Lines(shell));
+        Assert.All(state.Planes.Skip(1), p => Assert.Equal(build.PaintColours, p.Build.PaintColours));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(build.PaintColours, career.Current!.Planes[1].Build.PaintColours);
+        _ = colour;
+    }
+
+    [Fact]
+    public void TheNameBox_RenamesThePlane_AndRefusesAnotherPlanesName()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        string other = state.Planes[1].Build.Name;
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.NameKey);
+        Assert.True(shell.CapturingText);
+
+        shell.Step(new MenuCommands { Typed = "x" });
+        Assert.EndsWith("x", state.Planes[0].Build.Name, StringComparison.Ordinal);
+        Assert.True(career.Open(state.Name));
+        Assert.EndsWith("x", career.Current!.Planes[0].Build.Name, StringComparison.Ordinal);
+        state = career.Current;
+
+        // Another plane's name stays in the box with its reason in red; the plane keeps its last good name.
+        for (int i = 0; i < 40; i++)
+        {
+            shell.Step(new MenuCommands { Erase = true });
+        }
+
+        shell.Step(new MenuCommands { Typed = other });
+        Assert.Equal(other, Row(shell, CareerRefitPage.NameKey).Label);
+        Assert.NotEqual(other, state.Planes[0].Build.Name);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Lines), l => l.Text == "Another plane carries that name" && l.Colour == CareerLogbookChrome.Alarm);
+    }
+
+    [Fact]
+    public void BookTheWork_QueuesItsHours_AndScrapItBackAndLeavingTheTab_PutTheCareerBack()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        state.Planes[0].Build.Guns[0] = new GunChoice(2, false);
+        string entry = career.Snapshot()!;
+        void Strip()
+        {
+            Press(shell, CareerRefitPage.SlotKey(1));
+            Press(shell, CareerRefitPage.PickKeyPrefix + "1");
+        }
+
+        // SCRAP IT, Back on the work order and leaving the tab each put the career back as the visit found it.
+        foreach (var leave in new Action[]
+        {
+            () => Press(shell, CareerRefitPage.ScrapKey),
+            () => shell.Step(new MenuCommands { Back = true }),
+            () => Press(shell, OriginalLogbookScreen.TabKey(3)),
+        })
+        {
+            shell.Logbook!.ShowBlueprint(0);
+            Strip();
+            Assert.True(career.Current!.Planes[0].Build.Guns[0].IsEmpty);
+            leave();
+            Assert.Equal(entry, career.Snapshot());
+            Assert.True(career.Open(state.Name));
+            Assert.False(career.Current!.Planes[0].Build.Guns[0].IsEmpty);
+        }
+
+        // BOOK THE WORK keeps the gun off and queues the hours of taking it off; the spread lies open on REFIT.
+        shell.Logbook!.ShowBlueprint(0);
+        Strip();
+        Press(shell, CareerRefitPage.BookKey);
+        Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
+        Assert.True(career.Open(state.Name));
+        var booked = career.Current!;
+        Assert.True(booked.Planes[0].Build.Guns[0].IsEmpty);
+        int hours = booked.Workshop.RefitHours(CareerStore.Deserialize(entry)!.Planes[0], booked.Planes[0]);
+        Assert.Equal(new ShopJob(booked.Planes[0].Build.Name, 0, hours, Repair: false), Assert.Single(booked.Workshop.Shop));
+    }
     [Fact]
     public void TheRefitBlueprint_BeforeItsTopViewLands_WritesTheConditionReportOnTheBarePaper()
     {
@@ -1558,18 +1788,17 @@ public class OriginalLogbookTests
         int held = state.Hold.GunsOf(stock) + 1;
         Press(shell, OriginalLogbookScreen.TabKey(2));
 
-        // REFIT opens the plane's hangar; the gun list's second line, past the mounted gun, takes it off.
+        // REFIT opens the plane's work order on the table; the gun's parts sheet's second part, past the mounted gun, takes it off.
         Press(shell, CareerHangarPage.RefitRowPrefix + "0");
-        Assert.Equal(OriginalScreen.HangarEngine, shell.Screen);
-        Press(shell, "PX_B_GUNS");
-        string drop = "GN_D_GUN" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        Press(shell, drop);
-        Press(shell, drop + ":1");
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.Contains("WORK ORDER", Lines(shell));
+        Press(shell, CareerRefitPage.SlotKey(slot + 1));
+        Press(shell, CareerRefitPage.PickKeyPrefix + "1");
         Assert.True(plane.Build.Guns[slot].IsEmpty);
         Assert.Equal(held, state.Hold.GunsOf(stock));
 
-        // READY lands back on the spread with the gun in the hold, saved, and the taking-off queued as refit work.
-        Press(shell, OriginalHangarScreen.ReadyKey);
+        // BOOK THE WORK lands back on the spread with the gun in the hold, saved, and the taking-off queued as refit work.
+        Press(shell, CareerRefitPage.BookKey);
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.Contains(Lines(shell), l => l.Contains(held + " x " + CareerWords.GunName(stock), StringComparison.Ordinal));
         Assert.True(career.Open(state.Name));
@@ -3067,6 +3296,29 @@ public class OriginalLogbookTests
 
     // A pointer press and release on the row.
     private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
+
+    // The board's refit pins.
+    private static System.Collections.Generic.List<BoardPicture> Pins(ComposedBoard board) =>
+        board.Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("slot_pin.png.bin", StringComparison.Ordinal)).ToList();
+
+    // A top view held as the plane's blueprint: W1's and W4's muzzles, a pylon a wing and an engine aft of the middle.
+    private static (CSVM.UI.Hangar.BlueprintView View, System.Collections.Generic.Dictionary<string, Godot.Vector3> Markers, Godot.Vector3 Engine) HoldBlueprint(PlaneInstance plane)
+    {
+        var view = new CSVM.UI.Hangar.BlueprintView(0f, 0f, 40f, CSVM.UI.Hangar.HangarBlueprint.Width, CSVM.UI.Hangar.HangarBlueprint.Height);
+        var markers = new System.Collections.Generic.Dictionary<string, Godot.Vector3>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["firepoint7"] = new(-2f, 0f, -1f),
+            ["firepoint8"] = new(2f, 0f, -1f),
+            ["firepoint1"] = new(-6f, 0f, 1.5f),
+            ["firepoint2"] = new(6f, 0f, 1.5f),
+            ["pylon1"] = new(-4f, 0f, 0.5f),
+            ["pylon2"] = new(4f, 0f, 0.5f),
+        };
+        var engine = new Godot.Vector3(0f, 0f, 2.5f);
+        CSVM.UI.Hangar.HangarBlueprint.Hold(CareerRefitBlueprint.Pose(plane),
+            new CSVM.UI.Hangar.Blueprint(null, view, markers, new Godot.Aabb(new(-7f, -1f, -3f), new(14f, 2f, 6f)), new[] { engine }));
+        return (view, markers, engine);
+    }
 
     // A pointer press and release on the row, and the exit either took.
     private static MenuExit? PressFor(OriginalShell shell, string key)

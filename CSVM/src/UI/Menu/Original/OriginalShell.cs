@@ -678,7 +678,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _box.Standing == null
         && (NetInfo.CapturingText || TypingCheat || _screen == OriginalScreen.CampaignRoster || (Hangar?.CapturingText ?? false)
             || Connection.CapturingText || Lobby.CapturingText || JoinBoard.CapturingText || LocalLobby.CapturingText
-            || (Career?.CapturingText ?? false));
+            || (Career?.CapturingText ?? false) || (Logbook?.CapturingText ?? false));
 
     /// <summary>The hangar module behind the hangar screens, with its own state and inks, or null
     /// on a shell built without a hangar feature.</summary>
@@ -1024,6 +1024,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             OriginalScreen.JoinBoard => JoinBoard.TypeText(commands),
             OriginalScreen.Dogfight => LocalLobby.TypeText(commands),
             OriginalScreen.CareerRoster => Career?.TypeText(commands) ?? false,
+            OriginalScreen.CareerHangar => Logbook?.TypeText(commands, cues) ?? false,
             _ => Hangar?.TypeName(commands, cues) ?? false,
         };
 

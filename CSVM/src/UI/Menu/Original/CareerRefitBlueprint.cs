@@ -14,12 +14,25 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// REFIT's blueprint on the logbook's table, on the Hangar tab while its spread shows a plane's refit. The blue paper
 /// lies where the sortie chart lies (<see cref="CareerSortiePage.Sheet"/>) over the dimmed strategic chart. On it stands
-/// the plane's fixed top view in white lines (<see cref="HangarBlueprint"/>). Its pins mark the engines, each gun slot's
-/// two muzzles joined by a thin line, each wing's pylons and the armour. A parts list beside the plane gives the engine
-/// and each gun slot in the condition report's words (<see cref="CareerHangarContent"/>), by their pins' marks.
+/// the plane's fixed top view in white lines (<see cref="HangarBlueprint"/>), drawn with linear filtering. Its pins mark
+/// the engines, each gun slot's two muzzles (faded while the slot is empty), each wing's pylons and the armour. The slot
+/// the work order has in hand lights its pins. A parts list beside the plane gives the engine and each gun slot in short
+/// words, one line each (<see cref="CareerHangarContent.ShortEngineWords"/>), by their pins' marks.
 /// </summary>
 internal static class CareerRefitBlueprint
 {
+    /// <summary>The work order's slots in its order: the engine, the four gun slots, the armour, each wing's hardpoints
+    /// and the paint.</summary>
+    internal const int EngineSlot = 0;
+    internal const int ArmourSlot = 5;
+    internal const int LeftSlot = 6;
+    internal const int RightSlot = 7;
+    internal const int PaintSlot = 8;
+    internal const int Slots = 9;
+
+    // An empty gun slot's pins.
+    private const float FadedPin = 0.45f;
+
     // The blueprint slot's frame round its body (slots.json).
     private const float Margin = 16f;
     private const float FrameWidth = 616f;
@@ -32,9 +45,8 @@ internal static class CareerRefitBlueprint
     private const float LabelGap = 4f;
     private const float LabelWidth = 150f;
 
-    // The parts list's rows: a row's pitch, two lines for words that will not fit one, and the words' room right of its pin.
+    // The parts list's rows: a row's pitch.
     private const float ListPitch = 26f;
-    private const float ListWords = 128f;
 
     // The veil over the strategic chart, the sortie frame's.
     private const float Veil = 0.36f;
@@ -49,6 +61,7 @@ internal static class CareerRefitBlueprint
 
     private static readonly BoardTint Chalk = new(230, 238, 245);
     private static readonly BoardTint PinInk = new(36, 80, 122);
+    private static readonly BoardTint FadedInk = new(70, 104, 138);
 
     /// <summary>The plane's picture on the paper, left of the parts list and clear of the title boxes at its foot. It has
     /// <see cref="HangarBlueprint"/>'s shape at half its pixels.</summary>
@@ -78,8 +91,9 @@ internal static class CareerRefitBlueprint
     }
 
     /// <summary>Plane <paramref name="index"/>'s blueprint over the veil: the paper and the title boxes. Then come its top
-    /// view, pins and parts list once <see cref="HangarBlueprint.For"/> has them, else its condition report.</summary>
-    public static void Compose(CareerState state, int index, BoardLayers layers)
+    /// view, pins and parts list once <see cref="HangarBlueprint.For"/> has them, else its condition report. The pins and
+    /// parts row of work order slot <paramref name="selected"/> are lit.</summary>
+    public static void Compose(CareerState state, int index, BoardLayers layers, int? selected = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(layers);
@@ -117,32 +131,35 @@ internal static class CareerRefitBlueprint
         }
         else
         {
+            // Halved onto the board, so it is sampled smoothly, as a turned card is.
+            var drawing = new BoardLayers { AuthoredWidth = BoardFit.WideWidth, Linear = true };
             if (shot.Picture is { } picture)
             {
-                layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Held, "blueprint:" + Pose(plane).Node, 1, picture),
+                drawing.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Held, "blueprint:" + Pose(plane).Node, 1, picture),
                     Drawing.X, Drawing.Y, Width: Drawing.Width, Height: Drawing.Height));
             }
 
-            ComposePins(marks, heads, plane, shot);
+            layers.AddPage(drawing, 0f);
+            ComposePins(marks, heads, plane, shot, selected);
         }
 
         layers.AddPage(marks, 0f);
         layers.AddPage(heads, 0f);
     }
 
-    // The pins, each clear of those placed before it on a leader from its part, and the links between a group's pins.
-    // Then the parts list, and each label beside its part.
-    private static void ComposePins(BoardLayers marks, BoardLayers heads, PlaneInstance plane, Blueprint shot)
+    // The pins, each clear of those placed before it on a leader from its part; the selected slot's lit, an empty gun
+    // slot's faded. Then the parts list, and each label beside its part.
+    private static void ComposePins(BoardLayers marks, BoardLayers heads, PlaneInstance plane, Blueprint shot, int? selected)
     {
         var build = plane.Build;
         var pins = shot.Pins(build.LeftHardpoints, build.RightHardpoints);
         (float X, float Y) At((float X, float Y) pixel) => OnBoard(shot.View, pixel);
         float middle = At((shot.View.Width / 2f, 0f)).X;
         var placed = new List<(float X, float Y)>();
-        var list = new List<(string Mark, string Words)>();
+        var list = new List<(int Slot, string Mark, string Words, bool Faded)>();
         var labels = new List<(string Text, (float X, float Y) At, BoardJustify Justify)>();
 
-        (float X, float Y) Pin((float X, float Y) at, string mark)
+        void Pin((float X, float Y) at, string mark, int slot, bool faded = false)
         {
             float step = PinHead + 2f, side = at.X >= middle ? 1f : -1f;
             var spot = at;
@@ -162,24 +179,19 @@ internal static class CareerRefitBlueprint
                 Line(marks, at, spot);
             }
 
-            heads.Pictures.Add(Picture("slot_pin", spot.X - (PinSize / 2f), spot.Y - (PinSize / 2f), 40f, 40f, drawnWidth: PinSize, drawnHeight: PinSize));
-            float type = ChromeType.Size(ChromeSize.Readout);
-            heads.Lines.Add(new BoardLine(mark, spot.X - (PinHead / 2f), BoardLine.InkCentredTop(spot.Y - (PinHead / 2f), PinHead, type), PinHead, type,
-                BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: PinInk));
-            return spot;
+            ComposePin(heads, spot, mark, slot == selected, faded);
         }
 
-        void Group(IReadOnlyList<(float X, float Y)> points, string mark, string words)
+        void Group(IReadOnlyList<(float X, float Y)> points, string mark, int slot, string words, bool faded)
         {
-            var spots = points.Select(p => Pin(At(p), mark)).ToList();
-            for (int k = 1; k < spots.Count; k++)
+            foreach (var point in points)
             {
-                Line(marks, spots[k - 1], spots[k]);
+                Pin(At(point), mark, slot, faded);
             }
 
-            if (spots.Count > 0)
+            if (points.Count > 0)
             {
-                list.Add((mark, words));
+                list.Add((slot, mark, words, faded));
             }
         }
 
@@ -188,14 +200,14 @@ internal static class CareerRefitBlueprint
         var tail = At(pins.Tail);
         var port = At(pins.LeftArmour);
         var starboard = At(pins.RightArmour);
-        Pin(((port.X + starboard.X) / 2f, (nose.Y + tail.Y) / 2f), "A");
-        Group(pins.Engines, "E", CareerHangarContent.EngineWords(plane));
+        Pin(((port.X + starboard.X) / 2f, (nose.Y + tail.Y) / 2f), "A", ArmourSlot);
+        Group(pins.Engines, "E", EngineSlot, CareerHangarContent.ShortEngineWords(plane), faded: false);
         for (int slot = 0; slot < pins.Guns.Count; slot++)
         {
-            Group(pins.Guns[slot], (slot + 1).ToString(CultureInfo.InvariantCulture), CareerHangarContent.GunWords(plane, slot) ?? "No gun");
+            Group(pins.Guns[slot], (slot + 1).ToString(CultureInfo.InvariantCulture), slot + 1, CareerHangarContent.ShortGunWords(plane, slot), build.Guns[slot].IsEmpty);
         }
 
-        foreach (var wing in new[] { pins.LeftWing, pins.RightWing })
+        foreach (var (wing, slot) in new[] { (pins.LeftWing, LeftSlot), (pins.RightWing, RightSlot) })
         {
             if (wing.Count == 0)
             {
@@ -208,7 +220,7 @@ internal static class CareerRefitBlueprint
                 marks.Fills.Add(new BoardFill(spot.X - 3f, spot.Y - 3f, 6f, 6f, Chalk.R, Chalk.G, Chalk.B, Border: !fitted));
             }
 
-            Pin((wing.Average(p => At(p.At).X), wing.Max(p => At(p.At).Y) + PinHead), "H");
+            Pin((wing.Average(p => At(p.At).X), wing.Max(p => At(p.At).Y) + PinHead), "H", slot);
         }
 
         // The nose's words above it. Under the tail stand each wing's armour beside the tail's, from its own wingtip, and
@@ -220,26 +232,39 @@ internal static class CareerRefitBlueprint
         labels.Add(("RIGHT WING " + CareerHangarContent.ZoneWords(plane, ArmourZone.RightWing), (starboard.X, foot), BoardJustify.Right));
         labels.Add((string.Format(CultureInfo.InvariantCulture, "Left hardpoints: {0}", build.LeftHardpoints), (port.X, foot + LabelPitch), BoardJustify.Left));
         labels.Add((string.Format(CultureInfo.InvariantCulture, "Right hardpoints: {0}", build.RightHardpoints), (starboard.X, foot + LabelPitch), BoardJustify.Right));
-        ComposeList(heads, list);
+        ComposeList(heads, list, selected);
         ComposeLabels(heads, labels);
     }
 
-    // The parts list: a row a part, its pin's mark on a small pin and its words beside, wrapped to two lines.
-    private static void ComposeList(BoardLayers heads, List<(string Mark, string Words)> list)
+    // The parts list: a row a part, its pin's mark on a small pin and its words beside on one line, the selected row lit.
+    private static void ComposeList(BoardLayers heads, List<(int Slot, string Mark, string Words, bool Faded)> list, int? selected)
     {
-        float y = Parts.Y, type = ChromeType.Size(ChromeSize.Readout);
+        float y = Parts.Y;
         Write(heads, "PARTS", Parts.X, y, Parts.Width, DetailSize, bold: true, Chalk);
         y += LabelPitch + 8f;
-        foreach (var (mark, words) in list)
+        foreach (var (slot, mark, words, faded) in list)
         {
-            heads.Pictures.Add(Picture("slot_pin", Parts.X, y - 6f, 40f, 40f, drawnWidth: PinSize, drawnHeight: PinSize));
-            heads.Lines.Add(new BoardLine(mark, Parts.X + ((PinSize - PinHead) / 2f), BoardLine.InkCentredTop(y - 6f + ((PinSize - PinHead) / 2f), PinHead, type),
-                PinHead, type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: PinInk));
-            heads.Lines.Add(new BoardLine(words, Parts.X + PinSize + 2f, y, ListWords, DetailSize, BoardInk.Row, Leading: LabelPitch, Colour: Chalk));
+            if (slot == selected)
+            {
+                heads.Fills.Add(new BoardFill(Parts.X - 3f, y - 7f, Parts.Width + 6f, ListPitch - 2f, Chalk.R, Chalk.G, Chalk.B, 0.2f));
+            }
+
+            ComposePin(heads, (Parts.X + (PinSize / 2f), y - 6f + (PinSize / 2f)), mark, slot == selected, faded);
+            Write(heads, words, Parts.X + PinSize + 2f, y, Parts.Width - PinSize - 2f, DetailSize, bold: false, Chalk);
             y += ListPitch;
         }
     }
 
+    // A pin's head on its spot with its mark, the digit's middle on the head's: frame 1 while lit, faded for an empty slot.
+    private static void ComposePin(BoardLayers layers, (float X, float Y) spot, string mark, bool lit, bool faded)
+    {
+        float type = ChromeType.Size(ChromeSize.Readout), opacity = faded ? FadedPin : 1f;
+        layers.Pictures.Add(Picture("slot_pin", spot.X - (PinSize / 2f), spot.Y - (PinSize / 2f), 40f, 40f, frame: lit ? 1 : 0, drawnWidth: PinSize, drawnHeight: PinSize)
+            with
+        { Opacity = opacity });
+        layers.Lines.Add(new BoardLine(mark, spot.X - (PinSize / 2f), spot.Y - type + (type * BoardLine.CapsMiddle), PinSize, type, BoardInk.Row,
+            Justify: BoardJustify.Center, Bold: true, Colour: faded ? FadedInk : PinInk));
+    }
     // Each label at its spot, moved down a pitch at a time while it would cover one placed before it, and held on the paper.
     private static void ComposeLabels(BoardLayers layers, List<(string Text, (float X, float Y) At, BoardJustify Justify)> labels)
     {

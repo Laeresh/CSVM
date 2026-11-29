@@ -11,9 +11,9 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page over the hold, the
-/// picked one washed. The right page shows the pick's armour and fit, then the shop queue as numbered job tickets in
-/// work order. The pick's ticket carries UP, FIRST and DROP. QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL stand at its
-/// foot. Those rows keep <see cref="CareerHangarPage"/>'s keys, and a press goes to that page.
+/// picked one washed. The right page shows the pick's armour and fit, then the shop queue's numbered tickets in
+/// work order, the pick's with UP, FIRST and DROP. QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL stand at its foot,
+/// on <see cref="CareerHangarPage"/>'s keys and actions. REFIT lays a refit visit (<see cref="CareerRefitPage"/>) in the spread's place.
 /// </summary>
 internal sealed class CareerHangarSpread : CareerLogbookPage
 {
@@ -69,8 +69,8 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     // The pick last scrolled into view, so a new pick shows its ticket without undoing the reader's own scroll.
     private int? _revealed;
 
-    // The plane whose refit blueprint lies on the table in place of the spread, or none.
-    private int? _blueprint;
+    // The refit visit whose blueprint and work order lie on the table in place of the spread, or none.
+    private CareerRefitPage? _refit;
 
     /// <summary>The Hangar spread of <paramref name="router"/>'s, pressing through to <paramref name="hangar"/>.</summary>
     public CareerHangarSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerHangarPage hangar)
@@ -79,21 +79,35 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         _hangar = hangar ?? throw new ArgumentNullException(nameof(hangar));
     }
 
-    /// <summary>The log lies open but while a plane's blueprint lies on the table.</summary>
-    public override bool Spread => _blueprint == null;
+    /// <summary>The log lies open but while a refit's blueprint lies on the table.</summary>
+    public override bool Spread => _refit == null;
 
-    /// <inheritdoc/>
+    /// <summary>The refit visit on the table, or null.</summary>
+    internal CareerRefitPage? Refit => _refit;
+
+    /// <summary>Whether typed characters feed the refit's name box.</summary>
+    internal bool CapturingText => _refit?.CapturingText ?? false;
+
+    /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up.</summary>
     public override bool Back()
     {
-        bool open = _blueprint != null;
-        _blueprint = null;
-        return open;
+        if (_refit == null)
+        {
+            return false;
+        }
+
+        if (_refit.Back())
+        {
+            CloseRefit(_refit.Plane);
+        }
+
+        return true;
     }
 
     /// <inheritdoc/>
     public override void ComposeTable(BoardLayers table)
     {
-        if (_blueprint != null)
+        if (_refit != null)
         {
             CareerRefitBlueprint.ComposeTable(Career, table);
         }
@@ -103,7 +117,13 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     public override void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (Career.Current is not { } state || _blueprint != null)
+        if (_refit != null)
+        {
+            _refit.BuildRows(rows);
+            return;
+        }
+
+        if (Career.Current is not { } state)
         {
             return;
         }
@@ -159,7 +179,11 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     public override void Lists(List<OriginalList> lists)
     {
         ArgumentNullException.ThrowIfNull(lists);
-        if (Career.Current is { } state && _blueprint == null)
+        if (_refit != null)
+        {
+            _refit.Lists(lists);
+        }
+        else if (Career.Current is { } state)
         {
             lists.Add(_tickets.List(state.Workshop.Shop.Count, TicketPitch));
         }
@@ -169,9 +193,26 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     public override void Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (_refit != null)
+        {
+            if (_refit.Activate(row))
+            {
+                CloseRefit(_refit.Plane);
+            }
+
+            return;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, PlaneRowPrefix) is { } plane)
         {
             _pick = plane;
+            return;
+        }
+
+        // REFIT opens the plane's visit on this page; the original hangar screen stays Instant Action's.
+        if (OriginalWidgets.Indexed(row.Key, CareerHangarPage.RefitRowPrefix) is { } refit)
+        {
+            ShowBlueprint(refit);
             return;
         }
 
@@ -194,9 +235,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (_blueprint is { } plane && state.Planes.Count > 0)
+        if (_refit != null)
         {
-            CareerRefitBlueprint.Compose(state, Math.Min(plane, state.Planes.Count - 1), layers);
+            _refit.Compose(rows, focus, layers);
             return;
         }
 
@@ -251,6 +292,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
+        if (_refit != null)
+        {
+            // The refit draws its rows over its clipboard (CareerRefitPage.Compose).
+            return;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, PlaneRowPrefix) is { } plane && Career.Current is { } state)
         {
             Chrome.ComposeListRow(row, focused, plane == Pick(state), layers);
@@ -266,10 +313,26 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         Chrome.ComposePlaque(row, focused, layers);
     }
 
-    /// <summary>Lays plane <paramref name="plane"/>'s refit blueprint on the table (<see cref="CareerRefitBlueprint"/>);
-    /// Back takes it up again.</summary>
-    // ponytail: only the career:refit-blueprint pose opens it; REFIT keeps the original hangar until the work order lands.
-    internal void ShowBlueprint(int plane) => _blueprint = plane;
+    /// <summary>Opens a refit visit to plane <paramref name="plane"/>: its blueprint and work order on the table
+    /// (<see cref="CareerRefitPage"/>), the cursor on the work order's first slot. BOOK THE WORK, SCRAP IT or Back take it up.</summary>
+    internal void ShowBlueprint(int plane)
+    {
+        if (Career.Current is not { Planes.Count: > 0 } state)
+        {
+            return;
+        }
+
+        _refit = new CareerRefitPage(Career, Chrome, Math.Clamp(plane, 0, state.Planes.Count - 1));
+        Chrome.Host.FocusKey(CareerRefitPage.SlotKey(CareerRefitBlueprint.EngineSlot));
+    }
+
+    /// <summary>Takes a refit off the table, as leaving the Hangar tab does, putting the career back as the visit found it.</summary>
+    internal void LeaveRefit()
+    {
+        _refit?.Scrap();
+        _refit = null;
+    }
+
 
     // A ticket's card in plain fills: its shadow, the paper, a dark frame while its plane is picked, and the numbered
     // badge. Its job and hours go under the name, which its row writes.
@@ -292,6 +355,14 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     // The planes' pitch, closer on a full deck, so every block stays above the hold.
     private static float Pitch(CareerState state) =>
         Math.Min(PlanePitch, (HoldTop - 8f - BodyTop) / Math.Max(1, state.Planes.Count));
+
+    // Takes the finished visit off the table, the spread back with its plane picked and the cursor on its REFIT.
+    private void CloseRefit(int plane)
+    {
+        _refit = null;
+        _pick = plane;
+        Chrome.Host.FocusKey(CareerHangarPage.RefitRowPrefix + plane.ToString(CultureInfo.InvariantCulture));
+    }
 
     // Ticket n's top. A short queue sits down on the planes left out, so the tickets grow upward as jobs join.
     private float TicketY(int n, int count) => _tickets.Y(n, TicketPitch) + ((ShownTickets - Math.Min(count, ShownTickets)) * TicketPitch);

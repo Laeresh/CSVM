@@ -80,6 +80,9 @@ public static class HangarBlueprint
     public const int Width = 800;
     public const int Height = 640;
 
+    /// <summary>The data pass's size against the picture's, so <see cref="Edges"/> can smooth the lines it shrinks.</summary>
+    public const int PassScale = 2;
+
     // The step between neighbours that draws a line: in facing, the two channels' sum; in depth, 255ths of the model's
     // height. TUNE: about 20 degrees of crease, and a fifteenth of the model's height.
     internal const int FacingStep = 40;
@@ -178,10 +181,12 @@ public static class HangarBlueprint
         }
     }
 
-    /// <summary>The line drawing of a data pass of <paramref name="width"/> by <paramref name="height"/> RGBA pixels. A
-    /// pixel is an edge where the cover, the facing or the depth steps to a neighbour on its right or below. Each edge is
-    /// drawn two pixels wide in opaque white on a clear ground. Engine-free.</summary>
-    internal static byte[] Edges(byte[] rgba, int width, int height)
+    /// <summary>The line drawing of a data pass of <paramref name="width"/> by <paramref name="height"/> RGBA pixels, drawn
+    /// <paramref name="scale"/> times the picture's size. A pixel is an edge where the cover, the facing or the depth steps
+    /// to a neighbour on its right or below. Each edge is drawn two picture pixels wide in white on a clear ground. Then the
+    /// pass shrinks by its scale, each picture pixel's alpha the share of it covered, which smooths the lines.
+    /// Engine-free.</summary>
+    internal static byte[] Edges(byte[] rgba, int width, int height, int scale = 1)
     {
         ArgumentNullException.ThrowIfNull(rgba);
         var edge = new bool[width * height];
@@ -219,22 +224,37 @@ public static class HangarBlueprint
             }
         }
 
-        var lines = new byte[width * height * 4];
-        for (int y = 0; y < height; y++)
+        // An edge drawn over the pass pixels left of it and above it, two picture pixels' reach, each counted into its
+        // picture pixel.
+        int reach = 2 * scale, across = width / scale, down = height / scale;
+        var covered = new int[across * down];
+        for (int y = 0; y < down * scale; y++)
         {
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < across * scale; x++)
             {
                 int i = (y * width) + x;
-                if (edge[i] || (x > 0 && edge[i - 1]) || (y > 0 && edge[i - width]))
+                bool drawn = false;
+                for (int d = 0; d < reach && !drawn; d++)
                 {
-                    lines[i * 4] = lines[(i * 4) + 1] = lines[(i * 4) + 2] = lines[(i * 4) + 3] = 255;
+                    drawn = (x >= d && edge[i - d]) || (y >= d && edge[i - (d * width)]);
                 }
+
+                covered[((y / scale) * across) + (x / scale)] += drawn ? 1 : 0;
+            }
+        }
+
+        var lines = new byte[across * down * 4];
+        for (int i = 0; i < covered.Length; i++)
+        {
+            if (covered[i] > 0)
+            {
+                lines[i * 4] = lines[(i * 4) + 1] = lines[(i * 4) + 2] = 255;
+                lines[(i * 4) + 3] = (byte)(255 * covered[i] / (scale * scale));
             }
         }
 
         return lines;
     }
-
     /// <summary>Holds <paramref name="blueprint"/> as <paramref name="pose"/>'s, as a render landing would.</summary>
     internal static void Hold(HangarPreviewPose pose, Blueprint blueprint)
     {
@@ -275,7 +295,7 @@ public static class HangarBlueprint
         };
         var view = new SubViewport
         {
-            Size = new Vector2I(Width, Height),
+            Size = new Vector2I(Width * PassScale, Height * PassScale),
             TransparentBg = true,
             OwnWorld3D = true,
             Msaa3D = Viewport.Msaa.Disabled,
@@ -320,7 +340,7 @@ public static class HangarBlueprint
                 return null;
             }
 
-            var lines = Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, Edges(pass, Width, Height));
+            var lines = Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, Edges(pass, Width * PassScale, Height * PassScale, PassScale));
             Log.Info("ui", $"hangar blueprint: drew {pose.Node}'s top view, {bounds.Size.X:0.0} by {bounds.Size.Z:0.0} m at {perMetre:0.0} px/m");
             return new Blueprint(lines, new BlueprintView(mid.X, mid.Z, perMetre, Width, Height), markers, bounds, PlaneEngines.Shipped.For(pose.Node, ModPlanes.Current));
         }

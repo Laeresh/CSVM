@@ -90,6 +90,29 @@ public class HangarBlueprintTests
     }
 
     [Fact]
+    public void Edges_OfATwiceSizedPass_ShrinkToThePicture_WithAPartlyCoveredPixelHalfOpaque()
+    {
+        // An 8x8 pass covered left of column 6: the rim at column 5 is drawn four pass pixels wide, columns 5 to 7.
+        const int side = 8;
+        var pass = new byte[side * side * 4];
+        for (int y = 0; y < side; y++)
+        {
+            for (int x = 0; x < 6; x++)
+            {
+                pass[(((y * side) + x) * 4) + 3] = 255;
+            }
+        }
+
+        var lines = HangarBlueprint.Edges(pass, side, side, scale: 2);
+        int Alpha(int x, int y) => lines[(((y * 4) + x) * 4) + 3];
+
+        // A 4x4 picture: its column 2 holds pass columns 4 and 5, half of them line; column 3 is all line, white.
+        Assert.Equal(4 * 4 * 4, lines.Length);
+        Assert.All(Enumerable.Range(0, 4), y => Assert.Equal((0, 127, 255), (Alpha(1, y), Alpha(2, y), Alpha(3, y))));
+        Assert.Equal(255, lines[((1 * 4) + 3) * 4]);
+    }
+
+    [Fact]
     public void TheEngineTable_NamesEveryStockAirframe_WithThePushersEnginesAft()
     {
         var table = PlaneEngines.Parse(File.ReadAllBytes(Shipped));

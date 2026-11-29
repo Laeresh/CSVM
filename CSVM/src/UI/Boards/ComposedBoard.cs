@@ -539,6 +539,12 @@ public sealed record BoardPanel(
     /// <summary>The authored point the panel turns about.</summary>
     public (float X, float Y) Pivot { get; init; }
 
+    /// <summary>Whether the panel's pictures are sampled smoothly though it stands square, as a turned one's always are.</summary>
+    public bool Linear { get; init; }
+
+    /// <summary>Whether the panel draws sampled smoothly: turned, or <see cref="Linear"/>.</summary>
+    public bool Smooth => Revs != 0f || Linear;
+
     /// <summary>Every shape in the order it draws: backdrop, fills, pictures, strokes, lines, notes,
     /// plaques. The same order as the board's own layers, so a page composed as a screen draws the
     /// same laid over one.</summary>
