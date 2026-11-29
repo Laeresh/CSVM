@@ -521,7 +521,7 @@ internal sealed class CareerLogbookChrome
         private readonly string _key;
         private readonly bool _right;
         private readonly float _from;
-        private readonly float _foot;
+        private float _foot;
         private int _top;
 
         /// <summary>A list keyed <paramref name="key"/> down the right page or the left, from <paramref name="from"/> to <paramref name="foot"/>.</summary>
@@ -529,6 +529,9 @@ internal sealed class CareerLogbookChrome
 
         /// <summary>The first entry showing.</summary>
         public int Top => _top;
+
+        /// <summary>Moves the list's foot to <paramref name="foot"/>, for a block under it that grows and shrinks.</summary>
+        public void Cut(float foot) => _foot = foot;
 
         /// <summary>How many entries at <paramref name="pitch"/> fit the list's run.</summary>
         public int Fits(float pitch) => Math.Max(1, (int)((_foot - _from) / pitch));

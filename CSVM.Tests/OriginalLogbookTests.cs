@@ -1691,6 +1691,89 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheCrewSpread_ListsTheBrig_AndRansomsRecruitsAndReleasesFromACaptivesFile()
+    {
+        var shell = Brig(out var career);
+        var state = career.Current!;
+        var captives = state.Spoils.Captives.ToList();
+        Assert.Equal(state.Zeppelin.BrigCap, captives.Count);
+
+        // The brig between the crew list and the Articles, a captive a row by name with its ransom. A full brig leaves the
+        // list its scroll, and no row lies over another.
+        var held = CaptiveRows(shell);
+        Assert.Equal(captives.Select(c => c.Name(career.Names)), held.Select(r => r.Label));
+        Assert.All(held, r => Assert.True(OnPage(r, right: false), r.Key));
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "THE BRIG, {0} OF {0}", captives.Count), Lines(shell));
+        Assert.Contains("ransom " + CareerWords.Money(captives[0].Ransom), Lines(shell));
+        var members = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.True(members.Max(r => r.Y + r.Height) <= held.Min(r => r.Y), "the list runs into the brig");
+        var articles = Lines(shell, page: false).Single(l => l.Text == "THE ARTICLES");
+        Assert.True(held.Max(r => r.Y + r.Height) <= articles.Y, "the brig runs into the Articles");
+        var rows = shell.Rows.Skip(OriginalLogbookScreen.Tabs.Length + 1).ToList();
+        foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
+        {
+            Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+        }
+
+        // A pick lays its file over the right page and hides the recruits. The file holds the name, what it was, the ransom,
+        // PHOTO and BIOGRAPHY, the skills RECRUIT would enlist and the tag's terms. The sale page's three controls stand on it.
+        Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain("RECRUITS", Lines(shell));
+        var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "CAPTIVE"));
+        var tag = CareerPrizesContent.CaptiveLines(career, state)[0].Tag;
+        var recruit = captives[0].Recruit(state.Spoils.CapturedAce(captives[0]), AceNames.Shipped, state.Tunes);
+        Assert.True(recruit.IsPilot);
+        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Gun", "Air", "Nerve", "Team", CareerCrewContent.RecruitLines(recruit)[0] };
+        Assert.All(texts.Concat(tag.Skip(2)), t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Equal(new[] { "RANSOM", "RECRUIT", "RELEASE" }, Enumerable.Range(0, 3).Select(k => Row(shell, CaptiveControl(state, 0, k)).Label));
+        Assert.All(Enumerable.Range(0, 3), k => Assert.True(Row(shell, CaptiveControl(state, 0, k)) is { Enabled: true } r && OnPage(r, right: true), k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        // RANSOM pays the ransom and takes the captive from the brig, closing the file onto the recruits.
+        int cash = state.Ledger.Cash;
+        Press(shell, CaptiveControl(state, 0, 0));
+        Assert.Equal(cash + captives[0].Ransom, state.Ledger.Cash);
+        Assert.DoesNotContain(captives[0], state.Spoils.Captives);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerCrewSpread.SheetKey);
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
+
+        // RECRUIT enlists the next and takes it from the brig; the crew's heading counts it.
+        int crew = state.Hands.Crew.Count;
+        Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
+        Press(shell, CaptiveControl(state, 0, 1));
+        Assert.Equal(crew + 1, state.Hands.Crew.Count);
+        Assert.DoesNotContain(captives[1], state.Spoils.Captives);
+        Assert.Contains(CareerCrewContent.CrewHeading(state), Lines(shell));
+
+        // RELEASE frees the next for the fame the tag names.
+        int fame = state.Notoriety.Fame;
+        Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
+        Press(shell, CaptiveControl(state, 0, 2));
+        Assert.DoesNotContain(captives[2], state.Spoils.Captives);
+        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
+        Assert.Equal(captives.Count - 3, CaptiveRows(shell).Count);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal((captives.Count - 3, crew + 1), (career.Current!.Spoils.Captives.Count, career.Current.Hands.Crew.Count));
+    }
+
+    [Fact]
+    public void TheCrewSpread_GreysARefusedRecruit_UnderTheContentsWords()
+    {
+        var shell = Brig(out var career);
+        var state = career.Current!;
+        for (int n = 0; !state.Hands.QuartersFull; n++)
+        {
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
+        }
+
+        Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
+        Assert.False(Row(shell, CaptiveControl(state, 0, 1)).Enabled);
+        Assert.True(Row(shell, CaptiveControl(state, 0, 0)).Enabled && Row(shell, CaptiveControl(state, 0, 2)).Enabled);
+        var refusal = shell.Compose().Overlays.SelectMany(o => o.Lines).Single(l => l.Text == "RECRUIT: " + CareerWords.QuartersFull);
+        Assert.Equal(CareerLogbookChrome.Alarm, refusal.Colour);
+    }
+
+    [Fact]
     public void TheMarketSpread_BuysRoundsARocketAGunAndAnEngine_IntoTheHold()
     {
         var shell = Bridge(logbook: true, out var career);
@@ -2011,6 +2094,26 @@ public class OriginalLogbookTests
     // The Aircraft spread's table rows.
     private static System.Collections.Generic.List<OriginalRow> AircraftRows(OriginalShell shell) =>
         shell.Rows.Where(r => r.Key.StartsWith(CareerAircraftSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
+
+    // A fresh gang's Crew spread after a won prize haul with the brig at its top, so the brig is full.
+    private static OriginalShell Brig(out CareerFeature career)
+    {
+        var shell = Bridge(logbook: true, out career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        Assert.NotNull(career.CompleteSortie(contract, CareerPoseAid.PrizeHaul(state)));
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        return shell;
+    }
+
+    // The brig's rows on the Crew spread.
+    private static System.Collections.Generic.List<OriginalRow> CaptiveRows(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.CaptiveRowPrefix, StringComparison.Ordinal)).ToList();
+
+    // Captive `index`'s RANSOM, RECRUIT or RELEASE (`k` 0 to 2), keyed as the sale page's row.
+    private static string CaptiveControl(CareerState state, int index, int k) =>
+        CareerPortPage.TradeRowPrefix + (CareerPrizesContent.CaptiveTop(state) + (3 * index) + k).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // The shelf's first rounds mounted on the first plane, so the shelf offers their calibre (the test gang flies gunless).
     private static AmmoLine Mount(CareerState state)

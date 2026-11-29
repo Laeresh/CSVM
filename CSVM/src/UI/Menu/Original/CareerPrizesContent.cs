@@ -73,25 +73,8 @@ internal static class CareerPrizesContent
             lines.Add((Cells(n, Words(kind) + ", ALL", n * price), null, () => career.SellCargo(kind, n), tag));
         }
 
-        // Each captive's RANSOM with its name, RECRUIT naming what joins (a rival's named ace) and RELEASE
-        // naming whom it flew for. The action leads, so a long name scrolls in its cell. Refusals: the career over, full quarters.
-        string? over = state.Finished ? CareerFeature.Over : null;
-        for (int i = 0; i < state.Spoils.Captives.Count; i++)
-        {
-            int index = i;
-            var captive = state.Spoils.Captives[i];
-            string name = captive.Name(career.Names);
-            string? flew = Factions.Shipped.Of(captive.Faction)?.Name ?? captive.Faction;
-            string joins = captive.Ace != null ? "the rival ace" : captive.Rank == CaptiveRank.Pilot ? "the pilot" : "the hand";
-            var tag = CaptiveTip(state, captive, name, flew);
-            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), over, () => career.RansomCaptive(index), tag));
-            lines.Add((Blank("RECRUIT " + joins), over ?? (state.Hands.QuartersFull ? QuartersFull : null), () => career.RecruitCaptive(index), tag));
-            lines.Add((Blank(flew == null ? "RELEASE" : "RELEASE to " + flew), over, () => career.ReleaseCaptive(index), tag));
-        }
-
+        lines.AddRange(CaptiveLines(career, state));
         return lines;
-
-        static string Blank(string name) => string.Join('\t', string.Empty, name, string.Empty);
 
         // KEEP IT: kept at once with room on the deck, else the page asks which gang plane to sell.
         bool AskKeep(int found)
@@ -138,6 +121,42 @@ internal static class CareerPrizesContent
         return lines;
     }
 
+    /// <summary>The first captive row's index in <see cref="Lines"/> with no found plane asking: past two rows a found
+    /// plane, a zeppelin and a crate kind.</summary>
+    public static int CaptiveTop(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var spoils = state.Spoils;
+        return 2 * (spoils.FoundPlanes.Count + spoils.ZeppelinPrizes.Count + spoils.Crates.Count(c => c.Value > 0));
+    }
+
+    /// <summary>Each captive's three rows, RANSOM, RECRUIT then RELEASE, with what a press does and its tag; the sale
+    /// page's and the logbook's Crew tab's.</summary>
+    public static List<(string Text, string? Why, Func<bool> Act, string[] Tag)> CaptiveLines(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<(string Text, string? Why, Func<bool> Act, string[] Tag)>();
+
+        // Each captive's RANSOM with its name, RECRUIT naming what joins (a rival's named ace) and RELEASE
+        // naming whom it flew for. The action leads, so a long name scrolls in its cell. Refusals: the career over, full quarters.
+        string? over = state.Finished ? CareerFeature.Over : null;
+        for (int i = 0; i < state.Spoils.Captives.Count; i++)
+        {
+            int index = i;
+            var captive = state.Spoils.Captives[i];
+            string name = captive.Name(career.Names);
+            string? flew = Factions.Shipped.Of(captive.Faction)?.Name ?? captive.Faction;
+            string joins = captive.Ace != null ? "the rival ace" : captive.Rank == CaptiveRank.Pilot ? "the pilot" : "the hand";
+            var tag = CaptiveTip(state, captive, name, flew);
+            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), over, () => career.RansomCaptive(index), tag));
+            lines.Add((Blank("RECRUIT " + joins), over ?? (state.Hands.QuartersFull ? QuartersFull : null), () => career.RecruitCaptive(index), tag));
+            lines.Add((Blank(flew == null ? "RELEASE" : "RELEASE to " + flew), over, () => career.ReleaseCaptive(index), tag));
+        }
+
+        return lines;
+    }
+
     /// <summary>The sale page's right page lines: the crates and the brig against their caps. Under them stands
     /// what <paramref name="keeping"/> asks, or that a prize waits.</summary>
     public static List<string> Counts(CareerState state, int? keeping)
@@ -159,6 +178,9 @@ internal static class CareerPrizesContent
 
         return lines;
     }
+
+    // A row with no count and no price, only its name.
+    private static string Blank(string name) => string.Join('\t', string.Empty, name, string.Empty);
 
     // A captive's tag: what it was, and what recruiting and releasing it do, which its rows do not say.
     private static string[] CaptiveTip(CareerState state, Captive captive, string name, string? flew)

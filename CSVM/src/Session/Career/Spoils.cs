@@ -411,6 +411,10 @@ public sealed class Spoils
         RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), Tunes.SalvagePicks(threat) + Math.Max(0, extraPicks));
     }
 
+    /// <summary>The roster entry of a captured rival ace still held captive, or null; the Crew tab's captive file reads its recruit.</summary>
+    internal RosterAce? CapturedAce(Captive captive) =>
+        captive.Ace is { } id && _career.Rivals.Ace(id) is { State: AceState.Captive } ace ? ace : null;
+
     // Takes captive index out of the brig, or null for no such captive.
     private Captive? TakeCaptive(int index)
     {
@@ -423,10 +427,6 @@ public sealed class Spoils
         _captives.RemoveAt(index);
         return captive;
     }
-
-    // The roster entry of a captured rival ace still held captive, or null.
-    private RosterAce? CapturedAce(Captive captive) =>
-        captive.Ace is { } id && _career.Rivals.Ace(id) is { State: AceState.Captive } ace ? ace : null;
 
     // Moves an active rival gang's grudge by delta; a gang no longer active moves nothing.
     private void GrudgeOf(string gang, int delta)

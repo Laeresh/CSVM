@@ -1374,6 +1374,52 @@ sheet, every RAISE greyed at no experience). *Runs on lb-c22b:* the same units, 
 
 **Verified.** The complete battery on the career branch at a90d3d097, which holds C22's personnel file, C24's aircraft rules, C29's Timeline and C31's third roster round, passed in 306.1 s: units 9711 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
+*The brig (round 3).* The user, on C23's captives: "Crew tab": a BRIG block on the Crew page under the
+crew list; a captive opens a sheet like the personnel file with RANSOM, RECRUIT and RELEASE. THE BRIG
+stands between the list and the Articles while it holds captives, headed with the captives against its
+cells ("THE BRIG, 3 OF 8"), a list row a captive (`LW_CAPTIVE_n`) with its ransom at the row's end. An
+empty brig is left off, so the list keeps its full run. The list's foot rises over the block
+(`CareerLogbookChrome.Scroll.Cut`), so a full brig of eight leaves the list two members and its scroll.
+A press on a captive lays its file on the personnel file's card, hiding the recruits: CAPTIVE with
+RANSOM, RECRUIT and RELEASE at the title's end, the name and what it was (the content's tag), the ransom,
+the PHOTO box and BIOGRAPHY's rules, SKILLS in pips, then the recruit's terms and the tag's recruit and
+release lines (and a rival ace's grudge), and each refused control's words in red ("RECRUIT: The crew
+quarters are full"). The skills and the wage line are those of the member RECRUIT would enlist:
+`Captive.Recruit` is pure in the captive's seed, so the file reads it without enlisting (`Spoils.CapturedAce`
+is internal for it). No figure is invented and no rule added. The three controls keep the sale page's
+keys (`CS_TRADE_n` at `CareerPrizesContent.CaptiveTop` plus three a captive) and its refusals; a press
+turns the port page to its sale table and goes through `ScrapbookAction`, which sends a `CS_TRADE_` key
+to the port page from the Crew screen as it sends the Zeppelin's. The pick is held by the captive, so one
+ransomed, recruited or released closes the file; a recruit stands in the crew list at once.
+
+By file: `CareerCrewSpread.cs` (the brig rows, the captive file, `ComposeSheet` shared by both files,
+the port page passed in); `CareerPrizesContent.cs` (`CaptiveLines` split out of `Lines`, which still
+reads it, and `CaptiveTop`); `CareerPortContent.cs` (`MarketLines` takes the captives' start from
+`CaptiveTop`; the Market's SELL still lists no captive); `CareerLogbookChrome.cs` (`Scroll.Cut`);
+`Spoils.cs` (`CapturedAce` internal); `OriginalLogbookScreen.cs` (`ScrapbookAction`, and `Pose` takes
+`career:crew-brig`: the scrapbook's brig aid, a corporation's pilot, a pirate gang's hand and a rival's
+captured ace, the ace picked). Tests in `OriginalLogbookTests`: after a prize haul with the brig at its
+top, the brig lists every captive by name with its ransom, between the list and the Articles, no row
+over another; a pick hides the recruits and lays the file with the name, rank, ransom, PHOTO,
+BIOGRAPHY, the four skill words, the recruit's terms and the tag's lines, and the three live controls;
+RANSOM pays and removes the captive, closing the file; RECRUIT adds a crew member and removes it;
+RELEASE removes it for the tag's fame; all saved. With full quarters RECRUIT greys under "RECRUIT: The
+crew quarters are full" in red. The Market's SELL test still finds no captive. Docs: the
+`CareerCrewSpread`, `CareerPrizesContent`, `CareerPortContent`, `CareerMarketSpread` and
+`CareerLogbookChrome` entries; `crew-brig` in `docs/cli.md`'s bullet (the hangar group shortened to fit).
+
+*Runs on lb-c22c:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`CareerCrew*`, `CareerCargo*`, `CareerMarket*`, `PageOverlayTests` and `LogbookArtTests`, 177 passed;
+`-Filter menu-original` 36 passed and `-Filter career` 26 passed, engine errors clean.
+
+*The capture* `crew-brig` (`career:crew-brig`, in `.scratch/logbook/captures/C22/`): THE CREW, 3 OF 6 over
+THE BRIG, 3 OF 8 with 'Thunder' Brannigan ($4,000), 'Rusty' Brannigan ($1,000) and 'Wildcard' Okonkwo
+($18,000) picked; the file CAPTIVE with RANSOM, RECRUIT and RELEASE live, "A rival's named ace", "ransom
+$18,000", Gun 9, Air 8, Nerve 8, Team 7, then "Pilot, $817 a week, RivalAce", "Recruit: a pilot at morale
+25", "Release: +5 standing, +1 fame" and "Grudge +10 on a recruit, -15 on a release".
+
+**Verified.** <pending orchestrator run>
+
 **Original approach (kept for reference).**
 
 **Goal.** The Crew tab lists the crew on the left and shows the picked member's file, skills and
@@ -1411,8 +1457,9 @@ line picked.
 gang's planes on the Aircraft tab (C25), marked PRIZE, sold or kept there, and the full-deck question
 becomes a prompt there; a captured zeppelin goes to the Zeppelin tab (C26). So the Market tab lists no
 airframe, gang plane, found plane, zeppelin prize or captive. Today's sale page keeps its aircraft, prize
-and full-deck flow untouched for C25 and C26 to take over before D41 deletes it, and the brig's captives
-stay there too: nothing names a tab for them, and they are neither ammunition, parts nor cargo. The crates
+and full-deck flow untouched for C25 and C26 to take over before D41 deletes it. The brig's captives are
+neither ammunition, parts nor cargo; the user put them on the Crew tab ("Crew tab", C22's third round),
+where they are settled now. The crates
 are cargo, not prizes (`Spoils.PrizePending` counts only found planes and zeppelins), so they sell here.
 
 *No room.* No non-aircraft buy has a room limit: `Market.BuyRounds`, `BuyRockets`, `BuyGuns` and

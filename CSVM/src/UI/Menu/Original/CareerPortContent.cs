@@ -68,7 +68,7 @@ internal static class CareerPortContent
     /// <summary>The logbook Market tab's table, BUY's or <paramref name="sell"/>'s: each row's port page key, cells and
     /// refusal. BUY is the shelf's rounds and rockets, then the market's guns and engines; SELL the hold's crates, then its
     /// parts, rounds and rockets. Airframes, the gang's planes and the prizes are the Aircraft and Zeppelin tabs', and the
-    /// brig stays on the sale page. A trade row's key is its <see cref="TradeLines"/> index with no found plane asking.</summary>
+    /// brig the Crew tab's. A trade row's key is its <see cref="TradeLines"/> index with no found plane asking.</summary>
     public static List<(string Key, string Text, string? Why)> MarketLines(CareerFeature career, CareerState state, bool sell)
     {
         ArgumentNullException.ThrowIfNull(career);
@@ -83,7 +83,7 @@ internal static class CareerPortContent
         // The sale's prize rows run two a found plane, two a zeppelin, two a crate kind, three a captive, then the planes.
         var spoils = state.Spoils;
         int crates = 2 * (spoils.FoundPlanes.Count + spoils.ZeppelinPrizes.Count);
-        int cratesEnd = crates + (2 * spoils.Crates.Count(c => c.Value > 0));
+        int cratesEnd = CareerPrizesContent.CaptiveTop(state);
         int hold = cratesEnd + (3 * spoils.Captives.Count) + state.Planes.Count;
         int airframes = state.Voyage.Shelf.Airframes.Count();
         var trade = TradeLines(career, state, !sell, null, _ => { });

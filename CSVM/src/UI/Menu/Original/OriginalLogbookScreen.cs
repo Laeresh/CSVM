@@ -66,7 +66,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerBridge => new CareerChartPage(this, career, _chrome),
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
-            OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome),
+            OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome, scrapbook.Port),
             OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, scrapbook.Port),
             OriginalScreen.CareerZeppelin => new CareerZeppelinSpread(this, career, _chrome),
             OriginalScreen.CareerAircraft => new CareerAircraftSpread(this, career, _chrome, scrapbook.Port),
@@ -446,14 +446,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>A press on a row a page keeps from its scrapbook twin with its key, such as WAIT A DAY or ACCEPT.
     /// The scrapbook page of the screen showing does it: the bridge for the Timeline, the port for the Zeppelin and
-    /// Aircraft, which have no twin. One set of actions serves both drawings until D41 moves them.</summary>
+    /// Aircraft, which have no twin. The Crew tab's brig rows are the sale page's, so the port does those. One set of
+    /// actions serves both drawings until D41 moves them.</summary>
     internal void ScrapbookAction(OriginalRow row)
     {
         if (_host.Screen == OriginalScreen.CareerTimeline)
         {
             _scrapbook.Bridge.Activate(row);
         }
-        else if (_host.Screen is OriginalScreen.CareerZeppelin or OriginalScreen.CareerAircraft)
+        else if (_host.Screen is OriginalScreen.CareerZeppelin or OriginalScreen.CareerAircraft
+            || OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null)
         {
             _scrapbook.Port.Activate(row);
         }
@@ -480,17 +482,26 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The Crew spread's poses over the scrapbook's crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
     // member. Crew-hire spends the cash below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
+    // Crew-brig picks the scrapbook brig aid's last captive, the rival ace.
     private bool PoseCrew(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("crew-picked" or "crew-hire" or "crew-scrolled" or "articles")
-            || !_scrapbook.Pose(CareerPoseAid.Aid + (page == "crew-hire" || page == "crew-picked" ? ":crew" : ":" + page)))
+        if (page is not ("crew-picked" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig")
+            || !_scrapbook.Pose(CareerPoseAid.Aid + (page == "crew-hire" || page == "crew-picked" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
         {
             return false;
         }
 
         var state = _career.Current!;
         var crew = (CareerCrewSpread)_pages[3];
+        if (page == "crew-brig")
+        {
+            OpenTab(3);
+            string captive = CareerCrewSpread.CaptiveRowPrefix + (state.Spoils.Captives.Count - 1).ToString(CultureInfo.InvariantCulture);
+            crew.Activate(new OriginalRow(captive, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            _host.FocusKey(captive);
+            return true;
+        }
 
         // Seven fill the list's window, so two more pilots in quarters raised to hold them make it scroll.
         for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
