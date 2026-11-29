@@ -96,6 +96,16 @@ public static class GeneratedWorld
         Beach,
     }
 
+    // A survey grid field's kind (BiomeProfile.FieldTune), drawn over sand in the profile's field ground of its name.
+    internal enum Field : byte
+    {
+        None,
+        WheatRipe,
+        WheatYoung,
+        Fallow,
+        Stubble,
+    }
+
     /// <summary>The cells of the outer strip the map edge repeats over <paramref name="profile"/>'s borrowed chapter, where no
     /// multi-cell tile stands.</summary>
     public static int BorderCells(BiomeProfile profile) => MapEdgeExtender.DefaultBlockCells(profile.Chapter);
@@ -234,6 +244,17 @@ public static class GeneratedWorld
             Shallows = shallows,
             ShallowsTint = WaterLook(gamez, shallows).Tint,
         };
+        if (terrain.Fielded)
+        {
+            palette = palette with
+            {
+                Fields = new[] { -1, AddMaterial(gamez, g.WheatRipe!.Texture, sand), AddMaterial(gamez, g.WheatYoung!.Texture, sand),
+                    AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand) },
+                Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
+                TrackEdge = AddMaterial(gamez, profile.Fields.TrackEdge, sand),
+                TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
+            };
+        }
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = BorderCells(profile);
@@ -787,7 +808,8 @@ public static class GeneratedWorld
             (g.Scrub.Edge!, g.Scrub.Edge!), (g.Rock.Edge!, g.Rock.Edge!),
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
-        };
+        }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture,
+            profile.Fields.TrackEdge, profile.Fields.TrackJunction }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
     // The corners of one kind joined through 4-neighbours to that kind in row `from`.
@@ -887,6 +909,10 @@ public static class GeneratedWorld
                 var paints = ground == Ground.Paved ? t.PaintsAt(middle.X, middle.Z).FindAll(p => palette.Paints.ContainsKey(p.Paint.Texture)) : null;
                 var (under, painted) = paints?.Find(p => !p.Paint.Overlay) ?? default;
                 material = under != null ? palette.Paints[under.Texture] : material;
+                // A survey field draws whole over its sand, its rows turned by a u/v swap the ground normal's frame follows.
+                var field = t.FieldAt(qx, qz);
+                bool turned = t.TurnedAt(qx, qz);
+                material = field != Field.None ? palette.Fields![(int)field] : material;
                 // Ground mirrors per column and row of repeats (MirrorsRepeat), about the repeat's low edge.
                 int cellQuads = (int)(MetresPerRepeat / MeshMetres);
                 int cellX = qx / cellQuads, cellZ = qz / cellQuads;
@@ -896,6 +922,15 @@ public static class GeneratedWorld
                 var origin = mesh.Vertices[corners[0]];
                 bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
                 var pieces = (shore ? AboveSea(mesh, corners) : new[] { corners }).Select(p => (Piece: p, Material: material, Ground: ground));
+                if (field != Field.None && corners.Any(c => t.Scour(mesh.Vertices[c].X, mesh.Vertices[c].Z) >= 0f))
+                {
+                    // A drought field is cut along the scour contour: scoured earth inside, the field's own ground round it.
+                    pieces = Triangles(corners).SelectMany(p => new[]
+                    {
+                        (Piece: Split(mesh, p, v => t.Scour(v.X, v.Z)), Material: palette.Scoured, Ground: ground),
+                        (Piece: Split(mesh, p, v => -t.Scour(v.X, v.Z)), Material: material, Ground: ground),
+                    }).Where(p => p.Piece.Length >= 3);
+                }
                 if (blend && ground == Ground.Beach)
                 {
                     // Cut along the beach top: sand below, the tile's own ground above, so the beach's edge follows the height.
@@ -906,7 +941,7 @@ public static class GeneratedWorld
                         (Piece: Cut(mesh, p, t.Profile.BeachTop, false), above.Material, above.Ground),
                     }).Where(p => p.Piece.Length >= 3);
                 }
-                if (edges && vent == null && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
+                if (edges && vent == null && field == Field.None && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
                 {
                     // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays.
                     if (!(blend && ground == Ground.Beach))
@@ -935,10 +970,11 @@ public static class GeneratedWorld
                         // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
                         // texture at every edge and the face reads as shards. Steep faces stretch instead.
                         float su = (v.X / pieceRepeat) + UvOffset.X, sv = (v.Z / pieceRepeat) + UvOffset.Y;
+                        var plain = new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv);
                         // A crater mirrors its texture four ways round the vent, (1, 1) there and (0, 0) at the lip's
                         // corners, as C3's volcano1 lays crateredge.
                         poly.UvCoords.Add(vent is { } at ? new Vector2(1f - (MathF.Abs(v.X - at.X) / t.CraterLip), 1f - (MathF.Abs(v.Z - at.Y) / t.CraterLip))
-                            : painted?.Invoke(v.X, v.Z) ?? new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv));
+                            : painted?.Invoke(v.X, v.Z) ?? (turned ? new Vector2(plain.Y, plain.X) : plain));
                         float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                         float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                         // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
@@ -967,7 +1003,7 @@ public static class GeneratedWorld
                         // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
                         AddFade(poly, mesh, palette.BeachEdge, c => (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]), t.Profile.BeachBlend);
                     }
-                    if (edges && vent == null && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
+                    if (edges && vent == null && field == Field.None && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
                     {
                         float fade = t.Profile.GroundEdges.Fade;
                         AddFade(poly, mesh, palette.RockEdge, c => FieldMetres(t, mesh.Vertices[c], true), fade);
@@ -976,6 +1012,7 @@ public static class GeneratedWorld
                             AddFade(poly, mesh, palette.ScrubEdge, c => FieldMetres(t, mesh.Vertices[c], false), fade);
                         }
                     }
+                    AddSurvey(poly, mesh, origin, t, qx, qz, palette);
                     foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
                     {
                         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass
@@ -1353,15 +1390,63 @@ public static class GeneratedWorld
             {
                 continue;
             }
-            var uv = new List<Vector2>(poly.VertexIndices.Count);
-            foreach (int c in poly.VertexIndices)
+            AddStrip(poly, mesh, origin, edge, dx, dz);
+        }
+    }
+
+    // An edge strip toward side (dx, dz) of the quad whose low corner is `origin`. Its v runs 0 to 1 across the quad to that
+    // side, its u along it at the ground's repeat.
+    private static void AddStrip(GameZPolygon poly, GameZMesh mesh, Vector3 origin, int material, int dx, int dz)
+    {
+        var uv = new List<Vector2>(poly.VertexIndices.Count);
+        foreach (int c in poly.VertexIndices)
+        {
+            var v = mesh.Vertices[c];
+            float fx = (v.X - origin.X) / MeshMetres, fz = (v.Z - origin.Z) / MeshMetres;
+            float toward = dx > 0 ? fx : dx < 0 ? 1f - fx : dz > 0 ? fz : 1f - fz;
+            uv.Add(new Vector2((dx != 0 ? v.Z : v.X) / MetresPerRepeat, toward));
+        }
+        (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
+    // The survey grid's overlays on a quad: drift sand along a drought field's edges near its scour, then each side's track.
+    // Last comes a worn junction at each corner where two tracked sides meet; a T needs no rule of its own.
+    private static void AddSurvey(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t, int qx, int qz, Palette palette)
+    {
+        if (!t.Fielded)
+        {
+            return;
+        }
+        var field = t.FieldAt(qx, qz);
+        float drift = t.Profile.Fields.DriftBand;
+        foreach (var (dx, dz) in Sides)
+        {
+            // A fence line: the next quad lies in another field, or in none.
+            bool fence = field != Field.None && (t.FieldAt(qx + dx, qz + dz) == Field.None || t.SurveyLineAt(qx, qz, dx, dz));
+            if (fence && t.Scour(origin.X + (0.5f * MeshMetres), origin.Z + (0.5f * MeshMetres)) >= -drift)
             {
-                var v = mesh.Vertices[c];
-                float fx = (v.X - origin.X) / MeshMetres, fz = (v.Z - origin.Z) / MeshMetres;
-                float toward = dx > 0 ? fx : dx < 0 ? 1f - fx : dz > 0 ? fz : 1f - fz;
-                uv.Add(new Vector2((dx != 0 ? v.Z : v.X) / MetresPerRepeat, toward));
+                AddStrip(poly, mesh, origin, palette.BeachEdge, dx, dz);
             }
-            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = edge, UvCoords = uv });
+        }
+        foreach (var (dx, dz) in Sides)
+        {
+            if (t.TrackAt(qx, qz, dx, dz))
+            {
+                AddStrip(poly, mesh, origin, palette.TrackEdge, dx, dz);
+            }
+        }
+        foreach (var (sx, sz) in new[] { (false, false), (true, false), (false, true), (true, true) })
+        {
+            if (!t.TrackAt(qx, qz, sx ? 1 : -1, 0) || !t.TrackAt(qx, qz, 0, sz ? 1 : -1))
+            {
+                continue;
+            }
+            var uv = poly.VertexIndices.Select(c =>
+            {
+                float fx = (mesh.Vertices[c].X - origin.X) / MeshMetres, fz = (mesh.Vertices[c].Z - origin.Z) / MeshMetres;
+                return new Vector2(sx ? 1f - fx : fx, sz ? 1f - fz : fz);
+            }).ToList();
+            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.TrackJunction, UvCoords = uv });
         }
     }
 
@@ -1605,6 +1690,15 @@ public static class GeneratedWorld
         public int Shallows { get; init; }
 
         public Color ShallowsTint { get; init; }
+
+        /// <summary>The survey grid's materials, each field's by its <see cref="Field"/>; null on a world with no grid.</summary>
+        public int[]? Fields { get; init; }
+
+        public int Scoured { get; init; }
+
+        public int TrackEdge { get; init; }
+
+        public int TrackJunction { get; init; }
     }
 
     // A polygon corner being cut: its position, normal and shore distance (the surf ring's U).
@@ -1656,6 +1750,13 @@ public static class GeneratedWorld
 
         // A summed-area table of the channel samples above 0, (Samples + 1) a side, made on the first BedReaches.
         private int[]? _bedSum;
+
+        // Each quad's Field, 0x80 set where its rows turn; each quad side's track (TrackSide); null on a seed with no grid.
+        private byte[]? _fields;
+        private bool[]? _tracks;
+
+        // The scour noise at and above which a drought seed's fields are scoured; NaN on a seed with no drought.
+        private float _scourCut = float.NaN;
 
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
@@ -1901,7 +2002,24 @@ public static class GeneratedWorld
             Paths = paths;
             Landmarks = cones.ConvertAll(c => new Landmark(c.Active ? VolcanoKind : ConeKind, new Vector3(c.X, HeightAt(c.X, c.Z), c.Z), Foot(c), c.Pad));
             Pads = pads.ConvertAll(p => p with { Position = p.Position with { Y = HeightAt(p.Position.X, p.Position.Z) } });
+            if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
+            {
+                LayFields();
+            }
         }
+
+        /// <summary>The survey grid's quarter-quarter lines across x, then z, each as its quad edge index and level. Level 0 is a
+        /// quarter-quarter line, 1 a half-mile line, 2 a section line. Empty on a seed that lays no grid.</summary>
+        public IReadOnlyList<(int Edge, int Level)> SurveyX { get; private set; } = Array.Empty<(int, int)>();
+
+        /// <inheritdoc cref="SurveyX"/>
+        public IReadOnlyList<(int Edge, int Level)> SurveyZ { get; private set; } = Array.Empty<(int, int)>();
+
+        /// <summary>Whether the seed lays the survey grid.</summary>
+        public bool Fielded => _fields != null;
+
+        /// <summary>Whether the seed is a drought seed, whose fields carry scoured patches and drifted edges.</summary>
+        public bool Drought => !float.IsNaN(_scourCut);
 
         /// <summary>The placed tiles' AI path pieces as world (x, z) polylines, port to hub. Meeting tiles' ports coincide.</summary>
         public IReadOnlyList<Vector2[]> Paths { get; }
@@ -2350,6 +2468,37 @@ public static class GeneratedWorld
             return Math.Max(main, taper * gully);
         }
 
+        /// <summary>The field a quad draws, <see cref="Field.None"/> off the grid's fields.</summary>
+        internal Field FieldAt(int qx, int qz) =>
+            _fields == null || qx < 0 || qz < 0 || qx >= _quads || qz >= _quads ? Field.None : (Field)(_fields[(qz * _quads) + qx] & 0x7F);
+
+        /// <summary>Whether a field quad's rows are turned 90 degrees: its u and v swap. Neighbouring fields alternate.</summary>
+        internal bool TurnedAt(int qx, int qz) => FieldAt(qx, qz) != Field.None && (_fields![(qz * _quads) + qx] & 0x80) != 0;
+
+        /// <summary>Where a drought seed's fields are scoured at a world point: 0 and above there, <see cref="float.MinValue"/>
+        /// on a seed with no drought.</summary>
+        internal float Scour(float x, float z) => Drought ? Noise(x, z, _profile.Fields.ScourMetres, 27) - _scourCut : float.MinValue;
+
+        /// <summary>Whether a dirt track runs along the side of quad (<paramref name="qx"/>, <paramref name="qz"/>) toward its
+        /// neighbour (<paramref name="dx"/>, <paramref name="dz"/>), one of the four <see cref="Sides"/>.</summary>
+        internal bool TrackAt(int qx, int qz, int dx, int dz) => TrackSide(qx, qz, dx, dz) is int k && _tracks![k];
+
+        /// <summary>Whether a quad's side toward (<paramref name="dx"/>, <paramref name="dz"/>) lies on a survey line.</summary>
+        internal bool SurveyLineAt(int qx, int qz, int dx, int dz)
+        {
+            int edge = dx != 0 ? qx + Math.Max(dx, 0) : qz + Math.Max(dz, 0);
+            return (dx != 0 ? SurveyX : SurveyZ).Any(l => l.Edge == edge);
+        }
+
+        /// <summary>Lays a dirt track along a quad side, as <see cref="TrackAt"/> reads it; farm lanes come in this way.</summary>
+        internal void LayTrack(int qx, int qz, int dx, int dz)
+        {
+            if (TrackSide(qx, qz, dx, dz) is int k)
+            {
+                _tracks![k] = true;
+            }
+        }
+
         /// <summary>The share of <paramref name="hill"/> laid on tile ground at <paramref name="tile"/> metres: none at
         /// the sea, all of it on the basin. Above the basin a hill banks against a rise and buries its foot. The share
         /// falls by one over the hill's own height and a margin, so the drawn ground still climbs with the tile. A mesa
@@ -2358,6 +2507,134 @@ public static class GeneratedWorld
             Mathf.SmoothStep(seaLow, h.SeaHigh, tile) * Math.Clamp(1f - ((tile - h.Basin) / (hill + h.Margin)), 0f, 1f);
 
         private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        // A quad side's index in _tracks, by the quad on its low side: its high-x side, else its high-z side. Null off the grid.
+        private int? TrackSide(int qx, int qz, int dx, int dz)
+        {
+            (qx, qz) = (qx + Math.Min(dx, 0), qz + Math.Min(dz, 0));
+            return _tracks == null || qx < 0 || qz < 0 || qx >= _quads - 1 + Math.Abs(dz) || qz >= _quads - 1 + Math.Abs(dx) ? null
+                : (((qz * _quads) + qx) * 2) + (dx != 0 ? 0 : 1);
+        }
+
+        // The survey grid: lines from a seeded origin snapped to quad edges, and a field kind per quarter-quarter on its clear
+        // ground. Then the drought's scour level, and the tracks along the section lines and some half-mile ones.
+        private void LayFields()
+        {
+            var f = _profile.Fields;
+            int n = _quads, border = (int)MathF.Round(BorderMetres / MeshMetres), stride = (int)(MeshMetres / Spacing), half = Math.Max(f.Split / 2, 1);
+            var cellX = Survey(Hash(Seed, 0, 361) * f.SectionMetres, out var linesX);
+            var cellZ = Survey(Hash(Seed, 0, 362) * f.SectionMetres, out var linesZ);
+            SurveyX = linesX.ConvertAll(l => (l.Edge, l.Level));
+            SurveyZ = linesZ.ConvertAll(l => (l.Edge, l.Level));
+            _fields = new byte[n * n];
+            _tracks = new bool[n * n * 2];
+            var slope = new float[n * n];
+            var clear = new bool[n * n];
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            for (int qz = border; qz < n - border; qz++)
+            {
+                for (int qx = border; qx < n - border; qx++)
+                {
+                    float h00 = At(qx * stride, qz * stride), h10 = At((qx + 1) * stride, qz * stride);
+                    float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
+                    slope[(qz * n) + qx] = new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * MeshMetres);
+                    float mx = x0 + ((qx + 0.5f) * MeshMetres), mz = z0 + ((qz + 0.5f) * MeshMetres);
+                    // A pad is a clearing and a pin or set piece keeps its ground, so neither takes a field or a track.
+                    bool carved = false, pad = false;
+                    foreach (var (a, b) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) })
+                    {
+                        carved |= _carve != null && _carve[((qz + b) * stride * Samples) + ((qx + a) * stride)] > 1f;
+                        pad |= PadAt(x0 + ((qx + a) * MeshMetres), z0 + ((qz + b) * MeshMetres));
+                    }
+                    clear[(qz * n) + qx] = GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !PavedNear(mx, mz, MeshMetres)
+                        && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
+                }
+            }
+
+            // Tracks on both quads' clear ground beside a section line, or a half-mile line's section where its hash passes.
+            foreach (var (lines, alongX) in new[] { (linesX, true), (linesZ, false) })
+            {
+                foreach (var (edge, level, k) in lines)
+                {
+                    for (int q = border; q < n - border && level > 0 && edge > border && edge < n - border; q++)
+                    {
+                        int a = alongX ? (q * n) + edge - 1 : ((edge - 1) * n) + q, b = alongX ? a + 1 : a + n;
+                        int section = (alongX ? cellZ[q] : cellX[q]) / f.Split;
+                        if (clear[a] && clear[b] && Math.Max(slope[a], slope[b]) <= f.TrackSlope && (level == 2 || Hash(k, section, alongX ? 363 : 364) < f.HalfTrackShare))
+                        {
+                            LayTrack(alongX ? edge - 1 : q, alongX ? q : edge - 1, alongX ? 1 : 0, alongX ? 0 : 1);
+                        }
+                    }
+                }
+            }
+
+            // A field is laid whole or not at all, so its edges stay on the survey lines. Every quad must be clear and off the
+            // rock and scrub edge fields' reach. Its keep share must be gentle and off a draw's side.
+            var tally = new Dictionary<(int, int), (int Hard, int Soft, int All)>();
+            for (int qz = 0; qz < n; qz++)
+            {
+                for (int qx = 0; qx < n; qx++)
+                {
+                    float mx = x0 + ((qx + 0.5f) * MeshMetres), mz = z0 + ((qz + 0.5f) * MeshMetres);
+                    bool hard = !clear[(qz * n) + qx] || !new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.All(c => EdgeField(x0 + ((qx + c.Item1) * MeshMetres), z0 + ((qz + c.Item2) * MeshMetres), true) < 0f
+                        && EdgeField(x0 + ((qx + c.Item1) * MeshMetres), z0 + ((qz + c.Item2) * MeshMetres), false) < 0f);
+                    bool soft = slope[(qz * n) + qx] > f.MaxSlope || Bed(mx, mz) > f.BedAbove;
+                    var cell = (cellX[qx], cellZ[qz]);
+                    var (h, s, all) = tally.GetValueOrDefault(cell);
+                    tally[cell] = (h + (hard ? 1 : 0), s + (soft ? 1 : 0), all + 1);
+                }
+            }
+            var scour = new List<float>();
+            for (int qz = border; qz < n - border; qz++)
+            {
+                for (int qx = border; qx < n - border; qx++)
+                {
+                    int cx = cellX[qx], cz = cellZ[qz];
+                    var (h, s, all) = tally[(cx, cz)];
+                    if (h > 0 || s > (1f - f.KeepShare) * all || Hash(cx / half, cz / half, 365) < f.PastureShare)
+                    {
+                        continue;
+                    }
+                    // A farm (a quarter section) grows one crop; its odd share of fields draw their own.
+                    double u = Hash(cx, cz, 370) < f.OddShare ? Hash(cx, cz, 366) : Hash(cx / half, cz / half, 371);
+                    var kind = u < f.WheatShare ? (Hash(cx, cz, 367) < f.YoungShare ? Field.WheatYoung : Field.WheatRipe)
+                        : u < f.WheatShare + f.FallowShare ? Field.Fallow : Field.Stubble;
+                    _fields[(qz * n) + qx] = (byte)((byte)kind | (((cx + cz) & 1) != 0 ? 0x80 : 0));
+                    scour.Add(Noise(x0 + ((qx + 0.5f) * MeshMetres), z0 + ((qz + 0.5f) * MeshMetres), f.ScourMetres, 27));
+                }
+            }
+
+            // A drought seed scours its share of the field quads with the most scour noise.
+            if (Hash(Seed, 0, 368) < f.DroughtShare && scour.Count > 0)
+            {
+                scour.Sort();
+                float share = Mathf.Lerp(f.ScouredMin, f.ScouredMax, Hash(Seed, 0, 369));
+                _scourCut = scour[Math.Clamp((int)((1f - share) * scour.Count), 0, scour.Count - 1)];
+            }
+        }
+
+        // Each quarter-quarter line across one axis, snapped to the nearest quad edge, with its level and count k (0 a section
+        // line). Line 0 lies a section short of `origin` metres past the grid's low edge. Returns each quad's field count.
+        private int[] Survey(float origin, out List<(int Edge, int Level, int K)> lines)
+        {
+            var f = _profile.Fields;
+            float metres = f.SectionMetres / f.Split;
+            var cell = new int[_quads];
+            lines = new List<(int, int, int)>();
+            for (int k = 0; ; k++)
+            {
+                int edge = (int)MathF.Round((origin - f.SectionMetres + (k * metres)) / MeshMetres);
+                if (edge > _quads)
+                {
+                    return cell;
+                }
+                lines.Add((edge, k % f.Split == 0 ? 2 : 2 * k % f.Split == 0 ? 1 : 0, k));
+                for (int q = Math.Max(edge, 0); q < _quads; q++)
+                {
+                    cell[q] = k;
+                }
+            }
+        }
 
         // Crests along the middle contour of a warped noise, up to depth high, where a region noise passes its threshold. The
         // noise reads channels channel to channel + 3, and region is the region's weight there.

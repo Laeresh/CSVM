@@ -123,6 +123,8 @@ public sealed record BiomeProfile
 
     public required MesaTune Mesas { get; init; }
 
+    public required FieldTune Fields { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -152,6 +154,11 @@ public sealed record BiomeProfile
             || p.Sea.IslandsMin < 1 || p.Sea.IslandsMax < p.Sea.IslandsMin)
         {
             throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
+        }
+        if (p.Fields.SeedShare > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null || g.Scoured == null
+            || p.Fields.TrackEdge.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
+        {
+            throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
 
         return p;
@@ -304,6 +311,13 @@ public sealed record BiomeProfile
         public required GroundLook Rock { get; init; }
         public required GroundLook Paved { get; init; }
         public required GroundLook Beach { get; init; }
+
+        /// <summary>The survey grid's field kinds (<see cref="FieldTune"/>), named only by a biome that lays one.</summary>
+        public GroundLook? WheatRipe { get; init; }
+        public GroundLook? WheatYoung { get; init; }
+        public GroundLook? Fallow { get; init; }
+        public GroundLook? Stubble { get; init; }
+        public GroundLook? Scoured { get; init; }
     }
 
     /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
@@ -651,5 +665,41 @@ public sealed record BiomeProfile
         public required float TalusSlope { get; init; }
         public required float Blend { get; init; }
         public required float NearMetres { get; init; }
+    }
+
+    /// <summary>The survey grid on <see cref="SeedShare"/> of the seeds: section lines <see cref="SectionMetres"/> apart from a
+    /// seeded origin, each cut <see cref="Split"/> ways into quarter-quarter fields. Every line lies on its nearest mesh quad edge.
+    /// <see cref="PastureShare"/> of the quarter sections stay unbroken prairie. A field is wheat, fallow or stubble by the
+    /// shares, <see cref="YoungShare"/> of the wheat young. A field is laid whole where <see cref="KeepShare"/> of its quads are
+    /// no steeper than <see cref="MaxSlope"/> and off a draw's side (<see cref="BedAbove"/>). On <see cref="DroughtShare"/> of the seeds <see cref="ScouredMin"/> to <see cref="ScouredMax"/>
+    /// of the field area is scoured, by a noise of <see cref="ScourMetres"/>, with drift sand along field edges within
+    /// <see cref="DriftBand"/> of it. Tracks run on every section line and <see cref="HalfTrackShare"/> of the half-mile lines'
+    /// sections, on ground no steeper than <see cref="TrackSlope"/>; a <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record FieldTune
+    {
+        public required double SeedShare { get; init; }
+        public required float SectionMetres { get; init; }
+        public required int Split { get; init; }
+        public required double PastureShare { get; init; }
+        public required double WheatShare { get; init; }
+        public required double FallowShare { get; init; }
+        public required double YoungShare { get; init; }
+
+        /// <summary>The share of fields whose kind is their own, not their quarter section's (one farm's crop).</summary>
+        public required double OddShare { get; init; }
+        public required float MaxSlope { get; init; }
+        public required float BedAbove { get; init; }
+        public required float KeepShare { get; init; }
+        public required double DroughtShare { get; init; }
+        public required float ScouredMin { get; init; }
+        public required float ScouredMax { get; init; }
+        public required float ScourMetres { get; init; }
+        public required float DriftBand { get; init; }
+        public required double HalfTrackShare { get; init; }
+        public required float TrackSlope { get; init; }
+
+        /// <summary>The track's edge strip and its corner junction (<c>data/generated_ground</c> file stems), empty where none.</summary>
+        public required string TrackEdge { get; init; }
+        public required string TrackJunction { get; init; }
     }
 }

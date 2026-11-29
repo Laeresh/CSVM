@@ -11,8 +11,7 @@ by 90 degrees by swapping its quads' u and v (the ground normal arm reads its fr
 picture is drawn. Every period is a divisor of the 256 m repeat, so the rows tile.
 
 The kinds plains_profile.json names are keyed by their role there: prairie is sand, breaks earth rock, drift sand beach
-(the scrub role borrows the drift's files, the paving the desert's). FILES names the field kinds' files until the profile
-names them (B4). Run it to write the Plains' pictures: python plains_ground.py; ground_textures.py says what a recipe
+(the scrub role borrows the drift's files, the paving the desert's), the field kinds by their own names. Run it to write the Plains' pictures: python plains_ground.py; ground_textures.py says what a recipe
 provides.
 """
 
@@ -28,14 +27,6 @@ from ground_textures import BASE, SCALE, SIZE, band, paint, relief  # noqa: E402
 
 BIOME = "plains"
 SEED = 53
-
-FILES = {
-    "wheat_ripe": {"texture": "plains_wheat_ripe"},
-    "wheat_young": {"texture": "plains_wheat_young"},
-    "fallow": {"texture": "plains_fallow"},
-    "stubble": {"texture": "plains_stubble"},
-    "scoured": {"texture": "plains_scoured"},
-}
 
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the fallow's furrows deepest.
 RELIEF = {"sand": 0.2, "rock": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
@@ -69,6 +60,13 @@ PALETTES = {
     "drift": [((0.580, 0.500, 0.370), 0.06), ((0.660, 0.570, 0.430), 0.16), ((0.730, 0.640, 0.500), 0.26),
               ((0.780, 0.700, 0.570), 0.29), ((0.820, 0.750, 0.630), 0.23)],
 }
+
+# The fields read too saturated from altitude: each colour is pulled this share toward the stubble and prairie mean at
+# its rank, the shares kept. TUNE.
+MUTE = {"wheat_ripe": 0.15, "wheat_young": 0.15, "fallow": 0.08}
+for _kind, _share in MUTE.items():
+    PALETTES[_kind] = [(tuple(c + _share * ((s + p) / 2 - c) for c, s, p in zip(rgb, PALETTES["stubble"][k][0], PALETTES["prairie"][k][0])), w)
+                       for k, (rgb, w) in enumerate(PALETTES[_kind])]
 
 # The desert's edge overlays. TUNE.
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}

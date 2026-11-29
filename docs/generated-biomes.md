@@ -36,8 +36,13 @@ too, so a new group never changes an older biome.
    radius, and check the steepest slope at the 32 m samples, not only A1's 64 m.
    - The profile's `grounds` are the code's five roles (sand, scrub, rock, paved, beach), not the recipe's kinds, so
      rename the recipe's kinds to the roles they take. A kind no role takes yet keeps its file names in the recipe's
-     `FILES`. A role the biome never lays still needs files: it may name another kind's files or another biome's
-     (the Plains' scrub names the drift sand's, their paving the desert's).
+     `FILES` until a world layer names it in `grounds` under its own name (the Plains' field kinds). A role the biome
+     never lays still needs files: it may name another kind's files or another biome's (the Plains' scrub names the
+     drift sand's, their paving the desert's).
+   - A ground that is not a natural role (a field, a worked surface) is a world-space layer over a role, not a new
+     `GeneratedWorld.Ground`: its own profile group (inert at `seed_share` 0 in the other biomes), its textures as
+     optional `grounds` entries the profile names only where it lays them, and its own materials added only on a world
+     that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
      ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
      carved the ground (hills, highlands, breaks, a butte), so flat tiles never turn.
@@ -82,7 +87,9 @@ too, so a new group never changes an older biome.
 ## How a biome looks
 
 - No grid lines in natural areas. A ground edge (beach, rock, crater, forest) never follows the 64 m quads or the
-  1 km tiles; it follows the height, the waterline or a noise.
+  1 km tiles; it follows the height, the waterline or a noise. Worked ground may follow the quads: the Plains' fields
+  snap to quad edges at the true mile, and a field's edge on a tile seam shows nothing because every field texture is
+  mapped in world space.
 - Natural forms are rounded. Crests, summits and cone tops are broad and smooth, never mesh-faceted pyramids.
 - Vegetation covers the land as it does on the reference. Bare rock shows only where the reference shows it (C3: sea
   cliffs and the crater), not on every steep slope.

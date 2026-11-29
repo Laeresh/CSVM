@@ -72,5 +72,11 @@
   "mesas": {
     "seed_share": 0, "count_min": 0, "count_max": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0,
     "cap": 1, "cliff_slope": 1, "cliff_share": 0, "talus_slope": 1, "blend": 1, "near_metres": 0
+  },
+  "fields": {
+    "seed_share": 0, "section_metres": 1609.344, "split": 4, "pasture_share": 0, "wheat_share": 0, "fallow_share": 0, "young_share": 0, "odd_share": 0,
+    "max_slope": 0, "bed_above": 0, "keep_share": 0, "drought_share": 0, "scoured_min": 0, "scoured_max": 0, "scour_metres": 1, "drift_band": 0,
+    "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
   }
 }
+

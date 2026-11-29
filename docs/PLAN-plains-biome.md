@@ -142,7 +142,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the land
 
 3. ☑ B3 Profile and tiles: rolling land, dry breaks, rare butte
-4. ☐ B4 The survey grid, field kinds and drought patches
+4. ☑ B4 The survey grid, field kinds and drought patches
 
 ### Wave C, the models
 
@@ -153,6 +153,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☐ D7 Farmsteads, towns and pirate bases on the grid
 8. ☐ D8 Shelterbelts and farmstead trees
+11. ☐ D11 Crops on the fields, explored
 
 ### Wave E, missions
 
@@ -163,7 +164,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 A1 blocks everything. A2 then B3 then B4 is a chain, each waiting for the user's verdict on its
 montage. C5 needs only A1 (its models are judged against the brief) and can run beside A2 to B4; C6
-needs C5's wreck variants. D7 needs B4 and C6; D8 needs B4 and can run beside C5 and C6. E9 needs D7;
+needs C5's wreck variants. D7 needs B4 and C6; D8 needs B4 and can run beside C5 and C6. D11 needs B4
+and touches no profile file D7 or D8 edits until it lands a `cover` entry, so it can run beside them. E9 needs D7;
 E10 needs E9. File contention: B3, B4, D7 and D8 all edit `plains_profile.json` and `plains_tiles.py`,
 so never run two of them in parallel worktrees; C5 owns `CSVM/data/plains_models/` (or wherever the
 generator lands), C6 owns the C# destructible path.
@@ -321,7 +323,40 @@ obliques, Rich on and off); the desert's world hash unmoved (seeds 1 to 40, both
 **⚠ Traps.** Every profile key is required, and a new group lays nothing in the desert and island
 profiles. Natural ground keeps the no-grid rule.
 
-## B4 ☐ The survey grid, field kinds and drought patches
+## B4 ☑ The survey grid, field kinds and drought patches
+
+**Landed.** A new profile group, `fields` (`seed_share` 0 in the desert and islands), and `GeneratedWorld.Grid.LayFields`
+after the pads. Quarter-quarter lines (402.336 m, every fourth a section line) run across each axis from a seeded origin,
+each rounded to its nearest quad edge (`Grid.SurveyX`, `SurveyZ`), so fields are 6 or 7 quads and the grid drifts against
+the tiles. A quad is clear inside the border strip, on sand, with no corner carved over 1 m, off pads (a pad is a clearing:
+no corner on one), paving and the held boxes. A field is laid whole or not at all, so every field edge is a survey line:
+each of its quads must be clear and off the rock and scrub edge fields, and `keep_share` 0.5 of them no steeper than 0.1
+and off a draw's side (`bed_above` 0.35). Clipping fields per quad, the first try, drew stair-stepped outlines along
+the draws and the breaks. Each quarter section is one farm growing one crop, and `odd_share` 0.25 of its fields draw their own (the user's verdict on the first montage: the grid reads in half-mile blocks). A seeded hash picks each crop (`pasture_share` 0.04 of quarter sections stay prairie whole, then wheat 0.55 with
+half of it young, fallow 0.3, stubble the rest); the field draws whole over its sand in the profile's own ground
+(`grounds.wheat_ripe` and the others, optional entries, so `plains_ground.py`'s `FILES` is gone and every picture
+regenerates byte-identical; the wheat is then muted 0.15 and the fallow 0.08 toward the stubble and prairie mean, `MUTE`), with no rock or scrub fade. Rows turn on alternate fields (a chequerboard) by a u/v swap
+at the one UV line; the ground normal's cotangent frame takes both UV derivatives, so a swap lights as a mirror does.
+Drought on half the seeds: `Grid.Scour` cuts 10 to 30 % of the field quads (seeded share, by a quantile of a 900 m
+noise) along the noise contour, scoured earth inside, and the beach edge overlay (drift sand) lines field edges and
+fence lines within `drift_band` 0.03 of it. Tracks: every section line and 0.25 of the half-mile lines' sections, where
+both quads beside the line are clear and no steeper than 0.15, so they stop at the breaks and pads; `AddSurvey` draws
+A2's strip per tracked side and the junction per corner where two tracked sides meet. `Grid.TrackAt`/`LayTrack` are
+D7's way in for farm lanes. Stones keep off fields. Fields and tracks stop at the border strip, which the map edge
+repeats as prairie. A field edge on a tile seam shows nothing: every field texture is world-mapped and the seam's
+heights and normals are shared.
+
+Over seeds 1 to 20, on the central 12 km (inside the border strip), by quad:
+
+| Measure | Now | A1 target |
+|---|---|---|
+| Fields, share of the map | 71.6 % mean (59 to 74 on breaks seeds, 74 to 87 without) | 65 to 75 % |
+| Prairie (incl. the breaks band's grass) | 24.3 % (12.6 to 33.3) | 15 to 25 % |
+| Breaks earth | 4.2 % of the map, all seeds | 3 to 10 % on breaks seeds |
+| Wheat / fallow / stubble, of field area | 55.9 (ripe 28.2, young 27.7) / 29.8 / 14.3 % | 55 / 30 / 15 % |
+| Drought seeds, scoured share of field area there | 10 of 20, 15 to 29 %, mean 21 % | half the seeds, 10 to 30 % |
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** A true-mile survey grid laid in world space over the rolling land, its lines snapped to quad
 edges, its quarter-quarters textured as wheat, fallow and stubble with alternating row directions, the
@@ -490,6 +525,45 @@ generators exist. <TODO: whether rows along a line fit the plant scatter or need
 **Verify.** A montage, Rich on and off, for the user's verdict.
 
 **⚠ Traps.** <TODO>
+
+## D11 ☐ Crops on the fields, explored
+
+**Goal.** Standing crops on B4's fields under Rich, near the camera: wheat rows on ripe and young wheat
+(gold and green), short straw on stubble, bare fallow, judged in a montage at low altitude. An
+exploration: the outcome may be a landed cover, or a recorded reason it does not fit.
+
+**Evidence (confidence: lead-only).** C1's fields already grow crops: `GroundCover`
+(`CSVM/src/Mech3/GroundCover.cs`, its summary) grows grass tufts and crop rows from new-art cards on the
+textures a chapter's `vegetation.json` entry picks as `cover`, near the camera only, on a lattice in the
+ground's texture space so a crop row runs along its field's painted rows (`RowsAlongV`, the row map);
+`GroundCoverShells` is the shells alternative under the same Ground Cover word. Generated ground is not a
+chapter texture with a `cover` pick, and B4 turns a field's rows by swapping its u and v.
+
+**Approach.** Trace how `cover` reaches `GroundCover` and `VegetationGround.PaintedSurface` for a chapter
+texture, then find the smallest way for a biome profile to name cover for its own grounds (wheat ripe,
+wheat young, stubble) and for the row direction to follow B4's turned fields. Reuse C1's crop cards where
+their look fits; generate cards beside the vegetation models where it does not. Prairie tufts (the
+gap B3 found: Rich adds almost nothing on prairie) may ride the same path.
+
+C1's crop rows only read well from the right perspective (the user's judgement). The Plains own their
+field textures, row spacing, row direction and crop heights, so D11 is free to improve on the
+technique rather than copy it. Prototype at least two candidates on the same fields and compare them in
+one montage: for example shells whose height map is generated from the field's own rows (so the rows
+hold their shape from any heading), row-aligned geometry strips near the camera, or a depth effect in
+the field ground shader; and judge each looking along the rows, across them and diagonally, at 30 m
+and 150 m, against C1's card rows as the baseline. Shells do not look good near the camera (the user's
+judgement): a shell candidate covers the far band only, fading in past a distance the montage settles,
+with a near technique (cards or row strips) inside it, and the hand-over between the two is judged too.
+
+**Model recommendation.** <TODO>
+
+**Verify.** A montage at 30 to 150 m over a ripe, a young and a stubble field with Rich on and off, rows
+on a turned and an unturned field, each candidate looking along, across and diagonally to the rows
+beside C1's card rows, for the user's verdict; desert and islands hashes unchanged; frame
+cost near the ground noted for the Deck.
+
+**⚠ Traps.** Cover is a render-side Rich layer: it must not touch the deterministic world or the
+goldens. A card row that ignores B4's u/v swap runs across the painted rows.
 
 # Wave E, missions
 
