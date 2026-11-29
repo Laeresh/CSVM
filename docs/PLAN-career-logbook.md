@@ -3441,7 +3441,7 @@ structure too". The brass plaques and tab, the brass stopwatches and the cream p
   slight cockle and edges worn darker. The telegram keeps its placeholder (B11 has no clipping slot).
 - Re-rendered: `table`, `log_board_left`, `log_board_right`, `page_left`, `page_right`, `note`.
 
-**Verified.** The user approved round 2 on its captures ("Approve, render the rest"). On the branch `LogbookArtTests` and `OriginalLogbookTests` passed 93, `-Filter menu-original` 36 engine suites with engine errors clean; only the six re-rendered stills, the scene and its script changed. The complete battery follows on the merged career branch.
+**Verified.** The user approved round 2 on its captures ("Approve, render the rest"). On the branch `LogbookArtTests` and `OriginalLogbookTests` passed 93, `-Filter menu-original` 36 engine suites with engine errors clean; only the six re-rendered stills, the scene and its script changed. The complete battery on the career branch at b263e0223, which holds the pilot and round 2, passed in 430.2 s: units 9736 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
