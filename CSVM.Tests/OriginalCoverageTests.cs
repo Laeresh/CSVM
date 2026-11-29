@@ -223,8 +223,8 @@ public class OriginalCoverageTests : IDisposable
             new[] { SeatBackStep, SeatBackStep }, Logbook: true),
 
         // The logbook's flight check: wingman 1 takes the captain's plane from its pick list and empties its pilot seat
-        // from its own. Back walks the briefing, the Contracts spread and the chart out of the career. The load cell opens
-        // the original ammo board, whose CANCEL lands back on the clipboard.
+        // from its own. Back walks the briefing, the Contracts spread and the chart out of the career. The load cell lifts
+        // the armourer's chit, whose CANCEL LOADOUT, the ammo board's key, drops it back onto the roster.
         new("career-logbook-flight-check", OriginalScreen.CareerFlightCheck,
             Then(LogbookSortie, CareerSortieFlightCheck.PlaneKey(1), CareerSortieFlightCheck.PickKeyPrefix + "0",
                 CareerSortieFlightCheck.PilotKeyPrefix + "1", CareerSortieFlightCheck.PickKeyPrefix + "0"),
@@ -233,8 +233,9 @@ public class OriginalCoverageTests : IDisposable
             {
                 CareerSortieFlightCheck.PilotKeyPrefix + seat, CareerSortieFlightCheck.PlaneKey(seat), CareerSortieFlightCheck.LoadKey(seat),
             }).Append(CareerSortieFlightCheck.LaunchKey).ToArray()),
-        new("career-logbook-ammo", OriginalScreen.CareerAmmo, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
-            new[] { nameof(BoardButton.CancelLoadout), SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true),
+        new("career-logbook-chit", OriginalScreen.CareerFlightCheck, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
+            new[] { nameof(BoardButton.CancelLoadout), SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep }, Logbook: true,
+            Expect: new[] { nameof(BoardButton.AcceptLoadout), nameof(BoardButton.CancelLoadout) }),
 
         // The logbook's debrief clipboard: CONTINUE lands on the Chart, or with a pool waiting turns to the salvage sheet,
         // whose DONE lands there. Back on the Chart leaves the career.

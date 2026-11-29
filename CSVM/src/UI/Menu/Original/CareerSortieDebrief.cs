@@ -45,7 +45,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     private static readonly BoardTint MetInk = new(34, 92, 46);
 
     // The debrief's rail: the report and the salvage, each a screen of its own, so the scrapbook's doors land here.
-    private static readonly (string Label, OriginalScreen? Screen)[] Flow =
+    private static readonly (string Label, OriginalScreen Screen)[] Flow =
     {
         ("DEBRIEF", OriginalScreen.CareerDebrief),
         ("SALVAGE", OriginalScreen.CareerSalvage),
@@ -72,7 +72,10 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     protected override (BoardPicture Picture, EscapeRect World)? Map => Chart()?.Window(MapWindow.Width / MapWindow.Height);
 
     /// <summary>The report's plate and the salvage's.</summary>
-    protected override IReadOnlyList<(string Label, OriginalScreen? Screen)> Rail => Flow;
+    protected override IReadOnlyList<(string Label, OriginalScreen Screen)> Rail => Flow;
+
+    /// <summary>The flown sortie's chart's name.</summary>
+    protected override string? Title => Chart()?.ChartName;
 
     // A salvage item's SELL and TAKE cells' lefts.
     private static float SellX => CareerClipboard<DebriefSheet>.WritingX + CareerClipboard<DebriefSheet>.WritingWidth - SellWidth;

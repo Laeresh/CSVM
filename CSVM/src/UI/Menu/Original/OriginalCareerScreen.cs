@@ -77,6 +77,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The flown sortie's debrief, null once it is left.</summary>
     internal CareerDebriefPage? Debrief => _sorties.Debrief;
 
+    /// <summary>The ammo board's content over the open sortie, which the logbook's armourer's chit edits.</summary>
+    internal CareerAmmoPage? Ammo => _sorties.Ammo;
+
     /// <summary>The contract board page, whose pick the logbook's Contracts spread draws.</summary>
     internal CareerContractsPage Contracts { get; }
 
@@ -283,9 +286,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Leaves with the open sortie's order, null while its picks make none.</summary>
     internal CareerSortieExit? LaunchSortie() => _sorties.Launch();
-
-    /// <summary>Opens the ammo board for flight check seat <paramref name="seat"/>, CHANGE AMMO's door.</summary>
-    internal void OpenAmmo(int seat) => _sorties.OpenAmmo(seat);
 
     /// <summary>Opens the plane picker for flight check seat <paramref name="seat"/>, CHANGE PLANE's door.</summary>
     internal void OpenPicker(int seat) => _pick.Open(seat);

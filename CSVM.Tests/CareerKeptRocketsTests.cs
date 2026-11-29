@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;
 using CSVM.UI.Menu;
@@ -64,6 +65,37 @@ public class CareerKeptRocketsTests
         state.Hold.AddRockets(Rocket, 1);
         Assert.True(draft.Loaded(0, 0));
         Assert.Equal(new RocketLoad(Rocket, 4), draft.Order(out _)!.Seats[0].Pylons[0]);
+    }
+
+    [Fact]
+    public void TwoPlanesWantingMoreOfARocketThanTheHoldHas_TheFirstSeatLoadsIt_AndTheSecondsChitGreysIt()
+    {
+        var career = Career();
+        var state = career.Current!;
+        state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+        state.Planes[0].Rockets[0] = Rocket;
+        state.Planes[1].Rockets[0] = Rocket;
+        state.Hold.AddRockets(Rocket, 6);
+        var draft = Draft(career);
+        Assert.NotNull(draft.Picks[1].Pilot);
+
+        // Seats draw on the hold in seat order: the captain's rack loads, the wingman's flies empty and costs nothing.
+        Assert.True(draft.Loaded(0, 0));
+        Assert.False(draft.Loaded(1, 0));
+        Assert.Equal((4, 4 * state.Tunes.RocketPrice(Rocket)), draft.Mount(0, draft.Picks[0], CustomPlaneDef.GunSlots));
+        Assert.Equal((0, 0), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots));
+        Assert.Equal(4 * state.Tunes.RocketPrice(Rocket), draft.LoadCost(0) - draft.LoadCost(1));
+        Assert.Equal(2, draft.Left(1, draft.Picks[1], Rocket));
+
+        // On the wingman's chit the rocket stays listed, greyed; on the captain's it is live.
+        foreach (var (seat, live) in new[] { (0, true), (1, false) })
+        {
+            draft.AmmoSeat = seat;
+            var ammo = new CareerAmmoPage(draft, CampaignLayout.Fallback);
+            var field = ammo.Combo(CustomPlaneDef.GunSlots)!;
+            int entry = Enumerable.Range(0, field.Entries.Count).Single(e => ammo.EntryLoad(CustomPlaneDef.GunSlots, e).Rocket == Rocket);
+            Assert.Equal(live, field.IsAllowed(entry));
+        }
     }
 
     [Fact]

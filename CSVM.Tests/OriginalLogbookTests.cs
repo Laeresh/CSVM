@@ -16,6 +16,9 @@ namespace CSVM.Tests;
 /// tab. Back closes a spread, then the career. Without the flag nothing moves.</summary>
 public class OriginalLogbookTests
 {
+    // The rocket the armourer's chit tests stock, a rack of 4 on their drafts.
+    private const string ChitRocket = "wep_06";
+
     [Fact]
     public void AStartedGang_LandsOnTheChartTab_OfAWideBoard()
     {
@@ -650,8 +653,10 @@ public class OriginalLogbookTests
         var shell = Briefed(out var career);
         Press(shell, CareerSortiePage.StepKey(2));
 
-        Assert.Equal(new[] { "CHART", "BRIEFING", "FLIGHT CHECK", "LAUNCH" }, shell.Rows.Take(4).Select(r => r.Label));
-        Assert.Equal(Enumerable.Range(0, 4).Select(CareerSortiePage.StepKey), shell.Rows.Take(4).Select(r => r.Key));
+        // LAUNCH is not on the rail, only the clipboard's plaque under the board.
+        Assert.Equal(new[] { "CHART", "BRIEFING", "FLIGHT CHECK" }, shell.Rows.Take(3).Select(r => r.Label));
+        Assert.Equal(Enumerable.Range(0, 3).Select(CareerSortiePage.StepKey), shell.Rows.Take(3).Select(r => r.Key));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerSortiePage.StepKeyPrefix, StringComparison.Ordinal) && r.Label == "LAUNCH");
         Assert.Equal(2, LitStep(shell));
         Assert.Equal(CareerSortiePage.StepKey(2), shell.FocusedKey);
 
@@ -662,8 +667,9 @@ public class OriginalLogbookTests
         var page = Assert.Single(board.Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
         Assert.Empty(page.Lines);
 
-        // The title card and the two watches lie on it as cards, each tilted its own way. The watches' faces and
-        // bows stay below the grid's neat line, 12 px inside the sheet's foot.
+        // The title card and the two watches lie on it as cards, each tilted its own way. The card names the chart's place,
+        // the port flying the chapter's world. The watches' faces and bows stay below the grid's neat line, 12 px inside
+        // the sheet's foot.
         var cards = board.Overlays.SkipWhile(o => o != page).Skip(1).Where(o => o.Revs != 0f).ToList();
         Assert.Equal(3, cards.Count);
         Assert.Equal(3, cards.Select(c => c.Revs).Distinct().Count());
@@ -672,7 +678,9 @@ public class OriginalLogbookTests
         Assert.Equal(CareerSortiePage.Watches, watches);
         Assert.All(CareerSortiePage.Watches, w => Assert.True(w.Y + 2f >= CareerSortiePage.Sheet.Y + CareerSortiePage.Sheet.Height - 12f));
         var state = career.Current!;
-        Assert.Equal(new[] { "HEAT", state.Notoriety.Heat.ToString(System.Globalization.CultureInfo.InvariantCulture), "FAME",
+        string place = CareerPorts.All.Single(p => p.Biome == null && p.World == state.Jobs.ActiveContract!.Chapter).Name;
+        Assert.Equal(place, shell.Logbook!.Draft!.ChartName);
+        Assert.Equal(new[] { place.ToUpperInvariant(), "HEAT", state.Notoriety.Heat.ToString(System.Globalization.CultureInfo.InvariantCulture), "FAME",
             state.Notoriety.Fame.ToString(System.Globalization.CultureInfo.InvariantCulture) }, cards.SelectMany(c => c.Lines).Select(l => l.Text));
         var doc = CareerSortiePage.Document;
         Assert.DoesNotContain(cards.Prepend(page).SelectMany(c => c.Pictures), p => p.X + p.Width > doc.X && p.X < doc.X + doc.Width);
@@ -687,7 +695,7 @@ public class OriginalLogbookTests
 
         // The slip is a card tilted beside the sheet.
         Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
-        Assert.Equal(new[] { "FLIGHT CHECK", "BACK TO THE LOG" }, shell.Rows.Skip(4).Select(r => r.Label));
+        Assert.Equal(new[] { "FLIGHT CHECK", "BACK TO THE LOG" }, shell.Rows.Skip(3).Select(r => r.Label));
         var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
         Assert.InRange(slip.Revs * 360f, 0.5f, 1f);
         var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
@@ -697,7 +705,7 @@ public class OriginalLogbookTests
         Assert.Contains(shell.Logbook!.Draft!.Briefing[0], lines);
         Assert.Equal(new[] { "OBJECTIVES", "BONUS", "KNOWN THREATS", "TERMS" }, lines.Where(l => l is "OBJECTIVES" or "BONUS" or "KNOWN THREATS" or "TERMS"));
         Assert.Contains(CareerContractsContent.TermText(state, job, job.Terms, 0), lines);
-        Assert.All(shell.Rows.Skip(4), r => Assert.True(r.Y >= CareerSortieBriefing.Slip.Y + CareerSortieBriefing.Slip.Height && r.Y + r.Height <= BoardFit.AuthoredHeight));
+        Assert.All(shell.Rows.Skip(3), r => Assert.True(r.Y >= CareerSortieBriefing.Slip.Y + CareerSortieBriefing.Slip.Height && r.Y + r.Height <= BoardFit.AuthoredHeight));
 
         Press(shell, CareerSortieBriefing.FlightCheckKey);
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
@@ -807,6 +815,20 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheTitleCard_NamesAGeneratedWorldsPlace_AndStaysBlankWithNoName()
+    {
+        var shell = Briefed(out var career);
+        var contract = career.Current!.Jobs.ActiveContract!;
+
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 0, contract: contract with { Generated = new CSVM.Mech3.GeneratedStage("desert", 5, false) }));
+        Assert.Equal("THE MOJAVE DESERT", Assert.Single(TitleCard(shell).Lines).Text);
+
+        // A chapter no port flies has no name, so the card stays blank.
+        shell.Logbook.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 0, contract: contract with { Chapter = "C9" }));
+        Assert.Empty(TitleCard(shell).Lines);
+    }
+
+    [Fact]
     public void PreviousAndNextTab_StepThroughTheSortiesSteps_AndLaunchIsOnlyAPress()
     {
         var shell = Briefed(out var career);
@@ -833,17 +855,20 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
 
-        // LAUNCH refuses while the picks make no order, and leaves with the order once they do.
+        // LAUNCH is the flight check's plaque alone: it refuses while the picks make no order, and leaves with the order
+        // once they do.
         Press(shell, CareerContractsPage.FlyKey);
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.Equal(3, shell.Rows.Count(r => r.Key.StartsWith(CareerSortiePage.StepKeyPrefix, StringComparison.Ordinal)));
         var plane = career.Current!.Planes[shell.Logbook.Draft!.Picks[0].Plane];
         plane.DamagedParts = PlaneParts.Engine;
-        Assert.False(Row(shell, CareerSortiePage.StepKey(3)).Enabled);
-        Press(shell, CareerSortiePage.StepKey(3));
-        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+        Assert.Null(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
 
         plane.DamagedParts = PlaneParts.None;
-        Assert.True(Row(shell, CareerSortiePage.StepKey(3)).Enabled);
-        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortiePage.StepKey(3)));
+        Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
         Assert.Equal(career.Current.Jobs.ActiveContract, exit.Contract);
     }
 
@@ -1002,18 +1027,107 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheFlightChecksLoadCell_OpensTodaysAmmoBoard_ForItsSeat()
+    public void TheFlightChecksLoadCell_LiftsTheArmourersChit_ARowPerMountAndTheFocusedMountsHoldUnderThem()
     {
-        var shell = Checked(out _);
+        var shell = Armed(out var career, s => s.Hold.AddRockets(ChitRocket, 4));
         var draft = shell.Logbook!.Draft!;
         Assert.Equal(CSVM.UI.Campaign.CareerFlightCheckPage.LoadLine(draft, 2), Row(shell, CareerSortieFlightCheck.LoadKey(2)).Label);
 
         Press(shell, CareerSortieFlightCheck.LoadKey(2));
-        Assert.Equal(OriginalScreen.CareerAmmo, shell.Screen);
-        Assert.Equal(2, draft.AmmoSeat);
-        Press(shell, nameof(BoardButton.CancelLoadout));
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
-        Assert.True(Row(shell, CareerSortieFlightCheck.LoadKey(2)).Enabled);
+        Assert.Equal(2, draft.AmmoSeat);
+        Assert.Contains("ARMOURER'S CHIT", Lines(shell));
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("sheet_chit.png.bin", StringComparison.Ordinal));
+
+        // One row per mount, the ammo board's field keys: each gun group with a gun, then the four pylons (two a wing).
+        var build = career.Current!.Planes[draft.Picks[2].Plane].Build;
+        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(g => build.Guns[g].Calibre != null).ToList();
+        var mounts = guns.Concat(new[] { 0, 1, 4, 5 }.Select(c => CustomPlaneDef.GunSlots + c)).ToList();
+        Assert.Equal(mounts.Select(Field), shell.Rows.Where(r => r.Key.StartsWith(OriginalWidgets.FieldKeyPrefix, StringComparison.Ordinal)).Select(r => r.Key));
+        Assert.Equal(Field(guns[0]), shell.FocusedKey);
+        Assert.Equal(Enum.GetValues<AmmoKind>().Select(career.AmmoLabel), Entries(shell).Select(r => r.Label));
+
+        // A pylon pressed: the hold's list turns to the rockets, none first, with the action for every hardpoint.
+        Press(shell, Field(CustomPlaneDef.GunSlots));
+        Assert.Equal(new[] { "None", career.RocketLabel(ChitRocket) }, Entries(shell).Select(r => r.Label));
+        Assert.False(Row(shell, CareerSortieFlightCheck.AllPylonsKey).Enabled);
+
+        // CANCEL LOADOUT, the ammo board's key, drops the chit onto the roster with the cursor on the load cell.
+        Press(shell, CareerSortieFlightCheck.CancelKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.CancelKey);
+        Assert.Equal(CareerSortieFlightCheck.LoadKey(2), shell.FocusedKey);
+    }
+
+    [Fact]
+    public void TheChit_StepsALoadPastTypesTheHoldIsShortOf_AndAPickedLineSetsIt_WhoseCostTheRosterShows()
+    {
+        var shell = Armed(out var career, s =>
+        {
+            foreach (int bore in s.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+            {
+                s.Hold.AddRounds(new AmmoLine(bore, AmmoKind.DumDum), 50);
+                s.Hold.AddRounds(new AmmoLine(bore, AmmoKind.Magnesium), 5000);
+            }
+        });
+        var draft = shell.Logbook!.Draft!;
+        const int seat = 1;
+        var build = career.Current!.Planes[draft.Picks[seat].Plane].Build;
+        int gun = Enumerable.Range(0, CustomPlaneDef.GunSlots).First(g => build.Guns[g].Calibre != null), calibre = build.Guns[gun].Calibre!.Value;
+        Press(shell, CareerSortieFlightCheck.LoadKey(seat));
+
+        // Short of a full load, dum-dum and armour-piercing stay listed, greyed, dum-dum with the 50 the hold has.
+        ((IOriginalScreenHost)shell).FocusKey(Field(gun));
+        Assert.Equal(new[] { true, false, false, true }, Entries(shell).Select(r => r.Enabled));
+        Assert.Contains("50", Lines(shell));
+
+        // Right steps over both to magnesium, left back to slug.
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Assert.Equal(AmmoKind.Magnesium, shell.Logbook.Ammo!.Loadout.Guns[gun]);
+        Assert.Equal(Field(gun), shell.FocusedKey);
+        shell.Step(new MenuCommands { MoveX = -1 });
+        Assert.Equal(AmmoKind.Slug, shell.Logbook.Ammo.Loadout.Guns[gun]);
+
+        // A picked line sets it; a greyed one does nothing. ACCEPT LOADOUT writes it into the seat.
+        Press(shell, Entry((int)AmmoKind.DumDum));
+        Assert.Equal(AmmoKind.Slug, shell.Logbook.Ammo.Loadout.Guns[gun]);
+        Press(shell, Entry((int)AmmoKind.Magnesium));
+        Assert.Equal(AmmoKind.Magnesium, shell.Logbook.Ammo.Loadout.Guns[gun]);
+        var (rounds, cost) = draft.Mount(seat, shell.Logbook.Ammo.Loadout, gun);
+        Assert.True(cost > 0);
+        Assert.Equal(5000 - rounds, draft.Left(seat, shell.Logbook.Ammo.Loadout, new AmmoLine(calibre, AmmoKind.Magnesium)));
+        Press(shell, CareerSortieFlightCheck.AcceptKey);
+        Assert.Equal(AmmoKind.Magnesium, draft.Picks[seat].Guns[gun]);
+
+        // The roster's load cell and the chit's foot show the same sum of the mounts' costs.
+        int total = Enumerable.Range(0, CustomPlaneDef.GunSlots + 8).Sum(m => draft.Mount(seat, draft.Picks[seat], m).Cost);
+        Assert.Equal(total, draft.LoadCost(seat));
+        Assert.Contains("Cost " + CareerWords.Money(total), Lines(shell));
+        Press(shell, CareerSortieFlightCheck.LoadKey(seat));
+        Assert.Contains(Lines(shell), l => l.StartsWith("This plane's load costs " + CareerWords.Money(total) + ".", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheChitsAllHardpointsAction_PutsTheFocusedRocketOnEveryPylonTheHoldFills()
+    {
+        // Three racks in the hold for four pylons.
+        var shell = Armed(out var career, s => s.Hold.AddRockets(ChitRocket, 12));
+        var draft = shell.Logbook!.Draft!;
+        Press(shell, CareerSortieFlightCheck.LoadKey(1));
+        Press(shell, Field(CustomPlaneDef.GunSlots));
+        Press(shell, Entry(1));
+        Assert.True(Row(shell, CareerSortieFlightCheck.AllPylonsKey).Enabled);
+
+        Press(shell, CareerSortieFlightCheck.AllPylonsKey);
+        var pylons = shell.Logbook.Ammo!.Loadout.Pylons;
+        Assert.Equal(new[] { ChitRocket, ChitRocket, null, null, ChitRocket, null, null, null }, pylons);
+        Assert.Equal(0, draft.Left(1, shell.Logbook.Ammo.Loadout, ChitRocket));
+        Assert.Equal((4, 4 * career.Current!.Tunes.RocketPrice(ChitRocket)), draft.Mount(1, shell.Logbook.Ammo.Loadout, CustomPlaneDef.GunSlots + 4));
+
+        // On the fourth pylon the rocket stays listed, greyed with what the hold keeps, and a step skips it.
+        Press(shell, Field(CustomPlaneDef.GunSlots + 5));
+        Assert.False(Row(shell, Entry(1)).Enabled);
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Assert.Null(shell.Logbook.Ammo.Loadout.Pylons[5]);
     }
 
     [Fact]
@@ -2780,6 +2894,38 @@ public class OriginalLogbookTests
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         return shell;
     }
+
+    // The flight check over a draft whose racks hold 4 rockets and whose guns load 200 or 100 rounds. Every plane has a
+    // twin .30 and a single .50, and two pylons a wing; `setup` runs on the career before FLY.
+    private static OriginalShell Armed(out CareerFeature career, Action<CareerState>? setup = null)
+    {
+        var shell = Checked(out career, s =>
+        {
+            foreach (var plane in s.Planes)
+            {
+                (plane.Build.Guns[0], plane.Build.Guns[1]) = (new GunChoice(0, true), new GunChoice(2, false));
+                (plane.Build.LeftHardpoints, plane.Build.RightHardpoints) = (2, 2);
+            }
+
+            setup?.Invoke(s);
+        });
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, id => id == ChitRocket ? 4 : 200));
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        return shell;
+    }
+
+    // The chit's mount row and hold line keys, the ammo board's field and list entry keys, and the hold's lines that show.
+    private static string Field(int row) => OriginalWidgets.FieldKeyPrefix + row.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Entry(int entry) => OriginalWidgets.EntryKeyPrefix + entry.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static System.Collections.Generic.List<OriginalRow> Entries(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(OriginalWidgets.EntryKeyPrefix, StringComparison.Ordinal)).ToList();
+
+    // The sortie sheet's title card, the overlay its art lies in.
+    private static BoardPanel TitleCard(OriginalShell shell) =>
+        Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_title.png.bin", StringComparison.Ordinal)));
 
     // A briefed strike on a C2-sized chart, two dumps and a fighter pinned, flown to a won primary and a missed secondary.
     // The record action fills the result before the career applies it. The debrief then opens as the return opens it.

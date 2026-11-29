@@ -26,18 +26,20 @@ public sealed class CareerSortieDraft
     private static readonly EscapeRect ChartFrame = new(213, 19, 780, 580);
 
     private readonly Func<string, int> _cluster;
+    private readonly Func<string, WeaponDef?>? _weapon;
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
-    /// answers a weapon id's cluster size, 0 for an unknown one. A duel seats the captain alone, so
-    /// its wingmen's planes stay aboard. The draft is of <paramref name="contract"/>, else the active one.</summary>
+    /// answers a weapon id's cluster size, 0 for an unknown one, and <paramref name="weapon"/> its data. A duel seats the
+    /// captain alone, so its wingmen's planes stay aboard. The draft is of <paramref name="contract"/>, else the active one.</summary>
     public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null,
-        Contract? contract = null)
+        Contract? contract = null, Func<string, WeaponDef?>? weapon = null)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
         Mission = mission;
         Map = map;
         Chart = chart;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
+        _weapon = weapon;
         Contract = contract ?? State.Jobs.ActiveContract;
         var planes = SortieOrder.DefaultPlanes(State, Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
@@ -66,6 +68,11 @@ public sealed class CareerSortieDraft
 
     /// <summary>The seat ammo selection edits.</summary>
     public int AmmoSeat { get; set; }
+
+    /// <summary>Where the sortie's chart is, its title card's name: a generated world's place, else the name of the port
+    /// that flies the chapter's world. Null with no contract or no such port.</summary>
+    public string? ChartName => Contract is not { } c ? null
+        : CareerPorts.PlaceOf(c.Generated) ?? CareerPorts.All.FirstOrDefault(p => p.Biome == null && p.World == CareerSorties.ChapterOf(c))?.Name;
 
     /// <summary>The briefing's lines, the generated text in the campaign's manner, the employer and the target
     /// under the first (C23). Over a generated world, the place comes second. The last says whether the gang's zeppelin is
@@ -111,6 +118,7 @@ public sealed class CareerSortieDraft
         EscapeMap? map = null;
         BoardPicture? chart = null;
         Func<string, int> cluster = _ => 0;
+        Func<string, WeaponDef?>? weapon = null;
         try
         {
             var aces = contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null;
@@ -147,6 +155,7 @@ public sealed class CareerSortieDraft
 
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
+            weapon = weapons.Get;
         }
         catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException
             or InvalidOperationException or System.Text.Json.JsonException)
@@ -154,7 +163,7 @@ public sealed class CareerSortieDraft
             Utils.Log.Warn("ui", $"career: no briefing for {contract.Job} seed {contract.Seed} ({e.Message})");
         }
 
-        return new CareerSortieDraft(career, mission, map, cluster, chart, contract);
+        return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon);
     }
 
     /// <summary>A generated world's chart inside the frame of chapter <paramref name="sheet"/>, whose bitmap the briefing
@@ -294,11 +303,65 @@ public sealed class CareerSortieDraft
     /// does not grey the seat's other fields.</summary>
     public bool Allows(int seat, SeatPick pick, int? cell = null)
     {
-        var picks = Picks.ToList();
-        picks[seat] = pick;
-        var order = SortieOrder.Create(State, Flying(picks), _cluster, out _);
+        var order = OrderWith(seat, pick);
         return order != null && (cell is not { } c || pick.Pylons[c] == null || Loads(order, pick, c));
     }
+
+    /// <summary>The order the picks make with seat <paramref name="seat"/> as <paramref name="pick"/>, or null.</summary>
+    public SortieOrder? OrderWith(int seat, SeatPick pick)
+    {
+        var picks = Picks.ToList();
+        picks[seat] = pick;
+        return SortieOrder.Create(State, Flying(picks), _cluster, out _);
+    }
+
+    /// <summary>What mount <paramref name="mount"/> of seat <paramref name="seat"/> carries as <paramref name="pick"/> loads
+    /// it, and that stock's catalogue value. Mounts are the ammo board's rows: the gun groups, then the pylon cells. A gun
+    /// group carries its full load, slug's at no cost; a pylon its rack where the hold fills it, else nothing. The roster's
+    /// load cell sums these (<see cref="LoadCost"/>), so it and the armourer's chit show one cost.</summary>
+    public (int Count, int Cost) Mount(int seat, SeatPick pick, int mount)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        var build = State.Planes[pick.Plane].Build;
+        if (mount < CustomPlaneDef.GunSlots)
+        {
+            if (build.Guns[mount].Calibre is not { } calibre)
+            {
+                return (0, 0);
+            }
+
+            var kind = pick.Guns[mount];
+            int rounds = SortieOrder.FullLoad(build.Guns[mount], kind, _cluster);
+            return (rounds, (int)Math.Round(PortShelf.RoundsValue(new AmmoLine(calibre, kind), rounds, State.Tunes)));
+        }
+
+        int cell = mount - CustomPlaneDef.GunSlots;
+        if (pick.Pylons[cell] is not { } rocket || !Loads(OrderWith(seat, pick), pick, cell))
+        {
+            return (0, 0);
+        }
+
+        int rack = _cluster(rocket);
+        return (rack, rack * State.Tunes.RocketPrice(rocket));
+    }
+
+    /// <summary>The catalogue value of seat <paramref name="seat"/>'s whole load, every mount's (<see cref="Mount"/>).</summary>
+    public int LoadCost(int seat) =>
+        Enumerable.Range(0, CustomPlaneDef.GunSlots + Picks[seat].Pylons.Count).Sum(m => Mount(seat, Picks[seat], m).Cost);
+
+    /// <summary>The rounds of <paramref name="line"/> the hold keeps once every flying seat is loaded, seat
+    /// <paramref name="seat"/> as <paramref name="pick"/>. Slug has no limit, so null. While the picks make no order, the
+    /// whole hold.</summary>
+    public int? Left(int seat, SeatPick pick, AmmoLine line) => line.Kind == AmmoKind.Slug ? null
+        : State.Hold.RoundsOf(line) - (OrderWith(seat, pick)?.Seats.SelectMany(s => s.Guns).Sum(g => g?.Line == line ? g.Value.Rounds : 0) ?? 0);
+
+    /// <summary>The rockets <paramref name="rocket"/> the hold keeps once every flying seat is loaded, as
+    /// <see cref="Left(int, SeatPick, AmmoLine)"/> counts them.</summary>
+    public int Left(int seat, SeatPick pick, string rocket) =>
+        State.Hold.RocketsOf(rocket) - (OrderWith(seat, pick)?.Seats.SelectMany(s => s.Pylons).Sum(p => p?.Weapon == rocket ? p.Value.Rockets : 0) ?? 0);
+
+    /// <summary>A weapon id's data, or null where the draft was made without the game's.</summary>
+    public WeaponDef? Weapon(string id) => _weapon?.Invoke(id);
 
     /// <summary>Whether the sortie as picked loads seat <paramref name="seat"/>'s rocket on pylon
     /// <paramref name="cell"/>; false for an empty pylon.</summary>
@@ -866,7 +929,8 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
 /// <summary>The career sortie's ammo selection on the original board, for the seat
 /// <see cref="CareerSortieDraft.AmmoSeat"/> names. It picks a kind per gun group and a rocket per
 /// pylon, edited as a working copy until ACCEPT. A specialist round or rocket the hold cannot cover as a
-/// full load is greyed (decision 36), and slug is always there (decision 28).</summary>
+/// full load is greyed (decision 36), and slug is always there (decision 28). The logbook's armourer's chit edits the
+/// same page (C35).</summary>
 public sealed class CareerAmmoPage : CareerSortiePage
 {
     private const string Section = CampaignLayout.AmmoSection;
@@ -949,6 +1013,9 @@ public sealed class CareerAmmoPage : CareerSortiePage
         }
     }
 
+    /// <summary>The working copy of the seat's pick, as edited since the open.</summary>
+    public SeatPick Loadout => Working;
+
     // The plane the edited seat flies.
     private CustomPlaneDef Build => Draft.State.Planes[Working.Plane].Build;
 
@@ -957,6 +1024,41 @@ public sealed class CareerAmmoPage : CareerSortiePage
 
     /// <summary>Drops the working copy, so the next open reads the seat's pick afresh.</summary>
     public void Discard() => _working = null;
+
+    /// <summary>Row <paramref name="row"/>'s mount as the logbook's armourer's chit names it: a gun group's number and
+    /// calibre, a pylon's wing and place on it.</summary>
+    public string Mount(int row)
+    {
+        if (row < Groups)
+        {
+            var gun = Build.Guns[row];
+            return string.Create(CultureInfo.InvariantCulture, $"Gun {row + 1}, {Calibre(gun.Calibre ?? 0)}{(gun.Twin ? " twin" : string.Empty)}");
+        }
+
+        int cell = row - Groups;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{(cell < CustomPlaneDef.MaxHardpointsPerWing ? "Left" : "Right")} wing {(cell % CustomPlaneDef.MaxHardpointsPerWing) + 1}");
+    }
+
+    /// <summary>What entry <paramref name="entry"/> of row <paramref name="row"/>'s field loads: a gun group's round on its
+    /// calibre's line, or a pylon's rocket id, neither for None.</summary>
+    public (AmmoLine? Line, string? Rocket) EntryLoad(int row, int entry) => row < Groups
+        ? (new AmmoLine(Build.Guns[row].Calibre ?? 0, (AmmoKind)entry), null)
+        : (null, _rockets[row - Groups][entry]);
+
+    /// <summary>Pylon row <paramref name="row"/>'s rocket taken onto every other pylon whose field allows it, in cell
+    /// order, the logbook chit's one action for all hardpoints.</summary>
+    public void RocketOnEveryPylon(int row)
+    {
+        string? rocket = Working.Pylons[row - Groups];
+        for (int other = Groups; rocket != null && other < AcceptRow; other++)
+        {
+            if (other != row && Combo(other) != null && _rockets[other - Groups].IndexOf(rocket) is >= 0 and var entry)
+            {
+                Take(other, entry);
+            }
+        }
+    }
 
     public override BoardButtonRef Button(int row) => row switch
     {
@@ -1028,6 +1130,22 @@ public sealed class CareerAmmoPage : CareerSortiePage
     /// <summary>Closes an open list first; false when none was open.</summary>
     public override bool Back() => _fields.Any(f => f.Collapse());
 
+    /// <summary>Takes entry <paramref name="entry"/> of row <paramref name="row"/>'s field into the working copy, as a pick
+    /// from its list. Refused where the field greys it.</summary>
+    public bool Take(int row, int entry)
+    {
+        if (Combo(row) is not { } combo || entry == combo.Selected || !combo.IsAllowed(entry))
+        {
+            return false;
+        }
+
+        combo.Select(entry);
+        _working = row < Groups
+            ? With(row, (AmmoKind)entry, null)
+            : With(null, null, (row - Groups, _rockets[row - Groups][entry]));
+        return true;
+    }
+
     private int FirstWith(int from, int to)
     {
         for (int row = from; row < to; row++)
@@ -1085,20 +1203,5 @@ public sealed class CareerAmmoPage : CareerSortiePage
         }
 
         return Working with { Guns = guns, Pylons = pylons };
-    }
-
-    // A pick taken into the working copy, refused where the hold cannot cover it.
-    private bool Take(int row, int entry)
-    {
-        if (Combo(row) is not { } combo || entry == combo.Selected || !combo.IsAllowed(entry))
-        {
-            return false;
-        }
-
-        combo.Select(entry);
-        _working = row < Groups
-            ? With(row, (AmmoKind)entry, null)
-            : With(null, null, (row - Groups, _rockets[row - Groups][entry]));
-        return true;
     }
 }

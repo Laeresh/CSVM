@@ -43,6 +43,10 @@ public sealed class PortShelf
     public static int LotPrice(AmmoLine line, CareerTunes tunes) =>
         tunes.RoundPricePer100[Math.Clamp(line.Calibre, 0, tunes.RoundPricePer100.Count - 1)] * tunes.KindPriceFactor[line.Kind];
 
+    /// <summary>The catalogue value of <paramref name="rounds"/> rounds of <paramref name="line"/>; slug, never sold, has none.</summary>
+    public static double RoundsValue(AmmoLine line, int rounds, CareerTunes tunes) =>
+        tunes.KindPriceFactor.ContainsKey(line.Kind) ? (double)rounds * LotPrice(line, tunes) / RoundsPerLot : 0;
+
     /// <summary>Lots of <paramref name="line"/> on the shelf; slug, never stocked, answers 0.</summary>
     public int LotsOf(AmmoLine line) => Hold.CountOf(_rounds, line) / RoundsPerLot;
 

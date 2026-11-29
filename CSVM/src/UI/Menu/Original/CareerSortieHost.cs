@@ -44,6 +44,9 @@ internal sealed class CareerSortieHost
     /// <summary>The sortie being readied, null outside its three boards.</summary>
     public CareerSortieDraft? Sortie => _sortie;
 
+    /// <summary>The ammo board's content over the sortie, which the logbook's armourer's chit edits (C35); null outside it.</summary>
+    public CareerAmmoPage? Ammo => _ammo;
+
     /// <summary>The flown sortie's debrief, null once it is left; the logbook's debrief draws it (C36).</summary>
     public CareerDebriefPage? Debrief => _debrief;
 
@@ -215,8 +218,7 @@ internal sealed class CareerSortieHost
         return true;
     }
 
-    /// <summary>Opens the ammo board for seat <paramref name="seat"/> over a fresh working copy, CHANGE AMMO's door and
-    /// the logbook roster's load cell.</summary>
+    /// <summary>Opens the ammo board for seat <paramref name="seat"/> over a fresh working copy, CHANGE AMMO's door.</summary>
     public void OpenAmmo(int seat)
     {
         _sortie!.AmmoSeat = seat;

@@ -2,33 +2,33 @@ using System;
 using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.UI.Boards;
+using CSVM.UI.Campaign;
 
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// One step of a sortie on the logbook's table, the sortie page base beside <see cref="CareerLogbookPage"/>.
-/// A sortie chart lies unrolled at the left over the strategic chart, dimmed. Its title card and the heat and fame
-/// stopwatches lie thrown on it, clear of its grid. The rail shows the four steps (Chart, Briefing, Flight check,
-/// Launch). A step's page puts its document in <see cref="Document"/> and its map in the sheet's window
-/// (<see cref="Map"/>); the base leaves both empty. Placement is the prototype's sortie screens at 1/1.2.
+/// A sortie chart lies unrolled at the left over the strategic chart, dimmed. Its title card, naming where the chart is,
+/// and the heat and fame stopwatches lie thrown on it, clear of its grid. The rail shows the steps (Chart, Briefing,
+/// Flight check); LAUNCH is the flight check's plaque alone. A step's page puts its document in <see cref="Document"/>
+/// and its map in the sheet's window (<see cref="Map"/>); the base leaves both empty. Placement is the prototype's sortie
+/// screens at 1/1.2.
 /// </summary>
 internal class CareerSortiePage
 {
     /// <summary>A step's row key ahead of its word, as <c>LB_STEP_BRIEFING</c>.</summary>
     public const string StepKeyPrefix = "LB_STEP_";
 
-    /// <summary>The step plates: four share the rail's span the ten tabs take.</summary>
+    /// <summary>The step plates: four would share the rail's span the ten tabs take.</summary>
     internal const float StepPitch = 183.75f;
     internal const float StepWidth = 181.25f;
 
-    /// <summary>The sortie's steps in rail order: each one's word and its screen. The Chart is the hub; Launch is
-    /// an action and opens none.</summary>
-    internal static readonly (string Label, OriginalScreen? Screen)[] Steps =
+    /// <summary>The sortie's steps in rail order: each one's word and its screen. The Chart is the hub.</summary>
+    internal static readonly (string Label, OriginalScreen Screen)[] Steps =
     {
         ("CHART", OriginalScreen.CareerBridge),
         ("BRIEFING", OriginalScreen.CareerBriefing),
         ("FLIGHT CHECK", OriginalScreen.CareerFlightCheck),
-        ("LAUNCH", null),
     };
 
     // The sortie sheet's and the roll's frames round their bodies, and the roll's body on the sheet's (slots.json).
@@ -42,6 +42,11 @@ internal class CareerSortiePage
     private const float TitleX = 39.3f;
     private const float TitleY = 369.3f;
     private const float TitleTilt = -1.5f;
+
+    // The title card's body (slots.json) and the name's inset inside its border.
+    private const float TitleWidth = 180f;
+    private const float TitleHeight = 56.7f;
+    private const float TitleInset = 10f;
 
     // The veil over the strategic chart, the prototype's soft one, lighter than the open log's.
     private const float Veil = 0.36f;
@@ -85,8 +90,12 @@ internal class CareerSortiePage
     /// rectangle it shows, which the pins go through (<see cref="ComposeMap"/>). Null leaves the bare paper.</summary>
     protected virtual (BoardPicture Picture, EscapeRect World)? Map => null;
 
-    /// <summary>The rail's steps, the sortie's four (<see cref="Steps"/>) by default.</summary>
-    protected virtual IReadOnlyList<(string Label, OriginalScreen? Screen)> Rail => Steps;
+    /// <summary>The rail's steps, the sortie's (<see cref="Steps"/>) by default.</summary>
+    protected virtual IReadOnlyList<(string Label, OriginalScreen Screen)> Rail => Steps;
+
+    /// <summary>The name the title card writes, where the chart is (<see cref="CareerSortieDraft.ChartName"/>); none
+    /// leaves it blank.</summary>
+    protected virtual string? Title => Router.Draft?.ChartName;
 
     private int Current
     {
@@ -128,7 +137,7 @@ internal class CareerSortiePage
         DocumentRows(rows);
     }
 
-    /// <summary>A press: a step opens its screen, the Chart the hub, LAUNCH leaves with the sortie's order.</summary>
+    /// <summary>A press: a step opens its screen, the Chart the hub.</summary>
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -144,17 +153,11 @@ internal class CareerSortiePage
             return ActivateDocument(row);
         }
 
-        if (rail[step].Screen == null)
+        if (StepLive(step))
         {
-            return Router.Launch();
+            Go(step);
         }
 
-        if (!StepLive(step))
-        {
-            return null;
-        }
-
-        Go(step);
         return null;
     }
 
@@ -175,11 +178,11 @@ internal class CareerSortiePage
     }
 
     /// <summary>The previous-tab and next-tab step, <paramref name="direction"/> -1 or 1: Briefing and Flight check
-    /// in turn, the Chart before the briefing. It never steps onto LAUNCH, which only a press takes.</summary>
+    /// in turn, the Chart before the briefing, no wrap at either end.</summary>
     public bool Step(int direction)
     {
         int next = Current + Math.Sign(direction);
-        if (direction == 0 || next < 0 || next >= Rail.Count || Rail[next].Screen == null || !StepLive(next))
+        if (direction == 0 || next < 0 || next >= Rail.Count || !StepLive(next))
         {
             return false;
         }
@@ -187,6 +190,9 @@ internal class CareerSortiePage
         Go(next);
         return true;
     }
+
+    /// <summary>A sideways step on the focused row where it changes a value there; none by default.</summary>
+    public virtual bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
 
     /// <summary>The frame: the strategic chart on the table, and one page over it. The page holds the veil, the
     /// sheet with its map window and roll, the stopwatches and the document. The step plates stay on the rail.</summary>
@@ -218,8 +224,21 @@ internal class CareerSortiePage
         }
 
         float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
-        var title = CareerLogbookChrome.Card(TitleTilt, titleX + 90f, titleY + 28.35f);
+        var title = CareerLogbookChrome.Card(TitleTilt, titleX + (TitleWidth / 2f), titleY + (TitleHeight / 2f));
         title.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
+        if (Title is { } name)
+        {
+            // A map's cartouche: the place in capitals, centred on the card. Bold capitals run about half their size wide, so
+            // a longer name takes two lines; the renderer shrinks a block that still runs over.
+            float size = ChromeType.Size(ChromeSize.Body), width = TitleWidth - (2f * TitleInset);
+            int lines = name.Length * 0.5f * size > width ? 2 : 1;
+            title.Lines.Add(new BoardLine(name.ToUpperInvariant(), titleX + TitleInset, BoardLine.InkCentredTop(titleY, TitleHeight, size) - ((lines - 1) * size * 0.6f),
+                width, size, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: CareerLogbookChrome.Ink)
+            {
+                Height = lines * size * 1.25f,
+            });
+        }
+
         sheet.AddPage(title, 0f);
         if (state != null)
         {
@@ -281,14 +300,14 @@ internal class CareerSortiePage
     {
     }
 
-    /// <summary>Whether rail step <paramref name="step"/> is live: a screen always, LAUNCH while the picks make an order.</summary>
-    protected virtual bool StepLive(int step) => Rail[step].Screen != null || Router.Draft?.Order(out _) != null;
+    /// <summary>Whether rail step <paramref name="step"/> is live; every step by default.</summary>
+    protected virtual bool StepLive(int step) => true;
 
     /// <summary>Step <paramref name="step"/>: the Chart opens the hub, a page step its screen with the cursor on its plate.</summary>
     protected void Go(int step)
     {
         Leave();
-        var screen = Rail[step].Screen!.Value;
+        var screen = Rail[step].Screen;
         if (screen == OriginalScreen.CareerBridge)
         {
             Router.OpenTab(0);

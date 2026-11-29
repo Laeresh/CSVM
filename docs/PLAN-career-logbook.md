@@ -122,7 +122,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 32. ☑ The sortie frame: the sortie chart on the table
 33. ☑ Briefing on the sortie chart
 34. ☑ Flight check: the roster clipboard and its pick sheets
-35. ☐ The armourer's chit: ammunition types
+35. ☑ The armourer's chit: ammunition types
 36. ☐ Debrief on the stamped chart
 37. ◐ Refit: the blueprint and the work order
 
@@ -2396,6 +2396,19 @@ take those screens for good, deriving their pages from the base, and drop the sw
 Briefing leaves for the Chart hub, RB on Flight check does nothing and never launches. The watches
 move off the grid with a bit of rotation, and the cards on the charts tilt like notes thrown on them.
 
+*The title card's name* (the user's call, "The chart's name", landed with C35). The `sortie_title` card names where the chart
+is, like a map's cartouche: `CareerSortieDraft.ChartName`, a generated world's place (`CareerPorts.PlaceOf`, "the Mojave
+desert", "... coast") or else the name of the port flying the chapter's world (the port table's one port per original world,
+"Kapuai Islands" on C3). It is written in capitals on the card's layers, so it tilts with the card, on one line or on two for a
+name longer than the card, and a chart with no name leaves the card blank. The debrief names its flown chart's. The chapter
+sheets themselves carry no place name the game data gives; the menu's environment names ("Hawaii", "The Ocean") name the
+worlds, not places on them. *The rail* (the user's call, "Only under the board", landed with C35): `Steps` is CHART, BRIEFING
+and FLIGHT CHECK; LAUNCH is the flight check's plaque under the clipboard alone, so the rail's LAUNCH row, its greying and its
+press are gone. Tests: the frame test reads three steps and the card's name, `TheTitleCard_NamesAGeneratedWorldsPlace_AndStaysBlankWithNoName`,
+and the step test launches from the plaque.
+
+**Verified.** <pending orchestrator run>
+
 *Placement.* No spot on the table beside the sheet holds an 84 px watch clear of the grid: the sheet
 and the roll reach x 625 and the document starts at 637. So the sheet stands at y 50, just under the
 rail, and the watches lie under its lower left; their bows rest on the sheet's foot margin below the
@@ -2691,6 +2704,12 @@ four planes with "fit, the captain's", "fit, this seat", "fit, wingman 2's", and
 `PageOverlayTests`, `LogbookArtTests`, `ComposedBoardTests`, `CareerSortieTests`, `OriginalCareerSidesTests` and
 `CareerBriefingMapTests` 104 passed; `-Filter menu-original` 36 engine suites passed; `-Filter career` 26 passed.
 
+*With C35.* The load cell lifts the armourer's chit (C35) in place of the ammo board, and the cell adds the load's cost
+(`CareerSortieDraft.LoadCost`). LAUNCH is no longer on the rail (the user's call, "Only under the board"): the plaque under
+the clipboard is the sortie's only LAUNCH, and the rail reads CHART, BRIEFING and FLIGHT CHECK (C32's note).
+
+**Verified.** <pending orchestrator run>
+
 **Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
@@ -2723,7 +2742,89 @@ captures of the roster with four seats, and of each list with a hurt pilot and a
 are placeholder words; use the career's own. With LAUNCH on the top sheet, a launch the current
 flight check refuses is still refused.
 
-## C35 ☐ The armourer's chit: ammunition types
+## C35 ☑ The armourer's chit: ammunition types
+
+**Landed.** A seat's load cell lifts the flight check's clipboard to that seat's armourer's chit, its fourth sheet, in place
+of opening the original ammo board. The chit is a drawing of the ammo board's own content: the logbook drives the same
+`CareerAmmoPage` over a fresh working copy, so its keys, entries, greying and ACCEPT are that board's and no rule is new
+beyond the step that skips a greyed type and the action for every hardpoint, both this item's. The original board still
+serves the scrapbook drawing until D41. By file:
+- `UI/Menu/Original/CareerSortieFlightCheck.cs`: `FlightSheet.Chit` on `sheet_chit`. The load cell (`OpenLoad`) sets the
+  draft's `AmmoSeat`, discards the working copy as CHANGE AMMO does and lifts the chit with the first mount focused. ARMOURER'S
+  CHIT heads it with the seat and plane; one row per mount, keyed as the board's fields (`FIELD:<row>`: each gun group with a
+  gun, then each pylon the plane has), gives its name ("Gun 1, .50 twin", "Left wing 2"), load, count and cost. Under the rows,
+  IN THE HOLD FOR the focused mount lists its field's entries (`ENTRY:<index>`, the board's list keys, which the pointer
+  presses without taking the focus) with each type's armour and health damage a hit, a gun's fire rate or a rocket's blast
+  radius, the stock left once every flying plane is loaded ("no limit" for slug) and the catalogue price ("free" for slug, a
+  lot of 100 rounds, a rocket). A type the field greys stays listed, faded, with its count. Left and right on a mount step its
+  load to the next type the field allows, skipping a greyed one (`StepSideways`); a pressed line takes it; on a pylon, SAME ON
+  EVERY HARDPOINT (`AllPylonsKey`) puts its rocket on every pylon whose field allows it, in cell order. The focused mount
+  follows the keyboard focus; only a press picks it for the pointer, whose hover crosses the mounts on its way to the list. The
+  foot gives the plane's load cost. ACCEPT LOADOUT and CANCEL LOADOUT (`AcceptLoadout`, `CancelLoadout`) stand under the board:
+  ACCEPT commits the working copy as the board's does (`CareerAmmoPage.Commit`, which saves the kept rockets), CANCEL and Back
+  drop it, each onto the roster with the cursor on the load cell. The roster's load cell adds "Cost $N" under its load line.
+- `UI/Campaign/CareerSortiePages.cs`: `CareerSortieDraft.Mount` (a mount's count and catalogue cost: a gun group's full load,
+  slug's free; a pylon's rack only where the hold fills it), `LoadCost` (their sum, the roster's cell), `Left` (the hold less
+  what the order with one seat's pick replaced, `OrderWith`, claims), `Weapon` (the `WeaponDefs` that `Open` already loads, a
+  new optional constructor argument), and `ChartName` for the title card (C32 below). `Allows` goes through `OrderWith`.
+  `CareerAmmoPage` gains `Loadout`, `Mount`, `EntryLoad`, `RocketOnEveryPylon`, and `Take` is public.
+- `Session/Career/PortShelf.cs`: `RoundsValue`, the catalogue value of rounds, which `CareerState.CreditExpenses` now calls
+  too, so the chit's cost and the employer's expenses share price stock alike (same arithmetic as before).
+- `UI/Menu/Original/CareerSortieHost.cs`, `OriginalCareerScreen.cs`, `OriginalLogbookScreen.cs`: `Ammo`, the host's
+  `CareerAmmoPage`, replaces C34's `OpenAmmo` door on the two routers; the host's `OpenAmmo` stays CHANGE AMMO's.
+  `OriginalLogbookScreen.StepSideways` hands a sideways step to the sortie page (`CareerSortiePage.StepSideways`, none by
+  default), and `career:flight-chit` poses the captain's chit over the flight check aid with one full load of magnesium for its
+  first gun and one rocket short of a rack.
+- Tests: in `CSVM.Tests/OriginalLogbookTests.cs` (`Armed`, a draft whose racks hold 4 and guns 200 or 100 rounds, every plane
+  with a twin .30, a single .50 and two pylons a wing) the load cell lifts the chit with a row per mount and the hold's four
+  rounds, a pylon's rockets with the action greyed, and CANCEL back on the load cell; right steps past dum-dum (50 in the hold,
+  listed with 50) and armour-piercing to magnesium and left back to slug, a greyed line does nothing, a picked one sets it and
+  ACCEPT writes it, and the roster's "Cost" and the chit's foot equal `LoadCost`, the sum of the mounts' costs; the action puts
+  a rocket on three pylons of four with three racks in the hold, and on the fourth the rocket is greyed and a step leaves it
+  none. In `CareerKeptRocketsTests.cs`, engine-free: two planes keep a rocket the hold has six of (a rack of four), the
+  captain's loads and costs its rack, the wingman's flies empty at no cost with 2 left, and only the captain's chit allows it.
+  `OriginalCoverageTests.cs`: the journey `career-logbook-chit`, the load cell onto the chit and CANCEL LOADOUT back.
+- Docs: the `CareerSortieFlightCheck`, `CareerSortiePages`, `CareerSortieHost`, `OriginalLogbookScreen`, `CareerSortiePage`,
+  `CareerClipboard` and `CareerSortieDebrief` entries; the `--career-logbook` bullet in `docs/cli.md` (`-chit`, the ammo board
+  no longer named as 4:3 there).
+
+*How today's ammo board groups guns, and what a gun takes when the hold is short* (the first TODO). A "group" is a gun slot:
+`CareerAmmoPage` has one field per slot (`Groups = CustomPlaneDef.GunSlots`, `CareerSortiePages.cs:937`; a field only where
+the slot has a gun, `Combo`, `:1071`), and `SeatPick.Guns` holds one kind per slot (`SortieOrder.cs:21`). A twin mount is
+one slot carrying a full cluster, a single mount half (`SortieOrder.FullLoad`, `:81`). A gun never takes a partial load: the
+order claims a full load from what the hold has left in seat order or refuses with "The hold lacks a full load" (`Claim`,
+`:320`; `:159`), and the board's field greys a kind the order would refuse (`Allowed` through `CareerSortieDraft.Allows`,
+`CareerSortiePages.cs:1170`, `:304`), so a short type is never picked and slug is always there. A rocket the hold cannot fill
+a rack of flies empty, the pylon keeping its choice (`SortieOrder.cs:174`); its field greys it (`:1184`). The prototype's one
+type per gun group matches; its magazine is the full load.
+
+*Which figures the game has per round and rocket* (the second TODO). `WeaponDef` (`Flight/Weapons/WeaponDefs.cs:66`) has
+armour and health damage a hit (`ArmorDamage`, `HealthDamage`, `:99`), fire rate (`:88`), velocity, range, the cluster size
+(`:84`) and, for a rocket, the blast radius (`ImpactProximity`, `:107`), lock-on and the specials. Within a calibre the four
+rounds share fire rate, velocity, range and cluster; only the armour and health split differs (`docs/formats/weapons.md`, the
+player damage matrix). The chit shows armour, health, a gun's fire rate and a rocket's blast, read from the game's data at run
+time; a draft made without the data (the unit tests) leaves them blank. Prices are the catalogue's (`PortShelf.LotPrice`,
+`:43`, a lot of 100 rounds; `CareerTunes.RocketPrice`), the price the expenses share credits, not the moored market's buy
+price.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original --det
+--mute --frames=120`), in the orchestrator's `.scratch/logbook/captures/C35/`: `flight-chit-1920x1080` shows Devastator 1's
+chit: Gun 1 .50 twin, Gun 2 .40 twin and Gun 3 .30 twin on slug (2000, 2400 and 2800 rounds, $0), the four wing pylons on None,
+and the .50's hold: slug 6.25/6.25 at 7.5/s, no limit, free; dum-dum 3.13/9.38 greyed with 0 left at $24/100; armour-piercing
+9.38/3.13 greyed with 1000 left (short of the 2000 load); explosive (the career's word for magnesium) 6.75/5.75 live with 2000
+left at $36/100; ACCEPT LOADOUT and CANCEL LOADOUT under the board (zoomed: `crop-chit.png`). `flight-check-1920x1080` shows
+the rail as CHART, BRIEFING and FLIGHT CHECK, LAUNCH and BRIEFING under the clipboard, each load cell ending "Cost $0", and the
+title card KAPUAI ISLANDS. `briefing-desert-1920x1080` and `briefing-desert-coast-1920x1080` show THE MOJAVE DESERT on one line
+and THE MOJAVE DESERT COAST on two, centred on the tilted card (`crop-briefing-desert-title.png`, `crop-briefing-desert-coast-title.png`).
+
+*Runs on lb-c35:* units `OriginalLogbookTests`, `CareerKeptRocketsTests`, `OriginalCoverageTests`, `OriginalCareerTests`,
+`CareerSortieTests`, `OriginalCareerSidesTests`, `CareerBriefingMapTests`, `PageOverlayTests`, `LogbookArtTests` and
+`ComposedBoardTests`, 190 passed; every unit test matching Career, Campaign, Original or Logbook, 1719 passed; `-Filter
+menu-original` 36 engine suites passed; `-Filter career` 27 passed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A seat's load cell lifts the roster to the armourer's chit for that plane. The chit has
 one row per mount (each gun group, each hardpoint) with its load, count and cost. The list under
@@ -2736,11 +2837,11 @@ flight check loads rounds and rockets from the hold, the debrief returns what wa
 slug is never bought (`docs/career-mode.md`, "Ammunition is stock"). Today the choice is the
 original ammo board (`CareerSortieHost.cs:52`). The chit's layout is the prototype's.
 
-**Approach.** The fourth sheet state of C34's page, over the ammo board's content. <TODO: how
-today's ammo board groups guns, and what a gun takes when the hold has less than a full load of a
-specialist round; the prototype assumes one type per gun group and a full magazine.> <TODO: which
-figures the game has per round and rocket; the prototype's damage, armour and fire numbers are
-invented.>
+**Approach.** The fourth sheet state of C34's page, over the ammo board's content. How today's ammo
+board groups guns, and what a gun takes when the hold has less than a full load of a specialist round
+(the prototype assumes one type per gun group and a full magazine): answered in the Landed text. Which
+figures the game has per round and rocket (the prototype's damage, armour and fire numbers are
+invented): answered in the Landed text.
 
 **Model recommendation.** <TODO: not settled in the session.>
 

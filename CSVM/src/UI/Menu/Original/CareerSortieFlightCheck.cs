@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Display;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
@@ -14,11 +15,20 @@ namespace CSVM.UI.Menu.Original;
 /// The sortie's flight check on the sortie chart, a clipboard (<see cref="CareerClipboard{TSheet}"/>). Its top sheet is
 /// the roster: four seats, each with a pilot, a plane and a load cell, and LAUNCH and BRIEFING under the board. A wingman's
 /// pilot cell or a plane cell lifts the roster to that seat's pick list. A pick drops it back with the change made, and a
-/// pilot or plane another seat holds swaps places. The load cell opens the original ammo board. The content and every rule
-/// are the <see cref="CareerSortieDraft"/>'s the scrapbook's sortie host holds, the original flight check's.
+/// pilot or plane another seat holds swaps places. The load cell lifts it to the seat's armourer's chit, whose content,
+/// keys and greying are the original ammo board's (<see cref="CareerAmmoPage"/>). The content and every rule are the
+/// <see cref="CareerSortieDraft"/>'s the scrapbook's sortie host holds, the original flight check's.
 /// </summary>
 internal sealed class CareerSortieFlightCheck : CareerSortiePage
 {
+    /// <summary>The chit's action that puts the focused pylon's rocket on every hardpoint that takes it.</summary>
+    public const string AllPylonsKey = "LB_ALL_PYLONS";
+
+    /// <summary>ACCEPT LOADOUT and CANCEL LOADOUT under the chit, the ammo board's keys.</summary>
+    public const string AcceptKey = nameof(BoardButton.AcceptLoadout);
+
+    public const string CancelKey = nameof(BoardButton.CancelLoadout);
+
     /// <summary>A seat's pilot cell ahead of its seat, as <c>LB_PILOT_1</c>; the captain's never opens.</summary>
     public const string PilotKeyPrefix = "LB_PILOT_";
 
@@ -44,7 +54,23 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private const float Pitch = 40f;
     private const float StateX = 220f;
 
+    // The chit's line pitch, the gap above the hold's list and the room its two headings take, and its foot line's room.
+    private const float LinePitch = 15f;
+    private const float HoldGap = 8f;
+    private const float HoldHeads = 32f;
+    private const float FootRoom = 30f;
+
+    // The chit's columns on the writing: each one's left and width, a figure's right-justified.
+    private static readonly (float X, float Width)[] MountColumns = { (0f, 118f), (120f, 128f), (250f, 50f), (302f, 53f) };
+    private static readonly (float X, float Width)[] HoldColumns = { (0f, 100f), (102f, 50f), (154f, 50f), (206f, 44f), (252f, 52f), (306f, 49f) };
+
     private readonly CareerClipboard<FlightSheet> _clip = new("LB_FLIGHT_LIST");
+
+    // The chit's list of what the hold has for the focused mount, laid under that plane's mounts on each lift.
+    private Scroll _hold = new("LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, 0f, 1f);
+
+    // The chit's focused mount, an ammo board row, kept while the cursor is on the list under the mounts.
+    private int _mount;
 
     // The sortie the clipboard was last shown over, so a new one starts on the roster.
     private CareerSortieDraft? _draft;
@@ -55,17 +81,20 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
     }
 
-    /// <summary>The clipboard's sheets: the roster on top, then a seat's pilot or plane list. C35's armourer's chit is the
-    /// fourth, which the load cell lifts in place of opening the ammo board (<see cref="OpenLoad"/>).</summary>
+    /// <summary>The clipboard's sheets: the roster on top, then a seat's pilot or plane list or its armourer's chit.</summary>
     internal enum FlightSheet
     {
         Roster,
         Pilots,
         Planes,
+        Chit,
     }
 
     /// <summary>The briefing's map, pinned the same way (<see cref="ComposeMap"/>).</summary>
     protected override (BoardPicture Picture, EscapeRect World)? Map => Router.Draft?.Window(MapWindow.Width / MapWindow.Height);
+
+    // The chit's foot line's top, above the sheet's foot.
+    private static float FootY => CareerClipboard<FlightSheet>.Sheet.Y + CareerClipboard<FlightSheet>.Sheet.Height - 6f - FootRoom;
 
     // A pilot pick list's entries: no pilot, then the crew's pilots in enlistment order, as the original pilot field's.
     private List<CrewMember?> Pilots => Router.Draft!.State.Hands.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
@@ -83,13 +112,18 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     public override void Lists(List<OriginalList> lists)
     {
         ArgumentNullException.ThrowIfNull(lists);
-        if (_clip.Lifted && Router.Draft != null)
+        if (Chit() is { } ammo)
+        {
+            lists.Add(_hold.List(ammo.Combo(_mount)?.Entries.Count ?? 0, LinePitch));
+        }
+        else if (_clip.Lifted && Router.Draft != null)
         {
             lists.Add(_clip.List.List(Count(), Pitch));
         }
     }
 
-    /// <summary>Back drops a lifted sheet onto the roster, else steps back to the briefing.</summary>
+    /// <summary>Back drops a lifted sheet onto the roster, the chit's edits discarded as CANCEL LOADOUT does; else it steps
+    /// back to the briefing.</summary>
     public override bool Back()
     {
         if (!_clip.Lifted)
@@ -97,7 +131,33 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             return base.Back();
         }
 
+        Chit()?.Discard();
         Drop();
+        return true;
+    }
+
+    /// <summary>Left and right on a chit's mount step its load to the next type the field allows, skipping a greyed one.</summary>
+    public override bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Chit() is not { } ammo || focus < 0 || focus >= rows.Count
+            || OriginalWidgets.Indexed(rows[focus].Key, OriginalWidgets.FieldKeyPrefix) is not { } row || ammo.Combo(row) is not { } field)
+        {
+            return false;
+        }
+
+        _mount = row;
+        int count = field.Entries.Count;
+        for (int n = 1; n < count; n++)
+        {
+            int entry = (((field.Selected + (n * Math.Sign(direction))) % count) + count) % count;
+            if (field.IsAllowed(entry))
+            {
+                ammo.Take(row, entry);
+                break;
+            }
+        }
+
         return true;
     }
 
@@ -106,6 +166,12 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     {
         if (Current() is not { } draft)
         {
+            return;
+        }
+
+        if (Chit() is { } ammo)
+        {
+            ChitRows(ammo, rows);
             return;
         }
 
@@ -151,7 +217,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             return Router.Launch();
         }
 
-        if (row.Key == BriefingKey)
+        if (Chit() is { } ammo)
+        {
+            ActivateChit(ammo, row);
+        }
+        else if (row.Key == BriefingKey)
         {
             Go(1);
         }
@@ -191,8 +261,12 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             return;
         }
 
-        var writing = _clip.Compose(layers);
-        if (_clip.Lifted)
+        var writing = _clip.Compose(layers, _clip.Showing == FlightSheet.Chit ? "sheet_chit" : "sheet_blank");
+        if (Chit() is { } ammo)
+        {
+            ComposeChit(draft, ammo, writing);
+        }
+        else if (_clip.Lifted)
         {
             ComposeList(draft, writing);
         }
@@ -242,6 +316,39 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         seat > 0 ? button + ":" + seat.ToString(CultureInfo.InvariantCulture) : button.ToString();
 
     private static float SeatY(int seat) => CareerClipboard<FlightSheet>.Sheet.Y + SeatTop + (seat * SeatPitch);
+
+    // The plane's mounts, the ammo board's rows that own a field: each gun group with a gun, then each pylon it has.
+    private static List<int> Mounts(CareerAmmoPage ammo) =>
+        Enumerable.Range(0, CustomPlaneDef.GunSlots + (CustomPlaneDef.MaxHardpointsPerWing * 2)).Where(r => ammo.Combo(r) != null).ToList();
+
+    private static string FieldKey(int row) => OriginalWidgets.FieldKeyPrefix + row.ToString(CultureInfo.InvariantCulture);
+
+    private static string EntryKey(int entry) => OriginalWidgets.EntryKeyPrefix + entry.ToString(CultureInfo.InvariantCulture);
+
+    // A chit line's top: mount n's, or with n the mount count, the line under the last.
+    private static float MountY(int n) => CareerClipboard<FlightSheet>.Sheet.Y + SeatTop + (n * LinePitch);
+
+    // A figure as the chit writes it, two places at most; blank for one the data lacks.
+    private static string Figure(float? value, string unit = "") =>
+        value is { } v ? v.ToString("0.##", CultureInfo.InvariantCulture) + unit : string.Empty;
+
+    // One line of the chit's table: each cell in its column, the first `words` cells left, the figures after them right.
+    private static void TableLine(BoardLayers layers, (float X, float Width)[] columns, int words, float y, IReadOnlyList<string> cells, BoardTint colour, bool bold = false,
+        float? size = null)
+    {
+        for (int i = 0; i < cells.Count; i++)
+        {
+            float x = CareerClipboard<FlightSheet>.WritingX + columns[i].X;
+            if (i < words)
+            {
+                Write(layers, cells[i], x, y, columns[i].Width, size ?? DetailSize, bold, colour);
+            }
+            else
+            {
+                layers.Lines.Add(new BoardLine(cells[i], x, y, columns[i].Width, size ?? DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: colour));
+            }
+        }
+    }
 
     // The three cells' columns across the writing, right of the seat's number.
     private static ((float X, float Width) Pilot, (float X, float Width) Plane, (float X, float Width) Load) Cells()
@@ -308,7 +415,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             string state = CareerPlanePickContent.State(draft.State, pick.Plane);
             Cell(layers, p.Build.Name, Career.AirframeLabel(p.Build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
                 draft.CanSeatPlane(pick.Plane) ? null : Alarm);
-            layers.Lines.Add(new BoardLine(CareerFlightCheckPage.LoadLine(draft, seat), load.X + 2f, y + 2f, load.Width - 4f, DetailSize, BoardInk.Row, Colour: Ink)
+            layers.Lines.Add(new BoardLine(CareerFlightCheckPage.LoadLine(draft, seat) + "\nCost " + CareerWords.Money(draft.LoadCost(seat)),
+                load.X + 2f, y + 2f, load.Width - 4f, DetailSize, BoardInk.Row, Colour: Ink)
             {
                 Height = SeatPitch - 10f,
             });
@@ -401,14 +509,174 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         Chrome.Host.FocusKey(PickKeyPrefix + entry.ToString(CultureInfo.InvariantCulture));
     }
 
-    // Drops the list onto the roster, the cursor back on the cell it was lifted from.
+    // Drops the sheet onto the roster, the cursor back on the cell it was lifted from.
     private void Drop()
     {
         var (sheet, seat) = (_clip.Showing, _clip.Subject);
         _clip.Drop();
-        Chrome.Host.FocusKey(sheet == FlightSheet.Pilots ? PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture) : PlaneKey(seat));
+        Chrome.Host.FocusKey(sheet switch
+        {
+            FlightSheet.Pilots => PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture),
+            FlightSheet.Planes => PlaneKey(seat),
+            _ => LoadKey(seat),
+        });
     }
 
-    // The load cell's press: today's ammo board for the seat. C35 lifts its chit here instead.
-    private void OpenLoad(int seat) => Router.OpenAmmo(seat);
+    // The load cell's press: the seat's chit over a fresh working copy of the ammo board's, as CHANGE AMMO opens it. The
+    // hold's list starts under the plane's mounts, the first mount focused.
+    private void OpenLoad(int seat)
+    {
+        if (Router.Ammo is not { } ammo)
+        {
+            return;
+        }
+
+        Router.Draft!.AmmoSeat = seat;
+        ammo.Discard();
+        _clip.Lift(FlightSheet.Chit, seat);
+        var mounts = Mounts(ammo);
+        _mount = mounts.FirstOrDefault();
+        float top = MountY(mounts.Count) + HoldGap + HoldHeads;
+        _hold = new Scroll("LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, top, FootY - 4f);
+        Chrome.Host.FocusKey(FieldKey(_mount));
+    }
+
+    // The ammo board's content while the chit shows, else null.
+    private CareerAmmoPage? Chit() => _clip.Showing == FlightSheet.Chit && Router.Draft != null ? Router.Ammo : null;
+
+    // The chit's rows: one per mount, then the focused mount's list of what the hold has and, on a pylon, the action for all
+    // hardpoints. ACCEPT LOADOUT and CANCEL LOADOUT come last. The focused mount follows the cursor while it is on a mount.
+    private void ChitRows(CareerAmmoPage ammo, List<OriginalRow> rows)
+    {
+        // The pointer's hover moves the focus too, over the mounts on its way to the list, so only a press picks for it.
+        var mounts = Mounts(ammo);
+        int focus = Chrome.Host.FocusedRow, onMount = focus - Rail.Count;
+        if (focus != Chrome.Host.HoveredRow && onMount >= 0 && onMount < mounts.Count)
+        {
+            _mount = mounts[onMount];
+        }
+
+        float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
+        for (int i = 0; i < mounts.Count; i++)
+        {
+            rows.Add(new OriginalRow(FieldKey(mounts[i]), ammo.Mount(mounts[i]), OriginalRowKind.ListRow, x, MountY(i) - 1f, width, LinePitch, true, 0, null));
+        }
+
+        // A plane with no gun and no pylon has no mount, so no list.
+        var field = ammo.Combo(_mount);
+        foreach (int e in field == null ? Enumerable.Empty<int>() : _hold.Shown(field.Entries.Count, LinePitch))
+        {
+            rows.Add(new OriginalRow(EntryKey(e), field!.Entries[e], OriginalRowKind.ListRow, x, _hold.Y(e, LinePitch) - 1f, width, LinePitch, field.IsAllowed(e), 0, null));
+        }
+
+        if (_mount >= CustomPlaneDef.GunSlots)
+        {
+            const float actionWidth = 150f;
+            rows.Add(new OriginalRow(AllPylonsKey, "SAME ON EVERY HARDPOINT", OriginalRowKind.ListRow, x + width - actionWidth, MountY(mounts.Count) + HoldGap - 1f,
+                actionWidth, LinePitch, ammo.Loadout.Pylons[_mount - CustomPlaneDef.GunSlots] != null, 0, null));
+        }
+
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(AcceptKey, "ACCEPT LOADOUT", 0, 2, true));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(CancelKey, "CANCEL LOADOUT", 1, 2, true));
+    }
+
+    // A chit press: a mount focuses it, a line of the hold sets the focused mount's load, and the action fills every
+    // hardpoint. ACCEPT and CANCEL go back to the roster, ACCEPT writing the working copy into the seat as the ammo board's.
+    private void ActivateChit(CareerAmmoPage ammo, OriginalRow row)
+    {
+        if (row.Key == AcceptKey)
+        {
+            ammo.Commit();
+            Drop();
+        }
+        else if (row.Key == CancelKey)
+        {
+            ammo.Discard();
+            Drop();
+        }
+        else if (row.Key == AllPylonsKey && _mount >= CustomPlaneDef.GunSlots)
+        {
+            ammo.RocketOnEveryPylon(_mount);
+        }
+        else if (OriginalWidgets.Indexed(row.Key, OriginalWidgets.FieldKeyPrefix) is { } mount && ammo.Combo(mount) != null)
+        {
+            _mount = mount;
+        }
+        else if (OriginalWidgets.Entry(row.Key) is { } entry)
+        {
+            ammo.Take(_mount, entry);
+        }
+    }
+
+    // The chit: its heading, each mount's load, count and cost, then the focused mount's list of what the hold has. A line
+    // gives the type's figures from the game's weapon data, the stock left once every flying plane is loaded, and the
+    // catalogue price. A type the field greys stays listed, faded. The foot sums the plane's load as the roster does.
+    private void ComposeChit(CareerSortieDraft draft, CareerAmmoPage ammo, BoardLayers layers)
+    {
+        int seat = _clip.Subject;
+        var pick = ammo.Loadout;
+        CareerClipboard<FlightSheet>.Heading(layers, "ARMOURER'S CHIT",
+            string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.State.Planes[pick.Plane].Build.Name));
+        TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { "MOUNT", "LOAD", "COUNT", "COST" }, Faded, bold: true);
+        var mounts = Mounts(ammo);
+        float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
+        for (int i = 0; i < mounts.Count; i++)
+        {
+            if (mounts[i] == _mount)
+            {
+                layers.Fills.Add(new BoardFill(x, MountY(i) - 1f, width, LinePitch, 255, 255, 255, 0.35f));
+            }
+
+            var (count, cost) = draft.Mount(seat, pick, mounts[i]);
+            TableLine(layers, MountColumns, 2, MountY(i), new[] { ammo.Mount(mounts[i]), ammo.Combo(mounts[i])!.Text, count.ToString(CultureInfo.InvariantCulture),
+                CareerWords.Money(cost) }, Ink, bold: mounts[i] == _mount);
+        }
+
+        int total = mounts.Sum(m => draft.Mount(seat, pick, m).Cost);
+        layers.Lines.Add(new BoardLine(
+            string.Format(CultureInfo.InvariantCulture, "This plane's load costs {0}. LEFT is what the hold keeps once every flying plane is loaded.", CareerWords.Money(total)),
+            CareerClipboard<FlightSheet>.WritingX, FootY, CareerClipboard<FlightSheet>.WritingWidth, DetailSize, BoardInk.Row, Colour: Faded)
+        {
+            Height = FootRoom - 2f,
+        });
+        if (ammo.Combo(_mount) is { } field)
+        {
+            ComposeHold(draft, ammo, field, MountY(mounts.Count) + HoldGap, layers);
+        }
+    }
+
+    // The focused mount's list of what the hold has under its heading `head`, each type's line and the bar while it scrolls.
+    private void ComposeHold(CareerSortieDraft draft, CareerAmmoPage ammo, CampaignCombo field, float head, BoardLayers layers)
+    {
+        int seat = _clip.Subject;
+        var pick = ammo.Loadout;
+        var tunes = draft.State.Tunes;
+        float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
+        bool guns = _mount < CustomPlaneDef.GunSlots;
+        Write(layers, "IN THE HOLD FOR " + ammo.Mount(_mount).ToUpperInvariant(), CareerClipboard<FlightSheet>.WritingX, head,
+            guns ? CareerClipboard<FlightSheet>.WritingWidth : CareerClipboard<FlightSheet>.WritingWidth - 156f, DetailSize, bold: true);
+        // The smaller type keeps ARMOUR and HEALTH inside their figures' columns.
+        TableLine(layers, HoldColumns, 1, head + 18f, new[] { "LOAD", "ARMOUR", "HEALTH", guns ? "FIRE" : "BLAST", "LEFT", "PRICE" }, Faded, bold: true,
+            size: ChromeType.Size(ChromeSize.Note));
+        foreach (int e in _hold.Shown(field.Entries.Count, LinePitch))
+        {
+            float y = _hold.Y(e, LinePitch);
+            if (e == field.Selected)
+            {
+                layers.Fills.Add(new BoardFill(x, y - 1f, width, LinePitch, 255, 255, 255, 0.35f));
+            }
+
+            var (line, rocket) = ammo.EntryLoad(_mount, e);
+            string? id = line is { } l ? SortieOrder.GunWeapon(l.Calibre, l.Kind) : rocket;
+            var data = id == null ? null : draft.Weapon(id);
+            string left = line is { } held ? draft.Left(seat, pick, held)?.ToString(CultureInfo.InvariantCulture) ?? "no limit"
+                : rocket != null ? draft.Left(seat, pick, rocket).ToString(CultureInfo.InvariantCulture) : string.Empty;
+            string price = line is { } bought ? (bought.Kind == AmmoKind.Slug ? "free" : CareerWords.Money(PortShelf.LotPrice(bought, tunes)) + "/100")
+                : rocket != null ? CareerWords.Money(tunes.RocketPrice(rocket)) : string.Empty;
+            TableLine(layers, HoldColumns, 1, y, new[] { field.Entries[e], Figure(data?.ArmorDamage), Figure(data?.HealthDamage),
+                guns ? Figure(data?.FireRate, "/s") : Figure(data?.ImpactProximity, " m"), left, price }, field.IsAllowed(e) ? Ink : Faded, bold: e == field.Selected);
+        }
+
+        _hold.ComposeBar(layers, field.Entries.Count, LinePitch);
+    }
 }

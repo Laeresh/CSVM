@@ -91,6 +91,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The flown sortie's debrief, which the scrapbook's sortie host holds; null once it is left.</summary>
     internal Campaign.CareerDebriefPage? Debrief => _scrapbook.Debrief;
 
+    /// <summary>The ammo board's content over the sortie, the scrapbook's sortie host's, which the armourer's chit edits.</summary>
+    internal Campaign.CareerAmmoPage? Ammo => _scrapbook.Ammo;
+
     private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
 
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
@@ -107,7 +110,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// Aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>-stripped</c> strips its second,
-    /// <c>-tickets</c> both Devastators; <c>refit-blueprint</c> or <c>-N</c> shows its first or Nth plane's blueprint. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c> and <c>flight-planes</c> pose the flight check's clipboard; <c>debrief</c>, <c>debrief-fates</c>, <c>last-debrief</c> and <c>salvage</c> the debrief's. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
+    /// <c>-tickets</c> both Devastators; <c>refit-blueprint</c> or <c>-N</c> shows its first or Nth plane's blueprint. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c>, <c>flight-planes</c> and <c>flight-chit</c> pose the flight check's clipboard; <c>debrief</c>, <c>debrief-fates</c>, <c>last-debrief</c> and <c>salvage</c> the debrief's. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -348,8 +351,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         SortiePage?.Lists(lists);
     }
 
-    /// <inheritdoc/>
-    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
+    /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load.</summary>
+    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepSideways(rows, focus, direction) ?? false;
 
     /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close (<see cref="CareerLogbookPage.ClickOff"/>).</summary>
     public bool CloseDropdown() => Shelf?.Back() ?? Page?.ClickOff() ?? false;
@@ -453,9 +456,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>Leaves with the sortie's order, as the flight check's FLY MISSION does; null while the picks make none.</summary>
     internal MenuExit? Launch() => _scrapbook.LaunchSortie();
-
-    /// <summary>Opens the original ammo board for seat <paramref name="seat"/>, as the flight check board's CHANGE AMMO does.</summary>
-    internal void OpenAmmo(int seat) => _scrapbook.OpenAmmo(seat);
 
     /// <summary>The debrief's way on, as its board's CONTINUE: the salvage while a pool waits, else the Chart.</summary>
     internal void LeaveDebrief() => _scrapbook.LeaveDebrief();
@@ -561,11 +561,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The flight check's poses over the scrapbook's flight check aid, every seat filled. Flight-pilots enlists pilots past
     // a sheet, one of them hurt, and lifts wingman 1's pilot list. Flight-planes sends the last plane to the shop before the
-    // sortie opens again, and lifts wingman 1's plane list.
+    // sortie opens again, and lifts wingman 1's plane list. Flight-chit lifts the captain's armourer's chit, the hold
+    // holding one full load of magnesium for its first gun and a rocket short of a rack.
     private bool PoseFlightCheck(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("flight-check" or "flight-pilots" or "flight-planes") || !_scrapbook.Pose(CareerPoseAid.Aid + ":flightcheck"))
+        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit") || !_scrapbook.Pose(CareerPoseAid.Aid + ":flightcheck"))
         {
             return false;
         }
@@ -591,8 +592,25 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OpenSortie(Campaign.CareerSortieDraft.Open(_career, _host.Data));
         }
 
+        if (page == "flight-chit" && Draft is { } draft)
+        {
+            var build = state.Planes[draft.Picks[0].Plane].Build;
+            if (Enumerable.Range(0, CSVM.Flight.Hangar.CustomPlaneDef.GunSlots).FirstOrDefault(g => build.Guns[g].Calibre != null) is var gun && build.Guns[gun].Calibre is { } calibre)
+            {
+                state.Hold.AddRounds(new AmmoLine(calibre, AmmoKind.Magnesium), draft.FullLoad(0, gun, AmmoKind.Magnesium));
+            }
+
+            state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
+        }
+
         _host.Open(OriginalScreen.CareerFlightCheck);
-        string? lift = page switch { "flight-pilots" => CareerSortieFlightCheck.PilotKeyPrefix + "1", "flight-planes" => CareerSortieFlightCheck.PlaneKey(1), _ => null };
+        string? lift = page switch
+        {
+            "flight-pilots" => CareerSortieFlightCheck.PilotKeyPrefix + "1",
+            "flight-planes" => CareerSortieFlightCheck.PlaneKey(1),
+            "flight-chit" => CareerSortieFlightCheck.LoadKey(0),
+            _ => null,
+        };
         if (lift != null)
         {
             _sorties[1].Activate(new OriginalRow(lift, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));

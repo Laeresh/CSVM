@@ -290,7 +290,7 @@ internal sealed class CareerLogbookChrome
     }
 
     /// <summary>A tab plate stretched round its row with its word and the focus mark, on while its tab is the screen
-    /// showing. It greys while the row is off. A sortie's four steps take wider plates.</summary>
+    /// showing. It greys while the row is off. A sortie's steps take wider plates.</summary>
     public void ComposeTab(OriginalRow row, bool on, bool focused, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(row);
