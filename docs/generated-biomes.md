@@ -1,7 +1,7 @@
 # Generated biomes
 
-A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Two biomes ship: `desert`
-over C2 and `islands` over C3. This page is how to add another: the files a biome is, the order to build it in, and
+A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Three biomes ship: `desert`
+over C2, `islands` over C3 and `plains` over C2. This page is how to add another: the files a biome is, the order to build it in, and
 the rules its look and its missions are held to. The code is described in
 [`architecture/Mech3.md`](architecture/Mech3.md) (`BiomeProfile`, `GeneratedWorld`, `TileSolver`) and
 [`architecture/Session.md`](architecture/Session.md) (`GeneratedSites`, `SiteCatalogue`, `MissionGenerator`). The
@@ -31,7 +31,19 @@ too, so a new group never changes an older biome.
 3. **Profile and tiles.** Copy the nearest profile, set its chapter and ground kinds, write `<biome>_tiles.py`, and
    launch `--stage=generated:<biome>,1`. Cost each new shape in tiles before choosing it: a new corner class or seam
    multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
-   rise, highlands, cones and pads are fields).
+   rise, highlands, cones and pads are fields, and so are the Plains' swell, draws, breaks, butte and mesas over a
+   one-class plain). A ragged rim's noise steepens a slope across it: read it at a wavelength well past the shape's
+   radius, and check the steepest slope at the 32 m samples, not only A1's 64 m.
+   - The profile's `grounds` are the code's five roles (sand, scrub, rock, paved, beach), not the recipe's kinds, so
+     rename the recipe's kinds to the roles they take. A kind no role takes yet keeps its file names in the recipe's
+     `FILES`. A role the biome never lays still needs files: it may name another kind's files or another biome's
+     (the Plains' scrub names the drift sand's, their paving the desert's).
+   - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
+     ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
+     carved the ground (hills, highlands, breaks, a butte), so flat tiles never turn.
+   - A landlocked biome still names a beach; keep the land well over `beach_top` everywhere, deepest cut included.
+   - A recipe's `OVERLAYS` draw on generators seeded after its groups, so a group added after them moves their bytes.
+     Borrow a picture rather than add a group to a recipe that has overlays.
 4. **One landform per step.** Each step measures the world against the reference, ends with a montage beside it at
    the same framing (overviews, Enhanced obliques, Rich on and off), and waits for the user's verdict.
 5. **Missions.** Check that the world exposes landmarks and pads, add a port, and fly every career job over it.

@@ -11,7 +11,8 @@ PNG bytes as written). --sheet <path> also writes a contact sheet for review.
 
 A recipe module provides:
   BIOME    its name, which finds its profile.
-  FILES    only while the biome has no profile: the profile's `grounds` it stands in for.
+  FILES    optional: {kind: files} for kinds drawn before the profile names them, as its `grounds` would.
+           A kind the profile names but GROUPS leaves out borrows files another kind or biome draws.
   SEED     the first noise generator's seed.
   GROUNDS  {kind: function(rng) -> (rgb, height)}, keyed by the profile's ground kinds: the picture,
            sRGB 0..1 at SIZE x SIZE, and the height-like field its normal map is cut from. The
@@ -119,16 +120,14 @@ def save(rgb, path):
 
 
 def main(recipe, argv):
-    profile = os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json")
-    if os.path.exists(profile):
-        with open(profile, encoding="utf-8") as f:
-            grounds = json.load(f)["grounds"]
-    else:
-        # A biome whose profile is not written yet names its files in its recipe, as the profile would.
-        grounds = recipe.FILES
+    with open(os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json"), encoding="utf-8") as f:
+        grounds = json.load(f)["grounds"]
+    # Kinds drawn before the world lays them name their files in the recipe, as the profile would.
+    grounds = getattr(recipe, "FILES", {}) | grounds
     kinds = [kind for group in recipe.GROUPS for kind in group]
-    # The runtime reads a picture for every kind the profile names, and nothing else.
-    assert sorted(kinds) == sorted(grounds), f"{recipe.BIOME}: GROUPS draws {kinds}, the profile names {sorted(grounds)}"
+    # A kind the profile names but GROUPS does not draw borrows files another kind or biome draws (the Plains' scrub, paving).
+    borrowed = {f for kind in set(grounds) - set(kinds) for f in (grounds[kind]["texture"], grounds[kind].get("edge")) if f}
+    assert set(kinds) <= set(grounds), f"{recipe.BIOME}: GROUPS draws {kinds}, the profile names {sorted(grounds)}"
     drawn, textures = {}, {}
     for index, group in enumerate(recipe.GROUPS):
         rng = np.random.default_rng(recipe.SEED + index)
@@ -144,6 +143,8 @@ def main(recipe, argv):
     # Overlays no ground owns, each on a generator after the groups', so the grounds keep their bytes.
     for k, (name, draw) in enumerate(getattr(recipe, "OVERLAYS", {}).items()):
         textures[name] = draw(np.random.default_rng(recipe.SEED + len(recipe.GROUPS) + k))
+    missing = [f for f in borrowed if f not in textures and not os.path.exists(os.path.join(HERE, f + ".png.bin"))]
+    assert not missing, f"{recipe.BIOME}: no kind draws {missing}"
     # A height rising along +u leans the normal toward -u.
     assert normals(np.tile(np.sin(np.linspace(0, 2 * np.pi, SIZE, endpoint=False)), (SIZE, 1)), 0.5)[0, 0, 0] < 0.5
     os.makedirs(os.path.join(HERE, "hd"), exist_ok=True)

@@ -1547,6 +1547,10 @@ public static class GeneratedWorld
     /// <summary>A flat base pad a world laid: its size, its middle on the level ground, and the radius that ground is level to.</summary>
     public readonly record struct Pad(PadSize Size, Vector3 Position, float Radius);
 
+    /// <summary>A flat-topped butte a Plains world laid. It holds the middle, the height over the ground, the
+    /// radius to the rim, and the reach of the flanks, which pads keep off.</summary>
+    public readonly record struct ButteSite(float X, float Z, float Height, float Radius, float Foot);
+
     // The materials the biome paints with: the chapter's three ground materials, whose textures AddTextures
     // replaces, and the biome's own overlays, bare grounds and paving. Water is the chapter's sea as drawn.
     // Paints holds a material per paint texture the world can draw.
@@ -1597,6 +1601,12 @@ public static class GeneratedWorld
 
         // The pinned boxes and the large pads' boxes, which the hills, highlands, swell and channels hold off.
         private readonly List<Rect2> _held;
+
+        // The breaks' draw: a point on its line in folded metres, its direction and its depth. Null on a seed with none.
+        private readonly (Vector2 At, Vector2 Along, float Depth)? _breaks;
+
+        // Each sample's metres the breaks cut and a butte raised, which the breaks-earth rule reads; null where neither lies.
+        private readonly float[]? _carve;
 
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
@@ -1732,6 +1742,18 @@ public static class GeneratedWorld
                 level[k] = count > 0 ? hills.HoldMean * (float)(sum / count) : 0f;
             }
 
+            // The breaks' draw crosses the map through a point near its middle, on some seeds; a butte stands on some others'.
+            var breaks = _profile.Breaks;
+            bool butte = Hash(Seed, 0, 336) < _profile.Buttes.SeedShare, mesas = Hash(Seed, 0, 340) < _profile.Mesas.SeedShare;
+            if (Hash(Seed, 0, 330) < breaks.SeedShare)
+            {
+                float angle = MathF.PI * Hash(Seed, 0, 331);
+                var at = new Vector2(Hash(Seed, 0, 332) - 0.5f, Hash(Seed, 0, 333) - 0.5f) * (0.5f * HalfExtent);
+                float depth = Hash(Seed, 0, 334) < breaks.DeepShare ? breaks.DeepDepth : Mathf.Lerp(breaks.DepthMin, breaks.DepthMax, Hash(Seed, 0, 335));
+                _breaks = (at, new Vector2(MathF.Cos(angle), MathF.Sin(angle)), depth);
+            }
+            _carve = _breaks != null || butte || mesas ? new float[Samples * Samples] : null;
+
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
             System.Threading.Tasks.Parallel.For(0, Samples, j =>
             {
@@ -1752,6 +1774,16 @@ public static class GeneratedWorld
                         // Grown in over the first metres of tile above the sea, not with the inland share: a highland's coast is a cliff.
                         _h[(j * Samples) + i] += high * Mathf.SmoothStep(0f, cliffTile, tile);
                     }
+                    if (_breaks != null)
+                    {
+                        float cut = BreaksAt(x, z) * _breaks.Value.Depth;
+                        for (int k = 0; k < held.Length && cut > 0f; k++)
+                        {
+                            cut *= 1f - Hold(k, x, z, holdBeyond);
+                        }
+                        _h[(j * Samples) + i] -= cut;
+                        _carve![(j * Samples) + i] = cut;
+                    }
                     for (int k = 0; k < level.Length; k++)
                     {
                         if (level[k] != 0f)
@@ -1766,6 +1798,8 @@ public static class GeneratedWorld
                     }
                 }
             });
+            Butte = butte ? LayButte(holdBeyond) : null;
+            Mesas = mesas ? LayMesas(holdBeyond) : Array.Empty<ButteSite>();
             FieldPads(pads, holdBeyond);
             Highest = _h.Max();
 
@@ -1787,11 +1821,14 @@ public static class GeneratedWorld
                     float low = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11)), high = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
                     float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
                     int cone = ConeGround(mx, mz);
+                    // The breaks' walls and a butte's flanks take the rock role too (the Plains' breaks earth).
+                    bool carved = _carve != null && Math.Max(Math.Max(_carve[(qz * stride * Samples) + (qx * stride)], _carve[(qz * stride * Samples) + ((qx + 1) * stride)]),
+                        Math.Max(_carve[((qz + 1) * stride * Samples) + (qx * stride)], _carve[((qz + 1) * stride * Samples) + ((qx + 1) * stride)])) > 1f;
                     if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 2)
                     {
                         g = (byte)Ground.Rock;
                     }
-                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f))
+                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f || carved))
                     {
                         g = (byte)Ground.Rock;
                         SteepQuads++;
@@ -1902,6 +1939,15 @@ public static class GeneratedWorld
         /// <summary>The flat base pads the world laid (PLAN-generated-biomes C15), the large ones first, then medium and small.
         /// A cone's pad is its landmark's, not listed here.</summary>
         public IReadOnlyList<Pad> Pads { get; }
+
+        /// <summary>The butte the grid laid, null on a seed with none.</summary>
+        public ButteSite? Butte { get; }
+
+        /// <summary>The caprock mesas the grid laid, empty on a seed with none.</summary>
+        public IReadOnlyList<ButteSite> Mesas { get; }
+
+        /// <summary>The breaks' depth on this seed, metres, 0 on a seed with none.</summary>
+        public float BreaksDepth => _breaks?.Depth ?? 0f;
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
@@ -2235,6 +2281,36 @@ public static class GeneratedWorld
             return 1f - Mathf.SmoothStep(0f, c.HalfWidth, edge * c.Metres / Math.Max(stretch, 1e-6f));
         }
 
+        /// <summary>The share of the breaks' depth cut at a world point before the pinned hold. It is 1 on the
+        /// draw's floor and falls over its walls and along the side gullies to the band's edge. A seed with no breaks reads 0.</summary>
+        internal float BreaksAt(float x, float z)
+        {
+            if (_breaks is not { } b)
+            {
+                return 0f;
+            }
+            var t = _profile.Breaks;
+            // Read after the fold, so the border block's two sides read alike.
+            var p = new Vector2(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing)) - b.At;
+            float s = p.Dot(b.Along), across = p.Dot(b.Along.Orthogonal());
+            float Offset(float u) => t.Meander * (Fbm(u, 0f, t.Bend, 50) - 0.5f) / 0.15f;
+            // Metres off the bent line: the offset over the stretch its lean gives, so a bend keeps the draw's width.
+            float lean = (Offset(s + 16f) - Offset(s - 16f)) / 32f;
+            float d = (across - Offset(s)) / MathF.Sqrt(1f + (lean * lean));
+            float off = MathF.Abs(d);
+            if (off >= t.BandMetres)
+            {
+                return 0f;
+            }
+            float main = 1f - Mathf.SmoothStep(t.FloorMetres, t.FloorMetres + t.WallMetres, off);
+            float taper = 1f - Mathf.SmoothStep(t.FloorMetres + (0.5f * t.WallMetres), t.BandMetres, off);
+            // Gullies along the middle contour of a noise stretched three times across the draw, so they run down into it.
+            float u = s + (t.GullyWarp * (Fbm(s, d, t.GullyMetres, 51) - 0.5f) / 0.15f);
+            float n = (Fbm(u, d / 3f, t.GullyMetres, 52, octaves: 2) - 0.5f) / 0.15f;
+            float gully = 0.5f + (0.5f * MathF.Cos(MathF.PI * Math.Min(MathF.Sqrt((n * n) + 0.02f) / t.GullyWidth, 1f)));
+            return Math.Max(main, taper * gully);
+        }
+
         /// <summary>The share of <paramref name="hill"/> laid on tile ground at <paramref name="tile"/> metres: none at
         /// the sea, all of it on the basin. Above the basin a hill banks against a rise and buries its foot. The share
         /// falls by one over the hill's own height and a margin, so the drawn ground still climbs with the tile. A mesa
@@ -2444,6 +2520,8 @@ public static class GeneratedWorld
                     if (pads.Exists(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < t.Spacing)
                         || Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, outer + holdBeyond) > 0f)
                         || _cones.Exists(c => new Vector2(c.X - x, c.Z - z).Length() < Foot(c) + outer)
+                        || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + outer)
+                        || Mesas.Any(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + outer)
                         || PadLevel(x, z, metres, outer, t.Relief) is not { } level)
                     {
                         continue;
@@ -2537,6 +2615,120 @@ public static class GeneratedWorld
             return _cones.Exists(c => new Vector2(x - c.X, z - c.Z).Length() < Foot(c)) ? 1 : 0;
         }
 
+        // The butte: sites 256 m apart in a seeded order, the first whose foot keeps off the held boxes and the breaks. Its top
+        // stands its height over the mean ground under it, ragged at the rim, rounding into straight flanks that blend into the ground.
+        private ButteSite? LayButte(float holdBeyond)
+        {
+            var t = _profile.Buttes;
+            float height = Mathf.Lerp(t.HeightMin, t.HeightMax, Hash(Seed, 0, 337)), radius = Mathf.Lerp(t.RadiusMin, t.RadiusMax, Hash(Seed, 0, 338));
+            // Where the flanks pass 60 m under the ground the top stands on, deeper than the swell reaches over a butte's width.
+            float foot = (radius * (1f + t.Rag)) + t.Shoulder + ((height + 60f) / t.Slope);
+            int margin = _fold + (int)MathF.Ceiling(foot / Spacing);
+            var sites = new List<(float Rank, int I, int J)>();
+            for (int j = margin; j < Samples - margin; j += 8)
+            {
+                for (int i = margin; i < Samples - margin; i += 8)
+                {
+                    sites.Add((Hash(i, j, 339), i, j));
+                }
+            }
+            foreach (var (_, si, sj) in sites.OrderBy(s => s.Rank))
+            {
+                float x = Centre.X - HalfExtent + (si * Spacing), z = Centre.Y - HalfExtent + (sj * Spacing);
+                if (Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, foot + holdBeyond) > 0f)
+                    || Enumerable.Range(0, 33).Any(k => BreaksAt(x + (k == 0 ? 0f : foot * MathF.Cos(k * MathF.PI / 16f)), z + (k == 0 ? 0f : foot * MathF.Sin(k * MathF.PI / 16f))) > 0f))
+                {
+                    continue;
+                }
+                float sum = 0f;
+                for (int k = 0; k < 17; k++)
+                {
+                    float r = k == 0 ? 0f : radius;
+                    sum += Bilinear(_h, x + (r * MathF.Cos(k * MathF.PI / 8f)), z + (r * MathF.Sin(k * MathF.PI / 8f)));
+                }
+                float w = t.Shoulder, slope = t.Slope;
+                Raise(x, z, radius, (sum / 17f) + height, foot, t.Rag, radius, 53, t.Blend, e => e < w ? slope * e * e / (2f * w) : slope * (e - (0.5f * w)));
+                return new ButteSite(x, z, height, radius, foot);
+            }
+            return null;
+        }
+
+        // The caprock mesas: a seeded count on some seeds, at sites 256 m apart in a seeded order. Sites near the breaks come
+        // first. Each cap keeps off the breaks, its foot off the held boxes, the butte and the others.
+        private List<ButteSite> LayMesas(float holdBeyond)
+        {
+            var t = _profile.Mesas;
+            var laid = new List<ButteSite>();
+            int count = Math.Min(t.CountMax, t.CountMin + (int)(Hash(Seed, 0, 341) * (t.CountMax - t.CountMin + 1)));
+            for (int n = 0; n < count; n++)
+            {
+                float height = Mathf.Lerp(t.HeightMin, t.HeightMax, Hash(Seed, n, 342)), radius = Mathf.Lerp(t.RadiusMin, t.RadiusMax, Hash(Seed, n, 343));
+                float cliff = t.CliffShare * height;
+                float rim = radius * (1f + t.Rag);
+                // Where the talus passes 60 m under the ground the cap stands on.
+                float foot = rim + t.Cap + (cliff / t.CliffSlope) + ((height - cliff + 60f) / t.TalusSlope);
+                int margin = _fold + (int)MathF.Ceiling(foot / Spacing);
+                float Ring(int k, float r, bool z) => k == 0 ? 0f : r * (z ? MathF.Sin(k * MathF.PI / 8f) : MathF.Cos(k * MathF.PI / 8f));
+                var sites = new List<(int Near, float Rank, float X, float Z)>();
+                for (int j = margin; j < Samples - margin; j += 8)
+                {
+                    for (int i = margin; i < Samples - margin; i += 8)
+                    {
+                        float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
+                        float reach = rim + t.NearMetres;
+                        bool near = _breaks != null && Enumerable.Range(1, 16).Any(k => BreaksAt(x + Ring(k, reach, false), z + Ring(k, reach, true)) > 0f);
+                        sites.Add((near ? 0 : 1, Hash(i, j, 344 + n), x, z));
+                    }
+                }
+                foreach (var (_, _, x, z) in sites.OrderBy(s => s.Near).ThenBy(s => s.Rank))
+                {
+                    if (Enumerable.Range(0, 17).Any(k => BreaksAt(x + Ring(k, rim, false), z + Ring(k, rim, true)) > 0f)
+                        || Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, foot + holdBeyond) > 0f)
+                        || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + rim)
+                        || laid.Exists(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + rim))
+                    {
+                        continue;
+                    }
+                    float sum = 0f;
+                    for (int k = 0; k < 17; k++)
+                    {
+                        sum += Bilinear(_h, x + Ring(k, radius, false), z + Ring(k, radius, true));
+                    }
+                    float cap = t.Cap, cs = t.CliffSlope, drop = cliff, talus = t.TalusSlope;
+                    // A thin rounded cap edge, the cliff band at its slope down to its share of the height, then the talus skirt.
+                    Raise(x, z, radius, (sum / 17f) + height, foot, t.Rag, 2f * radius, 54, t.Blend, e => e < cap ? cs * e * e / (2f * cap)
+                        : cs * (e - (0.5f * cap)) < drop ? cs * (e - (0.5f * cap)) : drop + (talus * (e - (0.5f * cap) - (drop / cs))));
+                    laid.Add(new ButteSite(x, z, height, radius, foot));
+                    break;
+                }
+            }
+            return laid;
+        }
+
+        // Raises a landform at (x, z) to `level` inside its ragged rim, falling by `fall` of the metres past the rim. The rim
+        // noise is read round the circle so it closes on itself. A smooth maximum over `blend` meets the ground without a crease.
+        private void Raise(float x, float z, float radius, float level, float foot, float rag, float ragMetres, int channel, float blend, Func<float, float> fall)
+        {
+            int i0 = Math.Max(0, (int)MathF.Floor((x - foot - Centre.X + HalfExtent) / Spacing)), i1 = Math.Min(Samples - 1, (int)MathF.Ceiling((x + foot - Centre.X + HalfExtent) / Spacing));
+            int j0 = Math.Max(0, (int)MathF.Floor((z - foot - Centre.Y + HalfExtent) / Spacing)), j1 = Math.Min(Samples - 1, (int)MathF.Ceiling((z + foot - Centre.Y + HalfExtent) / Spacing));
+            for (int j = j0; j <= j1; j++)
+            {
+                for (int i = i0; i <= i1; i++)
+                {
+                    float px = Centre.X - HalfExtent + (i * Spacing), pz = Centre.Y - HalfExtent + (j * Spacing);
+                    float r = new Vector2(px - x, pz - z).Length();
+                    var dir = r > 1f ? new Vector2(px - x, pz - z) / r : Vector2.Right;
+                    float rim = radius * (1f + (rag * Math.Clamp((Noise(x + (dir.X * radius), z + (dir.Y * radius), ragMetres, channel) - 0.5f) / 0.15f, -1f, 1f)));
+                    float e = r - rim;
+                    float top = e < 0f ? level : level - fall(e);
+                    float ground = _h[(j * Samples) + i];
+                    float mix = Math.Clamp(0.5f + (0.5f * (top - ground) / blend), 0f, 1f);
+                    float raised = Mathf.Lerp(ground, top, mix) + (blend * mix * (1f - mix));
+                    _h[(j * Samples) + i] = raised;
+                    _carve![(j * Samples) + i] += raised - ground;
+                }
+            }
+        }
         private float Fbm(float x, float z, float metres, int channel, int octaves = 3)
         {
             float sum = 0f, weight = 0.5f, total = 0f;

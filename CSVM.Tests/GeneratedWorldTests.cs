@@ -13,6 +13,46 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedWorldTests
 {
+    /// <summary>The Plains: breaks and mesas on seed 1 with breaks earth on walls and cliffs alone, and a butte on seed 3.
+    /// Every top is level. Seed 2 lays none and draws no breaks earth. No ground is steeper than 0.7 or under the beach top.</summary>
+    [Fact]
+    public void APlainsWorldCutsBreaksOnSomeSeedsAndRaisesAButteOnOthers()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        foreach (var (seed, breaks, butte) in new[] { (1, true, false), (2, false, false), (3, false, true) })
+        {
+            var g = GeneratedWorld.Solve(plains, seed)!;
+            Assert.Equal((breaks, butte, breaks), (g.BreaksDepth > 0f, g.Butte != null, g.Mesas.Count > 0));
+            int rock = 0;
+            for (int qz = 0; qz < g.Quads; qz++)
+            {
+                for (int qx = 0; qx < g.Quads; qx++)
+                {
+                    float x = g.Centre.X - g.HalfExtent + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z = g.Centre.Y - g.HalfExtent + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
+                    bool isRock = g.GroundAt(qx, qz) == GeneratedWorld.Ground.Rock;
+                    rock += isRock ? 1 : 0;
+                    bool cut = new[] { -32f, 32f }.Any(dx => new[] { -32f, 32f }.Any(dz => g.BreaksAt(x + dx, z + dz) > 0f));
+                    Assert.False(isRock && !cut && (g.Butte is not { } b || new Vector2(x - b.X, z - b.Z).Length() > b.Foot) && g.Mesas.All(m => new Vector2(x - m.X, z - m.Z).Length() > m.Foot), $"seed {seed}: breaks earth off the breaks, the butte and the mesas at {x},{z}");
+                }
+            }
+            Assert.True(breaks || butte ? rock > 0 : rock == 0, $"seed {seed}: {rock} breaks-earth quads");
+            for (int j = 1; j < g.Samples - 1; j++)
+            {
+                for (int i = 1; i < g.Samples - 1; i++)
+                {
+                    Assert.True(g.At(i, j) > g.Profile.BeachTop, $"seed {seed}: ground {g.At(i, j)} m at sample {i},{j}");
+                    float gx = (g.At(i + 1, j) - g.At(i - 1, j)) / (2f * g.Spacing), gz = (g.At(i, j + 1) - g.At(i, j - 1)) / (2f * g.Spacing);
+                    Assert.True(MathF.Sqrt((gx * gx) + (gz * gz)) <= 0.7f, $"seed {seed}: slope past 0.7 at sample {i},{j}");
+                }
+            }
+            foreach (var top in g.Butte is { } bt ? g.Mesas.Append(bt) : g.Mesas)
+            {
+                float middle = g.HeightAt(top.X, top.Z);
+                Assert.InRange(g.HeightAt(top.X + (0.5f * top.Radius), top.Z) - middle, -3f, 3f);
+            }
+        }
+    }
+
     /// <summary>The stage spec reads a biome a profile names, landlocked or with a coast its profile offers, with or without
     /// a seed, and nothing else. A refused biome's warning lists the known ones.</summary>
     [Fact]
@@ -23,11 +63,11 @@ public class GeneratedWorldTests
         Assert.Equal(new GeneratedStage("desert", 1, false), GeneratedWorld.Parse("Desert"));
         Assert.Equal(new GeneratedStage("desert", 7, true), GeneratedWorld.Parse("desert-coast,7"));
         Assert.Equal(new GeneratedStage("desert", 1, true), GeneratedWorld.Parse("Desert-Coast"));
-        Assert.Null(GeneratedWorld.Parse("plains,3"));
+        Assert.Null(GeneratedWorld.Parse("tundra,3"));
         Assert.Null(GeneratedWorld.Parse("desert,x"));
-        var refused = Spec.SessionSpec.Parse(new[] { "--stage=generated:plains,3" });
+        var refused = Spec.SessionSpec.Parse(new[] { "--stage=generated:tundra,3" });
         Assert.Null(refused.World.GeneratedSeed);
-        Assert.Contains(refused.Warnings, n => n.Message.Contains("plains") && n.Message.Contains($"({string.Join(", ", BiomeProfile.Known)})"));
+        Assert.Contains(refused.Warnings, n => n.Message.Contains("tundra") && n.Message.Contains($"({string.Join(", ", BiomeProfile.Known)})"));
 
         // A biome whose profile offers no coast lays its plain stage alone.
         string json = System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "desert_profile.json"));

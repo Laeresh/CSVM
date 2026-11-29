@@ -141,7 +141,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the land
 
-3. ☐ B3 Profile and tiles: rolling land, dry breaks, rare butte
+3. ☑ B3 Profile and tiles: rolling land, dry breaks, rare butte
 4. ☐ B4 The survey grid, field kinds and drought patches
 
 ### Wave C, the models
@@ -266,7 +266,40 @@ grounds sit close to the desert's palette; the fields are what separate the biom
 
 # Wave B, the land
 
-## B3 ☐ Profile and tiles: rolling land, dry breaks, rare butte
+## B3 ☑ Profile and tiles: rolling land, dry breaks, rare butte
+
+**Landed.** `plains_profile.json` over C2 and `plains_tiles.py` on `tile_core.py` (29 tiles: one plain class `P`, seams
+`PP`, `PPa`, `PPb`, the airfield and `base-flat`) launch `--stage=generated:plains,<seed>`. Every landform is a
+world-space field held off pins, so the tiles carry no class or seam for any of them: the swell (`swell` 3,000 m, depth
+14), the dry draws (the `channels` group, 9 m deep and about 300 m wide on the plain, no bed plants), and two new profile
+groups that lay nothing in the desert and islands (`seed_share` 0). `breaks` cuts one draw across the map on 0.7 of
+the seeds, 40 to 60 m deep (80 m on a fifth of them), with side gullies stretched across it out to 850 m;
+`buttes` raises one flat-topped butte on 0.3 of the seeds, off the pins and the breaks, and `mesas` (the user's verdict on
+the first montage: keep the butte, add mesas) one to three caprock mesas on 0.4 of them, 40 to 90 m high and 600 to
+1,500 m across, beside the breaks first: a flat cap, a thin rounded edge, a cliff at 0.55 for 0.55 of the height, then a
+talus skirt at 0.18 (`GeneratedWorld.Grid.BreaksAt`, `LayButte`, `LayMesas`, `ButteSite`). The grounds are keyed by role: prairie is sand, breaks earth is rock with `rock_slope` 0.15,
+which the game applies only where the breaks or a butte carved the ground, drift sand is the beach a landlocked world
+never lays; scrub borrows the drift's files and paving the desert's `desert_paved` (a group added to `plains_ground.py`
+would move its track overlays' bytes). `plains_ground.py` keeps `FILES` for the five field kinds until B4 names them;
+every picture regenerates byte-identical.
+
+Over seeds 1 to 20, with A1's `measure.py` definitions on the central 12 km at 64 m:
+
+| Measure | Now | A1 target |
+|---|---|---|
+| Slope p50/p90/p99, max | 0.017/0.064/0.258, 0.60 | p50 0.02 to 0.04; nothing over 0.7 |
+| Relief within 512 m p10/p50/p90 | 5/12/42 m | about 3/8/20 on breaks seeds, 2/6/15 without |
+| Peaks over lowest within 1.5 km p50/p90 | 38/83 m (rolling seeds 24 to 28 at p50) | 16/25 rolling, 30-57/43-83 breaks |
+| Highest over lowest per map | 54 to 188 m, p50 109 | 60 to 110, up to 170 on deep breaks |
+| Breaks | 14 of 20 seeds, 40 to 80 m deep, walls p99 0.24 | 0.7 of seeds, 40 to 60 (80), walls 0.15 to 0.3 |
+| Band (relief over 20 m) | 19 to 28 % on breaks seeds, 5 to 16 % without | 8 to 20 % |
+| Butte | 6 of 20 seeds, 46 to 77 m high, 366 to 789 m across | 0.3 of seeds, 40 to 90 m, 300 to 800 m |
+| Breaks earth | 4.5 % of the map on breaks seeds | 3 to 10 % |
+
+A deep-breaks seed with a mesa beside the draw reaches 188 m, past the 170 m ceiling. The band runs over its target by the cut alone (a tenth of the depth or more) is
+10 to 15 %. The slope p50 sits under the doubled target: a deeper swell pushed the rolling relief past 15 m first.
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** `--stage=generated:plains,<seed>` lays rolling land with dry breaks and a butte on some seeds,
 textured with A2's prairie and breaks grounds, matching A1's numbers.

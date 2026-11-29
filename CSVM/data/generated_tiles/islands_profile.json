@@ -61,5 +61,16 @@
   "pads": {
     "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
     "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 200, "relief": 50, "spacing": 1500
+  },
+  "breaks": {
+    "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "wall_metres": 0,
+    "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1
+  },
+  "buttes": {
+    "seed_share": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0, "shoulder": 1, "slope": 1, "blend": 1
+  },
+  "mesas": {
+    "seed_share": 0, "count_min": 0, "count_max": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0,
+    "cap": 1, "cliff_slope": 1, "cliff_share": 0, "talus_slope": 1, "blend": 1, "near_metres": 0
   }
 }

@@ -1,0 +1,76 @@
+{
+  "biome": "plains",
+  "chapter": "C2",
+  "spawn_altitude": 600,
+  "lane_clearance": 150,
+  "grounds": {
+    "sand": { "replaces": "terpat04", "texture": "plains_prairie", "bare": "plains_prairie_bare" },
+    "scrub": { "replaces": "terpat01", "texture": "plains_drift", "bare": "plains_drift_bare", "edge": "plains_drift_edge" },
+    "rock": { "replaces": "cliff01", "texture": "plains_breaks", "edge": "plains_breaks_edge" },
+    "paved": { "texture": "desert_paved" },
+    "beach": { "texture": "plains_drift", "edge": "plains_drift_edge" }
+  },
+  "rock_slope": 0.15,
+  "beach_top": 20,
+  "beach_blend": 0,
+  "ground_edges": { "metres": 200, "noise": 0.3, "fade": 16 },
+  "shallows": { "near_metres": 0, "far_metres": 0 },
+  "surf": { "ring_metres": 40, "along_metres": 12, "texture": "", "shore_u": 0, "sea_u": 1 },
+  "sea": {
+    "layouts": ["landlocked"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0,
+    "land_share": 0.18, "islands_min": 3, "islands_max": 5, "size_spread": 0.6, "margin_cells": 0
+  },
+  "tone": { "metres": 1400, "depth": 0.22, "hue_metres": 900, "hue_depth": 0.12 },
+  "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
+  "swell": { "metres": 3000, "depth": 14, "above_sea": 60, "inland_rise": 0, "inland_metres": 1600 },
+  "hills": {
+    "metres": 1100, "depth": 0, "warp": 110, "ridge_width": 2.6,
+    "region_metres": 3500, "region_above": 2, "region_soft": 0.04,
+    "basin": 135, "sea_high": 100, "margin": 30, "hold_beyond": 600,
+    "clear_metres": 600, "clear_share": 0.4, "hold_mean": 0
+  },
+  "ridges": {
+    "lift": 0, "cliff_tile": 40, "metres": 1500, "depth": 0, "warp": 150, "ridge_width": 2.4,
+    "region_metres": 3000, "region_above": 0.6, "region_soft": 0.04
+  },
+  "volcanoes": {
+    "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
+    "active_share": 0, "caldera_share": 0.5, "anim": "", "crater_texture": "", "pad_metres": 0
+  },
+  "reefs": {
+    "seed_share": 0, "metres": 0, "share": 0.1, "region_metres": 4000, "region_above": 0.5, "region_soft": 0.06,
+    "surf_metres": 0, "surf_u": 0, "shallows_texture": "", "shallows_metres": 38, "fade_metres": 0
+  },
+  "channels": {
+    "depth": 9, "half_width": 150, "meander": 300, "bend": 1800, "metres": 2400, "keep": 0.5,
+    "top_low": 170, "top_high": 230, "clear_metres": 320, "clear_from": 0.75
+  },
+  "plants": {
+    "sand_per_ha": 6, "scrub_per_ha": 0, "scrub_set": "plains_scrub",
+    "bed_bushes_per_ha": 0, "bed_bush_set": "plains_bed",
+    "bed_trees_per_ha": 0, "bed_tree_set": "plains_bed_trees",
+    "bed_tree_models": []
+  },
+  "jungle": { "valley_metres": 0, "valley_below": 0, "valley_soft": 20 },
+  "beach_palms": { "texture": "", "metres": 0, "repeat_metres": 84, "clump_metres": 150, "clump_above": 1 },
+  "stones": {
+    "scree_per_ha": 20, "rock_per_ha": 10, "scrub_per_ha": 0, "sand_per_ha": 0.5, "max_slope": 0.7,
+    "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 2
+  },
+  "map": { "sea_colour": [0.18, 0.30, 0.34], "bed_shade": 0 },
+  "pads": {
+    "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
+    "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
+  },
+  "breaks": {
+    "seed_share": 0.7, "depth_min": 40, "depth_max": 60, "deep_share": 0.2, "deep_depth": 80, "floor_metres": 250, "wall_metres": 300,
+    "band_metres": 850, "meander": 1200, "bend": 5000, "gully_metres": 1400, "gully_warp": 200, "gully_width": 0.7
+  },
+  "buttes": {
+    "seed_share": 0.3, "height_min": 40, "height_max": 90, "radius_min": 150, "radius_max": 400, "rag": 0.15, "shoulder": 60, "slope": 0.45, "blend": 20
+  },
+  "mesas": {
+    "seed_share": 0.4, "count_min": 1, "count_max": 3, "height_min": 40, "height_max": 90, "radius_min": 300, "radius_max": 750, "rag": 0.12,
+    "cap": 25, "cliff_slope": 0.55, "cliff_share": 0.55, "talus_slope": 0.18, "blend": 20, "near_metres": 1500
+  }
+}

@@ -117,6 +117,12 @@ public sealed record BiomeProfile
 
     public required PadTune Pads { get; init; }
 
+    public required BreaksTune Breaks { get; init; }
+
+    public required ButteTune Buttes { get; init; }
+
+    public required MesaTune Mesas { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -580,5 +586,70 @@ public sealed record BiomeProfile
         public required float FadeMetres { get; init; }
         public required float Relief { get; init; }
         public required float Spacing { get; init; }
+    }
+
+    /// <summary>The breaks, on <see cref="SeedShare"/> of the seeds: one dry draw crossing the map, bent
+    /// <see cref="Meander"/> metres each way over <see cref="Bend"/>. It is cut <see cref="DepthMin"/> to <see cref="DepthMax"/>
+    /// deep, <see cref="DeepDepth"/> on <see cref="DeepShare"/> of them. Its floor reaches <see cref="FloorMetres"/> each side, its walls
+    /// rise over <see cref="WallMetres"/>. Side gullies cut the ground out to <see cref="BandMetres"/>, shallowing outward. A
+    /// <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record BreaksTune
+    {
+        public required double SeedShare { get; init; }
+        public required float DepthMin { get; init; }
+        public required float DepthMax { get; init; }
+        public required double DeepShare { get; init; }
+        public required float DeepDepth { get; init; }
+        public required float FloorMetres { get; init; }
+        public required float WallMetres { get; init; }
+        public required float BandMetres { get; init; }
+        public required float Meander { get; init; }
+        public required float Bend { get; init; }
+
+        /// <summary>The side gullies: metres per noise step across the draw (stretched 3 times along it), warp, and width.</summary>
+        public required float GullyMetres { get; init; }
+        public required float GullyWarp { get; init; }
+        public required float GullyWidth { get; init; }
+    }
+
+    /// <summary>A flat-topped butte on <see cref="SeedShare"/> of the seeds, <see cref="HeightMin"/> to <see cref="HeightMax"/>
+    /// over the ground and <see cref="RadiusMin"/> to <see cref="RadiusMax"/> to its ragged rim (<see cref="Rag"/>). Its top rounds
+    /// over <see cref="Shoulder"/> metres into flanks falling at <see cref="Slope"/>, which meet the ground over <see cref="Blend"/>
+    /// metres. A <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record ButteTune
+    {
+        public required double SeedShare { get; init; }
+        public required float HeightMin { get; init; }
+        public required float HeightMax { get; init; }
+        public required float RadiusMin { get; init; }
+        public required float RadiusMax { get; init; }
+        public required float Rag { get; init; }
+        public required float Shoulder { get; init; }
+        public required float Slope { get; init; }
+        public required float Blend { get; init; }
+    }
+
+    /// <summary>Caprock mesas on <see cref="SeedShare"/> of the seeds, <see cref="CountMin"/> to <see cref="CountMax"/> a world,
+    /// each <see cref="HeightMin"/> to <see cref="HeightMax"/> high with a cap <see cref="RadiusMin"/> to <see cref="RadiusMax"/>
+    /// to its ragged rim (<see cref="Rag"/>). The cap's edge rounds over <see cref="Cap"/> metres into a cliff at
+    /// <see cref="CliffSlope"/> for <see cref="CliffShare"/> of the height, then a talus skirt at <see cref="TalusSlope"/> blends into
+    /// the ground over <see cref="Blend"/> metres. Sites whose rim lies within <see cref="NearMetres"/> of the breaks come first.
+    /// A <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record MesaTune
+    {
+        public required double SeedShare { get; init; }
+        public required int CountMin { get; init; }
+        public required int CountMax { get; init; }
+        public required float HeightMin { get; init; }
+        public required float HeightMax { get; init; }
+        public required float RadiusMin { get; init; }
+        public required float RadiusMax { get; init; }
+        public required float Rag { get; init; }
+        public required float Cap { get; init; }
+        public required float CliffSlope { get; init; }
+        public required float CliffShare { get; init; }
+        public required float TalusSlope { get; init; }
+        public required float Blend { get; init; }
+        public required float NearMetres { get; init; }
     }
 }

@@ -10,8 +10,10 @@ The field kinds' rows run along u, so a field's rows lie across v in the texture
 by 90 degrees by swapping its quads' u and v (the ground normal arm reads its frame off the UVs), so no turned
 picture is drawn. Every period is a divisor of the 256 m repeat, so the rows tile.
 
-Run it to write the Plains' pictures: python plains_ground.py. Until plains_profile.json is written, FILES
-names the files; ground_textures.py says what a recipe provides.
+The kinds plains_profile.json names are keyed by their role there: prairie is sand, breaks earth rock, drift sand beach
+(the scrub role borrows the drift's files, the paving the desert's). FILES names the field kinds' files until the profile
+names them (B4). Run it to write the Plains' pictures: python plains_ground.py; ground_textures.py says what a recipe
+provides.
 """
 
 import os
@@ -28,19 +30,16 @@ BIOME = "plains"
 SEED = 53
 
 FILES = {
-    "prairie": {"texture": "plains_prairie"},
-    "breaks": {"texture": "plains_breaks", "edge": "plains_breaks_edge"},
     "wheat_ripe": {"texture": "plains_wheat_ripe"},
     "wheat_young": {"texture": "plains_wheat_young"},
     "fallow": {"texture": "plains_fallow"},
     "stubble": {"texture": "plains_stubble"},
     "scoured": {"texture": "plains_scoured"},
-    "drift": {"texture": "plains_drift", "edge": "plains_drift_edge"},
 }
 
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the fallow's furrows deepest.
-RELIEF = {"prairie": 0.2, "breaks": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
-          "scoured": 0.15, "drift": 0.15}
+RELIEF = {"sand": 0.2, "rock": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
+          "scoured": 0.15, "beach": 0.15}
 
 # (sRGB colour, share of the texture) darkest first. TUNE.
 PALETTES = {
@@ -209,9 +208,9 @@ def junction(rng):
 
 OVERLAYS = {"plains_track_edge": track, "plains_track_junction": junction}
 
-GROUNDS = {"prairie": prairie, "breaks": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
-           "fallow": fallow, "stubble": stubble, "scoured": scoured, "drift": drift}
-GROUPS = (("prairie", "breaks", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "drift"),)
+GROUNDS = {"sand": prairie, "rock": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
+           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift}
+GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"),)
 
 if __name__ == "__main__":
     ground_textures.main(sys.modules[__name__], sys.argv[1:])
