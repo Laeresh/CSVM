@@ -18,7 +18,7 @@ internal static class GeneratedModelSuites
         + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model "
         + "and swaps the colliders; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
         + "crate stack's blast kills a crate beside it; the debris comes to rest; the fly-through barn's passage meets no "
-        + "collider; and every effect a model names is a bound world effect in C2's and C3's programs")]
+        + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; and every effect a model names is a bound world effect in C2's and C3's programs")]
     internal static void GeneratedModelsDie(TestContext ctx)
     {
         ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/crate.glb.bin"), $"the generated model files (a repo checkout's)");
@@ -94,6 +94,11 @@ internal static class GeneratedModelSuites
             $"{name} stands: healthy shown, wreck hidden, {standing.Count} hull shape(s) solid, {wreck.Count} wreck shape(s) off");
         var hulls = Meshes(healthy).Where(m => m.GetParent().Name.ToString().Contains("collision", StringComparison.Ordinal)).ToList();
         ctx.Check(hulls.Count > 0 && hulls.All(m => !m.Visible), $"{name} draws none of its hull meshes ({hulls.Count})");
+        var near = Meshes(anchor).Where(m => m.GetParent().Name == "pm_near" || m.GetParent().Name == "pm_wreck").ToList();
+        var far = Meshes(anchor).Where(m => m.GetParent().Name == "pm_far" || m.GetParent().Name == "pm_wreck_far").ToList();
+        ctx.Check(near.Count == 2 && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
+                && far.All(m => m.VisibilityRangeBegin == GeneratedModels.LodMetres),
+            $"{name} hands its near and wreck meshes ({near.Count}) over to their far ones ({far.Count}) at {GeneratedModels.LodMetres} m");
 
         var fx = GeneratedModels.EffectsOf(name);
         float hp = live.Pool.MaxHealth;

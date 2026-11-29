@@ -151,7 +151,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, the settlement
 
-7. ☐ D7 Farmsteads, towns and pirate bases on the grid
+7. ☑ D7 Farmsteads, towns and pirate bases on the grid
 8. ☐ D8 Shelterbelts and farmstead trees
 11. ☐ D11 Crops on the fields, explored
 
@@ -301,7 +301,7 @@ Over seeds 1 to 20, with A1's `measure.py` definitions on the central 12 km at 6
 A deep-breaks seed with a mesa beside the draw reaches 188 m, past the 170 m ceiling. The band runs over its target by the cut alone (a tenth of the depth or more) is
 10 to 15 %. The slope p50 sits under the doubled target: a deeper swell pushed the rolling relief past 15 m first.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 4c858779a, which holds B3, B4 and C6, passed in 290.4 s: units 9795 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** `--stage=generated:plains,<seed>` lays rolling land with dry breaks and a butte on some seeds,
 textured with A2's prairie and breaks grounds, matching A1's numbers.
@@ -356,7 +356,7 @@ Over seeds 1 to 20, on the central 12 km (inside the border strip), by quad:
 | Wheat / fallow / stubble, of field area | 55.9 (ripe 28.2, young 27.7) / 29.8 / 14.3 % | 55 / 30 / 15 % |
 | Drought seeds, scoured share of field area there | 10 of 20, 15 to 29 %, mean 21 % | half the seeds, 10 to 30 % |
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 4c858779a, which holds B3, B4 and C6, passed in 290.4 s: units 9795 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** A true-mile survey grid laid in world space over the rolling land, its lines snapped to quad
 edges, its quarter-quarters textured as wheat, fallow and stubble with alternating row directions, the
@@ -457,7 +457,7 @@ What D7 and E9 inherit:
 Montage: `Z:\CSVM\.scratchKeep\plains-brief\c6\montage.png` (standing, chain reaction, fire and
 smoke, the barn's death burst, wreck and debris at rest, Enhanced, derelict wreck paint).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 4c858779a, which holds B3, B4 and C6, passed in 290.4 s: units 9795 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** A generated model placed in a world collides, takes damage, plays the borrowed explosion and
 smoke on death, and swaps to its wreck, under the same hit-point and wreck rules as chapter objects.
@@ -487,7 +487,52 @@ move the chapters' goldens.
 
 # Wave D, the settlement
 
-## D7 ☐ Farmsteads, towns and pirate bases on the grid
+## D7 ☑ Farmsteads, towns and pirate bases on the grid
+
+**Landed.** `CSVM/src/Mech3/GeneratedSettlements.cs`, called at the end of the `Grid` constructor after `LayFields` on
+its own `Random(seed*7919+47)`, appends `model` objects to `Grid.Objects` (so `GeneratedSites`' probe keeps strikes off
+them) and lists each settlement in `Grid.Settlements` (kind, middle, claimed area, front, a farm's lane) for E9 and D8.
+A new profile group, `settlements`, holds every count (all 0 in the desert and islands). In order: grain towns at
+section crossings (`towns_min`/`max` 2 to 4, 3.2 km apart) on 4 x 4 clear quads no steeper than `town_slope` 0.04
+whose main street is tracked: four to seven false-front stores face the street with one to three past the cross street,
+town houses behind, a timber elevator (and on half of them a concrete one) across the street by the track, houses
+behind it. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
+under it for the first half of the tries, with ground no higher than 4 m over its floor, no track within 8 m and no
+claim for `barn_approach` 300 m past either end, 40 m across. Then a farmstead per section (`farms_per_section` 1):
+a 2 x 2 quad yard in the corner a quarter-quarter line makes with a tracked section line, the house facing the track,
+the gambrel barn's doors toward it, the windmill behind the house, two to four bins in a row, mirrored by a seeded
+flip, and a one-quad lane `LayTrack` lays in from the track between the yard's quads (the junction pass draws the T).
+`derelict_share` 0.33 of the farms, ranked by a draw less `drought_lean` 0.3 on scoured ground, take the derelict
+variants; `bases_min`/`max` 2 to 4 of them are pirate bases with two wall tents, a bell tent, two crate stacks and three
+crates at the back of the yard. Every yard's quads are cleared to bare prairie (`Grid.Yard`, `YardAt`): no field,
+stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
+Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
+`Grid.SettleClear`, the clear rule B4's fields now share. LOD: each model's `far` and `wreck_far` meshes stand beside
+the near ones and Godot's visibility range hands over at `GeneratedModels.LodMetres` 500 m, the middle of the city
+models' 400 to 600 m near-to-box band. Unit tests read models engine-free through `GeneratedModels.Folder`, which the
+test assembly binds off `res://` so no glTF is loaded.
+
+Over seeds 1 to 20 (farms count partial sections at the border strip, about 8 x 8 a world):
+
+| Measure | Range | Mean |
+|---|---|---|
+| Farmsteads (incl. derelict and bases) | 63 to 80 | 71 |
+| Derelict (incl. bases) | 21 to 26 | a third |
+| Pirate bases | 2 to 4 | 2.9 |
+| Grain towns | 2 to 4 | 3.0 |
+| Fly-through barns | 1 to 2 | 1.5 |
+| Models a world | 436 to 546 | 495 |
+
+Frame time on the user's PC (RTX 5080), seed 1, Enhanced and Rich, 400 m up looking over farms and a pirate base,
+`--perf --no-vsync`, the shipped counts against every count 0 through `--debug-biome` from the same pose, two pairs
+back to back (PERF-9), medians of the settled windows: `frame_ms` 1.39 and 1.41 against 1.22 and 1.25 (+0.16 ms),
+`proc_ms` 0.93 and 0.95 against 0.79 and 0.81, `gpu_ms` 0.77 in all four. The cost is CPU, the 516 destructibles'
+script pass; the draw cost does not register here.
+
+The desert's and islands' hashes over seeds 1 to 40 (the A1 harness) are unchanged. Montage:
+`Z:\CSVM\.scratchKeep\plains-brief\d7\d7_montage.png`. A Deck frame-time check at the shipped density is owed.
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** About one farmstead per section (a third derelict), 2 to 4 grain towns and 2 to 4 pirate bases
 at derelict farms (tents and crates beside them) stand on the grid, all profile values.

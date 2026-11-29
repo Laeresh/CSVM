@@ -47,6 +47,7 @@ public static class TestData
         // The biome profiles' folder binds here, not in a module initializer: CareerPorts' initializer reads a profile's
         // chapter, and initializers run in no promised order. Every one of them reads RepoRoot first.
         Mech3.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
+        Mech3.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "plains_models", "models");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;
         MovieRoot = FindMovies();
