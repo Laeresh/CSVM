@@ -28,6 +28,10 @@ public static class CityModels
     /// <see cref="Tone"/> reads it.</summary>
     public const string BoardToneParam = "board_tone";
 
+    /// <summary>True on a hull's near material: it keeps the dither cells the box gives up. A uniform, not text, so the
+    /// box and the near model share one shader and the first Enhanced frame builds its variants once.</summary>
+    public const string NearSideParam = "near_side";
+
     /// <summary>The toned shader's one addition, before a board returns: its colour desaturated to
     /// <see cref="BoardToneParam"/>'s w and scaled by its rgb. Only a hull put on <see cref="Tone"/> takes it, so the
     /// buildings keep their shader text.</summary>
@@ -122,7 +126,7 @@ public static class CityModels
 
     private static readonly Dictionary<string, Hull?> Hulls = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Facade?> Facades = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<(bool Near, bool Cut, bool Toned), Shader> Shaders = new();
+    private static readonly Dictionary<(bool Cut, bool Toned), Shader> Shaders = new();
 
     // Hull path -> its bytes reading on the thread pool, taken once by Load.
     private static readonly Dictionary<string, Task<byte[]>> ReadsAhead = new(StringComparer.OrdinalIgnoreCase);
@@ -182,10 +186,10 @@ public static class CityModels
     /// <see cref="BoardToneParam"/> to <paramref name="tone"/>: rgb a gain on its boards, w their saturation.</summary>
     public static void Tone(Hull hull, Vector4 tone)
     {
-        foreach (var (material, near) in new[] { (hull.BoxMaterial, false), (hull.NearMaterial, true) })
+        foreach (var material in new[] { hull.BoxMaterial, hull.NearMaterial })
         {
-            bool cut = material.Shader == ShaderFor(near, true, false) || material.Shader == ShaderFor(near, true, true);
-            material.Shader = ShaderFor(near, cut, true);
+            bool cut = material.Shader == ShaderFor(true, false) || material.Shader == ShaderFor(true, true);
+            material.Shader = ShaderFor(cut, true);
             material.SetShaderParameter(BoardToneParam, tone);
         }
     }
@@ -317,13 +321,12 @@ public static class CityModels
     // the night darkening through FOG. FOG darkens the lit windows too. The box fades out over the band by
     // ModelShare, and the near model keeps exactly the dither cells the box gives up. Both keep the kind's far fade.
     // ⚠ Never include csky_instance_uniforms: every near cell would take 16 slots of Godot's global buffer.
-    internal static string ShaderCode(bool near, bool cut = false, bool toned = false)
+    internal static string ShaderCode(bool cut = false, bool toned = false)
     {
         bool shadow = ShadowQualitySetting.TerrainShadows;
-        string keep = near ? "step(0.004, v_far - v_box)" : "step(0.004, v_box)";
-        string discard = near
-            ? "!csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_box)"
-            : "!csky_clutter_dither_keep(FRAGCOORD.xy, v_box)";
+        string keep = $"step(0.004, {NearSideParam} ? v_far - v_box : v_box)";
+        string discard = $"{NearSideParam} ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_box)"
+            + " : !csky_clutter_dither_keep(FRAGCOORD.xy, v_box)";
         string ao = shadow ? " * csky_cloud_ao(v_terrain_pos)" : "";
         return $$"""
             shader_type spatial;
@@ -337,6 +340,7 @@ public static class CityModels
             uniform vec2 {{VegetationModels.BandParam}};
             uniform sampler2D facade_tex : source_color, filter_linear_mipmap, repeat_enable;
             uniform sampler2D facade_ids : hint_default_black, filter_nearest, repeat_enable;
+            uniform bool {{NearSideParam}} = false;
             uniform vec2 poster_counts = vec2({{LandPosters}}.0, {{PortPosters}}.0);{{(toned ? $"\n            uniform vec4 {BoardToneParam} = vec4(1.0);" : "")}}
             varying flat float v_far;
             varying flat float v_box;
@@ -516,10 +520,10 @@ public static class CityModels
         return hull;
     }
 
-    private static Shader ShaderFor(bool near, bool cut, bool toned)
+    private static Shader ShaderFor(bool cut, bool toned)
     {
-        if (!Shaders.TryGetValue((near, cut, toned), out var shader))
-            Shaders[(near, cut, toned)] = shader = new Shader { Code = ShaderCode(near, cut, toned) };
+        if (!Shaders.TryGetValue((cut, toned), out var shader))
+            Shaders[(cut, toned)] = shader = new Shader { Code = ShaderCode(cut, toned) };
         return shader;
     }
 
@@ -528,8 +532,10 @@ public static class CityModels
     private static ShaderMaterial Material(bool near, Color grade, Facade? facade, bool cut)
     {
         // ⚠ Keep a building on the untoned text: its shader text is what the city's goldens pin.
-        var shader = ShaderFor(near, cut, false);
+        var shader = ShaderFor(cut, false);
         var material = new ShaderMaterial { Shader = shader };
+        if (near)
+            material.SetShaderParameter(NearSideParam, true);
         material.SetShaderParameter("grade", new Vector3(grade.R, grade.G, grade.B));
         material.SetShaderParameter(VegetationModels.BandParam, VegetationModels.Band);
         if (facade != null)

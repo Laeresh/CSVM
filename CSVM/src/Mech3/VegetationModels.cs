@@ -51,6 +51,10 @@ public static class VegetationModels
     /// Every other material's text lacks it.</summary>
     public const string GainParam = "model_gain";
 
+    /// <summary>True on a <c>far</c> material: the model draws the card's side of the band. A uniform, not text, so the
+    /// near and far model share one shader and the first Enhanced frame builds its variants once.</summary>
+    public const string FarSideParam = "far_side";
+
     /// <summary>The canopy material's parameter for how far, in model metres, the painted surface stands over
     /// a crown's sunk origin. The crown reads the terrain and cloud shadows there.</summary>
     public const string SunLiftParam = "sun_lift";
@@ -74,7 +78,7 @@ public static class VegetationModels
     private const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
         + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
 
-    private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Far, bool Gain), Shader> Shaders = new();
+    private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain), Shader> Shaders = new();
 
     // ponytail: the map edge's model copies cast none, and no option or live switch reaches it.
 
@@ -153,15 +157,15 @@ public static class VegetationModels
     /// A <paramref name="gain"/> material scales its albedo by <see cref="GainParam"/>.</summary>
     public static ShaderMaterial Material(Model model, bool lit, bool fogged, float cardWidth, bool canopy = false, bool far = false, bool gain = false)
     {
-        if (!Shaders.TryGetValue((lit, fogged, canopy, far, gain), out var shader))
+        if (!Shaders.TryGetValue((lit, fogged, canopy, gain), out var shader))
         {
             // A shadow pass draws from the light, so a casting model's vertex stage fades by the pane's own
             // eye. The fragment stage has no such built-in, and its colour draws in no shadow pass.
-            string code = ShaderCode(lit, fogged, canopy, far, gain);
+            string code = ShaderCode(lit, fogged, canopy, gain);
             int fragment = code.IndexOf("void fragment()", StringComparison.Ordinal);
             if (CastShadows)
                 code = code[..fragment].Replace("CAMERA_POSITION_WORLD", "MAIN_CAM_INV_VIEW_MATRIX[3].xyz", StringComparison.Ordinal) + code[fragment..];
-            Shaders[(lit, fogged, canopy, far, gain)] = shader = new Shader { Code = code };
+            Shaders[(lit, fogged, canopy, gain)] = shader = new Shader { Code = code };
         }
         // A coverage cutout sorting with the blends paints over a truss in front of it (SceneBuilder.CutoutRenderPriority).
         var material = new ShaderMaterial { Shader = shader, RenderPriority = SceneBuilder.CutoutRenderPriority };
@@ -171,6 +175,8 @@ public static class VegetationModels
         material.SetShaderParameter(BandParam, Band);
         if (!canopy)
             material.SetShaderParameter(ReachParam, ReachSq);
+        if (far)
+            material.SetShaderParameter(FarSideParam, true);
         return material;
     }
 
@@ -302,7 +308,7 @@ public static class VegetationModels
     // ⚠ Never light a card's model with the scene's lights: the card is unlit, and a lit model shows at the band.
     // Every model takes the sun term on its normals about its mean (SunLitLines), so the graded brightness holds.
     // ⚠ Never give it an instance uniform: each model cell would take 16 slots of Godot's global buffer.
-    private static string ShaderCode(bool lit, bool fogged, bool canopy, bool far, bool gain) => $$"""
+    private static string ShaderCode(bool lit, bool fogged, bool canopy, bool gain) => $$"""
         shader_type spatial;
         render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{SceneBuilder.CoverageMode}};
 
@@ -320,6 +326,7 @@ public static class VegetationModels
         {{ClutterBuilder.TerrainShadowDecl}}
         const float csky_fog_on = 1.0;
         uniform float half_width = 1.0;{{(gain ? $"\n        uniform float {GainParam} = 1.0;" : "")}}
+        uniform bool {{FarSideParam}} = false;
 
         varying flat float v_far;
         varying flat float v_card;
@@ -332,7 +339,7 @@ public static class VegetationModels
         {{(canopy ? "" : $"    if ({CanopyClumps.HandoverParam}.y > 0.0) {{\n        v_far *= 1.0 - {ClutterBuilder.HandoverShare};\n    }}")}}
             v_card = v_far * {{ClutterBuilder.ModelShare}};
             float live = step(1e-12, dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz));
-            float keep = live * step(0.004, {{(far ? "v_card" : "v_far - v_card")}});
+            float keep = live * step(0.004, {{FarSideParam}} ? v_card : v_far - v_card);
             uint h = (floatBitsToUint(origin.x) * 0x9E3779B1u) ^ (floatBitsToUint(origin.z) * 0x85EBCA77u);
             h ^= h >> 16u;
             h *= 0x7FEB352Du;
@@ -349,7 +356,7 @@ public static class VegetationModels
         }
 
         void fragment() {
-            if ({{(far ? "!csky_clutter_dither_keep(FRAGCOORD.xy, v_card)" : "!csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)")}}) {
+            if ({{FarSideParam}} ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_card) : !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)) {
                 discard;
             }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
