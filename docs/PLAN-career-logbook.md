@@ -111,7 +111,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 21. ☑ Hangar spread, with stripping
 22. ☑ Crew spread
 23. ☐ Market tab: ammunition and parts
-24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
+24. ☑ Aircraft rules: stock fit on offer, whole-plane sale
 25. ☐ Aircraft tab
 26. ☐ Zeppelin tab
 27. ☑ Standing spread
@@ -1385,7 +1385,67 @@ new page.
 **⚠ Traps.** Today's sale page also settles prizes and asks which plane to sell when the deck is
 full; that flow must land somewhere before D41 deletes the page.
 
-## C24 ☐ Aircraft rules: stock fit on offer, whole-plane sale
+## C24 ☑ Aircraft rules: stock fit on offer, whole-plane sale
+
+**Landed.** A plane bought at a port arrives in its type's stock fit and is charged as the airframe
+plus those parts; a sold plane leaves whole, with everything fitted, and nothing reaches the hold.
+The shelf still holds airframe counts, so the save format does not change. No dice draw is added
+and no tune moves.
+
+*The whole-plane value (the TODO).* The user chose "Minus the repair quote": a plane's value is its
+catalogue value as built, the hangar's own bill for the build (`HangarEconomy.Price(build, null)`,
+the same call `Workshop` prices a refit's weight with), which counts the armour at its zones'
+capacity and every part whole. A sale pays that at the sell rate less the hangar's existing repair
+quote for the plane (`Workshop.ShopQuote`'s cost), never below $0. Worn armour and damaged parts
+therefore cost exactly what mending them would, counted once, and `DamagedSellShare` no longer
+touches a plane (it still prices a damaged hold part). A wreck whose quote passes its value sells
+for $0: the sale is still allowed, since it frees the deck place, and the ledger records it at $0.
+
+*An example* (the start port, no quartermaster, standing factor 1.0): a Devastator's airframe is
+$4,250, and its stock fit (three twin guns of .50, .40 and .30, two hardpoints a wing, five armour
+presses a zone, the middle engine) brings its whole value to $9,930. It cost $4,250 bare before and
+costs $9,930 fitted now. Sold undamaged it fetched $2,516 before (its bare value at 40 %, with the
+engine and guns going to the hold to be sold apart) and fetches $3,972 now; with five nose armour
+units lost and the engine damaged its repair quote is $657, so it fetches $3,315.
+
+By file:
+- `Session/Career/Market.cs`: `BuyAirframe(airframe, type, fit)` builds `CareerState.Starter(airframe,
+  0, fit)`, the found plane's call (`Spoils.cs:336`), renames it with `FreeName` and charges
+  `PlaneBuyPrice`, the build's `WholeValue` at `BuyPrice`, as one Market entry; gunless without a fit,
+  as a found plane is. `PlaneSalePrice` takes an index or a plane and is `SellPrice(WholeValue)` less
+  `Workshop.ShopQuote(plane).Cost`, floored at 0. `SellOff` no longer puts the engine and guns in the
+  hold.
+- `Session/Career/PlaneInstance.cs`: `BareValue` is gone; `WholeValue` is the hangar's bill for the
+  build.
+- `Session/Career/Workshop.cs`: `ShopQuote` also takes a `PlaneInstance`, so a found plane's sale
+  reads it; the index form calls it.
+- `Session/Career/Spoils.cs`: `FoundPlaneSalePrice` is `Market.PlaneSalePrice` of the found plane.
+- `Session/Career/CareerState.cs`: `Bare`'s summary names salvage, its one caller now.
+- `UI/Menu/CareerFeature.cs`: `StockFit(airframe)` is the stock loadout lookup that `Start`,
+  `CompleteSortie` and `AirframeLabel` already made, and `BuyAirframe` passes it.
+- `UI/Menu/Original/CareerPortContent.cs`: the market page's airframe line prices
+  `PlaneBuyPrice(airframe, career.StockFit(airframe))`, so the price it shows is the price charged;
+  its text is unchanged. The sale page's lines already read `PlaneSalePrice`.
+- `UI/Menu/Original/CareerPoseAid.cs`: `FillSeats` credits the aid each plane's `PlaneBuyPrice` and
+  no longer fits a hold engine, since the plane arrives with one; its planes now carry stock armour.
+- Tests: `CareerMarketTests` (a bought plane's build equals `Starter`'s stock fit, guns, engine,
+  armour and hardpoints, it flies, and the ledger entry is the airframe plus every part at the buy
+  rate; a plane mended of its starting wear sells at its whole value, the same plane worn sells for
+  exactly its quote less, the hold stays empty, the last flyer stays; a wreck whose quote passes its
+  value sells for $0), `CareerCargoTests` (a found plane sells whole at its whole value, the hold
+  empty), `CareerFeatureTests` and `OriginalCareerTests` (the bought plane flies, a sale leaves the
+  hold empty, the last flyer's sale row greyed with the bought plane wrecked).
+- Docs: `docs/career-mode.md` (the hangar section's purchase and sale, the economy's money table and
+  the tunes' Market and Selling rows), the `Market`, `PlaneInstance`, `Workshop`, `Spoils`,
+  `PortShelf` and `CareerFeature` entries.
+
+*Runs on lb-c24:* units filtered `Career|Logbook`, 796 passed; units filtered
+`Original|Overlay|Hangar|Campaign`, 1125 passed; `-Filter career` 26 engine suites passed (the
+pinned `--career-seed=` suites among them); `-Filter menu-original` 36 passed, engine errors clean.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A plane bought at a port arrives with its type's stock guns, engine and armour at a price
 that includes them, and a sold plane leaves with everything fitted to it, paid as a whole.
@@ -1400,10 +1460,13 @@ for the starting plane and for a plane found in a transport (`Spoils.cs:298`, a
 **Approach.** Buying builds the stock fit through the same call the found plane uses and charges
 airframe plus parts at the buy rate. Selling pays the plane's whole value at the sell rate and moves
 no part to the hold. The shelf still holds airframe counts, so the save format does not change.
-Update `docs/career-mode.md` where it states decision 14. <TODO: the whole-plane value's formula for
-worn armour and damaged parts.>
+Update `docs/career-mode.md` where it states decision 14. The whole-plane value's formula for worn
+armour and damaged parts is answered above: the build's catalogue value at the sell rate, less the
+hangar's repair quote.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: a rules change in `Market` over calls that already
+exist (`CareerState.Starter`, `HangarEconomy.Price`, `Workshop.ShopQuote`), with the value's formula
+the user's call.
 
 **Verify.** Engine-free tests: a bought plane's build equals the stock fit and the ledger shows
 airframe plus parts; a sold plane's price is its whole value and the hold is unchanged. The pinned

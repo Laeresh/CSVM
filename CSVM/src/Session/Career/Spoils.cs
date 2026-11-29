@@ -114,10 +114,10 @@ public sealed class Spoils
     }
 
     /// <summary>What <see cref="SellFoundPlane"/> pays for found plane <paramref name="found"/>.</summary>
-    public int FoundPlaneSalePrice(int found) => _career.Market.SellPrice(_foundPlanes[found].BareValue);
+    public int FoundPlaneSalePrice(int found) => _career.Market.PlaneSalePrice(_foundPlanes[found]);
 
-    /// <summary>Sells found plane <paramref name="found"/> as <see cref="Market.SellPlane"/> sells a plane, its
-    /// engine and guns into the hold. False for no such plane.</summary>
+    /// <summary>Sells found plane <paramref name="found"/> whole, as <see cref="Market.SellPlane"/> sells a plane.
+    /// False for no such plane.</summary>
     public bool SellFoundPlane(int found)
     {
         if (found < 0 || found >= _foundPlanes.Count)

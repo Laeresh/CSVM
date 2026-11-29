@@ -59,9 +59,12 @@ public sealed class Workshop
     /// <summary>What the queue bills for plane <paramref name="index"/>'s outstanding fixes, and the
     /// work hours they take. The bill is in-house while <see cref="Hands.MechanicAboard"/>, the yard's price
     /// otherwise. Hours already put into the current fix are not counted off.</summary>
-    public (int Cost, int Hours) ShopQuote(int index)
+    public (int Cost, int Hours) ShopQuote(int index) => ShopQuote(Planes[index]);
+
+    /// <summary><see cref="ShopQuote(int)"/> for <paramref name="plane"/>, the gang's or a found one, which a sale reads.</summary>
+    public (int Cost, int Hours) ShopQuote(PlaneInstance plane)
     {
-        var plane = Planes[index];
+        ArgumentNullException.ThrowIfNull(plane);
         var fixes = plane.Fixes(Tunes);
         return (fixes.Sum(f => RepairPrice(plane, f.Cost, _career.Hands.MechanicAboard)), fixes.Sum(f => f.Hours));
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
 
 namespace CSVM.Session.Career;
 
@@ -75,20 +76,26 @@ public sealed class Market
         return true;
     }
 
-    /// <summary>Buys a bare <paramref name="airframe"/> off the market into the gang's planes, named
-    /// <paramref name="type"/> and the lowest number no plane carries. Null when refused as
-    /// <see cref="BuyRounds"/> is, or with the hangar deck full.</summary>
-    public PlaneInstance? BuyAirframe(int airframe, string type)
+    /// <summary>What <see cref="BuyAirframe"/> charges for <paramref name="airframe"/> in <paramref name="fit"/>:
+    /// the stock-fitted plane's <see cref="PlaneInstance.WholeValue"/> at <see cref="BuyPrice"/>.</summary>
+    public int PlaneBuyPrice(int airframe, LoadoutDef? fit = null) => BuyPrice(new PlaneInstance(CareerState.Starter(airframe, 0, fit)).WholeValue);
+
+    /// <summary>Buys a shelf <paramref name="airframe"/> into the gang's planes in its type's stock fit, the
+    /// <see cref="CareerState.Starter"/> build of <paramref name="fit"/> a found plane takes. It is gunless
+    /// without one and costs <see cref="PlaneBuyPrice"/>. Named <paramref name="type"/> and the lowest
+    /// number no plane carries. Null when refused as <see cref="BuyRounds"/> is, or with the hangar deck full.</summary>
+    public PlaneInstance? BuyAirframe(int airframe, string type, LoadoutDef? fit = null)
     {
         var shelf = _career.Voyage.Shelf;
-        string name = _career.FreeName(type);
-        if (_career.HangarFull || shelf.AirframesOf(airframe) == 0 || !_career.Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
+        var build = CareerState.Starter(airframe, 0, fit);
+        build.Name = _career.FreeName(type);
+        var plane = new PlaneInstance(build);
+        if (_career.HangarFull || shelf.AirframesOf(airframe) == 0 || !_career.Pay(LedgerCategory.Market, BuyPrice(plane.WholeValue), build.Name))
         {
             return null;
         }
 
         shelf.TakeAirframe(airframe);
-        var plane = new PlaneInstance(CareerState.Bare(airframe, name));
         _career.AddPlane(plane);
         return plane;
     }
@@ -187,12 +194,19 @@ public sealed class Market
         index >= 0 && index < _career.Planes.Count && _career.Planes.Where((_, i) => i != index).Any(p => p.CanFly);
 
     /// <summary>What the port pays for plane <paramref name="index"/> in <see cref="SellPlane"/>.</summary>
-    public int PlaneSalePrice(int index) => SellPrice(_career.Planes[index].BareValue);
+    public int PlaneSalePrice(int index) => PlaneSalePrice(_career.Planes[index]);
+
+    /// <summary>What the port pays for <paramref name="plane"/>, the gang's or a found one: its
+    /// <see cref="PlaneInstance.WholeValue"/> at <see cref="SellPrice"/> less its repair's
+    /// <see cref="Workshop.ShopQuote(PlaneInstance)"/>. Wear costs exactly what mending it would, and
+    /// a wreck whose quote passes its value sells for nothing.</summary>
+    public int PlaneSalePrice(PlaneInstance plane) =>
+        Math.Max(0, SellPrice((plane ?? throw new ArgumentNullException(nameof(plane))).WholeValue) - _career.Workshop.ShopQuote(plane).Cost);
 
     /// <summary>
-    /// Sells plane <paramref name="index"/>. Its engine and guns go to the hold first, damaged ones
-    /// as damaged; the airframe sells with its hardpoints and the armour it still holds. Refused when
-    /// no other plane could then fly, so a sale never grounds the gang. Later planes move down one index.
+    /// Sells plane <paramref name="index"/> whole, with everything fitted, at <see cref="PlaneSalePrice(int)"/>;
+    /// nothing goes to the hold. Refused when no other plane could then fly, so a sale never grounds the
+    /// gang. Later planes move down one index.
     /// </summary>
     public bool SellPlane(int index)
     {
@@ -241,21 +255,11 @@ public sealed class Market
         _brokers.UnionWith(_career.Voyage.Ports.Where(p => RollsBroker(p.Seed, _career.Week, Tunes)).Select(p => p.Port.Id));
     }
 
-    /// <summary>A plane's sale, the gang's or a found one. Its engine and guns go into the hold as they were, and the
-    /// plane leaves the gang and the queue. The airframe sells at <see cref="SellPrice"/> of its bare value.</summary>
+    /// <summary>A plane's sale, the gang's or a found one, whole: it leaves the gang and the queue at
+    /// <see cref="PlaneSalePrice(PlaneInstance)"/>. No part goes to the hold; stripping is the Hangar's.</summary>
     internal void SellOff(PlaneInstance plane)
     {
-        int price = SellPrice(plane.BareValue);
-        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
-        {
-            Hold.AddGun(plane.Build.Guns[slot], plane.DamagedParts.HasFlag(PlaneInstance.GunPart(slot)));
-        }
-
-        if (plane.Build.Engine != CustomPlaneDef.EngineNone)
-        {
-            Hold.AddEngines(EngineStock.Of(plane.Build.Airframe, plane.Build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine)), 1);
-        }
-
+        int price = PlaneSalePrice(plane);
         _career.RemovePlane(plane);
         _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, price, plane.Build.Name);
     }

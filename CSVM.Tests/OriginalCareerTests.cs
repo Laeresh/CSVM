@@ -992,6 +992,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.Voyage.Shelf.Airframes.Max(a => state.Market.PlaneBuyPrice(a.Key, career.StockFit(a.Key))));
         Press(shell, CareerBridgePage.PortKey);
         Assert.Equal("MARKET", Row(shell, CareerPortPage.PortPageKey).Label);
 
@@ -1002,9 +1003,10 @@ public class OriginalCareerTests
         var buy = trade.First(r => r.Label.Contains(" airframe\t", StringComparison.Ordinal) && r.Enabled);
         Press(shell, buy.Key);
         Assert.Equal(3, state.Planes.Count);
-        Assert.False(state.Planes[2].CanFly);
+        Assert.True(state.Planes[2].CanFly);
 
-        // The sale page: a starter sells, the last plane that flies does not.
+        // The sale page: a starter sells whole, the last plane that flies (the bought one wrecked) does not.
+        state.Planes[2].Wreck();
         Press(shell, CareerPortPage.PortPageKey);
         Assert.Equal("ZEPPELIN", Row(shell, CareerPortPage.PortPageKey).Label);
         int cash = state.Ledger.Cash;
@@ -1012,6 +1014,7 @@ public class OriginalCareerTests
         Press(shell, CareerPortPage.TradeRowPrefix + "1");
         Assert.Equal(2, state.Planes.Count);
         Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Empty(state.Hold.Engines);
         Assert.False(Row(shell, CareerPortPage.TradeRowPrefix + "0").Enabled);
 
         Press(shell, CareerPortPage.PortPageKey);

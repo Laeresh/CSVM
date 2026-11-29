@@ -194,8 +194,8 @@ public sealed class CareerState
         return def;
     }
 
-    /// <summary>A bare plane of <paramref name="airframe"/> as the market sells it (decision 14): no
-    /// engine, no guns, no armour and no hardpoints. It wears stock paint, as a fresh hangar build
+    /// <summary>A bare plane of <paramref name="airframe"/> as salvage yields it: no engine, no guns,
+    /// no armour and no hardpoints. It wears stock paint, as a fresh hangar build
     /// does, and cannot fly until the hangar fits an engine.</summary>
     public static CustomPlaneDef Bare(int airframe, string name)
     {

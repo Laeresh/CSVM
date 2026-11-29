@@ -388,8 +388,8 @@ internal sealed class CareerPoseAid
         return true;
     }
 
-    /// <summary>The flight check aid's gang grown to every seat. Shelf airframes are bought on the
-    /// aid's own credit and fitted with a hold engine, on a hangar deck raised to fit them. Each plane
+    /// <summary>The flight check aid's gang grown to every seat. Shelf airframes are bought, fitted as
+    /// the market sells them, on the aid's own credit, on a hangar deck raised to fit them. Each plane
     /// past the captain's gets a rolled pilot.</summary>
     internal static void FillSeats(CareerState state)
     {
@@ -397,15 +397,11 @@ internal sealed class CareerPoseAid
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
         while (state.Planes.Count < SortieOrder.MaxSeats && state.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
         {
-            state.Ledger.Earn(state.Day, LedgerCategory.Sale, HangarEconomy.Airframes[offer.Key].Cost, "aid");
-            var engine = EngineStock.Of(offer.Key, 1);
-            state.Hold.AddEngines(engine, 1);
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.Market.PlaneBuyPrice(offer.Key), "aid");
             if (state.Market.BuyAirframe(offer.Key, "Spare") == null)
             {
                 break;
             }
-
-            state.Workshop.FitEngine(state.Planes.Count - 1, engine);
         }
 
         for (int n = 0; state.Hands.Crew.Count(c => c.IsPilot) < state.Planes.Count - 1; n++)

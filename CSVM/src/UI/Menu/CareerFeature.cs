@@ -111,7 +111,7 @@ public sealed class CareerFeature : IMenuFeature
 
         var tunes = CareerTunes.Default;
         var starters = tunes.StartingAirframes.Select((airframe, i) =>
-            CareerState.Starter(airframe, i, _stock()?.ForModel(StockAirframes.Node(airframe))));
+            CareerState.Starter(airframe, i, StockFit(airframe)));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes);
         Save();
         return true;
@@ -235,7 +235,7 @@ public sealed class CareerFeature : IMenuFeature
             return null;
         }
 
-        var outcome = state.CompleteSortie(result, a => _stock()?.ForModel(StockAirframes.Node(a)));
+        var outcome = state.CompleteSortie(result, StockFit);
         Save();
         return outcome;
     }
@@ -246,8 +246,8 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Buys <paramref name="count"/> rockets of <paramref name="weaponId"/> into the hold.</summary>
     public bool BuyRockets(string weaponId, int count) => Change(c => c.Market.BuyRockets(weaponId, count));
 
-    /// <summary>Buys a bare <paramref name="airframe"/> off the market, named by its stock type.</summary>
-    public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe)) != null);
+    /// <summary>Buys <paramref name="airframe"/> off the market in its <see cref="StockFit"/>, named by its stock type.</summary>
+    public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe), StockFit(airframe)) != null);
 
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
     public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
@@ -334,7 +334,10 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
     public string AirframeLabel(int airframe) =>
-        _stock()?.ForModel(StockAirframes.Node(airframe))?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
+        StockFit(airframe)?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
+
+    /// <summary>The stock loadout of <paramref name="airframe"/>, which a starting, found or bought plane wears; null without stock loadouts.</summary>
+    public LoadoutDef? StockFit(int airframe) => _stock()?.ForModel(StockAirframes.Node(airframe));
 
     /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="Hands.Hire"/> rules.</summary>
     public bool Hire(CrewMember candidate) => Change(c => c.Hands.Hire(candidate) != null);

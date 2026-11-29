@@ -90,12 +90,10 @@ public sealed class PlaneInstance
         && !DamagedParts.HasFlag(PlaneParts.Engine)
         && Enum.GetValues<ArmourZone>().All(z => ZoneCapacity(z) == 0 || ZoneArmour(z) > 0);
 
-    /// <summary>The catalogue value of the plane without its engine and guns: the airframe, its
-    /// hardpoints and the armour units it still holds.</summary>
-    public int BareValue =>
-        HangarEconomy.Airframes[Build.Airframe].Cost
-        + ((Build.LeftHardpoints + Build.RightHardpoints) * HangarEconomy.HardpointCost)
-        + (Enum.GetValues<ArmourZone>().Sum(ZoneArmour) * HangarEconomy.ArmourUnitCost);
+    /// <summary>The catalogue value of the plane as built, the hangar's bill: the airframe and everything
+    /// fitted, the armour whole and every part whole. A sale takes wear off
+    /// through the repair quote, so wear is never counted twice.</summary>
+    public int WholeValue => HangarEconomy.Price(Build, null).Total.Cost;
 
     /// <summary>Armour units lost across all four zones.</summary>
     public int TotalZoneDamage => _zoneDamage[0] + _zoneDamage[1] + _zoneDamage[2] + _zoneDamage[3];

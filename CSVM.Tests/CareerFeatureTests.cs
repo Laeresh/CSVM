@@ -135,20 +135,19 @@ public class CareerFeatureTests
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
         int airframe = feature.Current!.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => Flight.Hangar.HangarEconomy.Airframes[a].Cost);
+        feature.Current.Ledger.Earn(0, LedgerCategory.Sale, feature.Current.Market.PlaneBuyPrice(airframe));
 
         Assert.True(feature.BuyAirframe(airframe));
         var saved = store.Load("Rusty Gulls")!;
         Assert.Equal(3, saved.Planes.Count);
-        Assert.False(saved.Planes[2].CanFly);
+        Assert.True(saved.Planes[2].CanFly);
 
-        // Selling a starter puts its engine in the hold; the bare plane cannot fly, so the last flyer stays.
+        // A starter sells whole: nothing reaches the hold.
         Assert.True(feature.SellPlane(1));
-        Assert.False(feature.SellPlane(0));
         saved = store.Load("Rusty Gulls")!;
         Assert.Equal(2, saved.Planes.Count);
-        var engine = Assert.Single(saved.Hold.Engines).Key;
-        Assert.True(feature.SellEngine(engine));
-        Assert.Empty(store.Load("Rusty Gulls")!.Hold.Engines);
+        Assert.Empty(saved.Hold.Engines);
+        Assert.Empty(saved.Hold.Guns);
     }
 
     [Fact]

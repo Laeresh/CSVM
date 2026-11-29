@@ -129,13 +129,14 @@ public class CareerCargoTests
         Fly(state, Prize(PrizeKind.Transport));
         int cash = state.Ledger.Cash;
         int price = state.Spoils.FoundPlaneSalePrice(0);
-        int guns = state.Spoils.FoundPlanes[0].Build.Guns.Sum(g => g.IsEmpty ? 0 : g.Twin ? 2 : 1);
+        Assert.Equal(state.Market.SellPrice(state.Spoils.FoundPlanes[0].WholeValue), price);
 
         Assert.True(state.Spoils.SellFoundPlane(0));
 
+        // Sold whole: the price is the fitted plane's, and nothing reaches the hold.
         Assert.Equal(cash + price, state.Ledger.Cash);
-        Assert.Equal(guns, state.Hold.Guns.Sum(g => g.Value));
-        Assert.Single(state.Hold.Engines);
+        Assert.Empty(state.Hold.Guns);
+        Assert.Empty(state.Hold.Engines);
         Assert.Empty(state.Spoils.FoundPlanes);
         Assert.Equal(3, state.Planes.Count);
         Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));

@@ -280,7 +280,7 @@ week:
 | Contract payment | per sortie | the negotiated fee plus bonuses |
 | Salvage sales | per sortie | what the player chose to sell |
 | Ammunition and rockets | when bought | stock bought into the hold at market price |
-| Planes and parts | when bought or sold | bare airframes, guns and engines at the catalogue price, sold at 40 % |
+| Planes and parts | when bought or sold | stock-fitted planes, guns and engines at the catalogue price, sold at 40 %, a plane less its repair quote |
 | Repairs | per day of work | per armour unit restored, per destroyed part replaced |
 | Fuel | per travel day | scales with the zeppelin's engines and hull size |
 | Wages | weekly | each crew member's wage |
@@ -450,7 +450,12 @@ armour per zone and a paint scheme, exactly the record the custom-plane hangar a
 into the hold and fitted in the hangar, rockets loaded from it; removing a part returns it to the
 hold. An engine is one of six ids in one of three sizes, the catalogue's three engine bases, and
 fits only an airframe of its size. Armour and hardpoints are bought at the catalogue price when fitted. Buying a new plane gives
-a bare airframe in stock paint, with no engine and no guns, which cannot fly until fitted.
+the type's stock fit in stock paint, as a found plane comes: the stock guns and hardpoints, the
+middle engine and the stock armour, charged as the airframe plus those parts. A plane sells whole
+with everything fitted: its catalogue value as built at the sell rate, less the hangar's repair
+quote for it, so worn armour and damaged parts cost exactly what mending them would. A wreck whose
+quote passes that value sells for nothing, which still frees its place on the deck. Stripping
+parts into the hold is the hangar's work, never a sale's.
 
 **The hangar screen is the original custom-plane hangar in a career mode**, opened by REFIT beside
 each plane on the career's hangar page and edited in place. The Airframe tab is locked. The Engine
@@ -994,8 +999,8 @@ hundred weeks) and then at the controls.
 | Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
-| Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
-| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane's engine and guns go to the hold and the airframe sells with its hardpoints and remaining armour |
+| Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk) and sold in its type's stock fit at the airframe plus parts, up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
+| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
 | Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once, 60 % at a broker |
 
 The intended feel: the first two weeks are tight and every sortie matters, a well-run gang is

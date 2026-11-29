@@ -78,7 +78,7 @@ internal static class CareerPortContent
         {
             foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
             {
-                int price = state.Market.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
+                int price = state.Market.PlaneBuyPrice(airframe, career.StockFit(airframe));
                 lines.Add((Cells(n, career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
                     () => career.BuyAirframe(airframe)));
             }
