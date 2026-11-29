@@ -970,6 +970,29 @@ each original beside every near variant and its far box (`--exposure=K` lifts th
 dark massing reads, `--scale=S` sets pixels per metre). The previews hold original pixels and are
 never committed.
 
+## Plains models (`MakeVegetationModel.ps1 -Folder plains_models -Species plains`)
+
+The generated Plains biome's buildings and props (farmhouse, gambrel barn, windmill, grain bin, the
+fly-through barn, timber and concrete elevators, three stores, two town houses, wall and bell tents,
+crate, crate stack) are original models built headless in Blender from
+`CSVM/data/plains_models/`: `plains.py` holds the shapes and the export on `city_blender.py`'s
+builder, `plains_textures.py` paints the textures (numpy), `plains_render.py` renders the review
+cells. Output is `CSVM/data/plains_models/models/<model>.glb.bin` with its `<material>.png.bin`
+textures beside it (no embedded images). `plains.py`'s docstring is the contract for the
+destructible path:
+
+- Nodes, unmoved in the model frame, front facing +Z: `near0` and `far` standing, `collision0..n`
+  convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
+  pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
+  24 x 12 m passage open.
+- A wreck and its debris use only the intact model's materials plus `char`. A model with a
+  derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
+  the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins
+  swapped in when the derelict variant dies, so a wreck keeps its parent's paint. `char` is never
+  swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/plains_models/models` checks
+  the rule; `analysis/plains-models/montage.py` lays out the review montage.
+- `*.cutout` materials are alpha-masked and double-sided, as in the city models.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use

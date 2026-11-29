@@ -146,7 +146,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the models
 
-5. ☐ C5 The farm and town model generator, with wreck variants
+5. ☑ C5 The farm and town model generator, with wreck variants
 6. ☐ C6 Destructible generated models
 
 ### Wave D, the settlement
@@ -314,7 +314,29 @@ turned down.
 
 # Wave C, the models
 
-## C5 ☐ The farm and town model generator, with wreck variants
+## C5 ☑ The farm and town model generator, with wreck variants
+
+**Landed.** `CSVM/data/plains_models/` (`plains.py`, `plains_textures.py`, `plains_render.py`) on
+`city_blender.py`'s builder writes 16 models to `models/<model>.glb.bin` with their textures beside
+them: farmhouse, gambrel barn, windmill and grain bin (each with a derelict variant), the fly-through
+barn, timber and concrete elevators, stores A to C, town houses A and B, wall and bell tents, crate
+and crate stack. Node and material rules for C6 are in `docs/tooling.md`, "Plains models", and
+`plains.py`'s docstring. The user's verdicts: per-type wrecks with a scorch plate about 1.2 times
+the footprint; derelict bin rust as streaks; one grain bin per model (D7 places rows of two to
+four); a wreck keeps the paint of whichever variant died (`_derelict` material twins, `char` never
+swapped). Montages: `Z:\CSVM\.scratchKeep\plains-brief\c5\`.
+
+What C6 and D7 inherit:
+- Triangles per model stay at or under the C5 city models' near and far counts for a like
+  footprint; the concrete elevator's far box (58) is the one over. Near counts: 10 (crate) to 114
+  (concrete elevator); wreck nears 24 to 222. LOD distances and the Deck draw cost are D7's.
+- The fly-through barn's passage is 24 m wide and 12 m high, sized for the Brigand (12.63 m span,
+  4.05 m high) with about 5.7 m each side; the 15 m planes (Kestrel, Peacemaker, Hellhound) get about
+  4 m; the Balmoral, Warhawk and Firebrand do not fit.
+- Debris pieces are generic planks and sheets.
+- The generator script pins Blender 5.2, which is no longer installed; the models were made with
+  5.3 (`-Blender`). Under 5.3 the C5 city models do not regenerate byte for byte, so do not
+  regenerate them until the pin is settled.
 
 **Goal.** Generated models for the farmstead (frame house, gambrel barn, windmill, grain bins, with
 derelict variants), the grain town (elevator, false-front stores, houses), wall and bell tents and
