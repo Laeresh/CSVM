@@ -1118,6 +1118,13 @@ public sealed class OriginalPresentation : IMenuPresentation
         changed |= _shell.Screen == OriginalScreen.InstantActionWrapup && _shell.Wrapup.TakeLanded();
         // A plane mod's menu render landing after the screen was composed is a new picture too.
         changed |= Hangar.ModPlaneArt.TakeLanded();
+        // So is the refit blueprint's top view, rendered here on the frame after a page asked for it.
+        if (_layer != null)
+        {
+            Hangar.HangarBlueprint.RenderWanted(_layer, Data);
+        }
+
+        changed |= Hangar.HangarBlueprint.TakeLanded();
         SyncShotViewer();
         if (changed)
         {

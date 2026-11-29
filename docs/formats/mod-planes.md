@@ -52,6 +52,7 @@ machine in a network match needs the same mods, which the content hash compares.
   "overrides": { "fd_speed": 120.0, "turrets": [] },
   "tint": { "mask": "avenger_mask.png", "detail": "avenger_detail.png", "materials": ["avenger"] },
   "hangar_capacity": 12500,
+  "engines": [[0.0, 0.0, -2.1]],
   "loadout": {
     "guns": [ { "calibre": 60 }, { "calibre": 30 }, { "calibre": 30 }, { "calibre": 30, "twin": true } ],
     "hardpoints_per_wing": 2
@@ -71,6 +72,7 @@ machine in a network match needs the same mods, which the content hash compares.
 | `tint` | How a livery colours the plane's own surfaces: `mask` and `detail`, each the path of a `.png` inside the mod, and `materials`, a non-empty list of `plane.glb` material names. All three are required; a `_` key inside is prose. Absent, the plane's own surfaces keep their paint under every livery. The rules are in [Paint](#paint). |
 | `description` | The prose the plane builder's AIRFRAME tab shows under the figures and the DESCRIPTION heading, in place of the parent's ([The hangar](#the-hangar)). Line breaks join into one paragraph, as the shipped prose does. Absent, the parent's. |
 | `hangar_capacity` | The hangar's weight capacity in lb, a whole number from 1 to 100000, replacing the parent's stat-table capacity in the overweight check ([The hangar](#the-hangar)). Absent, the parent's. |
+| `engines` | Where the plane's engines sit, for the career's refit blueprint: a list of `[x, y, z]` positions in metres in the plane's frame (nose -z, right +x), each a finite number, one pin per entry; an empty list pins none. Absent, the parent's entry of `CSVM/data/plane_engines.json`, which reads each stock airframe's propeller hubs from its model. |
 | `loadout` | The plane's default fit, replacing the parent's stock fit: see [Default loadout](#default-loadout). Absent, the parent's. |
 
 Every value is a literal. A key starting with `_` is prose and ignored; any other unknown key, a

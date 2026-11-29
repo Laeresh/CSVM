@@ -141,20 +141,39 @@ internal static class CareerHangarContent
     {
         ArgumentNullException.ThrowIfNull(plane);
         var build = plane.Build;
-        string Zone(ArmourZone zone) => string.Format(CultureInfo.InvariantCulture, "{0}/{1}", plane.ZoneArmour(zone), plane.ZoneCapacity(zone));
-        var guns = Enumerable.Range(0, build.Guns.Length).Where(s => build.Guns[s].Calibre != null)
-            .Select(s => (build.Guns[s].Twin ? "twin " : string.Empty) + GunName(new GunStock(build.Guns[s].Calibre!.Value, plane.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))))
-            .ToList();
+        var guns = Enumerable.Range(0, build.Guns.Length).Select(s => GunWords(plane, s)).OfType<string>().ToList();
         return new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Armour: nose {0}, tail {1}", Zone(ArmourZone.Nose), Zone(ArmourZone.Tail)),
-            string.Format(CultureInfo.InvariantCulture, "Wings: left {0}, right {1}", Zone(ArmourZone.LeftWing), Zone(ArmourZone.RightWing)),
-            build.Engine == CustomPlaneDef.EngineNone
-                ? "No engine"
-                : "Engine: " + EngineName(EngineStock.Of(build.Airframe, build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine))),
+            string.Format(CultureInfo.InvariantCulture, "Armour: nose {0}, tail {1}", ZoneWords(plane, ArmourZone.Nose), ZoneWords(plane, ArmourZone.Tail)),
+            string.Format(CultureInfo.InvariantCulture, "Wings: left {0}, right {1}", ZoneWords(plane, ArmourZone.LeftWing), ZoneWords(plane, ArmourZone.RightWing)),
+            EngineWords(plane),
             guns.Count == 0 ? "No guns" : "Guns: " + string.Join("; ", guns),
             string.Format(CultureInfo.InvariantCulture, "Hardpoints: {0} left, {1} right", build.LeftHardpoints, build.RightHardpoints),
         };
+    }
+
+    /// <summary>A zone's armour against its capacity, as the condition report writes it: "3/5".</summary>
+    public static string ZoneWords(PlaneInstance plane, ArmourZone zone) =>
+        string.Format(CultureInfo.InvariantCulture, "{0}/{1}", plane.ZoneArmour(zone), plane.ZoneCapacity(zone));
+
+    /// <summary>The engine as the condition report names it, or "No engine".</summary>
+    public static string EngineWords(PlaneInstance plane)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        var build = plane.Build;
+        return build.Engine == CustomPlaneDef.EngineNone
+            ? "No engine"
+            : "Engine: " + EngineName(EngineStock.Of(build.Airframe, build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine)));
+    }
+
+    /// <summary>Gun slot <paramref name="slot"/>'s gun as the condition report names it, or null for an empty slot.</summary>
+    public static string? GunWords(PlaneInstance plane, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        var gun = plane.Build.Guns[slot];
+        return gun.Calibre is { } calibre
+            ? (gun.Twin ? "twin " : string.Empty) + GunName(new GunStock(calibre, plane.DamagedParts.HasFlag(PlaneInstance.GunPart(slot))))
+            : null;
     }
 
     /// <summary>The queue's hours a day moored here, the mechanics' or with none the yard's.</summary>

@@ -120,6 +120,10 @@ public sealed class ModPlane
     /// the parent's; null keeps the parent's.</summary>
     public string? Description { get; internal init; }
 
+    /// <summary><c>engines</c>: the plane-frame positions of its engines, which the hangar's blueprint pins, in place of
+    /// the parent's <see cref="PlaneEngines"/> entry; null keeps the parent's.</summary>
+    public IReadOnlyList<Godot.Vector3>? Engines { get; internal init; }
+
     /// <summary>The plane's stats: the parent's, as <see cref="PlaneStats.Load"/> or, for a bot,
     /// <see cref="PlaneStats.LoadForAi"/> with the parent's AI def loads them, then the overrides and
     /// <see cref="ClearsTurrets"/>. Engine sounds come from <see cref="Sound"/> when set.
@@ -440,12 +444,16 @@ public sealed class ModPlanes
         int? hardpoints = null;
         int? capacity = null;
         string? description = null;
+        IReadOnlyList<Godot.Vector3>? engines = null;
         foreach (var field in doc.RootElement.EnumerateObject())
         {
             switch (field.Name)
             {
                 case "description":
                     description = Text(field);
+                    break;
+                case "engines":
+                    engines = PlaneEngines.Points(field.Value) ?? throw new InvalidDataException("engines is not a list of [x, y, z] positions in metres");
                     break;
                 case "loadout":
                     (guns, hardpoints) = DefaultLoadout(field.Value);
@@ -507,6 +515,7 @@ public sealed class ModPlanes
             DefaultHardpointsPerWing = hardpoints,
             HangarCapacity = capacity,
             Description = description,
+            Engines = engines,
         };
     }
 

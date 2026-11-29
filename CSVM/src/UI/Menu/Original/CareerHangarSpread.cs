@@ -69,6 +69,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     // The pick last scrolled into view, so a new pick shows its ticket without undoing the reader's own scroll.
     private int? _revealed;
 
+    // The plane whose refit blueprint lies on the table in place of the spread, or none.
+    private int? _blueprint;
+
     /// <summary>The Hangar spread of <paramref name="router"/>'s, pressing through to <paramref name="hangar"/>.</summary>
     public CareerHangarSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerHangarPage hangar)
         : base(router, career, chrome, OriginalScreen.CareerHangar)
@@ -76,11 +79,31 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         _hangar = hangar ?? throw new ArgumentNullException(nameof(hangar));
     }
 
+    /// <summary>The log lies open but while a plane's blueprint lies on the table.</summary>
+    public override bool Spread => _blueprint == null;
+
+    /// <inheritdoc/>
+    public override bool Back()
+    {
+        bool open = _blueprint != null;
+        _blueprint = null;
+        return open;
+    }
+
+    /// <inheritdoc/>
+    public override void ComposeTable(BoardLayers table)
+    {
+        if (_blueprint != null)
+        {
+            CareerRefitBlueprint.ComposeTable(Career, table);
+        }
+    }
+
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (Career.Current is not { } state)
+        if (Career.Current is not { } state || _blueprint != null)
         {
             return;
         }
@@ -136,7 +159,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     public override void Lists(List<OriginalList> lists)
     {
         ArgumentNullException.ThrowIfNull(lists);
-        if (Career.Current is { } state)
+        if (Career.Current is { } state && _blueprint == null)
         {
             lists.Add(_tickets.List(state.Workshop.Shop.Count, TicketPitch));
         }
@@ -168,6 +191,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(layers);
         if (Career.Current is not { } state)
         {
+            return;
+        }
+
+        if (_blueprint is { } plane && state.Planes.Count > 0)
+        {
+            CareerRefitBlueprint.Compose(state, Math.Min(plane, state.Planes.Count - 1), layers);
             return;
         }
 
@@ -236,6 +265,11 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
 
         Chrome.ComposePlaque(row, focused, layers);
     }
+
+    /// <summary>Lays plane <paramref name="plane"/>'s refit blueprint on the table (<see cref="CareerRefitBlueprint"/>);
+    /// Back takes it up again.</summary>
+    // ponytail: only the career:refit-blueprint pose opens it; REFIT keeps the original hangar until the work order lands.
+    internal void ShowBlueprint(int plane) => _blueprint = plane;
 
     // A ticket's card in plain fills: its shadow, the paper, a dark frame while its plane is picked, and the numbered
     // badge. Its job and hours go under the name, which its row writes.

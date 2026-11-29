@@ -100,8 +100,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
-    /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c> and <c>flight-planes</c> pose the flight check's clipboard. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
+    /// Aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>-stripped</c> strips its second,
+    /// <c>-tickets</c> both Devastators; <c>refit-blueprint</c> or <c>-N</c> shows its first or Nth plane's blueprint. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aids <c>career:flight-check</c>, <c>flight-pilots</c> and <c>flight-planes</c> pose the flight check's clipboard. The aids <c>career:crew-*</c> and <c>articles</c> pose the Crew spread; <c>market-buy</c> and <c>market-sell</c> the Market; <c>timeline</c> the Timeline; <c>zeppelin</c>, <c>zeppelin-away</c> the Zeppelin. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -238,6 +238,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (PoseCrew(aid) || PoseMarket(aid) || PoseAircraft(aid))
         {
+            return true;
+        }
+
+        // The hangar aid's plane N, the first without one, on the refit blueprint.
+        const string refit = CareerPoseAid.Aid + ":refit-blueprint";
+        if (aid.StartsWith(refit, StringComparison.Ordinal)
+            && int.TryParse(aid.Length > refit.Length ? aid[(refit.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out int refitted)
+            && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            ShowBlueprint(refitted);
             return true;
         }
 
@@ -463,6 +473,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             _scrapbook.Activate(row);
         }
+    }
+
+    /// <summary>Opens the Hangar tab with plane <paramref name="plane"/>'s refit blueprint on the table.</summary>
+    internal void ShowBlueprint(int plane)
+    {
+        OpenTab(2);
+        ((CareerHangarSpread)_pages[2]).ShowBlueprint(plane);
     }
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>

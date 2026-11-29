@@ -398,6 +398,7 @@ rows).
 - `src/Flight/Hangar/CustomPlaneDef.cs`, a custom-built plane as a pure model: the saved record's chosen fields only, with the campaign loadout export alongside.
 - `src/Flight/Hangar/StockAirframes.cs`, the airframe id to stock `planes.zbd` node table and its inverse.
 - `src/Flight/Hangar/ModPlanes.cs`, the plane mods under `<dataRoot>/Mods/Planes`, folder or zip: `plane.json` checked against the stock nodes (its livery tint's files included), a content hash, the skipped mods with their reasons, a mod's stats and stock fit from its parent's.
+- `src/Flight/Hangar/PlaneEngines.cs`, each airframe's engine positions from `data/plane_engines.json`, read from the models' prop discs; a mod's own `engines`, else its parent's.
 - `src/Flight/Hangar/CustomPlaneStore.cs`, JSON persistence for a built plane, one file per name under `user://Planes/`, over a plain directory so it unit-tests.
 - `src/Flight/Hangar/CustomPlaneRecord.cs`, import-only reader for the original's 204-byte saved-plane files, one record to a def or a whole install's saves into the store.
 - `src/Flight/Hangar/CustomPlaneBuild.cs`, the join from a saved plane onto what a spawn consumes: the loadout over the stock fit, the paint, the armoured zones.
@@ -553,6 +554,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/HangarPreviewPose.cs`, what the hangar's live 3D plane shows under Enhanced and where an edit swings its camera; engine-free.
 - `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing and drag orbit; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
+- `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
 - `src/UI/Hangar/ModPlaneArt.cs`, each plane mod's menu pictures: its portrait, else a cached three-quarter render, and plan and head-on silhouettes.
 - `src/UI/Hangar/PlaneRatings.cs`, the four Poor-to-Excellent ratings the plane selection screen prints beside an aircraft; only agility is decoded.
 
@@ -697,6 +699,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerTimelineContent.cs`, what the Timeline writes: every dated fact the career knows on its day, and the two weeks shown.
 - `src/UI/Menu/Original/CareerContractsSpread.cs`, the logbook's Contracts tab: the offers on the left page, the job with its terms and ACCEPT, FLY and ABANDON on the right, on the contract board page's keys and actions.
 - `src/UI/Menu/Original/CareerHangarSpread.cs`, the logbook's Hangar tab: the planes and the hold on the left page, the picked plane's condition and the shop queue's job tickets on the right, with QUEUE REPAIR, QUEUE ALL, REFIT, STRIP ALL and the ticket's UP, FIRST and DROP on the hangar page's keys and actions.
+- `src/UI/Menu/Original/CareerRefitBlueprint.cs`, REFIT's blueprint on the table: the plane's top view with its pins, a parts list and the armour and hardpoints in the condition report's words.
 - `src/UI/Menu/Original/CareerStandingSpread.cs`, the logbook's Standing tab: a gauge row per faction, the rival gangs with their aces on the right page, each page's list scrolled, on the reputation page's standing keys.
 - `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's personnel file laid over them with FIRE and the raises, on the crew page's keys and actions.
 - `src/UI/Menu/Original/CareerMarketSpread.cs`, the logbook's Market tab: BUY and SELL paper tabs, each one table of rounds, rockets, parts or the hold's cargo on the left page, the picked line with its BUY or SELL on the right, on the port page's keys and actions.

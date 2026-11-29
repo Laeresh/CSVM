@@ -124,7 +124,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 34. ☑ Flight check: the roster clipboard and its pick sheets
 35. ☐ The armourer's chit: ammunition types
 36. ☐ Debrief on the stamped chart
-37. ☐ Refit: the blueprint and the work order
+37. ◐ Refit: the blueprint and the work order
 
 ### Wave D, the changeover
 
@@ -2754,7 +2754,91 @@ pencil crosses and ambush mark have no traced source and stay out unless it does
 **⚠ Traps.** The debrief carries more than the prototype shows (fates, a traitor, rival aces, the
 career's end). Every line today's debrief gives has a place before D41.
 
-## C37 ☐ Refit: the blueprint and the work order
+## C37 ◐ Refit: the blueprint and the work order
+
+**Part 1 landed: the blueprint with its pins on the sortie frame.** The work order's clipboard (part 2) waits for C34's
+clipboard. REFIT on the Hangar spread still opens the original hangar screen's career mode, the only place the edits
+can be made until the work order carries them; the blueprint is reached by a pose only, `career:refit-blueprint` (the
+hangar aid's first plane) or `career:refit-blueprint-N` (its Nth). By file:
+- `UI/Hangar/HangarBlueprint.cs` (new, with its `.uid`): the offscreen top view. The plane is built as
+  `HangarPreviewStage` builds it (`PlaneBuilder`, so the HD model pack and a mod plane apply, and the fitted HE rockets
+  through the stage's `HangRockets`), unpainted, since the line material replaces every surface. It renders in a private
+  `SubViewport` (800x640, no MSAA, transparent) under an orthographic camera straight above, nose up, framed round the
+  meshes and every marker (a nose gun's muzzle can stand ahead of the nose). The blueprint material is a data pass,
+  unshaded, writing each surface's view-space facing and its depth below the model's top. `Edges` turns the read-back
+  into two-pixel white lines on a clear ground where the cover, the facing (about 20 degrees) or the depth (a fifteenth
+  of the model's height) steps. It never reads `GraphicsMode`, so it draws the same with Enhanced on or off. A page asks
+  `For` a pose while composing; `OriginalPresentation` renders the last pose asked on its next frame (`RenderWanted`,
+  under its layer, as `ModPlaneArt` renders) and recomposes on `TakeLanded`. The dummy renderer is handled as
+  `GeneratedMap` and `ModPlaneArt` handle it: headless, or a read-back with no covered pixel, logs and gives no picture,
+  three tries a pose, and the page keeps the bare paper with the condition report. `Blueprint.Pins` puts the markers
+  through the same view: each gun slot's firepoint pair (slot n owns 9-2n and 10-2n), each wing's pylons
+  (`Loadout.LeftWingPylons` and `RightWingPylons`, opened as `CustomPlaneBuild.OpenPylons` opens them), the engines, and
+  the armour spots on the mesh bounds' edges.
+- `Flight/Hangar/PlaneEngines.cs` (new, with its `.uid`) and `CSVM/data/plane_engines.json` (new): the engine table.
+  `Flight/Hangar/ModPlanes.cs`: `plane.json`'s optional `engines` (`ModPlane.Engines`), a malformed list skipping the mod.
+- `UI/Menu/Original/CareerRefitBlueprint.cs` (new, with its `.uid`): the page's drawing, on the sortie frame's sheet
+  (`CareerSortiePage.Sheet`, the chart's place) over the strategic chart and the sortie frame's veil. The `blueprint`
+  slot carries the top view at the left, REFIT SHEET (plane, gang) and WEIGHT (`HangarEconomy.Price`'s total against
+  the capacity, with the bar) in its title boxes. The pins (`slot_pin`) mark A at the bounds' middle, E on each engine, 1
+  to 4 on each slot's two muzzles joined by a thin line, and H under each wing's pylons, which are filled where the fit
+  hangs one. A pin that would cover one placed before it steps aside on a thin leader, since four gun pairs can stand
+  within a metre. A PARTS list at the right gives E and each slot in the condition report's words
+  (`CareerHangarContent.EngineWords`, `GunWords`, "No gun"). NOSE stands above the plane; under it LEFT WING and
+  RIGHT WING stand at their wingtips beside TAIL (`ZoneWords`), with "Left hardpoints: n" and "Right hardpoints: n"
+  under them, a separate count per wing (the user's verdict).
+- `UI/Menu/Original/CareerHangarSpread.cs`: `ShowBlueprint` lays the blueprint in place of the spread (`Spread` false,
+  no rows, the Hangar tab lit) and Back takes it up. `CareerLogbookPage.Spread` is virtual for it.
+  `OriginalLogbookScreen`: `ShowBlueprint` and the pose. `UI/Hangar/HangarPreviewStage.cs`: `Parts` and `HangRockets`
+  shared with the blueprint. `CareerHangarContent`: `EngineWords`, `GunWords` and `ZoneWords`, which `FitLines` now
+  builds from.
+- Tests: `CSVM.Tests/HangarBlueprintTests.cs` (engine-free): a mirrored rig's gun pairs pin both muzzles, W1 on
+  firepoints 7 and 8 and W4 on 1 and 2, the odd pylons left of the middle and the even right, the fit opening the first
+  of each wing; an engine 3 m aft pins 30 px below the middle; a rig short of firepoint 8 pins W1's one muzzle; `Edges`
+  lines the cover's rim, a facing step two pixels wide and a depth step, not a gentle turn; the committed table names the
+  eleven stock nodes with the four pushers' engines aft; a mod takes its parent's engines, its own `engines` when it
+  names them, and a malformed list skips it. `CSVM.Tests/OriginalLogbookTests.cs`: a held top view pins both W1
+  muzzles joined by a 1 px line and the engine where the view puts them, writes the engine's and W1's words, the nose
+  and the per-wing hardpoints, keeps the log shut on the lit Hangar tab, and Back opens the spread again; before the
+  top view lands the paper carries `FitLines`. The engine suite `career-blueprint` (`Testing/CareerBlueprintSuites.cs`,
+  windowed through `analysis/headless-limits.json`) renders the Bloodhawk and the Fury: lines span the picture as
+  framed and cover under a fifth of it, the engine pin stands on a drawn line aft on the Bloodhawk and forward on the
+  Fury, and every muzzle and pylon lands in the picture with the left wing's left of the right's.
+- Docs: new `HangarBlueprint`, `CareerRefitBlueprint` and `PlaneEngines` entries and index bullets; the
+  `HangarPreviewStage`, `CareerHangarSpread`, `CareerLogbookPage`, `OriginalLogbookScreen` and `ModPlanes` entries;
+  `docs/formats/mod-planes.md`'s `engines` key; the `--career-logbook` bullet in `docs/cli.md`.
+
+*The engine table* (the TODO below). A JSON object, `planes`, of stock model node to a list of `[x, y, z]` positions in
+metres, plane frame. Each is the middle of the model's `geometry/dontmove/staticpropN` disc (its `model_bbox` through
+the accumulated node transforms below the `player_*` root, read from `extracted/planes/nodes.json`): Hoplite
+`player_autogyro` (0.06, 0.22, -1.73); Hellhound `player_avenger` (-2.36, -0.89, -4.59) and (2.36, -0.89, -4.68);
+Balmoral `player_balmoral` (4.78, -1.76, -2.68) and (-4.83, -1.70, -2.90); Bloodhawk `player_bhawk` (0.00, -0.02, 4.68);
+Brigand `player_brigand` (0.00, 0.00, -2.10); Firebrand `player_fbrand` (-2.71, 0.41, 5.14) and (2.71, 0.41, 5.15); Fury
+`player_fury` (0.00, 0.00, -3.32); Kestrel `player_kestrel` (1.97, 0.11, -3.56) and (-1.97, 0.11, -3.56); Peacemaker
+`player_peacemaker` (0.00, 0.00, 3.75); Devastator `player_pfighter` (0.00, 0.00, 3.75); Warhawk `player_warhawk` (0.07,
+0.50, -4.54), (-8.20, 0.30, -4.00) and (8.21, 0.30, -4.00). The Bloodhawk, Devastator, Firebrand and Peacemaker carry
+theirs aft. A plane mod takes its parent's entry unless its `plane.json` names `engines`. The Hoplite's `staticrotor1`
+is its lifting rotor and is left out. (Evidence: traced-to-data.)
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:refit-blueprint[-2] --career-logbook
+--presentation=original --det --mute --frames=120`, with `--graphics=original` and with `--graphics=enhanced`), in the
+orchestrator's `.scratch/logbook/captures/C37/`: `refit-devastator-original.png` (the hangar aid's first plane, a
+Devastator, whose engine is at its back) shows the blue paper over the dimmed chart, the plane in white lines nose up
+with its canard, the E pin on the pusher prop at the tail, the four gun pairs' pins on their links, stepped apart round
+the wing roots, the pylons under each wing (two filled each side) with an H, NOSE 16/25 above, LEFT WING 19/25, TAIL
+19/25 and RIGHT WING 19/25 under it with each wing's "hardpoints: 2", the PARTS list (the engine, "twin .50 gun,
+damaged", "twin .40 gun", "twin .30 gun", "No gun") and REFIT SHEET Devastator 1 and WEIGHT 10,100 of 10,100 lb.
+`refit-brigand-original.png` (the third plane, the wrecked Brigand) shows its tractor engine's E on the nose, no guns,
+armour 0/25 and no hardpoints. The `-enhanced` captures are byte-identical to the `-original` ones.
+`crop-devastator-guns.png` zooms on the gun pins; `suite-bloodhawk-lines.png` and `suite-fury-lines.png` are the suite's
+bare line drawings.
+
+*Runs on lb-c37a:* units `HangarBlueprintTests`, `OriginalLogbookTests`, `ModPlanes*`, `HangarPreviewTests`,
+`OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`, `LogbookArtTests`, `ComposedBoardTests`,
+`FamilyOrderTests` and the suite-render tests, 217 passed; `-Filter menu-original` 36 passed; `-Filter career` 27 engine
+suites passed, `career-blueprint` among them.
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** REFIT on the Hangar spread rolls the plane's blueprint out over the chart: a top view with
 a pin on the engine, each gun slot, the armour, the hardpoints and the paint, each labelled with
@@ -2794,15 +2878,17 @@ through the same camera: a gun slot's pin from its firepoint pair, a hardpoint's
 pylon. The armour zones' labels come from the model's bounds. The engine's pin comes from a small
 table, one entry per airframe saying where the engine sits, because no marker names it and some
 planes carry it at the back; a mod plane takes its parent's entry unless its definition names one.
-<TODO: whether the plane on the blueprint is drawn as lines by a material of its own or as the lit
-model on the blue paper.> <TODO: whether the model stays turnable as it is in the original hangar,
-with the pins following the turned markers, or rests in the top view.> <TODO: what the hangar shows
-in place of the stage outside Enhanced, and what the blueprint shows there.> <TODO: how a gun
-group's two muzzles show, as one pin with a line to the other wing or as two linked pins.> <TODO:
-the engine table's form and its eleven entries, read from the models.> <TODO: what the original hangar shows that the
+The look (the user's call): "White line drawing", the model drawn as white edge lines by a blueprint material on the
+blue paper (part 1, above: a data pass and an edge pass). The view (the user's call): "Top view only", a fixed top view
+whose pins never move. Outside Enhanced (the user's call): "Render it anyway", the blueprint renders the model's top
+view offscreen in either mode, and Enhanced controls only the live hangar stage. A gun group (the user's call): "Two
+pins, linked", a pin on each muzzle of the firepoint pair joined by a thin line, one label per group (in part 1 the
+label is the pin's row in the PARTS list). The engine table: its form and eleven entries are in part 1's text above.
+<TODO: what the original hangar shows that the
 prototype does not, such as the description box, the figures, turret slots and the Paint tab's own
-controls (`docs/org/hangar.md`).> <TODO: the user's verdict on the prototype's refit screens,
-which were drawn after the decision to redraw REFIT.>
+controls (`docs/org/hangar.md`).> The user's verdict on the prototype's refit screens: build as prototyped, with two
+differences, the hardpoints split into left and right wing (a separate count and pin set per wing, landed in part 1)
+and a way to rename the plane, which is the work order's name box (part 2).
 
 **Model recommendation.** <TODO: not settled in the session.>
 

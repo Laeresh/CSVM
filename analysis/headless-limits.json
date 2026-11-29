@@ -4,6 +4,7 @@
   "headlessOnly": {
     "build-stamp-focus": "pushes a click at the logs icon's laid-out centre, which a headless window of no size places outside the viewport",
     "canopy-clumps": "reads each clump's place back from the clump MultiMesh's instance transforms, which the headless renderer keeps no instances for",
+    "career-blueprint": "renders a plane's top view into a viewport and reads its pixels back; headless renders none",
     "city-buildings": "reads every building stamp back from the box and near MultiMeshes' instance transforms, which the headless renderer keeps no instances for",
     "city-dressing": "runs the floor's variant pick on the GPU in a canvas and reads its pixels back; headless renders none",
     "cloud-puff-cutout-order": "counts rendered pixels in a viewport; headless renders none",

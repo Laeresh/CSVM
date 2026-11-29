@@ -1087,6 +1087,66 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheRefitBlueprint_PinsTheTopViewsParts_WithTheFitsWords_AndBackTakesItUp()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var plane = career.Current!.Planes[0];
+        var view = new CSVM.UI.Hangar.BlueprintView(0f, 0f, 40f, CSVM.UI.Hangar.HangarBlueprint.Width, CSVM.UI.Hangar.HangarBlueprint.Height);
+        var markers = new System.Collections.Generic.Dictionary<string, Godot.Vector3>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["firepoint7"] = new(-2f, 0f, -1f),
+            ["firepoint8"] = new(2f, 0f, -1f),
+            ["pylon1"] = new(-4f, 0f, 0.5f),
+            ["pylon2"] = new(4f, 0f, 0.5f),
+        };
+        var engine = new Godot.Vector3(0f, 0f, 2.5f);
+        CSVM.UI.Hangar.HangarBlueprint.Hold(CareerRefitBlueprint.Pose(plane),
+            new CSVM.UI.Hangar.Blueprint(null, view, markers, new Godot.Aabb(new(-5f, -1f, -3f), new(10f, 2f, 6f)), new[] { engine }));
+        shell.Logbook!.ShowBlueprint(0);
+
+        // The log lies shut on the Hangar tab: no cover and none of the spread's rows.
+        Assert.Equal(2, Highlighted(shell));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey || r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
+
+        // A pin on each muzzle of W1 joined by a thin line, one on the engine, one under each wing's pylons.
+        var board = shell.Compose();
+        var pins = board.Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("slot_pin.png.bin", StringComparison.Ordinal)).ToList();
+        (float X, float Y) At(Godot.Vector3 v) => CareerRefitBlueprint.OnBoard(view, view.Pixel(v));
+        bool Pinned((float X, float Y) at) => pins.Any(p => Math.Abs(p.X + (p.Width / 2f) - at.X) < 0.01f && Math.Abs(p.Y + (p.Height / 2f) - at.Y) < 0.01f);
+        Assert.True(Pinned(At(markers["firepoint7"])) && Pinned(At(markers["firepoint8"])) && Pinned(At(engine)));
+        Assert.Contains(board.Overlays.SelectMany(o => o.Strokes), s => s.Width == 1f
+            && Math.Abs(s.X1 - At(markers["firepoint7"]).X) < 0.01f && Math.Abs(s.X2 - At(markers["firepoint8"]).X) < 0.01f);
+        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("blueprint.png.bin", StringComparison.Ordinal));
+
+        // Each pin's words are the condition report's, the hardpoints counted per wing.
+        var lines = Lines(shell);
+        Assert.Contains(CareerHangarContent.EngineWords(plane), lines);
+        Assert.Contains(CareerHangarContent.GunWords(plane, 0) ?? "No gun", lines);
+        Assert.Contains("NOSE " + CareerHangarContent.ZoneWords(plane, ArmourZone.Nose), lines);
+        Assert.Contains("Left hardpoints: " + plane.Build.LeftHardpoints.ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
+        Assert.Contains("Right hardpoints: " + plane.Build.RightHardpoints.ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
+        Assert.Contains("REFIT SHEET", lines);
+        Assert.Contains(plane.Build.Name, lines);
+
+        // Back takes the blueprint up and the spread lies open again.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
+    }
+
+    [Fact]
+    public void TheRefitBlueprint_BeforeItsTopViewLands_WritesTheConditionReportOnTheBarePaper()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        state.Planes[0].Build.LeftHardpoints = 3;
+        shell.Logbook!.ShowBlueprint(0);
+
+        var lines = Lines(shell);
+        Assert.All(CareerHangarContent.FitLines(state, 0), l => Assert.Contains(l, lines));
+        Assert.DoesNotContain(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("slot_pin.png.bin", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheHangarSpread_QueuesMovesUpDropsAndQueuesAll_OnThePickedTicket()
     {
         var shell = Bridge(logbook: true, out var career);

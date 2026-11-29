@@ -26,8 +26,9 @@ internal class CareerLogbookPage
     /// <summary>The screen the page is.</summary>
     public OriginalScreen Screen { get; }
 
-    /// <summary>Whether the page lies in the open log, which the router lays over the table.</summary>
-    public bool Spread { get; }
+    /// <summary>Whether the page lies in the open log, which the router lays over the table. The Hangar's blueprint
+    /// lies on the table instead.</summary>
+    public virtual bool Spread { get; }
 
     /// <summary>The logbook's router, holding the tabs and the doors between screens.</summary>
     protected OriginalLogbookScreen Router { get; }
