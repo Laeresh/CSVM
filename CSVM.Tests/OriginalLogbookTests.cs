@@ -178,6 +178,54 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void ASpread_LaysTheChartsSheetUnderTheLog_DimmedByItsVeil()
+    {
+        var shell = Bridge(out _);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        var order = shell.Compose().InDrawOrder().ToList();
+        int sheet = order.FindIndex(s => s is BoardPicture p && p.Art.Name == CareerChartPage.ChartArt);
+        int veil = order.FindIndex(s => s is BoardFill { R: 26, G: 15, B: 8, Opacity: 0.5f });
+        int page = order.FindIndex(s => s is BoardPicture p && p.Art.Name.EndsWith("page_left.png.bin", StringComparison.Ordinal));
+        Assert.True(sheet >= 0 && sheet < veil && veil < page, $"sheet {sheet}, veil {veil}, page {page}");
+    }
+
+    [Fact]
+    public void ASpread_LaysTheChartsNotesAroundTheLog_AndNoneOfTheirTextOverIt()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        var order = shell.Compose().InDrawOrder().ToList();
+        int veil = order.FindIndex(s => s is BoardFill { R: 26, G: 15, B: 8, Opacity: 0.5f });
+        var chart = new[] { "STANDING ORDERS", "COMING EVENTS", "FLIGHT LOG" }.Concat(CareerChartContent.Orders(career.Current!)).ToList();
+
+        // The telegram's heading starts left of the log, under the veil; the closed log's plate is written too.
+        var under = order.Take(veil).OfType<BoardLine>().ToList();
+        Assert.Contains(under, l => l.Text == "STANDING ORDERS" && l.X < CareerLogbookChrome.LogX);
+        Assert.Contains(under, l => l.Text == "FLIGHT LOG");
+
+        // From the veil on, the log and its spread: no chart text is written over them.
+        Assert.DoesNotContain(order.Skip(veil).OfType<BoardLine>(), l => chart.Contains(l.Text));
+    }
+
+    [Fact]
+    public void ASpread_ListsNoRowOfTheChart_SoItsPaperTakesNoPress()
+    {
+        var shell = Bridge(out _);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerChartPage.PortRowPrefix, StringComparison.Ordinal)
+            || r.Key is CareerChartPage.TravelKey or CareerChartPage.ComingKey or OriginalLogbookScreen.ClosedLogKey
+                or CareerBridgePage.WaitKey or CareerBridgePage.SkipKey or CareerBridgePage.EventSortieKey);
+
+        // A press on the telegram left of the log, or on the closed log's part right of it, leaves the spread as it was.
+        var focus = shell.FocusedKey;
+        Click(shell, 60f, 120f);
+        Click(shell, 1000f, 500f);
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        Assert.Equal(focus, shell.FocusedKey);
+    }
+
+    [Fact]
     public void TheHub_PicksAPortOnItsPin_AndTravelOnItsTagSavesTheArrival()
     {
         var shell = Bridge(out var career);
@@ -3141,11 +3189,11 @@ public class OriginalLogbookTests
     private static System.Collections.Generic.List<OriginalRow> StandingRows(OriginalShell shell, bool right) =>
         shell.Rows.Where(r => r.Key.StartsWith(CareerStandingSpread.StandingRowPrefix, StringComparison.Ordinal) && OnPage(r, right)).ToList();
 
-    // The lines written on one page of the open log, its overlays' included.
+    // The lines written on one page of the open log, its overlays' included: from the log's paper on, so not the chart's under it.
     private static System.Collections.Generic.IEnumerable<BoardLine> Lines(OriginalShell shell, bool page)
     {
         float x = page ? CareerLogbookChrome.RightPageX : CareerLogbookChrome.LeftPageX;
-        return shell.Compose().Overlays.SelectMany(o => o.Lines).Where(l => l.X >= x && l.X < x + CareerLogbookChrome.PageWidth && l.Y > CareerLogbookChrome.PageY);
+        return shell.Compose().Overlays.SkipWhile(o => !o.Pictures.Any(p => p.Art.Name.EndsWith("page_left.png.bin", StringComparison.Ordinal))).SelectMany(o => o.Lines).Where(l => l.X >= x && l.X < x + CareerLogbookChrome.PageWidth && l.Y > CareerLogbookChrome.PageY);
     }
 
     // A taken contract flown from the Contracts spread onto its briefing, `setup` run on the career before FLY.

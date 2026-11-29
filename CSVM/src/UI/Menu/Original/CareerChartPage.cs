@@ -218,36 +218,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(layers);
-        if (Follow() is not { } state)
+        if (Follow() is { } state)
         {
-            return;
-        }
-
-        float caption = ChromeType.Size(ChromeSize.Caption), note = ChromeType.Size(ChromeSize.Note);
-        Paper(layers, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
-        Paper(layers, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
-        var figures = CareerChartContent.Figures(state);
-        Paper(layers, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
-        ComposeWatches(layers, state, Watches);
-
-        var picked = _pick is { } pick ? CareerPorts.All[pick] : null;
-        var moored = CareerMapContent.StatusLines(state, _trip);
-        Paper(layers, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
-        if (picked != null)
-        {
-            // TRAVEL stands on the tag, so it turns with the tag's card.
-            var (tx, ty) = TagAt(picked);
-            var tag = CareerLogbookChrome.Card(TagTilt, tx + (TagWidth / 2f), ty + (TagHeight / 2f));
-            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked), CareerChartPage.Sheets.PinAt(picked), TagHeight);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (rows[i].Key == CareerChartPage.TravelKey)
-                {
-                    Chrome.ComposePlaque(rows[i], i == focus && !Chrome.Host.DialogOpen, tag);
-                }
-            }
-
-            layers.AddPage(tag, 0f);
+            ComposePaper(state, _pick is { } pick ? CareerPorts.All[pick] : null, rows, focus, layers);
         }
     }
 
@@ -309,6 +282,26 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
     }
 
+    /// <summary>The chart under an open spread, dimmed by the log's veil and covered by its pages. It draws the map with
+    /// no port picked, the paper and the closed log. It lists no row, so none of it takes a press or the cursor.</summary>
+    internal void ComposeUnder(BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        if (Follow() is not { } state)
+        {
+            return;
+        }
+
+        CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null);
+        ComposePaper(state, null, Array.Empty<OriginalRow>(), -1, layers);
+        var closed = new OriginalRow(OriginalLogbookScreen.ClosedLogKey, "FLIGHT LOG", OriginalRowKind.TextButton,
+            ClosedLog.X, ClosedLog.Y, ClosedLog.Width, ClosedLog.Height, false, 0, null);
+        // Laid as a page, as on the Chart, so the cities' strokes on the sheet stay under its cover.
+        var cover = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        Chrome.ComposeClosedLog(closed, state.Name, focused: false, cover);
+        layers.AddPage(cover, 0f);
+    }
+
     private static bool Covers((float X, float Y) spot, (float X, float Y) pin) =>
         Overlaps((spot.X, spot.Y, TagWidth, TagHeight), (pin.X - PinClear, pin.Y - PinClear, 2f * PinClear, 2f * PinClear));
 
@@ -331,6 +324,36 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
     // A fitted paper's body height for its heading and lines, never past the most.
     private static float Fitted(float most, int lines) => Math.Min(most, (2f * Pad) + Pitch + 2f + (lines * Pitch));
+
+    // The paper over the map, and the picked port's tag carrying TRAVEL when one is picked.
+    private void ComposePaper(CareerState state, Port? picked, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        float caption = ChromeType.Size(ChromeSize.Caption), note = ChromeType.Size(ChromeSize.Note);
+        Paper(layers, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
+        Paper(layers, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
+        var figures = CareerChartContent.Figures(state);
+        Paper(layers, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
+        ComposeWatches(layers, state, Watches);
+
+        var moored = CareerMapContent.StatusLines(state, _trip);
+        Paper(layers, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
+        if (picked != null)
+        {
+            // TRAVEL stands on the tag, so it turns with the tag's card.
+            var (tx, ty) = TagAt(picked);
+            var tag = CareerLogbookChrome.Card(TagTilt, tx + (TagWidth / 2f), ty + (TagHeight / 2f));
+            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked), CareerChartPage.Sheets.PinAt(picked), TagHeight);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Key == CareerChartPage.TravelKey)
+                {
+                    Chrome.ComposePlaque(rows[i], i == focus && !Chrome.Host.DialogOpen, tag);
+                }
+            }
+
+            layers.AddPage(tag, 0f);
+        }
+    }
 
     // The open career. Another gang's opening drops the pick and the trip told of.
     private CareerState? Follow()

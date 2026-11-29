@@ -455,6 +455,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         page.ComposeTable(layers);
         if (page.Spread)
         {
+            // The log opens over the chart, whose paper its veil dims and its pages cover (PLAN-career-logbook A3).
+            ((CareerChartPage)_pages[0]).ComposeUnder(layers);
+
             // The open log is laid on its own, so a page's fills (a picked row's wash) draw over its paper.
             var paper = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
             CareerLogbookChrome.ComposeLog(paper);

@@ -461,6 +461,21 @@ dialog draws over the log and its spine.
 
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
+*The chart under every spread.* The user asked: "did we not decide that the chart stays visible behind
+the logbook other elements openened above ?" The spreads had drawn bare table under the log. Now
+`OriginalLogbookScreen.Compose` lays `CareerChartPage.ComposeUnder` under every spread before the log:
+the map sheet with its nations, cities and the moored zeppelin, then the telegram, the notes, the
+stopwatches, the moored note and the closed log, all dimmed by the log's veil, their text under the
+log covered by its pages. The picked port is neither ringed nor tagged there, since TRAVEL cannot be
+pressed through the log. No row of the chart is listed on a spread, so its paper takes no press or
+focus. The Chart tab, the refit, the sortie frame and the roster shelf draw as before. Tests in
+`OriginalLogbookTests`: `ASpread_LaysTheChartsSheetUnderTheLog_DimmedByItsVeil`,
+`ASpread_LaysTheChartsNotesAroundTheLog_AndNoneOfTheirTextOverIt`,
+`ASpread_ListsNoRowOfTheChart_SoItsPaperTakesNoPress`; the page-line helper reads from the log's
+paper on. Captures in `.scratch/logbook/captures/chart-behind/`.
+
+**Verified.** On the branch: `-Filter career` passed (units 9736, 27 engine suites, 14 goldens hash-identical), `-Filter menu-original` 36 and `-Filter menu` 46 engine suites; the captures show the dimmed chart around the log with no chart text on its pages. The complete battery follows on the merged career branch.
+
 **Original approach (kept for reference).**
 
 **Goal.** With the log open, the chart's paper notes and their text stay visible, dimmed, around
