@@ -142,7 +142,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the land
 
 3. ☑ B3 Profile and tiles: rolling land, dry breaks, rare butte
-4. ☐ B4 The survey grid, field kinds and drought patches
+4. ☑ B4 The survey grid, field kinds and drought patches
 
 ### Wave C, the models
 
@@ -323,7 +323,40 @@ obliques, Rich on and off); the desert's world hash unmoved (seeds 1 to 40, both
 **⚠ Traps.** Every profile key is required, and a new group lays nothing in the desert and island
 profiles. Natural ground keeps the no-grid rule.
 
-## B4 ☐ The survey grid, field kinds and drought patches
+## B4 ☑ The survey grid, field kinds and drought patches
+
+**Landed.** A new profile group, `fields` (`seed_share` 0 in the desert and islands), and `GeneratedWorld.Grid.LayFields`
+after the pads. Quarter-quarter lines (402.336 m, every fourth a section line) run across each axis from a seeded origin,
+each rounded to its nearest quad edge (`Grid.SurveyX`, `SurveyZ`), so fields are 6 or 7 quads and the grid drifts against
+the tiles. A quad is clear inside the border strip, on sand, with no corner carved over 1 m, off pads (a pad is a clearing:
+no corner on one), paving and the held boxes. A field is laid whole or not at all, so every field edge is a survey line:
+each of its quads must be clear and off the rock and scrub edge fields, and `keep_share` 0.5 of them no steeper than 0.1
+and off a draw's side (`bed_above` 0.35). Clipping fields per quad, the first try, drew stair-stepped outlines along
+the draws and the breaks. Each quarter section is one farm growing one crop, and `odd_share` 0.25 of its fields draw their own (the user's verdict on the first montage: the grid reads in half-mile blocks). A seeded hash picks each crop (`pasture_share` 0.04 of quarter sections stay prairie whole, then wheat 0.55 with
+half of it young, fallow 0.3, stubble the rest); the field draws whole over its sand in the profile's own ground
+(`grounds.wheat_ripe` and the others, optional entries, so `plains_ground.py`'s `FILES` is gone and every picture
+regenerates byte-identical; the wheat is then muted 0.15 and the fallow 0.08 toward the stubble and prairie mean, `MUTE`), with no rock or scrub fade. Rows turn on alternate fields (a chequerboard) by a u/v swap
+at the one UV line; the ground normal's cotangent frame takes both UV derivatives, so a swap lights as a mirror does.
+Drought on half the seeds: `Grid.Scour` cuts 10 to 30 % of the field quads (seeded share, by a quantile of a 900 m
+noise) along the noise contour, scoured earth inside, and the beach edge overlay (drift sand) lines field edges and
+fence lines within `drift_band` 0.03 of it. Tracks: every section line and 0.25 of the half-mile lines' sections, where
+both quads beside the line are clear and no steeper than 0.15, so they stop at the breaks and pads; `AddSurvey` draws
+A2's strip per tracked side and the junction per corner where two tracked sides meet. `Grid.TrackAt`/`LayTrack` are
+D7's way in for farm lanes. Stones keep off fields. Fields and tracks stop at the border strip, which the map edge
+repeats as prairie. A field edge on a tile seam shows nothing: every field texture is world-mapped and the seam's
+heights and normals are shared.
+
+Over seeds 1 to 20, on the central 12 km (inside the border strip), by quad:
+
+| Measure | Now | A1 target |
+|---|---|---|
+| Fields, share of the map | 71.6 % mean (59 to 74 on breaks seeds, 74 to 87 without) | 65 to 75 % |
+| Prairie (incl. the breaks band's grass) | 24.3 % (12.6 to 33.3) | 15 to 25 % |
+| Breaks earth | 4.2 % of the map, all seeds | 3 to 10 % on breaks seeds |
+| Wheat / fallow / stubble, of field area | 55.9 (ripe 28.2, young 27.7) / 29.8 / 14.3 % | 55 / 30 / 15 % |
+| Drought seeds, scoured share of field area there | 10 of 20, 15 to 29 %, mean 21 % | half the seeds, 10 to 30 % |
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** A true-mile survey grid laid in world space over the rolling land, its lines snapped to quad
 edges, its quarter-quarters textured as wheat, fallow and stubble with alternating row directions, the

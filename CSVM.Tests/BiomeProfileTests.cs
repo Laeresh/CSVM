@@ -63,6 +63,8 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"beach_top\": 20,", "\"beach_tops\": 20,")));
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace(", \"edge\": \"desert_scrub_edge\"", string.Empty)));
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("[0.18, 0.30, 0.34]", "[0.18, 0.30]")));
+        // A survey grid with no field grounds named.
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"seed_share\": 0, \"section_metres\"", "\"seed_share\": 1, \"section_metres\"")));
         const string layouts = "[\"landlocked\", \"coast\"]";
         Assert.Equal(new[] { BiomeProfile.Landlocked, BiomeProfile.Coast }, BiomeProfile.Parse(json).Sea.Layouts);
         foreach (var bad in new[] { "[]", "[\"landlocked\", \"coastal\"]", "[\"coast\", \"coast\"]" })
@@ -120,7 +122,7 @@ public class BiomeProfileTests
     {
         var desert = BiomeProfile.Load(DesertPath);
         Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells", "volcanoes.cones",
-            "pads.small_min", "pads.small_max", "pads.medium_min", "pads.medium_max", "pads.large_min", "pads.large_max", "mesas.count_min", "mesas.count_max" },
+            "pads.small_min", "pads.small_max", "pads.medium_min", "pads.medium_max", "pads.large_min", "pads.large_max", "mesas.count_min", "mesas.count_max", "fields.split" },
             BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));
         Assert.DoesNotContain(BiomeProfile.Numbers, n => n.Key.StartsWith("map.sea_colour", StringComparison.Ordinal));
         Assert.Equal((130.0, 0.7, 2.0), (desert.Number("hills.depth"), desert.Number("rock_slope"), desert.Number("sea.noise_gain")));

@@ -8,7 +8,12 @@
     "scrub": { "replaces": "terpat01", "texture": "plains_drift", "bare": "plains_drift_bare", "edge": "plains_drift_edge" },
     "rock": { "replaces": "cliff01", "texture": "plains_breaks", "edge": "plains_breaks_edge" },
     "paved": { "texture": "desert_paved" },
-    "beach": { "texture": "plains_drift", "edge": "plains_drift_edge" }
+    "beach": { "texture": "plains_drift", "edge": "plains_drift_edge" },
+    "wheat_ripe": { "texture": "plains_wheat_ripe" },
+    "wheat_young": { "texture": "plains_wheat_young" },
+    "fallow": { "texture": "plains_fallow" },
+    "stubble": { "texture": "plains_stubble" },
+    "scoured": { "texture": "plains_scoured" }
   },
   "rock_slope": 0.15,
   "beach_top": 20,
@@ -72,5 +77,11 @@
   "mesas": {
     "seed_share": 0.4, "count_min": 1, "count_max": 3, "height_min": 40, "height_max": 90, "radius_min": 300, "radius_max": 750, "rag": 0.12,
     "cap": 25, "cliff_slope": 0.55, "cliff_share": 0.55, "talus_slope": 0.18, "blend": 20, "near_metres": 1500
+  },
+  "fields": {
+    "seed_share": 1, "section_metres": 1609.344, "split": 4, "pasture_share": 0.04, "wheat_share": 0.55, "fallow_share": 0.3, "young_share": 0.5, "odd_share": 0.25,
+    "max_slope": 0.1, "bed_above": 0.35, "keep_share": 0.5, "drought_share": 0.5, "scoured_min": 0.1, "scoured_max": 0.3, "scour_metres": 900, "drift_band": 0.03,
+    "half_track_share": 0.25, "track_slope": 0.15, "track_edge": "plains_track_edge", "track_junction": "plains_track_junction"
   }
 }
+

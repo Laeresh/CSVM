@@ -130,7 +130,8 @@ public sealed class GeneratedStones
                 float h01 = grid.At(qx * stride, (qz + 1) * stride), h11 = grid.At((qx + 1) * stride, (qz + 1) * stride);
                 float slope = new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * m);
                 bool scree = ground != GeneratedWorld.Ground.Rock && RockBeside(grid, qx, qz);
-                float rate = PerHectare(t, ground, scree, slope, grid.Density(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m)));
+                // A worked field is cleared of stones.
+                float rate = grid.FieldAt(qx, qz) != GeneratedWorld.Field.None ? 0f : PerHectare(t, ground, scree, slope, grid.Density(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m)));
                 float expected = rate * m * m / 10000f;
                 int n = (int)expected + (Unit(grid.Seed, qx, qz, -1) < expected - (int)expected ? 1 : 0);
                 for (int i = 0; i < n; i++)

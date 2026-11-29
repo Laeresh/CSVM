@@ -53,6 +53,75 @@ public class GeneratedWorldTests
         }
     }
 
+    /// <summary>The Plains' survey grid: lines a quarter-quarter mile apart on quad edges, every fourth a section line. So fields
+    /// are 6 or 7 quads and the mile holds on average. Fields cover most of the map at the profile's kind shares, keep off
+    /// pads, and a turned field's quads swap u and v. Tracks run only on section and half-mile lines and off pads. The
+    /// desert lays no grid.</summary>
+    [Fact]
+    public void APlainsWorldLaysASurveyGridOfSnappedFieldsAndTracks()
+    {
+        Assert.False(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Fielded);
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        var gz = HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(gz, 2, plains);
+        var g = gz.Generated!;
+        var f = g.Profile.Fields;
+        Assert.True(g.Fielded && !g.Drought);
+        foreach (var lines in new[] { g.SurveyX, g.SurveyZ })
+        {
+            float metres = f.SectionMetres / f.Split;
+            Assert.Equal(2, lines[0].Level);
+            for (int k = 1; k < lines.Count; k++)
+            {
+                Assert.InRange(lines[k].Edge - lines[k - 1].Edge, 6, 7);
+                Assert.InRange(((lines[k].Edge - lines[0].Edge) * GeneratedWorld.MeshMetres) - (k * metres), -GeneratedWorld.MeshMetres, GeneratedWorld.MeshMetres);
+                Assert.Equal(k % f.Split == 0, lines[k].Level == 2);
+            }
+        }
+
+        int border = (int)MathF.Round(g.BorderMetres / GeneratedWorld.MeshMetres), inner = 0, fields = 0, wheat = 0;
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        for (int qz = 0; qz < g.Quads; qz++)
+        {
+            for (int qx = 0; qx < g.Quads; qx++)
+            {
+                var field = g.FieldAt(qx, qz);
+                bool inside = qx >= border && qz >= border && qx < g.Quads - border && qz < g.Quads - border;
+                inner += inside ? 1 : 0;
+                fields += field != GeneratedWorld.Field.None ? 1 : 0;
+                wheat += field is GeneratedWorld.Field.WheatRipe or GeneratedWorld.Field.WheatYoung ? 1 : 0;
+                Assert.True(inside || field == GeneratedWorld.Field.None);
+                bool pad = g.PadAt(x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres));
+                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                {
+                    Assert.False(pad && (field != GeneratedWorld.Field.None || g.TrackAt(qx, qz, dx, dz)), $"a field or track on a pad at quad {qx},{qz}");
+                    int edge = dx != 0 ? qx + Math.Max(dx, 0) : qz + Math.Max(dz, 0);
+                    Assert.True(!g.TrackAt(qx, qz, dx, dz) || (dx != 0 ? g.SurveyX : g.SurveyZ).Any(l => l.Edge == edge && l.Level > 0), $"a track off the section and half-mile lines at quad {qx},{qz}");
+                }
+            }
+        }
+        Assert.Contains(g.Pads, p => p.Size != GeneratedWorld.PadSize.Large);
+        Assert.InRange((float)fields / inner, 0.65f, 0.9f);
+        Assert.InRange((float)wheat / fields, f.WheatShare - 0.05, f.WheatShare + 0.05);
+
+        // Along a field quad's first side (x0, z0) to (x0, z1) u holds and v runs a quarter repeat, or the other way when turned.
+        var materials = new[] { "plains_wheat_ripe", "plains_wheat_young", "plains_fallow", "plains_stubble" }
+            .Select(n => gz.Materials.FindIndex(m => m.TextureName == n + ".tif")).ToHashSet();
+        int turned = 0, plain = 0;
+        foreach (var mesh in gz.Meshes)
+        {
+            foreach (var p in mesh.Polygons.Where(p => materials.Contains(p.MaterialIndex)))
+            {
+                var a = mesh.Vertices[p.VertexIndices[0]];
+                bool turn = g.TurnedAt((int)MathF.Floor((a.X - x0) / GeneratedWorld.MeshMetres), (int)MathF.Floor((a.Z - z0) / GeneratedWorld.MeshMetres));
+                var step = (p.UvCoords![1] - p.UvCoords[0]).Abs();
+                Assert.Equal(turn ? new Vector2(0.25f, 0f) : new Vector2(0f, 0.25f), step.Snapped(new Vector2(1e-3f, 1e-3f)));
+                (turned, plain) = turn ? (turned + 1, plain) : (turned, plain + 1);
+            }
+        }
+        Assert.True(turned > 0 && plain > 0, $"{turned} turned and {plain} plain field polygons");
+    }
+
     /// <summary>The stage spec reads a biome a profile names, landlocked or with a coast its profile offers, with or without
     /// a seed, and nothing else. A refused biome's warning lists the known ones.</summary>
     [Fact]
