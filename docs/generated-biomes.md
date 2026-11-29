@@ -18,7 +18,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS` | Written by hand on `ground_textures.py` |
 | `<biome>_*.png.bin` and `hd/` | The ground pictures, 256 px and 1024 px | `python <biome>_ground.py` |
-| `career_ports.json` row, `CareerTunes.CargoPortGoods` row | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
+| `career_ports.json` row, its trade goods (`dear`, `cheap`) among its fields | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
 
 Every profile key is required. A group a biome does not use gets values that lay nothing, in every other profile
 too, so a new group never changes an older biome.

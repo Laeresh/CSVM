@@ -84,9 +84,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         return (Math.Clamp(at.X, window.ScreenX0 + inset, window.ScreenX1 - inset), Math.Clamp(at.Y, window.ScreenY0 + inset, window.ScreenY1 - inset));
     }
 
-    /// <summary>The pencilled start mark and its line to the first pinned objective. Then one numbered pin per objective
-    /// at the middle of its sites, and one red pin per clump of threats. A pin for several carries their count. Every pin
-    /// stands clear: one that would overlap another moves aside on a pencilled leader. The flight check's and the debrief's
+    /// <summary>The pencilled start mark and its line to the first pinned objective. Then numbered pins on each objective's
+    /// sites (their middle, or each base pad they stand on), red pins on threat clumps, each counted. Every pin stands
+    /// clear: one that would overlap another moves aside on a pencilled leader. The flight check's and the debrief's
     /// charts show them too, and answers where each pinned objective's head stands for the debrief's stamps. On
     /// <paramref name="motion"/> the pins drop in one by one after the unroll and the line to the first marches.</summary>
     internal static IReadOnlyList<(int Objective, float X, float Y)> ComposePins(EscapeMap window, BoardLayers layers, MissionSpec mission,
@@ -109,10 +109,12 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var objectives = new List<(int Index, BriefingPoint At, int Count)>();
         for (int i = 0; i < mission.Objectives.Count; i++)
         {
-            var sites = CareerSortieDraft.Sites(mission, mission.Objectives[i]);
-            if (sites.Count > 0 && Mean(sites) is var (x, z) && window.TryProject(x, z, out var at))
+            foreach (var (x, z, count) in CareerSortieDraft.PinGroups(mission, CareerSortieDraft.Sites(mission, mission.Objectives[i])))
             {
-                objectives.Add((i, at, sites.Count));
+                if (window.TryProject(x, z, out var at))
+                {
+                    objectives.Add((i, at, count));
+                }
             }
         }
 
@@ -370,8 +372,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         for (int i = 0; draft.Mission is { } mission && i < mission.Objectives.Count; i++)
         {
             var o = mission.Objectives[i];
-            var sites = CareerSortieDraft.Sites(mission, o);
-            bool pinned = window != null && sites.Count > 0 && Mean(sites) is var (cx, cz) && window.TryProject(cx, cz, out _);
+            bool pinned = window != null && CareerSortieDraft.PinGroups(mission, CareerSortieDraft.Sites(mission, o)).Any(g => window.TryProject(g.X, g.Z, out _));
             string line = (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o);
             objectives.Add((line + ".", pinned ? Number(i) : null));
         }

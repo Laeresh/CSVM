@@ -59,6 +59,29 @@ public class CareerCargoTests
     }
 
     [Fact]
+    public void EachPortsGoods_ReadFromTheTable()
+    {
+        var goods = new Dictionary<string, (GoodsKind?, GoodsKind?)>
+        {
+            ["kapuai"] = (GoodsKind.Fuel, GoodsKind.Liquor),
+            ["neah-bay"] = (GoodsKind.Medicine, GoodsKind.Munitions),
+            ["la-push"] = (GoodsKind.Munitions, GoodsKind.Medicine),
+            ["astoria"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
+            ["hollywood"] = (GoodsKind.Liquor, GoodsKind.MachineParts),
+            ["catalina"] = (GoodsKind.Valuables, GoodsKind.Medicine),
+            ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
+            ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
+            ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
+            ["waimea"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
+        };
+        Assert.Equal(goods, CareerPorts.All.ToDictionary(p => p.Id, p => (p.Dear, p.Cheap)));
+
+        // A port naming no goods sells every kind at the base.
+        var plain = CareerPorts.Start with { Dear = null, Cheap = null };
+        Assert.All(System.Enum.GetValues<GoodsKind>(), k => Assert.Equal(1.0, Cargo.PortFactor(k, plain, CareerTunes.Default)));
+    }
+
+    [Fact]
     public void SellingCargo_PaysTheMooredPortsPrice()
     {
         var state = Gang(2);

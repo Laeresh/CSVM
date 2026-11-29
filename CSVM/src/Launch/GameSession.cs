@@ -503,8 +503,7 @@ public partial class GameSession : Node3D
     internal PauseState? Pause => _pauseState;
 
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
-    /// flight is its host's, which restarts it for every machine. A career sortie's does not: a
-    /// restart reports nothing and would undo its damage, so leaving is a quit, a failure.</summary>
+    /// flight is its host's, which restarts it for every machine.</summary>
     internal bool RestartOffered => _wire.Link is null or { IsHost: true };
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
@@ -723,6 +722,10 @@ public partial class GameSession : Node3D
         if (_career != null)
         {
             _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));
+            if (_careerSortieEnded == null)
+            {
+                _career.FlewOut += OfferRestartAfterFlyOut;
+            }
             _career.Mooring.FilmPlaying = () => _cutscene?.Playing == true;
             _career.Mooring.BeginLaunchFilm = () => _cutscene?.BeginScripted(Mooring.LaunchFilm) == true;
             _career.Mooring.EndLaunchFilm = () => _cutscene?.EndScripted();
@@ -1402,6 +1405,15 @@ public partial class GameSession : Node3D
 
         Log.Info("core", $"campaign: {result.Outcome}, handing '{profile}' back to the menu's debrief");
         _campaignMissionEnded(profile, result);
+    }
+
+    // A launch with no menu has nothing to take over on black, so the fade lifts under the pause
+    // board. Its Restart rebuilds the sortie and its Exit leaves, as after a crash.
+    private void OfferRestartAfterFlyOut()
+    {
+        _career!.FadeLifted = true;
+        _pauseState?.TryToggle(0);
+        Log.Info("core", $"career: flown out with no menu to return to, the pause board offers Restart and Exit");
     }
 
     // What the start cover waits for. An intro owns the eye, so its camera having posed the rigs is

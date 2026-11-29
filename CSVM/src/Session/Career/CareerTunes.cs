@@ -389,24 +389,8 @@ public sealed class CareerTunes
         [GoodsKind.Valuables] = 1200,
     };
 
-    /// <summary>Per port id, the goods it pays <see cref="CargoDearFactor"/> for and the goods it pays
-    /// <see cref="CargoCheapFactor"/> for; every other kind, and a port not listed, pays the base.
-    /// Provisional, the user to confirm.</summary>
-    public IReadOnlyDictionary<string, (GoodsKind Dear, GoodsKind Cheap)> CargoPortGoods { get; init; } =
-        new Dictionary<string, (GoodsKind Dear, GoodsKind Cheap)>(StringComparer.Ordinal)
-        {
-            ["kapuai"] = (GoodsKind.Fuel, GoodsKind.Liquor),
-            ["neah-bay"] = (GoodsKind.Medicine, GoodsKind.Munitions),
-            ["la-push"] = (GoodsKind.Munitions, GoodsKind.Medicine),
-            ["astoria"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
-            ["hollywood"] = (GoodsKind.Liquor, GoodsKind.MachineParts),
-            ["catalina"] = (GoodsKind.Valuables, GoodsKind.Medicine),
-            ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
-            ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
-            ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
-            ["waimea"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
-        };
-
+    /// <summary>What a port pays for its <see cref="Port.Dear"/> goods and for its <see cref="Port.Cheap"/> goods,
+    /// times the base. Provisional, the user to confirm.</summary>
     public double CargoDearFactor { get; init; } = 1.3;
 
     public double CargoCheapFactor { get; init; } = 0.8;

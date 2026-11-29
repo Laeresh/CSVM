@@ -53,9 +53,8 @@ public static class Cargo
     public static double PortFactor(GoodsKind kind, Port port, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
-        return !tunes.CargoPortGoods.TryGetValue(port.Id, out var goods) ? 1.0
-            : kind == goods.Dear ? tunes.CargoDearFactor
-            : kind == goods.Cheap ? tunes.CargoCheapFactor
+        return kind == port.Dear ? tunes.CargoDearFactor
+            : kind == port.Cheap ? tunes.CargoCheapFactor
             : 1.0;
     }
 

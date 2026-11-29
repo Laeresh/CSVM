@@ -588,8 +588,8 @@ landmarks are the pattern (`git log --grep="generated-biomes C15"`).
 **Goal.** Amarillo's board offers the Plains contracts (grain, cattle, helium), and every career job flies
 over a Plains world.
 
-**Evidence (confidence: lead-only).** `generated-biomes.md` step 5: a `career_ports.json` row and a
-`CareerTunes.CargoPortGoods` row, appended so saved port indices stand.
+**Evidence (confidence: lead-only).** `generated-biomes.md` step 5: a `career_ports.json` row with its trade
+goods, appended so saved port indices stand.
 
 **Approach.** <TODO>
 

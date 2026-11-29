@@ -1507,6 +1507,7 @@ internal static class CareerSuites
             $"the auto-land plays '{landings.LastStarted}' from {started:0.0} s and its mission-complete code ends the sortie on the hook by {flown:0.0} s (on the hook {career.LeavingOnHook}, flown out {career.FlownOut}, ferried {handed?.Result.Ferried})");
         ctx.Check(started >= 0f && flown - started > MinHookupFilm,
             $"the hookup film plays its camera and player scripts for {flown - started:0.0} s, past {MinHookupFilm:0} s, before its code");
+        NoMenuBoard(ctx, session, career);
         ctx.Note($"launch hang {hang:0.#} s; hookup film from {started:0.0} s to the fade's end at {flown:0.0} s");
         if (handed == null)
         {
@@ -2412,7 +2413,7 @@ internal static class CareerSuites
         career.Step(1f / 60f);
         ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false, Quit: false } end && end.Met.Count == career.Mission.Objectives.Count,
             $"every target and enemy down ends the sortie won: primary {career.Ending?.PrimaryMet}, {career.Ending?.Met.Count} of {career.Mission.Objectives.Count} objectives");
-        FlyOut(ctx, career, captain);
+        FlyOut(ctx, session, career, captain);
         var result = career.Ending?.Result;
         var report = result?.Planes.FirstOrDefault(p => p.Plane == 0);
         int fired = report?.RoundsFired.Values.Sum() ?? 0;
@@ -2456,7 +2457,7 @@ internal static class CareerSuites
     }
 
     // The fly-out after a win: the seat keeps its stick, and a crash in it changes nothing settled.
-    private static void FlyOut(TestContext ctx, CareerDirector career, FlightController captain)
+    private static void FlyOut(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         if (career.Ending is not { } end)
         {
@@ -2481,8 +2482,16 @@ internal static class CareerSuites
         career.Step(0.35f);
         float midFade = career.LeavingFade;
         career.Step(0.5f);
-        ctx.Check(midFade is > 0f and < 1f && career.FlownOut && career.LeavingFade == 1f,
-            $"the last {CareerDirector.FlyOutFadeSeconds} s fade to black ({midFade:0.00} midway) and the {CareerDirector.FlyOutSeconds} s fly-out ends black");
+        ctx.Check(midFade is > 0f and < 1f && career.FlownOut,
+            $"the last {CareerDirector.FlyOutFadeSeconds} s fade to black ({midFade:0.00} midway) and the {CareerDirector.FlyOutSeconds} s fly-out ends");
+        NoMenuBoard(ctx, session, career);
+    }
+
+    // A launch with no menu: once flown out, the fade lifts under the pause board and its Restart.
+    private static void NoMenuBoard(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        ctx.Check(career.FadeLifted && career.LeavingFade == 0f && session.Pause is { Paused: true } && session.Boards?.PauseRestart != null,
+            $"with no menu to return to, the fade lifts (fade {career.LeavingFade}) under the pause board (paused {session.Pause?.Paused}) and its Restart ({session.Boards?.PauseRestart != null})");
     }
 
     // A fresh gang whose wingman carries a damaged gun and engine from an earlier sortie.

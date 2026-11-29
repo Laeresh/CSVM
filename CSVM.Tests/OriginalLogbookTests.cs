@@ -1059,6 +1059,41 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheBriefing_PinsAStrikeOnEachBasePadItsBuildingsStandOn()
+    {
+        var shell = Briefed(out var career);
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var pads = new[]
+        {
+            new PadSite(CSVM.Mech3.GeneratedWorld.PadSize.Medium, new Godot.Vector3(-1500f, 0f, 300f), 85f, 0f),
+            new PadSite(CSVM.Mech3.GeneratedWorld.PadSize.Small, new Godot.Vector3(1200f, 0f, -900f), 30f, 0f),
+        };
+        var mission = Sortie(JobType.Strike) with
+        {
+            Targets = new[]
+            {
+                new TargetPlacement("supply_dump", -1450f, 300f, 1), new TargetPlacement("supply_dump", -1550f, 320f, 1),
+                new TargetPlacement("supply_dump", 1210f, -890f, 1),
+            },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true) },
+        };
+
+        // Off the pads, as on a chapter world, one pin at the middle of the three; on them, one per pad with its own count.
+        Assert.Equal(new[] { (-596.6667f, -90f, 3) }, CSVM.UI.Campaign.CareerSortieDraft.PinGroups(mission, CSVM.UI.Campaign.CareerSortieDraft.Sites(mission, mission.Objectives[0]))
+            .Select(g => ((float)Math.Round(g.X, 4), g.Z, g.Count)));
+        mission = mission with { Pads = pads };
+        Assert.Equal(new[] { (-1500f, 300f, 2), (1200f, -900f, 1) }, CSVM.UI.Campaign.CareerSortieDraft.PinGroups(mission, CSVM.UI.Campaign.CareerSortieDraft.Sites(mission, mission.Objectives[0])));
+
+        // The chart carries the objective's pin on each pad, the first with its count, the second without.
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0));
+        var overlays = shell.Compose().Overlays.ToList();
+        var page = Assert.Single(overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        var onChart = overlays[overlays.IndexOf(page) + 1];
+        Assert.Equal(2, onChart.Pictures.Count(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)));
+        Assert.Equal(new[] { "1", "x2", "1" }, onChart.Lines.Select(l => l.Text));
+    }
+
+    [Fact]
     public void AGeneratedWorldsWindow_CropsItsChart_SoEachPointLandsWhereTheMapDrawsIt()
     {
         var shell = Briefed(out var career);
@@ -1492,6 +1527,25 @@ public class OriginalLogbookTests
 
         Assert.Equal(new[] { true, true, false }, CareerSortieDebrief.Stamps(mission, new SortieEnding(true, new[] { mission.Objectives[1] }, false, false, 1f, result)));
         Assert.Equal(new[] { false, false, true }, CareerSortieDebrief.Stamps(mission, new SortieEnding(false, new[] { mission.Objectives[0], mission.Objectives[2] }, false, false, 1f, result)));
+    }
+
+    [Fact]
+    public void TheContractsAid_MoorsAtAnyPortOfTheTable_AndOpensItsBoard()
+    {
+        foreach (string port in CareerPorts.All.Select(p => p.Id))
+        {
+            var shell = Shell(out var career);
+            Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":contracts-" + port));
+            Assert.Equal((OriginalScreen.CareerContracts, port), (shell.Screen, career.Current!.Voyage.Moored.Id));
+        }
+    }
+
+    [Fact]
+    public void TheContractsAid_RefusesAnUnknownPort_AsAnUnknownPage()
+    {
+        var shell = Shell(out _);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":contracts-atlantis"));
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
     }
 
     [Theory]

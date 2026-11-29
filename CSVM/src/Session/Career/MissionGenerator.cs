@@ -505,7 +505,7 @@ public static class MissionGenerator
     // the player's team (the director's). The flak is the client's, so it costs the raid nothing.
     private static MissionSpec? GroundDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        var (cluster, centre) = OnPads(contract, catalogue, tunes, draw);
+        var (cluster, centre, pads) = OnPads(contract, catalogue, tunes, draw);
         if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
@@ -515,12 +515,12 @@ public static class MissionGenerator
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
         var targets = Site(cluster, flak, 0, draw);
-        return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets };
+        return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets, Pads = pads };
     }
 
     private static MissionSpec? Strike(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        var (cluster, centre) = OnPads(contract, catalogue, tunes, draw);
+        var (cluster, centre, pads) = OnPads(contract, catalogue, tunes, draw);
         if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
@@ -556,7 +556,7 @@ public static class MissionGenerator
             new(ObjectiveKind.DestroyTargets, true),
             new(ObjectiveKind.DestroyWave, false, EnemyWave.Initial),
         };
-        return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes);
+        return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes) with { Pads = pads };
     }
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
@@ -612,15 +612,15 @@ public static class MissionGenerator
     // The target points on the pads PadsFor asks of the catalogue. Each pad is of its size, else the next larger; the first
     // is drawn, the rest are the nearest to it within PadReach. A pad takes its size's PadTargets spread round a ring at 0.6 to 1 of its room,
     // so each stands clear of the others. None where the catalogue offers no pad, which draws nothing.
-    private static (List<GroundCandidate> Cluster, Vector3 Centre) OnPads(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw)
+    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnPads(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw)
     {
         var cluster = new List<GroundCandidate>();
+        var taken = new List<PadSite>();
         if (catalogue.Pads.Count == 0)
         {
-            return (cluster, Vector3.Zero);
+            return (cluster, Vector3.Zero, taken);
         }
 
-        var taken = new List<PadSite>();
         foreach (var size in PadsFor(contract))
         {
             var fit = catalogue.Pads.Where(p => p.Size >= size && !taken.Contains(p)).GroupBy(p => p.Size).OrderBy(g => g.Key).FirstOrDefault()?.ToList();
@@ -647,8 +647,8 @@ public static class MissionGenerator
             }
         }
 
-        return cluster.Count == 0 ? (cluster, Vector3.Zero)
-            : (cluster, new Vector3(taken.Average(p => p.Position.X), taken.Average(p => p.Altitude), taken.Average(p => p.Position.Z)));
+        return cluster.Count == 0 ? (cluster, Vector3.Zero, new List<PadSite>())
+            : (cluster, new Vector3(taken.Average(p => p.Position.X), taken.Average(p => p.Altitude), taken.Average(p => p.Position.Z)), taken);
     }
 
     // A target prefab on each cluster point, then the flak, each battery 200 m off a target on a side drawn per battery.

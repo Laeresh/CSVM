@@ -23,10 +23,12 @@ public enum CareerRegion
 /// <see cref="Nation"/> is the map nation it lies in, the <see cref="Factions"/> id that owns it and is the law
 /// there (the polygons' own, docs/architecture/Session.md). A <see cref="Lawless"/> port answers to no one: no
 /// law's fee, never closed, never refused. A port with a <see cref="Biome"/> flies a generated world of that biome over
-/// <see cref="World"/>, the chapter it borrows, and the board and briefing call it <see cref="Place"/>.
+/// <see cref="World"/>, the chapter it borrows, and the board and briefing call it <see cref="Place"/>. A crate of
+/// <see cref="Dear"/> sells there at <see cref="CareerTunes.CargoDearFactor"/>, one of <see cref="Cheap"/> at
+/// <see cref="CareerTunes.CargoCheapFactor"/>, and every other kind at the base.
 /// </summary>
 public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false,
-    string? Biome = null, string? Place = null)
+    string? Biome = null, string? Place = null, GoodsKind? Dear = null, GoodsKind? Cheap = null)
 {
     /// <summary>The dice stream a contract's generated world is drawn on, keyed by the contract's seed.</summary>
     public const string StageStream = "generated world";
@@ -119,7 +121,7 @@ public static class CareerPorts
             throw new JsonException($"a port's biome is one of {string.Join(", ", BiomeProfile.Known)}, over the chapter its profile borrows, with a place");
         }
 
-        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place)).ToArray();
+        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place, r.Dear, r.Cheap)).ToArray();
     }
 
     /// <summary>The committed file. A career cannot run without its ports, so a missing or unreadable file throws.</summary>
@@ -170,6 +172,10 @@ public static class CareerPorts
         public string? Biome { get; set; }
 
         public string? Place { get; set; }
+
+        public GoodsKind? Dear { get; set; }
+
+        public GoodsKind? Cheap { get; set; }
     }
 }
 

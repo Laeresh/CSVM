@@ -225,6 +225,24 @@ public sealed class CareerSortieDraft
         };
     }
 
+    /// <summary>Where <paramref name="sites"/> are pinned in world X and Z, with how many each pin stands for. A pin stands on
+    /// each of the mission's pads its sites stand on, and one at the middle of the rest. Off the pads, as on every chapter
+    /// world, that is one pin at the middle of them all.</summary>
+    public static IReadOnlyList<(float X, float Z, int Count)> PinGroups(MissionSpec mission, IReadOnlyList<(float X, float Z)> sites)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        ArgumentNullException.ThrowIfNull(sites);
+        bool On(PadSite pad, (float X, float Z) s) => new Godot.Vector2(s.X - pad.Position.X, s.Z - pad.Position.Z).Length() <= pad.Radius;
+        var groups = mission.Pads.Select(pad => (pad.Position.X, pad.Position.Z, Count: sites.Count(s => On(pad, s)))).Where(g => g.Count > 0).ToList();
+        var rest = sites.Where(s => !mission.Pads.Any(pad => On(pad, s))).ToList();
+        if (rest.Count > 0)
+        {
+            groups.Add((rest.Average(p => p.X), rest.Average(p => p.Z), rest.Count));
+        }
+
+        return groups;
+    }
+
     /// <summary>The known threats no objective pins, in world X and Z: the first wave's other flights and a strike's
     /// flak. The ambush, third parties and a double-cross are rolled at the launch, so the draft holds none of them.</summary>
     public static IReadOnlyList<(float X, float Z)> Threats(MissionSpec mission)

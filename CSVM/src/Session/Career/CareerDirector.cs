@@ -94,6 +94,10 @@ public sealed class CareerDirector
     /// raises it at the hookup or the end of the way home instead.</summary>
     public event Action<SortieEnding>? Ended;
 
+    /// <summary>Raised once, the step the fly-out's fade reaches black. A quit leaves at once and
+    /// never raises it.</summary>
+    public event Action? FlewOut;
+
     public Contract Contract { get; }
 
     public MissionSpec Mission { get; }
@@ -188,7 +192,10 @@ public sealed class CareerDirector
 
     /// <summary>How black the fly-out's fade sits: 0 until its last <see cref="FlyOutFadeSeconds"/>,
     /// then a ramp to 1 the step it is flown out.</summary>
-    public float LeavingFade => Ending == null ? 0f : Mathf.Clamp(1f - (_flyOut / FlyOutFadeSeconds), 0f, 1f);
+    public float LeavingFade => Ending == null || FadeLifted ? 0f : Mathf.Clamp(1f - (_flyOut / FlyOutFadeSeconds), 0f, 1f);
+
+    /// <summary>Whether the fade was lifted after the fly-out, where no menu takes over on black.</summary>
+    public bool FadeLifted { get; set; }
 
     /// <summary>A mission's compiled animation archive by chapter and mission, or null. A raid's transport is
     /// posed by its own mission's resets and boarded on C4/M03's docking film through it. Unset, neither runs.</summary>
@@ -523,11 +530,17 @@ public sealed class CareerDirector
                 Mooring.MarkDock(_rigs[0].Controller);
             }
 
+            bool flying = _flyOut > 0f;
             _flyOut = Math.Max(0f, _flyOut - dt);
             if (_homeward && _flyOut <= 0f)
             {
                 Log.Info("core", $"career: the fly-out home ran out with no hookup");
                 Hand(hooked: false);
+            }
+
+            if (flying && _flyOut <= 0f)
+            {
+                FlewOut?.Invoke();
             }
 
             return;

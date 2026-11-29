@@ -22,6 +22,9 @@ internal sealed class CareerPoseAid
     private const string DesertBriefing = "briefing-desert";
     private const string CoastBriefing = "briefing-desert-coast";
 
+    // The aid pages mooring at a port of career_ports.json by its id and opening its board.
+    private const string ContractsAt = "contracts-";
+
     // The most days an aid waits for the board offer it poses.
     private const int AwaitDays = 120;
 
@@ -106,14 +109,14 @@ internal sealed class CareerPoseAid
                 var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather).Hidden)!;
                 _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
                 break;
-            case "contracts-barstow":
-            case "contracts-hollywood":
-                // Barstow's board, all over the Mojave desert, or Hollywood's once a desert contract follows its own offers.
-                // The desert offer is picked, so THE JOB names its place.
-                state.Voyage.MoorAt(page == "contracts-barstow" ? "barstow" : "hollywood");
-                if (AwaitOffer(state, o => o.Generated != null) is { } desert)
+            case var moor when moor.StartsWith(ContractsAt, StringComparison.Ordinal) && CareerPorts.Of(moor[ContractsAt.Length..]) is { } port:
+                // Any port's board. A port flying a biome, or beside one in its region, waits for a generated offer
+                // and picks it, so THE JOB names its place.
+                state.Voyage.MoorAt(port.Id);
+                if (CareerPorts.All.Any(p => p.Biome != null && p.Region == port.Region)
+                    && AwaitOffer(state, o => o.Generated != null) is { } generated)
                 {
-                    _contracts.Pick(desert.Id, Negotiation.None);
+                    _contracts.Pick(generated.Id, Negotiation.None);
                 }
 
                 _host.Open(OriginalScreen.CareerContracts);

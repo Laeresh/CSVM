@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CSVM.Session.InstantAction;
 using Godot;
@@ -141,6 +142,9 @@ public sealed record MissionSpec
     public required IReadOnlyList<EnemyFlight> Enemies { get; init; }
 
     public required IReadOnlyList<TargetPlacement> Targets { get; init; }
+
+    /// <summary>The base pads a strike's or a ground defence's buildings stand on, none where the catalogue offers no pad.</summary>
+    public IReadOnlyList<PadSite> Pads { get; init; } = Array.Empty<PadSite>();
 
     public required IReadOnlyList<MissionObjective> Objectives { get; init; }
 
