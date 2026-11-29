@@ -9,11 +9,11 @@ using CSVM.UI.Boards;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The logbook's gang roster, the CAREER door: the saved gangs' logs stand spine out across the bare table,
-/// the blank one last. A press on a spine picks its log, which comes off the shelf and lies open over it, the career
-/// logbook's open log made smaller. A gang's log shows its figures and what's next, with OPEN and SCUTTLE. The blank
-/// log holds the name box and START; Enter in the box starts the gang too. A press off the log, or Back, puts it
-/// back. The rows keep <see cref="CareerRosterPage"/>'s keys, and OPEN, START, the box and its Enter are that page's presses.
+/// The logbook's gang roster, the CAREER door: the saved gangs' logs stand spine out on a bookshelf, the blank one
+/// last. The last flown one leans out on its ribbon. A press on a spine picks its log, which comes off the shelf and
+/// lies open over it, the career logbook's open log made smaller. A gang's log shows its figures and what's next, with
+/// OPEN and SCUTTLE; the blank log holds the name box and START. A press off the log, or
+/// Back, puts it back. The rows keep <see cref="CareerRosterPage"/>'s keys, and OPEN, START, the box and its Enter are that page's presses.
 /// </summary>
 internal sealed class CareerRosterShelf : CareerLogbookPage
 {
@@ -35,6 +35,20 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
     internal const float OpenHeight = CareerLogbookChrome.LogHeight * OpenScale;
     internal const float OpenX = (BoardFit.WideWidth / 2f) - OpenHalf;
     internal const float OpenY = (BoardFit.AuthoredHeight - OpenHeight) / 2f;
+
+    /// <summary>The bookshelf's frame on the board, the spines' feet on its board's top edge (<c>slots.json</c>'s shelf).</summary>
+    internal const float ShelfX = 40f;
+    internal const float ShelfY = 24f;
+    internal const float ShelfWidth = 1007f;
+    internal const float ShelfHeight = 516f;
+
+    /// <summary>The last flown gang's ribbon: its frame's left edge from the spine's, its frame's size, and how far its
+    /// top tucks under the spine's foot. Then the log's lean, in degrees clockwise.</summary>
+    internal const float RibbonX = 44f;
+    internal const float RibbonWidth = 24f;
+    internal const float RibbonHeight = 84f;
+    internal const float RibbonTuck = 8f;
+    internal const float Lean = 2f;
 
     // Eight gangs' logs and the blank one fill the shelf.
     private const int ListedGangs = 8;
@@ -165,13 +179,16 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         return true;
     }
 
-    /// <summary>The logs on the bare table and, while one is open, the picked one's place empty and its log over a veil.</summary>
+    /// <summary>The logs on the bookshelf, the last flown one leaning out on its ribbon. While one is open, the picked
+    /// one's place is empty and its log lies over a veil.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
         string? focused = focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen ? rows[focus].Key : null;
         var gangs = Career.Careers.Take(ListedGangs).ToList();
+        string? flown = CareerRosterContent.LastFlown(Career, gangs);
+        layers.Pictures.Add(CareerLogbookChrome.Picture("shelf", ShelfX, ShelfY, ShelfWidth, ShelfHeight));
         for (int i = 0; i <= gangs.Count; i++)
         {
             float x = SpineX(i, gangs.Count + 1);
@@ -189,7 +206,14 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             }
             else if (gangs[i] != _pick)
             {
-                Chrome.ComposeSpine(layers, x, SpineY, blank: false, CareerRosterContent.GangLabel(Career, gangs[i]), mark);
+                // The ribbon hangs out of the log's foot, drawn first so the spine covers its tucked top.
+                bool marked = gangs[i] == flown;
+                if (marked)
+                {
+                    layers.Pictures.Add(CareerLogbookChrome.Picture("ribbon", x + RibbonX, SpineY + SpineHeight - RibbonTuck, RibbonWidth, RibbonHeight));
+                }
+
+                Chrome.ComposeSpine(layers, x, SpineY, blank: false, CareerRosterContent.GangLabel(Career, gangs[i]), mark, lean: marked ? Lean : 0f);
             }
         }
 

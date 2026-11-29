@@ -476,6 +476,22 @@ paper on. Captures in `.scratch/logbook/captures/chart-behind/`.
 
 **Verified.** On the branch: `-Filter career` passed (units 9736, 27 engine suites, 14 goldens hash-identical), `-Filter menu-original` 36 and `-Filter menu` 46 engine suites; the captures show the dimmed chart around the log with no chart text on its pages. The complete battery on the career branch at a5bcce222 passed in 391.0 s: units 9736 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
+*A click beside the log closes the spread.* The user asked: "What does clicking beside the logbook above the
+chart do? Does it close it and goes back to the chart?" The user's call: "Close to the chart". A click on no
+row reaches the router's `CloseDropdown`, which still first lets the page put an open sheet away (`ClickOff`:
+the Crew spread's personnel file, the Aircraft spread's full-deck question). When the page closed nothing, a
+click on a spread (a tab past the Chart whose `Spread` holds, so not a refit) outside the log's leather closes
+the spread onto the Chart, as Back does. The shell hands `CloseDropdown` no point, so the router reads the
+host's `Pointer`, the pointer's authored position the shell set that frame, against `LogCover`'s rectangle. A
+click on the log's bare paper is a cover hit, which the shell reads as no row, and stays on the spread. On the
+Chart a click off leaves nothing, and the sortie screens and the roster keep their own rule. Tests in
+`OriginalLogbookTests`: `ASpread_ListsNoRowOfTheChart_SoAPressBesideTheLogClosesTheSpreadOntoTheChart` (a
+press on the telegram left of the log, or on the closed log's part right of it, presses nothing of the chart's
+and lands on the Chart) and `AClickOffTheLog_PutsASheetAwayFirst_ThenClosesTheSpread_ButOnItsPaperOrOnTheChartLeavesNothing`
+(a click on no row of the Chart keeps the career open; a click on the paper keeps the Crew spread; with a
+personnel file open, the first click off the log puts it away and the second closes the spread).
+**Verified.** On the branch `-Filter menu-original` passed (units 9738, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites, engine errors clean; the logbook units passed 121 after the last change. The complete battery follows on the merged career branch.
+
 **Original approach (kept for reference).**
 
 **Goal.** With the log open, the chart's paper notes and their text stay visible, dimmed, around
@@ -2316,6 +2332,27 @@ the Chart with no SCUTTLE under WAIT A DAY and the skip.
 passed the complete battery on the career branch at ed1ed5a11, which holds C21's job tickets, C31's shelf,
 the needle-pinned tags and main through bd2ff1004, in 326.9 s: units 9701 passed (6 skipped), engine 614
 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
+
+*The bookshelf and the ribbon (the user's words: "The gang selection could have a shelf background and the
+last flown gang needs some highlight"; the user's call: "Ribbon bookmark").* The spines stand on a wooden
+bookshelf instead of the bare table: `CareerRosterShelf.Compose` lays the new `shelf` slot (1007x516 at
+`ShelfX` 40, `ShelfY` 24) under them, a back panel of nine upright boards, darker out of the lamp, recessed
+between two sides and a top 40 px proud of it (so the lamp casts their shadow into it), and the shelf board
+whose lit top edge is the spines' feet at y 470. The last flown gang, `CareerRosterContent.LastFlown`, is the
+one saved most recently (`CareerFeature.SavedAt`, the save file's write time, the same time the open log's
+"Last saved" reads). A sortie's return saves (`Launcher` calls `CareerFeature.CompleteSortie`, which saves),
+but so does every other change at the hub, so a gang that only waited a day after another flew takes the
+ribbon. Its log leans 2 degrees clockwise about its foot's right corner (`ComposeSpine`'s `lean`, picture and
+words turned together), and the new `ribbon` slot, red silk with a swallowtail end, hangs from its foot over the
+shelf board, drawn under the spine so its top tucks under the foot. The blank NEW GANG log never takes it. The
+spine's row stays upright, and its focus mark leans with the log. Both slots are E51's pipeline: `logbook_scene.py` gains
+`build_shelf` and `build_ribbon` (`wood` takes a shade and an upright grain, and a `silk` material), rendered
+with `RenderLogbookArt.ps1 -Slots shelf,ribbon`; every other slot's file is hash-identical. The table's
+compass and coffee ring now lie partly under the shelf. Tests in `OriginalLogbookTests`:
+`TheShelf_HangsTheRibbonOnTheLastSavedGang_WhoseLogLeansOut_AndNeverOnTheBlankLog` (the blank log alone has
+the shelf and no ribbon or lean; with two gangs whose save times are set either way round the ribbon and the
+lean follow the later one). Captures in the career worktree's `.scratch/logbook/captures/roster5/`.
+**Verified.** The user on the captures: "Tilt and ribbon work", and of the shelf "Keep it, move the props" (the table's compass and coffee ring move clear of it with the E51 rest). On the branch `-Filter menu-original` passed (units 9738, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites; every existing art slot stayed hash-identical. The complete battery follows on the merged career branch.
 
 **Original approach (kept for reference).**
 

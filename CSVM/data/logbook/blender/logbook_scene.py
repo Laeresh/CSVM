@@ -27,7 +27,7 @@ S = 0.01  # Blender units per authored pixel.
 
 # The slots this script draws. Every other slot keeps B11's placeholder.
 PILOT = ["table", "log_board_left", "log_board_right", "page_left", "page_right", "cover",
-         "tab_plate", "plaque", "note", "watch_case", "watch_face", "watch_hand"]
+         "tab_plate", "plaque", "note", "watch_case", "watch_face", "watch_hand", "shelf", "ribbon"]
 
 # Each slot's frame top left on the screen, in authored pixels. The boards and pages are the chrome's
 # (CareerLogbookChrome: LogX 124.5, LogY 79, the 42 board margin, the pages at LogX+17 and LogX+409).
@@ -44,6 +44,10 @@ ORIGIN = {
     "watch_case": (40.0, 300.0),
     "watch_face": (61.0, 351.0),
     "watch_hand": (94.0, 356.0),
+    # The roster's bookshelf (CareerRosterShelf: the spines' feet at y 470), and the ribbon under the
+    # first of nine spines, two thirds along its foot.
+    "shelf": (40.0, 24.0),
+    "ribbon": (135.5, 462.0),
 }
 
 # The open log on the screen: its spine's x, its middle line and the half height of its pages, and how
@@ -416,13 +420,20 @@ def plain(name, rgb, rough=0.5, metal=0.0):
     return m
 
 
-def wood(name):
+def wood(name, shade=1.0, upright=False):
+    """The table's wood; `shade` darkens it and `upright` runs its grain down the screen."""
     m, nt, bsdf = node_mat(name)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     info = nt.nodes.new("ShaderNodeObjectInfo")
     shift = nt.nodes.new("ShaderNodeVectorMath")
     shift.operation = "ADD"
-    nt.links.new(tc.outputs["Object"], shift.inputs[0])
+    grain = tc.outputs["Object"]
+    if upright:
+        turn = nt.nodes.new("ShaderNodeMapping")
+        turn.inputs["Rotation"].default_value = (0.0, 0.0, math.pi / 2)
+        nt.links.new(grain, turn.inputs["Vector"])
+        grain = turn.outputs[0]
+    nt.links.new(grain, shift.inputs[0])
     scaled = nt.nodes.new("ShaderNodeVectorMath")
     scaled.operation = "SCALE"
     nt.links.new(info.outputs["Random"], scaled.inputs[0])
@@ -463,11 +474,33 @@ def wood(name):
     away.inputs[1].default_value = W(500, 260)
     t = math_node(nt, "DIVIDE", away.outputs["Value"], 6.5, clamp=True)
     col = times(nt, col, math_node(nt, "SUBTRACT", 1.0, math_node(nt, "MULTIPLY", math_node(nt, "POWER", t, 1.6), 0.7)))
+    if shade != 1.0:
+        col = times(nt, col, math_node(nt, "ADD", shade, 0.0))
     nt.links.new(col, bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.38
     if "Coat Weight" in bsdf.inputs:
         bsdf.inputs["Coat Weight"].default_value = 0.25
     nt.links.new(bump(nt, wave.outputs["Fac"], 0.12), bsdf.inputs["Normal"])
+    return m
+
+
+def silk(name, base=(0.68, 0.07, 0.08)):
+    """Red silk with a sheen, its fine ribs running across the ribbon."""
+    m, nt, bsdf = node_mat(name)
+    v = coords(nt)
+    ribs = nt.nodes.new("ShaderNodeMapping")
+    ribs.inputs["Scale"].default_value = (1.0, 40.0, 1.0)
+    nt.links.new(v, ribs.inputs["Vector"])
+    weave = noise(nt, ribs.outputs[0], 2.0, 2.0, 0.5)
+    col = ramp(nt, weave, [(0.35, srgb(base[0] * 0.72, base[1] * 0.7, base[2] * 0.7)), (0.65, srgb(*base))])
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.3
+    for key, value in (("Sheen Weight", 0.8), ("Anisotropic", 0.5)):
+        if key in bsdf.inputs:
+            bsdf.inputs[key].default_value = value
+    if "Sheen Tint" in bsdf.inputs:
+        bsdf.inputs["Sheen Tint"].default_value = srgb(1.0, 0.72, 0.70)
+    nt.links.new(bump(nt, weave, 0.08), bsdf.inputs["Normal"])
     return m
 
 
@@ -744,6 +777,62 @@ def build_watch_hand(c, o):
     slab("hub", c, circle(2, 30, 1.75, 24), 0, 0.8, steel, origin=o, smooth=False)
 
 
+def build_shelf(c, o):
+    """The roster's bookshelf: a back panel of upright boards, darker out of the lamp, recessed between
+    two sides and a top that shade it, and the shelf board whose lit top edge the spines' feet stand on
+    (screen y 470)."""
+    back = wood("shelf_back", shade=0.65, upright=True)
+    frame = wood("shelf_frame", shade=1.1)
+    post = wood("shelf_side", shade=1.1, upright=True)
+    x0, y0, x1, y1, boards = 34.0, 22.0, 953.0, 446.0, 9
+    pitch = (x1 - x0) / boards
+    for i in range(boards):
+        slab(f"back{i}", c, rounded_rect(x0 + i * pitch + 0.8, y0, pitch - 1.6, y1 - y0, (1, 1, 1, 1), 2), 0, 4, back,
+             bevel=1.0, origin=o)
+    slab("back_grooves", c, rounded_rect(x0, y0, x1 - x0, y1 - y0, (0, 0, 0, 0), 1), 0, 2.5,
+         plain("shelf_groove", (0.03, 0.015, 0.008), 0.9), origin=o)
+    # The frame stands 40 px proud of the panel, so the low lamp casts the top's and the left side's shadow into it.
+    slab("top", c, rounded_rect(18, 6, 951, 16, (2, 2, 2, 2), 3), 0, 40, frame, bevel=4.0, seg=4, origin=o)
+    for name, x in (("side_l", 18.0), ("side_r", 953.0)):
+        slab(name, c, rounded_rect(x, 22, 16, 424, (0, 0, 0, 0), 1), 0, 40, post, bevel=4.0, seg=4, origin=o)
+    slab("board", c, rounded_rect(18, 446, 951, 32, (2, 2, 2, 2), 3), 0, 30, frame, bevel=6.0, seg=5, origin=o)
+
+
+def build_ribbon(c, o):
+    """The last flown log's bookmark: red silk out of the log's foot, riding over the shelf board's edge
+    and hanging down its front, the end cut in a swallowtail. Its top is tucked under the spine."""
+    ox, oy = o
+    cx, half, length, notch, rows = 12.0, 4.5, 76.0, 5.0, 48
+    bm = bmesh.new()
+    grid = []
+    for i in range(rows + 1):
+        t = i / rows
+        sway = 1.6 * math.sin(t * math.pi * 1.3)
+        twist = 0.45 * math.sin(t * math.pi * 2.2)
+        # The board's edge lies at frame y 8 to 14: the ribbon rides highest there, then hangs lower.
+        row = []
+        for s in (-1, 0, 1):
+            y = length * t - (notch * t if s == 0 else 0.0)
+            z = 2.0 + 2.5 * math.exp(-((y - 11.0) / 5.0) ** 2) + 0.6 * (1 - t) + s * twist
+            row.append(bm.verts.new(W(ox + cx + sway + s * half, oy + y, z)))
+        grid.append(row)
+    for i in range(rows):
+        for j in range(2):
+            bm.faces.new((grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j]))
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new(f"{c.name}.silk")
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new(me.name, me)
+    c.objects.link(ob)
+    me.materials.append(silk("silk"))
+
+
 # ---------------------------------------------------------------- scene, lights, render
 
 def setup_scene(samples, threads):
@@ -900,6 +989,8 @@ def main():
         "watch_case": build_watch_case,
         "watch_face": build_watch_face,
         "watch_hand": build_watch_hand,
+        "shelf": build_shelf,
+        "ribbon": build_ribbon,
     }
     # The whole scene is built every run, so the saved .blend always holds every object.
     colls = {}

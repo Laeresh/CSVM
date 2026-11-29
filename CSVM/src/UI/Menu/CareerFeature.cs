@@ -80,6 +80,9 @@ public sealed class CareerFeature : IMenuFeature
     public (CareerState State, DateTime Saved)? Peek(string name) =>
         _store().Load(name) is { } state ? (state, _store().SavedAt(name)) : null;
 
+    /// <summary>When the saved career <paramref name="name"/> was last saved, its save file's write time.</summary>
+    public DateTime SavedAt(string name) => _store().SavedAt(name);
+
     /// <summary>Why <paramref name="name"/> cannot start a career, or null when it can.</summary>
     public string? NameRefusal(string name)
     {

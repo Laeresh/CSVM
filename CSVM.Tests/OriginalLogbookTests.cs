@@ -209,20 +209,55 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void ASpread_ListsNoRowOfTheChart_SoItsPaperTakesNoPress()
+    public void ASpread_ListsNoRowOfTheChart_SoAPressBesideTheLogClosesTheSpreadOntoTheChart()
     {
-        var shell = Bridge(out _);
+        var shell = Bridge(out var career);
         Press(shell, OriginalLogbookScreen.TabKey(3));
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerChartPage.PortRowPrefix, StringComparison.Ordinal)
             || r.Key is CareerChartPage.TravelKey or CareerChartPage.ComingKey or OriginalLogbookScreen.ClosedLogKey
                 or CareerBridgePage.WaitKey or CareerBridgePage.SkipKey or CareerBridgePage.EventSortieKey);
 
-        // A press on the telegram left of the log, or on the closed log's part right of it, leaves the spread as it was.
-        var focus = shell.FocusedKey;
-        Click(shell, 60f, 120f);
-        Click(shell, 1000f, 500f);
+        // A press on the telegram left of the log, or on the closed log's part right of it, presses nothing of the chart's.
+        // It closes the spread onto the Chart.
+        foreach (var (x, y) in new[] { (60f, 120f), (1000f, 500f) })
+        {
+            Press(shell, OriginalLogbookScreen.TabKey(3));
+            Click(shell, x, y);
+            Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+            Assert.DoesNotContain(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
+            Assert.NotNull(career.Current);
+        }
+    }
+
+    [Fact]
+    public void AClickOffTheLog_PutsASheetAwayFirst_ThenClosesTheSpread_ButOnItsPaperOrOnTheChartLeavesNothing()
+    {
+        var shell = Bridge(out var career);
+        var log = CareerLogbookChrome.LogCover(OriginalLogbookScreen.LogCoverKey);
+        var (paperX, paperY) = (log.X + 8f, log.Y + (log.Height / 2f));
+        const float OffX = 60f, OffY = 120f;
+
+        // On the Chart a click on no row stays on the Chart, the career open.
+        Assert.Equal(-1, OriginalRow.HitTest(shell.Rows, 4f, 4f));
+        Click(shell, 4f, 4f);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.NotNull(career.Current);
+
+        // A click on the paper beside every row keeps the spread.
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.True(log.Contains(paperX, paperY) && !log.Contains(OffX, OffY));
+        Assert.Equal(-1, OriginalRow.HitTest(shell.Rows, paperX, paperY));
+        Click(shell, paperX, paperY);
         Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
-        Assert.Equal(focus, shell.FocusedKey);
+
+        // With a personnel file open, the first click off the log puts the file away and the second closes the spread.
+        Press(shell, CareerCrewSpread.MemberRowPrefix + "0");
+        Assert.Contains("PERSONNEL FILE", Lines(shell));
+        Click(shell, OffX, OffY);
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        Assert.DoesNotContain("PERSONNEL FILE", Lines(shell));
+        Click(shell, OffX, OffY);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
     }
 
     [Fact]
@@ -518,6 +553,41 @@ public class OriginalLogbookTests
         Assert.Equal(new[] { CareerRosterShelf.OpenLogKey, CareerRosterShelf.OpenKey, CareerRosterShelf.ScuttleKey }, shell.Rows.Select(r => r.Key));
         Assert.True(Row(shell, CareerRosterShelf.OpenKey).Enabled && Row(shell, CareerRosterShelf.ScuttleKey).Enabled);
     }
+
+    [Fact]
+    public void TheShelf_HangsTheRibbonOnTheLastSavedGang_WhoseLogLeansOut_AndNeverOnTheBlankLog()
+    {
+        var shell = Shell(out var career, out var store);
+        static bool Is(BoardPicture p, string slot) => p.Art.Name.EndsWith(slot + ".png.bin", StringComparison.Ordinal);
+
+        // The blank log alone stands on the shelf, with no ribbon and no lean.
+        Assert.Null(CareerRosterContent.LastFlown(career, career.Careers));
+        Press(shell, OriginalShell.CareerKey);
+        var board = shell.Compose();
+        Assert.Contains(board.Pictures, p => Is(p, "shelf"));
+        Assert.DoesNotContain(board.Pictures, p => Is(p, "ribbon"));
+        Assert.All(board.Pictures.Where(p => Is(p, "spine")), p => Assert.Equal(0f, p.Revs));
+        shell.Step(new MenuCommands { Back = true });
+
+        Assert.True(career.Start("Rusty Gulls") && career.Start("Black Kestrels"));
+        career.Close();
+        Press(shell, OriginalShell.CareerKey);
+        foreach (var (latest, other) in new[] { ("Rusty Gulls", "Black Kestrels"), ("Black Kestrels", "Rusty Gulls") })
+        {
+            File.SetLastWriteTime(store.PathFor(other), DateTime.Now.AddHours(-2));
+            File.SetLastWriteTime(store.PathFor(latest), DateTime.Now.AddHours(-1));
+            Assert.Equal(latest, CareerRosterContent.LastFlown(career, career.Careers));
+
+            // The ribbon hangs from the latest's foot, and its log alone leans.
+            board = shell.Compose();
+            var spine = Row(shell, GangKey(career, latest));
+            var ribbon = Assert.Single(board.Pictures, p => Is(p, "ribbon"));
+            Assert.Equal((spine.X + CareerRosterShelf.RibbonX, spine.Y + spine.Height - CareerRosterShelf.RibbonTuck), (ribbon.X, ribbon.Y));
+            var leaning = Assert.Single(board.Pictures, p => Is(p, "spine") && p.Revs != 0f);
+            Assert.InRange(leaning.X, spine.X - 20f, spine.X + 10f);
+        }
+    }
+
     [Fact]
     public void TheHubsPaper_WritesTheCareersOwnState()
     {
@@ -3351,10 +3421,14 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
     }
 
-    private static OriginalShell Shell(out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null)
+    private static OriginalShell Shell(out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null) =>
+        Shell(out career, out _, nations, hangar, strings);
+
+    private static OriginalShell Shell(out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null)
     {
-        var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
-        career = new CareerFeature(() => store, newSeed: () => 7, nations: nations);
+        store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
+        var saves = store;
+        career = new CareerFeature(() => saves, newSeed: () => 7, nations: nations);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());

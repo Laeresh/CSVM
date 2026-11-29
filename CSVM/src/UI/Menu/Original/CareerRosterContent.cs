@@ -33,6 +33,15 @@ internal static class CareerRosterContent
         };
     }
 
+    /// <summary>The gang of <paramref name="gangs"/> last flown, the one saved most recently, which the shelf marks with
+    /// its ribbon. A sortie's return saves, but so does any change at the hub. Null for no gangs.</summary>
+    public static string? LastFlown(CareerFeature career, IReadOnlyList<string> gangs)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(gangs);
+        return gangs.Count == 0 ? null : gangs.MaxBy(career.SavedAt);
+    }
+
     /// <summary>What's next for a saved gang, in the Chart's words: the taken contract (or a finished career's end), else
     /// the first of the coming events.</summary>
     public static List<string> Next(CareerState state)

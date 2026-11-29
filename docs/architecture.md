@@ -680,7 +680,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge's rows say: the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the gang roster's keys and presses: a saved gang opened, the typed name and START.
 - `src/UI/Menu/Original/CareerRosterContent.cs`, the roster's words and name rule: a gang's label, the name's refusal and the typed draft.
-- `src/UI/Menu/Original/CareerRosterShelf.cs`, the logbook's gang roster: the gangs' logs standing spine out on the bare table, a picked one lying open with its figures, what's next, OPEN and SCUTTLE, the blank log last, opening on the name box.
+- `src/UI/Menu/Original/CareerRosterShelf.cs`, the logbook's gang roster: the gangs' logs standing spine out on a bookshelf, the last flown one leaning out on a ribbon, a picked one lying open with its figures, what's next, OPEN and SCUTTLE, the blank log last, opening on the name box.
 - `src/UI/Menu/Original/OriginalLogbookScreen.cs`, the career's screens behind the CAREER door: the roster, the ten tabs as screens and cursor rows, the sortie's steps, the doors between them and the pose aids, over the action pages it holds.
 - `src/UI/Menu/Original/CareerActionPage.cs`, the base of one career page's keys, state and presses with no drawing, which the logbook's spreads press through.
 - `src/UI/Menu/Original/CareerLogbookPage.cs`, the base of one logbook tab: its rows, a press, Back and its drawing on the open log or the chart; as it stands, a blank spread.

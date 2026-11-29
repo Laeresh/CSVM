@@ -382,8 +382,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load.</summary>
     public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepSideways(rows, focus, direction) ?? false;
 
-    /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close (<see cref="CareerLogbookPage.ClickOff"/>).</summary>
-    public bool CloseDropdown() => Shelf?.Back() ?? Page?.ClickOff() ?? false;
+    /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close
+    /// (<see cref="CareerLogbookPage.ClickOff"/>). When that closed nothing, a click off a spread's paper closes it onto the
+    /// Chart, as Back does. A click on the paper does nothing.</summary>
+    public bool CloseDropdown()
+    {
+        if (Shelf?.Back() ?? Page?.ClickOff() ?? false)
+        {
+            return true;
+        }
+
+        if (Tab <= 0 || !Page!.Spread || _host.Pointer is not { } at || CareerLogbookChrome.LogCover(LogCoverKey).Contains(at.X, at.Y))
+        {
+            return false;
+        }
+
+        OpenTab(0);
+        return true;
+    }
 
     /// <inheritdoc/>
     public MenuExit? Activate(OriginalRow row)
@@ -437,7 +453,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         layers.AuthoredWidth = BoardFit.WideWidth;
         if (Shelf is { } shelf)
         {
-            // The roster stands on the bare table, no rail over it.
+            // The roster's shelf stands on the table, no rail over it.
             layers.Backdrop.Add(CareerLogbookChrome.Picture("table", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
             shelf.Compose(rows, focus, layers);
             return;

@@ -377,21 +377,40 @@ internal sealed class CareerLogbookChrome
 
     /// <summary>A closed log standing spine out with its body's top left at (x, y), a saved gang's or the
     /// <paramref name="blank"/> one. Its <paramref name="words"/> run down the label, top to bottom as a spine reads.
-    /// They stand centred, or from the top as a name box's with a <paramref name="caret"/>. <paramref name="focus"/> outlines a row on it.</summary>
-    public void ComposeSpine(BoardLayers layers, float x, float y, bool blank, string words, OriginalRow? focus, BoardCaret? caret = null, BoardTint? colour = null)
+    /// They stand centred, or from the top as a name box's with a <paramref name="caret"/>. <paramref name="focus"/> outlines a row on it.
+    /// A log that <paramref name="lean"/>s turns that many degrees clockwise about its foot's right corner, words and all.</summary>
+    public void ComposeSpine(BoardLayers layers, float x, float y, bool blank, string words, OriginalRow? focus, BoardCaret? caret = null, BoardTint? colour = null,
+        float lean = 0f)
     {
         ArgumentNullException.ThrowIfNull(layers);
-        layers.Pictures.Add(Picture("spine", x - 8f, y - 6f, 100f, 416f, frame: blank ? 1 : 0));
+        double angle = lean * Math.PI / 180.0;
+        (float X, float Y) foot = (x + 84f, y + 400f);
+        (float X, float Y) Turn(float px, float py) => lean == 0f ? (px, py) : (foot.X + (float)(((px - foot.X) * Math.Cos(angle)) - ((py - foot.Y) * Math.Sin(angle))),
+            foot.Y + (float)(((px - foot.X) * Math.Sin(angle)) + ((py - foot.Y) * Math.Cos(angle))));
+
+        // The view spins a picture about its middle, so the frame's middle goes where the turn carries it.
+        var middle = Turn(x + 42f, y + 202f);
+        layers.Pictures.Add(Picture("spine", middle.X - 50f, middle.Y - 208f, 100f, 416f, frame: blank ? 1 : 0) with { Revs = lean / 360f });
         var (lx, ly, lw, lh) = SpineLabel(x, y);
-        float size = ChromeType.Size(ChromeSize.Body), midX = lx + (lw / 2f), midY = ly + (lh / 2f);
-        var card = Card(90f, midX, midY);
+        float size = ChromeType.Size(ChromeSize.Body);
+        var (midX, midY) = Turn(lx + (lw / 2f), ly + (lh / 2f));
+        var card = Card(90f + lean, midX, midY);
         card.Lines.Add(new BoardLine(words.ToUpperInvariant(), midX - (lh / 2f) + 8f, BoardLine.InkCentredTop(midY - (lw / 2f), lw, size), lh - 16f, size, BoardInk.Row,
             Justify: caret == null ? BoardJustify.Center : BoardJustify.Left, Caret: caret, Bold: true, Colour: colour ?? PlateInk)
         { Marquee = caret == null });
         layers.AddPage(card, 0f);
-        if (focus != null)
+        if (focus == null)
         {
-            Outline(focus, 0f, layers);
+            return;
+        }
+
+        // The focus mark leans with the log.
+        var mark = Host.FocusMark(focus);
+        var corners = new[] { Turn(focus.X, focus.Y), Turn(focus.X + focus.Width, focus.Y), Turn(focus.X + focus.Width, focus.Y + focus.Height), Turn(focus.X, focus.Y + focus.Height) };
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var (from, to) = (corners[i], corners[(i + 1) % corners.Length]);
+            layers.Strokes.Add(new BoardStroke(from.X, from.Y, to.X, to.Y, mark.R, mark.G, mark.B, mark.Opacity) { Smooth = lean != 0f });
         }
     }
 
