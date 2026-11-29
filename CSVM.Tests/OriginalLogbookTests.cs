@@ -1500,7 +1500,7 @@ public class OriginalLogbookTests
         var parts = state.Workshop.RefitParts(before, state.Planes[0]);
         var lines = Lines(shell);
         Assert.Contains("WORK ORDER", lines);
-        Assert.Contains(CareerHangarContent.GunWords(before, 0)!, lines);
+        Assert.Contains(CareerHangarContent.ShortGunWords(before, 0), lines);
         Assert.Contains(parts.Guns[0].ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
         Assert.Contains(parts.Armour.ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
         Assert.True(parts.Guns[0] > 0 && parts.Armour > 0);
@@ -1587,6 +1587,72 @@ public class OriginalLogbookTests
         Assert.True(career.Open(state.Name));
         Assert.Equal(build.PaintColours, career.Current!.Planes[1].Build.PaintColours);
         _ = colour;
+    }
+
+    [Fact]
+    public void ThePaintSheet_DrawsTheShadeAsASwatch_AndTheDecalAsItsPicture()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var build = career.Current!.Planes[0].Build;
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot));
+        Press(shell, CareerRefitPage.PaintKey(4, next: true));
+        Press(shell, CareerRefitPage.PaintKey(7, next: true));
+
+        var board = shell.Compose();
+        var shade = HangarPaintTables.Default.Resolve(build.PaintColours[0], build.PaintShades[0]);
+        float x = CareerClipboard<CareerRefitPage.RefitSheet>.WritingX + CareerRefitPage.SecondStepper + CareerRefitPage.Button + 2f;
+        Assert.Contains(board.Overlays.SelectMany(o => o.Fills), f => Math.Abs(f.X - x) < 0.01f && !f.Border && (f.R, f.G, f.B) == (shade.R, shade.G, shade.B));
+        Assert.True(build.NoseDecal >= 0);
+        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerRefitPage.DecalArt && p.Frame == build.NoseDecal);
+    }
+
+    [Fact]
+    public void ThePartsSheet_DescribesTheFocusedPart_WithTheHangarsFigures_ForAnEngineAndAGun()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var build = career.Current!.Planes[0].Build;
+        (build.Engine, build.Guns[0]) = (4, new GunChoice(2, true));
+        shell.Logbook!.ShowBlueprint(0);
+
+        // The fitted engine's top speed and nitro, as the hangar's ENGINE box reads them.
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.EngineSlot));
+        var lines = Lines(shell);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "TOP SPEED: {0} m.p.h.", HangarEconomy.PowerStat(build.Airframe, 4)), lines);
+        Assert.Contains("NITRO-BOOST: Yes", lines);
+        Press(shell, CareerRefitPage.BackKey);
+
+        // Gun 1's fitted twin .50: its calibre, fire rate, range and ammunition.
+        Press(shell, CareerRefitPage.SlotKey(1));
+        var gun = HangarEconomy.GunFigures(build.Guns[0]);
+        lines = Lines(shell);
+        Assert.Contains("CALIBER: " + HangarEconomy.Calibre(2).ToString(System.Globalization.CultureInfo.InvariantCulture), lines);
+        Assert.Contains("FIRE RATE: " + gun.Rate.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "/sec.", lines);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "RANGE: {0} ft.", gun.Range), lines);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "AMMO: {0} rounds", gun.Ammo), lines);
+    }
+
+    [Fact]
+    public void TheWorkOrder_NamesEachGunSlotByTheAirframesOwnTitle()
+    {
+        // IDS_AIRFRAMEGUNGROUPNAMES, 3060 to 3079 (docs/formats/markers.md).
+        string[] names =
+        {
+            "Nose Turret", "Inner Wing Guns", "Outer Wing Guns", "Lower Nose Guns", "Upper Nose Guns", "Center Guns", "Right Fuselage Guns",
+            "Right Wing Guns", "Left Wing Guns", "Outer Wing Guns 2", "Inner Wing Guns 2", "Nose Guns", "Nose Guns 2", "Rear Turret",
+            "Low Inner Wing Guns", "Low Outer Wing Guns", "Upper Inner Wing Guns", "Upper Outer Wing Guns", "Center Guns 2", "Middle Wing Guns",
+        };
+        var strings = CSVM.Mech3.UiStrings.Parse(System.Text.Json.JsonSerializer.Serialize(
+            names.Select((text, i) => new { id = 3060 + i, dll = CSVM.Mech3.UiStrings.Table, text })));
+        var shell = Bridge(logbook: true, out var career, hangar: true, strings: strings);
+        var stats = HangarEconomy.StatsFor(career.Current!.Planes[0].Build);
+        shell.Logbook!.ShowBlueprint(0);
+
+        var titles = Enumerable.Range(0, 4).Select(slot => names[stats.SlotTitle(slot) - 3060]).ToList();
+        Assert.Equal(titles, Enumerable.Range(1, 4).Select(slot => Row(shell, CareerRefitPage.SlotKey(slot)).Label));
+        Assert.All(titles, title => Assert.Contains(title, Lines(shell)));
+        Press(shell, CareerRefitPage.SlotKey(1));
+        Assert.Contains(titles[0].ToUpperInvariant(), Lines(shell));
     }
 
     [Fact]
@@ -3225,9 +3291,9 @@ public class OriginalLogbookTests
         return shell.Rows.ToList().FindIndex(r => r.X == lit[0].X && r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
     }
 
-    private static OriginalShell Bridge(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false)
+    private static OriginalShell Bridge(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null)
     {
-        var shell = Shell(logbook, out career, nations, hangar);
+        var shell = Shell(logbook, out career, nations, hangar, strings);
         Press(shell, OriginalShell.CareerKey);
         if (logbook)
         {
@@ -3257,7 +3323,7 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
     }
 
-    private static OriginalShell Shell(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false)
+    private static OriginalShell Shell(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null)
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         career = new CareerFeature(() => store, newSeed: () => 7, nations: nations);
@@ -3265,7 +3331,7 @@ public class OriginalLogbookTests
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
         return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
-            hangar: hangar ? new HangarFeature(CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career, logbook: logbook);
+            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career, logbook: logbook);
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);

@@ -3029,6 +3029,44 @@ and `LogbookArtTests`, 219 passed; `-Filter menu-original` 36 passed; `-Filter c
 
 **Verified.** <pending orchestrator run>
 
+**Round 3: the user's verdict on part 2's captures.** "1. and the shade. Again no description text "APPLY TO GANG..."";
+wing armour stays one row ("Keep both wings together"), and leaving the Hangar tab still scraps the visit. By file, all in
+`UI/Menu/Original/CareerRefitPage.cs`:
+- The parts sheet's foot carries the focused part's description, the box the original hangar fills
+  (`HangarDescriptions.Engine` and `Gun`, docs/org/hangar.md): the figures two to a line, then the shipped prose. The
+  catalogue price both info strings open on is left out, since a part from the hold costs nothing; an engine keeps its
+  weight, top speed and nitro, a gun its weight, calibre, fire rate, range and ammunition. The parts list stops above the
+  strip (its own `Scroll`).
+- The gun rows and the parts sheet's heading use the airframe's slot titles (`AirframeStats.SlotTitle` through the menu
+  strings, the original GUNS tab's, "Gun n" only without the strings). A title too long for the slot column wraps to two
+  lines and steps down a size to fit its row; the rows are 30 high, the totals lower in the room the hint line left. The
+  pins and the PARTS list keep their numbers.
+- FITTED NOW and CHANGE TO write a gun in `ShortGunWords` ("Twin .50, damaged"), and the column is 100 wide, so gun 1
+  reads whole.
+- The paint sheet draws each colour's swatch in its default shade and each shade as a swatch of itself, as the original's
+  two pickers do, and each decal as its tile of the hangar's decal sheet (`DecalArt`, the shipped layout's
+  `PX_P_Decals.tga`) beside its number; a stock decal still reads "Stock".
+- The hint lines are gone: "Parts taken off go back to the hold. SCRAP IT puts everything back as it was." and "APPLY TO
+  GANG copies this scheme onto every plane." No other line on the refit screens explains a control. The line APPLY TO
+  GANG writes once pressed ("Every plane of the gang now wears this paint.") stays, as the press's result.
+- Tests (`OriginalLogbookTests`): the parts sheet's figures for the fitted engine (top speed, nitro) and a twin .50
+  (calibre, fire rate, range, ammunition) from `HangarEconomy`; the four gun rows and the parts heading by the slot
+  titles a strings table gives; the shade's swatch filled in its shade and the nose decal's tile drawn from the decal
+  sheet. The work order test reads the short gun words.
+
+*The captures*, in the orchestrator's `.scratch/logbook/captures/C37/`: `round3-refit.png` (the Devastator's rows Low
+Inner Wing Guns to Upper Outer Wing Guns on two lines each, "Twin .50, damaged" whole, no line under the totals),
+`round3-refit-parts.png` (LOW INNER WING GUNS over its three parts, the strip with weight 960 lbs., caliber 50, fire
+rate 4.0/sec., range 1000 ft., ammo 2000 rounds and the Barret Arms prose) and `round3-refit-paint.png` (the swatches,
+the decals 40, 8 and 7 as their pictures, no line under them).
+
+*Runs on lb-c37c:* units `OriginalLogbookTests`, `HangarBlueprintTests`, `CareerRefitTests`, `OriginalCoverageTests`,
+`OriginalCareerTests`, `ComposedBoardTests`, `PageOverlayTests`, `FamilyOrderTests`, `OriginalHangarTests`,
+`SuiteShardsTests`, `LogbookArtTests` and `HangarDescriptionsTests`, 234 passed; `-Filter menu-original` 36 passed;
+`-Filter career` 27 engine suites passed.
+
+**Verified.** <pending orchestrator run>
+
 **Part 1 (landed earlier): the blueprint with its pins on the sortie frame.** The work order's clipboard (part 2) waits for C34's
 clipboard. REFIT on the Hangar spread still opens the original hangar screen's career mode, the only place the edits
 can be made until the work order carries them; the blueprint is reached by a pose only, `career:refit-blueprint` (the
