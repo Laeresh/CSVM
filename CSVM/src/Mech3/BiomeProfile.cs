@@ -77,6 +77,14 @@ public sealed record BiomeProfile
     /// <summary>Sand or scrub whose lowest corner stands below this, metres, is beach.</summary>
     public required float BeachTop { get; init; }
 
+    /// <summary>Metres across the ground above <see cref="BeachTop"/> over which the beach's edge overlay fades. Above 0
+    /// the beach is cut along the height contour and the waterline; 0 draws it per quad.</summary>
+    public required float BeachBlend { get; init; }
+
+    public required GroundEdgeTune GroundEdges { get; init; }
+
+    public required ShallowsTune Shallows { get; init; }
+
     public required SurfTune Surf { get; init; }
 
     public required SeaTune Sea { get; init; }
@@ -93,9 +101,15 @@ public sealed record BiomeProfile
 
     public required VolcanoTune Volcanoes { get; init; }
 
+    public required ReefTune Reefs { get; init; }
+
     public required ChannelTune Channels { get; init; }
 
     public required PlantTune Plants { get; init; }
+
+    public required JungleTune Jungle { get; init; }
+
+    public required BeachPalmTune BeachPalms { get; init; }
 
     public required StoneTune Stones { get; init; }
 
@@ -294,6 +308,24 @@ public sealed record BiomeProfile
         public string? Edge { get; init; }
     }
 
+    /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground
+    /// round each mesh vertex, warped by a noise of <see cref="Metres"/> a cell and <see cref="Noise"/> deep. The edge overlay
+    /// fades over <see cref="Fade"/> metres across the border. A <see cref="Metres"/> of 0 draws each ground per quad.</summary>
+    public sealed record GroundEdgeTune
+    {
+        public required float Metres { get; init; }
+        public required float Noise { get; init; }
+        public required float Fade { get; init; }
+    }
+
+    /// <summary>The sea's shallows. Its vertex tint lightens to white within <see cref="NearMetres"/> of the coast and over a
+    /// lagoon, fading out by <see cref="FarMetres"/>, as C3's sea sheet is coloured. A <see cref="FarMetres"/> of 0 tints none.</summary>
+    public sealed record ShallowsTune
+    {
+        public required float NearMetres { get; init; }
+        public required float FarMetres { get; init; }
+    }
+
     /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore. It draws the
     /// chapter's <see cref="Texture"/>, or its <c>srf</c> ring where that is empty. Its U is <see cref="ShoreU"/> at the
     /// waterline and <see cref="SeaU"/> at the seaward edge.</summary>
@@ -425,6 +457,27 @@ public sealed record BiomeProfile
         public required float PadMetres { get; init; }
     }
 
+    /// <summary>The reefs, on <see cref="SeedShare"/> of the seeds. A reef line lies where the share of land within <see cref="Metres"/> falls to <see cref="Share"/>,
+    /// where a region noise of <see cref="RegionMetres"/> passes <see cref="RegionAbove"/> off the highlands. The surf breaks
+    /// along it <see cref="SurfMetres"/> each way at <see cref="SurfU"/>, and its lagoon draws the chapter's
+    /// <see cref="ShallowsTexture"/>, fading in over <see cref="FadeMetres"/>. A <see cref="Metres"/> of 0 lays none.</summary>
+    public sealed record ReefTune
+    {
+        public required double SeedShare { get; init; }
+        public required float Metres { get; init; }
+        public required float Share { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
+        public required float SurfMetres { get; init; }
+        public required float SurfU { get; init; }
+        public required string ShallowsTexture { get; init; }
+
+        /// <summary>Metres a repeat of the shallows' texture, across and along the lagoon.</summary>
+        public required float ShallowsMetres { get; init; }
+        public required float FadeMetres { get; init; }
+    }
+
     /// <summary>The plateau channels. Beds <see cref="Depth"/> deep and <see cref="HalfWidth"/> to an edge run along
     /// <see cref="Keep"/> of the edges between cells of a jittered lattice <see cref="Metres"/> a step, bent by a warp. They run
     /// where the ground within <see cref="ClearMetres"/> is plateau top (<see cref="TopLow"/> to <see cref="TopHigh"/>),
@@ -456,6 +509,29 @@ public sealed record BiomeProfile
         public required float BedTreesPerHa { get; init; }
         public required string BedTreeSet { get; init; }
         public required IReadOnlyList<string> BedTreeModels { get; init; }
+    }
+
+    /// <summary>The jungle valleys. Sand becomes scrub where the land stands <see cref="ValleyBelow"/> metres or more under the
+    /// mean height within <see cref="ValleyMetres"/> (the sea counting as 0), its border rising over <see cref="ValleySoft"/>
+    /// metres. A <see cref="ValleyMetres"/> of 0 lays none.</summary>
+    public sealed record JungleTune
+    {
+        public required float ValleyMetres { get; init; }
+        public required float ValleyBelow { get; init; }
+        public required float ValleySoft { get; init; }
+    }
+
+    /// <summary>The palm strip along the beach's top: the sand within <see cref="Metres"/> across below the beach top
+    /// stamps the chapter's clutter template on <see cref="Texture"/>. One texture repeat is a <see cref="RepeatMetres"/>
+    /// square. The strip draws its own ground. It holds only where a noise of <see cref="ClumpMetres"/> a cell passes
+    /// <see cref="ClumpAbove"/>, so the palms stand in groups. An empty <see cref="Texture"/> lays none.</summary>
+    public sealed record BeachPalmTune
+    {
+        public required string Texture { get; init; }
+        public required float Metres { get; init; }
+        public required float RepeatMetres { get; init; }
+        public required float ClumpMetres { get; init; }
+        public required float ClumpAbove { get; init; }
     }
 
     /// <summary>The stones a hectare beside rock (scree), on gentle rock, and on open scrub and sand, the last two scaled by

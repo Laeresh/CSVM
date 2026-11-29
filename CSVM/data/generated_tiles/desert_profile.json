@@ -12,6 +12,9 @@
   },
   "rock_slope": 0.7,
   "beach_top": 20,
+  "beach_blend": 0,
+  "ground_edges": { "metres": 0, "noise": 0, "fade": 0 },
+  "shallows": { "near_metres": 0, "far_metres": 0 },
   "surf": { "ring_metres": 40, "along_metres": 12, "texture": "", "shore_u": 0, "sea_u": 1 },
   "sea": {
     "layouts": ["landlocked", "coast"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0,
@@ -34,6 +37,10 @@
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
     "active_share": 0, "caldera_share": 0.5, "anim": "", "crater_texture": "", "pad_metres": 0
   },
+  "reefs": {
+    "seed_share": 0, "metres": 0, "share": 0.1, "region_metres": 4000, "region_above": 0.5, "region_soft": 0.06,
+    "surf_metres": 0, "surf_u": 0, "shallows_texture": "", "shallows_metres": 38, "fade_metres": 0
+  },
   "channels": {
     "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,
     "top_low": 240, "top_high": 310, "clear_metres": 320, "clear_from": 0.75
@@ -44,6 +51,8 @@
     "bed_trees_per_ha": 60, "bed_tree_set": "desert_bed_trees",
     "bed_tree_models": ["spruce.flt", "palmtree1.flt", "palmtree2.flt", "palmtree3.flt"]
   },
+  "jungle": { "valley_metres": 0, "valley_below": 0, "valley_soft": 20 },
+  "beach_palms": { "texture": "", "metres": 0, "repeat_metres": 84, "clump_metres": 150, "clump_above": 1 },
   "stones": {
     "scree_per_ha": 100, "rock_per_ha": 15, "scrub_per_ha": 8, "sand_per_ha": 3, "max_slope": 0.7,
     "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 3.5

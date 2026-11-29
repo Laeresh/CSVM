@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using CSVM.Mech3;
 using Godot;
@@ -636,6 +637,178 @@ public class GeneratedWorldTests
         Assert.Contains("stripe.tif", textures);
         Assert.Contains(TileSolverTests.DesertProfile.Grounds.Paved.Texture + ".tif", textures);
         Assert.DoesNotContain("other.tif", textures);
+    }
+
+    /// <summary>An island's grounds meet along the height, the waterline and their edge fields, not the 64 m quads. Little of
+    /// the beach's, rock's or jungle's outline lies along a quad line, where much did drawn per quad. A reef seed draws its
+    /// lagoon's shallows and the reef's surf, a seed without one neither, and the sea lightens over the shallows. The
+    /// desert draws per quad.</summary>
+    [Fact]
+    public void AnIslandsGroundsFollowTheirFieldsAndItsReefDrawsOnSomeSeeds()
+    {
+        var islands = TileSolverTests.Islands;
+        var g = islands.Profile!.Grounds;
+        var perQuad = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "islands.json")),
+            islands.Profile.With("beach_blend", 0).With("ground_edges.metres", 0));
+        var grounds = new[] { new[] { g.Beach.Texture }, new[] { g.Rock.Replaces! }, new[] { g.Scrub.Replaces!, g.Scrub.Bare! } };
+        foreach (int seed in new[] { 1, 7 })
+        {
+            GameZ now = IslandWorld(islands, seed), was = IslandWorld(perQuad, seed);
+            foreach (var names in grounds)
+            {
+                float a = OnQuadLines(now, names), b = OnQuadLines(was, names);
+                Assert.True(a < 0.3f && b > 0.45f, $"seed {seed}: {a:P0} of {names[0]}'s outline on quad lines, {b:P0} drawn per quad");
+            }
+        }
+        foreach (var (seed, reef) in new[] { (24, true), (1, false) })
+        {
+            var gz = IslandWorld(islands, seed);
+            int shallows = gz.Materials.FindIndex(m => m.TextureName == "shore2.tif"), surf = gz.Materials.FindIndex(m => m.TextureName == "shore1.tif");
+            int water = gz.Materials.FindIndex(m => m.TextureName == "water1.tif");
+            var polys = gz.Meshes.SelectMany(m => m.Polygons).ToList();
+            Assert.Equal(reef, polys.Any(p => p.MaterialIndex == shallows) && polys.Any(p => p.MaterialIndex == surf && p.Priority == 2));
+            var tints = polys.Where(p => p.MaterialIndex == water && p.VertexColors != null).SelectMany(p => p.VertexColors!).Select(c => c.R).ToList();
+            Assert.True(tints.Max() > tints.Min() + 0.2f, $"seed {seed}: the sea's tint spans {tints.Min():0.00} to {tints.Max():0.00}");
+        }
+        Assert.Equal(0f, TileSolverTests.DesertProfile.BeachBlend);
+        Assert.Equal(0f, TileSolverTests.DesertProfile.GroundEdges.Metres);
+        Assert.Equal(0f, TileSolverTests.DesertProfile.Shallows.FarMetres);
+    }
+
+    /// <summary>An island's valley floors are jungle and carry more Rich plants than its upper slopes, which keep their grass.
+    /// The desert lays no jungle valley.</summary>
+    [Fact]
+    public void AnIslandsValleyFloorsCarryDenserCanopyThanItsUpperSlopes()
+    {
+        var islands = TileSolverTests.Islands;
+        var plants = islands.Profile!.Plants;
+        foreach (int seed in new[] { 1, 7 })
+        {
+            var g = GeneratedWorld.Solve(islands, seed)!;
+            var mask = GeneratedWorld.DensityMask(g);
+            var floors = new List<float>();
+            var upper = new List<float>();
+            float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+            for (int qz = 0; qz < g.Quads; qz++)
+            {
+                for (int qx = 0; qx < g.Quads; qx++)
+                {
+                    float x = x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z = z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
+                    var ground = g.GroundAt(qx, qz);
+                    float jungle = g.Jungle(x, z);
+                    if (ground is not (GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub) || jungle is > -2f and < 1f)
+                    {
+                        continue;
+                    }
+                    // Rich plants a hectare: the ground's rate times the density mask.
+                    (jungle >= 1f ? floors : upper).Add((ground == GeneratedWorld.Ground.Scrub ? plants.ScrubPerHa : plants.SandPerHa) * mask.At(x, z));
+                    Assert.True(jungle < 0f || ground == GeneratedWorld.Ground.Scrub, $"seed {seed}: valley floor at ({x:0}, {z:0}) is {ground}");
+                }
+            }
+            Assert.True(floors.Count > 100 && upper.Count > 100, $"seed {seed}: {floors.Count} floor and {upper.Count} upper quads");
+            Assert.True(floors.Average() > 1.1f * upper.Average(), $"seed {seed}: valley floors {floors.Average():0.0} a hectare, upper slopes {upper.Average():0.0}");
+        }
+        var desert = GeneratedWorld.Solve(TileSolverTests.Desert, 1)!;
+        Assert.Equal(float.MinValue, desert.Jungle(desert.Centre.X, desert.Centre.Y));
+    }
+
+    /// <summary>With Rich off an island's beaches still carry palms. C3's palm template stamps a strip of sand below every
+    /// beach top at C3's own repeat, though nothing draws it. The desert lays none.</summary>
+    [Fact]
+    public void AnIslandsBeachTopsCarryAPalmStripTheTemplateStamps()
+    {
+        var islands = TileSolverTests.Islands;
+        var p = islands.Profile!;
+        var gz = IslandWorld(islands, 1);
+        var g = gz.Generated!;
+        var strip = g.TemplateGround;
+        Assert.NotEmpty(strip);
+        var chunks = gz.Nodes.Where(n => n.Name.StartsWith("gen_", StringComparison.Ordinal)).Select(n => n.Index).ToHashSet();
+        double world = 0, repeats = 0;
+        foreach (var t in strip)
+        {
+            Assert.Equal(p.BeachPalms.Texture + ".tif", t.Texture);
+            Assert.Contains(t.Owner, chunks);
+            foreach (var v in new[] { t.A, t.B, t.C })
+            {
+                Assert.True(v.Y >= -0.01f && v.Y <= p.BeachTop + 0.01f,$"a strip corner at ({v.X:0}, {v.Y:0.0}, {v.Z:0}) is off the sand");
+            }
+            world += Math.Abs(((t.B.X - t.A.X) * (t.C.Z - t.A.Z)) - ((t.C.X - t.A.X) * (t.B.Z - t.A.Z))) * 0.5;
+            repeats += Math.Abs(((t.UvB.X - t.UvA.X) * (t.UvC.Y - t.UvA.Y)) - ((t.UvC.X - t.UvA.X) * (t.UvB.Y - t.UvA.Y))) * 0.5;
+        }
+        // C3's template stands six palms a repeat; at its 7,062 m² a repeat that is about 48 a kilometre of its 57 m strip.
+        Assert.Equal(p.BeachPalms.RepeatMetres * p.BeachPalms.RepeatMetres, world / repeats, 1.0);
+        // The clump noise keeps about a third of the strip: some hundreds a world, near C3's 707.
+        Assert.InRange(6 * repeats, 200, 1500);
+        var desert = HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(desert, 1, TileSolverTests.Desert, null, true);
+        Assert.Empty(desert.Generated!.TemplateGround);
+    }
+
+    // The share, by length, of one ground's outline lying along a 64 m quad line of C3's grid. Its `textures` are the
+    // ground's and its bare name's.
+    internal static float OnQuadLines(GameZ gz, params string[] textures)
+    {
+        var drawn = textures.Select(n => gz.Materials.FindIndex(m => m.TextureName == n + ".tif")).ToHashSet();
+        var edges = new Dictionary<((int, int), (int, int)), int>();
+        (int, int) Key(Vector3 v) => ((int)MathF.Round(v.X * 20f), (int)MathF.Round(v.Z * 20f));
+        foreach (var mesh in gz.Meshes)
+        {
+            foreach (var p in mesh.Polygons.Where(p => drawn.Contains(p.MaterialIndex)))
+            {
+                for (int k = 0; k < p.VertexIndices.Count; k++)
+                {
+                    var (a, b) = (Key(mesh.Vertices[p.VertexIndices[k]]), Key(mesh.Vertices[p.VertexIndices[(k + 1) % p.VertexIndices.Count]]));
+                    var key = a.CompareTo(b) < 0 ? (a, b) : (b, a);
+                    edges[key] = edges.GetValueOrDefault(key) + 1;
+                }
+            }
+        }
+        bool OnLine(int a) => Math.Abs((a + (16384 * 20)) % (64 * 20)) <= 1;
+        float all = 0f, on = 0f;
+        foreach (var (((ax, az), (bx, bz)), count) in edges.Where(e => e.Value == 1))
+        {
+            float length = MathF.Sqrt(((ax - bx) * (ax - bx)) + ((az - bz) * (az - bz))) / 20f;
+            all += length;
+            on += (Math.Abs(ax - bx) <= 1 && OnLine(ax)) || (Math.Abs(az - bz) <= 1 && OnLine(az)) ? length : 0f;
+        }
+        return on / all;
+    }
+
+    // C3's ground, sea, surf, shallows and crater materials, one polygon each, its world laid with `tiles` for `seed`.
+    internal static GameZ IslandWorld(SeamTiles tiles, int seed)
+    {
+        var gz = new GameZ();
+        foreach (var name in new[] { "wall.tif", "cliff1.tif", "forest1.tif", "rockbase.tif", "water1.tif", "shore1.tif", "shore2.tif", "crateredge.tif" })
+        {
+            gz.Materials.Add(new GameZMaterial { TextureName = name });
+            var mesh = new GameZMesh();
+            mesh.Vertices.Add(Vector3.Zero);
+            var poly = new GameZPolygon { MaterialIndex = gz.Materials.Count - 1 };
+            poly.VertexIndices.Add(0);
+            if (name == "water1.tif")
+            {
+                // C3's open sea tint, so the shallows have room to lighten.
+                mesh.Vertices.Add(new Vector3(300f, 0f, 400f));
+                poly.VertexIndices.Add(1);
+                poly.UvCoords = new List<Vector2> { Vector2.Zero, new(1f, 0f) };
+                poly.VertexColors = new List<Color> { new(0.72f, 0.76f, 0.82f), new(0.72f, 0.76f, 0.82f) };
+            }
+            mesh.Polygons.Add(poly);
+            gz.Meshes.Add(mesh);
+        }
+        var world = new GameZNode
+        {
+            Kind = "World", Name = "world1", Index = 0, HasArea = true,
+            AreaLeft = -16384f, AreaRight = 0f, AreaTop = -16384f, AreaBottom = 0f,
+            PartitionCols = 1, PartitionRows = 1, PartitionCellX = 16384f, PartitionCellZ = 16384f,
+            PartitionOriginX = -16384f, PartitionOriginZ = 0f,
+        };
+        gz.Nodes.Add(world);
+        world.PartitionCellNodes = new List<List<int>> { new() };
+        world.PartitionNodes = new List<int>();
+        GeneratedWorld.Apply(gz, seed, tiles);
+        return gz;
     }
 
     // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x, `ground` on every quad) carries the

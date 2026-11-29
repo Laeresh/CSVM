@@ -273,6 +273,11 @@ public sealed class ClutterBuilder
     /// read every triangle. A false answer skips a triangle whose weight reads would all be 0.</summary>
     public Func<float, float, float, float, bool>? AlongReach { get; init; }
 
+    /// <summary>Undrawn triangles the original's templates stamp as if a world polygon of their texture lay there, after the
+    /// world's own. A generated world lines its beaches' tops with them (<see cref="GeneratedWorld.Grid.TemplateGround"/>).
+    /// Set before <see cref="Build"/>.</summary>
+    public IReadOnlyList<TemplateTriangle> TemplateGround { get; init; } = Array.Empty<TemplateTriangle>();
+
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
 
@@ -1830,6 +1835,11 @@ public sealed class ClutterBuilder
         ForEachTriangle(worldName, tex => templates.GetValueOrDefault(tex), _stats,
             (template, a, b, c, uva, uvb, uvc, owner) =>
                 PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps));
+        foreach (var t in TemplateGround)
+        {
+            if (templates.GetValueOrDefault(t.Texture) is { } template)
+                PlaceOnTriangle(template, t.A, t.B, t.C, t.UvA, t.UvB, t.UvC, t.Owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps);
+        }
     }
 
     // Every triangle of the placed world whose polygon's texture `select` answers, past the engine's two
@@ -2161,6 +2171,10 @@ public sealed class ClutterBuilder
         st.Commit(arrayMesh);
         return arrayMesh;
     }
+
+    /// <summary>A world triangle the templates stamp though no polygon draws it (<see cref="TemplateGround"/>). It carries the
+    /// texture a template keys on, its corners and UVs, and the node whose stamps hide with it.</summary>
+    public readonly record struct TemplateTriangle(string Texture, Vector3 A, Vector3 B, Vector3 C, Vector2 UvA, Vector2 UvB, Vector2 UvC, int Owner);
 
     /// <summary>One decoration kind of the last Build, exported so <see cref="MapEdgeExtender"/>
     /// can mirror it past the map edge and continue the forest, or in C5 the city.
