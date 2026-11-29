@@ -301,7 +301,7 @@ Over seeds 1 to 20, with A1's `measure.py` definitions on the central 12 km at 6
 A deep-breaks seed with a mesa beside the draw reaches 188 m, past the 170 m ceiling. The band runs over its target by the cut alone (a tenth of the depth or more) is
 10 to 15 %. The slope p50 sits under the doubled target: a deeper swell pushed the rolling relief past 15 m first.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 4c858779a, which holds B3, B4 and C6, passed in 290.4 s: units 9795 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** `--stage=generated:plains,<seed>` lays rolling land with dry breaks and a butte on some seeds,
 textured with A2's prairie and breaks grounds, matching A1's numbers.
@@ -356,7 +356,7 @@ Over seeds 1 to 20, on the central 12 km (inside the border strip), by quad:
 | Wheat / fallow / stubble, of field area | 55.9 (ripe 28.2, young 27.7) / 29.8 / 14.3 % | 55 / 30 / 15 % |
 | Drought seeds, scoured share of field area there | 10 of 20, 15 to 29 %, mean 21 % | half the seeds, 10 to 30 % |
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 4c858779a, which holds B3, B4 and C6, passed in 290.4 s: units 9795 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** A true-mile survey grid laid in world space over the rolling land, its lines snapped to quad
 edges, its quarter-quarters textured as wheat, fallow and stubble with alternating row directions, the
@@ -457,7 +457,7 @@ What D7 and E9 inherit:
 Montage: `Z:\CSVM\.scratchKeep\plains-brief\c6\montage.png` (standing, chain reaction, fire and
 smoke, the barn's death burst, wreck and debris at rest, Enhanced, derelict wreck paint).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 4c858779a, which holds B3, B4 and C6, passed in 290.4 s: units 9795 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** A generated model placed in a world collides, takes damage, plays the borrowed explosion and
 smoke on death, and swaps to its wreck, under the same hit-point and wreck rules as chapter objects.
