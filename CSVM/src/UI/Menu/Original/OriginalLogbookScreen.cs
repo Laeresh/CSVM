@@ -69,6 +69,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
+            OriginalScreen.CareerTimeline => new CareerTimelineSpread(this, career, _chrome),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
         _sorties = new[] { new CareerSortieBriefing(this, career, _chrome), new CareerSortiePage(this, career, _chrome, OriginalScreen.CareerFlightCheck) };
@@ -102,7 +103,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL;
     /// <c>career:contracts-taken</c>, the bridge aid's taken contract on its spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-picked</c>, <c>crew-hire</c>, <c>crew-scrolled</c> and <c>articles</c> pose the Crew spread. False for any other aid,
+    /// second; <c>career:hangar-tickets</c> strips both Devastators. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. The aids <c>career:crew-picked</c>, <c>crew-hire</c>, <c>crew-scrolled</c> and <c>articles</c> pose the Crew spread, and <c>career:timeline</c> the Timeline. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -194,6 +195,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 6700, "aid");
             state.AdvanceDays(3 * CareerTunes.DaysPerWeek);
             state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1240, "aid");
+            return true;
+        }
+
+        // The hangar aid's two queued repairs, a contract taken and raiders closing in. The captain and two pilots are hurt
+        // and the radio room is in the yard, so facts fall across both weeks and one later.
+        if (aid == CareerPoseAid.Aid + ":timeline" && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            var state = _career.Current!;
+            state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
+            state.Jobs.PendingDefence = state.Voyage.Moored;
+            (state.Hands.Captain.Injury, state.Hands.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 4);
+            foreach (var (pilot, days) in state.Hands.Crew.Where(c => c.IsPilot).Zip(new[] { 9, 20 }))
+            {
+                (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.BadlyHurt, days);
+            }
+
+            state.Zeppelin.Work = new YardWork(ZeppelinModule.RadioRoom, 11);
+            OpenTab(Tabs.Length - 1);
             return true;
         }
 

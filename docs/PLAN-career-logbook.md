@@ -116,7 +116,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 26. ☐ Zeppelin tab
 27. ☑ Standing spread
 28. ☑ Ledger spread
-29. ☐ Timeline spread
+29. ☑ Timeline spread
 30. ☐ Salvage spread
 31. ☑ Gang roster: a logbook per gang
 32. ☑ The sortie frame: the sortie chart on the table
@@ -1658,7 +1658,72 @@ holds every line; the judgement is which prototype blocks the ledger keeps, read
 **⚠ Traps.** Show only lines the ledger keeps; the prototype's net worth and record blocks are
 invented.
 
-## C29 ☐ Timeline spread
+## C29 ☑ Timeline spread
+
+**Landed.** The Timeline tab shows the coming days with each known fact on its day, as the
+prototype's design D Timeline lays them: this week from today down the left page under WEEK n (the
+rail's numbering), the next week whole down the right under WEEK n+1. A day is a row, "Day n" in bold
+(today's red), its facts beside it one under another, a faint rule under it; facts past the next week
+follow the right page's days as "Later, day n: ..." lines, as the prototype's "Later: day 44" line.
+The Chart's COMING EVENTS note opens it. No save change and no dice draw.
+
+*Which facts (the TODO).* The user's call: besides the scheduled events, each board offer's and the
+taken contract's last day and each injured pilot's return; not a trip's arrival and not a rival ace's
+return. Every one is read from the state, none recomputed:
+- the scheduled kinds as `CareerState.NextEvent` and the hub's `Coming` read them (`CareerState.cs:257-287`):
+  "Raiders are closing in!" and "An event waits on the bridge." today, "Captain fit to fly" on
+  `Hands.CaptainDaysToFit` (`Hands.cs:61`), "Payday" on `NextPayday`, "Shipyard done: Radio room to level
+  2" (the zeppelin page's words) or "Shipyard done: gas cells mended" on `YardWork.DaysLeft`;
+- each shop job "<plane> out of shop" on its `Workshop.WorkOrders` done day (`Workshop.cs:494-506`), the
+  one source C21's tickets read; a job nobody works has no done day and is left out;
+- each pilot with `CrewMember.InjuryDaysLeft` "<name> fit to fly" on the day it runs out (`Hands.Heal`,
+  `Hands.cs:341-350`);
+- "Offer ends: <job> for <employer>" on each moored board offer's `Contract.ExpiresOn`, the last day it
+  can be taken (`ContractBoard.cs:84`, dropped the day after at `:157`), and "Contract ends: ..." on the
+  taken contract's, which nothing enforces but the bridge names ("until day N",
+  `CareerBridgeContent.cs:97`). A base defence or an event's sortie (id 0, expiring the day it is made,
+  `Jobs.cs:93`, `:107`) has none. An offer is named by job and employer, not the board head, so no
+  hidden threat shows.
+
+By file:
+- `UI/Menu/Original/CareerTimelineContent.cs` (new, with its `.uid`): `Entries` (every fact as a day and
+  a line, in day order, a finished career's "No payday comes any more" alone) and `Weeks` (the two
+  pages' headings and days).
+- `UI/Menu/Original/CareerTimelineSpread.cs` (new, with its `.uid`): the page, no rows. A page whose
+  facts run past its foot closes its pitch to fit. Today with nothing due reads the map's "Moored at"
+  line, faded. The prototype's WAIT A DAY and skip plaques are not drawn: the Chart's moored column
+  holds them, and `ScrapbookAction` on this screen would not reach the bridge page.
+- `UI/Menu/Original/CareerChartPage.cs`: the COMING EVENTS note is a row (`ComingKey`, `LB_COMING`)
+  over its fitted paper, drawn only as its focus mark, whose press opens the Timeline (`OpenTab`).
+  `Fitted` is the fitted paper's height, shared with `Paper`.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Timeline tab builds the spread; `Pose` takes
+  `career:timeline`.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: a posed state with raiders, a waiting event, a queued
+  repair, the captain and a pilot hurt, the radio room in the yard and a contract taken puts each fact on
+  its day (the shop's from its work order, the pilot's later), every offer's and the contract's last day,
+  in day order, with the weeks WEEK 1 (0 to 6) and WEEK 2 (7 to 13); the spread writes today's word in
+  red with the raiders and the captain on the left, the payday, the yard and the pilot's later line on
+  the right, nothing past the foot. COMING EVENTS covers its note and opens the Timeline, its plate lit.
+  B12's empty-spread case now uses the Zeppelin tab.
+- Docs: new `CareerTimelineContent` and `CareerTimelineSpread` entries with index bullets; the
+  `CareerChartPage` and `OriginalLogbookScreen` entries; the `--career-logbook` bullet in `docs/cli.md`.
+
+*Runs on lb-c29:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests` and `LogbookArtTests`, 106 passed; `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed, engine errors clean.
+
+*The capture* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:timeline --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C29/`: `timeline` (the hangar aid's queue, day 0: WEEK 1 with Day 0 in red
+"Raiders are closing in!", Day 1 "Spare 1 out of shop", Day 2 "Devastator 1 out of shop", Day 3 an
+offer's end, Day 4 "Captain fit to fly" and an offer's end, Days 5 and 6 empty; WEEK 2 with Day 7
+"Payday", two offers' ends and "Contract ends: Client defence for Hollywood K..." (a marquee in game),
+Day 9 a pilot fit to fly, Day 11 "Shipyard done: Radio room to level 2", and "Later, day 20: Gus
+Haskins fit to fly" under Day 13).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Timeline tab shows the coming days with each event on its day, and the chart's week
 note opens it.
@@ -1668,10 +1733,12 @@ done, captain fit, payday, upgrade done, base defence), and SKIP names the next 
 no page listing them.
 
 **Approach.** A new content class lists the known events per day; the page draws one week per page
-of the spread. <TODO: which further dated facts the state can list, such as a contract's expiry or
-an injured pilot's return; the prototype shows both without a traced source.>
+of the spread. Further dated facts (the user's call): each board offer's and the taken contract's
+expiry and each injured pilot's return; not a trip's arrival, not a rival ace's return.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern over a new content class whose
+every fact is already a field or a method of the state; the judgement is which dates to trust, read
+from `Workshop.WorkOrders`, the injuries and the contracts.
 
 **Verify.** An engine-free test of the content against a posed state with one event of each kind; a
 posed capture.

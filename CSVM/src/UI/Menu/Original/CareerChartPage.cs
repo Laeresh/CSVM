@@ -21,6 +21,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     internal const float ColumnY = 392f;
     internal const float ColumnWidth = 160f;
 
+    /// <summary>The note of coming events as a row, which opens the Timeline.</summary>
+    internal const string ComingKey = "LB_COMING";
+
     /// <summary>A string tag's body.</summary>
     internal const float TagWidth = CareerLogbookChrome.TagWidth;
     internal const float TagHeight = CareerLogbookChrome.TagHeight;
@@ -139,6 +142,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         rows.Add(new OriginalRow(OriginalLogbookScreen.ClosedLogKey, "FLIGHT LOG", OriginalRowKind.TextButton,
             ClosedLog.X, ClosedLog.Y, ClosedLog.Width, ClosedLog.Height, true, 0, null));
+        rows.Add(new OriginalRow(ComingKey, "COMING EVENTS", OriginalRowKind.TextButton, ComingNote.X, ComingNote.Y, ComingNote.Width,
+            Fitted(ComingNote.Height, CareerChartContent.Coming(state).Count), true, 0, null));
     }
 
     /// <inheritdoc/>
@@ -166,6 +171,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             case OriginalLogbookScreen.ClosedLogKey:
                 Router.OpenLast();
+                break;
+            case ComingKey:
+                Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerTimeline));
                 break;
             default:
                 _trip = null;
@@ -244,6 +252,17 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
+        // The note is drawn with the paper; its row adds only the focus mark.
+        if (row.Key == ComingKey)
+        {
+            if (focused)
+            {
+                Chrome.ComposeFocus(row, layers);
+            }
+
+            return;
+        }
+
         if (row.Key == OriginalLogbookScreen.ClosedLogKey)
         {
             Chrome.ComposeClosedLog(row, Career.Current?.Name ?? string.Empty, focused, layers);
@@ -281,7 +300,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     private static void Paper(BoardLayers layers, float degrees, string slot, float frameWidth, float frameHeight,
         (float X, float Y, float Width, float Height) body, string heading, float headingSize, IReadOnlyList<string> lines, bool fit)
     {
-        float height = fit ? Math.Min(body.Height, (2f * Pad) + Pitch + 2f + (lines.Count * Pitch)) : body.Height;
+        float height = fit ? Fitted(body.Height, lines.Count) : body.Height;
         var card = CareerLogbookChrome.Card(degrees, body.X + (body.Width / 2f), body.Y + (height / 2f));
         card.Pictures.Add(CareerLogbookChrome.Picture(slot, body.X - NoteMargin, body.Y - NoteMargin, frameWidth, frameHeight,
             drawnWidth: body.Width + (2f * NoteMargin), drawnHeight: height + (2f * NoteMargin)));
@@ -289,6 +308,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
         CareerLogbookChrome.Block(card, lines, body.X + Pad, body.Y + Pad + Pitch + 2f, body.Width - (2f * Pad), Pitch);
         layers.AddPage(card, 0f);
     }
+
+    // A fitted paper's body height for its heading and lines, never past the most.
+    private static float Fitted(float most, int lines) => Math.Min(most, (2f * Pad) + Pitch + 2f + (lines * Pitch));
 
     // The open career. Another gang's opening drops the pick and the trip told of.
     private CareerState? Follow()

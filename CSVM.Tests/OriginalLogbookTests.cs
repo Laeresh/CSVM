@@ -38,9 +38,9 @@ public class OriginalLogbookTests
         var shell = Bridge(logbook: true, out _);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
 
-        Press(shell, OriginalLogbookScreen.TabKey(9));
+        Press(shell, OriginalLogbookScreen.TabKey(6));
 
-        Assert.Equal(OriginalScreen.CareerTimeline, shell.Screen);
+        Assert.Equal(OriginalScreen.CareerZeppelin, shell.Screen);
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey && r.Covers);
         var board = shell.Compose();
         Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
@@ -1245,6 +1245,66 @@ public class OriginalLogbookTests
         // Below the closed line the region is only where the heat was earned; no hunt, no line.
         state.Notoriety.Heat = 60;
         Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Hunted region", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheTimeline_PutsEachKnownFactOnItsDay_ThisWeekLeft_NextWeekRight_AndLaterAtTheFoot()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Assert.True(career.Accept(state.Voyage.Board.Offers[0].Id));
+        var taken = state.Jobs.ActiveContract!;
+        Assert.True(state.Workshop.QueueRepair(0));
+        state.Jobs.PendingDefence = state.Voyage.Moored;
+        state.Jobs.PendingEvent = new PendingEvent("stowaway", state.Day);
+        (state.Hands.Captain.Injury, state.Hands.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
+        (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.BadlyHurt, 20);
+        state.Zeppelin.Work = new YardWork(ZeppelinModule.RadioRoom, 9);
+
+        // One fact of each kind on its day: each scheduled kind, the shop's done day from its work order and a pilot's
+        // return. The contract's and every offer's last day too.
+        var entries = CareerTimelineContent.Entries(state);
+        int done = state.Workshop.WorkOrders()[0].DoneDay!.Value;
+        Assert.Contains((0, "Raiders are closing in!"), entries);
+        Assert.Contains((0, "An event waits on the bridge."), entries);
+        Assert.Contains((done, state.Planes[0].Build.Name + " out of shop"), entries);
+        Assert.Contains((3, "Captain fit to fly"), entries);
+        Assert.Contains((20, pilot.Name + " fit to fly"), entries);
+        Assert.Contains((7, "Payday"), entries);
+        Assert.Contains((9, "Shipyard done: Radio room to level 2"), entries);
+        Assert.Contains(entries, e => e.Day == taken.ExpiresOn && e.Text.StartsWith("Contract ends: " + CareerBriefing.Title(taken.Job), StringComparison.Ordinal));
+        Assert.All(state.Voyage.Board.Offers, o => Assert.Contains(entries, e => e.Day == o.ExpiresOn && e.Text.StartsWith("Offer ends: " + CareerBriefing.Title(o.Job), StringComparison.Ordinal)));
+        Assert.Equal(entries.OrderBy(e => e.Day).Select(e => e.Day), entries.Select(e => e.Day));
+        Assert.Equal((new CareerTimelineContent.Week("WEEK 1", 0, 6), new CareerTimelineContent.Week("WEEK 2", 7, 13)), CareerTimelineContent.Weeks(state));
+
+        // The spread: today in red on the left with the raiders, the payday and the yard on the right, the pilot later.
+        Press(shell, OriginalLogbookScreen.TabKey(9));
+        Assert.Equal(OriginalScreen.CareerTimeline, shell.Screen);
+        var left = Lines(shell, page: false).ToList();
+        var right = Lines(shell, page: true).ToList();
+        Assert.Equal("WEEK 1", left[0].Text);
+        Assert.Contains(left, l => l.Text == "Day 0" && l.Colour == CareerLogbookChrome.Alarm);
+        Assert.Contains(left, l => l.Text == "Raiders are closing in!");
+        Assert.Contains(left, l => l.Text == "Captain fit to fly");
+        Assert.Equal("WEEK 2", right[0].Text);
+        Assert.Contains(right, l => l.Text == "Payday");
+        Assert.Contains(right, l => l.Text == "Shipyard done: Radio room to level 2");
+        Assert.Contains(right, l => l.Text == "Later, day 20: " + pilot.Name + " fit to fly");
+        Assert.All(left.Concat(right), l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
+    }
+
+    [Fact]
+    public void TheChartsComingEvents_OpenTheTimeline()
+    {
+        var shell = Bridge(logbook: true, out _);
+        var note = Row(shell, CareerChartPage.ComingKey);
+        Assert.Equal((CareerChartPage.ComingNote.X, CareerChartPage.ComingNote.Y), (note.X, note.Y));
+
+        Press(shell, CareerChartPage.ComingKey);
+
+        Assert.Equal(OriginalScreen.CareerTimeline, shell.Screen);
+        Assert.Equal(9, Highlighted(shell));
     }
 
     [Fact]
