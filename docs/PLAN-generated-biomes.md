@@ -89,6 +89,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 13. ☐ Career missions fly over a generated island world
 14. ☐ The board offers island contracts
+15. ☐ Base pads in three sizes, on both biomes
 
 ## Dependency and parallelism notes
 
@@ -1362,21 +1363,38 @@ corners, either way round), so its 3 x 2 cells have no sea corner. Its row rule 
 an archipelago. `islands.json` needs an `airfield` tile with `LL` seams first, and `GeneratedSites.From`'s lane area moves
 to the grid's centre (B6). The volcano (B10), where a seed has one, is a landmark the site catalogue names, so a
 patrol can take it as a waypoint and a zeppelin can circle it; the career's mission builders (career-owned) decide
-when to use it. Bases (the user's direction): the island tiles gain flat-ground pad tiles, laid in several places
-per world, on which a strike's buildings are placed at random within a radius as a strike already places them on a
-chapter map's flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's
-direction): a few buildings on about 100 x 100 m, a settlement on about 300 x 300 m, and a small city on a 2 x 2 tile
-set piece holding a 1 km x 1 km flat patch, as C2's city tiles on the Hollywood map do. A mission states the pad sizes
-it needs, and the map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's
-direction), so the pad tiles and the mission's size request are built biome-neutral in the tile core and the
-site catalogue. A world lays zero to a few pads of each size. A mission with no
-ground target, flown where there is no human activity on the ground, needs no pads. A dormant caldera's floor or
-a dormant cone's top can hold a base too, where it is flat enough (the user's direction): B10's `Grid.Landmarks`
-names them, and the catalogue offers them as pads of the size their flat ground allows.
+when to use it. Base pads in sizes are C15; C13 places a strike's buildings as the desert does today.
 
 **Model recommendation.** medium.
 
 **Verify.** A probe per job type on an island seed, as the career merge's phase 2 did.
+
+**⚠ Traps.** <TODO>
+
+## C15 ☐ Base pads in three sizes, on both biomes
+
+**Goal.** Bases (the user's direction): the tiles gain flat-ground pad tiles, laid in several places per world, on
+which a strike's buildings are placed at random within a radius as a strike already places them on a chapter map's
+flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's direction): a few
+buildings on about 100 x 100 m, a settlement on about 300 x 300 m, and a small city on a 2 x 2 tile set piece holding a
+1 km x 1 km flat patch, as C2's city tiles on the Hollywood map do. A mission states the pad sizes it needs, and the
+map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's direction), so the pad
+tiles and the mission's size request are built biome-neutral in the tile core and the site catalogue. A world lays
+zero to a few pads of each size. A mission with no ground target, flown where there is no human activity on the
+ground, needs no pads. A dormant caldera's floor or a dormant cone's top can hold a base too, where it is flat enough
+(the user's direction): B10's `Grid.Landmarks` names them (`PadRadius`), and the catalogue offers them as pads of the
+size their flat ground allows. A caldera's pad is crater rock, which `GeneratedSites`' rock rule refuses as a ground
+candidate, so the catalogue offers it from `PadRadius` instead.
+
+**Evidence (confidence: lead-only).** The user's direction. Flatness is judged by the career's `GroundPlacer.Fits`
+(`CareerTunes.MaxPlacementSlopeDeg` 8).
+
+**Approach.** <TODO: pad tiles per size in the tile core, the mission's size request in the site catalogue> Cost each
+pad tile's seams in tiles first (Biome rules). Needs C13.
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
 
 **⚠ Traps.** <TODO>
 
