@@ -1556,7 +1556,7 @@ public partial class GameSession : Node3D
             var tiles = SeamTiles.Load(biome);
             bool coast = _spec.World.GeneratedCoast;
             var contract = CareerSorties.ContractFor(_spec)?.Contract;
-            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast), coast,
+            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
                 state.Data.ReadChapterGamez, contract?.Generated?.Grid);
         }
 

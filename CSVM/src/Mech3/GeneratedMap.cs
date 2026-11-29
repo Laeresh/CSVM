@@ -131,6 +131,11 @@ public static class GeneratedMap
     /// <summary>The map pixel a world point falls on, for a map <paramref name="pixels"/> wide over <see cref="Extent"/>.</summary>
     public static (float X, float Y) MapPixel(float x, float z, int pixels) => MapPixel(Extent, x, z, pixels);
 
+    /// <summary>The map pixel a world point falls on, for a map <paramref name="pixels"/> wide over <paramref name="extent"/>
+    /// (a grid's <see cref="ExtentOf"/>).</summary>
+    public static (float X, float Y) MapPixel(Rect2 extent, float x, float z, int pixels) =>
+        ((x - extent.Position.X) / extent.Size.X * pixels, (z - extent.Position.Y) / extent.Size.Y * pixels);
+
     /// <summary>Writes the map of <paramref name="biome"/> solved for <paramref name="seed"/> (with the sea when
     /// <paramref name="coast"/>, round <paramref name="pins"/>) to <paramref name="path"/>, rendering what the cache lacks.
     /// False, with the reason logged, when there is no tile set or no renderer.</summary>
@@ -553,7 +558,4 @@ public static class GeneratedMap
         float side = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres;
         return new Rect2(centre.X - (side / 2f), centre.Y - (side / 2f), side, side);
     }
-
-    private static (float X, float Y) MapPixel(Rect2 extent, float x, float z, int pixels) =>
-        ((x - extent.Position.X) / extent.Size.X * pixels, (z - extent.Position.Y) / extent.Size.Y * pixels);
 }

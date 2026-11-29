@@ -87,8 +87,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, missions over the islands
 
-13. ☐ Career missions fly over a generated island world
+13. ☑ Career missions fly over a generated island world
 14. ☐ The board offers island contracts
+15. ☐ Base pads in three sizes, on both biomes
 
 ## Dependency and parallelism notes
 
@@ -1347,7 +1348,106 @@ textures (PLAN-generated-worlds B19: new rock grows none).
 
 # Wave C, missions over the islands
 
-## C13 ☐ Career missions fly over a generated island world
+## C13 ☑ Career missions fly over a generated island world
+
+**Landed.** All nine career jobs (patrol, strike, bounty, duel, ground defence, client defence, escort, zeppelin
+assault and cargo raid) generate, place and win over `--stage=generated:islands,<seed>`; A20 had landed, so the zeppelin
+jobs fly too. The desert draws and places as before: A1's hash harness gives `e1818f31ebeaf8a8` before and after with no
+line different.
+
+- **The airfield.** `island_tiles.py` appends `airfield`: the desert's 3 x 2 layout (`desert_tiles.py`'s pad, paving,
+  paint and buildings, imported until the core holds set pieces in C15) on the plain at `PLAIN`, `LL` on its ten outer
+  edges, weight 0, grass on the pad. It adds one tile and no seam, so the guaranteed-solve set is unchanged (B8's 87
+  patterns): 91 tiles, 584,417 bytes (B8 546,553, +38 KB), the first 90 equal to the committed file's (parsed). Its
+  buildings with no chapter of their own name C2, the desert's borrowed chapter, since the islands borrow C3.
+- **The pin.** `GeneratedSites.PinsFor(contract, tiles, coast, world)` pins it over an archipelago on
+  `GeneratedWorld.StrikeBlock(seed, profile)`, the cells `IslandCorners` holds whole on the largest island, turned by the
+  contract's drawn rotation or the next so it lies along the block. The world seed is the call's (`GameSession`,
+  `Launcher`'s map dump, `GeneratedSites.Solve`), else the contract's `Generated.Seed` (the briefing's draft); with
+  neither it pins nothing. The desert keeps its row rule.
+- **The pit, measured and filled.** B9's trap held: the hills and highlands are held flat over a pin and rise round it.
+  Over seeds 1 to 100 (strike seed 8, a temporary engine-free test; land within 800 m of the box, sea left out, relative to
+  the pad's middle) the median of that land stood +65 m over the pad (per-seed medians p10/p50/p90/max -2/65/121/182 m) and
+  95 of 100 boxes had a highland within 800 m. A new profile key, `hills.hold_mean`, holds the hills and highlands over a
+  pin at that share of their mean over the land in the band one `hold_beyond` past the hold's fade, in place of 0. The
+  islands' is 1, the desert's 0 (the old flat hold, bit for bit). A first cut took the mean over the held box itself, which
+  is the island's high middle: the pad stood over its surroundings (per-seed medians -96/-43/-8/15 m). The band's mean
+  gives -62/-11/26/43 m: the pad stands at the level of the land round it, which runs on up or down into hills past the
+  fade. Held flat the pads stood 82 to 118 m up; now seeds 91 to 100 stand 156 to 279 m up and world 1 at 209 m.
+- **The lanes.** `GeneratedSites.From` lays its route windows over `Grid.Centre`, so an island world's lanes cover its
+  16 km and not a 12 km square 2 km off. The tiles' path pieces run over the sea too (the islands have no `PATH_HIGH`
+  class), so lanes cross open water at the lane clearance; a ground candidate is still only a lane point `Fits` passes,
+  which refuses water. The other static-`Centre` readers in career code are the briefing chart's (fenced, below).
+- **Landmarks.** `SiteCatalogue.Landmarks` (`LandmarkSite`: kind, middle, foot radius, circling route) names
+  `Grid.Landmarks`, the volcano first. The volcano gets `gen_volcano`: the lane route passing nearest it joined by a link
+  to a ring round its foot (at least 8 points, legs within `MaxLeg`, each `Clear` of its ground), added after the hulls
+  and bases so they place as before. `MissionGenerator.Patrol` flies that route where the catalogue has one, after its
+  route draw, so every later draw stands; its first wave spawns on the lane's leading points and the net carries it round
+  the volcano. Cones are named with no route.
+- **The place.** `CareerPorts.PlaceOf` gives a biome no port flies the name of the port flying its borrowed chapter:
+  "Kapuai Islands" for the islands until C14's port, so the title card and the briefing's "Over ..." line name it.
+- **Spawns and targets.** No new rule was needed: `Fits` refuses water (a lagoon is under y = 0, so `WaterAt`) and
+  slopes past 8 degrees (cliffs), rock is refused as a candidate, and `Lift` clears every aircraft. The new tests pin it.
+
+**Verified.** The user judged the probe montage (each job's opening, the airfield plateau, the volcano waypoint) and
+landed it. The complete `RunTests.ps1` passes on genworld with the item merged.
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career,
+Site and Mission passes 1,147, three of them new in `IslandSitesTests`. `AnIslandStrikePinsItsAirfieldOnTheLargestIsland`:
+worlds 1 to 6 pin on the strike block, turned along it, no sea in the box, paving level within 0.5 m, the land round
+within 60 m of the pad, every placed target on the base; no world seed pins nothing. `TheCareersJobsFlyOverIslands`: the
+nine first-offer jobs of career seeds 1 to 30 generate on worlds 1 and 2, every lane point over the grid's middle, the
+start and every enemy at the lane clearance, and the placer drops no target and stands each off the sea and lagoons and
+level across its footprint. `APatrolOverAVolcanoWorldCirclesIt`: world 1's catalogue names its landmarks, the volcano's
+route rings its foot clear of the ground, the patrol's first wave flies it; world 2 flies a lane, the desert names none,
+and the islands' place is Kapuai Islands.
+
+**Evidence.** A throwaway engine suite (reverted) through `RunProbe.ps1 --run-tests`, each `--career-seed=` sortie on
+`--stage=generated:islands,<world>` built and forced to a win with the career suites' own endings (`Win`, `FlyBounty`,
+`DefendTheSite`, `DefendTheClient`, `EscortPastEveryRaider`, `BoardAtTheBay`, `RaidTheTransport`, and every enemy
+crashed for the patrol and duel):
+
+| Job (career seed) | World 1 (volcano) | World 2 |
+|---|---|---|
+| Patrol (10) | won, route `gen_volcano`, 9 enemies | won, route `gen_lane_2_1` |
+| Strike (8) | won, 9 of 9 targets placed on the pad at 209 m | won, 9 of 9 placed (box turned) |
+| Bounty (3) | won, ace on `gen_lane_2_2` | won |
+| Duel (2) | won | won |
+| Ground defence (4) | won, 5 of 5 placed | won, 5 of 5 placed |
+| Client defence (1) | won | |
+| Escort (5) | won | |
+| Zeppelin assault (30) | won, boarded at the bay | |
+| Cargo raid (7) | won, boarded | |
+
+Every run logged 0 engine errors. The catalogue on world 1 holds 37 routes and 23 ground candidates (38 and 7 on the
+base with the strike's pin) and 3 zeppelin starts. Shots in `.scratch/c13/shots` and the montage
+`.scratch/c13/c13_montage.png` in the worktree: each job's opening on world 1, the airfield from 700 m and from 250 m on
+worlds 1 and 2, world 1's map with the airfield, the volcano and a patrol plane at its ring waypoint. The suite's
+off-screen camera draws no sky (the grey), as the career suites' photographs do.
+
+**⚠ Traps.** `PinsFor` needs the world seed over an archipelago; a caller that passes none and whose contract carries no
+`Generated` stage pins nothing, so the strike's candidates fall back to every lane point. The airfield's layout is
+imported from `desert_tiles.py`, so a change to the desert's airfield regenerates both sets. `hills.hold_mean` lifts the
+pad with its surroundings: the airfield stands up to about 280 m, and a pin among the highest ground stands highest.
+The volcano's route is the patrol's whenever the catalogue has one, so every patrol on a volcano seed flies it. The
+patrol's centre (`RouteSite.Centre`) is the mean of the lane and the ring, so the player's approach heads between them.
+Lanes cross open sea. The ring sits at the cone's foot, so its points fly about 150 m over the lower flank, well under the
+490 m summit. A base on world 6 offers three ground candidates, fewer than the desert's four or more on its tested seeds; the
+cause (the turned box's buildings or paving over the 400 m candidate lattice) is not measured.
+
+**Fenced change needed (briefing chart).** `CareerSortieDraft.GeneratedChart` (`CSVM/src/UI/Campaign/CareerSortiePages.cs`)
+centres its window and crops the map over the static `GeneratedMap.Extent`, 2 km off an island grid's, so the chart
+shows the wrong window and its picture sits 128 px off the marks. The fix passes the grid's extent:
+`GeneratedChart(MapFor(...)?.Bitmap, file, GeneratedMap.ExtentOf(grid))` in `Open`, a parameter `Rect2? world = null`
+before `pixels`, `var extent = world ?? GeneratedMap.Extent;`, and both crops through `GeneratedMap.MapPixel(extent, ...)`,
+now public. The desert's chart is unchanged (its extent is the static one).
+
+**Suggested next (not built).** Patrols with more than one encounter: a patrol route of several waypoints (lane hubs,
+the volcano, a cone's pad) with a wave held at each, released as the flight nears it, in place of one centre. A zeppelin
+circuit round the volcano for the cargo raid and escort hulls (`Hulls` places them on lane loops today). A dormant
+caldera's or cone's pad as a strike or ground-defence site (C15).
+
+**Original approach (kept for reference).**
 
 **Goal.** Patrol, strike, bounty, duel and ground defence fly and resolve over an island world, and
 the zeppelin jobs if PLAN-generated-worlds A20 landed.
@@ -1356,27 +1456,40 @@ the zeppelin jobs if PLAN-generated-worlds A20 landed.
 (PLAN-generated-worlds, the career merge's probes); sites come from the solved grid, and spawns
 are lifted to 150 m over their ground (`GeneratedSites.Lift`).
 
-**Approach.** <TODO: lanes over sea and islands> The airfield's place (B7): `GeneratedSites.PinsFor` pins the base on the
+**Approach.** The airfield's place (B7): `GeneratedSites.PinsFor` pins the base on the
 `StrikeCorners` block of land that `GeneratedWorld.IslandCorners(seed, profile)` holds whole on the largest island (4 x 3
 corners, either way round), so its 3 x 2 cells have no sea corner. Its row rule (past the coast cells) does not hold over
 an archipelago. `islands.json` needs an `airfield` tile with `LL` seams first, and `GeneratedSites.From`'s lane area moves
 to the grid's centre (B6). The volcano (B10), where a seed has one, is a landmark the site catalogue names, so a
 patrol can take it as a waypoint and a zeppelin can circle it; the career's mission builders (career-owned) decide
-when to use it. Bases (the user's direction): the island tiles gain flat-ground pad tiles, laid in several places
-per world, on which a strike's buildings are placed at random within a radius as a strike already places them on a
-chapter map's flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's
-direction): a few buildings on about 100 x 100 m, a settlement on about 300 x 300 m, and a small city on a 2 x 2 tile
-set piece holding a 1 km x 1 km flat patch, as C2's city tiles on the Hollywood map do. A mission states the pad sizes
-it needs, and the map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's
-direction), so the pad tiles and the mission's size request are built biome-neutral in the tile core and the
-site catalogue. A world lays zero to a few pads of each size. A mission with no
-ground target, flown where there is no human activity on the ground, needs no pads. A dormant caldera's floor or
-a dormant cone's top can hold a base too, where it is flat enough (the user's direction): B10's `Grid.Landmarks`
-names them, and the catalogue offers them as pads of the size their flat ground allows.
+when to use it. Base pads in sizes are C15; C13 places a strike's buildings as the desert does today.
 
 **Model recommendation.** medium.
 
-**Verify.** A probe per job type on an island seed, as the career merge's phase 2 did.
+## C15 ☐ Base pads in three sizes, on both biomes
+
+**Goal.** Bases (the user's direction): the tiles gain flat-ground pad tiles, laid in several places per world, on
+which a strike's buildings are placed at random within a radius as a strike already places them on a chapter map's
+flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's direction): a few
+buildings on about 100 x 100 m, a settlement on about 300 x 300 m, and a small city on a 2 x 2 tile set piece holding a
+1 km x 1 km flat patch, as C2's city tiles on the Hollywood map do. A mission states the pad sizes it needs, and the
+map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's direction), so the pad
+tiles and the mission's size request are built biome-neutral in the tile core and the site catalogue. A world lays
+zero to a few pads of each size. A mission with no ground target, flown where there is no human activity on the
+ground, needs no pads. A dormant caldera's floor or a dormant cone's top can hold a base too, where it is flat enough
+(the user's direction): B10's `Grid.Landmarks` names them (`PadRadius`), and the catalogue offers them as pads of the
+size their flat ground allows. A caldera's pad is crater rock, which `GeneratedSites`' rock rule refuses as a ground
+candidate, so the catalogue offers it from `PadRadius` instead.
+
+**Evidence (confidence: lead-only).** The user's direction. Flatness is judged by the career's `GroundPlacer.Fits`
+(`CareerTunes.MaxPlacementSlopeDeg` 8).
+
+**Approach.** <TODO: pad tiles per size in the tile core, the mission's size request in the site catalogue> Cost each
+pad tile's seams in tiles first (Biome rules). Needs C13.
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
 
 **⚠ Traps.** <TODO>
 

@@ -723,7 +723,7 @@ public partial class Launcher : Node3D
 
             bool mapCoast = _spec.World.GeneratedCoast;
             // A career seed's strike pins its airfield, as the flight's world build does.
-            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast);
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
             Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return;
         }

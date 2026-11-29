@@ -13,8 +13,9 @@ A corner may also be sea (S), which the game lays as an archipelago round the is
 seam crosses at 5 or 6 tenths from the plain (BEACH_AT); its profile is the plain, which tile_core.coast
 cuts down to a beach and on to a sea floor SEA_DEPTH below y = 0. A quad wholly under the sea is water.
 
-The base and the airfield a strike pins, cliffs, peaks, reefs and jungle valleys come later
-(PLAN-generated-biomes B8 to B12): a corner class is a letter in CLASSES, the crossings an edge between
+The airfield a strike pins is the desert's (desert_tiles.py) on the plain, its LL seams on every outer edge,
+so it adds a tile and no seam. Cliffs, peaks, reefs and jungle valleys are the game's world fields
+(PLAN-generated-biomes B9 to B12). A corner class is a letter in CLASSES, the crossings an edge between
 two may carry go in seam_names, their heights in seam_profile, and each new tile kind is appended to
 jobs(), so the older tiles keep their seeds.
 """
@@ -28,7 +29,8 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 # After the flag, so no __pycache__ lands beside the tiles.
-from tile_core import (BAND_IN, CELL, N, ROCK, SAND, SCRUB, SPACING, WATER, coast, fbm,  # noqa: E402
+import desert_tiles as desert  # noqa: E402  the airfield's layout, until the core holds set pieces (C15)
+from tile_core import (BAND_IN, CELL, N, PAVED, QUADS, ROCK, SAND, SCRUB, SPACING, WATER, coast, fbm,  # noqa: E402
                        load_profile, outer_edges, parse, patterns, relief, reverse, settle, smoothstep, write)
 
 # This module is the landform tile_core reads.
@@ -82,8 +84,10 @@ PATH_HIGH = ""
 PATH_LOW = PLAIN + 50.0
 PATH_FLOOR = PLAIN
 
-OBJECTS = {}
-PAINT = {}
+# The airfield's buildings and paint are the desert's; a node with no chapter of its own was C2's, the desert's
+# borrowed chapter, so it names C2 here over C3.
+OBJECTS = {"airfield": [o if len(o) > 6 else o + ("C2",) for o in desert.OBJECTS["airfield"]]}
+PAINT = {"airfield": desert.PAINT["airfield"]}
 
 
 def seam_names(a, b):
@@ -140,6 +144,28 @@ def shore(edges, seed):
     return h, ground(h, relief(LAND, rng, outer, x, z))
 
 
+def airfield(seed):
+    """The desert's 3 x 2 airfield on the plain: its level pad at PLAIN easing into the relief before every edge, grass
+    on the pad, and its runway, taxiway and apron paved."""
+    rng = np.random.default_rng(seed)
+    cells = desert.AIRFIELD_CELLS
+    cols, rows = max(c[0] for c in cells) + 1, max(c[1] for c in cells) + 1
+    x, z = np.meshgrid(np.arange(cols * N + 1) * SPACING, np.arange(rows * N + 1) * SPACING)
+    outer = outer_edges(cells, [BASE_SEAM] * (2 * (cols + rows)))
+    pad = desert.airfield_pad(rng, x, z)
+    # The relief must reach the box's edges whole, or a seam would not meet its neighbour.
+    assert pad[0].max() == pad[-1].max() == pad[:, 0].max() == pad[:, -1].max() == 0
+    h, _ = settle(LAND, rng, np.full_like(x, PLAIN), np.zeros_like(x), outer, x, z, 1 - pad)
+    patch = np.where(pad > 0, -np.inf, relief(LAND, rng, outer, x, z, max(x.max(), z.max())))
+    out = list(ground(h, patch))
+    for a0, b0, a1, b1 in desert.AIRFIELD_PAVED:
+        for b in range(b0, b1):
+            for a in range(a0, a1):
+                assert np.ptp(h[2 * b:2 * b + 3, 2 * a:2 * a + 3]) == 0, (a, b)
+                out[b * cols * QUADS + a] = PAVED
+    return h, "".join(out)
+
+
 def jobs():
     """The islands' tiles in seed order; a kind added goes last, so every older tile keeps its seed."""
     out = []
@@ -161,6 +187,8 @@ def jobs():
         out.append(("-".join(edges) + "-plain1", None, edges, 1.0, partial(plain, edges)))
     for edges in itertools.filterfalse(first, coast_set):
         out.append(("-".join(edges), None, edges, 1.0, partial(shore, edges)))
+    # Weight 0: the solver lays it only where a strike pins it (GeneratedSites.PinsFor).
+    out.append(("airfield", desert.AIRFIELD_CELLS, [BASE_SEAM] * 10, 0.0, airfield))
     return out
 
 

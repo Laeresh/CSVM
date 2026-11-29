@@ -396,7 +396,8 @@ public sealed record BiomeProfile
     /// <see cref="Depth"/> high, where a region noise passes <see cref="RegionAbove"/>. Hills lie whole on tile ground up to
     /// <see cref="Basin"/> and fade out from <see cref="SeaHigh"/> down to the beach top. A pin holds them flat, fading back
     /// <see cref="HoldBeyond"/> past its box. They thin where <see cref="ClearShare"/> of the ground within
-    /// <see cref="ClearMetres"/> stands over the basin, so a butte keeps its cliff.</summary>
+    /// <see cref="ClearMetres"/> stands over the basin, so a butte keeps its cliff. A pin holds the hills and highlands at
+    /// <see cref="HoldMean"/> times their mean over its held land, so a pad among high ground stands at its level.</summary>
     public sealed record HillTune
     {
         public required float Metres { get; init; }
@@ -412,6 +413,7 @@ public sealed record BiomeProfile
         public required float HoldBeyond { get; init; }
         public required float ClearMetres { get; init; }
         public required float ClearShare { get; init; }
+        public required float HoldMean { get; init; }
     }
 
     /// <summary>The highlands. Where a region noise of <see cref="RegionMetres"/> a step passes <see cref="RegionAbove"/>, the
