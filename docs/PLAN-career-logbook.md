@@ -474,7 +474,7 @@ focus. The Chart tab, the refit, the sortie frame and the roster shelf draw as b
 `ASpread_ListsNoRowOfTheChart_SoItsPaperTakesNoPress`; the page-line helper reads from the log's
 paper on. Captures in `.scratch/logbook/captures/chart-behind/`.
 
-**Verified.** On the branch: `-Filter career` passed (units 9736, 27 engine suites, 14 goldens hash-identical), `-Filter menu-original` 36 and `-Filter menu` 46 engine suites; the captures show the dimmed chart around the log with no chart text on its pages. The complete battery follows on the merged career branch.
+**Verified.** On the branch: `-Filter career` passed (units 9736, 27 engine suites, 14 goldens hash-identical), `-Filter menu-original` 36 and `-Filter menu` 46 engine suites; the captures show the dimmed chart around the log with no chart text on its pages. The complete battery on the career branch at a5bcce222 passed in 391.0 s: units 9736 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
