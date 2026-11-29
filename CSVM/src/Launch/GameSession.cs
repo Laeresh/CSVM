@@ -579,6 +579,7 @@ public partial class GameSession : Node3D
                 : $"plane={_spec.Aircraft.PlaneName}",
         };
         StartupProfile.Current = _startup;
+        var setupSpan = StartupProfile.Open();
         _worldRoot = new Node3D { Name = "Session" };
         AddChild(_worldRoot);
         // Built fresh per session: a launchscreen relaunch replaces _spec wholesale (FromMenu),
@@ -766,8 +767,10 @@ public partial class GameSession : Node3D
         }
 
         LoadProgress.Report(LoadStep.Directors);
+        StartupProfile.Close("setup", setupSpan);
 
         Stopwatch sw;
+        var stageSpan = StartupProfile.Open();
         try
         {
             sw = Stopwatch.StartNew();
@@ -809,9 +812,12 @@ public partial class GameSession : Node3D
             if (_labs.Spectator != null)
                 _labs.Spectator.ToggleGraphicsMode = _toggleGraphicsMode;
             LoadProgress.Report(LoadStep.WorldStage);
+            StartupProfile.Close("stage", stageSpan);
             if (_spec.Kind.Fly)
             {
+                var rigsSpan = StartupProfile.Open();
                 BuildFlightRigs(state);
+                StartupProfile.Close("rigs", rigsSpan);
                 ApplyDebugSpectate();
                 // AFTER the rigs, like the spectate override. A cutscene that started during the
                 // world build has nothing to hide until they exist. On a network guest the scripted
@@ -874,18 +880,22 @@ public partial class GameSession : Node3D
         // A live toggle leaves the new bearing to the on-demand bake (TerrainShadow._Process).
         if (VolumetricCloudsSetting.Enabled && GraphicsMode.Enhanced && _sky?.Weather is { } held)
             held.HoldZone = true;
+        var span = StartupProfile.Open();
         FollowTerrainShadow();
+        StartupProfile.Close("terrain_shadow", span);
         BuildCloudShadow();
         _labs!.BuildCloudLab(() => _cloudShadow, SetVolumetricCloudsForFlight);
         FollowVolumetricClouds();
         // An Options apply in the menu reached no session, so the launcher's Environment follows here.
         FollowGlobalIllumination();
+        span = StartupProfile.Open();
         if (OceanStage.Eligible(_spec, state.NodeSubtree != null) && _plane != null)
         {
             var ocean = _ocean = new OceanStage(_spec, _plane, _worldScene, _sessionTextures, state.WorldRuntime, () => _surfaceVehicles,
                 state.Zrdr, _ambience);
             _labs!.BuildOceanLab(ocean.Saved, ocean.Sea, () => ocean.Ocean, ocean.Apply);
         }
+        StartupProfile.Close("ocean", span);
         if (state.NodeSubtree == null)
             _labs!.BuildLightingLab(state, _sky?.Weather, _liveryResolver, SetGlobalIlluminationForFlight);
         var gamez = state.Gamez;
@@ -906,7 +916,10 @@ public partial class GameSession : Node3D
         {
             _labs!.BuildCourseLab(Courses(), (from, dir) => VegetationGround.RayHit(ground.Value, from, dir));
         }
+        span = StartupProfile.Open();
         BuildWorldMerge(state);
+        StartupProfile.Close("merge", span);
+        span = StartupProfile.Open();
         // By default only once this process has switched. The warm-up costs what one switch does,
         // and a player who never switches would pay it at every load.
         if (_spec.Labs.ShaderWarmup == "load" || (_spec.Labs.ShaderWarmup == "auto" && EnhancedLook.HasSwitched))
@@ -920,6 +933,7 @@ public partial class GameSession : Node3D
         {
             Log.Info("world", $"shader warm-up: the build waited {waited:0} ms for it");
         }
+        StartupProfile.Close("shader_warm", span);
         Mech3.ShaderTwins.SaveWarmList();
         _startup?.EndBuild();
         InSession = true;
@@ -1720,6 +1734,7 @@ public partial class GameSession : Node3D
             voiceClips = CombatVoice.SessionPrewarmNames(
                 state.Zrdr, state.MissionZrdr, voiceDefs, voiceGroups, extraAccents, seatPilots);
         }
+        var worldOtherSpan = StartupProfile.Open();
         var session = WorldSession.Build(
             new WorldSession.Options
             {
@@ -1808,6 +1823,7 @@ public partial class GameSession : Node3D
                 FogStateSink = fog => _sky?.TakeFogState(fog),
             },
             state.Gamez, state.Textures, state.Sounds, state.SoundDefs, state.SoundGroups);
+        StartupProfile.Close("world_other", worldOtherSpan);
         _plane = session.Root;
         var builder = session.Builder;
         state.CloudDeck = session.CloudDeck;

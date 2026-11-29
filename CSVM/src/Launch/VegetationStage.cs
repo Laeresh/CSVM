@@ -32,8 +32,12 @@ internal sealed class VegetationStage
         Clutter = clutter;
         _edgeExtender = edgeExtender;
         Dressing = dressing;
+        long mark = StartupProfile.Mark();
         Dressing?.Follow();
+        StartupProfile.Record("dressing", mark);
+        mark = StartupProfile.Mark();
         FollowCanopyClumps();
+        StartupProfile.Record("vegetation", mark);
     }
 
     /// <summary>The city's block dressing, null where none stands.</summary>
