@@ -73,6 +73,7 @@ public class CareerCargoTests
             ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
             ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
             ["waimea"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
+            ["amarillo"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
         };
         Assert.Equal(goods, CareerPorts.All.ToDictionary(p => p.Id, p => (p.Dear, p.Cheap)));
 

@@ -158,7 +158,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, missions
 
 9. ☑ E9 Elevator landmarks, town and pirate-base sites
-10. ☐ E10 The Amarillo port, and every career job flown
+10. ☑ E10 The Amarillo port, and every career job flown
 
 ## Dependency and parallelism notes
 
@@ -707,7 +707,49 @@ landmarks are the pattern (`git log --grep="generated-biomes C15"`).
 
 **⚠ Traps.** A chapter catalogue offers no towns, so chapter sorties stay as they were.
 
-## E10 ☐ The Amarillo port, and every career job flown
+## E10 ☑ The Amarillo port, and every career job flown
+
+**Landed.** Data and tests only; no career code changed. `career_ports.json` gains a last row, `amarillo`: "Amarillo", world
+C2 (the chapter the plains borrow), region Colorado, 35.22 N 101.83 W, no shipyard, nation Republic of Texas, not lawless,
+biome plains, place "the Texas Panhandle", dear MachineParts, cheap Fuel, no region start. Appended, so every earlier port's
+id and index stands (a unit test lists them). Why each field:
+- **Region Colorado:** the nearest existing region on the map (Sky Haven about 620 km off, Hollywood about 1,500 km), as
+  Barstow and Waimea took their nearest. Its threat floor is Colorado's 2, and Sky Haven's board now adds a plains contract
+  after its own through the neighbour stream, its own offers unmoved.
+- **Nation Republic of Texas:** the atlas polygon Amarillo stands in (no other polygon is within the Panhandle). The factions
+  table has no Texas faction, so no law's fee, closure or hunt acts there, and `lawless` stays false so that a later faction
+  makes it a lawful port as Texas is. Three factions tests took the rule "a port's nation is its polygon, a map-nation faction
+  unless the table has none yet"; the Notorious start counts six port nations.
+- **No shipyard:** like the other generated ports; Hollywood, Sky Haven and Manhattan keep the yards.
+- **Goods:** grain, cattle and helium are no `GoodsKind`. Cheap Fuel stands for the helium works and the Panhandle oil
+  field; dear MachineParts for what a wheat and cattle town buys (machinery, windmill and pump parts).
+
+The plains are landlocked, so no Amarillo contract rolls a coast; the board and briefing say "Over the Texas Panhandle".
+
+Probes: a temporary engine suite (`Z:\CSVM\.scratchKeep\plains-brief\e10\E10ProbeSuites.cs.txt`, removed from `CSVM/src`) took
+the first offer of each job from Amarillo's board (`new ContractBoard(amarillo).Refresh(careerSeed, day)`), flew it the menu's
+way over its own Plains world, and won each with zero engine errors (strike targets destroyed, every enemy downed, prize
+zeppelins struck and boarded from astern, the bounty quit after its ace). Base defence: a scratch gang (career seed 15)
+ambushed on its way to Amarillo.
+
+| Job | Career seed, day | Contract seed | Plains world | Threat | What flew |
+|---|---|---|---|---|---|
+| Patrol | 1, 13 | 1284372234833086878 | 1365917483 | 3 | 8 enemies on `gen_elevator_1` |
+| Strike | 1, 9 | 17581797723560143337 | 1834785970 | 4 | 7 targets, 8 enemies |
+| Bounty | 1, 5 | 17824934507139967398 | 558548079 | 3 | ace and escort on `gen_lane_2_0` |
+| Duel | 1, 17 | 14569962492481185345 | 1898808198 | 4 | the ace alone |
+| ClientDefence | 1, 1 | 998287747098025162 | 604408804 | 2 | `multiplayer1zep`, 6 raiders |
+| ZeppelinAssault | 1, 1 | 4319838722236146573 | 1420050285 | 4 | `multiplayer1zep`, 8 escorts, boarded |
+| CargoRaid | 1, 1 | 9904933811496376502 | 2007901793 | 3 | `cargozep2`, 6 escorts, boarded on the crane |
+| Escort | 1, 1 | 2367643108745155387 | 1959452702 | 4 | `multiplayer1zep`, 9 raiders |
+| GroundDefence | 1, 12 | 13622545394351257274 | 1003012625 | 3 | 4 dumps in the town at (-704, -10944), 8 raiders |
+| Defence | 15, 0 | 12493868850030613987 | 672579516 | 2 | the gang's Pandora, 6 raiders |
+
+Unit tests: `CareerGeneratedWorldsTests` (Amarillo's row and index, its board plains-only over every job C2 flies, Sky
+Haven's plains offers, the older-save load), `CareerPortsTests`, `CareerCargoTests`, `CareerFactionsTests`, `CareerOptionsTests`;
+targeted Career|Port|Site|Mission|Generated 1,396 passed.
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Amarillo's board offers the Plains contracts (grain, cattle, helium), and every career job flies
 over a Plains world.
