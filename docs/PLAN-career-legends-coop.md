@@ -252,7 +252,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
 2. ☑ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
 3. ☑ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
-4. ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+4. ◐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
 
 ### Wave B, in flight
 
@@ -502,7 +502,31 @@ its mission; giving up skips the rest and later acts stay; the state round-trips
 act first, or the event?>). A held collectors' attack must still come due, or a broke gang escapes it
 by flying an act.
 
-## A4 ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+## A4 ◐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+
+**Landed, awaiting the user's check of the sides (decision 6).** Each mission in
+`career_legends.json` is `{seq, employer, target, fee, fame}` and each act has a `bonus`; the plane
+rewards stay the decoded `CampaignProgression.MissionRewards`, one source. `Legends.Pay` (from
+`CompleteLegendsMission(met, objectives)`, before the sortie's days pass) earns the fee, plus the
+bonus on the act's last mission, through `FeeScale` rounded to the hundred as the board does, charges
+crew shares through `Hands.PayShares`, adds fame, and moves standing (+`StandingGain` to the
+employer, -`StandingTargetLoss` to the target; no employer moves only the target). A failed mission
+pays and moves nothing. The story plane comes from the reward table gated on its objective bit, built
+by `CampaignProgression.AwardBuild` (the five special-plane templates, so the named build with its
+paint and fit), stowed on the deck or among the found planes (`Spoils.Stow`); once per career needs no
+saved state, since a met mission never runs again. The reward table's airframe index is Instant
+Action's plane order (MaskOrder, the `langui` type names and the swap codes agree). Fees per mission
+by act 3,000 / 6,000 / 9,000 / 13,500 / 18,000 (each above the best board fee at its threat), fame 2
+to 6, act bonus 5,000 to 30,000, all TUNE. The 24 missions' sides were read from the briefing and
+in-mission transcripts; the table below stays TODO until the user has checked them.
+
+**Verified.** `CareerLegendsTests` 16 (5 new): the 24 missions' keys and ids, fees above the board
+and rising, a met mission's fee, fame and target-only standing, Generous, a failed mission paying
+nothing, the Colorado act's employer, bonus and planes behind their bits, every act's five planes
+once with the award's build byte for byte. Agent run on lc-a4: -Filter career passed (units 9858,
+engine 30, goldens 14). The complete battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** A met Legends mission pays its fee and fame and moves standing with its story sides; the
 act's last mission adds the act bonus; five missions add their plane to the hangar. A failed mission

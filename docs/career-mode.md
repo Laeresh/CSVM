@@ -807,8 +807,18 @@ contracts, event sorties and trips out of its region are refused, paydays charge
 and base defence raised (the collectors' included, which displace any other attack) is held until
 the act ends, then comes due. A met mission moves the act to its next; a failed one leaves it
 waiting after the sortie's days. Giving up ends the act, and later acts stay. A save from before the
-calendar loads the default one, the acts whose day it has passed skipped. Every number is a
-provisional tune. The calendar is switched off (`CareerTunes.LegendsOn`) until an act's mission can
+calendar loads the default one, the acts whose day it has passed skipped.
+
+Each mission in the data names its employer and its target, taken from its briefing (no employer
+where the Fortune Hunters fly for themselves), its fee and its fame; each act names a bonus. A met
+mission pays its fee, scaled by the economy as a board fee is, with the crew's shares charged on it;
+the act's last mission adds the bonus. It adds its fame, raises the employer's standing and lowers
+the target's as a met contract does, and draws no heat. Five missions add the campaign's named
+reward plane with its own build when the original's objective for it was met: Jumping Jane (CM02),
+Blue Streak (CM07), Red Hot Spender (CM13), Minx (CM17) and Accipiter Annie (CM19). The three swap
+missions' planes are these same airframes, so each mission gives one plane. The original's cash
+rewards do not pay. A failed mission pays nothing. A fee sits above the best board fee at the
+threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is switched off (`CareerTunes.LegendsOn`) until an act's mission can
 be launched and the act given up from the career's pages: no act opens and the skip never stops for
 one, while the calendar is still saved.
 

@@ -6,13 +6,14 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
+using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using Xunit;
 
 namespace CSVM.Tests;
 
 /// <summary>The Legends calendar (PLAN-career-legends-coop A3): five acts on fixed days, started moored in their region or
-/// skipped. Also what an act refuses and holds, a mission's result, giving up, and the save.</summary>
+/// skipped. Also what an act refuses and holds, a mission's result and its pay (A4), giving up, and the save.</summary>
 public class CareerLegendsTests
 {
     private const ulong Seed = 0x1E6_E2D5;
@@ -22,9 +23,131 @@ public class CareerLegendsTests
     {
         var acts = Legends.Shipped;
         Assert.Equal(new[] { CareerRegion.Hawaii, CareerRegion.Northwest, CareerRegion.Hollywood, CareerRegion.Colorado, CareerRegion.Manhattan }, acts.Select(a => a.Region));
-        Assert.Equal(Enumerable.Range(0, 24), acts.SelectMany(a => a.Missions));
+        Assert.Equal(Enumerable.Range(0, 24), acts.SelectMany(a => a.Missions).Select(m => m.Seq));
         Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [0], "fee": 1 } ] }"""));
         Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [] } ] }"""));
+        Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [ { "seq": 0, "target": "british", "fee": 0 } ] } ] }"""));
+        Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [ { "seq": 0, "employer": null, "fee": 100 } ] } ] }"""));
+    }
+
+    // A4: every mission names both sides (the employer null on purpose), a fee and a fame, and a fee above the act's board.
+    [Fact]
+    public void EveryShippedMission_CarriesItsSidesFeeAndFame_TheFeesAboveTheBoard()
+    {
+        var file = JsonNode.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_legends.json")))!;
+        var rows = file["acts"]!.AsArray().SelectMany(a => a!["missions"]!.AsArray()).Select(m => m!.AsObject()).ToList();
+        Assert.Equal(24, rows.Count);
+        Assert.All(rows, m => Assert.True(new[] { "employer", "target", "fee", "fame" }.All(m.ContainsKey), m.ToJsonString()));
+
+        var missions = Legends.Shipped.SelectMany(a => a.Missions).ToList();
+        Assert.All(missions, m => Assert.NotNull(Factions.Shipped.Of(m.Target)));
+        Assert.All(missions.Where(m => m.Employer != null), m => Assert.NotNull(Factions.Shipped.Of(m.Employer)));
+
+        // The best board offer at threat t: the band's top under the richest job factor, at a neutral or better employer.
+        var tunes = CareerTunes.Default;
+        double richest = Enum.GetValues<JobType>().Max(tunes.FeeFactor);
+        for (int i = 0; i < Legends.Shipped.Count; i++)
+        {
+            var act = Legends.Shipped[i];
+            Assert.All(act.Missions, m => Assert.True(m.Fee > tunes.FeeBand(i + 1).Max * richest, $"{act.Id} seq {m.Seq}"));
+            Assert.True(i == 0 || act.Missions.Min(m => m.Fee) > Legends.Shipped[i - 1].Missions.Max(m => m.Fee), act.Id);
+            Assert.True(act.Bonus > 0, act.Id);
+        }
+    }
+
+    [Fact]
+    public void AMetMission_PaysItsFeeAndFame_AndMovesOnlyItsTarget_WithNoEmployer()
+    {
+        var gang = Running(CareerTunes.Quiet);
+        int fame = gang.Notoriety.Fame;
+        var result = gang.CompleteLegendsMission(met: true)!;
+        var cm01 = Legends.Shipped[0].Missions[0];
+        Assert.Null(cm01.Employer);
+        Assert.Equal((cm01.Fee, 0, cm01.Fame), (result.Fee, result.Bonus, result.Fame));
+        Assert.Contains(gang.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee && e.Cash == cm01.Fee && e.Note == "Legends CM01");
+        Assert.Equal(fame + cm01.Fame, gang.Notoriety.Fame);
+        Assert.Equal(new Dictionary<string, int> { [cm01.Target] = -CareerTunes.Default.StandingTargetLoss }, gang.Standing.All);
+        Assert.Equal(gang.Standing.All, result.Standing);
+        Assert.Null(result.Plane);
+
+        // The economy scales it as it does a board fee, to the hundred.
+        var generous = Gang(CareerTunes.Quiet, new CareerOptions(Economy: CareerEconomy.Generous));
+        generous.AdvanceDays(21);
+        Assert.Equal(3800, generous.CompleteLegendsMission(met: true)!.Fee);
+    }
+
+    [Fact]
+    public void AFailedMission_PaysNothing_MovesNothing_GivesNoPlane()
+    {
+        var gang = Running(CareerTunes.Quiet);
+        gang.CompleteLegendsMission(met: true);
+        var (planes, fame, entries) =(gang.Planes.Count, gang.Notoriety.Fame, gang.Ledger.Entries.Count(e => e.Category == LedgerCategory.ContractFee));
+        var standing = gang.Standing.All.ToDictionary(s => s.Key, s => s.Value);
+
+        // CM02 failed, its objective set: no fee, fame, standing or Jumping Jane.
+        var result = gang.CompleteLegendsMission(met: false, objectives: 0b11)!;
+        Assert.Equal((0, 0, 0, (PlaneInstance?)null), (result.Fee, result.Bonus, result.Fame, result.Plane));
+        Assert.Equal((planes, fame), (gang.Planes.Count, gang.Notoriety.Fame));
+        Assert.Equal(entries, gang.Ledger.Entries.Count(e => e.Category == LedgerCategory.ContractFee));
+        Assert.Equal(standing, gang.Standing.All);
+        Assert.Equal(1, result.Act.NextMission);
+    }
+
+    // Colorado's act: an employer moves too, the last mission pays the bonus, and Accipiter Annie waits on objective bit 1.
+    [Fact]
+    public void TheColoradoAct_MovesAnEmployer_PaysItsBonusLast_AndGatesAPlaneOnItsObjective()
+    {
+        var tunes = CareerTunes.Default;
+        foreach (int objectives in new[] { 0, 0b10 })
+        {
+            var gang = ActGang(3);
+            var results = Enumerable.Range(0, 5).Select(_ => gang.CompleteLegendsMission(met: true, objectives)!).ToList();
+            var act = Legends.Shipped[3];
+            Assert.Equal(new[] { 0, 0, 0, 0, act.Bonus }, results.Select(r => r.Bonus));
+            Assert.Equal(ActOutcome.Done, results[^1].Act.Outcome);
+
+            var cm20 = act.Missions[4];
+            Assert.Equal(new Dictionary<string, int> { [cm20.Employer!] = tunes.StandingGain, [cm20.Target] = -tunes.StandingTargetLoss }, results[4].Standing);
+            Assert.Equal("Minx", results[1].Plane?.Build.Name);
+            Assert.Equal(objectives == 0 ? null : "Accipiter Annie", results[3].Plane?.Build.Name);
+        }
+    }
+
+    // A4: the five planes, each once and on its own mission, built as the campaign's award; no swap mission gives two.
+    [Fact]
+    public void EachStoryPlane_JoinsTheHangarOnce_OnItsMission_WithItsNamedBuild()
+    {
+        var expected = new Dictionary<int, (string Name, int Airframe)>
+        {
+            [1] = ("Jumping Jane", 2), [6] = ("Blue Streak", 3), [12] = ("Red Hot Spender", 7), [16] = ("Minx", 0), [18] = ("Accipiter Annie", 10),
+        };
+        var granted = new List<(int Seq, PlaneInstance Plane)>();
+        for (int i = 0; i < Legends.Shipped.Count; i++)
+        {
+            var gang = ActGang(i);
+            foreach (var mission in Legends.Shipped[i].Missions)
+            {
+                int before = gang.Planes.Count;
+                if (gang.CompleteLegendsMission(met: true, objectives: ~0)!.Plane is { } plane)
+                {
+                    granted.Add((mission.Seq, plane));
+                    Assert.Contains(plane, gang.Planes);
+                }
+
+                Assert.Equal(before + (expected.ContainsKey(mission.Seq) ? 1 : 0), gang.Planes.Count);
+            }
+        }
+
+        Assert.Equal(expected.Keys, granted.Select(g => g.Seq));
+        foreach (var (seq, plane) in granted)
+        {
+            var award = CampaignProgression.AwardBuild(expected[seq].Airframe)!;
+            award.Name = expected[seq].Name;
+            Assert.Equal(CustomPlaneStore.Serialize(award), CustomPlaneStore.Serialize(plane.Build));
+        }
+
+        // The Blue Streak keeps its nitrous engine, the one a stock Bloodhawk never has.
+        Assert.Equal(4, granted.Single(g => g.Seq == 6).Plane.Build.Engine);
     }
 
     [Fact]
@@ -109,7 +232,7 @@ public class CareerLegendsTests
     {
         var gang = Running(CareerTunes.Quiet);
         int day = gang.Day;
-        var act = gang.CompleteLegendsMission(met: false)!;
+        var act = gang.CompleteLegendsMission(met: false)!.Act;
         Assert.Equal((ActOutcome.Running, 0, day + CareerTunes.Default.SortieDays), (act.Outcome, act.NextMission, gang.Day));
 
         gang.CompleteLegendsMission(met: true);
@@ -155,7 +278,7 @@ public class CareerLegendsTests
         Assert.Null(gang.Jobs.PendingEvent);
         Assert.NotEqual(CareerEventKind.Event, gang.NextEvent().Kind);
 
-        foreach (int _ in gang.Legends.Running!.Act.Missions)
+        foreach (var _ in gang.Legends.Running!.Act.Missions)
         {
             gang.CompleteLegendsMission(met: true);
         }
@@ -219,6 +342,15 @@ public class CareerLegendsTests
         var gang = Gang(tunes);
         gang.AdvanceDays(21);
         Assert.NotNull(gang.Legends.Running);
+        return gang;
+    }
+
+    // A gang started in act <paramref name="index"/>'s region, the acts a week apart from week 2, so that act runs and every earlier one is skipped.
+    private static CareerState ActGang(int index)
+    {
+        var gang = Gang(CareerTunes.Quiet with { LegendsFirstWeek = 2, LegendsWeeksApart = 1 }, new CareerOptions(Region: Legends.Shipped[index].Region));
+        gang.AdvanceDays((index + 1) * CareerTunes.DaysPerWeek);
+        Assert.Same(gang.Legends.Acts[index], gang.Legends.Running);
         return gang;
     }
 

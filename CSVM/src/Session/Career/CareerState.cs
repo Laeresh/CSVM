@@ -518,16 +518,20 @@ public sealed class CareerState
 
     /// <summary>Applies the running Legends act's mission result. The repair and rest days of any sortie pass under the act.
     /// Then a met mission moves the act on and a failed one leaves it waiting (<see cref="Legends.Record"/>). The act's last
-    /// mission met ends it, and what it held comes due. Null, changing nothing, with no act running or the career finished.</summary>
-    public ActState? CompleteLegendsMission(bool met)
+    /// mission met ends it, and what it held comes due. Null, changing nothing, with no act running or the career finished.
+    /// A met mission is paid first (<see cref="Legends.Pay"/>), its plane gated on <paramref name="objectives"/>, the run's
+    /// completed-objective mask as <see cref="Campaign.CampaignProgression"/> reads it.</summary>
+    public LegendsResult? CompleteLegendsMission(bool met, int objectives = 0)
     {
-        if (Finished || Legends.Running == null)
+        if (Finished || Legends.Running is not { } act)
         {
             return null;
         }
 
+        var result = met ? Legends.Pay(act, objectives) : new LegendsResult(act);
         AdvanceDays(Tunes.SortieDays, inPort: true);
-        return Legends.Record(met);
+        Legends.Record(met);
+        return result;
     }
 
     /// <summary>Restores a saved career exactly, its tunes derived from its <paramref name="options"/>; the store's seam.</summary>

@@ -236,6 +236,19 @@ public sealed class Spoils
         return true;
     }
 
+    /// <summary>Puts <paramref name="plane"/> on the hangar deck, or with the deck full in <see cref="FoundPlanes"/> to wait.</summary>
+    internal void Stow(PlaneInstance plane)
+    {
+        if (_career.HangarFull)
+        {
+            _foundPlanes.Add(plane);
+        }
+        else
+        {
+            _career.AddPlane(plane);
+        }
+    }
+
     /// <summary>Restores the saved crates, the found planes and the captured zeppelins waiting for a
     /// call; the store's seam.</summary>
     internal void RestorePrizes(IEnumerable<KeyValuePair<GoodsKind, int>> crates, IEnumerable<PlaneInstance> found, IEnumerable<ZeppelinPrize> zeppelins)
@@ -336,15 +349,7 @@ public sealed class Spoils
                 var build = CareerState.Starter(airframe, 0, fit);
                 build.Name = _career.FreeName(fit is { Display.Length: > 0 } ? fit.Display : "Plane");
                 var plane = new PlaneInstance(build);
-                if (_career.HangarFull)
-                {
-                    _foundPlanes.Add(plane);
-                }
-                else
-                {
-                    _career.AddPlane(plane);
-                }
-
+                Stow(plane);
                 found.Add(plane);
             }
         }
