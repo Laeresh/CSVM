@@ -524,7 +524,7 @@ in-mission transcripts; the table below stays TODO until the user has checked th
 and rising, a met mission's fee, fame and target-only standing, Generous, a failed mission paying
 nothing, the Colorado act's employer, bonus and planes behind their bits, every act's five planes
 once with the award's build byte for byte. Agent run on lc-a4: -Filter career passed (units 9858,
-engine 30, goldens 14). The complete battery follows on the merged career branch.
+engine 30, goldens 14). The complete battery at 1bad32614 (A4, C21 and B13) passed in 346.9 s: units 9870 passed, 6 skipped; engine 620 passed, 3 skipped, engine errors clean; goldens 14 hash-identical; -Filter net-coop on it ran the 15 co-op suites with the release-tier two, all passed.
 
 **Original approach (kept for reference).**
 
@@ -642,7 +642,7 @@ host folds the row with no pilot, so no wage, injury or skill. The seam C23 call
 with no injury, relaunch ask, grant and swap, a kill credited to the spare, the ending with two
 result rows) and `net-coop-career-strike` (strike 70: every target and flak copy at the same place
 on both ends). Agent runs on lc-b13: -Filter career passed (units 9862, engine 31, goldens 14);
--Filter net-coop passed (15 suites). The complete battery follows on the merged career branch.
+-Filter net-coop passed (15 suites). The complete battery at 1bad32614 (A4, C21 and B13) passed in 346.9 s: units 9870 passed, 6 skipped; engine 620 passed, 3 skipped, engine errors clean; goldens 14 hash-identical; -Filter net-coop on it ran the 15 co-op suites with the release-tier two, all passed.
 
 **Original approach (kept for reference).**
 
