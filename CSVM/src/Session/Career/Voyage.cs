@@ -43,7 +43,7 @@ public sealed class Voyage
     public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
 
     /// <summary>The trip's days and fuel to <paramref name="portId"/>, and why <see cref="CareerState.Travel"/> refuses
-    /// it, or null; a port whose owner's standing is below <see cref="CareerTunes.MooringRefusedBelow"/> refuses. Days are <see cref="CareerTravel.BaseDays"/> times the zeppelin's and navigator's
+    /// it, or null; a port whose owner's standing is below <see cref="CareerTunes.MooringRefusedBelow"/> refuses. So does one out of a running Legends act's region. Days are <see cref="CareerTravel.BaseDays"/> times the zeppelin's and navigator's
     /// factors, rounded, at least one. Fuel is the tunes' per day times the engines' factor.</summary>
     public Trip TripQuote(string portId)
     {
@@ -63,6 +63,7 @@ public sealed class Voyage
                 : c.Jobs.PendingDefence != null ? "Raiders are closing in"
                 : c.Jobs.PendingEvent != null ? "An event waits for an answer"
                 : c.Jobs.ActiveContract != null ? "Fly the contract or abandon it first"
+                : c.Legends.Running is { } act && to.Region != act.Act.Region ? "The act keeps the zeppelin in " + act.Act.Region
                 : c.Zeppelin.InYard ? "The shipyard is at work"
                 : !to.Lawless && c.Standing.Of(to.Nation) < c.Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
                 : c.Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"

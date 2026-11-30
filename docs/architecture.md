@@ -1032,7 +1032,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 **`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
 
-- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop, Market, Spoils, Hands, Jobs), and its operations: the day loop with its paydays, restocks and board refreshes, travel, and completing a sortie.
+- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop, Market, Spoils, Hands, Jobs, Legends), and its operations: the day loop with its paydays, restocks and board refreshes, travel, and completing a sortie.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class, and a career's tunes derived from its options.
 - `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
@@ -1083,6 +1083,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.
 - `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
 - `src/Session/Career/CareerEvents.cs`, the committed table of events between sorties (trigger, conditions, weight, text, choices and their outcomes) and the draw that fires one on arrival, at payday or on a trip.
+- `src/Session/Career/Legends.cs`, the Legends acts on the calendar as an owned module of the career state: the committed act table, each act's day and outcome, starting or skipping it on its day, the running act's next mission, the events and base defences it holds until it ends, and giving it up.
 
 ### `src/Bindings/`, the input binding model
 

@@ -27,6 +27,12 @@ public enum CareerEventKind
 
     /// <summary>An event waits for the captain's answer (<see cref="Jobs.PendingEvent"/>) before any day passes.</summary>
     Event,
+
+    /// <summary>The next Legends act's warning is due (<see cref="Legends.Warned"/>).</summary>
+    LegendsWarning,
+
+    /// <summary>The next Legends act's day: moored in its region it starts, otherwise it is skipped.</summary>
+    LegendsAct,
 }
 
 /// <summary>Who attacks in a pending base defence (<see cref="Jobs.PendingDefenceKind"/>). The save names it.</summary>
@@ -67,6 +73,7 @@ public sealed class CareerState
         Spoils = new Spoils(this);
         Hands = new Hands(this);
         Jobs = new Jobs(this);
+        Legends = new Legends(this);
     }
 
     public string Name { get; }
@@ -147,6 +154,9 @@ public sealed class CareerState
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
     public Notoriety Notoriety { get; }
 
+    /// <summary>The Legends acts on the calendar: each act's day and outcome, the running act's next mission, and what it holds.</summary>
+    public Legends Legends { get; }
+
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
@@ -159,6 +169,7 @@ public sealed class CareerState
         tunes = (tunes ?? CareerTunes.Default).For(options);
         var state = new CareerState(name, seed, new Ledger(tunes.StartingCash, tunes.StartingDebt)) { Tunes = tunes, Options = options };
         state.StartAt();
+        state.Legends.Lay();
         foreach (var build in starters)
         {
             var plane = new PlaneInstance(build);
@@ -248,10 +259,13 @@ public sealed class CareerState
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
         Voyage.MoorAt(to.Id);
+        Legends.Open();
 
         // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
-        Jobs.PendingDefence = ambush || Jobs.PendingDefence != null ? to : null;
-        Jobs.PendingDefenceKind = ambush ? DefenceKind.Ambush : Jobs.PendingDefenceKind;
+        // During an act the ambush waits for its end, and the trip rolls no event, as with any ambush.
+        bool raiders = ambush && !Legends.Hold(DefenceKind.Ambush);
+        Jobs.PendingDefence = raiders || Jobs.PendingDefence != null ? to : null;
+        Jobs.PendingDefenceKind = raiders ? DefenceKind.Ambush : Jobs.PendingDefenceKind;
         Hands.ArriveCrew(trip.Days);
         if (!ambush)
         {
@@ -259,13 +273,13 @@ public sealed class CareerState
             Jobs.RollEvent(EventTrigger.Arrival);
         }
 
-        return trip with { Ambush = ambush };
+        return trip with { Ambush = raiders };
     }
 
     /// <summary>The first thing that happens as days pass, a tie going in <see cref="CareerEventKind"/>'s
     /// order. A plane or the gas cells leave the queue, at the rate moored here. The captain is fit
-    /// again. Payday also restocks the port. The shipyard's work is done. A pending base defence comes
-    /// first, then a pending event, each in no days, so the skip passes none.</summary>
+    /// again. Payday also restocks the port. The shipyard's work is done, or the next Legends act's warning or day comes.
+    /// A pending base defence comes first, then a pending event, each in no days, so the skip passes none.</summary>
     public CareerEvent NextEvent()
     {
         if (Jobs.PendingDefence != null)
@@ -293,6 +307,11 @@ public sealed class CareerState
         if (Zeppelin.Work is { } work)
         {
             events.Add(new CareerEvent(CareerEventKind.UpgradeDone, Math.Max(1, work.DaysLeft)));
+        }
+
+        if (Legends.NextStop() is { } legends)
+        {
+            events.Add(legends);
         }
 
         return events.MinBy(e => e.Days);
@@ -497,12 +516,27 @@ public sealed class CareerState
         { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame };
     }
 
+    /// <summary>Applies the running Legends act's mission result. The repair and rest days of any sortie pass under the act.
+    /// Then a met mission moves the act on and a failed one leaves it waiting (<see cref="Legends.Record"/>). The act's last
+    /// mission met ends it, and what it held comes due. Null, changing nothing, with no act running or the career finished.</summary>
+    public ActState? CompleteLegendsMission(bool met)
+    {
+        if (Finished || Legends.Running == null)
+        {
+            return null;
+        }
+
+        AdvanceDays(Tunes.SortieDays, inPort: true);
+        return Legends.Record(met);
+    }
+
     /// <summary>Restores a saved career exactly, its tunes derived from its <paramref name="options"/>; the store's seam.</summary>
     internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active, CareerOptions options)
     {
         var state = new CareerState(name, seed, ledger) { Day = day, Options = options, Tunes = CareerTunes.Default.For(options) };
         state.Jobs.ActiveContract = active;
         state._planes.AddRange(planes);
+        state.Legends.Lay();
         foreach (var port in state.Voyage.Ports)
         {
             port.Recruits.Restock(port.Seed, state.Week, state.Tunes);
@@ -551,11 +585,17 @@ public sealed class CareerState
     }
 
     // Away from port the shipyard holds its work and the queue runs at the trip's rate. A finished career's calendar stops.
+    // A Legends act opens before the day's payday, so an event that payday rolls is held by the act it starts.
     private void AdvanceDays(int days, bool inPort)
     {
         for (int i = 0; i < days && !Finished; i++)
         {
             Day++;
+            if (inPort)
+            {
+                Legends.Open();
+            }
+
             foreach (var port in Voyage.Ports)
             {
                 port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day));

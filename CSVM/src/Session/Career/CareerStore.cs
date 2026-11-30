@@ -32,6 +32,13 @@ public sealed class CareerStore
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
+    // A held event as its record's own fields, the unset subjects left out.
+    private static readonly JsonSerializerOptions EventJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
     private readonly string _dir;
 
     /// <summary>A store over <paramref name="directory"/>, which must be absolute.</summary>
@@ -344,6 +351,7 @@ public sealed class CareerStore
             }
 
             WriteRivals(w, state.Rivals);
+            WriteLegends(w, state.Legends);
             w.WriteEndObject();
         }
 
@@ -560,6 +568,13 @@ public sealed class CareerStore
             state.Rivals = root.TryGetProperty("rivals", out var rivals)
                 ? ReadRivals(rivals, state.Seed)
                 : Rivals.Roll(state.Seed, Factions.Shipped, AceNames.Shipped, state.Tunes);
+
+            // The Legends calendar is optional: a file without it keeps the default one Restore laid, its passed acts skipped.
+            if (root.TryGetProperty("legends", out var legends))
+            {
+                ReadLegends(legends, state.Legends);
+            }
+
             return state;
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
@@ -1408,4 +1423,56 @@ public sealed class CareerStore
             ? new Negotiation(t.GetProperty("fee").GetInt32(), t.GetProperty("salvage").GetInt32(), t.GetProperty("expenses").GetInt32(),
                 t.TryGetProperty("noQuestions", out var noQuestions) ? noQuestions.GetInt32() : 0)
             : Negotiation.None);
+
+    // Every act by id with its day and outcome, its next mission once one is met, then what a running act holds.
+    private static void WriteLegends(Utf8JsonWriter w, Legends legends)
+    {
+        w.WriteStartObject("legends");
+        w.WriteStartObject("acts");
+        foreach (var act in legends.Acts)
+        {
+            w.WriteStartObject(act.Act.Id);
+            w.WriteNumber("day", act.Day);
+            w.WriteString("outcome", act.Outcome.ToString());
+            if (act.Next > 0)
+            {
+                w.WriteNumber("next", act.Next);
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
+        if (legends.HeldEvent is { } ev)
+        {
+            w.WritePropertyName("heldEvent");
+            JsonSerializer.Serialize(w, ev, EventJson);
+        }
+
+        if (legends.HeldDefence is { } defence)
+        {
+            w.WriteString("heldDefence", defence.ToString());
+        }
+
+        w.WriteEndObject();
+    }
+
+    // An act the table lacks is dropped and one the save lacks keeps its default; a held event the table lacks reads as none.
+    private static void ReadLegends(JsonElement saved, Legends legends)
+    {
+        var acts = saved.GetProperty("acts");
+        foreach (var act in legends.Acts)
+        {
+            if (acts.TryGetProperty(act.Act.Id, out var a))
+            {
+                act.Day = a.GetProperty("day").GetInt32();
+                act.Outcome = Enum.Parse<ActOutcome>(a.GetProperty("outcome").GetString() ?? string.Empty);
+                act.Next = a.TryGetProperty("next", out var next) ? next.GetInt32() : 0;
+            }
+        }
+
+        var ev = saved.TryGetProperty("heldEvent", out var e) ? e.Deserialize<PendingEvent>(EventJson) : null;
+        legends.HeldEvent = CareerEvents.Shipped.Of(ev?.Id) != null ? ev : null;
+        legends.HeldDefence = saved.TryGetProperty("heldDefence", out var d) ? Enum.Parse<DefenceKind>(d.GetString() ?? string.Empty) : null;
+    }
 }

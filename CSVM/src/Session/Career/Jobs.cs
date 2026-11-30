@@ -142,10 +142,12 @@ public sealed class Jobs
     }
 
     /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
-    /// while another contract is active, a base defence or an event is pending, a <see cref="Spoils.PrizePending"/>, or the career is <see cref="CareerState.Finished"/>.</summary>
+    /// while another contract is active, a base defence or an event is pending, a <see cref="Spoils.PrizePending"/>, a Legends act
+    /// runs, or the career is <see cref="CareerState.Finished"/>.</summary>
     public Contract? Accept(int id)
     {
-        if (_career.Finished || ActiveContract != null || PendingDefence != null || PendingEvent != null || _career.Spoils.PrizePending)
+        if (_career.Finished || ActiveContract != null || PendingDefence != null || PendingEvent != null || _career.Spoils.PrizePending
+            || _career.Legends.Running != null)
         {
             return null;
         }
@@ -267,11 +269,11 @@ public sealed class Jobs
     }
 
     /// <summary>Takes the pending event sortie (<see cref="EventSortieContract"/>) as the active contract, so the flight check flies
-    /// it; the one taken already answers again. Null while another contract, a base defence or an event waits, the career is
-    /// <see cref="CareerState.Finished"/>, or for the camera plane. A duel or mutiny with nobody left to fly is dropped.</summary>
+    /// it; the one taken already answers again. Null while another contract, a base defence or an event waits, a Legends act runs,
+    /// the career is <see cref="CareerState.Finished"/>, or for the camera plane. A duel or mutiny with nobody left to fly is dropped.</summary>
     public Contract? TakeEventSortie()
     {
-        if (_career.Finished || PendingDefence != null || PendingEvent != null)
+        if (_career.Finished || PendingDefence != null || PendingEvent != null || _career.Legends.Running != null)
         {
             return null;
         }
@@ -431,32 +433,43 @@ public sealed class Jobs
             // ponytail: a warning that finds another event waiting is on record but never shown; queue it if that bites.
             if (PendingEvent == null)
             {
-                PendingEvent = new PendingEvent(CareerEvents.DebtWarning, _career.Day);
+                Raise(new PendingEvent(CareerEvents.DebtWarning, _career.Day));
                 LastEventDay = _career.Day;
             }
         }
     }
 
-    /// <summary>A base defence of <paramref name="kind"/> at the mooring, unless one is pending or being flown.</summary>
+    /// <summary>A base defence of <paramref name="kind"/> at the mooring, unless one is pending or being flown. A running
+    /// Legends act holds it instead (<see cref="Legends.Hold(DefenceKind)"/>).</summary>
     internal void RaiseDefence(DefenceKind kind)
     {
-        if (PendingDefence == null && ActiveContract?.Job != JobType.Defence)
+        if (!_career.Legends.Hold(kind) && PendingDefence == null && ActiveContract?.Job != JobType.Defence)
         {
             PendingDefence = _career.Voyage.Moored;
             PendingDefenceKind = kind;
         }
     }
 
-    /// <summary>An event of <paramref name="trigger"/> fires unless one waits or the last fired within the cooldown.</summary>
+    /// <summary>An event of <paramref name="trigger"/> fires unless one waits or is held, or the last fired within the cooldown.</summary>
     internal void RollEvent(EventTrigger trigger)
     {
-        if (PendingEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))
+        if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))
         {
             return;
         }
 
-        PendingEvent = CareerEvents.Shipped.Roll(_career, trigger);
-        LastEventDay = PendingEvent != null ? _career.Day : LastEventDay;
+        var fired = CareerEvents.Shipped.Roll(_career, trigger);
+        Raise(fired);
+        LastEventDay = fired != null ? _career.Day : LastEventDay;
+    }
+
+    /// <summary><paramref name="ev"/> waits for its answer unless another waits, or a running Legends act holds it.</summary>
+    internal void Raise(PendingEvent? ev)
+    {
+        if (!_career.Legends.Hold(ev))
+        {
+            PendingEvent ??= ev;
+        }
     }
 
     /// <summary>B16: the event sortie's slot emptied, once flown, declined or spent on a contract.</summary>

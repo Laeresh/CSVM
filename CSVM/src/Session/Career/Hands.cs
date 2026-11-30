@@ -508,7 +508,7 @@ public sealed class Hands
             return false;
         }
 
-        _career.Jobs.PendingEvent ??= new PendingEvent(CareerEvents.TraitorSuspected, _career.Day, traitor.Id);
+        _career.Jobs.Raise(new PendingEvent(CareerEvents.TraitorSuspected, _career.Day, traitor.Id));
         return true;
     }
 

@@ -251,7 +251,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
 2. ☑ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
-3. ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
+3. ☑ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
 4. ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
 
 ### Wave B, in flight
@@ -440,7 +440,35 @@ mid-flight under Ironman and reloads, without writing `user://Careers`.>
 sortie's world loads, or a crash during loading escapes it. A finished career's file is still
 readable (living-sky decision 4).
 
-## A3 ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
+## A3 ☑ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
+
+**Landed.** `CSVM/data/career_legends.json` lists the five acts in story order (hawaii, northwest,
+hollywood, colorado, manhattan), each with its region and its missions as zero-based campaign seqs,
+read strictly like `career_events.json`. `CareerState.Legends` (`Legends.cs`) holds each act's day,
+outcome (Ahead, Running, Done, Skipped, GivenUp) and next mission, saved as an optional `legends`
+object (an older save loads the calendar with passed days skipped). The days are tunes
+(`LegendsFirstWeek` 4, `LegendsWeeksApart` 6, `LegendsWarningDays` 14): acts on days 21, 63, 105,
+147 and 189, each a payday with the defaults. `NextEvent` stops at the warning and the act's day
+(new kinds last in the enum, so a payday tie returns what it did before). The act opens before that
+day's payday (the plan's TODO, settled provisionally while the user is away: the act first, the
+event held); a zeppelin in the act's region starts it, otherwise it is skipped, and an act whose day
+comes while another runs is skipped. While an act runs, `Accept`, event sorties and trips out of the
+region are refused, paydays charge, and events (through the new `Jobs.Raise`) and defences
+(`Jobs.RaiseDefence`, a travel ambush in `Travel`) are held and come due at the act's end; held
+collectors replace any other held defence. `CompleteLegendsMission(met)` passes the sortie's days and
+advances or keeps the act; `Legends.GiveUp` gives up the running act. The calendar sits behind
+`CareerTunes.LegendsOn`, off until B11 and C22 land, so a career played before them is not stuck at
+day 21; off, no act opens and `NextEvent` never stops for it, while the state is still saved. A
+loaded career re-derives its tunes, so turning it on means flipping the default or deriving it.
+
+**Verified.** `CareerLegendsTests` (11, with the tune on, plus a default career passing day 21 with
+contracts open): the shipped table, the five days, the warning stop, skipping by being away and a
+far start travelling early, refusals during an act, the same-day order with the held event coming
+due, the held collectors coming due, a failure keeping the mission, giving up, the store round trip
+and an older save. Agent run on lc-a3: -Filter career passed (units 9831, engine 29, goldens 14).
+The complete battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** The five acts sit on the calendar in story order on fixed days. Two weeks ahead the career
 knows the next act and its region. A zeppelin moored in the act's region on its day starts the act;

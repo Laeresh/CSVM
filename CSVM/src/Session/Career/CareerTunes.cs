@@ -1066,6 +1066,21 @@ public sealed record CareerTunes
     /// decision 19); otherwise it lands badly hurt.</summary>
     public bool CaptainMortal { get; init; }
 
+    // PLAN-career-legends-coop A3: the Legends calendar (decision 2). Provisional, the user to confirm.
+    // ponytail: off until the act's launch and page land (PLAN-career-legends-coop B11, C22). Before them nothing flies or gives up an act.
+
+    /// <summary>Whether Legends acts open: off, no act starts and the skip never stops for one, though the calendar is saved.</summary>
+    public bool LegendsOn { get; init; }
+
+    /// <summary>The week the first Legends act opens on, counted from 1 as the timeline heads it: its first day.</summary>
+    public int LegendsFirstWeek { get; init; } = 4;
+
+    /// <summary>The weeks between one Legends act's day and the next's, in <see cref="Legends.Shipped"/>'s order.</summary>
+    public int LegendsWeeksApart { get; init; } = 6;
+
+    /// <summary>The days before a Legends act's day its warning is due (<see cref="Legends.Warned"/>).</summary>
+    public int LegendsWarningDays { get; init; } = 14;
+
     /// <summary>These tunes as a career started with <paramref name="options"/> runs on, called on base tunes once. The
     /// position sets the starting cash and debt and a Privateer's heat decay. The economy sets <see cref="FeeScale"/> and
     /// <see cref="CostScale"/>, and scales the costs the tunes hold, each rounded here. Pilot death off folds every

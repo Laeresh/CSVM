@@ -794,6 +794,20 @@ calendar, the payment and the salvage around them. This gives the career a hand-
 without writing new story missions, and gives players who finished the campaign a reason to fly it
 again with a gang they built.
 
+The acts and their missions are data (`CSVM/data/career_legends.json`), one act every six weeks from
+the first day of week 4 (weeks 4, 10, 16, 22 and 28), its warning two weeks ahead; with the default
+tunes every act day and warning falls on a payday. On an act's day the act starts if the zeppelin is
+moored in its region and no other act runs; otherwise it is skipped, as is an act whose day passes on
+a trip. An act opens before that day's payday, so the payday's event is held. While an act runs,
+contracts, event sorties and trips out of its region are refused, paydays charge, and every event
+and base defence raised (the collectors' included, which displace any other attack) is held until
+the act ends, then comes due. A met mission moves the act to its next; a failed one leaves it
+waiting after the sortie's days. Giving up ends the act, and later acts stay. A save from before the
+calendar loads the default one, the acts whose day it has passed skipped. Every number is a
+provisional tune. The calendar is switched off (`CareerTunes.LegendsOn`) until an act's mission can
+be launched and the act given up from the career's pages: no act opens and the skip never stops for
+one, while the calendar is still saved.
+
 ## Failure and how a career ends
 
 - **Bankruptcy.** When the ledger cannot pay the weekly bill, the shortfall is added to the

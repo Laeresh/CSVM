@@ -1,0 +1,10 @@
+{
+  "_about": "The career's Legends acts, read by src/Session/Career/Legends.cs. The acts in story order, each with an id (a save keys an act by it, so it never changes), its region (a CareerRegion name: Hawaii, Northwest, Hollywood, Colorado, Manhattan), where the zeppelin must be moored on the act's day for the act to start, and its missions in the order they are flown, each the campaign's zero-based seq (CM01 is seq 0; docs/formats/campaign-missions.md is the lookup). The acts' days are tunes (CareerTunes.LegendsFirstWeek, LegendsWeeksApart), one act after another in this order.",
+  "acts": [
+    { "id": "hawaii", "region": "Hawaii", "missions": [0, 1, 2, 3, 4] },
+    { "id": "northwest", "region": "Northwest", "missions": [5, 6, 7, 8, 9] },
+    { "id": "hollywood", "region": "Hollywood", "missions": [10, 11, 12, 13, 14] },
+    { "id": "colorado", "region": "Colorado", "missions": [15, 16, 17, 18, 19] },
+    { "id": "manhattan", "region": "Manhattan", "missions": [20, 21, 22, 23] }
+  ]
+}
