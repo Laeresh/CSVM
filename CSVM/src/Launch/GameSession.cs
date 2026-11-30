@@ -503,8 +503,9 @@ public partial class GameSession : Node3D
     internal PauseState? Pause => _pauseState;
 
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
-    /// flight is its host's, which restarts it for every machine.</summary>
-    internal bool RestartOffered => _wire.Link is null or { IsHost: true };
+    /// flight is its host's, which restarts it for every machine. Nor does a career sortie with no second chances, Ironman's
+    /// among them (phase 6 decision 21); a <c>--career-seed=</c> sortie, which has no save, keeps it.</summary>
+    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && _spec.World.CareerSortie is not { SecondChances: false };
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>

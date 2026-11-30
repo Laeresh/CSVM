@@ -23,6 +23,12 @@ public sealed class Jobs
     /// <summary>The contract accepted and not yet flown, or null. The setter is the store's and the sortie's seam.</summary>
     public Contract? ActiveContract { get; internal set; }
 
+    /// <summary>The launch an Ironman career saved before its sortie's world loaded (phase 6 decision 18). Each seat's plane
+    /// and flier carry every load fired and no damage taken: the failed sortie a quit or a crash comes to. The
+    /// planes' launch damage is the save's own, since nothing writes the career in flight but the result, which clears
+    /// this. Null with none; the setter is the store's and the sortie's seam.</summary>
+    public IReadOnlyList<PlaneReport>? Launch { get; internal set; }
+
     /// <summary>The port where raiders ambushed the last trip, its base defence not yet flown; null when
     /// none. While set, no contract is accepted, travel is refused and the skip stops at it. The setter
     /// is the store's, travel's and the base defence's seam.</summary>
@@ -192,6 +198,54 @@ public sealed class Jobs
         }
 
         ActiveContract = null;
+    }
+
+    /// <summary>Saves <paramref name="order"/>'s seats as <see cref="Launch"/>, the order being the active contract's. False,
+    /// changing nothing, outside Ironman or with no contract taken.</summary>
+    public bool MarkLaunch(SortieOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        if (!_career.Options.Ironman || ActiveContract == null)
+        {
+            return false;
+        }
+
+        Launch = order.Seats.Select(s => new PlaneReport
+        {
+            Plane = s.Plane,
+            Pilot = s.Pilot.Id,
+            RoundsFired = s.Guns.OfType<GunLoad>().GroupBy(g => g.Line).ToDictionary(g => g.Key, g => g.Sum(l => l.Rounds)),
+            RocketsFired = s.Pylons.OfType<RocketLoad>().GroupBy(r => r.Weapon, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Sum(r => r.Rockets), StringComparer.Ordinal),
+        }).ToList();
+        return true;
+    }
+
+    /// <summary>Drops a saved <see cref="Launch"/> whose sortie never flew: its world failed to build.</summary>
+    public void DropLaunch() => Launch = null;
+
+    /// <summary>The ending a sortie of this career stands on. With a <see cref="Launch"/> saved, a quit is its failure (phase
+    /// 6 decision 18): a pause-menu quit comes to what a crash does. Any other ending stands as flown.</summary>
+    public SortieEnding Counted(SortieEnding ending)
+    {
+        ArgumentNullException.ThrowIfNull(ending);
+        return ending.Quit && LaunchFailure() is { } failed
+            ? ending with { PrimaryMet = false, Met = Array.Empty<MissionObjective>(), Result = failed }
+            : ending;
+    }
+
+    /// <summary>Settles a saved <see cref="Launch"/> through <see cref="CareerState.CompleteSortie"/>, which clears it. It is a
+    /// failed sortie: no fee, the contract lost, every load spent, no new damage, nobody hurt. Null with none saved; with
+    /// no contract taken it only clears.</summary>
+    public SortieOutcome? SettleLaunch()
+    {
+        if (LaunchFailure() is not { } failed || ActiveContract == null)
+        {
+            Launch = null;
+            return null;
+        }
+
+        return _career.CompleteSortie(failed);
     }
 
     /// <summary>Takes the pending base defence (<see cref="DefenceContract"/>) as the active contract, so
@@ -451,6 +505,8 @@ public sealed class Jobs
 
         return fates;
     }
+
+    private SortieResult? LaunchFailure() => Launch is { } seats ? new SortieResult { PrimaryMet = false, Planes = seats.ToList() } : null;
 
     // The fit members of EventSortieCrew who fly against the gang on a duel or mutiny of kind, each in a plane that can fly. A rebel
     // takes the plane they last flew, else the last one free. The captain's last plane, or the first, is never taken.

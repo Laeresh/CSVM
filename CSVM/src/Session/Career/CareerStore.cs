@@ -206,6 +206,17 @@ public sealed class CareerStore
                 w.WriteBoolean("finished", true);
             }
 
+            // A2: optional, written only when set: a file without them ended by the collectors and saved no launch.
+            if (state.CaptainKilled)
+            {
+                w.WriteBoolean("captainKilled", true);
+            }
+
+            if (state.Jobs.Launch is { } launch)
+            {
+                WriteLaunch(w, launch);
+            }
+
             // Optional, written only when set: a file without them has no event waiting, none fired and no event sortie.
             if (state.Jobs.PendingEvent is { } pending)
             {
@@ -493,6 +504,8 @@ public sealed class CareerStore
 
             state.Jobs.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
             state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
+            state.CaptainKilled = root.TryGetProperty("captainKilled", out var killed) && killed.GetBoolean();
+            state.Jobs.Launch = root.TryGetProperty("launch", out var launch) ? ReadLaunch(launch, state.Planes.Count) : null;
 
             // The event keys are optional; an event the table no longer holds reads as none, so nothing waits on it.
             if (root.TryGetProperty("event", out var ev) && CareerEvents.Shipped.Of(ev.GetProperty("id").GetString()) != null)
@@ -1001,6 +1014,35 @@ public sealed class CareerStore
         owner.GetProperty("rockets").EnumerateArray()
             .Select(r => new KeyValuePair<string, int>(r.GetProperty("id").GetString() ?? string.Empty, r.GetProperty("count").GetInt32()))
             .ToList();
+
+    // Jobs.Launch: per seat its plane, its flier and the loads it carried.
+    private static void WriteLaunch(Utf8JsonWriter w, IReadOnlyList<PlaneReport> launch)
+    {
+        w.WriteStartArray("launch");
+        foreach (var seat in launch)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("plane", seat.Plane);
+            if (seat.Pilot is { } pilot)
+            {
+                w.WriteNumber("pilot", pilot);
+            }
+
+            WriteRounds(w, seat.RoundsFired);
+            WriteRockets(w, seat.RocketsFired);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<PlaneReport> ReadLaunch(JsonElement launch, int planes) => launch.EnumerateArray().Select(s => new PlaneReport
+    {
+        Plane = s.GetProperty("plane").GetInt32() is var plane && plane >= 0 && plane < planes ? plane : throw new FormatException("launch seat names no plane"),
+        Pilot = s.TryGetProperty("pilot", out var pilot) ? pilot.GetInt32() : null,
+        RoundsFired = ReadRounds(s).ToDictionary(r => r.Key, r => r.Value),
+        RocketsFired = ReadRockets(s).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal),
+    }).ToList();
 
     private static void WriteGuns(Utf8JsonWriter w, IEnumerable<KeyValuePair<GunStock, int>> guns)
     {

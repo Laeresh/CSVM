@@ -250,7 +250,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the career's state (engine-free)
 
 1. ☑ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
-2. ☐ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
+2. ☑ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
 3. ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
 4. ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
 
@@ -382,7 +382,32 @@ the defaults. `RunTests.ps1 -Filter career` stays green.
 travels there sees a different board from a Kapuai start's. A scaled fee rounds; keep the rounding
 in one place so the board and the debrief agree. The UI is C21.
 
-## A2 ☐ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
+## A2 ☑ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
+
+**Landed.** `CareerOptions` normalises Ironman to force second chances off (decision 21) in its
+constructor and setters. Under Ironman, `Jobs.MarkLaunch` saves the launch (`Jobs.Launch`, one
+`PlaneReport` per seat with every loaded round and rocket counted as fired and no damage taken,
+exactly the failed sortie) as an optional `"launch"` array, written in
+`Launcher.StartCareerFromMenu` before `BeginLaunch`, so it is on disk before the world builds; a
+world that fails to build drops it. `CareerFeature.Open` settles a saved launch through
+`Jobs.SettleLaunch` and the normal failed-sortie path (no fee, contract lost, loads spent, launch
+damage, nobody hurt, the employer's standing and the sortie's days as after any failure). A
+pause-menu quit under Ironman is swapped for the same saved failure (`Jobs.Counted`), even after the
+primary was met; a quit on the way home after a win stands. `CareerTunes.CaptainMortal` (Ironman and
+pilot death on) lets the captain's Killed roll stand: `Finished` with `CareerState.CaptainKilled`,
+the captain kept on the crew, the chart's telegram and the debrief reading "The captain was killed."
+`CareerSortieSpec.SecondChances` takes the pause board's Restart away and
+`CareerFeature.RestartSnapshot` refuses; `Snapshot`/`Restore` themselves stay open because the refit
+page's SCRAP IT and Back use them (nothing is flown during a refit). The command-line
+`--career-seed=` sortie keeps Restart (it has no career save). The `.json.bak` is never offered.
+
+**Verified.** `CareerIronmanTests` (12) and the engine suite `career-ironman` (an Ironman career in
+the suite's scratch store: the launch on disk before the world builds, no Restart, a pause-menu quit
+counted as the saved failure, a reopened career settling it). Agent run on lc-a2: -Filter career
+passed (units 9832, engine 30, goldens 14). The complete battery follows on the merged career
+branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** In an Ironman career nothing can be undone: the launch is saved, a quit or a crash counts
 as a failed sortie, the pause-menu restart and the restart dialog are gone, and a captain killed

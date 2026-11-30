@@ -227,8 +227,8 @@ public sealed class Hands
     }
 
     /// <summary>What an injury draw <paramref name="roll"/> in [0, 1) comes to on the odds row the
-    /// bail-out and a <paramref name="heavy"/> plane pick. A captain is never killed: that roll is
-    /// badly hurt. Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
+    /// bail-out and a <paramref name="heavy"/> plane pick. A captain is killed only on <see cref="CareerTunes.CaptainMortal"/>
+    /// tunes; otherwise that roll is badly hurt. Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
     internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes)
     {
         var odds = (bailed, heavy) switch
@@ -242,7 +242,7 @@ public sealed class Hands
             : roll < odds.Killed + odds.BadlyHurt ? InjuryOutcome.BadlyHurt
             : roll < odds.Killed + odds.BadlyHurt + odds.Wounded ? InjuryOutcome.Wounded
             : InjuryOutcome.Unhurt;
-        return outcome == InjuryOutcome.Killed && captain ? InjuryOutcome.BadlyHurt : outcome;
+        return outcome == InjuryOutcome.Killed && captain && !tunes.CaptainMortal ? InjuryOutcome.BadlyHurt : outcome;
     }
 
     /// <summary>Whether a plane that lost <paramref name="lost"/> armour units of its
@@ -280,8 +280,9 @@ public sealed class Hands
 
     /// <summary>Rolls the injury of crashed <paramref name="report"/>'s flier on the career's <c>injury</c>
     /// stream, keyed by the day and the plane, by <see cref="InjuryOf"/>. An outcome the report
-    /// carries from the down stands. A killed pilot leaves the crew, and a killed captain is badly hurt
-    /// instead. Null when no captain or pilot flew the plane.</summary>
+    /// carries from the down stands. A killed pilot leaves the crew. A killed captain is badly hurt instead, except on
+    /// <see cref="CareerTunes.CaptainMortal"/> tunes, where the death ends the career (<see cref="CareerState.CaptainKilled"/>).
+    /// Null when no captain or pilot flew the plane.</summary>
     internal CrewInjury? RollInjury(PlaneReport report)
     {
         var member = report.Pilot is { } id ? _crew.Find(c => c.Id == id) : null;
@@ -297,7 +298,16 @@ public sealed class Hands
         var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes);
         if (outcome == InjuryOutcome.Killed && member.Role == CrewRole.Captain)
         {
-            outcome = InjuryOutcome.BadlyHurt;
+            if (!Tunes.CaptainMortal)
+            {
+                outcome = InjuryOutcome.BadlyHurt;
+            }
+            else
+            {
+                // The captain stays on the roll, so the finished career's pages still read them.
+                (_career.Finished, _career.CaptainKilled) = (true, true);
+                return new CrewInjury(member, outcome, 0, null);
+            }
         }
 
         if (outcome == InjuryOutcome.Killed)

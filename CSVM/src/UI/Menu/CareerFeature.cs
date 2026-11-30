@@ -120,10 +120,17 @@ public sealed class CareerFeature : IMenuFeature
         return true;
     }
 
-    /// <summary>Opens the saved career <paramref name="name"/>; false when it does not read.</summary>
+    /// <summary>Opens the saved career <paramref name="name"/>; false when it does not read. A launch it saved and never
+    /// landed, a quit or a crash in flight, is settled as a failed sortie and saved (<see cref="Jobs.SettleLaunch"/>).</summary>
     public bool Open(string name)
     {
         Current = _store().Load(name);
+        if (Current?.Jobs.Launch != null)
+        {
+            Current.Jobs.SettleLaunch();
+            Save();
+        }
+
         return Current != null;
     }
 
@@ -391,6 +398,17 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>The open career as save text, for <see cref="Restore"/>; null with none open.</summary>
     public string? Snapshot() => Current == null ? null : CareerStore.Serialize(Current);
+
+    /// <summary>The open career as a sortie's restart puts it back (<see cref="Restore"/>), taken at launch. Null with none
+    /// open or under options with no second chances, Ironman among them (phase 6 decision 21).</summary>
+    public string? RestartSnapshot() => Current is { Options.SecondChances: true } ? Snapshot() : null;
+
+    /// <summary>Saves the launch of <paramref name="order"/> under Ironman, before its world loads, as <see cref="Jobs.MarkLaunch"/>
+    /// rules. A quit or a crash from here on loads as a failed sortie.</summary>
+    public bool MarkLaunch(SortieOrder order) => Change(c => c.Jobs.MarkLaunch(order));
+
+    /// <summary>Drops the saved launch of a sortie whose world failed to build, so it never counts as flown.</summary>
+    public void DropLaunch() => Change(c => c.Jobs.DropLaunch());
 
     /// <summary>Puts the open career back as <paramref name="snapshot"/> held it, and saves it.</summary>
     public void Restore(string snapshot)

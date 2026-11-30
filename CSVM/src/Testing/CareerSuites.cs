@@ -273,6 +273,17 @@ internal static class CareerSuites
         FlySortie(ctx, PatrolSeed, BreakAndQuit, CarryDamagedGunAndEngine);
     }
 
+    [Suite("career-ironman",
+        "an Ironman career over a scratch store, launched the menu's way (A2): the options read second chances off and no restart "
+        + "snapshot is taken; the flight check's launch is saved before the world builds; the strike (seed 70) flies with no Restart "
+        + "on the pause board; a pause-menu quit counts as the saved failure; and the career reopened without that result, as after "
+        + "a crash, settles it: no fee, the contract lost, the armour-piercing load spent, the planes at their launch damage, nobody hurt")]
+    internal static void CareerIronman(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlyIronmanQuit(ctx);
+    }
+
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
         + "on Cover me, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
@@ -1950,6 +1961,73 @@ internal static class CareerSuites
                 $"every seated flier is credited the sortie through its report, the captain's kill counted, and the pairing is saved (reports {reports}; credited {credited})");
             c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
                 $"a second delivery of the same ending applies nothing");
+        }, FromMenu);
+    }
+
+    // A2's flight: the launcher's steps around a sortie (the restart snapshot, the saved launch) on a scratch Ironman career.
+    // Then a quit, and the open a restarted game makes. Nothing here writes user://Careers.
+    private static void FlyIronmanQuit(TestContext ctx)
+    {
+        const string gang = "Iron Gang";
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-ironman");
+        System.IO.Directory.CreateDirectory(dir);
+        var store = new CareerStore(dir);
+        store.Delete(gang);
+        var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
+        feature.Start(gang, new CareerOptions(SecondChances: true, Ironman: true));
+        var state = feature.Current!;
+        var contract = state.Voyage.Board.Offers[0];
+        feature.Accept(contract.Id);
+        ctx.Check(!state.Options.SecondChances && feature.RestartSnapshot() == null,
+            $"Ironman reads second chances off ({state.Options.SecondChances}) and the launch takes no restart snapshot");
+
+        // The captain's first gun loads armour-piercing from the hold, so the failure has a load to spend.
+        var line = new AmmoLine(state.Planes[0].Build.Guns.First(g => g.Calibre != null).Calibre!.Value, AmmoKind.ArmourPiercing);
+        state.Hold.AddRounds(line, 500);
+        var guns = state.Planes[0].Build.Guns.Select(g => g.Calibre == line.Calibre ? AmmoKind.ArmourPiercing : AmmoKind.Slug).ToArray();
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1], Guns = i == 0 ? guns : SeatPick.Slug(i).Guns }).ToList();
+        if (SortieOrder.Create(state, picks, _ => 100, out string? refusal) is not { } order)
+        {
+            ctx.Check(false, $"the Ironman gang makes a flight check order: {refusal}");
+            return;
+        }
+
+        int loaded = order.Seats[0].Guns.OfType<GunLoad>().Where(g => g.Line == line).Sum(g => g.Rounds);
+        var damage = state.Planes.Select(p => Enum.GetValues<ArmourZone>().Select(p.ZoneDamage).ToArray()).ToList();
+        int rounds = state.Hold.RoundsOf(line);
+        ctx.Check(feature.MarkLaunch(order) && store.Load(gang)?.Jobs.Launch is { Count: > 0 } saved && saved[0].RoundsFired.GetValueOrDefault(line) == loaded,
+            $"the launch is on the save before the world builds, the captain's {loaded} armour-piercing rounds among its loads");
+
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        var sortie = CareerSorties.SortieOf(order, state);
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, sortie,
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        FlySortie(ctx, StrikeSeed, (c, session, career, captain) =>
+        {
+            c.Check(sortie is { Ironman: true, SecondChances: false } && !session.RestartOffered && session.Boards?.PauseRestart == null,
+                $"an Ironman sortie's pause board offers no Restart (offered {session.RestartOffered})");
+            FlyLive(session, 2f);
+            session.LeaveFlight();
+            if (career.Ending is not { Quit: true } ending)
+            {
+                c.Check(false, $"the pause-menu quit ends the sortie ({career.Ending})");
+                return;
+            }
+
+            var counted = state.Jobs.Counted(ending);
+            c.Check(counted is { PrimaryMet: false, Result.PrimaryMet: false } && counted.Result.Planes.Count == order.Seats.Count
+                    && counted.Result.Planes.All(p => !p.Crashed && p.ZoneDamage.Sum() == 0 && p.Kills == 0),
+                $"the quit counts as the saved failure: {counted.Result.Planes.Count} seat(s), no damage, no kills, nobody down");
+
+            // The result is never applied: the game died here. The next open settles the saved launch.
+            var reopened = new CareerFeature(() => store, () => StockLoadouts.Load());
+            var after = reopened.Open(gang) ? reopened.Current : null;
+            c.Check(after is { Jobs.ActiveContract: null, Jobs.Launch: null, Finished: false } && after.Hold.RoundsOf(line) == rounds - loaded
+                    && !after.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee) && after.Hands.Crew.All(m => m.InjuryDaysLeft == 0)
+                    && after.Planes.Select(p => Enum.GetValues<ArmourZone>().Select(p.ZoneDamage).ToArray()).Zip(damage).All(z => z.First.SequenceEqual(z.Second)),
+                $"the reopened career settles the launch: contract {after?.Jobs.ActiveContract?.Id}, armour-piercing {after?.Hold.RoundsOf(line)} of {rounds} ({loaded} loaded), no fee, nobody hurt, the planes at their launch damage");
+            c.Check(store.Load(gang) is { Jobs.Launch: null, Jobs.ActiveContract: null }, $"the settled career is saved, so it settles once");
         }, FromMenu);
     }
 

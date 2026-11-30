@@ -158,7 +158,7 @@ public sealed class CareerDebriefPage
     }
 
     // C23: what else the sortie met: the double-cross, each rival's ace and its fate, the third parties.
-    // Last, the career's end when the collectors took the zeppelin (A8).
+    // Last, the career's end: the collectors took the zeppelin (A8), or the captain was killed under Ironman.
     private IEnumerable<string> Events()
     {
         if (_ending.PrimaryMet && ContractModifiers.Roll(_contract, CareerWeather.None, _state.Tunes).DoubleCross)
@@ -191,7 +191,7 @@ public sealed class CareerDebriefPage
 
         if (_state.Finished)
         {
-            yield return "The collectors took the zeppelin. The career is over.";
+            yield return (_state.CaptainKilled ? "The captain was killed." : "The collectors took the zeppelin.") + " The career is over.";
         }
     }
 

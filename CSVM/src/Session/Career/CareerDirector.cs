@@ -381,10 +381,13 @@ public sealed class CareerDirector
         Finish(captainDown: false, quit: true);
     }
 
-    /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death rides the spec, since no other
-    /// option moves a flight tune. Fees and costs settle at the career's debrief, on the career's own tunes.</summary>
-    internal static CareerTunes TunesOf(SessionSpec spec) =>
-        CareerTunes.Default.For(CareerOptions.Default with { PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true });
+    /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death and Ironman ride the spec, since no
+    /// other option moves a flight tune. Fees and costs settle at the career's debrief, on the career's own tunes.</summary>
+    internal static CareerTunes TunesOf(SessionSpec spec) => CareerTunes.Default.For(CareerOptions.Default with
+    {
+        PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true,
+        Ironman = spec.World.CareerSortie?.Ironman ?? false,
+    });
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.</summary>

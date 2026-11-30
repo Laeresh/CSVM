@@ -185,6 +185,8 @@ public static class CareerSorties
             // B16: a pilot duel's opponent and a mutiny's deserters, each in the gang plane it takes, at its wear.
             Rebels = career.Jobs.EventRebels.Select(r => SeatOf(career.Planes[r.Plane], r.Plane, null) with { Pilot = SortieOrder.PilotOf(r.Member, career.Tunes) }).ToList(),
             PilotDeath = career.Options.PilotDeath,
+            SecondChances = career.Options.SecondChances,
+            Ironman = career.Options.Ironman,
         };
     }
 
@@ -323,12 +325,13 @@ public static class CareerSorties
         };
 
     /// <summary>Why a downed captain is offered no relaunch (zeppelin-travel decision 15), or null when one is. The
-    /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a badly hurt roll at the down.</summary>
+    /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a killed or badly hurt roll at the down.</summary>
     internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury, bool duel = false) =>
         duel ? "a duel allows no relaunch"
         : !zeppelin ? "no zeppelin on the map"
         : used ? "the relaunch is used"
         : spares == 0 ? "no fit spare plane aboard"
-        : injury >= InjuryOutcome.BadlyHurt ? "the captain is badly hurt"
+        : injury == InjuryOutcome.Killed ? "the captain is killed"
+        : injury == InjuryOutcome.BadlyHurt ? "the captain is badly hurt"
         : null;
 }

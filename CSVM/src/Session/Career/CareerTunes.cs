@@ -1062,10 +1062,15 @@ public sealed record CareerTunes
     /// economy (<see cref="For"/>). Those price the decoded catalogue, which no tune holds.</summary>
     public double CostScale { get; init; } = 1.0;
 
+    /// <summary>Whether a captain's Killed roll stands, set by <see cref="For"/> under Ironman with pilot death on (phase 6
+    /// decision 19); otherwise it lands badly hurt.</summary>
+    public bool CaptainMortal { get; init; }
+
     /// <summary>These tunes as a career started with <paramref name="options"/> runs on, called on base tunes once. The
     /// position sets the starting cash and debt and a Privateer's heat decay. The economy sets <see cref="FeeScale"/> and
     /// <see cref="CostScale"/>, and scales the costs the tunes hold, each rounded here. Pilot death off folds every
-    /// Killed odds into BadlyHurt, so the same roll lands badly hurt. Default options change no value.</summary>
+    /// Killed odds into BadlyHurt, so the same roll lands badly hurt. Ironman sets <see cref="CaptainMortal"/>. Default
+    /// options change no value.</summary>
     public CareerTunes For(CareerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -1102,6 +1107,7 @@ public sealed record CareerTunes
             BailedHeavyInjuryOdds = Odds(BailedHeavyInjuryOdds),
             RodeDownInjuryOdds = Odds(RodeDownInjuryOdds),
             RodeDownHeavyInjuryOdds = Odds(RodeDownHeavyInjuryOdds),
+            CaptainMortal = options.Ironman && options.PilotDeath,
         };
     }
 

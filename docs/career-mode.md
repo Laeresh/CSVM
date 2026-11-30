@@ -834,6 +834,17 @@ upkeep, upgrades, fuel and the law's and ferry fees by 0.8; Harsh by 0.8 and 1.2
 starting money are not scaled. With pilot death off every Killed roll is badly hurt instead, wingmen
 included. Every number is a provisional tune.
 
+Ironman turns second chances off, in the options themselves, so no career holds both. Without second
+chances the pause menu offers no Restart in a career sortie (a `--career-seed=` sortie, which has no
+save, keeps it). Under Ironman the launch is saved in the career before the sortie's world loads: each
+seat's plane, flier and loads. A pause-menu quit counts as that saved failure, and a career opened with
+a launch still saved (the game quit or crashed in flight) settles it the same way: no fee, the contract
+lost, every load spent, the planes at their launch damage, nobody hurt. A world that fails to build
+drops the saved launch, since nothing flew. Under Ironman with pilot death on a captain's Killed roll
+stands: the career is finished with the captain killed, and the bridge and the debrief say so where they
+name the collectors' end. The `.json.bak` copy still covers a broken write; nothing offers it as a
+restore.
+
 ## Co-op
 
 A co-op career is the career of one **seated profile**, the host's, flown with the existing
@@ -999,7 +1010,8 @@ simulated weeks in milliseconds, and lets `--career-seed=` fly one generated sor
 command line.
 
 The save is JSON at `user://career/<name>.json`, versioned, with a backup written before each
-overwrite. An Ironman career writes after every state change.
+overwrite. Every career writes after every state change; an Ironman career also writes its launch
+before the sortie's world loads (see [Career options](#career-options)).
 
 ## Economy tunes
 

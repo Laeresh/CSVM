@@ -102,9 +102,14 @@ public sealed class CareerState
     /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
     public Spoils Spoils { get; }
 
-    /// <summary>Whether the career is over: the collectors won with the hull down (living-sky decision 4). The save stays, read as
-    /// finished; every action that passes time, spends, hires or takes a contract is refused. The setter is the store's seam.</summary>
+    /// <summary>Whether the career is over: the collectors won with the hull down (living-sky decision 4), or the captain was
+    /// killed (<see cref="CaptainKilled"/>). The save stays, read as finished; every action that passes time, spends, hires
+    /// or takes a contract is refused. The setter is the store's seam.</summary>
     public bool Finished { get; internal set; }
+
+    /// <summary>Whether the career ended with its captain killed under Ironman (phase 6 decision 19) rather than by the
+    /// collectors. The setter is the store's seam.</summary>
+    public bool CaptainKilled { get; internal set; }
 
     /// <summary>The gang's work: the contract taken and its negotiation, the pending events and base defences, the event sorties.</summary>
     public Jobs Jobs { get; }
@@ -444,7 +449,7 @@ public sealed class CareerState
         Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
-        Jobs.ActiveContract = null;
+        (Jobs.ActiveContract, Jobs.Launch) = (null, null);
         var (plunder, cells) = defence ? Jobs.EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
         Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);

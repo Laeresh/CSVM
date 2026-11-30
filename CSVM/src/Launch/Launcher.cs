@@ -1394,6 +1394,12 @@ public partial class Launcher : Node3D
         {
             return; // a CLI launch leaves the log to tell the story, as it always did
         }
+        // A sortie that never flew drops its saved launch, so the next open does not settle it as a failure.
+        if (_careerFlown != null)
+        {
+            OpenCareer()?.DropLaunch();
+        }
+
         // A refused course goes back to the screen it was picked on, its reason in the box.
         string? refusal = _session?.MenuRefusal;
         var destination = refusal != null ? _exitDestination : MenuReturnDestination.TopLevel;
@@ -2216,7 +2222,13 @@ public partial class Launcher : Node3D
         var (planes, pads, fits, customs) = Unpack(sortie.Seats);
         LaunchedFrom(sortie);
         _careerFlown = sortie.Contract;
-        _careerLaunch = OpenCareer()?.Snapshot() is { } snapshot ? (snapshot, sortie.Contract, _exitDestination) : null;
+        _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, sortie.Contract, _exitDestination) : null;
+        // ⚠ Saved here, before the world's build owed to the next frame, so a crash while loading still counts (decision 18).
+        if (sortie.Order is { } launched)
+        {
+            OpenCareer()?.MarkLaunch(launched);
+        }
+
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerSorties.SortieOf(order, career)
             : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
@@ -2237,6 +2249,8 @@ public partial class Launcher : Node3D
     {
         var flown = _careerFlown;
         _careerFlown = null;
+        // An Ironman quit is the failure its saved launch holds, so the debrief shows what the career applies.
+        ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
         if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
         {
             _exitDestination = new CareerDebriefReturn(flown, ending, outcome);
@@ -2268,8 +2282,9 @@ public partial class Launcher : Node3D
     // mission and a pinned one (--seed=/--det) still repeats.
     private void RestartSession()
     {
-        // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may.
-        if (_net.RefusesRestart())
+        // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may. Nor a career sortie with no
+        // second chances, whose board offers no Restart (phase 6 decision 21).
+        if (_net.RefusesRestart() || _spec.World.CareerSortie is { SecondChances: false })
         {
             return;
         }

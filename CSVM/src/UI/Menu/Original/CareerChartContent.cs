@@ -23,7 +23,7 @@ internal static class CareerChartContent
         ArgumentNullException.ThrowIfNull(state);
         if (state.Finished)
         {
-            return new List<string> { "The collectors took the zeppelin.", "The career is over; its pages stay to be read." };
+            return new List<string> { state.CaptainKilled ? "The captain was killed." : "The collectors took the zeppelin.", "The career is over; its pages stay to be read." };
         }
 
         var lines = state.Jobs.ActiveContract is { } active
