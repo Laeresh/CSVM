@@ -43,6 +43,10 @@ too, so a new group never changes an older biome.
      `GeneratedWorld.Ground`: its own profile group (inert at `seed_share` 0 in the other biomes), its textures as
      optional `grounds` entries the profile names only where it lays them, and its own materials added only on a world
      that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
+   - A ground grows Rich ground cover through its own `grounds` entry: `cover` (`grass`, `crop` or `wheat`), with
+     `cover_height` and `cover_keep`. The picks come ahead of the borrowed chapter's, cards only, and a generated
+     world grows them unmasked; row crops also draw far shells past the cards. Cover is render-side, so no hash moves.
+     The Plains' wheat, stubble and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
      ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
      carved the ground (hills, highlands, breaks, a butte), so flat tiles never turn.

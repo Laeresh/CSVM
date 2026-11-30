@@ -153,7 +153,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☑ D7 Farmsteads, towns and pirate bases on the grid
 8. ☑ D8 Shelterbelts and farmstead trees
-11. ☐ D11 Crops on the fields, explored
+11. ☑ D11 Crops on the fields, explored
 
 ### Wave E, missions
 
@@ -605,7 +605,23 @@ generators exist. <TODO: whether rows along a line fit the plant scatter or need
 
 **⚠ Traps.** <TODO>
 
-## D11 ☐ Crops on the fields, explored
+## D11 ☑ Crops on the fields, explored
+
+**Landed.** A profile ground names its Rich cover (`cover`, `cover_height`, `cover_keep` on `grounds.*`),
+which `GeneratedWorld.CoverPicks` turns into cards-only picks ahead of the chapter's. The Plains grow `wheat` on ripe
+(0.8) and young (0.45) wheat, short half-kept stubble (0.2, 0.45) and short sparse prairie grass (0.7, 0.6); fallow and
+scoured earth stay bare. `wheat` is a third `GroundCover.Cover`: the crops' lattice and art, each card two quads crossed
+35 degrees about its row and dithered out edge on, so a row keeps its body from every heading. Turned fields need nothing:
+the lattice lives in texture space, so B4's u/v swap turns the cards with the painted rows. A generated world grows its
+picks unmasked (its mask is density noise). `GroundCoverShells.BuildFar` draws shells over the crops in the far band
+only, fading in over 90 to 120 m as the cards fade out and gone by 420 m. `--debug-crops=rows|crossed[,noshells]`
+switches to C1's card rows or drops the far shells. Desert and islands hashes unmoved (seeds 1 to 40); C1's crop field at the same pose is
+pixel-identical before and after. On the RTX 5080 at 2560x1440 the cover costs no GPU time (median `gpu_ms` 2.40 against
+3.00 with Ground Cover off at 2 m over ripe wheat, 3.8 against 4.2 at 30 m: the cards hide the ground they stand on);
+the far shells add 0.15 to 0.4 ms over the crossed cards alone. The Deck check is owed.
+Montage: `Z:\CSVM\.scratchKeep\plains-brief\d11\`.
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Standing crops on B4's fields under Rich, near the camera: wheat rows on ripe and young wheat
 (gold and green), short straw on stubble, bare fallow, judged in a montage at low altitude. An

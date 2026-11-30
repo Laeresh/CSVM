@@ -164,6 +164,11 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured }
+            .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
+        {
+            throw new JsonException("a ground's cover is grass or crop");
+        }
 
         return p;
     }
@@ -325,13 +330,20 @@ public sealed record BiomeProfile
     }
 
     /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
-    /// answers, and the name its bare quads take. A bare quad draws the same picture under a name nothing keys on.</summary>
+    /// answers, and the name its bare quads take. A bare quad draws the same picture under a name nothing keys on.
+    /// <see cref="Cover"/> names the ground cover it grows under Rich, <c>grass</c> or <c>crop</c>. Its height is a
+    /// share of that cover's, and its keep the share of lattice points that grow.</summary>
     public sealed record GroundLook
     {
         public required string Texture { get; init; }
         public string? Replaces { get; init; }
         public string? Bare { get; init; }
         public string? Edge { get; init; }
+        public string? Cover { get; init; }
+
+        // Nullable, so the lab's number list (NumbersOf) leaves them out: a biome without the ground has no number there.
+        public float? CoverHeight { get; init; }
+        public float? CoverKeep { get; init; }
     }
 
     /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground

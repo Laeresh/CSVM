@@ -76,6 +76,24 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"islands_max\": 5", "\"islands_max\": 2")));
     }
 
+    /// <summary>A ground naming a cover adds a cards-only pick on the texture its quads carry, with its height and keep.
+    /// It comes ahead of the chapter's own picks. The desert names none, and a cover that is not a cover kind is refused.</summary>
+    [Fact]
+    public void AGroundsCoverBecomesAPickOnItsTexture()
+    {
+        var plains = BiomeProfile.Named("plains")!;
+        var picks = GeneratedWorld.CoverPicks(plains);
+        Assert.Equal(new CoverPick("terpat04.tif", GroundCover.Cover.Grass, CardsOnly: true, Height: 0.7f, Keep: 0.6f), picks.Single(p => p.Texture == "terpat04.tif"));
+        Assert.Equal(new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Wheat, CardsOnly: true, Height: 0.8f), picks.Single(p => p.Texture == "plains_wheat_ripe.tif"));
+        Assert.DoesNotContain(picks, p => p.Texture.StartsWith("plains_fallow", StringComparison.Ordinal) || p.Texture.StartsWith("plains_scoured", StringComparison.Ordinal));
+        var chapter = new VegetationEntry { Cover = new[] { new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Grass) } };
+        Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("plains_wheat_ripe.tif")!.Grows);
+        Assert.Empty(GeneratedWorld.CoverPicks(BiomeProfile.Named("desert")!));
+        string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"desert_paved\"", "\"texture\": \"desert_paved\", \"cover\": \"hay\"");
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json));
+        Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("hay", "crop"))).Single().Grows);
+    }
+
     /// <summary>Every known biome has its tile set beside its profile. A biome is found by name in any case, the same profile
     /// each time, and a name no profile has finds none.</summary>
     [Fact]

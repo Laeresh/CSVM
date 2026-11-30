@@ -238,6 +238,32 @@ public sealed class GroundCoverTests
         Assert.Equal(GroundCover.CropArt(), GroundCover.CropArt());
     }
 
+    /// <summary>A generated field's rows turn by a u/v swap. The wheat cards follow the painted rows into the turned
+    /// field, and a pick's height and keep scale the cards.</summary>
+    [Fact]
+    public void WheatRowsTurnWithASwappedFieldAndTakeThePicksHeight()
+    {
+        // Rows painted along u (stripes down V), as the Plains' field pictures paint them.
+        var rgba = Striped(64, alongV: false);
+        foreach (bool turned in new[] { false, true })
+        {
+            Vector2 Uv(float x, float z) => turned ? new Vector2(z / 200f, x / 200f) : new Vector2(x / 200f, z / 200f);
+            var t = new CoverTriangle("plains_wheat_ripe.tif", Vector3.Zero, new Vector3(400f, 0f, 0f), new Vector3(0f, 0f, 400f),
+                Uv(0f, 0f), Uv(400f, 0f), Uv(0f, 400f), Colors.White, Colors.White, Colors.White);
+            var full = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(rgba, 64, 64))!;
+            var wheat = Place(full, 0f, 0f, out _)[(int)Cover.Wheat];
+            Assert.NotEmpty(wheat);
+            var row = turned ? new Vector3(0f, 0f, 1f) : new Vector3(1f, 0f, 0f);
+            Assert.All(wheat, c => Assert.Equal(1f, Math.Abs(c.Xf.Basis.X.Normalized().Dot(row)), 4));
+            var low = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(rgba, 64, 64), height: 0.2f, keep: 0.5f)!;
+            var stubble = Place(low, 0f, 0f, out _)[(int)Cover.Wheat];
+            Assert.InRange(stubble.Count, wheat.Count * 0.4, wheat.Count * 0.6);
+            Assert.Equal(0.2f, stubble.Average(c => c.Xf.Basis.Y.Y) / wheat.Average(c => c.Xf.Basis.Y.Y), 1);
+            Assert.Empty(Place(full, 0f, 0f, out _)[(int)Cover.Grass]);
+        }
+        Assert.Equal(Cover.Wheat, GroundCover.Under(Cover.Wheat, 255));
+    }
+
     // A right triangle 400 m on its legs from `at`, its corners white. U runs along world X and V along world Z at
     // 200 m a repeat, and it rises `rise` metres per 200 m of Z.
     private static float Lin(byte c) => MathF.Pow(((c / 255f) + 0.055f) / 1.055f, 2.4f);
@@ -252,7 +278,7 @@ public sealed class GroundCoverTests
 
     private static List<GroundCover.Card>[] Place(GroundCover.Ground g, float x0, float z0, out int bare)
     {
-        var cards = new[] { new List<GroundCover.Card>(), new List<GroundCover.Card>() };
+        var cards = new[] { new List<GroundCover.Card>(), new List<GroundCover.Card>(), new List<GroundCover.Card>() };
         bare = GroundCover.Place(g, x0, z0, GroundCover.CellM, (_, _) => VegetationMask.NeutralByte, cards);
         return cards;
     }

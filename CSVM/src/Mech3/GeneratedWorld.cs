@@ -399,10 +399,28 @@ public static class GeneratedWorld
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for <paramref name="profile"/>'s biome: its sand set at the
-    /// profile's sand rate, and the same bushes picked onto scrub at its scrub rate. The entry is returned as it is when its sand has no pick.</summary>
+    /// profile's sand rate, and the same bushes picked onto scrub at its scrub rate. The entry is returned as it is when its sand has no pick.
+    /// The profile's grounds that name a cover add their picks first (<see cref="CoverPicks"/>), so they beat the chapter's.</summary>
     public static VegetationEntry Vegetation(BiomeProfile profile, VegetationEntry entry)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(entry);
+        var picks = CoverPicks(profile);
+        if (picks.Count > 0)
+        {
+            entry = new VegetationEntry
+            {
+                Seed = entry.Seed,
+                Mask = entry.Mask,
+                Kinds = entry.Kinds,
+                Sets = entry.Sets,
+                Brush = entry.Brush,
+                Picks = entry.Picks,
+                Buildings = entry.Buildings,
+                Clearance = entry.Clearance,
+                Cover = picks.Concat(entry.Cover).ToList(),
+            };
+        }
         var plants = profile.Plants;
         if (entry.SetFor(profile.Grounds.Sand.Replaces + ".tif") is not { } sand)
             return entry;
@@ -418,6 +436,19 @@ public static class GeneratedWorld
             Brush = entry.Brush,
             Picks = entry.Picks.Append(new TexturePick(profile.Grounds.Scrub.Replaces + ".tif", plants.ScrubSet)).ToList(),
         };
+    }
+
+    /// <summary>The ground cover <paramref name="profile"/>'s grounds name, each on the texture its quads carry (the chapter
+    /// texture it answers, else its own). Cards only: shells over a whole generated map would be slow to build.</summary>
+    public static IReadOnlyList<CoverPick> CoverPicks(BiomeProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var g = profile.Grounds;
+        return new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured }
+            .Where(l => l?.Cover != null)
+            .Select(l => new CoverPick((l!.Replaces ?? l.Texture) + ".tif", Enum.Parse<GroundCover.Cover>(l.Cover!, ignoreCase: true),
+                CardsOnly: true, Height: l.CoverHeight ?? 1f, Keep: l.CoverKeep ?? 1f))
+            .ToList();
     }
 
     /// <summary>The plants lining <paramref name="grid"/>'s plateau channels (<see cref="ClutterBuilder.Along"/>): the chapter's
