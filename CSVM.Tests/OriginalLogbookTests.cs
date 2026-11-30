@@ -703,6 +703,105 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheBlankLog_StepsTheNewGangsOptions_IronmanGreysSecondChances_AndStartPassesThem()
+    {
+        var shell = Shell(out var career);
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, CareerRosterShelf.BlankKey);
+
+        // The defaults stand picked, each option a row of two arrows on the right page.
+        Assert.Equal(new[] { "Region: Hawaii", "Position: Debt-ridden", "Economy: Standard", "Pilot death: on", "Second chances: on", "Ironman: off" },
+            Enumerable.Range(0, CareerRosterContent.OptionRows).Select(i => CareerRosterContent.OptionLine(CareerOptions.Default, i)));
+        var log = Row(shell, CareerRosterShelf.OpenLogKey);
+        var lines = Lines(shell);
+        for (int i = 0; i < CareerRosterContent.OptionRows; i++)
+        {
+            string n = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var (less, more) = (Row(shell, CareerRosterPage.LessPrefix + n), Row(shell, CareerRosterPage.MorePrefix + n));
+            Assert.True(less.Enabled && more.Enabled && less.X > log.X + (log.Width / 2f) && less.X + less.Width < more.X);
+            Assert.True(more.Y + more.Height < Row(shell, CareerRosterPage.StartKey).Y);
+            Assert.Contains(CareerRosterContent.OptionLine(CareerOptions.Default, i), lines);
+        }
+
+        // Each row steps and wraps; a switch flips either way.
+        Press(shell, CareerRosterPage.LessPrefix + "0");
+        Assert.Contains("Region: Manhattan", Lines(shell));
+        Press(shell, CareerRosterPage.MorePrefix + "0");
+        Press(shell, CareerRosterPage.MorePrefix + "0");
+        Press(shell, CareerRosterPage.MorePrefix + "1");
+        Press(shell, CareerRosterPage.MorePrefix + "2");
+        Press(shell, CareerRosterPage.LessPrefix + "3");
+        Press(shell, CareerRosterPage.MorePrefix + "4");
+        Assert.Contains("Second chances: off", Lines(shell));
+        Press(shell, CareerRosterPage.LessPrefix + "4");
+        Assert.All(new[] { "Region: Northwest", "Position: Privateer", "Economy: Harsh", "Pilot death: off", "Second chances: on" }, l => Assert.Contains(l, Lines(shell)));
+
+        // Ironman turns second chances off and greys its row; Ironman off gives them back.
+        Press(shell, CareerRosterPage.MorePrefix + "5");
+        Assert.Contains("Ironman: on", Lines(shell));
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Lines), l => l.Text == "Second chances: off" && l.Colour == CareerLogbookChrome.Faded);
+        Assert.False(Row(shell, CareerRosterPage.LessPrefix + "4").Enabled || Row(shell, CareerRosterPage.MorePrefix + "4").Enabled);
+        Press(shell, CareerRosterPage.LessPrefix + "5");
+        Assert.Contains("Second chances: on", Lines(shell));
+        Assert.True(Row(shell, CareerRosterPage.MorePrefix + "4").Enabled);
+        Press(shell, CareerRosterPage.MorePrefix + "5");
+
+        // START starts the gang on the picks, and the roster opens on the defaults again.
+        Press(shell, CareerRosterPage.NameKey);
+        shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
+        Press(shell, CareerRosterPage.StartKey);
+        Assert.Equal(new CareerOptions(CareerRegion.Northwest, StartingPosition.Privateer, CareerEconomy.Harsh, PilotDeath: false, Ironman: true), career.Current!.Options);
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, CareerRosterShelf.BlankKey);
+        Assert.Contains("Region: Hawaii", Lines(shell));
+        Assert.Contains("Ironman: off", Lines(shell));
+    }
+
+    [Fact]
+    public void TheBlankLogsOptionRows_StepOnTheController()
+    {
+        var shell = Shell(out _);
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, CareerRosterShelf.BlankKey);
+        Assert.Equal(CareerRosterPage.NameKey, shell.FocusedKey);
+
+        // Across from the name box the cursor lands on an option's arrow, and Accept steps that option.
+        shell.Step(new MenuCommands { MoveX = 1 });
+        string key = shell.FocusedKey!;
+        Assert.StartsWith(CareerRosterPage.OptionPrefix, key, StringComparison.Ordinal);
+        var before = Lines(shell);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.NotEqual(before, Lines(shell));
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.StartsWith(CareerRosterPage.OptionPrefix, shell.FocusedKey!, StringComparison.Ordinal);
+        Assert.NotEqual(key, shell.FocusedKey);
+    }
+
+    [Fact]
+    public void ThePickedLog_ShowsTheGangsOptions()
+    {
+        var shell = Shell(out var career);
+        var options = new CareerOptions(CareerRegion.Colorado, StartingPosition.Notorious, CareerEconomy.Generous, PilotDeath: false, SecondChances: false);
+        Assert.True(career.Start("Rusty Gulls") && career.Start("Black Kestrels", options));
+        career.Close();
+
+        // The options stand under the figures: region and position, economy, then what is not the default.
+        Assert.Equal(new[] { "Colorado, Notorious", "Generous economy", "Pilot death off", "Second chances off" }, CareerRosterContent.Options(options));
+        Assert.Equal(new[] { "Hawaii, Debt-ridden", "Standard economy", "Ironman" }, CareerRosterContent.Options(new CareerOptions(Ironman: true)));
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, GangKey(career, "Black Kestrels"));
+        Assert.All(CareerRosterContent.Options(options), l => Assert.Contains(l, Lines(shell)));
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, GangKey(career, "Rusty Gulls"));
+        var lines = Lines(shell);
+        Assert.Contains("Hawaii, Debt-ridden", lines);
+        Assert.Contains("Standard economy", lines);
+        Assert.DoesNotContain(lines, l => l is "Ironman" or "Pilot death off" or "Second chances off");
+    }
+
+    [Fact]
     public void TheRoster_ShelvesEightGangsAndTheBlankLog_AcrossTheBoard()
     {
         var shell = Shell(out var career);

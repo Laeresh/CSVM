@@ -8,10 +8,16 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The words and rules of the career's gang roster, engine-free: a saved gang's label, the new gang's
-/// name as typed and why it cannot start. The logbook's open log adds a gang's figures and what's next. The roster page, <see cref="CareerRosterPage"/>, lays them out.
+/// name and options, and why it cannot start. The logbook's open log adds a gang's figures, options and what's next. The roster page, <see cref="CareerRosterPage"/>, lays them out.
 /// </summary>
 internal static class CareerRosterContent
 {
+    /// <summary>The blank log's option rows: region, position, economy, pilot death, second chances, Ironman.</summary>
+    public const int OptionRows = 6;
+
+    /// <summary>The second chances row, greyed under Ironman.</summary>
+    public const int SecondChancesRow = 4;
+
     /// <summary>A saved gang's row, marked once its career is over.</summary>
     public static string GangLabel(CareerFeature career, string gang)
     {
@@ -30,6 +36,52 @@ internal static class CareerRosterContent
             "Cash " + CareerWords.Money(state.Ledger.Cash),
             string.Format(CultureInfo.InvariantCulture, "Planes {0}", state.Planes.Count),
             string.Format(CultureInfo.InvariantCulture, "Crew {0}", state.Hands.Crew.Count),
+        };
+    }
+
+    /// <summary>A saved gang's options on its open log: region and position, economy, then Ironman, pilot death off and
+    /// second chances off where they hold. Ironman's own loss of second chances goes unsaid.</summary>
+    public static List<string> Options(CareerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var lines = new List<string> { options.Region + ", " + Position(options.Position), options.Economy + " economy" };
+        lines.AddRange(new[] { (options.Ironman, "Ironman"), (!options.PilotDeath, "Pilot death off"), (!options.SecondChances && !options.Ironman, "Second chances off") }
+            .Where(f => f.Item1).Select(f => f.Item2));
+        return lines;
+    }
+
+    /// <summary>The blank log's option row <paramref name="row"/> of <see cref="OptionRows"/>: what it sets and its value.</summary>
+    public static string OptionLine(CareerOptions options, int row)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        static string OnOff(bool on) => on ? "on" : "off";
+        return row switch
+        {
+            0 => "Region: " + options.Region,
+            1 => "Position: " + Position(options.Position),
+            2 => "Economy: " + options.Economy,
+            3 => "Pilot death: " + OnOff(options.PilotDeath),
+            4 => "Second chances: " + OnOff(options.SecondChances),
+            _ => "Ironman: " + OnOff(options.Ironman),
+        };
+    }
+
+    /// <summary>Whether option row <paramref name="row"/> steps: second chances stands greyed under Ironman.</summary>
+    public static bool Steps(CareerOptions options, int row) => row != SecondChancesRow || !(options ?? throw new ArgumentNullException(nameof(options))).Ironman;
+
+    /// <summary><paramref name="options"/> with row <paramref name="row"/> stepped one value along, wrapping; a switch
+    /// flips either way. Ironman off gives second chances back.</summary>
+    public static CareerOptions Step(CareerOptions options, int row, int direction)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return row switch
+        {
+            0 => options with { Region = Cycle(options.Region, direction) },
+            1 => options with { Position = Cycle(options.Position, direction) },
+            2 => options with { Economy = Cycle(options.Economy, direction) },
+            3 => options with { PilotDeath = !options.PilotDeath },
+            SecondChancesRow => options with { SecondChances = !options.SecondChances },
+            _ => options.Ironman ? options with { Ironman = false, SecondChances = true } : options with { Ironman = true },
         };
     }
 
@@ -72,5 +124,14 @@ internal static class CareerRosterContent
         }
 
         return erase && draft.Length > 0 ? draft[..^1] : draft;
+    }
+
+    private static string Position(StartingPosition position) => position == StartingPosition.DebtRidden ? "Debt-ridden" : position.ToString();
+
+    private static T Cycle<T>(T value, int direction)
+        where T : struct, Enum
+    {
+        var all = Enum.GetValues<T>();
+        return all[(Array.IndexOf(all, value) + Math.Sign(direction) + all.Length) % all.Length];
     }
 }

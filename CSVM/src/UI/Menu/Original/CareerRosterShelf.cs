@@ -11,8 +11,8 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's gang roster, the CAREER door: the saved gangs' logs stand spine out on a bookshelf, the blank one
 /// last. The last flown one leans out on its ribbon. A press on a spine picks its log, which comes off the shelf and
-/// lies open over it, the career logbook's open log made smaller. A gang's log shows its figures and what's next, with
-/// OPEN and SCUTTLE; the blank log holds the name box and START. A press off the log, or
+/// lies open over it, the career logbook's open log made smaller. A gang's log shows its figures, options and what's
+/// next, with OPEN and SCUTTLE; the blank log holds the name box, option rows and START. A press off the log, or
 /// Back, puts it back. The rows keep <see cref="CareerRosterPage"/>'s keys, and OPEN, START, the box and its Enter are that page's presses.
 /// </summary>
 internal sealed class CareerRosterShelf : CareerLogbookPage
@@ -58,6 +58,11 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
     private const float Pitch = 16f;
     private const float PlaqueHeight = 26f;
     private const float BoxHeight = 24f;
+
+    // The blank log's option rows: their arrows' size, the first row's drop to the name box's level and the pitch.
+    private const float StepButton = 22f;
+    private const float OptionTop = 48f;
+    private const float OptionPitch = 28f;
 
     // The veil over the shelf under the open log, the career log's.
     private const float Veil = 0.5f;
@@ -119,6 +124,16 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                 left.Width - (2f * Inset), BoxHeight, true, 0, null));
             rows.Add(new OriginalRow(CareerRosterPage.StartKey, "START", OriginalRowKind.TextButton, right.X + right.Width - Inset - width, y, width,
                 PlaqueHeight, Career.NameRefusal(_roster.Draft) == null, 0, null));
+
+            // Each option row's two arrows, as the Contracts terms' minus and plus, level with the name box downward.
+            for (int i = 0; i < CareerRosterContent.OptionRows; i++)
+            {
+                bool live = CareerRosterContent.Steps(_roster.Options, i);
+                float oy = OptionY(i);
+                rows.Add(OptionRow(CareerRosterPage.LessPrefix, i, "<", right.X + Inset, oy, live));
+                rows.Add(OptionRow(CareerRosterPage.MorePrefix, i, ">", right.X + Inset + StepButton + 4f, oy, live));
+            }
+
             return;
         }
 
@@ -152,6 +167,9 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                 // START, or Enter in the box, starts the gang; a started gang comes back with no log open.
                 _blank = false;
                 _roster.Activate(row with { Key = CareerRosterPage.StartKey });
+                break;
+            case var key when _blank && key.StartsWith(CareerRosterPage.OptionPrefix, StringComparison.Ordinal):
+                _roster.Activate(row);
                 break;
             case OpenKey when _pick != null && gangs.ToList().IndexOf(_pick) is >= 0 and var index:
                 // The roster's own open, so a pool left unpicked still waits for its picks.
@@ -234,13 +252,20 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             ComposeGang(log);
         }
 
-        foreach (var row in rows.Where(r => r.Key is OpenKey or ScuttleKey or CareerRosterPage.StartKey))
+        foreach (var row in rows.Where(r => r.Key is OpenKey or ScuttleKey or CareerRosterPage.StartKey || r.Key.StartsWith(CareerRosterPage.OptionPrefix, StringComparison.Ordinal)))
         {
             Chrome.ComposePlaque(row, row.Key == focused, log);
         }
 
         layers.AddPage(log, 0f);
     }
+
+    // Option row `row`'s top on the right page.
+    private static float OptionY(int row) => Pages.Right.Y + Inset + OptionTop + (row * OptionPitch);
+
+    // One arrow of an option row, a small plaque.
+    private static OriginalRow OptionRow(string prefix, int row, string label, float x, float y, bool enabled) =>
+        new(prefix + row.ToString(CultureInfo.InvariantCulture), label, OriginalRowKind.TextButton, x, y, StepButton, StepButton, enabled, 0, null);
 
     // The picked gang's name over its figures on the left page, what's next on the right.
     private void ComposeGang(BoardLayers log)
@@ -255,18 +280,27 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             return;
         }
 
-        CareerLogbookChrome.Block(log, CareerRosterContent.Summary(peek.State, peek.Saved), left.X + Inset, left.Y + Inset + 26f, width, Pitch);
+        var summary = CareerRosterContent.Summary(peek.State, peek.Saved);
+        CareerLogbookChrome.Block(log, summary, left.X + Inset, left.Y + Inset + 26f, width, Pitch);
+        CareerLogbookChrome.Block(log, CareerRosterContent.Options(peek.State.Options), left.X + Inset, left.Y + Inset + 34f + (summary.Count * Pitch), width, Pitch);
         CareerLogbookChrome.Block(log, CareerRosterContent.Next(peek.State), right.X + Inset, right.Y + Inset + 26f, width, Pitch);
     }
 
     // The blank log's left page: its heading, the prompt and the name box, with the name's refusal
-    // in red under it. START stands at the right page's foot.
+    // in red under it. The right page holds the option rows' words beside their arrows, and START at its foot.
     private void ComposeBlank(BoardLayers log, IReadOnlyList<OriginalRow> rows, string? focused)
     {
-        var (left, _) = Pages;
+        var (left, right) = Pages;
         float width = left.Width - (2f * Inset);
         CareerLogbookChrome.Write(log, "A NEW GANG", left.X + Inset, left.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
         CareerLogbookChrome.Write(log, "Name the gang:", left.X + Inset, left.Y + Inset + 28f, width, CareerLogbookChrome.DetailSize, bold: false);
+        float words = right.X + Inset + (2f * StepButton) + 12f;
+        for (int i = 0; i < CareerRosterContent.OptionRows; i++)
+        {
+            CareerLogbookChrome.Write(log, CareerRosterContent.OptionLine(_roster.Options, i), words, OptionY(i) + 4f, right.X + right.Width - Inset - words,
+                CareerLogbookChrome.DetailSize, bold: false, CareerRosterContent.Steps(_roster.Options, i) ? null : CareerLogbookChrome.Faded);
+        }
+
         if (rows.FirstOrDefault(r => r.Key == CareerRosterPage.NameKey) is not { } box)
         {
             return;

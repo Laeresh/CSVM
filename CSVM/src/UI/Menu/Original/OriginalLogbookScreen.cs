@@ -195,11 +195,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // name. On roster-picked Hollywood Hellcats' log lies open with the cursor on OPEN, and on roster-scuttle its
         // SCUTTLE asks. On roster-contract Rusty Gulls take the board's first offer and their log lies open.
         string? roster = aid.StartsWith(CareerPoseAid.Aid + ":roster-", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 8)..] : null;
-        if (roster is "shelf" or "blank" or "picked" or "scuttle" or "contract" && _aid.Pose(CareerPoseAid.Aid))
+        if (roster is "shelf" or "blank" or "ironman" or "picked" or "options" or "scuttle" or "contract" && _aid.Pose(CareerPoseAid.Aid))
         {
+            // Roster-ironman is the blank log with Ironman on; on roster-options Hollywood Hellcats lie open, started on these.
+            var options = new CareerOptions(CareerRegion.Colorado, StartingPosition.Notorious, CareerEconomy.Harsh, PilotDeath: false, Ironman: true);
             foreach (string gang in new[] { "Rusty Gulls", "Black Kestrels", "Gulf Raiders", "Hollywood Hellcats", "Salton Sea Dogs", "Red Mesa Flyers" })
             {
-                _career.Start(gang);
+                _career.Start(gang, roster == "options" && gang == "Hollywood Hellcats" ? options : null);
             }
 
             if (roster == "contract" && _career.Open("Rusty Gulls"))
@@ -210,9 +212,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _career.Close();
             static OriginalRow Press(string key) => new(key, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null);
             int picked = _career.Careers.ToList().IndexOf(roster == "contract" ? "Rusty Gulls" : "Hollywood Hellcats");
+            bool blank = roster is "blank" or "ironman";
             if (roster is not "shelf")
             {
-                _shelf.Activate(Press(roster == "blank" ? CareerRosterShelf.BlankKey : CareerRosterPage.GangRowPrefix + picked.ToString(CultureInfo.InvariantCulture)));
+                _shelf.Activate(Press(blank ? CareerRosterShelf.BlankKey : CareerRosterPage.GangRowPrefix + picked.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            if (roster == "ironman")
+            {
+                _shelf.Activate(Press(CareerRosterPage.MorePrefix + (CareerRosterContent.OptionRows - 1).ToString(CultureInfo.InvariantCulture)));
             }
 
             if (roster == "scuttle")
@@ -579,7 +587,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public void Open()
     {
         _career.Close();
-        _roster.Draft = string.Empty;
+        (_roster.Draft, _roster.Options) = (string.Empty, CareerOptions.Default);
         _host.Open(OriginalScreen.CareerRoster);
     }
 

@@ -263,7 +263,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ☐ The new-career page's options and the roster slot
+21. ◐ The new-career page's options and the roster slot
 22. ☐ Legends on the bridge and the map, the act's mission page and its debrief
 23. ☐ Co-op on the career pages: the host's guest seats and the guests' result
 
@@ -667,7 +667,26 @@ build and that its damage returns to the hangar.>
 
 # Wave C, the pages
 
-## C21 ☐ The new-career page's options and the roster slot
+## C21 ◐ The new-career page's options and the roster slot
+
+**Landed, awaiting the user's look.** The page is now the logbook's roster (PLAN-career-logbook
+C31): the blank log's right page carries six option rows level with the name box (Region, Position,
+Economy, Pilot death, Second chances, Ironman), each two small `<` `>` plaques and a line such as
+"Region: Hawaii", the Contracts terms' and the refit's stepper layout. Defaults pre-selected; lists
+wrap, on/off flips. Ironman on turns second chances off and greys its row; Ironman off restores it.
+START (or Enter in the name box) calls `CareerFeature.Start(name, options)`; starting a gang or the
+CAREER door resets the rows. A picked gang's log shows "<Region>, <Position>", "<Economy> economy",
+and "Ironman", "Pilot death off" or "Second chances off" only when they apply. No BACK plaque (B or a
+click outside closes the log, as the logbook decided); a controller moves onto an arrow and presses
+Accept. Poses `career:roster-ironman` and `career:roster-options` join `roster-blank`.
+
+**Verified.** OriginalLogbookTests: the blank log's rows step and wrap, Ironman greys second chances,
+START passes the exact options, the controller path, the picked log's options. Agent runs on
+lc-c21: -Filter menu-original passed (units 9861, engine 36, goldens 14), -Filter career passed
+(engine 30). Captures for the user in the career worktree's `.scratch/legends/c21/`. The complete
+battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** The new-career page asks for the gang's name and its options; the roster slot shows a
 career's options.
