@@ -128,3 +128,9 @@ too, so a new group never changes an older biome.
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.
 - A pinned set piece (the airfield) stays level: every field is held off pins.
+- A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
+  offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
+  one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, which
+  need not be a faction (Amarillo's Republic of Texas is none, so no law acts there yet); its `dear` and `cheap` are
+  the nearest `GoodsKind` names to its real trade. Every job the borrowed chapter flies flies over the biome; a probe of
+  each from the port's board, and a base defence at the port, is the check of step 5.

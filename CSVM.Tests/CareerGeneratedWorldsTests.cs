@@ -14,7 +14,7 @@ namespace CSVM.Tests;
 /// <summary>The career's generated worlds (generated worlds plan, decisions 2, 21 and 25 to 28). Barstow's board offers only
 /// the generated desert. Hollywood's and Catalina's add a desert contract about one offer in six, moving none of their own.
 /// About one desert contract in three is coastal, and a contract keeps the grid its briefing first solved. Waimea's board offers
-/// only the generated islands, never coastal, and Kapuai's adds one as often. Engine-free; the tiles come from
+/// only the generated islands, never coastal, and Kapuai's adds one as often; Amarillo's only the plains, and Sky Haven's adds one. Engine-free; the tiles come from
 /// <see cref="TileSolverTests.Desert"/>.</summary>
 public class CareerGeneratedWorldsTests
 {
@@ -27,8 +27,13 @@ public class CareerGeneratedWorldsTests
     // The chapter the desert's profile borrows.
     private static string DesertChapter => TileSolverTests.DesertProfile.Chapter;
 
+    private static Port Amarillo => CareerPorts.Of("amarillo")!;
+
     // The chapter the islands' profile borrows.
     private static string IslandChapter => BiomeProfile.Named("islands")!.Chapter;
+
+    // The chapter the plains' profile borrows.
+    private static string PlainsChapter => BiomeProfile.Named("plains")!.Chapter;
 
     [Fact]
     public void Barstow_IsTheMojaveDesertsPortInHollywood_WithNoShipyard()
@@ -36,7 +41,7 @@ public class CareerGeneratedWorldsTests
         var b = Barstow;
         Assert.Equal(("Barstow", "C2", CareerRegion.Hollywood, 34.90, -117.02, false, "Nation of Hollywood", false, "desert", "the Mojave desert"),
             (b.Name, b.World, b.Region, b.Lat, b.Lon, b.Shipyard, b.Nation, b.Lawless, b.Biome, b.Place));
-        Assert.Same(b, CareerPorts.All[^2]);
+        Assert.Same(b, CareerPorts.All[^3]);
         Assert.Null(CareerPorts.Of("hollywood")!.StageFor(1, CareerTunes.Default));
     }
 
@@ -47,7 +52,7 @@ public class CareerGeneratedWorldsTests
         var h = Waimea;
         Assert.Equal(("Waimea", "C3", CareerRegion.Hawaii, 21.96, -159.67, false, "Kingdom of Hawaii", false, "islands", "the Garden Isles"),
             (h.Name, h.World, h.Region, h.Lat, h.Lon, h.Shipyard, h.Nation, h.Lawless, h.Biome, h.Place));
-        Assert.Same(h, CareerPorts.All[^1]);
+        Assert.Same(h, CareerPorts.All[^2]);
         Assert.Equal(IslandChapter, h.World);
 
         // The islands lay an archipelago only, so no contract rolls their coast; the desert's draw is kept.
@@ -75,6 +80,65 @@ public class CareerGeneratedWorldsTests
         }
 
         Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(IslandChapter, j)), jobs.Order());
+    }
+
+    // The plains' port, appended after Waimea: every earlier port keeps its id and its index, so saves and the chart stand.
+    [Fact]
+    public void Amarillo_IsThePlainsPortInColorado_AppendedAfterEveryEarlierPort()
+    {
+        string[] earlier = { "kapuai", "neah-bay", "la-push", "astoria", "hollywood", "catalina", "sky-haven", "manhattan", "barstow", "waimea" };
+        Assert.Equal(earlier, CareerPorts.All.Take(earlier.Length).Select(p => p.Id));
+        var a = Amarillo;
+        Assert.Same(a, CareerPorts.All[earlier.Length]);
+        Assert.Same(a, CareerPorts.All[^1]);
+        Assert.Equal(("Amarillo", "C2", CareerRegion.Colorado, 35.22, -101.83, false, "Republic of Texas", false, "plains", "the Texas Panhandle", false),
+            (a.Name, a.World, a.Region, a.Lat, a.Lon, a.Shipyard, a.Nation, a.Lawless, a.Biome, a.Place, a.RegionStart));
+        Assert.Equal((GoodsKind.MachineParts, GoodsKind.Fuel), (a.Dear!.Value, a.Cheap!.Value));
+        Assert.Equal(PlainsChapter, a.World);
+        Assert.Same(CareerPorts.Of("sky-haven"), CareerPorts.StartOf(CareerRegion.Colorado));
+
+        // The plains are landlocked, so no contract rolls a coast.
+        Assert.All(Enumerable.Range(1, 500), s => Assert.Equal(new GeneratedStage("plains", a.StageFor((ulong)s, CareerTunes.Default)!.Seed, false), a.StageFor((ulong)s, CareerTunes.Default)));
+        Assert.Equal("Over the Texas Panhandle", "Over " + CareerPorts.PlaceOf(a.StageFor(5, CareerTunes.Default)));
+    }
+
+    [Fact]
+    public void AmarillosBoard_OffersOnlyThePlains_AndEveryJobC2Flies()
+    {
+        var board = new ContractBoard(Amarillo);
+        var jobs = new HashSet<JobType>();
+        for (int day = 1; day <= 200; day++)
+        {
+            board.Refresh(23, day, CareerTunes.Default);
+            jobs.UnionWith(board.Offers.Select(o => o.Job));
+            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.All(board.Offers, o =>
+            {
+                Assert.True(o.Id > 0);
+                Assert.Equal(PlainsChapter, o.Chapter);
+                Assert.Equal(Amarillo.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+                Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Colorado), 5);
+            });
+        }
+
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(PlainsChapter, j)), jobs.Order());
+    }
+
+    // Sky Haven, Colorado's other board, adds a plains contract after its own as Kapuai adds an island one.
+    [Fact]
+    public void SkyHaven_OffersAPlainsContractAfterItsOwn()
+    {
+        long plains = 0;
+        var board = new ContractBoard(CareerPorts.Of("sky-haven"));
+        for (int day = 1; day <= 150; day++)
+        {
+            board.Refresh(7919, day, CareerTunes.Default);
+            Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
+            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? Amarillo.StageFor(o.Seed, CareerTunes.Default) : null, o.Generated));
+            plains += board.Offers.Count(o => o.Id < 0);
+        }
+
+        Assert.True(plains > 0, "Sky Haven offered no plains contract in 150 days");
     }
 
     // Kapuai, Hawaii's other board, adds an island contract as Hollywood and Catalina add a desert one.
@@ -315,6 +379,7 @@ public class CareerGeneratedWorldsTests
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
         json["ports"]!.AsObject().Remove("barstow");
         json["ports"]!.AsObject().Remove("waimea");
+        json["ports"]!.AsObject().Remove("amarillo");
         foreach (var (_, port) in json["ports"]!.AsObject())
         {
             var offers = port!["board"]!["offers"]!.AsArray();
@@ -335,6 +400,7 @@ public class CareerGeneratedWorldsTests
         Assert.All(barstow.Board.Offers, o => Assert.NotNull(o.Generated));
         Assert.Equal(state.Voyage.PortAt("hollywood")!.Board.Offers.Where(o => o.Id > 0), loaded.Voyage.PortAt("hollywood")!.Board.Offers);
         Assert.All(loaded.Voyage.PortAt("waimea")!.Board.Offers, o => Assert.Equal("islands", o.Generated!.Biome));
+        Assert.All(loaded.Voyage.PortAt("amarillo")!.Board.Offers, o => Assert.Equal("plains", o.Generated!.Biome));
 
         // A contract written before the field flies its chapter.
         json["activeContract"]!.AsObject().Remove("generated");

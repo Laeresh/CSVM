@@ -71,7 +71,7 @@ public class CareerOptionsTests
         Assert.Equal((40000, 0, 60), (notorious.Ledger.Cash, notorious.Ledger.Debt, notorious.Notoriety.Heat));
         Assert.Equal(CareerRegion.Hawaii, notorious.Notoriety.HeatRegion);
         var nations = CareerPorts.All.Select(p => p.Nation).Distinct().ToList();
-        Assert.Equal(5, nations.Count);
+        Assert.Equal(6, nations.Count);
         Assert.All(nations, n => Assert.Equal(-30, notorious.Standing.Of(n)));
         Assert.Equal(CareerTunes.Default.HeatDecayPerWeek, notorious.Tunes.HeatDecayPerWeek);
     }

@@ -56,8 +56,12 @@ public class CareerFactionsTests
         // A map nation is a polygon's name, flies the shipped skins and owns a port.
         var mapNations = Table.All.Where(f => f.Kind == FactionKind.Nation && f.Livery == null).ToList();
         Assert.All(mapNations, f => Assert.Contains(f.Id, polygons));
-        Assert.All(CareerPorts.All, p => Assert.Equal(FactionKind.Nation, Table.Of(p.Nation)?.Kind));
-        Assert.Equal(mapNations.Select(f => f.Id).OrderBy(n => n), CareerPorts.All.Select(p => p.Nation).Distinct().OrderBy(n => n));
+        // A port's nation is the polygon it stands in: a map nation of the table, unless the table has none for it yet.
+        var owned = CareerPorts.All.Where(p => Table.Of(p.Nation) != null).ToList();
+        Assert.All(CareerPorts.All, p => Assert.Contains(p.Nation, polygons));
+        Assert.All(owned, p => Assert.Equal(FactionKind.Nation, Table.Of(p.Nation)!.Kind));
+        Assert.Equal(new[] { "Republic of Texas" }, CareerPorts.All.Select(p => p.Nation).Distinct().Where(n => Table.Of(n) == null));
+        Assert.Equal(mapNations.Select(f => f.Id).OrderBy(n => n), owned.Select(p => p.Nation).Distinct().OrderBy(n => n));
     }
 
     [Fact]
@@ -100,7 +104,8 @@ public class CareerFactionsTests
     [Fact]
     public void ThePortsOwnNation_IsTheLikeliestNationEmployer()
     {
-        foreach (var port in CareerPorts.All)
+        // A port whose nation has no faction (Amarillo's Republic of Texas) hires as the port flying its world's does.
+        foreach (var port in CareerPorts.All.Where(p => Table.Of(p.Nation) != null))
         {
             var hires = Enumerable.Range(0, 2000)
                 .Select(i => Table.Assign(new Contract(i, JobType.Patrol, EmployerKind.Nation, 1, 0, 0, 0, (ulong)i * 7919, port.World), CareerTunes.Default))

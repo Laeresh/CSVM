@@ -226,7 +226,11 @@ in the Hollywood region, is the first of the second kind: its board offers only 
 generated Mojave desert, and Hollywood's and Catalina's add one about every sixth offer. Waimea, on
 Kauai in the Hawaii region, is the second: its board offers only contracts over the generated
 islands (never a coastal variant, since the islands lay an archipelago), and Kapuai's adds one about
-every sixth offer, so a new career's first board often shows one.
+every sixth offer, so a new career's first board often shows one. Amarillo, in the Texas Panhandle
+and the Colorado region (the nearest region on the map), is the third: its board offers only
+contracts over the generated plains (never coastal, since the plains are landlocked), and Sky
+Haven's adds one about every sixth offer. It stands in the Republic of Texas, which has no faction
+yet, so no law's fee or port closure reaches it.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,

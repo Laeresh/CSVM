@@ -10,6 +10,7 @@
     { "id": "sky-haven", "name": "Sky Haven", "world": "C4", "region": "Colorado", "lat": 37.84, "lon": -107.91, "shipyard": true, "nation": "Colorado Free State", "lawless": true, "dear": "Fuel", "cheap": "Valuables", "regionStart": true },
     { "id": "manhattan", "name": "Manhattan", "world": "C5", "region": "Manhattan", "lat": 40.77, "lon": -74.01, "shipyard": true, "nation": "Empire State", "lawless": false, "dear": "MachineParts", "cheap": "Liquor", "regionStart": true },
     { "id": "barstow", "name": "Barstow", "world": "C2", "region": "Hollywood", "lat": 34.90, "lon": -117.02, "shipyard": false, "nation": "Nation of Hollywood", "lawless": false, "biome": "desert", "place": "the Mojave desert", "dear": "Medicine", "cheap": "Fuel" },
-    { "id": "waimea", "name": "Waimea", "world": "C3", "region": "Hawaii", "lat": 21.96, "lon": -159.67, "shipyard": false, "nation": "Kingdom of Hawaii", "lawless": false, "biome": "islands", "place": "the Garden Isles", "dear": "MachineParts", "cheap": "Liquor" }
+    { "id": "waimea", "name": "Waimea", "world": "C3", "region": "Hawaii", "lat": 21.96, "lon": -159.67, "shipyard": false, "nation": "Kingdom of Hawaii", "lawless": false, "biome": "islands", "place": "the Garden Isles", "dear": "MachineParts", "cheap": "Liquor" },
+    { "id": "amarillo", "name": "Amarillo", "world": "C2", "region": "Colorado", "lat": 35.22, "lon": -101.83, "shipyard": false, "nation": "Republic of Texas", "lawless": false, "biome": "plains", "place": "the Texas Panhandle", "dear": "MachineParts", "cheap": "Fuel" }
   ]
 }
