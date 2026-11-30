@@ -443,6 +443,11 @@ public sealed class NetPlayFeature : IMenuFeature
     /// while the host has named none.</summary>
     public CoopWingmanMessage? CoopWingman => IsCoopGuest ? _transport?.Wingman : null;
 
+    /// <summary>The career sortie this co-op guest's host launched under the round it flies now, as the
+    /// career's JSON. Null for a campaign flight or none.</summary>
+    public string? CoopCareer =>
+        IsCoopGuest && _transport?.Career is { } word && CoopFlow is { } flow && word.Epoch == flow.Epoch ? word.Json : null;
+
     /// <summary>The persist log as this co-op guest's host launched it, or null off a co-op guest.
     /// </summary>
     public IReadOnlyCollection<CoopPersistMessage>? CoopPersisted => IsCoopGuest ? _transport?.Persisted : null;
@@ -654,6 +659,31 @@ public sealed class NetPlayFeature : IMenuFeature
         foreach (int peer in _admission.Admitted)
         {
             _transport.Tell(peer, wingman);
+        }
+    }
+
+    /// <summary>This co-op guest's launch of its host's career sortie once the host launched it. It holds the sortie, the
+    /// seat the host gave this machine and the wire. Null until then; taking one releases the wire to the launch.</summary>
+    public CareerGuestExit? CareerGuestExit() =>
+        CoopLaunchDue && CoopCareer is { } json && Session.Career.CareerCoop.Read(json) is { } word && CoopFlow is { } flow
+        && BuildLaunch() is { } launch
+            ? new CareerGuestExit(word, flow.Slot, launch)
+            : null;
+
+    /// <summary>Sends every seated co-op guest this host's career sortie, its launch spec as
+    /// <paramref name="json"/>, under the current round. A host calls this at a career launch, before
+    /// the session's opener, so each guest generates the sortie its host flies.</summary>
+    public void TellCoopCareer(string json)
+    {
+        if (_transport == null || !IsCoopHost)
+        {
+            return;
+        }
+
+        var word = new CoopCareerMessage(_epoch, json);
+        foreach (int peer in _admission.Admitted)
+        {
+            _transport.Tell(peer, word);
         }
     }
 

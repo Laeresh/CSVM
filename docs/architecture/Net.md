@@ -299,7 +299,7 @@ a host opens and closes it on the way out. Read `RouterAccessTests.cs`.
 A carrier's first listener and itself the `INetTransport` the session later binds. A host's
 `Advertise` reaches every peer on connect and on change; a guest keeps `Advert` and `Closed`. Lobby
 messages stay here (a host's `Picks`, each seat's by `PickAt` with `SeatsWanted`, each seat's build by `BuildAt` and team actions, a guest's flow, fits, builds,
-rules, teams, wingman, film and Stunt Race `LobbyCourse`); others are held up to `HeldPayloads` until a session binds. ⚠ A new round seen while bound
+rules, teams, wingman, career sortie (`Career`), film and Stunt Race `LobbyCourse`); others are held up to `HeldPayloads` until a session binds. ⚠ A new round seen while bound
 marks `FlightOver` until the next bind, so the opener survives both unbinds a restart makes. It is
 the host's admission: a clashing build, a peer `AwaitingPassword`, and one `TurnedAway` (a banned
 address after `Boot`, a wrong password, a full game) stand off every peer list at once, before the
@@ -388,7 +388,7 @@ result. `CoopPickMessage` is one seat's airframe, `CoopFit`, name, Ready, Left a
 under its round, with its `Local` place at the guest's machine and whether `More` follow. `CoopHangarMessage` is one host hangar plane with its fit, build, name and holding
 seat. Before the opener `CoopSeatFitMessage` gives a seat's fit, `CoopWingmanMessage` the wingman's
 and `CoopPersistMessage` one host persist-log object, a launch's first replacing the lobby's whole
-set; `CoopFilmMessage` names a film. [Layout](../org/multiplayer-messages.md).
+set; `CoopFilmMessage` names a film. `CoopCareerMessage` is a career launch's whole spec as text under its round, width following it. [Layout](../org/multiplayer-messages.md).
 
 ## src/Net/NetDogfightMessages.cs
 The Multiplayer Lobby's six messages, all reliable and kept in `NetLobby` rather than a session.

@@ -25,6 +25,18 @@ namespace CSVM.Session.Career;
 /// </summary>
 internal sealed class GangFlight
 {
+    /// <summary>A guest report word's key for the parts hit; keys 0 to 3 are each zone's armour lost, in ArmourZone order.</summary>
+    internal const int PartsKey = 4;
+
+    /// <summary>A guest report word's key for the crash, its value 1 once downed.</summary>
+    internal const int CrashedKey = 5;
+
+    /// <summary>The first gun group's key for the rounds it fired, the groups following in the loadout's order.</summary>
+    internal const int GunKey = 16;
+
+    /// <summary>The first pylon's key for the rockets it fired, the pylons following in the loadout's order.</summary>
+    internal const int PylonKey = 64;
+
     // The damage ledger's zone names, in ArmourZone order.
     private static readonly string[] ZoneNames = { "nose", "tail", "leftwing", "rightwing" };
 
@@ -97,6 +109,43 @@ internal sealed class GangFlight
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
+    /// <summary>A co-op guest's report as the host folds it into the gang's: its seat's plane and no pilot, so no wage,
+    /// injury or skill. The armour, parts, crash and stock are the guest's own <paramref name="words"/>, each gun
+    /// group and pylon named by its weapon in the plane's loadout order. The kills are the host's count.</summary>
+    internal static PlaneReport GuestReport(CareerSeatSpec seat, IReadOnlyDictionary<int, float> words, int kills, bool downed,
+        IReadOnlyList<string> guns, IReadOnlyList<string> pylons)
+    {
+        int Word(int key) => words.TryGetValue(key, out float value) ? (int)MathF.Round(value) : 0;
+        var rounds = new Dictionary<AmmoLine, int>();
+        for (int i = 0; i < guns.Count; i++)
+        {
+            if (Word(GunKey + i) is > 0 and var fired && AmmoLine.OfWeapon(guns[i]) is { } line)
+            {
+                rounds[line] = rounds.GetValueOrDefault(line) + fired;
+            }
+        }
+
+        var rockets = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < pylons.Count; i++)
+        {
+            if (Word(PylonKey + i) is > 0 and var fired)
+            {
+                rockets[pylons[i]] = rockets.GetValueOrDefault(pylons[i]) + fired;
+            }
+        }
+
+        return new PlaneReport
+        {
+            Plane = seat.Plane,
+            ZoneDamage = Enumerable.Range(0, ZoneNames.Length).Select(Word).ToArray(),
+            PartsHit = (PlaneParts)Word(PartsKey),
+            Crashed = downed || Word(CrashedKey) > 0,
+            Kills = kills,
+            RoundsFired = rounds,
+            RocketsFired = rockets,
+        };
+    }
+
     /// <summary>Seats the captain in <paramref name="captain"/> on <paramref name="seat"/>, the gang's first plane.</summary>
     internal void SeatCaptain(CareerSeatSpec seat, FlightController captain)
     {
@@ -138,6 +187,62 @@ internal sealed class GangFlight
 
     /// <summary>Every gang plane's report; a captain's down withdraws every wingman still flying (zeppelin-travel decision 21).</summary>
     internal List<PlaneReport> Reports(bool captainDown) => _gang.Select(g => g.Report(withdrawn: captainDown && _wingmen.Contains(g))).ToList();
+
+    /// <summary>Seats a co-op guest's copy on the host as a gang plane of <paramref name="seat"/>. It reports the guest's
+    /// words (<see cref="TakeReport"/>) and takes no orders.</summary>
+    internal void SeatGuest(CareerSeatSpec seat, FlightController copy) => _gang.Add(new GangPlane(seat, copy));
+
+    /// <summary>One report word of the guest at network seat <paramref name="guest"/>, onto the plane it flies now.</summary>
+    internal void TakeReport(int guest, int key, float value)
+    {
+        if (_gang.FindLast(g => g.Seat.Guest == guest && !g.IsSettled) is { } plane)
+        {
+            plane.Words[key] = value;
+        }
+    }
+
+    /// <summary>The guest at network seat <paramref name="guest"/> into its relaunch <paramref name="copy"/> on the host.
+    /// The first plane's report is frozen and the spare is a gang plane of its own.</summary>
+    internal void ReseatGuest(int guest, CareerSeatSpec seat, FlightController copy)
+    {
+        _gang.FindLast(g => g.Seat.Guest == guest && !g.IsSettled)?.Settle();
+        var plane = new GangPlane(seat, copy);
+        _gang.Add(plane);
+        Prepare(plane);
+    }
+
+    /// <summary>This guest machine's own plane as report words, every key <see cref="GuestReport"/> reads but the kills.</summary>
+    internal Dictionary<int, float> ReportWords()
+    {
+        var words = new Dictionary<int, float>();
+        if (_captainPlane is not { } own)
+        {
+            return words;
+        }
+
+        var report = own.Report();
+        for (int z = 0; z < report.ZoneDamage.Length; z++)
+        {
+            words[z] = report.ZoneDamage[z];
+        }
+
+        words[PartsKey] = (int)report.PartsHit;
+        words[CrashedKey] = report.Crashed ? 1 : 0;
+        var loadout = own.IsSettled ? null : own.Aircraft.Weapons.Loadout;
+        for (int i = 0; i < (loadout?.Guns.Count ?? 0); i++)
+        {
+            var gun = loadout!.Guns[i];
+            words[GunKey + i] = own.GunsLoaded.TryGetValue(gun, out int loaded) ? Math.Max(0, loaded - gun.Ammo) : 0;
+        }
+
+        for (int j = 0; j < (loadout?.Hardpoints.Count ?? 0); j++)
+        {
+            var pylon = loadout!.Hardpoints[j];
+            words[PylonKey + j] = own.PylonsLoaded.TryGetValue(pylon, out int loaded) ? Math.Max(0, loaded - pylon.Ammo) : 0;
+        }
+
+        return words;
+    }
 
     /// <summary>Freezes the captain's report before the relaunch's swap frees its aircraft.</summary>
     internal void SettleCaptain() => _captainPlane!.Settle();
@@ -203,6 +308,12 @@ internal sealed class GangFlight
         {
             // ponytail: a mod plane's build flies its stock parent's node here.
             var seat = Seats[i + 1];
+
+            // A guest flies this seat on every machine, so neither spawns its AI and the ordinals stay one list.
+            if (seat.Guest != null)
+            {
+                continue;
+            }
             var slot = InstantActionRuntime.WingmanSlotFor(i);
             var pos = lead.WorldPosition + (fwd.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
@@ -359,9 +470,16 @@ internal sealed class GangFlight
 
             plane.Crashed = true;
             plane.Bailed = aircraft.BailedOut;
-            // A turned traitor's fate is the career's (killed or jailed), never an injury.
-            plane.Injury = _turned && plane == _traitor ? null : _director.Relaunch.InjuryAtDown(plane.Seat, plane.Report().ZoneDamage, plane.Bailed, captain: !_wingmen.Contains(plane));
+            // A turned traitor's fate is the career's (killed or jailed), never an injury. A guest is no crew, so never one either.
+            plane.Injury = (_turned && plane == _traitor) || plane.Seat.Guest != null ? null
+                : _director.Relaunch.InjuryAtDown(plane.Seat, plane.Report().ZoneDamage, plane.Bailed, captain: !_wingmen.Contains(plane));
         };
+
+        // ⚠ Do not damage, count or break a guest's copy: the guest's own machine does, and its words report it.
+        if (aircraft.RemoteOwned)
+        {
+            return;
+        }
         if (aircraft.Damage is { } damage)
         {
             for (int z = 0; z < ZoneNames.Length; z++)
@@ -420,7 +538,7 @@ internal sealed class GangFlight
     // career-loop decision 14 for a hit taken now: a zone whose structure a hit reached damages what it holds.
     private void BreakHitParts(GangPlane plane)
     {
-        if (plane.Crashed || plane.Aircraft.Damage is not { } damage)
+        if (plane.Crashed || plane.Aircraft.RemoteOwned || plane.Aircraft.Damage is not { } damage)
         {
             return;
         }
@@ -590,6 +708,9 @@ internal sealed class GangFlight
 
         public Dictionary<Hardpoint, int> PylonsLoaded { get; } = new();
 
+        // A guest's copy on the host: the guest's latest report words, by key.
+        public Dictionary<int, float> Words { get; } = new();
+
         public void Holds(string zone, PlaneParts part) =>
             ZoneParts[zone] = ZoneParts.GetValueOrDefault(zone) | part;
 
@@ -611,6 +732,14 @@ internal sealed class GangFlight
             if (_settled != null)
             {
                 return _settled;
+            }
+
+            if (Aircraft.RemoteOwned)
+            {
+                var loadout = Aircraft.Weapons.Loadout;
+                return GuestReport(Seat, Words, Kills, Crashed,
+                    loadout?.Guns.Select(g => g.Weapon.Id).ToList() ?? new List<string>(),
+                    loadout?.Hardpoints.Select(h => h.Weapon.Id).ToList() ?? new List<string>());
             }
 
             var zones = new int[ZoneNames.Length];

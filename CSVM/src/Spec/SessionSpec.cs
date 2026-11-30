@@ -160,9 +160,10 @@ public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Mil
 /// <c>ZoneDamage</c> holds the armour units each zone has lost, in <c>Session.Career.ArmourZone</c>
 /// order, and <c>DamagedParts</c> <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the ammunition
 /// and ordnance loaded from the hold, null for the build's own slug and stock rockets.
-/// <c>ShippedSkins</c> flies the airframe's shipped skins in place of the build's paint.</summary>
+/// <c>ShippedSkins</c> flies the airframe's shipped skins in place of the build's paint.
+/// <c>Guest</c> is the network seat of the co-op guest flying it in an AI wingman's place, null for a gang flier.</summary>
 public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyList<int> ZoneDamage,
-    int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null, bool ShippedSkins = false);
+    int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null, bool ShippedSkins = false, int? Guest = null);
 
 /// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
 /// <c>Skills</c> holds Gunnery, Airmanship, Nerve and Teamwork in <c>Session.Career.PilotSkill</c>
@@ -580,6 +581,16 @@ public sealed record SessionSpec
             Match = cli.Match.WithCoop(false),
             Kind = cli.Kind.WithFlight(stunt: false, versus: false, worldMode: true),
         };
+
+    /// <summary>A co-op guest's launch of its host's career <paramref name="sortie"/> in <paramref name="seat"/>, the
+    /// seat its host gave it: <see cref="FromCareer"/> on that plane's build and loads. The host's
+    /// <paramref name="careerSeed"/> is kept, so a seed launch resolves the same contract and ace on both machines.</summary>
+    public static SessionSpec FromCareerGuest(SessionSpec cli, string chapter, ulong? careerSeed, CareerSortieSpec sortie, CareerSeatSpec seat)
+    {
+        var spec = FromCareer(cli, chapter, sortie, new[] { Flight.Hangar.StockAirframes.Node(seat.Build.Airframe) },
+            new[] { seat.Fit }, new CustomPlaneDef?[] { seat.Build });
+        return spec with { World = spec.World.WithCareerSeed(careerSeed) };
+    }
 
     /// <summary>The saved difficulty option folded in, the rule the saved graphics mode follows:
     /// the <c>--difficulty=</c> flag beats the saved word, and a <c>--det</c> run reads no saved

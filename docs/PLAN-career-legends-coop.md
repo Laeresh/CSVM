@@ -258,7 +258,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☐ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
 12. ☐ The restart dialog on a failed sortie
-13. ☐ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
+13. ☑ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
 14. ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
 
 ### Wave C, the pages
@@ -616,7 +616,35 @@ career matches its launch state; none offered under Ironman.
 **⚠ Traps.** The collectors' fall that ends a career is also offered the restart (decision 21); the
 career must not be marked finished before the player chooses.
 
-## B13 ☐ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
+## B13 ☑ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
+
+**Landed.** The measurement: a guest needs the host's whole launch spec (the `CareerSortieSpec` with
+every seat, the world, the seed and the stage), not the generated `MissionSpec`; the seed and the
+contract fall short because third parties, aces, shown bonuses, deserters, the AI wingmen's builds
+and the defence kind come from the career. `CareerDirector.TryCreate` builds the sortie from the spec
+and committed data alone, and #427 made ground placement order-free, so a shared spec gives both ends
+the same mission, AI order and hulls. The spec travels as one JSON line in a new reliable lobby
+message (`0x6F`, `CoopCareerMessage`). `CareerSeatSpec.Guest` names the network seat;
+`CareerSorties.SeatGuest` keeps the seat's plane, build, damage and loads and sends the pilot home,
+`GuestRefusal` refuses the captain's seat, a spare, a duel or a taken seat, `SeatGuests` fills the
+wingman seats in order. The host launches through `NetFlight.TakeCareerCoopLaunch` and `TellCareer`;
+the guest through `NetPlayFeature.CareerGuestExit`, `Launcher.StartCareerGuest` and
+`SessionSpec.FromCareerGuest`, keeping no career. The host decides waves, hulls, objectives and the
+ending (world event 8); the guest's director runs only its plane's damage, parts and relaunch. A
+networked career puts every human on the player's team. A spare flies for one human: a guest's
+relaunch is an ask (event 9) the host grants when the spare is free and the captain is not choosing.
+The guest reports armour, parts, crash and rounds every half second and at its down (event 10); the
+host folds the row with no pilot, so no wage, injury or skill. The seam C23 calls:
+`CareerSortieExit(..., Net, GuestSeats)` on the host and `door.CareerGuestExit()` on the guest.
+
+**Verified.** `CareerCoopTests` (9) and the release-tier loopback suites `net-coop-career` (patrol
+14136: identical mission fingerprint and AI order on both ends, the guest's damage, rounds, crash
+with no injury, relaunch ask, grant and swap, a kill credited to the spare, the ending with two
+result rows) and `net-coop-career-strike` (strike 70: every target and flak copy at the same place
+on both ends). Agent runs on lc-b13: -Filter career passed (units 9862, engine 31, goldens 14);
+-Filter net-coop passed (15 suites). The complete battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** The host's career sortie runs as a co-op session. Each guest takes an AI wingman's seat and
 plane from the host's flight orders, flies with one relaunch from the zeppelin, and their kills,

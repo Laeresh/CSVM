@@ -436,6 +436,64 @@ public readonly record struct CoopWingmanMessage(byte Airframe, CoopFit Fit)
 }
 
 /// <summary>
+/// A co-op host's career sortie, the launch spec whole as the career's own JSON, under the round of the flight it
+/// launches. Sent to every guest before the session's opener, since each guest generates the sortie from it. Kept in
+/// the lobby, its width following its text up to <see cref="MaxSize"/>. Nothing here reads the text.
+/// </summary>
+public readonly record struct CoopCareerMessage(byte Epoch, string Json) : INetMessage<CoopCareerMessage>
+{
+    /// <summary>The widest message, header included, which the header's 16-bit length bounds.</summary>
+    public const int MaxSize = ushort.MaxValue;
+
+    // The header, the round and the text's count.
+    private const int FixedBytes = NetMessage.HeaderBytes + 1 + 2;
+
+    /// <inheritdoc/>
+    public static NetMessageType Type => NetMessageType.CoopCareer;
+
+    /// <inheritdoc/>
+    public static NetReliability Reliability => NetReliability.Reliable;
+
+    /// <summary>The bytes this message takes on the wire, header included.</summary>
+    public int Size => FixedBytes + System.Text.Encoding.UTF8.GetByteCount(Json ?? "");
+
+    /// <summary>Whether this message is no wider than <see cref="MaxSize"/>, so it can be sent.</summary>
+    public bool Fits => Size <= MaxSize;
+
+    /// <inheritdoc/>
+    public static bool TryRead(ReadOnlySpan<byte> from, out CoopCareerMessage message)
+    {
+        message = default;
+        var reader = new NetMessageReader(from);
+        if (!reader.Valid || reader.Type != Type || reader.Length < FixedBytes)
+            return false;
+
+        byte epoch = reader.ReadByte();
+        string json = reader.ReadString();
+        if (!reader.Valid || reader.Position != reader.Length)
+            return false;
+
+        message = new CoopCareerMessage(epoch, json);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>⚠ Do not write a message that fails <see cref="Fits"/>; its count would wrap, so this throws.</remarks>
+    public int Write(Span<byte> into)
+    {
+        if (!Fits)
+        {
+            throw new InvalidOperationException($"a career message of {Size} bytes passes the {MaxSize}-byte limit");
+        }
+
+        var writer = new NetMessageWriter(into, Type);
+        writer.WriteByte(Epoch);
+        writer.WriteString(Json ?? "");
+        return writer.Close();
+    }
+}
+
+/// <summary>
 /// One object of the co-op host's persist log: its chapter, capturing story position, gamez node
 /// index and state. The host sends one per object to every guest before a launch's opener. A guest
 /// has no profile, so this is what opens its world on the host's wreckage. The lobby keeps them,

@@ -23,9 +23,12 @@ internal sealed class Relaunch
 {
     private readonly ulong _seed;
     private readonly CareerTunes _tunes;
-    private readonly CareerPilotSpec? _captainPilot;
     private readonly Func<FlightController?> _seat;
     private readonly Action<string> _post;
+
+    // The spares another human relaunched in, offered to nobody else, and the spares the standing offer lists.
+    private readonly HashSet<int> _claimed = new();
+    private List<int> _free = new();
 
     /// <summary>A relaunch over the launch's <paramref name="seats"/>, its spares those past the captain's and the wingmen's.
     /// The seat answer gives the captain's seat as it stands; the post puts a line on every pane's HUD.
@@ -34,11 +37,14 @@ internal sealed class Relaunch
     {
         _seed = seed;
         _tunes = tunes;
-        _captainPilot = seats.Count > 0 ? seats[0].Pilot : null;
+        Flier = seats.Count > 0 ? seats[0] : null;
         _seat = seat;
         _post = post;
-        Spares = seats.Skip(1 + wingmanSeats).ToList();
+        Spares = seats.Skip(1 + wingmanSeats).Where(s => s.Guest == null).ToList();
     }
+
+    /// <summary>The seat whose flier a relaunch puts in a spare: the captain's, or on a co-op guest's machine its own.</summary>
+    internal CareerSeatSpec? Flier { get; set; }
 
     /// <summary>The relaunch on offer to the downed captain, null while none is. Read by the suites.</summary>
     internal RelaunchOffer? Offered { get; private set; }
@@ -60,7 +66,8 @@ internal sealed class Relaunch
     /// says the gang's hull launched it; <paramref name="injury"/> is the roll at the down.</summary>
     internal bool Offer(bool trapeze, InjuryOutcome injury, bool duel, float elapsed)
     {
-        string? refusal = CareerSorties.RelaunchRefusal(trapeze && SwapCaptain != null, Used, Spares.Count, injury, duel);
+        _free = Enumerable.Range(0, Spares.Count).Where(i => !_claimed.Contains(i)).ToList();
+        string? refusal = CareerSorties.RelaunchRefusal(trapeze && SwapCaptain != null, Used, _free.Count, injury, duel);
         if (refusal != null || _seat() is not { } wreck)
         {
             Log.Info("core", $"career: the captain is down after {elapsed:0.0} s, no relaunch ({refusal ?? "no seat"})");
@@ -76,7 +83,7 @@ internal sealed class Relaunch
 
         // Held whole, so the seat's own respawn stays refused while the offer stands.
         wreck.ControlHold = FlightControlHold.All;
-        Offered = new RelaunchOffer(Spares.Select(s => s.Build.Name).ToList(), _tunes.RelaunchWaitSeconds);
+        Offered = new RelaunchOffer(_free.Select(i => Spares[i].Build.Name).ToList(), _tunes.RelaunchWaitSeconds);
         Log.Info("core", $"career: the captain is down after {elapsed:0.0} s, relaunch offered for {Offered.Left:0} s over {Offered.Spares.Count} spare(s): {string.Join(", ", Offered.Spares)}");
         return true;
     }
@@ -119,13 +126,44 @@ internal sealed class Relaunch
         }
     }
 
-    /// <summary>Spare <paramref name="spare"/> as the captain's seat: the offer closes and the relaunch is used.</summary>
+    /// <summary>The place among <see cref="Spares"/> of the standing offer's row <paramref name="pick"/>.</summary>
+    internal int SpareOf(int pick) => _free[pick];
+
+    /// <summary>Spare <paramref name="spare"/>, a place among <see cref="Spares"/>, as the flier's seat: the offer closes,
+    /// the spare is claimed and the relaunch is used.</summary>
     internal CareerSeatSpec Take(int spare)
     {
-        var seat = Spares[spare] with { Pilot = _captainPilot };
+        var seat = Spares[spare] with { Pilot = Flier?.Pilot, Guest = Flier?.Guest };
+        Claim(spare);
         Close();
         Used = true;
         return seat;
+    }
+
+    /// <summary>Spare <paramref name="spare"/> is flying, so no later offer lists it. True when it was still free.</summary>
+    internal bool Claim(int spare) => spare >= 0 && spare < Spares.Count && _claimed.Add(spare);
+
+    /// <summary>Whether spare <paramref name="spare"/> is free for a relaunch.</summary>
+    internal bool IsFree(int spare) => spare >= 0 && spare < Spares.Count && !_claimed.Contains(spare);
+
+    /// <summary>The standing offer again over the spares still free, after another human claimed one, its time left
+    /// kept. False, the offer withdrawn, when none is left.</summary>
+    internal bool Refresh()
+    {
+        if (Offered is not { } offer)
+        {
+            return false;
+        }
+
+        _free = Enumerable.Range(0, Spares.Count).Where(i => !_claimed.Contains(i)).ToList();
+        if (_free.Count == 0)
+        {
+            Close();
+            return false;
+        }
+
+        Offered = new RelaunchOffer(_free.Select(i => Spares[i].Build.Name).ToList(), offer.Left);
+        return true;
     }
 
     /// <summary>zeppelin-travel decision 15: the roll is made at the down, so a badly hurt captain is refused the relaunch. Its

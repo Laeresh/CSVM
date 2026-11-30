@@ -10,6 +10,7 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Net;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -60,8 +61,15 @@ public sealed class CareerDirector
     /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
     public const float FlyOutFadeSeconds = 0.5f;
 
+    // How often a co-op guest sends its plane's changed report words: every half second of fixed steps. Its down sends
+    // them at once. The host settles at its ending, so its fold misses this last stretch of fire and the link's delay. TUNE.
+    private const int ReportSteps = 30;
+
     private readonly SessionSpec _session;
     private readonly HashSet<int> _met = new();
+
+    // The co-op guests the host granted their one relaunch.
+    private readonly HashSet<int> _guestsRelaunched = new();
 
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
@@ -74,6 +82,11 @@ public sealed class CareerDirector
     // A near win's way home: the result is fixed but not yet handed on, until the hookup or the
     // window's end (Hand).
     private bool _homeward;
+
+    // A co-op guest's spare asked for and unanswered, its report words as last sent, and the steps since.
+    private int? _asked;
+    private Dictionary<int, float> _sentWords = new();
+    private int _reportStep;
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
@@ -220,7 +233,26 @@ public sealed class CareerDirector
     /// <summary>The gang in the air: the captain's and the wingmen's planes, their damage and stock, the orders and the traitor.</summary>
     internal GangFlight GangFlight { get; }
 
+    /// <summary>Whether this is a co-op guest's director (phase 6 decision 11). It builds its host's sortie, flies its own
+    /// seat with its relaunch and reports it, decides nothing, and ends at its host's word (<see cref="TakeWord"/>).</summary>
+    internal bool Replicated { get; set; }
+
+    /// <summary>A network seat's aircraft on this machine, its own or a copy; null off the wire.</summary>
+    internal Func<int, FlightController?>? SeatAircraft { get; set; }
+
+    /// <summary>The network seat this machine flies, a guest's own.</summary>
+    internal int LocalSeat { get; set; }
+
+    /// <summary>Sends one career word: the host's to every guest, a guest's to its host. Null off the wire.</summary>
+    internal Action<WorldEventMessage>? SendWord { get; set; }
+
+    /// <summary>Rebuilds a network seat, its own or a copy, on a relaunch spare's build and fit: the session's swap.</summary>
+    internal Func<int, CareerSeatSpec, FlightController?>? SwapSeat { get; set; }
+
     private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+
+    // The seat a guest's machine flies, which its host gave it.
+    private CareerSeatSpec? OwnSeat => Seats.FirstOrDefault(s => s.Guest == LocalSeat);
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => Defence || ClientDefence || Escort;
@@ -371,6 +403,12 @@ public sealed class CareerDirector
     /// On the way home it leaves at once, the planes ferried. Nothing otherwise once it has ended.</summary>
     public void Quit()
     {
+        // A guest leaves through its door; the sortie and its result are the host's.
+        if (Replicated)
+        {
+            return;
+        }
+
         if (_homeward)
         {
             _flyOut = 0f;
@@ -432,12 +470,15 @@ public sealed class CareerDirector
         }
 
         // ponytail: seat 0 is the first human's; a second splitscreen human flies uncounted, outside the gang.
-        if (Seats.Count > 0 && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
+        // A guest's machine seats its own plane where a host seats the captain, so its loads and relaunch run alike.
+        if ((Replicated ? OwnSeat : Seats.FirstOrDefault()) is { } first && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
-            GangFlight.SeatCaptain(Seats[0], captain);
+            GangFlight.SeatCaptain(first, captain);
+            Relaunch.Flier = first;
         }
 
         int wingmen = GangFlight.BuildWingmen(inputs);
+        SeatGuests();
         Opposition.Spawn(inputs);
         var enemies = Opposition.Enemies;
         var third = Opposition.ThirdParties;
@@ -467,27 +508,32 @@ public sealed class CareerDirector
         }
 
         // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
+        // A guest's hulls and AI are its host's, and its own plane starts in its seat's formation slot.
         if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
         {
             Mooring.Moor(hull, GangHull);
-            if (Defence)
+            if (Defence && !Replicated)
             {
                 Site.ArmDefence(hull);
             }
 
-            Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
-            if (_rigs.Count > 0 && _rigs[0].Controller is { } hanging)
+            if (!Replicated)
+            {
+                Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
+            }
+
+            if (!Replicated && _rigs.Count > 0 && _rigs[0].Controller is { } hanging)
             {
                 Mooring.HangOnTrapeze(hanging);
             }
         }
 
-        if (Guarding && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
+        if (!Replicated && Guarding && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
             Site.ArmClient(client);
         }
 
-        if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
+        if (!Replicated && EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
             Site.ArmAssault(target, world);
         }
@@ -571,6 +617,13 @@ public sealed class CareerDirector
         Mooring.StepTrapeze(dt);
         GangFlight.StepParts();
         _elapsed += dt;
+        if (Replicated)
+        {
+            // ⚠ Decide nothing here: the host owns the waves, the hulls, the objectives and the ending.
+            SendReports(force: false);
+            return;
+        }
+
         GangFlight.StepOrders();
         GangFlight.StepTraitor();
         if (Raid)
@@ -655,6 +708,36 @@ public sealed class CareerDirector
         }
     }
 
+    /// <summary>One career word off the wire. On the host: a guest's report, or its relaunch ask, granted when the spare
+    /// is free and the captain is not choosing one. On a guest: its host's ending, or a relaunch grant.</summary>
+    internal void TakeWord(WorldEventMessage word)
+    {
+        switch ((NetWorldEvent)word.Code)
+        {
+            case NetWorldEvent.CareerReport when !Replicated:
+                GangFlight.TakeReport(word.Subject, word.Argument, word.Value);
+                break;
+            case NetWorldEvent.CareerRelaunch when !Replicated:
+                GrantRelaunch(word.Subject, word.Argument);
+                break;
+            case NetWorldEvent.CareerRelaunch when word.Subject == LocalSeat:
+                // The host's grant stands even past this guest's own wait, since the host has rebuilt its copy already.
+                if (word.Argument >= 0 && Ending == null && !Relaunch.Used)
+                {
+                    RelaunchOn(word.Argument);
+                }
+
+                _asked = null;
+                break;
+            case NetWorldEvent.CareerRelaunch:
+                FollowRelaunch(word.Subject, word.Argument);
+                break;
+            case NetWorldEvent.CareerEnded when Replicated:
+                TakeHostEnding(word.Subject, word.Value);
+                break;
+        }
+    }
+
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
@@ -730,6 +813,8 @@ public sealed class CareerDirector
                 : Boarding.ZeppelinCargo(Contract.Seed, Tunes),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
+        int flags = (primary ? 1 : 0) | (captainDown ? 2 : 0) | (hullLost ? 4 : 0) | (quit ? 8 : 0);
+        SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerEnded, (ushort)flags, 0, _elapsed));
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
@@ -789,6 +874,18 @@ public sealed class CareerDirector
     // way home it is no hookup, so the planes are ferried.
     private void CaptainDown()
     {
+        if (Replicated)
+        {
+            // A guest's down ends nothing: it relaunches once if it can, else its wreck stays down.
+            SendReports(force: true);
+            if (Ending == null && !Relaunch.Offer(Mooring.Trapeze != null, InjuryOutcome.Unhurt, Duel, _elapsed))
+            {
+                HoldDown();
+            }
+
+            return;
+        }
+
         if (!_homeward)
         {
             if (!Relaunch.Offer(Mooring.Trapeze != null, GangFlight.CaptainInjury ?? InjuryOutcome.Unhurt, Duel, _elapsed))
@@ -816,10 +913,26 @@ public sealed class CareerDirector
     {
         if (Relaunch.Step(dt) is { } pick)
         {
-            RelaunchOn(pick);
+            // A guest's pick is an ask its host grants, since a spare flies for one human alone.
+            if (!Replicated)
+            {
+                RelaunchOn(Relaunch.SpareOf(pick));
+            }
+            else if (_asked == null)
+            {
+                _asked = Relaunch.SpareOf(pick);
+                SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerRelaunch, (ushort)LocalSeat, _asked.Value, 0f));
+            }
         }
         else if (Relaunch.Offered!.Expired)
         {
+            if (Replicated)
+            {
+                Relaunch.Close();
+                HoldDown();
+                return;
+            }
+
             Finish(captainDown: true);
         }
     }
@@ -828,6 +941,7 @@ public sealed class CareerDirector
     // so its report is settled first; the new plane flies a report of its own.
     private void RelaunchOn(int spare)
     {
+        _asked = null;
         var seat = Relaunch.Take(spare);
         GangFlight.SettleCaptain();
         var plane = Relaunch.SwapCaptain?.Invoke(seat);
@@ -845,14 +959,143 @@ public sealed class CareerDirector
         WireCaptain(plane);
         Post($"RELAUNCH: {seat.Build.Name.ToUpperInvariant()}");
         Log.Info("core", $"career: the captain relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s");
+
+        // Every guest rebuilds its copy of the captain's seat in the same spare.
+        if (!Replicated)
+        {
+            SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerRelaunch, 0, spare, 0f));
+        }
     }
 
     // Subscribed after Prepare's, so the captain's crash is on the result Finish builds. The orders
-    // reach the wingmen from whichever plane the captain flies.
+    // reach the wingmen from whichever plane the captain flies; a guest's plane orders none.
     private void WireCaptain(FlightController captain)
     {
         captain.Downed += (_, _) => CaptainDown();
-        GangFlight.WireOrders(captain);
+        if (!Replicated)
+        {
+            GangFlight.WireOrders(captain);
+        }
+    }
+
+    // Each guest's seat in the formation slot its AI wingman would have taken, on every machine. A host
+    // also seats each guest's copy as a gang plane, which the guest's report words fill.
+    private void SeatGuests()
+    {
+        for (int i = 1; i < Seats.Count && i <= Mission.WingmanSeats; i++)
+        {
+            if (Seats[i].Guest is not { } guest || SeatAircraft?.Invoke(guest) is not { } plane)
+            {
+                continue;
+            }
+
+            var slot = InstantActionRuntime.WingmanSlotFor(i - 1);
+            var at = Start.Position + (Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
+            plane.WarpTo(at, Start.HeadingDeg, plane.WorldVelocity.Length());
+            if (!Replicated)
+            {
+                GangFlight.SeatGuest(Seats[i], plane);
+            }
+
+            Log.Info("core", $"career: guest seat {guest} flies plane {Seats[i].Plane} ({Seats[i].Build.Name}) in wingman seat {i}'s place");
+        }
+    }
+
+    // A guest's ask on the host. The grant rebuilds its copy in the spare and tells every guest; a refusal tells it alone.
+    private void GrantRelaunch(int guest, int spare)
+    {
+        bool free = Ending == null && Relaunch.Offered == null && Relaunch.IsFree(spare) && !_guestsRelaunched.Contains(guest)
+            && Seats.Any(s => s.Guest == guest);
+        var seat = free ? Relaunch.Spares[spare] with { Pilot = null, Guest = guest } : null;
+        if (seat == null || SwapSeat?.Invoke(guest, seat) is not { } copy)
+        {
+            Log.Info("core", $"career: guest seat {guest}'s relaunch in spare {spare} refused");
+            SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerRelaunch, (ushort)guest, -1, 0f));
+            return;
+        }
+
+        Relaunch.Claim(spare);
+        _guestsRelaunched.Add(guest);
+        GangFlight.ReseatGuest(guest, seat, copy);
+        SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerRelaunch, (ushort)guest, spare, 0f));
+        Log.Info("core", $"career: guest seat {guest} relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s");
+    }
+
+    // Another human's relaunch on a guest: its copy rebuilt in the spare, which this guest's own offer no longer lists.
+    private void FollowRelaunch(int seat, int spare)
+    {
+        if (!Relaunch.Claim(spare))
+        {
+            return;
+        }
+
+        if (Relaunch.Offered != null && !Relaunch.Refresh())
+        {
+            HoldDown();
+        }
+
+        SwapSeat?.Invoke(seat, Relaunch.Spares[spare] with { Pilot = null, Guest = seat == 0 ? null : seat });
+    }
+
+    // The host's ending on a guest: the same HUD line and fly-out, with nothing handed on, since the guest keeps no career.
+    private void TakeHostEnding(int flags, float elapsed)
+    {
+        if (Ending != null)
+        {
+            return;
+        }
+
+        bool primary = (flags & 1) != 0;
+        bool captainDown = (flags & 2) != 0;
+        bool hullLost = (flags & 4) != 0;
+        Relaunch.Close();
+        _asked = null;
+        SendReports(force: true);
+        Ending = new SortieEnding(primary, Array.Empty<MissionObjective>(), captainDown, (flags & 8) != 0, elapsed,
+            new SortieResult { PrimaryMet = primary, HullLost = hullLost, Planes = GangFlight.Reports(captainDown: false) });
+        _flyOut = FlyOutSeconds;
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { } pilot)
+            {
+                pilot.ControlHold = captainDown || pilot.Crashed ? FlightControlHold.All : FlightControlHold.CommandsOnly;
+            }
+        }
+
+        Post(primary ? "MISSION COMPLETED" : hullLost ? (GroundDefence ? "THE SITE IS LOST" : "THE ZEPPELIN IS LOST") : "MISSION FAILED");
+        Log.Info("core", $"career: the host's sortie is over after {elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}");
+    }
+
+    // A guest's last down: its wreck stays held, and its host hears the final report.
+    private void HoldDown()
+    {
+        if (_rigs.Count > 0 && _rigs[0].Controller is { } wreck)
+        {
+            wreck.ControlHold = FlightControlHold.All;
+        }
+
+        SendReports(force: true);
+    }
+
+    // A guest's report words that changed, every ReportSteps or at once when forced (its down, the host's ending).
+    private void SendReports(bool force)
+    {
+        if (!Replicated || SendWord == null || (!force && ++_reportStep < ReportSteps))
+        {
+            return;
+        }
+
+        _reportStep = 0;
+        var words = GangFlight.ReportWords();
+        foreach (var (key, value) in words)
+        {
+            if (!_sentWords.TryGetValue(key, out float sent) || sent != value)
+            {
+                SendWord(new WorldEventMessage((ushort)NetWorldEvent.CareerReport, (ushort)LocalSeat, key, value));
+            }
+        }
+
+        _sentWords = words;
     }
 
     private void Post(string line, HudMessages.Side side = HudMessages.Side.Neutral)

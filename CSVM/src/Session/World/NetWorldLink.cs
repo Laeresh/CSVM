@@ -63,6 +63,9 @@ internal sealed class NetWorldLink
         {
             net.RequireSeatOwner<AiHitMessage>(hit => hit.ShooterSeat);
             net.On<AiHitMessage>((_, hit) => TakeAiHit(hit));
+            // A guest's only world events are its own seat's career words.
+            net.RequireSeatOwner<WorldEventMessage>(e => e.Subject);
+            net.On<WorldEventMessage>((_, e) => TakeCareerWord(e));
             if (world != null)
             {
                 world.DestructibleDamaged += SendDestructible;
@@ -86,6 +89,10 @@ internal sealed class NetWorldLink
 
     /// <summary>How many AI aircraft this end has admitted, which is also the next ordinal.</summary>
     internal int Admitted => _admitted.Count;
+
+    /// <summary>Takes every career word that arrives: a guest's report and relaunch ask on the host, the host's
+    /// ending and relaunch grant on a guest. A co-op career sortie's director sets it.</summary>
+    internal Action<WorldEventMessage>? CareerWord { get; set; }
 
     /// <summary>The world runtime whose pools this end publishes or follows, or null.</summary>
     internal AnimRuntime? World => _world;
@@ -311,6 +318,19 @@ internal sealed class NetWorldLink
                     ai.Attitude.GetRotationQuaternion(), ai.WorldVelocity, ai.Throttle,
                     stick.Roll, stick.Pitch, stick.Yaw, ai.Nitro.Boosting),
                 NetChannels.Events);
+        }
+    }
+
+    /// <summary>One career word: from the host to every guest, from a guest to its host alone.</summary>
+    internal void SendCareerWord(in WorldEventMessage word)
+    {
+        if (_net.IsHost)
+        {
+            _net.Broadcast(word, NetChannels.Events);
+        }
+        else
+        {
+            _net.Send(_net.HostPeer, word, NetChannels.Events);
         }
     }
 
@@ -809,6 +829,20 @@ internal sealed class NetWorldLink
                 }
 
                 break;
+            case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch:
+                TakeCareerWord(e);
+                break;
+        }
+    }
+
+    // A career word for the sortie's director. A host takes a guest's report and relaunch ask alone.
+    private void TakeCareerWord(in WorldEventMessage e)
+    {
+        bool fromGuest = (NetWorldEvent)e.Code is NetWorldEvent.CareerReport or NetWorldEvent.CareerRelaunch;
+        if ((!_net.IsHost || fromGuest) && CareerWord is { } take)
+        {
+            take(e);
+            WorldEventsApplied++;
         }
     }
 }

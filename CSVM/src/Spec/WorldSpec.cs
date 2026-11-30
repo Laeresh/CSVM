@@ -228,6 +228,10 @@ public sealed record WorldSpec
             : sortie,
     };
 
+    /// <summary>A copy keeping a co-op host's <c>--career-seed=</c>, so a guest resolves the seed's contract and ace as
+    /// its host does.</summary>
+    internal WorldSpec WithCareerSeed(ulong? seed) => this with { CareerSeed = seed };
+
     /// <summary>A copy pointed at <paramref name="chapter"/> and <paramref name="mission"/>, a chapter
     /// world asked for.</summary>
     internal WorldSpec WithMission(string chapter, string mission) =>

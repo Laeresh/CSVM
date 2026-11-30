@@ -190,6 +190,51 @@ public static class CareerSorties
         };
     }
 
+    /// <summary>Why career seat <paramref name="seat"/> of <paramref name="sortie"/> takes no co-op guest, or null when it
+    /// does. Only an AI wingman's seat takes one (phase 6 decision 11): never the captain's, a spare or a duel's.</summary>
+    public static string? GuestRefusal(CareerSortieSpec sortie, int seat) =>
+        sortie.Job == (int)JobType.Duel || sortie.Event == (int)EventSortieKind.PilotDuel ? "a duel flies no wingman"
+        : seat == 0 ? "the captain's seat"
+        : seat < 0 || seat > sortie.Wingmen || seat >= (sortie.Seats?.Count ?? 0) ? "no wingman's seat"
+        : sortie.Seats![seat].Guest != null ? "a guest already flies it"
+        : null;
+
+    /// <summary><paramref name="sortie"/> with the guest at network seat <paramref name="guest"/> flying wingman seat
+    /// <paramref name="seat"/>. The plane, build, damage and loads stay. The pilot goes home, so no wage, injury or
+    /// skill is the guest's. A traitor in that seat turns no more. Throws on a seat <see cref="GuestRefusal"/> refuses.</summary>
+    public static CareerSortieSpec SeatGuest(CareerSortieSpec sortie, int seat, int guest)
+    {
+        if (GuestRefusal(sortie, seat) is { } refusal)
+        {
+            throw new ArgumentException($"seat {seat} takes no guest: {refusal}", nameof(seat));
+        }
+
+        var seats = sortie.Seats!.ToList();
+        int? pilot = seats[seat].Pilot?.Id;
+        seats[seat] = seats[seat] with { Pilot = null, Guest = guest };
+        return sortie with { Seats = seats, Traitor = sortie.Traitor == pilot ? null : sortie.Traitor };
+    }
+
+    /// <summary>Each of <paramref name="guests"/>, network seats in join order, into the wingman seat
+    /// <paramref name="seats"/> names at the same place, else the next one no guest flies. A guest past the wingman
+    /// seats flies none; the host's guest-seat page is what offers a choice.</summary>
+    public static CareerSortieSpec SeatGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<int>? seats = null)
+    {
+        ArgumentNullException.ThrowIfNull(guests);
+        for (int i = 0; i < guests.Count; i++)
+        {
+            var spec = sortie;
+            int seat = seats != null && i < seats.Count ? seats[i]
+                : Enumerable.Range(1, Math.Max(0, sortie.Wingmen)).FirstOrDefault(s => GuestRefusal(spec, s) == null);
+            if (seat > 0 && GuestRefusal(sortie, seat) == null)
+            {
+                sortie = SeatGuest(sortie, seat, guests[i]);
+            }
+        }
+
+        return sortie;
+    }
+
     /// <summary>Who flies a base defence of <paramref name="kind"/> at <paramref name="port"/> (B15), null for an ambush's
     /// raiders. The collectors are a security company drawn on the contract's <paramref name="seed"/>. The hunt is the port's
     /// law, else the law of a lawful port in <paramref name="heatRegion"/>, else none. Provisional, the user to confirm.</summary>

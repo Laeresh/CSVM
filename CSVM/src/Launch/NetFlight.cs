@@ -51,6 +51,10 @@ internal sealed class NetFlight
     private Net.NetPlaneBuild?[] _seatBuilds = System.Array.Empty<Net.NetPlaneBuild?>();
     private StockLoadouts? _stock;
 
+    // A co-op career flight's sortie, whose seats give every human seat its plane, build and loads on
+    // both ends. Null on every other flight.
+    private Session.Career.CareerCoopWord? _career;
+
     /// <summary>A flight's network state over the launcher's two exits, the menu at a destination
     /// and the session's own exit.</summary>
     public NetFlight(System.Action<MenuReturnDestination> returnToMenu, System.Action exitSession)
@@ -321,6 +325,44 @@ internal sealed class NetFlight
         Log.Info("core", $"net: co-op launch with {_roster.Length - planes.Count} guest(s)");
     }
 
+    /// <summary>A co-op career host's wire (phase 6 decision 11), <see cref="TakeCoopLaunch"/>'s field. Each guest takes
+    /// the wingman seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies its career plane.
+    /// Answers <paramref name="sortie"/> so seated, which the launch spec flies and <see cref="TellCareer"/> tells.</summary>
+    public CareerSortieSpec TakeCareerCoopLaunch(MenuNetLaunch? net, IReadOnlyList<string> planes, IReadOnlyList<LoadoutChoice?> fits,
+        IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats)
+    {
+        TakeCoopLaunch(net, planes, fits, customs, "", null, null);
+        _career = null;
+        if (!_coopFlight || !_isHost || _roster == null)
+        {
+            return sortie;
+        }
+
+        (_roster, var seated) = SeatFields.CareerGuestField(_roster, sortie, guestSeats);
+        _career = new Session.Career.CareerCoopWord("", null, seated);
+        return seated;
+    }
+
+    /// <summary>Tells every co-op guest the career sortie <paramref name="spec"/> flies, the host's launch spec whole,
+    /// before the session's opener. Nothing on a flight that is not a co-op career host's.</summary>
+    public void TellCareer(SessionSpec spec)
+    {
+        if (_career != null && _isHost && Door != null && Session.Career.CareerCoop.Of(spec) is { } word)
+        {
+            _career = word;
+            Door.TellCoopCareer(Session.Career.CareerCoop.Write(word));
+        }
+    }
+
+    /// <summary>A co-op guest's wire for its host's career sortie <paramref name="word"/>, whose seats carry every
+    /// human seat's plane, build and loads.</summary>
+    public void TakeCareerGuestLaunch(MenuNetLaunch? net, Session.Career.CareerCoopWord word)
+    {
+        TakeCoopLaunch(net, System.Array.Empty<string>(), System.Array.Empty<LoadoutChoice?>(),
+            System.Array.Empty<Flight.Hangar.CustomPlaneDef?>(), "", null, null);
+        _career = _coopFlight && !_isHost ? word : null;
+    }
+
     /// <summary>Whether a restart must leave the flight under way flying, said in the log. Only a
     /// local flight or a co-op host's restarts. A second session on a carrier the first still holds
     /// throws, and the load screen never comes down.</summary>
@@ -354,8 +396,18 @@ internal sealed class NetFlight
             return false;
         }
 
+        var career = _career;
         TakeCoopLaunch(launch, spec.Aircraft.PlaneNames, spec.Aircraft.MenuLoadouts, spec.Aircraft.MenuCustomPlanes, spec.World.CampaignProfile ?? "",
             spec.World.ProfilesDir, spec.World.CampaignWingman);
+
+        // A career sortie keeps its guests' seats and tells them the sortie again under the new round.
+        if (career != null && _coopFlight && _roster != null)
+        {
+            _career = career;
+            _roster = SeatFields.CareerRoster(_roster, career.Sortie);
+            TellCareer(spec);
+        }
+
         return true;
     }
 
@@ -475,7 +527,7 @@ internal sealed class NetFlight
     /// back. The door ignores this once the host has named any other board.</summary>
     public void LeaveCoopMission(GameSession? session)
     {
-        if (_coopFlight && !_isHost && session is { Campaign.Result: null })
+        if (_coopFlight && !_isHost && session is { Campaign.Result: null } or { Career.Ending: null })
         {
             Door?.LeaveCoopMission();
         }
@@ -495,6 +547,7 @@ internal sealed class NetFlight
         var wire = _wire;
         bool keepLobby = _keepLobby;
         bool leaving = _leaving;
+        EndCareerFlight();
         _wire = null;
         _roster = null;
         _isHost = false;
@@ -559,11 +612,26 @@ internal sealed class NetFlight
         _isHost = false;
     }
 
-    // The fit a seat flown elsewhere carries: a host's own launch word, or a guest's door's.
+    // A co-op career host's flight is over: its door names the debrief, which ends each guest's flight.
+    private void EndCareerFlight()
+    {
+        if (_career != null && _isHost && Door is { IsCoopHost: true } door)
+        {
+            door.ShowCoop(Net.NetCoopScreen.Debrief, Net.SessionAdvertMessage.NoMission, 0, 0);
+        }
+
+        _career = null;
+    }
+
+    private CareerSeatSpec? CareerSeatOf(int seat) => _career is { } career ? SeatFields.CareerSeatFor(career.Sortie, seat) : null;
+
+    // The fit a seat flown elsewhere carries: a host's own launch word, or a guest's door's. A career
+    // sortie's seats carry their own loads, whole, on both ends.
     private LoadoutChoice? SeatFit(int seat) =>
-        SeatFields.CoopSeatFitFor(seat, _isHost ? _seatFits : null, Door, _stock ??= StockLoadouts.Load());
+        _career != null ? CareerSeatOf(seat)?.Fit
+            : SeatFields.CoopSeatFitFor(seat, _isHost ? _seatFits : null, Door, _stock ??= StockLoadouts.Load());
 
     // The custom plane a seat flown elsewhere carries, by the same split.
     private Flight.Hangar.CustomPlaneDef? SeatBuild(int seat) =>
-        SeatFields.SeatBuildFor(seat, _isHost ? _seatBuilds : null, Door);
+        _career != null ? CareerSeatOf(seat)?.Build : SeatFields.SeatBuildFor(seat, _isHost ? _seatBuilds : null, Door);
 }

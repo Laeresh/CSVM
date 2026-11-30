@@ -175,6 +175,10 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// no host has named one. Every launch names it again before its opener.</summary>
     public CoopWingmanMessage? Wingman { get; private set; }
 
+    /// <summary>The co-op host's latest career sortie, or null while none has arrived. A career launch
+    /// names it again, under its own round, before its opener.</summary>
+    public CoopCareerMessage? Career { get; private set; }
+
     /// <summary>The co-op host's persist log as its latest launch named it, one state per chapter and
     /// node. A launch's opening word drops the earlier launch's whole log, whatever profile flew it.
     /// </summary>
@@ -677,6 +681,12 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         if (CoopWingmanMessage.TryRead(payload, out var wingman))
         {
             Wingman = wingman;
+            return true;
+        }
+
+        if (CoopCareerMessage.TryRead(payload, out var career))
+        {
+            Career = career;
             return true;
         }
 

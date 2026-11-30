@@ -932,12 +932,13 @@ public sealed class CampaignFeature : IMenuFeature
     /// <summary>A co-op guest's launch, once <paramref name="net"/>'s host has launched the mission
     /// this guest is seated for. It holds one pane per seat the host gave this machine. Each flies
     /// on the devices <paramref name="padsOf"/> names for its local seat, and the exit carries the
-    /// door's wire. Null until then, and on a campaign that is not a guest's.</summary>
+    /// door's wire. Null until then, on a campaign that is not a guest's, and for a host's career sortie, which
+    /// <see cref="CareerGuestExit"/> flies instead.</summary>
     public CampaignMissionExit? CoopGuestExit(NetPlayFeature net, Func<int, IReadOnlyList<int>> padsOf)
     {
         ArgumentNullException.ThrowIfNull(net);
         ArgumentNullException.ThrowIfNull(padsOf);
-        if (!IsGuest || !net.CoopLaunchDue || net.CoopFlow is not { } flow)
+        if (!IsGuest || !net.CoopLaunchDue || net.CoopCareer != null || net.CoopFlow is not { } flow)
         {
             return null;
         }

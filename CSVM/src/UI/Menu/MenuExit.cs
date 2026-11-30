@@ -124,9 +124,17 @@ public sealed record CampaignMissionExit(
 /// <summary>A career sortie launch: the accepted contract, the wingmen the flight check fills, and
 /// one <see cref="MenuSeatChoice"/> per joined human in seat order, seat 0 the captain's. The
 /// session generates the sortie from the contract. The flight check's whole order rides
-/// <paramref name="Order"/>: per seat the gang plane and its loads, null for a launch without one.</summary>
+/// <paramref name="Order"/>: per seat the gang plane and its loads, null for a launch without one.
+/// A co-op host's launch carries the door's wire in <paramref name="Net"/>. The wingman seat each joined guest takes
+/// rides <paramref name="GuestSeats"/> in join order (<c>CareerSorties.SeatGuests</c>), null for the seats in order.</summary>
 public sealed record CareerSortieExit(
     CSVM.Session.Career.Contract Contract,
     int Wingmen,
     IReadOnlyList<MenuSeatChoice> Seats,
-    CSVM.Session.Career.SortieOrder? Order = null) : MenuExit;
+    CSVM.Session.Career.SortieOrder? Order = null,
+    MenuNetLaunch? Net = null,
+    IReadOnlyList<int>? GuestSeats = null) : MenuExit;
+
+/// <summary>A co-op guest's launch of its host's career sortie: the host's <paramref name="Word"/>, the network
+/// <paramref name="Seat"/> the host gave this machine, and the door's wire. Nothing on this machine keeps a career.</summary>
+public sealed record CareerGuestExit(CSVM.Session.Career.CareerCoopWord Word, int Seat, MenuNetLaunch Net) : MenuExit;

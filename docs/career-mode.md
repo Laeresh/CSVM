@@ -884,6 +884,27 @@ own career. Their kills, spent stock and damage count against the gang like an A
 guest has no wage, no injury and no persistent skills, and cannot spend from the ledger. Each guest
 has the same one relaunch as the captain.
 
+In a contract the host gives each guest an AI wingman's seat (the seats in order unless the host
+picks; a duel takes none). The guest flies that seat's plane with its build, loads and carried
+damage from the seat's place in the formation, and the wingman stays home: neither machine spawns
+that AI, and the wingman draws no wage, injury or skill from the sortie. A guest's machine flies one
+seat.
+
+The host's launch spec is the sortie's whole input, so the host sends it to every guest before the
+flight opens, and each guest generates the same mission, ground placement, hulls and AI spawn order
+from it over its own install; nothing generated crosses the wire. The contract and its seed alone
+would not do: the third parties read the gang's heat, fame and grudges, an ace its rivals, the
+revealed bonuses its radio room, a mutiny its deserters, and the AI wingmen fly the gang's own
+builds. The host's sortie decides everything, as in campaign co-op; a guest's flies its own seat,
+its carried damage, broken parts and relaunch, and ends at the host's word.
+
+A guest's relaunch picks from the same spares as the captain's, and a spare flies for one human
+alone: the host grants a guest's pick when the spare is free and the captain is not choosing one,
+and every machine rebuilds that seat in it. The host folds each guest's row into the sortie's
+result with no pilot named: its kills as the host decided them, and its armour lost, parts hit,
+crash and spent stock as the guest's own machine reports them, every half second and at its down.
+The host's flight ending names the debrief on its door, which ends each guest's flight.
+
 ## Generated worlds (exploratory)
 
 The five regions the original's worlds cover are a small part of the setting's broken-up North

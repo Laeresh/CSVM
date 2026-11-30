@@ -1,0 +1,304 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3;
+using CSVM.Spec;
+
+namespace CSVM.Session.Career;
+
+/// <summary>A co-op host's career sortie as its guests build it: the world, a <c>--career-seed=</c> launch's seed, and
+/// the launch spec with every seat. The stage a generated world flies rides in <see cref="CareerSortieSpec.Generated"/>.</summary>
+public sealed record CareerCoopWord(string Chapter, ulong? CareerSeed, CareerSortieSpec Sortie);
+
+/// <summary>
+/// A career sortie carried to co-op guests, engine-free. The host's launch spec is the whole input of a sortie. The
+/// director (<see cref="CareerDirector.TryCreate"/>) builds the same mission, placement and spawn order from it anywhere.
+/// So the host sends the spec (<see cref="Write"/>) and never a generated piece. A guest reads it back
+/// (<see cref="Read"/>) and launches in the seat whose <see cref="CareerSeatSpec.Guest"/> names it
+/// (<see cref="GuestSpec"/>). The measurement behind the choice is in docs/career-mode.md, "Co-op".
+/// </summary>
+public static class CareerCoop
+{
+    private static readonly JsonWriterOptions WriterOptions = new() { Indented = false };
+
+    /// <summary>The word a co-op host's launch of <paramref name="spec"/> sends, or null outside a career sortie. The
+    /// stage the host flies replaces the sortie's own, so a seed launch's flags and a menu sortie's world both cross.</summary>
+    public static CareerCoopWord? Of(SessionSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        if (spec.World.CareerSortie is not { } sortie)
+        {
+            return null;
+        }
+
+        var stage = spec.World.GeneratedSeed is { } seed && spec.World.GeneratedBiome is { } biome
+            ? new GeneratedStage(biome, seed, spec.World.GeneratedCoast, sortie.Generated?.Grid)
+            : null;
+        return new CareerCoopWord(spec.World.Chapter, spec.World.CareerSeed, sortie with { Generated = stage });
+    }
+
+    /// <summary>A guest's launch of <paramref name="word"/> in the seat given to network seat <paramref name="seat"/>,
+    /// or null when no seat names it.</summary>
+    public static SessionSpec? GuestSpec(SessionSpec cli, CareerCoopWord word, int seat)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return word.Sortie.Seats?.FirstOrDefault(s => s.Guest == seat) is { } flown
+            ? SessionSpec.FromCareerGuest(cli, word.Chapter, word.CareerSeed, word.Sortie, flown)
+            : null;
+    }
+
+    /// <summary><paramref name="word"/> as one line of JSON.</summary>
+    public static string Write(CareerCoopWord word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            var s = word.Sortie;
+            w.WriteStartObject();
+            w.WriteString("chapter", word.Chapter);
+            if (word.CareerSeed is { } careerSeed)
+            {
+                w.WriteNumber("careerSeed", careerSeed);
+            }
+
+            w.WriteNumber("job", s.Job);
+            w.WriteNumber("threat", s.Threat);
+            w.WriteNumber("seed", s.Seed);
+            w.WriteNumber("wingmen", s.Wingmen);
+            WriteSeats(w, "seats", s.Seats);
+            WriteSeats(w, "rebels", s.Rebels);
+            if (s.Defence is { } d)
+            {
+                w.WriteStartObject("defence");
+                w.WriteNumber("gunner", d.GunnerSkill);
+                w.WriteNumber("gunDeck", d.GunDeckFactor);
+                w.WriteNumber("gasCells", d.GasCellsHullFactor);
+                w.WriteNumber("seal", d.GasCellsSealRate);
+                w.WriteNumber("kind", d.Kind);
+                w.WriteEndObject();
+            }
+
+            w.WriteNumber("shown", s.Shown);
+            w.WriteString("livery", s.Livery);
+            w.WriteString("target", s.Target);
+            w.WriteString("employer", s.Employer);
+            w.WriteBoolean("support", s.Support);
+            w.WriteNumber("heat", s.Heat);
+            w.WriteString("rival", s.Rival);
+            w.WriteNumber("grudge", s.Grudge);
+            w.WriteNumber("fame", s.Fame);
+            WriteAce(w, "ace", s.Ace);
+            WriteAce(w, "rivalAce", s.RivalAce);
+            w.WriteBoolean("doubleCross", s.DoubleCross);
+            WriteInt(w, "traitor", s.Traitor);
+            WriteInt(w, "event", s.Event);
+            if (s.Generated is { } g)
+            {
+                w.WriteStartObject("generated");
+                w.WriteString("biome", g.Biome);
+                w.WriteNumber("seed", g.Seed);
+                w.WriteBoolean("coast", g.Coast);
+                if (g.Grid is { } grid)
+                {
+                    WriteStrings(w, "cells", grid.Cells);
+                    WriteStrings(w, "pins", grid.Pins);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteBoolean("pilotDeath", s.PilotDeath);
+            w.WriteBoolean("secondChances", s.SecondChances);
+            w.WriteBoolean("ironman", s.Ironman);
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>The word <see cref="Write"/> wrote, or null for text that is not one, which a guest refuses to fly.</summary>
+    public static CareerCoopWord? Read(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var o = doc.RootElement;
+            var defence = o.TryGetProperty("defence", out var d)
+                ? new CareerDefenceSpec(d.GetProperty("gunner").GetInt32(), d.GetProperty("gunDeck").GetDouble(),
+                    d.GetProperty("gasCells").GetDouble(), d.GetProperty("seal").GetDouble(), d.GetProperty("kind").GetInt32())
+                : (CareerDefenceSpec?)null;
+            var stage = o.TryGetProperty("generated", out var g)
+                ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
+                    g.TryGetProperty("cells", out var cells) ? new SavedGrid(Strings(cells), Strings(g.GetProperty("pins"))) : null)
+                : null;
+            var sortie = new CareerSortieSpec(o.GetProperty("job").GetInt32(), o.GetProperty("threat").GetInt32(), o.GetProperty("seed").GetUInt64(),
+                o.GetProperty("wingmen").GetInt32(), ReadSeats(o, "seats"), defence, o.GetProperty("shown").GetInt32(), Text(o, "livery"),
+                Text(o, "target"), Text(o, "employer"), o.GetProperty("support").GetBoolean(), o.GetProperty("heat").GetInt32(), Text(o, "rival"),
+                o.GetProperty("grudge").GetInt32(), o.GetProperty("fame").GetInt32(), ReadAce(o, "ace"), ReadAce(o, "rivalAce"),
+                o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
+                o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean());
+            return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
+                o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteSeats(Utf8JsonWriter w, string name, IReadOnlyList<CareerSeatSpec>? seats)
+    {
+        if (seats == null)
+        {
+            return;
+        }
+
+        w.WriteStartArray(name);
+        foreach (var seat in seats)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("plane", seat.Plane);
+            w.WritePropertyName("build");
+            w.WriteRawValue(CustomPlaneStore.Serialize(seat.Build));
+            w.WriteStartArray("zoneDamage");
+            foreach (int zone in seat.ZoneDamage)
+            {
+                w.WriteNumberValue(zone);
+            }
+
+            w.WriteEndArray();
+            w.WriteNumber("damagedParts", seat.DamagedParts);
+            if (seat.Fit is { } fit)
+            {
+                w.WriteStartObject("fit");
+                WriteStrings(w, "guns", Enumerable.Range(1, LoadoutChoice.MaxGunSlot).Select(fit.GunAmmoFor).ToList());
+                WriteStrings(w, "pylons", Enumerable.Range(1, LoadoutChoice.MaxPylon).Select(fit.PylonFor).ToList());
+                WriteStrings(w, "cells", Enumerable.Range(0, LoadoutChoice.OrdnanceCells).Select(fit.WingCellFor).ToList());
+                w.WriteEndObject();
+            }
+
+            if (seat.Pilot is { } pilot)
+            {
+                w.WriteStartObject("pilot");
+                w.WriteNumber("id", pilot.Id);
+                WriteInts(w, "skills", pilot.Skills);
+                w.WriteNumber("traits", pilot.Traits);
+                w.WriteEndObject();
+            }
+
+            w.WriteBoolean("shippedSkins", seat.ShippedSkins);
+            WriteInt(w, "guest", seat.Guest);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<CareerSeatSpec>? ReadSeats(JsonElement o, string name)
+    {
+        if (!o.TryGetProperty(name, out var seats))
+        {
+            return null;
+        }
+
+        return seats.EnumerateArray().Select(s =>
+        {
+            var build = CustomPlaneStore.Deserialize(s.GetProperty("build").GetRawText()) ?? throw new FormatException("a seat's build does not read");
+            LoadoutChoice? fit = null;
+            if (s.TryGetProperty("fit", out var f))
+            {
+                fit = new LoadoutChoice();
+                var guns = NullableStrings(f.GetProperty("guns"));
+                var pylons = NullableStrings(f.GetProperty("pylons"));
+                var cells = NullableStrings(f.GetProperty("cells"));
+                for (int i = 0; i < guns.Count; i++)
+                {
+                    fit.SetGunAmmo(i + 1, guns[i]);
+                }
+
+                for (int i = 0; i < pylons.Count; i++)
+                {
+                    fit.SetPylon(i + 1, pylons[i]);
+                }
+
+                for (int i = 0; i < cells.Count; i++)
+                {
+                    fit.SetWingCell(i, cells[i]);
+                }
+            }
+
+            var pilot = s.TryGetProperty("pilot", out var p)
+                ? new CareerPilotSpec(p.GetProperty("id").GetInt32(), p.GetProperty("skills").EnumerateArray().Select(v => v.GetInt32()).ToArray(), p.GetProperty("traits").GetInt32())
+                : null;
+            return new CareerSeatSpec(s.GetProperty("plane").GetInt32(), build, s.GetProperty("zoneDamage").EnumerateArray().Select(v => v.GetInt32()).ToArray(),
+                s.GetProperty("damagedParts").GetInt32(), fit, pilot, s.GetProperty("shippedSkins").GetBoolean(), Int(s, "guest"));
+        }).ToList();
+    }
+
+    private static void WriteAce(Utf8JsonWriter w, string name, CareerAceSpec? ace)
+    {
+        if (ace == null)
+        {
+            return;
+        }
+
+        w.WriteStartObject(name);
+        w.WriteNumber("id", ace.Id);
+        w.WriteString("name", ace.Name);
+        w.WriteNumber("airframe", ace.Airframe);
+        w.WriteString("militia", ace.Militia);
+        WriteInts(w, "skills", ace.Skills);
+        w.WriteNumber("traits", ace.Traits);
+        w.WriteEndObject();
+    }
+
+    private static CareerAceSpec? ReadAce(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var a)
+            ? new CareerAceSpec(a.GetProperty("id").GetInt32(), a.GetProperty("name").GetString() ?? string.Empty, a.GetProperty("airframe").GetInt32(),
+                a.GetProperty("militia").GetString() ?? string.Empty, a.GetProperty("skills").EnumerateArray().Select(v => v.GetInt32()).ToArray(), a.GetProperty("traits").GetInt32())
+            : null;
+
+    private static void WriteInt(Utf8JsonWriter w, string name, int? value)
+    {
+        if (value is { } v)
+        {
+            w.WriteNumber(name, v);
+        }
+    }
+
+    private static int? Int(JsonElement o, string name) => o.TryGetProperty(name, out var v) ? v.GetInt32() : null;
+
+    private static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) ? v.GetString() : null;
+
+    private static void WriteInts(Utf8JsonWriter w, string name, IEnumerable<int> values)
+    {
+        w.WriteStartArray(name);
+        foreach (int v in values)
+        {
+            w.WriteNumberValue(v);
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static void WriteStrings(Utf8JsonWriter w, string name, IEnumerable<string?> values)
+    {
+        w.WriteStartArray(name);
+        foreach (string? v in values)
+        {
+            w.WriteStringValue(v);
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static string[] Strings(JsonElement array) => array.EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray();
+
+    private static List<string?> NullableStrings(JsonElement array) => array.EnumerateArray().Select(v => v.GetString()).ToList();
+}

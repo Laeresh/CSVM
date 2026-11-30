@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -95,6 +96,29 @@ internal static class SeatFields
 
         return (roster, seatFits.ToArray());
     }
+
+    /// <summary>A co-op career host's field (phase 6 decision 11). Each guest seat of <paramref name="roster"/>, in join
+    /// order, takes the wingman seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies
+    /// that career plane's airframe. Answers the roster and the sortie so seated.</summary>
+    internal static (Net.NetSeat[] Roster, CareerSortieSpec Sortie) CareerGuestField(IReadOnlyList<Net.NetSeat> roster,
+        CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats)
+    {
+        var seated = Session.Career.CareerSorties.SeatGuests(sortie,
+            Enumerable.Range(0, roster.Count).Where(s => !roster[s].FlownHere).ToList(), guestSeats);
+        return (CareerRoster(roster, seated), seated);
+    }
+
+    /// <summary><paramref name="roster"/> with each guest seat on the airframe of the career plane
+    /// <paramref name="sortie"/> gives it, the node every copy of the seat builds from.</summary>
+    internal static Net.NetSeat[] CareerRoster(IReadOnlyList<Net.NetSeat> roster, CareerSortieSpec sortie) =>
+        roster.Select((seat, i) => !seat.FlownHere && CareerSeatFor(sortie, i) is { } flown
+            ? seat with { PlaneNode = Flight.Hangar.StockAirframes.Node(flown.Build.Airframe) }
+            : seat).ToArray();
+
+    /// <summary>The career seat network seat <paramref name="seat"/> flies in <paramref name="sortie"/>: the captain's
+    /// at seat 0, else the one its guest was given. Null for neither.</summary>
+    internal static CareerSeatSpec? CareerSeatFor(CareerSortieSpec sortie, int seat) =>
+        sortie.Seats is { } seats ? seat == 0 ? seats.FirstOrDefault() : seats.FirstOrDefault(s => s.Guest == seat) : null;
 
     /// <summary>A network Dogfight host's field and each seat's fit, by seat. Its own seats lead, then
     /// each guest's in <paramref name="owners"/> (one each when null), each in its seat's pick.

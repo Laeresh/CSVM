@@ -2103,6 +2103,9 @@ public partial class Launcher : Node3D
             case CareerSortieExit sortie:
                 StartCareerFromMenu(sortie);
                 break;
+            case CareerGuestExit guest:
+                StartCareerGuest(guest);
+                break;
             case QuitExit:
                 BlankAndQuit();
                 break;
@@ -2232,9 +2235,34 @@ public partial class Launcher : Node3D
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerSorties.SortieOf(order, career)
             : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
+        // A co-op host seats each joined guest in an AI wingman's place, and tells the guests the sortie it flies.
+        spec = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, spec, sortie.GuestSeats) : spec;
         _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerSorties.ChapterOf(sortie.Contract), spec, planes, fits, customs);
+        _net.TellCareer(_spec);
         StepSortieSeed();
         BindMenuPads(pads);
+        BeginLaunch();
+    }
+
+    // A co-op guest's launch of its host's career sortie, in the seat the host gave this machine. Nothing is applied or
+    // saved here: the guest keeps no career, and its flight ends at its host's word.
+    private void StartCareerGuest(CareerGuestExit guest)
+    {
+        LaunchedFrom(guest);
+        _careerFlown = null;
+        _careerLaunch = null;
+        _net.TakeCareerGuestLaunch(guest.Net, guest.Word);
+        if (Session.Career.CareerCoop.GuestSpec(_cli, guest.Word, guest.Seat) is not { } spec)
+        {
+            // The wire goes back to the door, which keeps the guest on its host's boards.
+            Log.Warn("core", $"career: the host's sortie seats no plane for guest seat {guest.Seat}, nothing to fly");
+            ReturnToMenu(MenuReturnDestination.ForLaunch(guest));
+            return;
+        }
+
+        _spec = spec;
+        StepSortieSeed();
+        BindMenuPads(System.Array.Empty<int[]>());
         BeginLaunch();
     }
 

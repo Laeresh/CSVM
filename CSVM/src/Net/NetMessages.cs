@@ -204,6 +204,10 @@ public enum NetMessageType : ushort
     /// <summary>A host's plane mods by id, content hash and parent, sent to every guest on connect
     /// and at a join. A guest without them refuses the session.</summary>
     ModSet = 0x006E,
+
+    /// <summary>A co-op host's career sortie, its launch spec whole, sent to every guest before the
+    /// session's opener so each generates the same sortie.</summary>
+    CoopCareer = 0x006F,
 }
 
 /// <summary>Which campaign film a <see cref="CoopFilmMessage"/> names.</summary>
@@ -356,6 +360,20 @@ public enum NetWorldEvent : ushort
     /// AI the line is about. The argument packs the trigger in bits 0 to 7, a broadcast flag in bit
     /// 15 and the broadcast's team in bits 16 to 31.</summary>
     AiVoice = 7,
+
+    /// <summary>A co-op career sortie ended on the host. The subject's bits are the primary met (0),
+    /// the captain down (1), the defended hull or site lost (2) and a quit (3). The value is the
+    /// sortie's seconds.</summary>
+    CareerEnded = 8,
+
+    /// <summary>A career relaunch. The subject is the human's seat and the argument the spare's place
+    /// among the launch's spares. A guest's own is an ask to the host. The host's is the grant every
+    /// machine applies, or argument -1 for a guest's refused ask.</summary>
+    CareerRelaunch = 9,
+
+    /// <summary>One field of a co-op guest's career plane report, guest to host. The subject is the
+    /// guest's seat, the argument the field's key and the value its number.</summary>
+    CareerReport = 10,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
@@ -1745,6 +1763,7 @@ public static class NetMessage
         NetMessageType.RaceTouch => RaceTouchMessage.Reliability,
         NetMessageType.LobbyCourse => LobbyCourseMessage.Reliability,
         NetMessageType.ModSet => ModSetMessage.Reliability,
+        NetMessageType.CoopCareer => CoopCareerMessage.Reliability,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "no such message type"),
     };
 

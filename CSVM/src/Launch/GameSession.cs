@@ -734,6 +734,15 @@ public partial class GameSession : Node3D
             _career.Site.EndDockingFilm = () => _cutscene?.EndScripted();
             _career.Relaunch.SwapCaptain = SwapCareerCaptain;
             _career.MissionAnim = _paths.Data.LoadMissionAnim;
+            // A co-op career sortie: the host's director decides, a guest's flies its own seat and follows.
+            if (_wire.Link is { } careerNet)
+            {
+                _career.Replicated = !careerNet.IsHost;
+                _career.LocalSeat = careerNet.LocalSeat;
+                _career.SeatAircraft = seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null;
+                _career.SwapSeat = SwapCareerSeat;
+                _career.SendWord = word => _wire.World?.SendCareerWord(word);
+            }
         }
 
         if (!ResolveCourse())
@@ -2486,7 +2495,8 @@ public partial class GameSession : Node3D
             Rigs = _seatRigs,
             InstantActionPlayerPlaneNode = iaOverride,
             InstantActionActive = iaRt != null,
-            Coop = _spec.Match.Coop,
+            // A networked career sortie seats every human on the player's team, as campaign co-op does.
+            Coop = _spec.Match.Coop || (_spec.World.Career && _wire.Link != null),
             SmokeScreens = _smokeScreens,
         };
         var flightRoster = new FlightRoster(FlightRosterPolicy.From(_spec, _spyglassOn), _liveryResolver,
@@ -2866,6 +2876,10 @@ public partial class GameSession : Node3D
             AiPlanes = () => AiPlanes,
             Voice = voices.Voice,
         });
+        if (_career != null && _wire.World is { } careerWorld)
+        {
+            careerWorld.CareerWord = _career.TakeWord;
+        }
         // Zeppelin vs Zeppelin, once the hulls, their pools and the world's wire stand.
         _dogfight?.WireZeppelinVersus(new VersusDirector.ZeppelinVersusWireInputs
         {
@@ -3630,6 +3644,29 @@ public partial class GameSession : Node3D
         finally
         {
             ReseatCockpitPass(_rigs[0], outgoingPass);
+        }
+    }
+
+    // A co-op career relaunch on any network seat, this machine's own or a copy (CareerDirector.SwapSeat). The seat is
+    // rebuilt at its wreck on the spare's build, paint and fit, then put back on the wire. Null when it fails.
+    private FlightController? SwapCareerSeat(int seat, CareerSeatSpec spare)
+    {
+        if (_flightRoster == null || seat < 0 || seat >= _seatRigs.Count || _seatRigs[seat].Controller == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var plane = _flightRoster.SwapPlayerAirframe(_seatRigs[seat], Flight.Hangar.StockAirframes.Node(spare.Build.Airframe),
+                shippedSkins: spare.ShippedSkins, build: spare.Build, fit: spare.Fit);
+            _wire.RewireSeat(_seatRigs[seat], SkipSwapRewire);
+            return plane;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("flight", $"career relaunch of seat {seat} in '{spare.Build.Name}' failed: {e.Message}");
+            return null;
         }
     }
 

@@ -38,7 +38,7 @@ public abstract record MenuReturnDestination
     /// mission.</summary>
     public static MenuReturnDestination ForLaunch(MenuExit exit) => exit switch
     {
-        CampaignMissionExit { Profile.Length: 0, Net: not null } => new CoopGuestReturn(null),
+        CampaignMissionExit { Profile.Length: 0, Net: not null } or CareerGuestExit => new CoopGuestReturn(null),
         CampaignMissionExit mission => new CabinReturn(mission.Profile),
         LaunchExit { InstantAction: not null } or LaunchExit { Course: not null, Net: null } => InstantAction,
         LaunchExit { Mode: MenuMode.Free, Net: null } => FreeFlight,
