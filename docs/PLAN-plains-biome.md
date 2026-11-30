@@ -589,7 +589,7 @@ Frame time on the user's PC (RTX 5080), seed 1, Enhanced and Rich, `--perf --no-
 
 Montage: `Z:\CSVM\.scratchKeep\plains-brief\d8\d8_montage.png` (the overview from 3.2 km, a section belt at about 150 m with Rich on and off, a farmstead with its yard trees and windbreak, a derelict farm's dead trees, the perf pose, beside shelterbelt-01 to 04, farmstead-04 and derelict-01).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 63ddbb309, which holds D8, E9, D11 and E10, passed in 322.8 s: units 9853 passed (6 skipped), engine 620 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** Windbreak tree rows along some section lines and round farmsteads, and a tree cluster at each
 farmstead (dead at derelict farms), under Rich and with Rich off.
@@ -621,7 +621,7 @@ pixel-identical before and after. On the RTX 5080 at 2560x1440 the cover costs n
 the far shells add 0.15 to 0.4 ms over the crossed cards alone. The Deck check is owed.
 Montage: `Z:\CSVM\.scratchKeep\plains-brief\d11\`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 63ddbb309, which holds D8, E9, D11 and E10, passed in 322.8 s: units 9853 passed (6 skipped), engine 620 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** Standing crops on B4's fields under Rich, near the camera: wheat rows on ripe and young wheat
 (gold and green), short straw on stubble, bare fallow, judged in a montage at low altitude. An
@@ -691,7 +691,7 @@ won all four (every target destroyed, every enemy down) with engine errors clean
 seeds 1 to 40 are unchanged (`ALL dd099f9d…`). Captures of world 3's base at (-11584, -7680) burning, from about 185 m:
 `Z:\CSVM\.scratchKeep\plains-brief\e9\base_burning_f150.png` and `_f300.png` (damage-lab freecam, its panel in the frame).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 63ddbb309, which holds D8, E9, D11 and E10, passed in 322.8 s: units 9853 passed (6 skipped), engine 620 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** Each town's elevator is a landmark (patrol waypoint, zeppelin circuit); a town and a pirate base
 are sites a strike or ground defence can name, beside the pads.
@@ -749,7 +749,7 @@ Unit tests: `CareerGeneratedWorldsTests` (Amarillo's row and index, its board pl
 Haven's plains offers, the older-save load), `CareerPortsTests`, `CareerCargoTests`, `CareerFactionsTests`, `CareerOptionsTests`;
 targeted Career|Port|Site|Mission|Generated 1,396 passed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 63ddbb309, which holds D8, E9, D11 and E10, passed in 322.8 s: units 9853 passed (6 skipped), engine 620 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** Amarillo's board offers the Plains contracts (grain, cattle, helium), and every career job flies
 over a Plains world.
