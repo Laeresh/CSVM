@@ -39,6 +39,9 @@ internal sealed class Site
     // so a ground defence raider's rating_biases pattern reaches the site's buildings through it (B19).
     private const string TargetHolder = "career_target_";
 
+    // Every generated model's root is named pm_<model>_<index> (GeneratedModels.Builder).
+    private const string GeneratedModelPrefix = "pm_";
+
     // A cargo zeppelin's side crane and its hook, boarded on a raid. Every world's cargo hulls carry the same rig.
     private const string Crane = "zcrane";
     private const string CraneHook = "zcrane_hook";
@@ -148,15 +151,25 @@ internal sealed class Site
     // Where a surrendered prize docks: its crane hook, else its cargo bay, else the hull; null with no target.
     private Node3D? Dock => _hookpoint ?? _bay ?? _target;
 
+    /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
+    /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
+    internal static bool InCamp(SettlementSite camp, string root, Vector3 at) =>
+        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
+
+    /// <summary>The objective key of a target: a placed copy's holder, or an adopted model's own root, which is unique in the world.</summary>
+    internal static string KeyOf(CareerTarget t) =>
+        t.Copy.GetParent()?.Name.ToString() is { } holder && holder.StartsWith(TargetHolder, StringComparison.Ordinal) ? holder : t.Copy.Name.ToString();
+
     /// <summary>Stands the spec's targets in the built world as copies of world models, placed over
     /// the world's ground. The flak on them is adopted and woken. Called once the world emplacements
     /// stand. It also keeps the ground probe each enemy down reads. Returns the build-summary suffix.</summary>
     internal string PlaceTargets(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns, IWorldQuery query, Node3D? canopy = null)
     {
         Ground = scene != null ? WorldGroundProbe.ForScene(query, scene) : null;
+        AdoptCamp(world);
         if (_director.Mission.Targets.Count == 0)
         {
-            return "";
+            return _targets.Count > 0 ? $" + {_targets.Count} career targets" : "";
         }
 
         if (world?.WorldRoot is not { } parent || scene == null)
@@ -203,7 +216,7 @@ internal sealed class Site
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
-            .ToDictionary(t => t.Copy.GetParent().Name.ToString(), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(KeyOf, StringComparer.OrdinalIgnoreCase);
         var keys = dumps.Keys.ToList();
         if (_director.GangHull != null)
         {
@@ -228,7 +241,7 @@ internal sealed class Site
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
-                ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
+                ? new SiteSide(SiteTeam, MissionGenerator.TargetPrefabs.Contains(t.Prefab) ? "Supply Dump" : "Pirate Base", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
                     ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
                     : key == BoardingSite && Dock is { } point
@@ -499,6 +512,27 @@ internal sealed class Site
 
         Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
         return new CareerTarget(placed.Prefab, copy, pool, adopted);
+    }
+
+    // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team
+    // as the targets. The world laid them neutral, so the team is the sortie's alone and the world stays as laid.
+    private void AdoptCamp(AnimRuntime? world)
+    {
+        if (_director.Mission.Settlement is not { Kind: GeneratedSettlements.Base } camp || world == null)
+        {
+            return;
+        }
+
+        foreach (var pool in world.Destructibles.All)
+        {
+            if (InCamp(camp, pool.Anchor.Name, pool.Anchor.GlobalPosition))
+            {
+                pool.Team = SiteTeam;
+                _targets.Add(new CareerTarget(pool.Anchor.Name, pool.Anchor, pool, Array.Empty<TurretController>()));
+            }
+        }
+
+        Log.Info("core", $"career: the pirate base at ({camp.Position.X:0},{camp.Position.Z:0}), {_targets.Count} of its own model(s) on team {SiteTeam} as the strike's targets");
     }
 
     // Whether the pool stands in one of the placed targets' copies.

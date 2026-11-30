@@ -35,6 +35,10 @@ public static class MissionGenerator
     /// there moves every later one.</summary>
     public const string PadStream = "pads";
 
+    /// <summary>The dice stream a sortie's settlement is drawn on (<see cref="SettlementFor"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string SettlementStream = "settlements";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -71,6 +75,36 @@ public static class MissionGenerator
             JobType.GroundDefence => new[] { (GeneratedWorld.PadSize)dice.Range(3, 0, 1) },
             _ => Array.Empty<GeneratedWorld.PadSize>(),
         };
+    }
+
+    /// <summary>The settlement <paramref name="contract"/>'s sortie names on <paramref name="catalogue"/>, null for the pads or the
+    /// ground as before. A strike draws a pirate base, a town or neither, each kind the catalogue offers as likely; a ground defence a
+    /// town or neither. Every other job, and a catalogue with no settlement (every chapter, the desert and the islands), names none.</summary>
+    public static SettlementSite? SettlementFor(Contract contract, SiteCatalogue catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        string[] wanted = contract.Job switch
+        {
+            JobType.Strike => new[] { GeneratedSettlements.Base, GeneratedSettlements.Town },
+            JobType.GroundDefence => new[] { GeneratedSettlements.Town },
+            _ => Array.Empty<string>(),
+        };
+        var kinds = wanted.Where(k => catalogue.Settlements.Any(s => s.Kind == k)).ToList();
+        if (kinds.Count == 0)
+        {
+            return null;
+        }
+
+        var dice = CareerDice.For(contract.Seed, SettlementStream);
+        int kind = dice.Range(0, 0, kinds.Count);
+        if (kind == kinds.Count)
+        {
+            return null;
+        }
+
+        var offered = catalogue.Settlements.Where(s => s.Kind == kinds[kind]).ToList();
+        return offered[dice.Range(1, 0, offered.Count - 1)];
     }
 
     /// <summary>The yaw in degrees that noses an aircraft at <paramref name="from"/> toward
@@ -468,10 +502,12 @@ public static class MissionGenerator
             return null;
         }
 
-        var route = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)];
-        // A route circling a landmark (a generated world's volcano) is the patrol's, so the flight passes it. The draw above stays,
-        // so every later draw is a chapter world's.
-        route = catalogue.Landmarks.Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).FirstOrDefault(r => r != null) ?? route;
+        int pick = draw.Range(0, catalogue.Routes.Count - 1);
+        var route = catalogue.Routes[pick];
+        // A route circling a landmark (a generated world's volcano or a town's elevator) is the patrol's, so the flight passes it.
+        // The drawn index picks among several; the draw stays, so every later draw is a chapter world's.
+        var circuits = catalogue.Landmarks.Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).OfType<RouteSite>().ToList();
+        route = circuits.Count > 0 ? circuits[pick % circuits.Count] : route;
         var centre = route.Centre;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
@@ -505,7 +541,8 @@ public static class MissionGenerator
     // the player's team (the director's). The flak is the client's, so it costs the raid nothing.
     private static MissionSpec? GroundDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        var (cluster, centre, pads) = OnPads(contract, catalogue, tunes, draw);
+        var settlement = SettlementFor(contract, catalogue);
+        var (cluster, centre, pads) = settlement is { } town ? OnSettlement(town, tunes, draw) : OnPads(contract, catalogue, tunes, draw);
         if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
@@ -515,22 +552,26 @@ public static class MissionGenerator
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
         var targets = Site(cluster, flak, 0, draw);
-        return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets, Pads = pads };
+        return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets, Pads = pads, Settlement = settlement };
     }
 
     private static MissionSpec? Strike(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        var (cluster, centre, pads) = OnPads(contract, catalogue, tunes, draw);
-        if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
+        var settlement = SettlementFor(contract, catalogue);
+        var (cluster, centre, pads) = settlement is { } named ? OnSettlement(named, tunes, draw) : OnPads(contract, catalogue, tunes, draw);
+        bool camp = settlement?.Kind == GeneratedSettlements.Base;
+        if (!camp && cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
         }
 
-        (cluster, centre) = cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.StrikeRadius, tunes, draw);
+        (cluster, centre) = camp || cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.StrikeRadius, tunes, draw);
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
-        var targets = Site(cluster, flak, tunes.FlakBatteryValue, draw);
+        // A camp's flak stands round its middle; its targets are its own models.
+        var targets = camp ? Site(new List<GroundCandidate> { new(centre.X, centre.Z, centre.Y, "base") }, flak, tunes.FlakBatteryValue, draw, dumps: false)
+            : Site(cluster, flak, tunes.FlakBatteryValue, draw);
         int air = budget - (flak * tunes.FlakBatteryValue);
         var placed = new List<EnemyFlight>();
         var bought = BuyAir(air, contract, tunes, draw);
@@ -556,7 +597,7 @@ public static class MissionGenerator
             new(ObjectiveKind.DestroyTargets, true),
             new(ObjectiveKind.DestroyWave, false, EnemyWave.Initial),
         };
-        return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes) with { Pads = pads };
+        return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes) with { Pads = pads, Settlement = settlement };
     }
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
@@ -637,24 +678,43 @@ public static class MissionGenerator
         float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         foreach (var pad in taken)
         {
-            var (min, max) = tunes.PadTargets[(int)pad.Size];
-            int count = draw.Range(min, max);
-            float turn = (float)(draw.Unit() * Math.Tau), room = Math.Max(0f, pad.Radius - footprint);
-            for (int k = 0; k < count; k++)
-            {
-                float angle = turn + (float)(Math.Tau * k / count), r = room * (0.6f + (0.4f * (float)draw.Unit()));
-                cluster.Add(new GroundCandidate(pad.Position.X + (r * MathF.Sin(angle)), pad.Position.Z + (r * MathF.Cos(angle)), pad.Altitude, "pad"));
-            }
+            Ring(cluster, pad.Position, pad.Altitude, Math.Max(0f, pad.Radius - footprint), tunes.PadTargets[(int)pad.Size], "pad", draw);
         }
 
         return cluster.Count == 0 ? (cluster, Vector3.Zero, new List<PadSite>())
             : (cluster, new Vector3(taken.Average(p => p.Position.X), taken.Average(p => p.Altitude), taken.Average(p => p.Position.Z)), taken);
     }
 
-    // A target prefab on each cluster point, then the flak, each battery 200 m off a target on a side drawn per battery.
-    private static List<TargetPlacement> Site(List<GroundCandidate> cluster, int flak, int flakValue, Draws draw)
+    // A pirate base's target points are its own models, which the site teams at the launch, so it draws none. A town takes a
+    // medium pad's PadTargets in a ring inside its square, the sortie's buildings standing among its back lots.
+    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnSettlement(SettlementSite site, CareerTunes tunes, Draws draw)
     {
-        var targets = cluster
+        var cluster = new List<GroundCandidate>();
+        if (site.Kind == GeneratedSettlements.Town)
+        {
+            float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
+            Ring(cluster, site.Position, site.Altitude, Math.Max(0f, (site.Radius * MathF.Sqrt(0.5f)) - footprint), tunes.PadTargets[(int)GeneratedWorld.PadSize.Medium], "town", draw);
+        }
+
+        return (cluster, site.Position with { Y = site.Altitude }, new List<PadSite>());
+    }
+
+    // Count points round middle, spread round a ring at 0.6 to 1 of room from a drawn turn, so each stands clear of the others.
+    private static void Ring(List<GroundCandidate> cluster, Vector3 middle, float altitude, float room, (int Min, int Max) count, string net, Draws draw)
+    {
+        int n = draw.Range(count.Min, count.Max);
+        float turn = (float)(draw.Unit() * Math.Tau);
+        for (int k = 0; k < n; k++)
+        {
+            float angle = turn + (float)(Math.Tau * k / n), r = room * (0.6f + (0.4f * (float)draw.Unit()));
+            cluster.Add(new GroundCandidate(middle.X + (r * MathF.Sin(angle)), middle.Z + (r * MathF.Cos(angle)), altitude, net));
+        }
+    }
+
+    // A target prefab on each cluster point (unless dumps is off), then the flak. Each battery stands 200 m off a point on a drawn side.
+    private static List<TargetPlacement> Site(List<GroundCandidate> cluster, int flak, int flakValue, Draws draw, bool dumps = true)
+    {
+        var targets = cluster.Where(_ => dumps)
             .Select(c => new TargetPlacement(TargetPrefabs[draw.Range(0, TargetPrefabs.Length - 1)], c.X, c.Z, 0))
             .ToList();
         for (int i = 0; i < flak; i++)

@@ -896,7 +896,10 @@ and the Disputed Western Territories.
 5. **Flight data.** The generator writes what a chapter's data would hold: AI patrol nets along
    valleys and roads, landing approaches for every airfield, spawn tables, and the **site
    catalogue** the mission generator reads. A generated world then feeds the same contract and
-   mission pipeline as an original one.
+   mission pipeline as an original one. Its landmarks (a volcano, a grain town's elevator) carry
+   patrol circuits, and the Plains' towns and pirate bases are strike and ground-defence sites
+   beside the base pads: a struck pirate base's own tents, crates and derelict buildings are the
+   targets ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
 6. **Sky.** Weather odds, fog, cloud deck and light per biome through the existing weather and
    zone lighting.
 

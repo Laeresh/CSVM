@@ -216,6 +216,8 @@ public sealed class CareerSortieDraft
             mission.Enemies.Where(e => e.Wave == EnemyWave.Initial && pick(e)).Select(e => (e.Position.X, e.Position.Z)).ToList();
         return objective.Kind switch
         {
+            // A pirate base's targets are its own models, pinned at its middle.
+            ObjectiveKind.DestroyTargets when mission.Settlement is { Kind: GeneratedSettlements.Base } camp => new[] { (camp.Position.X, camp.Position.Z) },
             ObjectiveKind.DestroyTargets => mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList(),
             ObjectiveKind.DestroyAce => First(e => e.Ace),
             ObjectiveKind.DestroyWave when objective.Wave == EnemyWave.Initial => First(e => !(ace && e.Ace)),

@@ -157,7 +157,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, missions
 
-9. ☐ E9 Elevator landmarks, town and pirate-base sites
+9. ☑ E9 Elevator landmarks, town and pirate-base sites
 10. ☐ E10 The Amarillo port, and every career job flown
 
 ## Dependency and parallelism notes
@@ -646,7 +646,36 @@ goldens. A card row that ignores B4's u/v swap runs across the painted rows.
 
 # Wave E, missions
 
-## E9 ☐ Elevator landmarks, town and pirate-base sites
+## E9 ☑ Elevator landmarks, town and pirate-base sites
+
+**Landed.** Career side only; `GeneratedWorld` is untouched. `GeneratedSites.From` names each town's timber elevator (the
+`elevator_timber` object inside the town's area) as a landmark of kind `elevator` after the grid's own, and `Circuit` gives
+it a ring of `ElevatorRing` 500 m joined to the nearest lane, net `gen_elevator_<n>`; a patrol on a catalogue with
+circuits flies one, the drawn route index picking among them (one volcano at most, so the islands draw as before). The
+catalogue offers the grid's towns and pirate bases as `SiteCatalogue.Settlements` (`SettlementSite`: kind, middle, the
+claimed square's half diagonal as radius, clearance height). `MissionGenerator.SettlementFor` draws on its own
+`settlements` stream: a strike takes a pirate base, a town or the pads as before, each as likely; a ground defence a town
+or the pads; a catalogue without settlements (every chapter, the desert, the islands) draws nothing. What each targets:
+- **Strike on a pirate base:** the base's own models, every `pm_` root within its radius (its house, barn, windmill and
+  bins, derelict, and its tents and crates), put on the enemy team by `Site.AdoptCamp` for that sortie only, so the world
+  as laid stays neutral and no hash moves. Only the flak is placed, 200 m round the base. The briefing pins the base.
+- **Strike on a town:** the sortie's own supply dumps (a medium pad's 3 or 4) in a ring in the town's back lots, as on a
+  pad: a town held by pirates, their stores the target. The town's buildings stay scenery.
+- **Ground defence at a town:** the client's supply dumps there, the same ring, with its flak.
+
+Why the town is not its own targets: the loss share (`SiteLost`) counts the site's buildings and raiders aim through the
+`career_target_*` holder bias, so a town of 15 to 20 generated buildings would make the defence near unlosable and need a
+second bias path; the placed dumps reuse both unchanged.
+
+Seeds, Plains world 3 (`--stage=generated:plains,3`, 3 towns and 3 bases unpinned; a strike's airfield pin moves the
+settlements): `--career-seed=35` strikes the pirate base at (-9728, -448), threat 1, 14 of its models the targets and no flak;
+`--career-seed=14` strikes the town at (-8064, -4416) with 3 dumps; `--career-seed=4` defends the town at (-3200, -1152) with 3
+dumps; `--career-seed=16` patrols `gen_elevator_0`. A temporary engine suite (`.scratchKeep\plains-brief\e9\E9ProbeSuites.cs.txt`)
+won all four (every target destroyed, every enemy down) with engine errors clean. The desert's and islands' hashes over
+seeds 1 to 40 are unchanged (`ALL dd099f9d…`). Captures of world 3's base at (-11584, -7680) burning, from about 185 m:
+`Z:\CSVM\.scratchKeep\plains-brief\e9\base_burning_f150.png` and `_f300.png` (damage-lab freecam, its panel in the frame).
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Each town's elevator is a landmark (patrol waypoint, zeppelin circuit); a town and a pirate base
 are sites a strike or ground defence can name, beside the pads.
