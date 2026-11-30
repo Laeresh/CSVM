@@ -62,6 +62,16 @@ public static class GeneratedSites
     /// <summary>The least distance between two zeppelins' starts, metres, so a client's hull never stands in the gang's.</summary>
     public const float HullSpacing = 3000f;
 
+    /// <summary>The landmark kind a grain town's elevator is named by, its timber elevator's middle.</summary>
+    public const string ElevatorKind = "elevator";
+
+    /// <summary>The model a town's elevator landmark stands at: every town has one, half of them a concrete one beside it.</summary>
+    public const string ElevatorModel = "elevator_timber";
+
+    /// <summary>TUNE. The radius of the circuit round an elevator, metres. It lies past a town's 128 m half-width, so a
+    /// patrol flies round the town.</summary>
+    public const float ElevatorRing = 500f;
+
     /// <summary>The generated <paramref name="biome"/>'s solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
     /// The contract's saved grid is laid instead where it has one. Its catalogue is <see cref="From"/>. Throws when no
@@ -136,19 +146,24 @@ public static class GeneratedSites
         float inner = grid.HalfExtent - grid.BorderMetres;
         var area = new Rect2(grid.Centre.X - inner, grid.Centre.Y - inner, 2f * inner, 2f * inner);
         float Wander(float x, float z, int channel) => LaneWander * Math.Clamp((grid.Noise(x, z, WanderMetres, channel) - 0.5f) / 0.15f, -1f, 1f);
+        var towns = grid.Settlements.Where(s => s.Kind == GeneratedSettlements.Town).ToList();
+        var elevators = towns.SelectMany(t => grid.Objects.Where(o => o.Name == ElevatorModel && t.Area.HasPoint(new Vector2(o.Position.X, o.Position.Z))).Take(1))
+            .Select(o => new GeneratedWorld.Landmark(ElevatorKind, o.Position, ElevatorRing, 0f));
         return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
-            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks, grid.Pads);
+            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks.Concat(elevators).ToList(), grid.Pads,
+            grid.Settlements);
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock. With
     /// <paramref name="bases"/>, they are points within <see cref="BaseRadius"/> of a base's middle. Each joined point moves by <paramref name="wander"/>'s (x, z)
     /// and lifts by its third value, never under its <see cref="Clear"/> at the <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
-    /// from the routes and the ground alone. It names <paramref name="landmarks"/>, a volcano with a route circling it. It offers
-    /// <paramref name="pads"/>, each base as a large pad and each landmark's level top as a small one.</summary>
+    /// from the routes and the ground alone. It names <paramref name="landmarks"/>, a volcano or an elevator with a route circling it.
+    /// It offers <paramref name="pads"/> (each base a large pad, each landmark's level top a small one) and the towns and pirate bases of <paramref name="settlements"/>.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
         CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null,
-        IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null, IReadOnlyList<GeneratedWorld.Pad>? pads = null)
+        IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null, IReadOnlyList<GeneratedWorld.Pad>? pads = null,
+        IReadOnlyList<GeneratedSettlements.Settlement>? settlements = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -196,7 +211,9 @@ public static class GeneratedSites
         var named = new List<LandmarkSite>();
         foreach (var mark in landmarks ?? Array.Empty<GeneratedWorld.Landmark>())
         {
-            var circuit = mark.Kind == GeneratedWorld.VolcanoKind && lanes > 0 ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count) : null;
+            // Several towns each name an elevator, so each elevator's circuit is numbered; the one volcano's is not.
+            string name = mark.Kind == ElevatorKind ? $"gen_{mark.Kind}_{named.Count(n => n.Kind == ElevatorKind)}" : "gen_" + mark.Kind;
+            var circuit = mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind && lanes > 0 ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name) : null;
             if (circuit != null)
             {
                 nets.Add(circuit);
@@ -215,12 +232,18 @@ public static class GeneratedSites
                 .Select(l => Offer(GeneratedWorld.PadSize.Small, l.Position.X, l.Position.Z, l.PadRadius)))
             .ToList();
 
+        // A settlement's models stand within its claimed square, so its circle is the square's half diagonal.
+        var towns = (settlements ?? Array.Empty<GeneratedSettlements.Settlement>()).Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base)
+            .Select(s => new SettlementSite(s.Kind, new Vector3(s.Centre.X, ground.Sample(s.Centre.X, s.Centre.Y)?.Height ?? 0f, s.Centre.Y),
+                s.Area.Size.Length() / 2f, Clear(ground, s.Centre.X, s.Centre.Y, clearance)));
+
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
         return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
             .WithLandmarks(named)
-            .WithPads(offered);
+            .WithPads(offered)
+            .WithSettlements(towns);
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.
@@ -319,7 +342,7 @@ public static class GeneratedSites
 
     // The lane route passing nearest the landmark, joined to a ring round the landmark's foot, so a patrol on it flies past.
     // Ring and link legs stay within MaxLeg and each point clears its own ground, as a lane's do. The lane's points lead.
-    private static AiNet Circuit(List<AiNet> lanes, GeneratedWorld.Landmark mark, IGroundProbe ground, float clearance, int id)
+    private static AiNet Circuit(List<AiNet> lanes, GeneratedWorld.Landmark mark, IGroundProbe ground, float clearance, int id, string name)
     {
         var middle = new Vector2(mark.Position.X, mark.Position.Z);
         float Flat(Vector3 p) => new Vector2(p.X, p.Z).DistanceTo(middle);
@@ -349,7 +372,7 @@ public static class GeneratedSites
         }
 
         edges.Add((last, to));
-        return new AiNet { Id = id, Name = "gen_" + mark.Kind, Nodes = nodes, Edges = edges };
+        return new AiNet { Id = id, Name = name, Nodes = nodes, Edges = edges };
     }
 
     // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's

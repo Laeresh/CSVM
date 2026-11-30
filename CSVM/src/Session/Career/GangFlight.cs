@@ -484,7 +484,7 @@ internal sealed class GangFlight
         }
 
         return current.Source is ObjectiveSite site
-            ? _director.Site.Targets.FirstOrDefault(t => string.Equals(t.Copy.GetParent()?.Name.ToString(), site.Node, StringComparison.OrdinalIgnoreCase))?.Pool
+            ? _director.Site.Targets.FirstOrDefault(t => string.Equals(Site.KeyOf(t), site.Node, StringComparison.OrdinalIgnoreCase))?.Pool
             : current.Source;
     }
 

@@ -42,6 +42,10 @@ public sealed record LabSpec
     /// <summary><c>--debug-models[=name,…]</c>: a generated world stands a row of our generated models at its first
     /// pad. Null = flag absent; empty = every model; else the comma-separated model names, repeats kept.</summary>
     public string? DebugModels { get; private set; }
+
+    /// <summary><c>--debug-crops=rows|crossed[,noshells]</c>: a biome profile's crops draw as the crop rows' cards or
+    /// the crossed wheat cards, and with <c>noshells</c> no far shells. Null = flag absent, the profile's own look.</summary>
+    public string? DebugCrops { get; private set; }
     /// <summary><c>--debug-ainets[=name,…]</c>: open the AI patrol-net overlay (F13) at
     /// launch. Null = flag absent; empty = every net; else the comma-separated net names to
     /// build.</summary>
@@ -329,6 +333,7 @@ public sealed record LabSpec
         else if (arg == "--debug-dzpaths") { DebugDzPaths = true; }
         else if (arg == "--debug-models") { DebugModels ??= ""; }
         else if (arg.StartsWith("--debug-models=")) { DebugModels = arg["--debug-models=".Length..]; }
+        else if (arg.StartsWith("--debug-crops=")) { DebugCrops = arg["--debug-crops=".Length..]; }
         else if (arg == "--debug-ainets") { DebugAiNets ??= ""; }
         else if (arg.StartsWith("--debug-ainets=")) { DebugAiNets = arg["--debug-ainets=".Length..]; }
         else if (arg == "--debug-targets") { DebugTargets = true; }

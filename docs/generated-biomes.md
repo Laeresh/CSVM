@@ -43,6 +43,10 @@ too, so a new group never changes an older biome.
      `GeneratedWorld.Ground`: its own profile group (inert at `seed_share` 0 in the other biomes), its textures as
      optional `grounds` entries the profile names only where it lays them, and its own materials added only on a world
      that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
+   - A ground grows Rich ground cover through its own `grounds` entry: `cover` (`grass`, `crop` or `wheat`), with
+     `cover_height` and `cover_keep`. The picks come ahead of the borrowed chapter's, cards only, and a generated
+     world grows them unmasked; row crops also draw far shells past the cards. Cover is render-side, so no hash moves.
+     The Plains' wheat, stubble and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
      ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
      carved the ground (hills, highlands, breaks, a butte), so flat tiles never turn.
@@ -105,11 +109,21 @@ too, so a new group never changes an older biome.
   (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
   cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
   other biomes set to 0.
+- Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
+  (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
+  as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
+  with Rich on. They are never solid, as no tree card is.
 
 ## What a biome offers missions
 
-- Landmarks a mission can name (a volcano for a patrol waypoint or a zeppelin's circuit), exposed read-only from the
-  solved world.
+- Landmarks a mission can name (a volcano, or a grain town's timber elevator), exposed read-only from the solved world.
+  Each gets a circuit route a patrol flies: a ring round the volcano's foot, or 500 m round the elevator, joined to the
+  nearest lane (`GeneratedSites`).
+- Settlements a strike or a ground defence can name beside the pads (`SiteCatalogue.Settlements`), drawn on their own
+  `settlements` stream so a biome without them draws as before. A strike draws a pirate base, a town or the pads, each as
+  likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
+  enemy team for that sortie only; a town holds the sortie's placed buildings (a medium pad's count) in its back lots,
+  the town's own buildings staying scenery.
 - Flat pads for bases in three sizes: small and medium field pads (60 m and 170 m radius) levelled in world space, and
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.

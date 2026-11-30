@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// Trees on a generated world's survey grid (counts: <see cref="BiomeProfile.TreeTune"/>). Shelterbelts of parallel rows
+/// stand along some section lines and north and west of some farmsteads, cedars outside taller broadleaves. A cluster
+/// stands by each farmstead's house, dead at derelict farms and pirate bases. Never solid, as a chapter's tree cards are
+/// not, and placed on the first <see cref="Follow"/>, outside the deterministic world. Rich on draws the model inside the
+/// 3D Scenery band, its stand-in past it; Rich off draws the stand-in everywhere, as a chapter its card.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedTrees.cs.
+/// </summary>
+public sealed class GeneratedTrees
+{
+    /// <summary>TUNE. The far stand-ins' cells: they reach several kilometres, so a cell holds a few sections.</summary>
+    public const float FarCellM = 2048f;
+
+    private const float Q = GeneratedWorld.MeshMetres;
+
+    // TUNE. The trees' authored fade in metres, stretched by the clutter fade scale. A belt still reads from a few
+    // kilometres up.
+    private static readonly Vector2 FadeMin = new(4000f, 5000f), FadeMax = new(4500f, 5500f);
+
+    // Each species' model (chapter folder, near name), its far stand-in and its width for the sun-side gain.
+    private static readonly (string Chapter, string Near, string Far, float Width)[] Models =
+    {
+        ("C5", "citytree", "citytree_far", 9f),
+        ("PLAINS", "cedar", "cedar_far", 5f),
+        ("PLAINS", "deadtree", "deadtree_far", 6f),
+    };
+
+    private readonly GeneratedWorld.Grid _grid;
+    private readonly List<(Look Look, MultiMeshInstance3D Node, bool Far, float Radius)> _nodes = new();
+    private Look?[] _looks = Array.Empty<Look?>();
+    private bool _built;
+
+    private GeneratedTrees(GeneratedWorld.Grid grid)
+    {
+        _grid = grid;
+        Root.AddChild(NearRoot);
+        Root.AddChild(FarRoot);
+    }
+
+    /// <summary>The kinds of tree.</summary>
+    public enum Species
+    {
+        /// <summary>A cottonwood or elm, borrowed from C5's city tree.</summary>
+        Broadleaf,
+
+        /// <summary>A red cedar, a belt's outer rows.</summary>
+        Cedar,
+
+        /// <summary>A leafless dead tree.</summary>
+        Dead,
+    }
+
+    /// <summary>The node every tree cell stands under.</summary>
+    public Node3D Root { get; } = new() { Name = "generated_trees" };
+
+    /// <summary>The near models' cells, shown while Rich is on.</summary>
+    public Node3D NearRoot { get; } = new() { Name = "near" };
+
+    /// <summary>The far stand-ins' cells.</summary>
+    public Node3D FarRoot { get; } = new() { Name = "far" };
+
+    /// <summary>Every tree placed, empty until the first <see cref="Follow"/>.</summary>
+    public IReadOnlyList<Tree> Trees { get; private set; } = Array.Empty<Tree>();
+
+    /// <summary>The trees over a generated world whose profile stands any, else null.</summary>
+    public static GeneratedTrees? Create(GameZ gamez) =>
+        gamez.Generated is { } grid && Stands(grid.Profile.Trees) ? new GeneratedTrees(grid) : null;
+
+    /// <summary>Places and builds the trees the first time, then shows the near models exactly while Rich is on. The
+    /// materials take the standing 3D Scenery band, none with Rich off, so the stand-in draws at every distance.</summary>
+    public void Follow()
+    {
+        if (!_built)
+            Build();
+        bool rich = VegetationQualitySetting.RichOn;
+        NearRoot.Visible = rich;
+        foreach (var look in _looks.OfType<Look>())
+        {
+            look.Near.SetShaderParameter(VegetationModels.BandParam, rich ? VegetationModels.Band : Vector2.Zero);
+            look.Far.SetShaderParameter(VegetationModels.BandParam, rich ? VegetationModels.Band : Vector2.Zero);
+        }
+        float band = VegetationModels.Band.Y, scaleSq = EffectsLevel.RegisteredScaleSq;
+        foreach (var (_, node, far, radius) in _nodes)
+        {
+            float faded = ClutterInstances.RangeEnd(true, false, FadeMax.Y * FadeMax.Y, radius, scaleSq);
+            faded = faded > 0f ? faded : FadeMax.Y + radius;
+            node.VisibilityRangeEnd = far ? faded : MathF.Min(faded, band + radius);
+        }
+    }
+
+    /// <summary>Every tree on <paramref name="g"/>, on a seeded stream of its own. The section-line belts come first, then
+    /// each farmstead's windbreak and yard trees.</summary>
+    internal static List<Tree> Place(GeneratedWorld.Grid g)
+    {
+        var t = g.Profile.Trees;
+        var trees = new List<Tree>();
+        if (!Stands(t))
+            return trees;
+        var rng = new Random(unchecked((g.Seed * 7919) + 53));
+        int n = g.Quads, border = (int)MathF.Round(g.BorderMetres / Q);
+        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+        int[] Sections(IReadOnlyList<(int Edge, int Level)> lines) =>
+            lines.Where(l => l.Level == 2 && l.Edge > border && l.Edge < n - border).Select(l => l.Edge).ToArray();
+        var xs = Sections(g.SurveyX);
+        var zs = Sections(g.SurveyZ);
+        var claims = g.Settlements.Select(s => s.Area.Grow(10f)).ToList();
+
+        // Section-line belts, one draw per mile of line between crossings, on a seeded side.
+        foreach (var (lines, across, alongX) in new[] { (xs, zs, false), (zs, xs, true) })
+        {
+            var ends = new List<int> { border };
+            ends.AddRange(across);
+            ends.Add(n - border);
+            foreach (int line in lines)
+            {
+                for (int k = 0; k + 1 < ends.Count; k++)
+                {
+                    if (rng.NextDouble() >= t.BeltShare)
+                        continue;
+                    float side = rng.Next(2) == 0 ? 1f : -1f;
+                    var (a, b) = alongX
+                        ? (low + (new Vector2(ends[k], line) * Q), low + (new Vector2(ends[k + 1], line) * Q))
+                        : (low + (new Vector2(line, ends[k]) * Q), low + (new Vector2(line, ends[k + 1]) * Q));
+                    var outward = alongX ? new Vector2(0f, side) : new Vector2(side, 0f);
+                    Belt(g, t, a, b, outward, rng.Next(t.RowsMin, Math.Max(t.RowsMin, t.RowsMax) + 1), rng, claims, trees);
+                }
+            }
+        }
+
+        // A farmstead's windbreak stands on its yard's north (-z) and west (-x) sides, never on its track's side. Its
+        // yard trees stand about the house, dead at a derelict farm or a pirate base.
+        foreach (var farm in g.Settlements.Where(s => s.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base))
+        {
+            var yard = farm.Area;
+            if (farm.Kind == GeneratedSettlements.Farm && rng.NextDouble() < t.FarmBeltShare)
+            {
+                var own = claims.Where(c => !c.Encloses(yard)).ToList();
+                if (farm.Front != new Vector2(0f, -1f))
+                    Belt(g, t, yard.Position + new Vector2(-24f, 0f), new Vector2(yard.End.X + 24f, yard.Position.Y), new Vector2(0f, -1f), t.RowsMin, rng, own, trees, 6f);
+                if (farm.Front != new Vector2(-1f, 0f))
+                    Belt(g, t, yard.Position + new Vector2(0f, -24f), new Vector2(yard.Position.X, yard.End.Y + 24f), new Vector2(-1f, 0f), t.RowsMin, rng, own, trees, 6f);
+            }
+            YardTrees(g, t, farm, rng, trees);
+        }
+        return trees;
+    }
+
+    /// <summary>Whether a profile's tree tune stands any tree.</summary>
+    internal static bool Stands(BiomeProfile.TreeTune t) =>
+        (t.BeltShare > 0 && t.RowsMax > 0) || (t.FarmBeltShare > 0 && t.RowsMin > 0) || t.YardTreesMax > 0 || t.DeadMax > 0;
+
+    /// <summary>Whether a tree may stand at <paramref name="p"/>: inside the border strip, on a clear quad that is no yard.
+    /// The quad is no steeper than the tune's slope, off every claim and no nearer a track than its clearance.</summary>
+    internal static bool Clear(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, Vector2 p, IReadOnlyList<Rect2> claims)
+    {
+        int border = (int)MathF.Round(g.BorderMetres / Q);
+        int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q);
+        return qx >= border && qz >= border && qx < g.Quads - border && qz < g.Quads - border && g.SettleClear(qx, qz) && !g.YardAt(qx, qz)
+            && g.QuadSlope(qx, qz) <= t.MaxSlope && !claims.Any(c => c.HasPoint(p)) && !GeneratedSettlements.TrackNear(g, p, t.TrackClear);
+    }
+
+    // Rows parallel to a to b, stepping out along outward from the tune's offset (or offset). The middle rows are tall
+    // broadleaves, the next ones lower, the outermost cedars. Alternate rows stagger by half a step; every tree jitters.
+    private static void Belt(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, Vector2 a, Vector2 b, Vector2 outward, int rows, Random rng,
+        IReadOnlyList<Rect2> claims, List<Tree> trees, float? offset = null)
+    {
+        float length = a.DistanceTo(b), mid = (rows - 1) / 2f;
+        var dir = (b - a) / length;
+        for (int r = 0; r < rows; r++)
+        {
+            float d = MathF.Abs(r - mid);
+            var species = rows > 1 && d >= mid - 0.01f ? Species.Cedar : Species.Broadleaf;
+            float scale = species == Species.Cedar ? Lerp(rng, 0.85f, 1.1f) : d < 0.6f ? Lerp(rng, 1.3f, 1.6f) : Lerp(rng, 0.95f, 1.2f);
+            float across = (offset ?? t.OffsetMetres) + (r * t.RowMetres);
+            for (float s = (r % 2) * t.TreeMetres * 0.5f; s < length; s += t.TreeMetres)
+            {
+                var p = a + (dir * (s + Lerp(rng, -1f, 1f))) + (outward * (across + Lerp(rng, -0.6f, 0.6f)));
+                float size = scale * Lerp(rng, 0.9f, 1.1f);
+                bool mirror = rng.Next(2) == 0;
+                if (Clear(g, t, p, claims))
+                    trees.Add(new Tree(Foot(g, p), size, species, mirror));
+            }
+        }
+    }
+
+    // A few trees round the farmstead's house, clear of its models, its lane and each other, inside the yard.
+    private static void YardTrees(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, GeneratedSettlements.Settlement farm, Random rng, List<Tree> trees)
+    {
+        bool dead = farm.Kind != GeneratedSettlements.Farm;
+        int want = dead ? rng.Next(t.DeadMin, Math.Max(t.DeadMin, t.DeadMax) + 1) : rng.Next(t.YardTreesMin, Math.Max(t.YardTreesMin, t.YardTreesMax) + 1);
+        var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && farm.Area.HasPoint(new Vector2(o.Position.X, o.Position.Z))).ToList();
+        if (want <= 0 || models.FirstOrDefault(o => o.Name.StartsWith("house", StringComparison.Ordinal)) is not { Name: not null } house)
+            return;
+        var inside = farm.Area.Grow(-4f);
+        var placed = new List<Vector2>();
+        for (int tries = 0; tries < 40 && placed.Count < want; tries++)
+        {
+            float angle = Lerp(rng, 0f, Mathf.Tau), radius = Lerp(rng, 10f, 22f);
+            var p = new Vector2(house.Position.X, house.Position.Z) + (new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius);
+            float scale = dead ? Lerp(rng, 0.8f, 1.1f) : Lerp(rng, 0.9f, 1.4f);
+            bool mirror = rng.Next(2) == 0;
+            if (!inside.HasPoint(p) || models.Any(o => p.DistanceTo(new Vector2(o.Position.X, o.Position.Z)) < o.Radius + 4f)
+                || placed.Any(q => q.DistanceTo(p) < 7f) || GeneratedSettlements.TrackNear(g, p, 6f))
+                continue;
+            placed.Add(p);
+            trees.Add(new Tree(Foot(g, p), scale, dead ? Species.Dead : Species.Broadleaf, mirror));
+        }
+    }
+
+    private static Vector3 Foot(GeneratedWorld.Grid g, Vector2 p) => new(p.X, g.HeightAt(p.X, p.Y) - 0.2f, p.Y);
+
+    private static float Lerp(Random rng, float a, float b) => a + ((b - a) * (float)rng.NextDouble());
+
+    // A tree's material: lit, fogged and scaled by its basis, the clutter scale alone fading it as the city tree does.
+    private static ShaderMaterial Material(VegetationModels.Model model, float width, bool far)
+    {
+        var material = VegetationModels.Material(model, lit: true, fogged: true, cardWidth: width, far: far, scaled: true);
+        material.SetShaderParameter(VegetationModels.ReachParam, 1f);
+        return material;
+    }
+
+    // Places the trees and draws them: near models in the vegetation models' cells, far stand-ins in larger ones.
+    private void Build()
+    {
+        _built = true;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Trees = Place(_grid);
+        long placed = System.Diagnostics.Stopwatch.GetTimestamp();
+        _looks = Models.Select(m => VegetationModels.ForMean(m.Chapter, m.Near, null) is { } near && VegetationModels.ForMean(m.Chapter, m.Far, null) is { } far
+            ? new Look(near.Mesh, Material(near, m.Width, false), far.Mesh, Material(far, m.Width, true)) : null).ToArray();
+        var bins = new Dictionary<(bool Far, int X, int Z, Species S), List<(Transform3D Xf, Color Custom)>>();
+        foreach (var tree in Trees)
+        {
+            if (_looks[(int)tree.Species] == null)
+                continue;
+            var o = tree.At;
+            // The shader turns each tree by its origin and mirrors by the basis' X sign.
+            var xf = new Transform3D(Basis.FromScale(new Vector3(tree.Mirror ? -tree.Scale : tree.Scale, tree.Scale, tree.Scale)), o);
+            var fade = ClutterKindProps.FadeThresholds(FadeMin, FadeMax, (float)((o.X * 0.37f) + (o.Z * 0.61f) - MathF.Floor((o.X * 0.37f) + (o.Z * 0.61f))));
+            var custom = new Color(fade.X, fade.Y, fade.Z, 0f);
+            Add((false, (int)MathF.Floor(o.X / VegetationModels.CellM), (int)MathF.Floor(o.Z / VegetationModels.CellM), tree.Species), xf, custom);
+            Add((true, (int)MathF.Floor(o.X / FarCellM), (int)MathF.Floor(o.Z / FarCellM), tree.Species), xf, custom);
+        }
+        foreach (var ((far, _, _, species), list) in bins)
+        {
+            var look = _looks[(int)species]!;
+            var mesh = far ? look.FarMesh : look.NearMesh;
+            var box = mesh.GetAabb();
+            float reach = 1.7f * MathF.Max(box.Position.Length(), box.End.Length());
+            var bounds = new Aabb(list[0].Xf.Origin, Vector3.Zero);
+            foreach (var (xf, _) in list)
+                bounds = bounds.Expand(xf.Origin);
+            bounds = bounds.Grow(reach);
+            var centre = bounds.GetCenter();
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = mesh, InstanceCount = list.Count };
+            mm.Buffer = CityDressing.Buffer(list, centre);
+            var group = far ? FarRoot : NearRoot;
+            var node = new MultiMeshInstance3D
+            {
+                Name = $"{species}_{group.GetChildCount()}",
+                Multimesh = mm,
+                MaterialOverride = far ? look.Far : look.Near,
+                Position = centre,
+                CastShadow = VegetationModels.Casting,
+                Layers = VegetationModels.Layer,
+            };
+            group.AddChild(node);
+            _nodes.Add((look, node, far, (bounds.Size * 0.5f).Length()));
+        }
+        Log.Info("world", $"generated trees: {Trees.Count} placed ({string.Join(", ", Trees.GroupBy(x => x.Species).OrderBy(x => x.Key).Select(x => $"{x.Key} {x.Count()}"))}) in {NearRoot.GetChildCount()} near and {FarRoot.GetChildCount()} far nodes, place ms={System.Diagnostics.Stopwatch.GetElapsedTime(start, placed).TotalMilliseconds:0} build ms={System.Diagnostics.Stopwatch.GetElapsedTime(placed).TotalMilliseconds:0}{(_looks.Any(l => l == null) ? "; a species' model is missing and draws none" : "")}");
+
+        void Add((bool, int, int, Species) key, Transform3D xf, Color custom)
+        {
+            if (!bins.TryGetValue(key, out var list))
+                bins[key] = list = new();
+            list.Add((xf, custom));
+        }
+    }
+
+    /// <summary>One tree: its foot, its scale on the model, its species and whether it is mirrored.</summary>
+    public readonly record struct Tree(Vector3 At, float Scale, Species Species, bool Mirror);
+
+    // A species' near and far meshes and their materials.
+    private sealed record Look(Mesh NearMesh, ShaderMaterial Near, Mesh FarMesh, ShaderMaterial Far);
+}

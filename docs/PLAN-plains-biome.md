@@ -152,12 +152,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the settlement
 
 7. ☑ D7 Farmsteads, towns and pirate bases on the grid
-8. ☐ D8 Shelterbelts and farmstead trees
-11. ☐ D11 Crops on the fields, explored
+8. ☑ D8 Shelterbelts and farmstead trees
+11. ☑ D11 Crops on the fields, explored
 
 ### Wave E, missions
 
-9. ☐ E9 Elevator landmarks, town and pirate-base sites
+9. ☑ E9 Elevator landmarks, town and pirate-base sites
 10. ☐ E10 The Amarillo port, and every career job flown
 
 ## Dependency and parallelism notes
@@ -532,7 +532,7 @@ script pass; the draw cost does not register here.
 The desert's and islands' hashes over seeds 1 to 40 (the A1 harness) are unchanged. Montage:
 `Z:\CSVM\.scratchKeep\plains-brief\d7\d7_montage.png`. A Deck frame-time check at the shipped density is owed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 01c15b638, which holds D7, passed in 432.5 s: units 9820 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** About one farmstead per section (a third derelict), 2 to 4 grain towns and 2 to 4 pirate bases
 at derelict farms (tents and crates beside them) stand on the grid, all profile values.
@@ -555,7 +555,41 @@ hash unmoved; `-Quick`.
 
 **⚠ Traps.** Density is frame time on the Deck; measure before raising it.
 
-## D8 ☐ Shelterbelts and farmstead trees
+## D8 ☑ Shelterbelts and farmstead trees
+
+**Landed.** `CSVM/src/Mech3/GeneratedTrees.cs` and a new profile group, `trees` (all 0 in the desert and islands, so
+`Create` gives null there). Rows do not ride the plant scatter: `ClutterBuilder.Along` keeps lattice candidates by a
+weight, which scatters a band rather than laying rows, and its stamps are added kinds that draw only under Rich and need a
+chapter card, which no plains species has. So the trees have their own placement, `GeneratedTrees.Place` (pure), run on the
+first follow on its own `Random(seed*7919+53)` and outside the grid, so no hash, site or golden can move. Shelterbelts
+stand along `belt_share` 0.15 of the section-line miles (one draw per mile between crossings, on a seeded side) and on
+the north (-z) and west (-x) sides of `farm_belt_share` 0.5 of the living farmsteads, never the side their track runs:
+`rows_min` 3 to `rows_max` 5 rows `row_metres` 4.5 apart from `offset_metres` 10 off the line (6 m off a yard), a
+tree every `tree_metres` 5, alternate rows staggered and every tree jittered, about 14 to 23 m across the crowns. The
+outermost rows are cedars, the middle row tall broadleaves (scale 1.3 to 1.6, 12 to 15 m), lower broadleaves between.
+Every tree keeps inside the border strip on a `SettleClear` quad no steeper than `max_slope` 0.12 and no yard, off every
+settlement's area grown 10 m (towns, a barn's approach) and `track_clear` 8 m from any track, so a belt gaps at crossing
+tracks, lanes, pads and the breaks. Each living farmstead's yard takes `yard_trees_min` 3 to `yard_trees_max` 6
+broadleaves 10 to 22 m round its house, clear of its models and lane; a derelict farm or pirate base `dead_min` 1 to
+`dead_max` 3 dead trees.
+
+Models: the broadleaf (cottonwood, elm) reuses C5's `citytree` and `citytree_far`; `data/vegetation_models/plainstree.py`
+adds `PLAINS/cedar` (36 triangles) and `PLAINS/deadtree` (232), with `_far` stand-ins (11 and 30), written under
+Blender 5.3. Rich on and off follow the chapters, whose trees stand in both modes (the original's cards) and gain near 3D
+models under Rich: Rich on draws each near model inside the 3D Scenery band and its stand-in past it, Rich off hides the
+near cells and draws the stand-in at every distance, as an Original card. The material is `VegetationModels`' with a
+new `scaled` flag (the instance basis sets the size), lit and fogged, under an authored 4 to 5.5 km fade the clutter
+scale stretches. Never solid, as no chapter tree card is; craters and the map edge leave them.
+
+Over seeds 1 to 20: 15,418 to 30,058 trees a world (mean 23,000): broadleaves 6,780 to 14,443, cedars 8,591 to 15,561,
+dead 30 to 59, 221 to 311 in yards; placement takes 60 to 270 ms on the first follow. The desert's and islands' hashes
+over seeds 1 to 40 (the A1 harness) are unchanged.
+
+Frame time on the user's PC (RTX 5080), seed 1, Enhanced and Rich, `--perf --no-vsync`, the shipped counts against every `trees` count 0 through `--debug-biome` from the same pose, medians of the settled windows (PERF-9). 290 m up over a farmstead with its windbreak and a section belt: `frame_ms` 1.56 and 1.84 against 1.55 and 1.62, `gpu_ms` 0.98 and 0.99 against 0.98 in both, a third pair (2.58 against 3.49, off the higher) disturbed by outside load. 400 m up looking over a belt at range: 1.91 against 1.87 and 1.88, `gpu_ms` 1.10 against 0.98 and 0.99. The cost sits inside the noise on this GPU, about 0.1 ms of GPU at most; first follow pays the placement (110 to 170 ms in game) and about 150 ms of build. A Deck frame-time check at the shipped density is owed.
+
+Montage: `Z:\CSVM\.scratchKeep\plains-brief\d8\d8_montage.png` (the overview from 3.2 km, a section belt at about 150 m with Rich on and off, a farmstead with its yard trees and windbreak, a derelict farm's dead trees, the perf pose, beside shelterbelt-01 to 04, farmstead-04 and derelict-01).
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Windbreak tree rows along some section lines and round farmsteads, and a tree cluster at each
 farmstead (dead at derelict farms), under Rich and with Rich off.
@@ -571,7 +605,23 @@ generators exist. <TODO: whether rows along a line fit the plant scatter or need
 
 **⚠ Traps.** <TODO>
 
-## D11 ☐ Crops on the fields, explored
+## D11 ☑ Crops on the fields, explored
+
+**Landed.** A profile ground names its Rich cover (`cover`, `cover_height`, `cover_keep` on `grounds.*`),
+which `GeneratedWorld.CoverPicks` turns into cards-only picks ahead of the chapter's. The Plains grow `wheat` on ripe
+(0.8) and young (0.45) wheat, short half-kept stubble (0.2, 0.45) and short sparse prairie grass (0.7, 0.6); fallow and
+scoured earth stay bare. `wheat` is a third `GroundCover.Cover`: the crops' lattice and art, each card two quads crossed
+35 degrees about its row and dithered out edge on, so a row keeps its body from every heading. Turned fields need nothing:
+the lattice lives in texture space, so B4's u/v swap turns the cards with the painted rows. A generated world grows its
+picks unmasked (its mask is density noise). `GroundCoverShells.BuildFar` draws shells over the crops in the far band
+only, fading in over 90 to 120 m as the cards fade out and gone by 420 m. `--debug-crops=rows|crossed[,noshells]`
+switches to C1's card rows or drops the far shells. Desert and islands hashes unmoved (seeds 1 to 40); C1's crop field at the same pose is
+pixel-identical before and after. On the RTX 5080 at 2560x1440 the cover costs no GPU time (median `gpu_ms` 2.40 against
+3.00 with Ground Cover off at 2 m over ripe wheat, 3.8 against 4.2 at 30 m: the cards hide the ground they stand on);
+the far shells add 0.15 to 0.4 ms over the crossed cards alone. The Deck check is owed.
+Montage: `Z:\CSVM\.scratchKeep\plains-brief\d11\`.
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Standing crops on B4's fields under Rich, near the camera: wheat rows on ripe and young wheat
 (gold and green), short straw on stubble, bare fallow, judged in a montage at low altitude. An
@@ -612,7 +662,36 @@ goldens. A card row that ignores B4's u/v swap runs across the painted rows.
 
 # Wave E, missions
 
-## E9 ☐ Elevator landmarks, town and pirate-base sites
+## E9 ☑ Elevator landmarks, town and pirate-base sites
+
+**Landed.** Career side only; `GeneratedWorld` is untouched. `GeneratedSites.From` names each town's timber elevator (the
+`elevator_timber` object inside the town's area) as a landmark of kind `elevator` after the grid's own, and `Circuit` gives
+it a ring of `ElevatorRing` 500 m joined to the nearest lane, net `gen_elevator_<n>`; a patrol on a catalogue with
+circuits flies one, the drawn route index picking among them (one volcano at most, so the islands draw as before). The
+catalogue offers the grid's towns and pirate bases as `SiteCatalogue.Settlements` (`SettlementSite`: kind, middle, the
+claimed square's half diagonal as radius, clearance height). `MissionGenerator.SettlementFor` draws on its own
+`settlements` stream: a strike takes a pirate base, a town or the pads as before, each as likely; a ground defence a town
+or the pads; a catalogue without settlements (every chapter, the desert, the islands) draws nothing. What each targets:
+- **Strike on a pirate base:** the base's own models, every `pm_` root within its radius (its house, barn, windmill and
+  bins, derelict, and its tents and crates), put on the enemy team by `Site.AdoptCamp` for that sortie only, so the world
+  as laid stays neutral and no hash moves. Only the flak is placed, 200 m round the base. The briefing pins the base.
+- **Strike on a town:** the sortie's own supply dumps (a medium pad's 3 or 4) in a ring in the town's back lots, as on a
+  pad: a town held by pirates, their stores the target. The town's buildings stay scenery.
+- **Ground defence at a town:** the client's supply dumps there, the same ring, with its flak.
+
+Why the town is not its own targets: the loss share (`SiteLost`) counts the site's buildings and raiders aim through the
+`career_target_*` holder bias, so a town of 15 to 20 generated buildings would make the defence near unlosable and need a
+second bias path; the placed dumps reuse both unchanged.
+
+Seeds, Plains world 3 (`--stage=generated:plains,3`, 3 towns and 3 bases unpinned; a strike's airfield pin moves the
+settlements): `--career-seed=35` strikes the pirate base at (-9728, -448), threat 1, 14 of its models the targets and no flak;
+`--career-seed=14` strikes the town at (-8064, -4416) with 3 dumps; `--career-seed=4` defends the town at (-3200, -1152) with 3
+dumps; `--career-seed=16` patrols `gen_elevator_0`. A temporary engine suite (`.scratchKeep\plains-brief\e9\E9ProbeSuites.cs.txt`)
+won all four (every target destroyed, every enemy down) with engine errors clean. The desert's and islands' hashes over
+seeds 1 to 40 are unchanged (`ALL dd099f9d…`). Captures of world 3's base at (-11584, -7680) burning, from about 185 m:
+`Z:\CSVM\.scratchKeep\plains-brief\e9\base_burning_f150.png` and `_f300.png` (damage-lab freecam, its panel in the frame).
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Each town's elevator is a landmark (patrol waypoint, zeppelin circuit); a town and a pirate base
 are sites a strike or ground defence can name, beside the pads.

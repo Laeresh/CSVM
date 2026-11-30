@@ -49,6 +49,9 @@ public sealed class WorldSession
     /// <summary>A generated world's stones (<see cref="GeneratedStones"/>), null on a chapter's own world.</summary>
     public GeneratedStones? Stones { get; private set; }
 
+    /// <summary>A generated world's trees (<see cref="GeneratedTrees"/>), null where its profile stands none.</summary>
+    public GeneratedTrees? Trees { get; private set; }
+
     /// <summary>A generated world's destructible models (<see cref="GeneratedModels"/>), null where none stands.</summary>
     public GeneratedModels? Models { get; private set; }
 
@@ -259,6 +262,10 @@ public sealed class WorldSession
         s.Stones = GeneratedStones.Create(gamez, builder.Scene);
         if (s.Stones != null)
             root.AddChild(s.Stones.Root);
+        // A generated world's trees, placed on the first follow whatever the Vegetation Quality.
+        s.Trees = GeneratedTrees.Create(gamez);
+        if (s.Trees != null)
+            root.AddChild(s.Trees.Root);
         // The transparency census a draw-order question is read against. It says which classes this
         // chapter carries, and which of them an isolation run left out.
         string hidden = o.HiddenAlpha == SceneBuilder.TransparencyClass.None

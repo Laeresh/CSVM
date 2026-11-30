@@ -76,6 +76,24 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"islands_max\": 5", "\"islands_max\": 2")));
     }
 
+    /// <summary>A ground naming a cover adds a cards-only pick on the texture its quads carry, with its height and keep.
+    /// It comes ahead of the chapter's own picks. The desert names none, and a cover that is not a cover kind is refused.</summary>
+    [Fact]
+    public void AGroundsCoverBecomesAPickOnItsTexture()
+    {
+        var plains = BiomeProfile.Named("plains")!;
+        var picks = GeneratedWorld.CoverPicks(plains);
+        Assert.Equal(new CoverPick("terpat04.tif", GroundCover.Cover.Grass, CardsOnly: true, Height: 0.7f, Keep: 0.6f), picks.Single(p => p.Texture == "terpat04.tif"));
+        Assert.Equal(new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Wheat, CardsOnly: true, Height: 0.8f), picks.Single(p => p.Texture == "plains_wheat_ripe.tif"));
+        Assert.DoesNotContain(picks, p => p.Texture.StartsWith("plains_fallow", StringComparison.Ordinal) || p.Texture.StartsWith("plains_scoured", StringComparison.Ordinal));
+        var chapter = new VegetationEntry { Cover = new[] { new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Grass) } };
+        Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("plains_wheat_ripe.tif")!.Grows);
+        Assert.Empty(GeneratedWorld.CoverPicks(BiomeProfile.Named("desert")!));
+        string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"desert_paved\"", "\"texture\": \"desert_paved\", \"cover\": \"hay\"");
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json));
+        Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("hay", "crop"))).Single().Grows);
+    }
+
     /// <summary>Every known biome has its tile set beside its profile. A biome is found by name in any case, the same profile
     /// each time, and a name no profile has finds none.</summary>
     [Fact]
@@ -123,7 +141,8 @@ public class BiomeProfileTests
         var desert = BiomeProfile.Load(DesertPath);
         Assert.Equal(new[] { "sea.coast_cells", "sea.knot_corners", "sea.islands_min", "sea.islands_max", "sea.margin_cells", "volcanoes.cones",
             "pads.small_min", "pads.small_max", "pads.medium_min", "pads.medium_max", "pads.large_min", "pads.large_max", "mesas.count_min", "mesas.count_max", "fields.split",
-            "settlements.towns_min", "settlements.towns_max", "settlements.bases_min", "settlements.bases_max", "settlements.barns_min", "settlements.barns_max" },
+            "settlements.towns_min", "settlements.towns_max", "settlements.bases_min", "settlements.bases_max", "settlements.barns_min", "settlements.barns_max",
+            "trees.rows_min", "trees.rows_max", "trees.yard_trees_min", "trees.yard_trees_max", "trees.dead_min", "trees.dead_max" },
             BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));
         Assert.DoesNotContain(BiomeProfile.Numbers, n => n.Key.StartsWith("map.sea_colour", StringComparison.Ordinal));
         Assert.Equal((130.0, 0.7, 2.0), (desert.Number("hills.depth"), desert.Number("rock_slope"), desert.Number("sea.noise_gain")));

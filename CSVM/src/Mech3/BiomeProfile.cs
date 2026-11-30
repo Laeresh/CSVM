@@ -127,6 +127,8 @@ public sealed record BiomeProfile
 
     public required SettlementTune Settlements { get; init; }
 
+    public required TreeTune Trees { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -161,6 +163,11 @@ public sealed record BiomeProfile
             || p.Fields.TrackEdge.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
+        }
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured }
+            .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
+        {
+            throw new JsonException("a ground's cover is grass or crop");
         }
 
         return p;
@@ -323,13 +330,20 @@ public sealed record BiomeProfile
     }
 
     /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
-    /// answers, and the name its bare quads take. A bare quad draws the same picture under a name nothing keys on.</summary>
+    /// answers, and the name its bare quads take. A bare quad draws the same picture under a name nothing keys on.
+    /// <see cref="Cover"/> names the ground cover it grows under Rich, <c>grass</c> or <c>crop</c>. Its height is a
+    /// share of that cover's, and its keep the share of lattice points that grow.</summary>
     public sealed record GroundLook
     {
         public required string Texture { get; init; }
         public string? Replaces { get; init; }
         public string? Bare { get; init; }
         public string? Edge { get; init; }
+        public string? Cover { get; init; }
+
+        // Nullable, so the lab's number list (NumbersOf) leaves them out: a biome without the ground has no number there.
+        public float? CoverHeight { get; init; }
+        public float? CoverKeep { get; init; }
     }
 
     /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground
@@ -724,5 +738,29 @@ public sealed record BiomeProfile
         public required int BarnsMin { get; init; }
         public required int BarnsMax { get; init; }
         public required float BarnApproach { get; init; }
+    }
+
+    /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
+    /// section-line miles and north and west of <see cref="FarmBeltShare"/> of the living farmsteads. A belt has
+    /// <see cref="RowsMin"/> to <see cref="RowsMax"/> rows <see cref="RowMetres"/> apart, a tree every <see cref="TreeMetres"/>.
+    /// Its first row stands <see cref="OffsetMetres"/> off its line. A farmstead's yard holds <see cref="YardTreesMin"/> to
+    /// <see cref="YardTreesMax"/> trees, a derelict one's <see cref="DeadMin"/> to <see cref="DeadMax"/> dead ones. No tree
+    /// stands within <see cref="TrackClear"/> metres of a track or on a quad steeper than <see cref="MaxSlope"/>.
+    /// All counts 0 stand none.</summary>
+    public sealed record TreeTune
+    {
+        public required double BeltShare { get; init; }
+        public required double FarmBeltShare { get; init; }
+        public required int RowsMin { get; init; }
+        public required int RowsMax { get; init; }
+        public required float RowMetres { get; init; }
+        public required float TreeMetres { get; init; }
+        public required float OffsetMetres { get; init; }
+        public required float TrackClear { get; init; }
+        public required float MaxSlope { get; init; }
+        public required int YardTreesMin { get; init; }
+        public required int YardTreesMax { get; init; }
+        public required int DeadMin { get; init; }
+        public required int DeadMax { get; init; }
     }
 }

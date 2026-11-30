@@ -4,15 +4,15 @@
   "spawn_altitude": 600,
   "lane_clearance": 150,
   "grounds": {
-    "sand": { "replaces": "terpat04", "texture": "plains_prairie", "bare": "plains_prairie_bare" },
+    "sand": { "replaces": "terpat04", "texture": "plains_prairie", "bare": "plains_prairie_bare", "cover": "grass", "cover_height": 0.7, "cover_keep": 0.6 },
     "scrub": { "replaces": "terpat01", "texture": "plains_drift", "bare": "plains_drift_bare", "edge": "plains_drift_edge" },
     "rock": { "replaces": "cliff01", "texture": "plains_breaks", "edge": "plains_breaks_edge" },
     "paved": { "texture": "desert_paved" },
     "beach": { "texture": "plains_drift", "edge": "plains_drift_edge" },
-    "wheat_ripe": { "texture": "plains_wheat_ripe" },
-    "wheat_young": { "texture": "plains_wheat_young" },
+    "wheat_ripe": { "texture": "plains_wheat_ripe", "cover": "wheat", "cover_height": 0.8 },
+    "wheat_young": { "texture": "plains_wheat_young", "cover": "wheat", "cover_height": 0.45 },
     "fallow": { "texture": "plains_fallow" },
-    "stubble": { "texture": "plains_stubble" },
+    "stubble": { "texture": "plains_stubble", "cover": "wheat", "cover_height": 0.2, "cover_keep": 0.45 },
     "scoured": { "texture": "plains_scoured" }
   },
   "rock_slope": 0.15,
@@ -86,5 +86,9 @@
   "settlements": {
     "farms_per_section": 1, "derelict_share": 0.33, "drought_lean": 0.3, "settle_slope": 0.06, "towns_min": 2, "towns_max": 4, "town_slope": 0.04,
     "bases_min": 2, "bases_max": 4, "barns_min": 1, "barns_max": 2, "barn_approach": 300
+  },
+  "trees": {
+    "belt_share": 0.15, "farm_belt_share": 0.5, "rows_min": 3, "rows_max": 5, "row_metres": 4.5, "tree_metres": 5, "offset_metres": 10,
+    "track_clear": 8, "max_slope": 0.12, "yard_trees_min": 3, "yard_trees_max": 6, "dead_min": 1, "dead_max": 3
   }
 }

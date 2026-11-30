@@ -146,6 +146,10 @@ public sealed record MissionSpec
     /// <summary>The base pads a strike's or a ground defence's buildings stand on, none where the catalogue offers no pad.</summary>
     public IReadOnlyList<PadSite> Pads { get; init; } = Array.Empty<PadSite>();
 
+    /// <summary>The town a strike's or a ground defence's buildings stand in, or the pirate base a strike destroys
+    /// (<see cref="MissionGenerator.SettlementFor"/>); null elsewhere. A base's own models are the strike's targets.</summary>
+    public SettlementSite? Settlement { get; init; }
+
     public required IReadOnlyList<MissionObjective> Objectives { get; init; }
 
     public required ReserveTrigger ReserveTrigger { get; init; }
