@@ -712,7 +712,8 @@ Accept. Poses `career:roster-ironman` and `career:roster-options` join `roster-b
 START passes the exact options, the controller path, the picked log's options. Agent runs on
 lc-c21: -Filter menu-original passed (units 9861, engine 36, goldens 14), -Filter career passed
 (engine 30). Captures for the user in the career worktree's `.scratch/legends/c21/`. The complete
-battery follows on the merged career branch.
+battery at 1bad32614 (A4, C21 and B13) passed in 346.9 s: units 9870 passed, 6 skipped; engine 620
+passed, 3 skipped, engine errors clean; goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
