@@ -404,8 +404,7 @@ page's SCRAP IT and Back use them (nothing is flown during a refit). The command
 **Verified.** `CareerIronmanTests` (12) and the engine suite `career-ironman` (an Ironman career in
 the suite's scratch store: the launch on disk before the world builds, no Restart, a pause-menu quit
 counted as the saved failure, a reopened career settling it). Agent run on lc-a2: -Filter career
-passed (units 9832, engine 30, goldens 14). The complete battery follows on the merged career
-branch.
+passed (units 9832, engine 30, goldens 14). The complete battery at 63ddbb309 (A2 and A3 with genworld's plains D8, E9, D11 and E10) passed in 322.8 s: units 9853 passed, 6 skipped; engine 620 passed, 3 skipped, engine errors clean; goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -466,7 +465,7 @@ contracts open): the shipped table, the five days, the warning stop, skipping by
 far start travelling early, refusals during an act, the same-day order with the held event coming
 due, the held collectors coming due, a failure keeping the mission, giving up, the store round trip
 and an older save. Agent run on lc-a3: -Filter career passed (units 9831, engine 29, goldens 14).
-The complete battery follows on the merged career branch.
+The complete battery at 63ddbb309 (A2 and A3 with genworld's plains D8, E9, D11 and E10) passed in 322.8 s: units 9853 passed, 6 skipped; engine 620 passed, 3 skipped, engine errors clean; goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
