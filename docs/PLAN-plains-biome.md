@@ -532,7 +532,7 @@ script pass; the draw cost does not register here.
 The desert's and islands' hashes over seeds 1 to 40 (the A1 harness) are unchanged. Montage:
 `Z:\CSVM\.scratchKeep\plains-brief\d7\d7_montage.png`. A Deck frame-time check at the shipped density is owed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 01c15b638, which holds D7, passed in 432.5 s: units 9820 passed (6 skipped), engine 619 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** About one farmstead per section (a third derelict), 2 to 4 grain towns and 2 to 4 pirate bases
 at derelict farms (tents and crates beside them) stand on the grid, all profile values.
