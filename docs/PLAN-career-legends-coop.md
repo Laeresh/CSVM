@@ -335,8 +335,9 @@ C21 own it.
 Colorado start leaving Kapuai's board identical, each position, each region's one start port and its
 threat floor, Generous and Harsh on a fee, a repair bill and the upkeep, pilot death off never
 Killed, pilot death through `SortieOf`, the store round trip and an older save. Agent run on lc-a1:
--Filter career passed (units 9819, engine 29, goldens 14). The complete battery follows on the
-merged career branch.
+-Filter career passed (units 9819, engine 29, goldens 14). The complete battery at 01c15b638
+passed in 432.5 s: units 9820 passed, 6 skipped; engine 619 passed, 3 skipped, engine errors
+clean; goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
