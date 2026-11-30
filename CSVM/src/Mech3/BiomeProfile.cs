@@ -127,6 +127,8 @@ public sealed record BiomeProfile
 
     public required SettlementTune Settlements { get; init; }
 
+    public required TreeTune Trees { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -724,5 +726,29 @@ public sealed record BiomeProfile
         public required int BarnsMin { get; init; }
         public required int BarnsMax { get; init; }
         public required float BarnApproach { get; init; }
+    }
+
+    /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
+    /// section-line miles and north and west of <see cref="FarmBeltShare"/> of the living farmsteads. A belt has
+    /// <see cref="RowsMin"/> to <see cref="RowsMax"/> rows <see cref="RowMetres"/> apart, a tree every <see cref="TreeMetres"/>.
+    /// Its first row stands <see cref="OffsetMetres"/> off its line. A farmstead's yard holds <see cref="YardTreesMin"/> to
+    /// <see cref="YardTreesMax"/> trees, a derelict one's <see cref="DeadMin"/> to <see cref="DeadMax"/> dead ones. No tree
+    /// stands within <see cref="TrackClear"/> metres of a track or on a quad steeper than <see cref="MaxSlope"/>.
+    /// All counts 0 stand none.</summary>
+    public sealed record TreeTune
+    {
+        public required double BeltShare { get; init; }
+        public required double FarmBeltShare { get; init; }
+        public required int RowsMin { get; init; }
+        public required int RowsMax { get; init; }
+        public required float RowMetres { get; init; }
+        public required float TreeMetres { get; init; }
+        public required float OffsetMetres { get; init; }
+        public required float TrackClear { get; init; }
+        public required float MaxSlope { get; init; }
+        public required int YardTreesMin { get; init; }
+        public required int YardTreesMax { get; init; }
+        public required int DeadMin { get; init; }
+        public required int DeadMax { get; init; }
     }
 }

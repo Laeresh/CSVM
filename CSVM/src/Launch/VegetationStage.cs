@@ -23,9 +23,9 @@ internal sealed class VegetationStage
     /// <summary>The stage over one world's <paramref name="clutter"/>, drawn under
     /// <paramref name="plane"/> from <paramref name="textures"/>. The session built
     /// <paramref name="edgeExtender"/> and keeps it; the stage only follows it, as it does the city's <paramref name="dressing"/>
-    /// and a generated world's <paramref name="stones"/>.</summary>
+    /// and a generated world's <paramref name="stones"/> and <paramref name="trees"/>.</summary>
     public VegetationStage(SessionSpec spec, Node3D plane, TextureArchive? textures, ClutterBuilder? clutter,
-        MapEdgeExtender? edgeExtender, CityDressing? dressing = null, GeneratedStones? stones = null)
+        MapEdgeExtender? edgeExtender, CityDressing? dressing = null, GeneratedStones? stones = null, GeneratedTrees? trees = null)
     {
         _spec = spec;
         _plane = plane;
@@ -34,7 +34,9 @@ internal sealed class VegetationStage
         _edgeExtender = edgeExtender;
         Dressing = dressing;
         Stones = stones;
+        Trees = trees;
         Dressing?.Follow();
+        Trees?.Follow();
         FollowStones();
         FollowCanopyClumps();
     }
@@ -44,6 +46,9 @@ internal sealed class VegetationStage
 
     /// <summary>A generated world's stones, null on a chapter's own world.</summary>
     public GeneratedStones? Stones { get; }
+
+    /// <summary>A generated world's trees, null where none stand.</summary>
+    public GeneratedTrees? Trees { get; }
 
     /// <summary>The world's clutter, null where it has none.</summary>
     public ClutterBuilder? Clutter { get; }
@@ -70,6 +75,7 @@ internal sealed class VegetationStage
         Clutter?.Recut();
         CityGround.Follow();
         Dressing?.Follow();
+        Trees?.Follow();
         _edgeExtender?.FollowClutterFade();
         FollowStones();
         FollowCanopyClumps();

@@ -169,6 +169,26 @@ public static class GeneratedSettlements
         return laid;
     }
 
+    // Whether a tracked quad side passes within metres of a world point.
+    internal static bool TrackNear(GeneratedWorld.Grid g, Vector2 p, float metres)
+    {
+        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+        int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
+        int reach = (int)MathF.Ceiling(metres / Q) + 1;
+        for (int qz = cz - reach; qz <= cz + reach; qz++)
+        {
+            for (int qx = cx - reach; qx <= cx + reach; qx++)
+            {
+                // The high-x and high-z sides only, so each side is read once.
+                if (g.TrackAt(qx, qz, 1, 0) && Distance(p, low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
+                    return true;
+                if (g.TrackAt(qx, qz, 0, 1) && Distance(p, low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     // The quarter-quarter lines strictly between two section lines, each a farm spot on the section line.
     private static IEnumerable<Frame> Spots(IReadOnlyList<(int Edge, int Level)> lines, int lo, int hi, Func<int, Frame> at) =>
         lines.Where(l => l.Level < 2 && l.Edge > lo + 1 && l.Edge < hi - 1).Select(l => at(l.Edge));
@@ -242,26 +262,6 @@ public static class GeneratedSettlements
         float heading = Mathf.RadToDeg(MathF.Atan2(-facing.X, facing.Z));
         return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, g.HeightAt(p.X, p.Y), p.Y),
             heading, Math.Max(half.X, half.Y));
-    }
-
-    // Whether a tracked quad side passes within metres of a world point.
-    private static bool TrackNear(GeneratedWorld.Grid g, Vector2 p, float metres)
-    {
-        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-        int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
-        int reach = (int)MathF.Ceiling(metres / Q) + 1;
-        for (int qz = cz - reach; qz <= cz + reach; qz++)
-        {
-            for (int qx = cx - reach; qx <= cx + reach; qx++)
-            {
-                // The high-x and high-z sides only, so each side is read once.
-                if (g.TrackAt(qx, qz, 1, 0) && Distance(p, low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
-                    return true;
-                if (g.TrackAt(qx, qz, 0, 1) && Distance(p, low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)) < metres)
-                    return true;
-            }
-        }
-        return false;
     }
 
     private static float Distance(Vector2 p, Vector2 a, Vector2 b)

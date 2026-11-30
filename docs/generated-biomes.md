@@ -105,6 +105,10 @@ too, so a new group never changes an older biome.
   (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
   cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
   other biomes set to 0.
+- Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
+  (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
+  as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
+  with Rich on. They are never solid, as no tree card is.
 
 ## What a biome offers missions
 

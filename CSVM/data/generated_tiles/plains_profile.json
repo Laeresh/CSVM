@@ -86,5 +86,9 @@
   "settlements": {
     "farms_per_section": 1, "derelict_share": 0.33, "drought_lean": 0.3, "settle_slope": 0.06, "towns_min": 2, "towns_max": 4, "town_slope": 0.04,
     "bases_min": 2, "bases_max": 4, "barns_min": 1, "barns_max": 2, "barn_approach": 300
+  },
+  "trees": {
+    "belt_share": 0.15, "farm_belt_share": 0.5, "rows_min": 3, "rows_max": 5, "row_metres": 4.5, "tree_metres": 5, "offset_metres": 10,
+    "track_clear": 8, "max_slope": 0.12, "yard_trees_min": 3, "yard_trees_max": 6, "dead_min": 1, "dead_max": 3
   }
 }

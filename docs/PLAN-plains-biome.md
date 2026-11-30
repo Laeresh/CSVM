@@ -152,7 +152,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the settlement
 
 7. ☑ D7 Farmsteads, towns and pirate bases on the grid
-8. ☐ D8 Shelterbelts and farmstead trees
+8. ☑ D8 Shelterbelts and farmstead trees
 11. ☐ D11 Crops on the fields, explored
 
 ### Wave E, missions
@@ -555,7 +555,41 @@ hash unmoved; `-Quick`.
 
 **⚠ Traps.** Density is frame time on the Deck; measure before raising it.
 
-## D8 ☐ Shelterbelts and farmstead trees
+## D8 ☑ Shelterbelts and farmstead trees
+
+**Landed.** `CSVM/src/Mech3/GeneratedTrees.cs` and a new profile group, `trees` (all 0 in the desert and islands, so
+`Create` gives null there). Rows do not ride the plant scatter: `ClutterBuilder.Along` keeps lattice candidates by a
+weight, which scatters a band rather than laying rows, and its stamps are added kinds that draw only under Rich and need a
+chapter card, which no plains species has. So the trees have their own placement, `GeneratedTrees.Place` (pure), run on the
+first follow on its own `Random(seed*7919+53)` and outside the grid, so no hash, site or golden can move. Shelterbelts
+stand along `belt_share` 0.15 of the section-line miles (one draw per mile between crossings, on a seeded side) and on
+the north (-z) and west (-x) sides of `farm_belt_share` 0.5 of the living farmsteads, never the side their track runs:
+`rows_min` 3 to `rows_max` 5 rows `row_metres` 4.5 apart from `offset_metres` 10 off the line (6 m off a yard), a
+tree every `tree_metres` 5, alternate rows staggered and every tree jittered, about 14 to 23 m across the crowns. The
+outermost rows are cedars, the middle row tall broadleaves (scale 1.3 to 1.6, 12 to 15 m), lower broadleaves between.
+Every tree keeps inside the border strip on a `SettleClear` quad no steeper than `max_slope` 0.12 and no yard, off every
+settlement's area grown 10 m (towns, a barn's approach) and `track_clear` 8 m from any track, so a belt gaps at crossing
+tracks, lanes, pads and the breaks. Each living farmstead's yard takes `yard_trees_min` 3 to `yard_trees_max` 6
+broadleaves 10 to 22 m round its house, clear of its models and lane; a derelict farm or pirate base `dead_min` 1 to
+`dead_max` 3 dead trees.
+
+Models: the broadleaf (cottonwood, elm) reuses C5's `citytree` and `citytree_far`; `data/vegetation_models/plainstree.py`
+adds `PLAINS/cedar` (36 triangles) and `PLAINS/deadtree` (232), with `_far` stand-ins (11 and 30), written under
+Blender 5.3. Rich on and off follow the chapters, whose trees stand in both modes (the original's cards) and gain near 3D
+models under Rich: Rich on draws each near model inside the 3D Scenery band and its stand-in past it, Rich off hides the
+near cells and draws the stand-in at every distance, as an Original card. The material is `VegetationModels`' with a
+new `scaled` flag (the instance basis sets the size), lit and fogged, under an authored 4 to 5.5 km fade the clutter
+scale stretches. Never solid, as no chapter tree card is; craters and the map edge leave them.
+
+Over seeds 1 to 20: 15,418 to 30,058 trees a world (mean 23,000): broadleaves 6,780 to 14,443, cedars 8,591 to 15,561,
+dead 30 to 59, 221 to 311 in yards; placement takes 60 to 270 ms on the first follow. The desert's and islands' hashes
+over seeds 1 to 40 (the A1 harness) are unchanged.
+
+Frame time on the user's PC (RTX 5080), seed 1, Enhanced and Rich, `--perf --no-vsync`, the shipped counts against every `trees` count 0 through `--debug-biome` from the same pose, medians of the settled windows (PERF-9). 290 m up over a farmstead with its windbreak and a section belt: `frame_ms` 1.56 and 1.84 against 1.55 and 1.62, `gpu_ms` 0.98 and 0.99 against 0.98 in both, a third pair (2.58 against 3.49, off the higher) disturbed by outside load. 400 m up looking over a belt at range: 1.91 against 1.87 and 1.88, `gpu_ms` 1.10 against 0.98 and 0.99. The cost sits inside the noise on this GPU, about 0.1 ms of GPU at most; first follow pays the placement (110 to 170 ms in game) and about 150 ms of build. A Deck frame-time check at the shipped density is owed.
+
+Montage: `Z:\CSVM\.scratchKeep\plains-brief\d8\d8_montage.png` (the overview from 3.2 km, a section belt at about 150 m with Rich on and off, a farmstead with its yard trees and windbreak, a derelict farm's dead trees, the perf pose, beside shelterbelt-01 to 04, farmstead-04 and derelict-01).
+
+**Verified.** <pending orchestrator run>
 
 **Goal.** Windbreak tree rows along some section lines and round farmsteads, and a tree cluster at each
 farmstead (dead at derelict farms), under Rich and with Rich off.

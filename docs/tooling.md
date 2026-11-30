@@ -814,7 +814,11 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   two sibling shapes (`canopytree2`, a tall emergent, and `canopytree3`, a broad low crown), which
   stand over the painted jungle canopy where no card exists: crowns with no trunk, their pivots at
   their lowest points, each rendered beside a 12.8 m swatch of `forest1` (one repeat of the
-  painted canopy) in place of a card.
+  painted canopy) in place of a card. `plainstree.py` builds the Plains' own trees under `PLAINS/`,
+  which no card meets either: `cedar` (stacked ragged cones on a short trunk, a shelterbelt's outer
+  rows) and `deadtree` (a grey trunk forking into bare limbs and twigs), each with a `_far`
+  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas. Its
+  files were written under Blender 5.3 (`-Blender`), as the Plains models were.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
   exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run
