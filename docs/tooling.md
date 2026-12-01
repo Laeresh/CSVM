@@ -1125,7 +1125,14 @@ What runs and how it differs from Windows:
   floor and those seeds run launches one at a time.
 - **The goldens do not match** on any GPU but the one `analysis/goldens/manifest.json` names, so
   the complete battery, and with it the green stamp a push to main needs, stays the Windows
-  workstation's job. Land work done on Linux through a run there.
+  workstation's job, and the pre-push hook refuses every push to `main` from Linux.
+- **Work done on Linux lands through a pull request.** Commit on a branch, push it and open a PR
+  (`gh pr create`); `checks.yml` runs the format, unit and CI engine checks on it. Land it from the
+  Windows workstation: fetch, check the branch out in a worktree
+  (`git worktree add .claude/worktrees/<branch> <branch>`), run
+  `.\scripts\Land.ps1 -Worktree <that path> -Message "Merge <branch>: ..."`, and push `main`;
+  GitHub marks the PR merged once `main` holds its commits. Never merge it on GitHub: that puts a
+  commit on `main` no complete battery passed.
 - **Quote a selector with a colon** (`'--run-tests=suite:x'`) from bash too: PowerShell splits a
   `-x:y` token at the colon before the script sees it.
 
