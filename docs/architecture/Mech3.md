@@ -34,11 +34,9 @@ distance normalised to its own two ends, since its painted water sits off the sh
 caches it; `CoastProfileTests`. Figures: `analysis/painted-coasts/FINDINGS.md`.
 
 ## src/Mech3/SceneBuilder.cs
-Shared GameZ-subtree to MeshInstance3D builder: triangulation, material and mesh caches,
-nearest-LOD only, a skip predicate. It replicates the original's draw order as depth bias (priority,
-subface, overlay pass, within-mesh surface rank, then `NodeBiasOf`'s cross-node tie-break off the
-world's `ConflictRank` map), applies CLAMP per surface off `UvsWithinUnitSquare` rather than blanket,
-and colours a surface `vertex colour x material` except where the two restate each other.
+Shared GameZ-subtree to MeshInstance3D builder: triangulation, material and mesh caches, nearest-LOD only, a skip predicate. It replicates the original's draw order as depth bias (priority,
+subface, overlay pass, within-mesh surface rank, then `NodeBiasOf`'s cross-node tie-break off the world's `ConflictRank` map), applies CLAMP per surface off `UvsWithinUnitSquare` rather than blanket (under Enhanced in the shader,
+`MipInsetLines`: half a texel of the bound texture at the sampled mip, `uv_edge_inset` only picking the axes, since an HD replacement reports the original's size), and colours a surface `vertex colour x material` except where the two restate each other.
 `BuildSubtree`'s `zoneGate` flag moves each instance onto its `zone_id` visual layer
 (`ZoneGate.cs`), off for the camera-anchored deck and dome. `CollidersForMesh` splits a mesh into one
 trimesh per surface class and soil and by sidedness, both halves on one body registering with
