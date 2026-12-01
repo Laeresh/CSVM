@@ -841,7 +841,7 @@ tradeoff are in this file's own doc comments. `Tick` holds an emitter stopped wh
 ## src/Mech3/Anim/SoundChannel.cs
 One runtime's `SOUND_NODE`/`SOUND` events as a module: `HandleSoundNode` (declare, place and start
 the pooled ambient emitter), `HandleSound` (the one-shot destruction/impact player, positioned by
-`OneShotSoundPosition`), the late-failure census, `Reset` (the crash rig's respawn) and `DiscardFor`
+`OneShotSoundPosition`; a radio line or VO chain goes to `MissionRadio` instead), the late-failure census, `Reset` (the crash rig's respawn) and `DiscardFor`
 (the teardown reach-in, keyed by anchor like lights). `AnimRuntime` keeps the two case labels and
 the sound reach-ins inside `OBJECT_ACTIVE_STATE` and `OBJECT_ADD_CHILD`, and keeps `Sounds` and
 `SoundHandledElsewhere` as public fields callers configure; the channel reads both through closures

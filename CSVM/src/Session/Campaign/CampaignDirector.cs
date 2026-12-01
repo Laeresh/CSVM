@@ -127,6 +127,7 @@ public sealed class CampaignDirector
     private DangerZoneRibbons? _ribbons;
     private Messages? _strings;
     private bool _cutsceneHold;
+    private bool _outOfFlight;
 
     // What is left of the leaving hold below, once an ending has started it.
     private float _leaving;
@@ -755,7 +756,11 @@ public sealed class CampaignDirector
         StepPlayerLost();
         TakeLostLeadersNets(_roster, _netTrailers, _minAiActiveDist, _leaderlessReported);
         t = Timed("player lost / leaderless nets", t);
-        Graph?.Step(dt);
+        if (!_outOfFlight)
+        {
+            Graph?.Step(dt);
+        }
+
         t = Timed("objective graph", t);
         if (_dangerZones != null && _world is { } world)
         {
@@ -773,6 +778,12 @@ public sealed class CampaignDirector
     /// (docs/formats/anim-definitions/cutscenes.md). Dormancy timers and reminder fuses do not
     /// advance under the movie.</summary>
     internal void HoldForCutscene(bool held) => _cutsceneHold = held;
+
+    /// <summary>The out-of-flight gate: while a film has the player out of flight (code 11) the
+    /// objectives graph does not step, and nothing else stops. The original skips its objectives
+    /// tick on the same flag, so a wreck a pickup film makes is never read as a loss.
+    /// Decode: docs/formats/objectives.md, "The fourth ending".</summary>
+    internal void HoldForOutOfFlight(bool outOfFlight) => _outOfFlight = outOfFlight;
 
     /// <summary>A danger zone the player completed, routed into the graph's awake objectives and
     /// then into the scrapbook. The zone's own objective number both records a mask bit and names
