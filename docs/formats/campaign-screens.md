@@ -727,7 +727,7 @@ photo-corner mount.
 **Which flight writes one.** The objective half of the name is the mission's own
 `dzones.zrd` `objective_numbers` entry for a danger zone (`docs/formats/missions.md`, "Zone
 overrides"), so the zone the pilot flies through and the row that draws its photograph are named by
-the same data. Completing that zone on the campaign path photographs the pilot's aircraft (below)
+the same data. Completing that zone on the campaign path plays the camera sting and photographs the pilot's aircraft (below)
 into the seated profile's directory under a `.PN_` pending name; the mission end keeps the pending files as
 `Snap_<mission>_<objective>.PNG` on a win and deletes them on a loss, the original's own sweep over
 ids 10 to 31. A zone in the mission's `nosnapshot` list scores its objective and writes nothing.

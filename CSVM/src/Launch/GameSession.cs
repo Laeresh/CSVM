@@ -2733,6 +2733,14 @@ public partial class GameSession : Node3D
                     voice.DangerZoneCompleted(flown);
                 }
             },
+            // The camera's shutter, on P1's own-ship audio: the photograph is always P1's.
+            DangerZoneCamera = () =>
+            {
+                if (_rigs.Count > 0 && _rigs[0].Controller is { } flown)
+                {
+                    flown.Presentation.Audio?.OnDangerZoneCamera();
+                }
+            },
             BeginSpectate = BeginCampaignSpectate,
             Rng = Rng.NewSystemRandom(Rng.Ai),
         });

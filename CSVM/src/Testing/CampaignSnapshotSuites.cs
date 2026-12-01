@@ -53,7 +53,7 @@ internal static class CampaignSnapshotSuites
     [Suite("campaign-danger-zone-snapshot",
         "the campaign Danger Zone photograph over C3/M01's own dzpath1 gates: the mission's "
         + "dzones.zrd binds the zone to the objective number SCRAPBOOK.CSV's Snap_1_18 row names, "
-        + "a crossing of the authored gates stages the pilot's photograph under that name in a scratch "
+        + "a crossing of the authored gates fires the camera sting once and stages the pilot's photograph under that name in a scratch "
         + "profile directory, winning the mission keeps it at the row's own name and sets the "
         + "zone's mask bit, the written file is the 640x480 every retail photograph is and frames "
         + "the wide pane's centred 4:3 window rather than squeezing the whole pane into it, the "
@@ -132,6 +132,7 @@ internal static class CampaignSnapshotSuites
         string staged = Path.Combine(dir, $"Snap_{mission.Ordinal}_{objective}.PN_");
         string kept = Path.Combine(dir, fileName);
         int panes = 0;
+        int stings = 0;
         var director = CampaignDirector.Create(script, mission, profile, store, missionZrdr);
         director.Attach(new CampaignDirector.WorldInputs
         {
@@ -143,10 +144,12 @@ internal static class CampaignSnapshotSuites
                 landed(Pane());
                 return true;
             },
+            DangerZoneCamera = () => stings++,
         });
 
         Cross(ctx, script, world, missionZrdr, director);
         ctx.Same(1, panes, $"the crossing read the pilot's pane exactly once");
+        ctx.Same(1, stings, $"…and fired the camera sting exactly once, the original's FUN_00446990 at 0x00446ac5");
         ctx.Check(File.Exists(staged), $"the latch staged the photograph as '{Path.GetFileName(staged)}'");
         ctx.Check(!File.Exists(kept),
             $"and nothing stands under the scrapbook's own '{fileName}' while the mission is still being flown");

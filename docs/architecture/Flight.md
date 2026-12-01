@@ -1212,7 +1212,7 @@ the audio's hold and the re-entry latch. `FlightController` owns one as `Pause`.
 
 ## src/Flight/Audio/FlightAudio.cs
 The own plane's non-positional audio: the engine, overspeed whine and rattle loops, plus the
-one-shots a crash, a ground or water explosion, a graze, an engine stop and a stunt run fire, most
+one-shots a crash, a ground or water explosion, a graze, an engine stop, a stunt run and the Danger Zone camera (`OnDangerZoneCamera`, stunt or campaign) fire, most
 from their own definitions. The incoming-fire cues `OnWarningShot`, `OnBulletHit` and `OnWindowHit`
 are flat group draws, rate-limited by `FlightController`; `OnHitConfirm`, the gunner's hit confirm,
 limits itself (`HitConfirmCue`). The engine slot's pitch, gain, definition and damage phase come from `EngineAudioCurves`,

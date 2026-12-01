@@ -123,6 +123,7 @@ public sealed class CampaignDirector
     private CampaignDangerZones? _dangerZones;
     private PaneRequest? _playerPane;
     private Action? _dangerZoneSpoken;
+    private Action? _dangerZoneCamera;
     private DangerZoneRibbons? _ribbons;
     private Messages? _strings;
     private bool _cutsceneHold;
@@ -680,6 +681,7 @@ public sealed class CampaignDirector
         _projectiles = inputs.Projectiles;
         _playerPane = inputs.PlayerPane;
         _dangerZoneSpoken = inputs.DangerZoneSpoken;
+        _dangerZoneCamera = inputs.DangerZoneCamera;
         _paths ??= inputs.Runtime is { } animRuntime
             ? new ScriptedPathVehicles(name => animRuntime.FindNodes(name))
             : null;
@@ -774,8 +776,8 @@ public sealed class CampaignDirector
 
     /// <summary>A danger zone the player completed, routed into the graph's awake objectives and
     /// then into the scrapbook. The zone's own objective number both records a mask bit and names
-    /// the photograph the pilot's pane is written to. The flight's praise line rides the same
-    /// report, since the original raises it in the completion routine itself.</summary>
+    /// the photograph the pilot's pane is written to, behind the camera sting. The flight's praise
+    /// line rides the same report, since the original raises it in the completion routine itself.</summary>
     internal void NotifyDangerZoneCompleted(string zone)
     {
         Graph?.NotifyDangerZoneCompleted(zone);
@@ -788,7 +790,14 @@ public sealed class CampaignDirector
         }
 
         _zonesCompleted.Add(objective);
-        if (snapshot && ProfileDirectory() is { } directory)
+        if (!snapshot)
+        {
+            return;
+        }
+
+        // The original plays the sting on the snapshot gate alone, whether or not a frame lands.
+        _dangerZoneCamera?.Invoke();
+        if (ProfileDirectory() is { } directory)
         {
             CampaignSnapshot.Stage(directory, _mission.Ordinal, objective, _playerPane);
         }
@@ -1789,6 +1798,11 @@ public sealed class CampaignDirector
         /// (<c>AiVoiceRuntime.DangerZoneCompleted</c>, id 15). Unset in a session with no voice
         /// runtime, which scores the zone and says nothing.</summary>
         public Action? DangerZoneSpoken;
+
+        /// <summary>The Danger Zone camera sting, fired as a completed zone is photographed: one with
+        /// an objective number and outside <c>nosnapshot</c> (docs/formats/campaign-screens.md,
+        /// "The camera"). Unset by a suite with no audio, which photographs in silence.</summary>
+        public Action? DangerZoneCamera;
 
         /// <summary>Hand this human's pane to a spectator camera: it is out of the mission, but the
         /// mission is not over. The director decides WHEN and never builds the camera itself, which
