@@ -123,6 +123,7 @@ public sealed class CampaignDirector
     private CampaignDangerZones? _dangerZones;
     private PaneRequest? _playerPane;
     private Action? _dangerZoneSpoken;
+    private Action? _dangerZoneCamera;
     private DangerZoneRibbons? _ribbons;
     private Messages? _strings;
     private bool _cutsceneHold;
@@ -680,6 +681,7 @@ public sealed class CampaignDirector
         _projectiles = inputs.Projectiles;
         _playerPane = inputs.PlayerPane;
         _dangerZoneSpoken = inputs.DangerZoneSpoken;
+        _dangerZoneCamera = inputs.DangerZoneCamera;
         _paths ??= inputs.Runtime is { } animRuntime
             ? new ScriptedPathVehicles(name => animRuntime.FindNodes(name))
             : null;
@@ -788,7 +790,14 @@ public sealed class CampaignDirector
         }
 
         _zonesCompleted.Add(objective);
-        if (snapshot && ProfileDirectory() is { } directory)
+        if (!snapshot)
+        {
+            return;
+        }
+
+        // The original plays the sting on the snapshot gate alone, whether or not a frame lands.
+        _dangerZoneCamera?.Invoke();
+        if (ProfileDirectory() is { } directory)
         {
             CampaignSnapshot.Stage(directory, _mission.Ordinal, objective, _playerPane);
         }
@@ -1789,6 +1798,12 @@ public sealed class CampaignDirector
         /// (<c>AiVoiceRuntime.DangerZoneCompleted</c>, id 15). Unset in a session with no voice
         /// runtime, which scores the zone and says nothing.</summary>
         public Action? DangerZoneSpoken;
+
+        /// <summary>The Danger Zone camera sting, fired as a completed zone is photographed: one
+        /// carrying an objective number and not opted out by <c>nosnapshot</c>, the gate the
+        /// original's <c>FUN_00446990</c> plays it under (<c>0x00446ac5</c>). Unset in a session
+        /// with no flight audio, which photographs the zone in silence.</summary>
+        public Action? DangerZoneCamera;
 
         /// <summary>Hand this human's pane to a spectator camera: it is out of the mission, but the
         /// mission is not over. The director decides WHEN and never builds the camera itself, which

@@ -453,13 +453,14 @@ public partial class FlightAudio : Node
     }
 
     /// <summary>The Danger Zone camera sting, one shot as the run latches that marker's
-    /// photograph (<see cref="Modes.StuntCapture"/>). Takes MixGain like the other own-ship cues, so four
+    /// photograph (<see cref="Modes.StuntCapture"/>, or a campaign zone's through
+    /// <c>CampaignDirector.WorldInputs.DangerZoneCamera</c>). Takes MixGain like the other own-ship cues, so four
     /// racing pilots crossing markers at once do not sum into one wall of shutter.</summary>
     public void OnDangerZoneCamera()
     {
         float gain = _dzCameraVol * MixGain;
         PlayOneShot(_dzCamera, gain);
-        Log.Info("sound", $"stunt capture: snd_dangerzone_camera MixGain={MixGain:0.00} vol={gain:0.000}");
+        Log.Info("sound", $"danger zone camera: snd_dangerzone_camera MixGain={MixGain:0.00} vol={gain:0.000}");
     }
 
     /// <summary>Builds the start count's two cue players over <paramref name="menuSounds"/>, the rof
