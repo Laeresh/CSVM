@@ -453,6 +453,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load.</summary>
     public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepSideways(rows, focus, direction) ?? false;
 
+    /// <summary>An up or down press that scrolls a sortie step's document under its focused row, such as the debrief's
+    /// report under its buttons. False off a sortie step or where the press moves the focus.</summary>
+    public bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepVertical(rows, focus, direction) ?? false;
+
     /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close
     /// (<see cref="CareerLogbookPage.ClickOff"/>). When that closed nothing, a click off a spread's paper closes it onto the
     /// Chart, as Back does. A click on the paper does nothing.</summary>

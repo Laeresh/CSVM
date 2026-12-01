@@ -19,9 +19,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal sealed class CareerSortieDebrief : CareerSortiePage
 {
-    /// <summary>A report line's row ahead of its index, as <c>LB_REPORT_0</c>; a press does nothing.</summary>
-    public const string ReportKeyPrefix = "LB_REPORT_";
-
     /// <summary>CONTINUE and QUEUE ALL under the report, the debrief board's keys.</summary>
     public const string ContinueKey = nameof(BoardButton.Continue);
 
@@ -125,7 +122,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     /// <inheritdoc/>
     public override bool Shows(OriginalScreen screen) => screen is OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage;
 
-    /// <summary>The report's lines for the shell's wheel and walk.</summary>
+    /// <summary>The report's lines for the shell's wheel and thumb drag.</summary>
     public override void Lists(List<OriginalList> lists)
     {
         ArgumentNullException.ThrowIfNull(lists);
@@ -150,10 +147,33 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         return true;
     }
 
+    /// <summary>Up or down on QUEUE ALL or CONTINUE scrolls the report a line while it can. At its end the
+    /// press walks on. The report's lines take no cursor, so this is the pad's and the keyboard's scroll.</summary>
+    public override bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Salvage || direction == 0 || Router.Debrief is not { } debrief || focus < 0 || focus >= rows.Count
+            || rows[focus].Key is not (QueueAllKey or ContinueKey))
+        {
+            return false;
+        }
+
+        var list = _report.List(Report(debrief).Count, LinePitch);
+        int top = list.Window.TopAfterWheel(Math.Sign(direction));
+        if (top == list.Window.Top)
+        {
+            return false;
+        }
+
+        list.ScrollTo(top);
+        return true;
+    }
+
     /// <summary>The report plate while a debrief stands, the salvage plate while a pool waits.</summary>
     protected override bool StepLive(int step) => step == 0 ? Router.Debrief != null : PoolWaits;
 
-    /// <summary>The report's lines that show, then QUEUE ALL and CONTINUE; or each item's TAKE and SELL, then DONE.</summary>
+    /// <summary>QUEUE ALL and CONTINUE, the report's lines being text that takes no cursor; or each item's TAKE and SELL,
+    /// then DONE.</summary>
     protected override void DocumentRows(List<OriginalRow> rows)
     {
         if (Salvage)
@@ -162,16 +182,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             return;
         }
 
-        if (Router.Debrief is not { } debrief)
+        if (Router.Debrief == null)
         {
             return;
-        }
-
-        var report = Report(debrief);
-        foreach (int n in _report.Shown(report.Count, LinePitch))
-        {
-            rows.Add(new OriginalRow(ReportKeyPrefix + n.ToString(CultureInfo.InvariantCulture), report[n].Text, OriginalRowKind.ListRow,
-                CareerClipboard<DebriefSheet>.WritingX - 4f, _report.Y(n, LinePitch) - 2f, CareerClipboard<DebriefSheet>.WritingWidth + 8f, LinePitch - 2f, true, 0, null));
         }
 
         // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over, as the board's.

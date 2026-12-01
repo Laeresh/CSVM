@@ -1679,15 +1679,51 @@ public class OriginalLogbookTests
             Assert.Contains(report, l => l.StartsWith("Bounty hunters of ", StringComparison.Ordinal));
         }
 
-        // The sheet shows the report's head, and a report past it scrolls.
-        Assert.Equal("OBJECTIVES", Row(shell, CareerSortieDebrief.ReportKeyPrefix + "0").Label);
-        var shown = shell.Rows.Count(r => r.Key.StartsWith(CareerSortieDebrief.ReportKeyPrefix, StringComparison.Ordinal));
-        Assert.Equal(report.Count > shown, Assert.Single(shell.Lists).Window.Scrolls);
+        // The sheet shows the report's head, and a report past it scrolls. Its lines are text: no row of the document
+        // stands but the two buttons.
+        Assert.Contains("OBJECTIVES", Lines(shell));
+        var window = Assert.Single(shell.Lists).Window;
+        Assert.Equal(report.Count > window.Rows, window.Scrolls);
+        Assert.DoesNotContain(shell.Rows, r => window.Contains(r.X + (r.Width / 2f), r.Y + (r.Height / 2f)));
         if (aid == "last-debrief")
         {
             Assert.True(career.Current!.Finished);
             Assert.False(Row(shell, CareerSortieDebrief.QueueAllKey).Enabled);
         }
+    }
+
+    [Fact]
+    public void TheDebriefsReport_TakesNoCursor_AndScrollsUnderItsButtons()
+    {
+        var shell = Shell(out _);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":debrief-fates"));
+        var window = Assert.Single(shell.Lists).Window;
+        Assert.True(window.Scrolls);
+
+        // One press down from the rail's plate reaches the buttons, past every line of the report.
+        ((IOriginalScreenHost)shell).FocusKey(CareerSortiePage.Key("DEBRIEF"));
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Contains(shell.FocusedKey, new[] { CareerSortieDebrief.QueueAllKey, CareerSortieDebrief.ContinueKey });
+        string button = shell.FocusedKey!;
+
+        // On a button, down scrolls the report a line to its foot, the cursor staying put; up scrolls it back to its head.
+        for (int i = 0; i < window.LastTop; i++)
+        {
+            shell.Step(new MenuCommands { MoveY = 1 });
+            Assert.Equal(button, shell.FocusedKey);
+            Assert.Equal(i + 1, Assert.Single(shell.Lists).Window.Top);
+        }
+
+        for (int i = window.LastTop; i > 0; i--)
+        {
+            shell.Step(new MenuCommands { MoveY = -1 });
+            Assert.Equal(button, shell.FocusedKey);
+            Assert.Equal(i - 1, Assert.Single(shell.Lists).Window.Top);
+        }
+
+        // At the head, up walks on to the rail.
+        shell.Step(new MenuCommands { MoveY = -1 });
+        Assert.StartsWith(CareerSortiePage.StepKeyPrefix, shell.FocusedKey!, StringComparison.Ordinal);
     }
 
     [Fact]

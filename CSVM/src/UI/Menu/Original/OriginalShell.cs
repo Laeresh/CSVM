@@ -1192,8 +1192,11 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
         if (commands.MoveY != 0)
         {
-            // Inside an open campaign list the axis walks the list's entries.
-            if (!MoveCombo(commands.MoveY))
+            // Inside an open campaign list the axis walks the list's entries. A sortie step may scroll its document
+            // under the focused row instead (the debrief's report under its buttons).
+            if (!MoveCombo(commands.MoveY)
+                && !(_box.Standing == null && !NetInfo.IsOpen && ModuleFor(_screen) is OriginalLogbookScreen sortie
+                    && sortie.StepVertical(rows, focus, commands.MoveY)))
             {
                 focus = OriginalFocus.Move(() => Rows, Lists, focus, 0, commands.MoveY);
                 rows = Rows;

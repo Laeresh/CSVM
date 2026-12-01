@@ -193,6 +193,10 @@ internal class CareerSortiePage
     /// <summary>A sideways step on the focused row where it changes a value there; none by default.</summary>
     public virtual bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
 
+    /// <summary>An up or down press that scrolls the document under the focused row rather than moving the focus; none by
+    /// default.</summary>
+    public virtual bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
+
     /// <summary>The frame: the strategic chart on the table, and one page over it. The page holds the veil, the
     /// sheet with its map window and roll, the stopwatches and the document. The step plates stay on the rail.</summary>
     public void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
