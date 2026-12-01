@@ -16,6 +16,11 @@
 #
 # Every launch here joins the run's job object (JobObjectCore.ps1) before it runs, so it dies with the
 # runner.
+#
+# Off Windows there is no second desktop: Open-HiddenDesktop returns $false and every caller takes
+# its plain-process path, which still redirects both streams to files. That path puts a windowed
+# launch inside a headless gamescope (Use-HeadlessCompositor), which renders on the GPU and shows
+# nothing; without gamescope, or with CSVM_VISIBLE=1, the window opens on the user's desktop.
 
 . (Join-Path $PSScriptRoot "JobObjectCore.ps1")
 
@@ -153,6 +158,7 @@ Opens the hidden desktop. Returns $true if child processes can be run on it.
 #>
 function Open-HiddenDesktop {
     param([string]$Name = "csvm-tests")
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return $false }
     return [CSVMHiddenDesktop]::Open($Name)
 }
 
@@ -211,8 +217,56 @@ function Wait-OnHiddenDesktop {
 
 <#
 .SYNOPSIS
+Off Windows: whether a windowed launch can run inside a headless gamescope instead of on screen.
+#>
+function Test-HeadlessCompositor {
+    if (-not ([Environment]::OSVersion.Platform -ne 'Win32NT') -or $env:CSVM_VISIBLE) { return $false }
+    return [bool](Get-Command gamescope -CommandType Application -ErrorAction SilentlyContinue)
+}
+
+<#
+.SYNOPSIS
+Off Windows: rewrites a Godot ProcessStartInfo to run inside a headless gamescope at -Resolution
+(WxH), with Godot's X11 driver, which is the one that starts there. Returns the file the child's
+exit code lands in (gamescope's own is always 0), or "" when the launch is left as it was: on
+Windows, without gamescope, under CSVM_VISIBLE, for a --headless launch that draws nothing, or
+for an executable that is not Godot (the runner's self-test fakes).
+Read the code back with Get-HeadlessExitCode.
+#>
+function Use-HeadlessCompositor {
+    param([System.Diagnostics.ProcessStartInfo]$Psi, [string]$Resolution = "")
+    if (-not (Test-HeadlessCompositor) -or $Psi.Arguments -match '(^|\s)--headless(\s|$)') { return "" }
+    if ([System.IO.Path]::GetFileName($Psi.FileName) -notlike "Godot*") { return "" }
+    if (-not $Resolution) { $Resolution = "1280x720" }
+    $size = $Resolution -split 'x'
+    $exitFile = Join-Path ([System.IO.Path]::GetTempPath()) ("csvm-exit-{0}" -f [guid]::NewGuid().ToString("N"))
+    $child = Join-Path $PSScriptRoot "HeadlessCompositorChild.sh"
+    $Psi.Arguments = ('--backend headless -w {0} -h {1} -- /bin/sh "{2}" "{3}" --display-driver x11 {4}' -f
+        $size[0], $size[1], $child, $Psi.FileName, $Psi.Arguments)
+    $Psi.FileName = "gamescope"
+    $Psi.EnvironmentVariables["CSVM_EXIT_FILE"] = $exitFile
+    $Psi.EnvironmentVariables.Remove("WAYLAND_DISPLAY")
+    $Psi.EnvironmentVariables.Remove("DISPLAY")
+    return $exitFile
+}
+
+<#
+.SYNOPSIS
+The exit code a Use-HeadlessCompositor child left, deleting its file; -1 when it left none (killed).
+#>
+function Get-HeadlessExitCode {
+    param([string]$ExitFile)
+    if (-not (Test-Path -LiteralPath $ExitFile)) { return -1 }
+    $code = [int]([System.IO.File]::ReadAllText($ExitFile).Trim())
+    Remove-Item -LiteralPath $ExitFile -Force -ErrorAction SilentlyContinue
+    return $code
+}
+
+<#
+.SYNOPSIS
 Closes the hidden desktop. Safe to call when it was never opened.
 #>
 function Close-HiddenDesktop {
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }
     [CSVMHiddenDesktop]::Close()
 }

@@ -39,7 +39,8 @@ Write-Output ''
 # tools/ is git-ignored and lives only in the main checkout, which owns the common .git folder.
 $common = git -C $Root rev-parse --path-format=absolute --git-common-dir 2>$null
 $main = if ($common) { Split-Path -Parent ([string]$common) } else { $Root }
-$godot = Join-Path $main 'tools/godot/Godot_v4.7-stable_mono_win64/Godot_v4.7-stable_mono_win64_console.exe'
+. (Join-Path $PSScriptRoot 'GodotPath.ps1')
+$godot = Join-Path $main (Get-GodotRel -Console)
 Write-Output ('{0} files without a .uid. Generate them with a headless import of this tree:' -f $missing.Count)
 Write-Output ('  & "' + $godot + '" --path "' + (Join-Path $Root 'CSVM') + '" --headless --import')
 Write-Output 'then commit each <file>.uid beside its file.'

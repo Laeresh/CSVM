@@ -28,7 +28,7 @@ function Assert-Ledger {
 function Start-LedgerChild {
     param([string]$Command)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = "powershell.exe"
+    $psi.FileName = (Get-Process -Id $PID).Path
     $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command `". '$(Join-Path $PSScriptRoot "GoldenLedgerCore.ps1")'; $Command`""
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true

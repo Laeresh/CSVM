@@ -76,11 +76,8 @@ $ProjectDir = Join-Path $RepoRoot "CSVM"
 
 # Same resolution as RunDev.ps1: tools/ is git-ignored, so a git worktree checkout has no
 # Godot; CSVM_DATA_ROOT names the primary tree to borrow it from.
-$GodotRel = "tools\godot\Godot_v4.7-stable_mono_win64\Godot_v4.7-stable_mono_win64.exe"
-$GodotExe = Join-Path $RepoRoot $GodotRel
-if ((-not (Test-Path $GodotExe)) -and $env:CSVM_DATA_ROOT) {
-    $GodotExe = Join-Path $env:CSVM_DATA_ROOT $GodotRel
-}
+. (Join-Path $PSScriptRoot "GodotPath.ps1")
+$GodotExe = Get-GodotExe -RepoRoot $RepoRoot
 if (-not (Test-Path $GodotExe)) {
     throw "Godot not found at $GodotExe -- see PROJECT_CONTEXT.md for the tools/ setup."
 }
@@ -150,8 +147,10 @@ if ($HiddenDesktop) {
     $code = Wait-OnHiddenDesktop -Process $handle -TimeoutSec $TimeoutSec
 } else {
     # Refused a desktop: run visibly, but STILL with real std handles -- the console
-    # scribble is the part that must never degrade back (SHELL-10).
-    Write-Host ("desktop: REFUSED (visible run)   streams: {0}.out / .err" -f $streamBase) -ForegroundColor Yellow
+    # scribble is the part that must never degrade back (SHELL-10). Off Windows a windowed
+    # launch goes into a headless gamescope instead (HiddenDesktop.ps1).
+    $where = if (Test-HeadlessCompositor) { "headless gamescope" } else { "REFUSED (visible run)" }
+    Write-Host ("desktop: {0}   streams: {1}.out / .err" -f $where, $streamBase) -ForegroundColor Yellow
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName               = $GodotExe
     $psi.Arguments              = ($quoted -join " ")
@@ -159,9 +158,10 @@ if ($HiddenDesktop) {
     $psi.UseShellExecute        = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError  = $true
+    $exitFile = Use-HeadlessCompositor -Psi $psi -Resolution $Resolution
     $p = Invoke-WithXrSimFeature -Arguments $Launch -Launch { [System.Diagnostics.Process]::Start($psi) }
     # Joined after it starts, which is safe because Godot starts no child process of its own.
-    Add-ToRunJob -Process $p.Handle
+    Add-ToRunJob -Process $p
     Set-MemReservationPid -Reservation $Reservation -ProcessId $p.Id
     # Both pipes drained asynchronously before the wait, or a chatty launch fills the
     # ~4 KB buffer and deadlocks.
@@ -169,7 +169,7 @@ if ($HiddenDesktop) {
     $errRead = $p.StandardError.ReadToEndAsync()
     if ($TimeoutSec -gt 0) {
         if (-not $p.WaitForExit($TimeoutSec * 1000)) {
-            $p.Kill()
+            if ($exitFile) { $p.Kill($true) } else { $p.Kill() }
             $p.WaitForExit()
             $code = 124
         } else {
@@ -178,6 +178,10 @@ if ($HiddenDesktop) {
     } else {
         $p.WaitForExit()
         $code = $p.ExitCode
+    }
+    if ($exitFile) {
+        $childCode = Get-HeadlessExitCode $exitFile
+        if ($code -ne 124) { $code = $childCode }
     }
     [System.IO.File]::WriteAllText("$streamBase.out", $outRead.Result)
     [System.IO.File]::WriteAllText("$streamBase.err", $errRead.Result)

@@ -11,6 +11,12 @@
 #
 # The runner's own process is never a member: a member cannot leave, so the job's close at the
 # summary would kill the shell the runner was started from.
+#
+# Off Windows there is no job object: the run keeps a list of the processes it started and kills
+# the live ones at Close-RunJob, so only a runner killed outright (SIGKILL) can leave a child behind.
+
+# The children a non-Windows run started, killed by Close-RunJob.
+$script:CSVMRunJobChildren = New-Object System.Collections.ArrayList
 
 if (-not ([System.Management.Automation.PSTypeName]'CSVMRunJob').Type) {
     Add-Type -Language CSharp -TypeDefinition @'
@@ -137,6 +143,7 @@ public class CSVMRunJob
 Creates this run's job. Prints one line and returns $false when the session refuses it.
 #>
 function Open-RunJob {
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return $true }
     $err = [CSVMRunJob]::Open()
     if ($err) {
         Write-Host "  job object: $err; children run without it, so a killed runner can leave them running" -ForegroundColor Yellow
@@ -151,8 +158,14 @@ Adds a started process (its handle) to this run's job. Call it before the proces
 children. A refusal (access denied under a job that forbids nesting) prints one line, once.
 #>
 function Add-ToRunJob {
-    param([Parameter(Mandatory=$true)][IntPtr]$Process)
-    $err = [CSVMRunJob]::Assign($Process)
+    # A process handle, or (off Windows, where the list needs the object) a Process.
+    param([Parameter(Mandatory=$true)]$Process)
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+        if ($Process -is [System.Diagnostics.Process]) { $null = $script:CSVMRunJobChildren.Add($Process) }
+        return
+    }
+    if ($Process -is [System.Diagnostics.Process]) { $Process = $Process.Handle }
+    $err = [CSVMRunJob]::Assign([IntPtr]$Process)
     if ($err -ne 0) {
         Write-Host "  job object: AssignProcessToJobObject failed, win32 error $err; later children run without it" -ForegroundColor Yellow
     }
@@ -164,6 +177,7 @@ Turns silent breakaway on or off for children created from now on.
 #>
 function Set-RunJobBreakaway {
     param([Parameter(Mandatory=$true)][bool]$On)
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }
     if ([CSVMRunJob]::Handle -ne [IntPtr]::Zero) { $null = [CSVMRunJob]::SetBreakaway($On) }
 }
 
@@ -174,6 +188,7 @@ Runs every member, present and future, at a Win32 priority class and on an affin
 #>
 function Set-RunJobThrottle {
     param([uint32]$PriorityClass, [uint64]$Affinity)
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }
     if ([CSVMRunJob]::Handle -eq [IntPtr]::Zero) { return }
     # A session that loaded an older CSVMRunJob cannot load this one; Add-Type types never unload.
     if (-not [CSVMRunJob].GetMethod("SetThrottle")) {
@@ -191,5 +206,12 @@ function Set-RunJobThrottle {
 Closes this run's job, killing any member still running. Safe to call when none was opened.
 #>
 function Close-RunJob {
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+        foreach ($p in $script:CSVMRunJobChildren) {
+            try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
+        }
+        $script:CSVMRunJobChildren.Clear()
+        return
+    }
     [CSVMRunJob]::Close()
 }

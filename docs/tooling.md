@@ -755,10 +755,9 @@ What the check had to learn:
 
 - ⚠ **The engine flags go before the bare `--` and the game flags after it**, as everywhere else;
   without the `--` an export ignores `--run-tests` and boots the menu.
-- ⚠ **Pass no `--log-file`.** On Linux the managed side of an export cannot read Godot's own flags
-  back (`Environment.GetCommandLineArgs` does not carry them there, where it does on Windows), so
-  the harness would report the engine log unscreened. Without the flag, each process logs to its
-  own `user://logs/godot.log` and the harness screens that.
+- **No `--log-file` is passed.** Each process logs to its own `user://logs/godot.log` and the
+  harness screens that. `Environment.GetCommandLineArgs` does not carry Godot's own flags on Linux,
+  so `Launcher.EngineLogFileArg` reads `/proc/self/cmdline` there instead.
 - **Some suites cannot pass headless on any platform.** They read back what only a renderer or a
   display produces (mesh and MultiMesh instance data, viewport pixels, windows and screens).
   `analysis/headless-limits.json` lists them with the reason each fails (`headlessOnly`), beside
@@ -973,7 +972,8 @@ never committed.
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use
-`*_console.exe` for CLI runs) and the SDL2 runtime at `tools/sdl2/` (below). `tools/mech3ax/` is a
+`*_console.exe` for CLI runs), or on Linux at `tools/godot/Godot_v4.7-stable_mono_linux_x86_64/`
+(`scripts/GodotPath.ps1` picks the one for the OS; see "Developing on Linux" below), and the SDL2 runtime at `tools/sdl2/` (below). `tools/mech3ax/` is a
 local checkout of the Rust extractor kept as a read-only reference for format edge cases; nothing
 builds it, ships it or pushes it.
 
@@ -1098,6 +1098,36 @@ xUnit project (`server/MasterServer.Tests/`), both in `CSVM.sln`, so `dotnet bui
 stage cover them. It compiles the game's `CSVM/src/Net/MasterProtocol.cs` rather than a copy. The
 Dockerfile, `docker-compose.yml` (master, coturn, Caddy), the coturn configuration, a systemd unit
 and the step-by-step deployment are in `server/README.md`.
+
+## Developing on Linux (Steam Deck)
+
+**`./scripts/SetupLinux.sh` sets a Linux machine up once**, SteamOS included: PowerShell 7 to
+`~/.local/opt/powershell`, the .NET 8 SDK to `~/.dotnet` (both linked into `~/.local/bin`), the
+Godot 4.7 .NET Linux build into `tools/godot/`, SHA-512 checked as CI does, then the build, the
+one-time headless import and the pre-push hook. It installs nothing system-wide, since SteamOS's
+root is read-only and an OS update wipes it, and a rerun only fills what is missing. The game
+files are the player's own, as on Windows: `CrimsonSkiesGame/` in the tree or `CSVM_DATA_ROOT`.
+
+What runs and how it differs from Windows:
+
+- **The whole development loop**: `dotnet build`/`dotnet test`, `RunTests.ps1 -Quick`, `-Suite`,
+  `-SkipGoldens`, `RunProbe.ps1`, `RunGame.ps1`/`RunDev.ps1`, `RunCiSuites.ps1`, and the
+  pre-tool hooks (the Bash guard alone is Windows-only; Bash is the only shell there).
+- **Windowed launches run inside a headless gamescope** (`gamescope --backend headless`, SteamOS
+  ships it), the Linux stand-in for the hidden desktop: rendered on the GPU, never on screen.
+  gamescope exits 0 whatever its child did, so `HeadlessCompositorChild.sh` leaves the child's
+  code for the runner. Without gamescope, or with `CSVM_VISIBLE=1`, the window opens on the
+  desktop. Godot needs `--display-driver x11` there, which the runner adds.
+- **No job object.** The runner kills the children it started at its summary, so only a runner
+  killed outright (SIGKILL) leaves one behind; `Stop-StrayGodots` is the backstop as on Windows.
+- **The memory ledger admits on `/proc/meminfo`** and holds its files by the holder's pid
+  (`HeldFile.ps1`), but learns no peaks, so every kind stays at its seed. On a 16 GB Deck that
+  floor and those seeds run launches one at a time.
+- **The goldens do not match** on any GPU but the one `analysis/goldens/manifest.json` names, so
+  the complete battery, and with it the green stamp a push to main needs, stays the Windows
+  workstation's job. Land work done on Linux through a run there.
+- **Quote a selector with a colon** (`'--run-tests=suite:x'`) from bash too: PowerShell splits a
+  `-x:y` token at the colon before the script sees it.
 
 ## Scripted launches
 
@@ -1254,7 +1284,8 @@ enough free.
   waits nor registers; its memory is counted through "available now". Both, and `RunProbe.ps1`,
   admit through one helper, `Request-MemLaunch`.
 - **The hook.** `CheckGodotCommand.ps1`, called by all three harnesses' pre-tool hooks, blocks an
-  agent shell command that invokes `Godot_v4*.exe` directly and points at `RunProbe.ps1`. A
+  agent shell command that invokes `Godot_v4*.exe` (or the Linux `Godot_v4*.x86_64`) directly
+  and points at `RunProbe.ps1`. A
   mention of the name (`Get-Process`, `Test-Path`, a grep) passes, and so does an editor
   `--import`, which builds no session (`CheckUidSidecars.ps1`'s fix). `-SelfTest` runs its cases.
 - **`.\scripts\MemoryLedger.ps1 status`** prints the live reservations (pid, kind, current private bytes
