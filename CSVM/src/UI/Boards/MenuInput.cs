@@ -109,10 +109,18 @@ public sealed class MenuInput
     /// <summary>The forward half of <see cref="PreviousTab"/>.</summary>
     public bool NextTab;
 
+    /// <summary>−1 toward a list's head, +1 toward its foot, 0 none (auto-repeat already applied). It is the
+    /// right stick's vertical, which scrolls a menu's list without moving the cursor.</summary>
+    public int Scroll;
+
     // Auto-repeat while a direction is held. Confirmed
     // at the controls: join/lock feel reads right at 2P and 4P, no retune owed.
     private const float RepeatInitial = 0.42f;   // s before the first repeat
     private const float RepeatInterval = 0.12f;  // s between repeats after that
+
+    // A held scroll runs quicker than the cursor, being a read through a page rather than a pick.
+    private const float ScrollInitial = 0.25f;
+    private const float ScrollInterval = 0.06f;
 
     // The keys that type a character on a US layout, which text entry takes off the cursor
     // bindings. The characters themselves come from TypedText, not from these keys.
@@ -124,6 +132,7 @@ public sealed class MenuInput
     private readonly HoldToRepeat _repeatX = new(RepeatInitial, RepeatInterval);
     private readonly HoldToRepeat _repeatPad = new(RepeatInitial, RepeatInterval);
     private readonly HoldToRepeat _repeatPadX = new(RepeatInitial, RepeatInterval);
+    private readonly HoldToRepeat _repeatScroll = new(ScrollInitial, ScrollInterval);
 
     // This seat's hardware, as the binding model addresses it. Deliberately not exposed: it answers
     // for SeatPads and nothing else, so a rebinding screen capturing a Flight or Camera control
@@ -168,7 +177,7 @@ public sealed class MenuInput
 
     private bool _acceptPrev, _backPrev, _padBackPrev, _startPrev, _loadoutPrev, _presetsPrev;
     private bool _erasePrev, _unbindPrev, _previousTabPrev, _nextTabPrev;
-    private int _dirPrev, _dirXPrev, _dirPadPrev, _dirPadXPrev;
+    private int _dirPrev, _dirXPrev, _dirPadPrev, _dirPadXPrev, _scrollPrev;
 
     // The stick profile revision this seat's menu rows were last merged from.
     private int _stickRevision = -1;
@@ -398,6 +407,7 @@ public sealed class MenuInput
         MoveX = StepAxis(RawDirX(), ref _dirXPrev, _repeatX, dt);
         PadMove = StepAxis(RawPadDir(), ref _dirPadPrev, _repeatPad, dt);
         PadMoveX = StepAxis(RawPadDirX(), ref _dirPadXPrev, _repeatPadX, dt);
+        Scroll = StepAxis(RawScroll(), ref _scrollPrev, _repeatScroll, dt);
         PollText();
 
         bool accept = RawAccept();
@@ -466,6 +476,12 @@ public sealed class MenuInput
         else
             _repeatX.Release();
         MoveX = 0;
+        _scrollPrev = RawScroll();
+        if (_scrollPrev != 0)
+            _repeatScroll.Press();
+        else
+            _repeatScroll.Release();
+        Scroll = 0;
         PrimePadAxes();
         PrimeText();
         // Seeds the handover's own counts too, so a button still held from whatever raised this
@@ -582,6 +598,8 @@ public sealed class MenuInput
     private int RawDir() => Dir(_live, InputAction.MenuUp, InputAction.MenuDown);
 
     private int RawDirX() => Dir(_live, InputAction.MenuLeft, InputAction.MenuRight);
+
+    private int RawScroll() => Dir(_live, InputAction.MenuScrollUp, InputAction.MenuScrollDown);
 
     private bool RawAccept() => _live.Held(InputAction.MenuAccept);
 

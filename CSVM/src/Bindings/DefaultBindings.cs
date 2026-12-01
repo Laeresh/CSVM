@@ -271,6 +271,11 @@ public static class DefaultBindings
         b.Keys(InputAction.MenuPreviousTab, Key.Pageup).Buttons(InputAction.MenuPreviousTab, JoyButton.LeftShoulder);
         b.Keys(InputAction.MenuNextTab, Key.Pagedown).Buttons(InputAction.MenuNextTab, JoyButton.RightShoulder);
 
+        // The scroll pair, on the right stick's vertical, which no other menu action reads (flight's
+        // aim look and the free camera's look are other contexts). The keyboard walks a list instead.
+        b.Stick(InputAction.MenuScrollUp, JoyAxis.RightY, -1, MenuStickDeadzone);
+        b.Stick(InputAction.MenuScrollDown, JoyAxis.RightY, 1, MenuStickDeadzone);
+
         // Joining is any control on a pad no seat owns yet, which is a gesture rather than a
         // binding: every control it watches already belongs to another menu action here.
         b.Leave(InputAction.MenuJoin);

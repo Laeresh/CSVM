@@ -43,6 +43,7 @@ public sealed class MenuInputSeat : IMenuInputSource
             Contents = Input.Presets,
             PreviousTab = Input.PreviousTab,
             NextTab = Input.NextTab,
+            ScrollY = Input.Scroll,
             Typed = Input.Typed,
             Erase = Input.Erase,
             Paste = Input.Paste,

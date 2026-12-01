@@ -199,4 +199,10 @@ public enum InputAction
     // and the pad's shoulders. Appended because the enum is positional.
     MenuPreviousTab,
     MenuNextTab,
+
+    // Scrolling the list on a menu screen without moving the cursor, the pad's right stick. A menu
+    // action with no keyboard default, where the walk off a list's end already scrolls. Appended
+    // because the enum is positional.
+    MenuScrollUp,
+    MenuScrollDown,
 }

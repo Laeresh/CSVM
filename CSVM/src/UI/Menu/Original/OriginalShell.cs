@@ -1226,6 +1226,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             changed = true;
         }
 
+        if (commands.ScrollY != 0 && _box.Standing == null && ScrollList(rows, focus, commands.ScrollY))
+        {
+            // The right stick scrolls a list and leaves the cursor where it stood, on whatever row now stands there.
+            rows = Rows;
+            focus = EnsureFocus(rows);
+            changed = true;
+        }
+
         _focus[(int)_screen] = focus;
         if (commands.Unbind && _screen == OriginalScreen.Keys && focus >= 0 && Options.Keys.ClearCell(rows[focus]))
         {
@@ -1469,6 +1477,43 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         return false;
+    }
+
+    // The right stick's step moves a list's window a row. The list is the one the focused row stands in,
+    // else the first on screen that runs past its window. A list at its end that way takes nothing.
+    private bool ScrollList(IReadOnlyList<OriginalRow> rows, int focus, int direction)
+    {
+        OriginalList? scrolled = null;
+        OriginalList? first = null;
+        foreach (var list in Lists)
+        {
+            if (!list.Window.Scrolls)
+            {
+                continue;
+            }
+
+            first ??= list;
+            if (scrolled == null && focus >= 0 && focus < rows.Count
+                && list.Window.Contains(rows[focus].X + (rows[focus].Width / 2f), rows[focus].Y + (rows[focus].Height / 2f)))
+            {
+                scrolled = list;
+            }
+        }
+
+        scrolled ??= first;
+        if (scrolled == null)
+        {
+            return false;
+        }
+
+        int top = scrolled.Window.TopAfterWheel(Math.Sign(direction));
+        if (top == scrolled.Window.Top)
+        {
+            return false;
+        }
+
+        scrolled.ScrollTo(top);
+        return true;
     }
 
     // A wheel step over a list moves its window by that many rows. The first list containing the

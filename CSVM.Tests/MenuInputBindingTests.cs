@@ -59,6 +59,8 @@ public class MenuInputBindingTests
         { JoyAxis.LeftY, PastDeadzone, InputAction.MenuDown },
         { JoyAxis.LeftX, -PastDeadzone, InputAction.MenuLeft },
         { JoyAxis.LeftX, PastDeadzone, InputAction.MenuRight },
+        { JoyAxis.RightY, -PastDeadzone, InputAction.MenuScrollUp },
+        { JoyAxis.RightY, PastDeadzone, InputAction.MenuScrollDown },
     };
 
     // The keys a screen taking a profile name types with, which are exactly the ones the old

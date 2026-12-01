@@ -1727,6 +1727,29 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheRightStick_ScrollsTheDebriefsReport_WhereverTheCursorStands()
+    {
+        var shell = Shell(out _);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":debrief-fates"));
+        int last = Assert.Single(shell.Lists).Window.LastTop;
+        Assert.True(last > 0);
+
+        // The cursor on the rail's plate, outside the report: the stick scrolls the report and the cursor stays put.
+        string plate = CareerSortiePage.Key("DEBRIEF");
+        ((IOriginalScreenHost)shell).FocusKey(plate);
+        for (int i = 0; i < last + 2; i++)
+        {
+            shell.Step(new MenuCommands { ScrollY = 1 });
+            Assert.Equal(plate, shell.FocusedKey);
+        }
+
+        Assert.Equal(last, Assert.Single(shell.Lists).Window.Top);
+        shell.Step(new MenuCommands { ScrollY = -1 });
+        Assert.Equal(last - 1, Assert.Single(shell.Lists).Window.Top);
+        Assert.Equal(plate, shell.FocusedKey);
+    }
+
+    [Fact]
     public void TheDebrief_GoesFromTheReportToTheSalvage_ThenToTheChart()
     {
         var shell = Shell(out var career);

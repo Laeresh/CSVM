@@ -77,6 +77,10 @@ public sealed record MenuCommands
     /// <summary>Step to the next tab of a tabbed screen (edge), under <see cref="PreviousTab"/>'s rule.</summary>
     public bool NextTab { get; init; }
 
+    /// <summary>Scroll the screen's list without moving the cursor: −1 toward its head, +1 toward its
+    /// foot, 0 none (auto-repeat already applied). The pad's right stick.</summary>
+    public int ScrollY { get; init; }
+
     /// <summary>Characters typed this frame while the seat is capturing text, else "".</summary>
     public string Typed { get; init; } = string.Empty;
 
