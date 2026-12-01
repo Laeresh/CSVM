@@ -271,6 +271,16 @@ public sealed class SceneBuilder
     internal const string CoverageLines = "    ALPHA_ANTIALIASING_EDGE = 0.0;\n"
         + "    ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));";
 
+    /// <summary>Enhanced's edge clamp of <c>suv</c>: <c>uv_edge_inset</c>, half a mip-0 texel, scaled to the mip
+    /// the sample takes. A bilinear tap at level n reaches half a level-n texel, 2^n mip-0 texels. The anisotropic
+    /// probes stay within half the major axis, whose length sets n. Below 1 it is the mip-0 inset exactly.</summary>
+    internal const string MipInsetLines = "    vec2 csky_texels = vec2(textureSize(albedo_tex, 0));\n"
+        + "    vec2 csky_dx = dFdx(suv) * csky_texels;\n"
+        + "    vec2 csky_dy = dFdy(suv) * csky_texels;\n"
+        + "    float csky_major = sqrt(max(dot(csky_dx, csky_dx), dot(csky_dy, csky_dy))) * exp2(max(csky_mip_bias, 0.0));\n"
+        + "    vec2 csky_inset = min(uv_edge_inset * max(csky_major, 1.0), vec2(0.5));\n"
+        + "    suv = clamp(suv, csky_inset, 1.0 - csky_inset);";
+
     /// <summary>Enhanced only: the declarations a blended surface takes to draw after the volumetric slab.
     /// <c>over_slab</c> is set while the material holds <see cref="OverSlabPriority"/>.</summary>
     internal const string SlabVeilDecl = "uniform bool over_slab = false;\n"
@@ -498,6 +508,9 @@ void fragment() {
 
     // The source UVs are exact 0.0/1.0 at the fold, so this only absorbs float noise.
     private const float UvEpsilon = 1e-6f;
+
+    // An unclamped axis's uv_edge_inset, the default the shader text writes: clamp(x, -1e30, 1 + 1e30) returns x.
+    private const float NoEdgeClamp = -1e30f;
 
     // The within-mesh equal-priority tie-break, reproducing the original's draw order (drawn later
     // = on top): surface rank is the first-occurrence order of the (material, priority) group in
@@ -1001,13 +1014,17 @@ void fragment() {
     /// mip level the original never chose (docs/org/textures.md).</summary>
     internal static string SampleAlbedo(string uv) => $"csky_sample_albedo(albedo_tex, {uv})";
 
+    /// <summary>A textured world surface's shader text under the current graphics mode, an aircraft's when
+    /// <paramref name="shaded"/>. For the suites.</summary>
+    internal static string WorldShaderCode(bool shaded, bool blend, bool scissor, bool scroll, bool clampUv, bool lit,
+        bool fogged) => BiasShaderCode(shaded, textured: true, blend, scissor, doubleSided: false, scroll, clampUv, lit,
+        fogged, clutterFade: false, water: false, sunVertexLit: shaded, gammaBlend: false, debugClutter: false,
+        noAlphaCoverage: false, raceGhost: false, oceanBase: false, xrInterior: false, stereoGhost: false);
+
     /// <summary>A plain aircraft surface's shader text under the current graphics mode: textured,
     /// opaque, lit, fogged and sun-vertex-lit. For the suites.</summary>
-    internal static string AircraftShaderCode() => BiasShaderCode(shaded: true, textured: true, blend: false,
-        scissor: false, doubleSided: false, scroll: false, clampUv: false, lit: true, fogged: true,
-        edgeClamp: UvClampAxes.None, clutterFade: false, water: false, sunVertexLit: true, gammaBlend: false,
-        debugClutter: false, noAlphaCoverage: false, raceGhost: false, oceanBase: false, xrInterior: false,
-        stereoGhost: false);
+    internal static string AircraftShaderCode() => WorldShaderCode(shaded: true, blend: false, scissor: false,
+        scroll: false, clampUv: false, lit: true, fogged: true);
 
     /// <summary>The <c>light()</c> of an Enhanced arm the baked terrain shadow reaches. It is Godot's
     /// own diffuse and specular from <c>csky_terrain_shadow.gdshaderinc</c>, the directional light
@@ -1065,17 +1082,20 @@ void light() {{
         var t = texture.ToLowerInvariant();
         // 'bldgshadow'/'bld_shadow' are baked ground shadow decals, not building geometry.
         if (t.Contains("shadow"))
-            return t.StartsWith("water") || t.Contains("splash") ? "water" : null;
-        if (t.StartsWith("water") || t.StartsWith("wtr") || t.StartsWith("srf")
+            return Starts(t, "water") || t.Contains("splash") ? "water" : null;
+        if (Starts(t, "water") || Starts(t, "wtr") || Starts(t, "srf")
             || t.Contains("wakefront") || t.Contains("watersquirt"))
             return "water";
         // 'empire'/'chrysler' are the C2/C5 film-set skyscraper walls (empire1, chrysler1/2,
         // the only 3 matching textures install-wide, measured before widening the classifier).
-        if (t.Contains("build") || t.StartsWith("hangar") || t.StartsWith("bld")
+        if (t.Contains("build") || Starts(t, "hangar") || Starts(t, "bld")
             || t.Contains("cblock") || t.Contains("warehouse") || t.Contains("roof")
-            || t.Contains("filmblock") || t.StartsWith("empire") || t.StartsWith("chrysler"))
+            || t.Contains("filmblock") || Starts(t, "empire") || Starts(t, "chrysler"))
             return "buildings";
         return null;
+
+        // Ordinal: the culture compare goes through ICU, which cost the world and clutter builds ~0.1 s each.
+        static bool Starts(string t, string prefix) => t.StartsWith(prefix, StringComparison.Ordinal);
     }
 
     /// <summary>Whether a water texture is the open-sea base sheet the Enhanced wave ocean
@@ -2599,9 +2619,9 @@ void light() {{
             {
                 bool scrolls = scroll != Vector2.Zero;
                 NoteKeyed(new KeyedSwap(textured,
-                    GetBiasShader(!_fullbright, true, plainBlend, plainScissor, doubleSided, scrolls, clampUv, lit, fogged, edgeClamp, clutterFade, water),
+                    GetBiasShader(!_fullbright, true, plainBlend, plainScissor, doubleSided, scrolls, clampUv, lit, fogged, clutterFade, water),
                     plainTex, plainBlend, plainScissor,
-                    GetBiasShader(!_fullbright, true, true, false, doubleSided, scrolls, clampUv, lit, fogged, edgeClamp, clutterFade, water),
+                    GetBiasShader(!_fullbright, true, true, false, doubleSided, scrolls, clampUv, lit, fogged, clutterFade, water),
                     keyed));
             }
             _texturedMaterials.Add((textured, texName)); // for a live repaint, see Repaint()
@@ -2695,7 +2715,7 @@ void light() {{
         // paint. A paint that scrolls or blends keeps its own arm.
         bool cityFloor = floor != null && Ground != null && tex != null && !blend && !scissor && !scrolls && !water && !XrPreciseInterior;
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetBiasShader(shaded: !_fullbright, textured: tex != null,
-            blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, edgeClamp, clutterFade, water, oceanBase,
+            blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, clutterFade, water, oceanBase,
             replacement, oceanSurf, paintedCoast, cityFloor));
         if (cityFloor)
             Ground!.Bind(mat, floor!);
@@ -2725,23 +2745,30 @@ void light() {{
             mat.SetShaderParameter("albedo_color", c);
         if (scrolls)
             mat.SetShaderParameter("scroll_rate", scroll);
+        // Read by the Enhanced texts that take these as uniforms, both true by default; the faithful text ignores them.
+        if (!fogged)
+            mat.SetShaderParameter("world_fogged", false);
+        if (!lit)
+            mat.SetShaderParameter("aircraft_lit", false);
         // Half a texel keeps every bilinear tap inside the texture without cropping any
         // visible content: sampling at exactly the inset returns the pure edge texel.
-        if (tex != null && edgeClamp != UvClampAxes.None)
+        // A sampler-clamped surface carries both insets too: the Enhanced text clamps it in the shader.
+        var insetAxes = clampUv ? UvClampAxes.Both : edgeClamp;
+        if (tex != null && insetAxes != UvClampAxes.None)
             mat.SetShaderParameter("uv_edge_inset", new Vector2(
-                edgeClamp.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : 0f,
-                edgeClamp.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : 0f));
+                insetAxes.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : NoEdgeClamp,
+                insetAxes.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : NoEdgeClamp));
         return mat;
     }
 
-    // `lit` / `fogged` are authored render flags that select shader VARIANTS, not a uniform. A lit,
+    // `lit` / `fogged` are authored render flags that select Original's shader VARIANTS, not a uniform. A lit,
     // fogged surface then emits the shader text it always did, free of a mix()'s float rounding.
-    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 edgeClamp, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor. Then
+    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 unused, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor. Then
     // 4096 DebugClutterFlag, 8192 the interior floor, 16384 water, 32768 sun, 65536 gamma blend, 131072 NoAlphaCoverage, 262144 race ghost, 524288 base sea. Then
     // 1048576 stereo interior, 2097152 stereo ghost, 4194304 under the interior, 8388608 pack surface, 16777216 no shadow, 33554432 surf ring, 67108864 painted coast.
     // ⚠ Keep the graphics mode out of the key: each key holds one shader per mode (ShaderTwins).
     private ModeShader GetBiasShader(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
-        bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp = UvClampAxes.None,
+        bool scroll, bool clampUv, bool lit, bool fogged,
         bool clutterFade = false, bool water = false, bool oceanBase = false, bool replacement = false,
         bool oceanSurf = false, bool paintedCoast = false, bool cityFloor = false)
     {
@@ -2767,7 +2794,7 @@ void light() {{
         bool interiorFloor = shaded && InteriorAmbientFloor;
         int key = (shaded ? 1 : 0) | (textured ? 2 : 0) | (blend ? 4 : 0) | (scissor ? 8 : 0) | (doubleSided ? 16 : 0)
             | (scroll ? 32 : 0) | (clampUv ? 64 : 0) | (lit ? 0 : 128) | (fogged ? 0 : 256)
-            | ((int)edgeClamp << 9) | (clutterFade ? 2048 : 0) | (debugClutter ? 4096 : 0) | (interiorFloor ? 8192 : 0)
+            | (clutterFade ? 2048 : 0) | (debugClutter ? 4096 : 0) | (interiorFloor ? 8192 : 0)
             | (water ? 16384 : 0) | (sunVertexLit ? 32768 : 0) | (gammaBlend ? 65536 : 0)
             | (noAlphaCoverage ? 131072 : 0) | (raceGhost ? 262144 : 0) | (oceanBase ? 524288 : 0)
             | (xrInterior ? 1048576 : 0)
@@ -2779,7 +2806,7 @@ void light() {{
         if (!BiasShaders.TryGetValue(key, out var twins))
         {
             BiasShaders[key] = twins = ShaderTwins.Make(() => BiasShaderCode(shaded, textured, blend, scissor,
-                doubleSided, scroll, clampUv, lit, fogged, edgeClamp, clutterFade, water, sunVertexLit, gammaBlend,
+                doubleSided, scroll, clampUv, lit, fogged, clutterFade, water, sunVertexLit, gammaBlend,
                 debugClutter, noAlphaCoverage, raceGhost, oceanBase, xrInterior, stereoGhost, underInterior, replacement,
                 noShadowReceive, oceanSurf, paintedCoast, tint, cityFloor, interiorFloor),
                 "world", $"world:{key:x}");
@@ -2793,7 +2820,7 @@ void light() {{
     // The bias shader's text under the current graphics mode. A pure function of its arguments and
     // GraphicsMode.Enhanced, so ShaderTwins can write it again under either mode.
     private static string BiasShaderCode(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
-        bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp, bool clutterFade, bool water,
+        bool scroll, bool clampUv, bool lit, bool fogged, bool clutterFade, bool water,
         bool sunVertexLit, bool gammaBlend, bool debugClutter, bool noAlphaCoverage, bool raceGhost,
         bool oceanBase, bool xrInterior, bool stereoGhost, bool underInterior = false, bool replacement = false,
         bool noShadowReceive = false, bool oceanSurf = false, bool paintedCoast = false, SurfaceTint tint = SurfaceTint.None,
@@ -2827,6 +2854,12 @@ void light() {{
         // The coverage arm samples albedo_tex for its edge derivative, so an untextured cutout keeps
         // the plain scissor. The archive cannot produce one, since a verdict needs a texture.
         bool coverage = scissor && textured && GraphicsMode.Enhanced && !noAlphaCoverage;
+        // Enhanced reads scroll, fog and an aircraft's lit flag as uniforms, so those keys share a text. Each text
+        // costs the first TAA frame its advanced variants. A zero scroll_rate leaves UV exact.
+        // ⚠ Keep fog as text on the world-lit arm. Its FOG write takes the surface out of the froxel fog.
+        bool scrollText = scroll || (GraphicsMode.Enhanced && textured);
+        bool fogUniform = GraphicsMode.Enhanced && !worldLit;
+        bool fogText = fogged || fogUniform;
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("shader_type spatial;");
@@ -2872,7 +2905,9 @@ void light() {{
         // The clutter variant only: the authored far fade off the MultiMesh custom data. A discard
         // in the fragment stage is what keeps this out of every world shader.
         // Enhanced only: a night zone darkens the clutter toward its fog over the extended reach.
-        bool clutterDark = clutterFade && fogged && GraphicsMode.Enhanced;
+        bool clutterDark = clutterFade && fogText && GraphicsMode.Enhanced;
+        if (fogUniform)
+            sb.AppendLine("uniform bool world_fogged = true;");
         if (clutterFade)
         {
             sb.AppendLine(ClutterFadeInclude);
@@ -2890,8 +2925,11 @@ void light() {{
         // The point-light term reaches only the two original-mode arms that evaluate the original's
         // vertex light, and only on a model authored `lighting: true`.
         bool pointLit = lit && (fullbright || sunLit);
-        // The Enhanced aircraft take the muzzle lights the original's way, from their own set, as emission.
-        bool aircraftPoint = lit && shaded && sunVertexLit && GraphicsMode.Enhanced;
+        // The Enhanced aircraft take the muzzle lights the original's way, from their own set, as emission. Only
+        // `lit` reaches this arm, so aircraft_lit carries it.
+        bool aircraftPoint = shaded && sunVertexLit && GraphicsMode.Enhanced;
+        if (aircraftPoint)
+            sb.AppendLine("uniform bool aircraft_lit = true;");
         if (pointLit || aircraftPoint)
             sb.AppendLine(LightsInclude);
         if (oceanHide || coastFade)
@@ -2934,13 +2972,16 @@ void light() {{
             if (!planeShadow && !xrInterior)
                 sb.AppendLine("uniform vec3 light_origin = vec3(0.0);");
         }
+        // Enhanced shader-clamps a surface inside the unit square, sharing a tiling surface's text. The inset
+        // follows the mip (MipInsetLines), so a far mip's taps never reach the opposite edge's alpha.
+        bool samplerClamp = clampUv && !GraphicsMode.Enhanced;
         if (textured)
         {
             // Anisotropic mipmap filtering: the world is viewed at grazing angles from the air,
             // where isotropic selection blurs the ground to mush, and no higher-resolution archive
             // exists to fix it with (docs/formats/README.md on the rtexture tiers).
             sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, "
-                + (clampUv ? "repeat_disable;" : "repeat_enable;"));
+                + (samplerClamp ? "repeat_disable;" : "repeat_enable;"));
             // The chapter's own mip LOD bias, one global because the original's is one device
             // render state a chapter sets once (docs/org/textures.md).
             sb.AppendLine(MipBiasInclude);
@@ -2950,16 +2991,15 @@ void light() {{
         // UV animation (the model's texture_scroll / the boot script's Object3DSetScroll). Emitted
         // only for surfaces that actually scroll, so every other shader's text is unchanged.
         // ⚠ The phase must come from csky_time, not Godot's TIME, or the scroll ignores the clock.
-        if (scroll)
+        if (scrollText)
         {
             sb.AppendLine(TimeInclude);
             sb.AppendLine("uniform vec2 scroll_rate = vec2(0.0);");
         }
-        // Single-axis edge clamp (see UvAxesWithinUnitSquare): the sampler stays repeat_enable
-        // for the tiling axis, so the fitting axis is clamped on the coordinate instead,
-        // inset by half a texel so no bilinear tap can cross the edge and wrap.
-        if (textured && edgeClamp != UvClampAxes.None)
-            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(0.0);");
+        // The edge clamp (UvAxesWithinUnitSquare): a fitting axis clamps half a texel in, Enhanced's at the sampled mip. A uniform, so a
+        // clamped surface shares its text; the default (NoEdgeClamp) changes nothing.
+        if (textured && !samplerClamp)
+            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // A replacement's textured surface also takes its glTF baseColorFactor here, the texture's multiplier.
         if (!textured || replacement)
             sb.AppendLine("uniform vec4 albedo_color : source_color = vec4(1.0);");
@@ -3071,21 +3111,17 @@ void fragment() {{");
         // The surface's own albedo is kept separately from the modulated result: a point light's
         // term is light falling ON the surface, so it must be modulated by the same albedo
         // rather than added to the final colour (an unlit black texture stays black under a lamp).
-        if (textured && edgeClamp != UvClampAxes.None)
+        if (textured)
         {
-            sb.AppendLine(scroll ? "    vec2 suv = UV + scroll_rate * csky_time;"
+            sb.AppendLine(scrollText ? "    vec2 suv = UV + scroll_rate * csky_time;"
                 : "    vec2 suv = UV;");
-            if (edgeClamp.HasFlag(UvClampAxes.U))
-                sb.AppendLine("    suv.x = clamp(suv.x, uv_edge_inset.x, 1.0 - uv_edge_inset.x);");
-            if (edgeClamp.HasFlag(UvClampAxes.V))
-                sb.AppendLine("    suv.y = clamp(suv.y, uv_edge_inset.y, 1.0 - uv_edge_inset.y);");
+            if (!samplerClamp)
+                sb.AppendLine(GraphicsMode.Enhanced ? MipInsetLines : "    suv = clamp(suv, uv_edge_inset, 1.0 - uv_edge_inset);");
             sb.AppendLine($"    vec4 base_col = {SampleAlbedo("suv")};");
         }
         else
         {
-            sb.AppendLine(!textured ? "    vec4 base_col = albedo_color;"
-                : scroll ? $"    vec4 base_col = {SampleAlbedo("UV + scroll_rate * csky_time")};"
-                : $"    vec4 base_col = {SampleAlbedo("UV")};");
+            sb.AppendLine("    vec4 base_col = albedo_color;");
         }
         if (floorArm)
             sb.AppendLine(CityGround.FragmentLines);
@@ -3144,7 +3180,7 @@ void fragment() {{");
         }
         // Distance fog, cylindrical: VERTEX is the view-space position here under
         // skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
-        if (fogged)
+        if (fogText)
             sb.AppendLine("    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;");
         // Point lights go in before the fog mix, on the same texel as the vertex colour they scale.
         if (fullbright && lit)
@@ -3155,17 +3191,20 @@ void fragment() {{");
             sb.AppendLine("    EMISSION = ALBEDO * csky_gi_self_lit;");
         // A model authored `fog: false` is exempt from distance fog entirely; the instance-level
         // csky_fog_on stays the per-instance opt-out beside it (see the uniform block).
-        if (fogged)
+        // An unfogged surface under the uniform holds fog_amt at 0, so the slab and muzzle-light terms keep it exact.
+        if (fogText)
         {
-            sb.AppendLine("    float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
+            sb.AppendLine(fogUniform
+                ? "    float fog_amt = world_fogged ? csky_fog_amount(fog_world, CAMERA_POSITION_WORLD) : 0.0;"
+                : "    float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
             if (clutterDark)
-                sb.AppendLine("    if (csky_night_fog(csky_fog_color_at(CAMERA_POSITION_WORLD))) { fog_amt = max(fog_amt, v_clutter_dark); }");
+                sb.AppendLine($"    if ({(fogUniform ? "world_fogged && " : "")}csky_night_fog(csky_fog_color_at(CAMERA_POSITION_WORLD))) {{ fog_amt = max(fog_amt, v_clutter_dark); }}");
             // ⚠ The lit arms fog through FOG, never ALBEDO: Godot lights whatever ALBEDO holds, so
             // a fogged albedo still varies with its normal at full fog. csky_fog_color is linear,
             // the space FOG.rgb resolves in and the one the fullbright arm's mix lands in.
             sb.AppendLine(worldLit
                 ? "    FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);"
-                : "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);");
+                : $"    {(fogUniform ? "if (world_fogged) " : "")}ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);");
         }
         // SDFGI's floor, as the world arms take it. SDFGI replaces the ambient and a plane aloft reads
         // almost none, so it draws black at night. The interior's pass keeps GI off.
@@ -3177,9 +3216,9 @@ void fragment() {{");
         {
             string gain = AircraftMuzzleGain.ToString("0.0##", System.Globalization.CultureInfo.InvariantCulture);
             string op = planeGiFloor ? "+=" : "=";
-            sb.AppendLine(fogged
-                ? $"    EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt);"
-                : $"    EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain};");
+            sb.AppendLine(fogText
+                ? $"    if (aircraft_lit) {{ EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt); }}"
+                : $"    if (aircraft_lit) {{ EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain}; }}");
         }
         // The fill a dark zone lacks, on the albedo Godot's ambient multiplies. Emission, so no N.L
         // or shadow dims it, which is what an ambient term is.
@@ -3215,7 +3254,7 @@ void fragment() {{");
         }
         if (slabVeil)
             sb.AppendLine(SlabVeilLine);
-        if (slabVeil && fogged)
+        if (slabVeil && fogText)
             sb.AppendLine(SlabFogLine);
         if (scissor)
             sb.AppendLine(replacement ? "    ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;" : "    ALPHA_SCISSOR_THRESHOLD = 0.5;");
@@ -3380,6 +3419,12 @@ void fragment() {{
     {
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetCylindricalShader(axis, blend, scissor, glow, lit, fogged, clampUv));
         mat.SetShaderParameter("albedo_tex", tex);
+        // The Enhanced opaque text reads these rather than taking them as key text (CylindricalShaderCode).
+        mat.SetShaderParameter("cyl_glow", glow);
+        mat.SetShaderParameter("cyl_lit", lit);
+        mat.SetShaderParameter("cyl_fogged", fogged);
+        if (clampUv)
+            mat.SetShaderParameter("uv_edge_inset", new Vector2(0.5f / tex.GetWidth(), 0.5f / tex.GetHeight()));
         NoteAlpha(mat, blend, scissor);
         return mat;
     }
@@ -3414,9 +3459,21 @@ void fragment() {{
         if (scissor && GraphicsMode.Enhanced)
             sb.Append(CoverageMode);
         sb.AppendLine(";");
+        // Enhanced reads lit, fogged and glow as uniforms and shader-clamps an opaque facade, so those keys share a text.
+        // Each text costs the first TAA frame its advanced variants. A blend's glow changes its alpha line, so stays text.
+        // ⚠ Keep a cutout or blend on the sampler clamp. This inset is mip-0 wide, unlike MipInsetLines.
+        bool shared = GraphicsMode.Enhanced;
+        bool glowUniform = shared && !blend;
+        bool shaderClamp = shared && !blend && !scissor;
         // Clamp when the facade's UVs never leave the unit square, see GetBillboardShader.
         sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, "
-            + (clampUv ? "repeat_disable;" : "repeat_enable;"));
+            + (clampUv && !shaderClamp ? "repeat_disable;" : "repeat_enable;"));
+        if (shared)
+            sb.AppendLine("uniform bool cyl_lit = true;\nuniform bool cyl_fogged = true;");
+        if (glowUniform)
+            sb.AppendLine("uniform bool cyl_glow = false;");
+        if (shaderClamp)
+            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // The chapter mip bias, as in GetBillboardShader. A facade stands in the same street as
         // the walls beside it, and must choose its level the same way.
         sb.AppendLine(MipBiasInclude);
@@ -3449,17 +3506,22 @@ void vertex() {{
     VERTEX = (VIEW_MATRIX * vec4(origin + spin * VERTEX, 1.0)).xyz;
 }}
 
-void fragment() {{
-    vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {SampleAlbedo("UV")};");
-        if (fogged)
+void fragment() {{{(shaderClamp ? "\n    vec2 suv = clamp(UV, uv_edge_inset, 1.0 - uv_edge_inset);" : "")}
+    vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {SampleAlbedo(shaderClamp ? "suv" : "UV")};");
+        if (fogged || shared)
             sb.AppendLine(@"    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
     float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);");
-        string cylLight = glow || !lit ? "col.rgb" : "col.rgb * csky_world_light_at(CAMERA_POSITION_WORLD)";
-        if (glow && GraphicsMode.Enhanced)
-            cylLight = $"col.rgb * {EmissiveLiteral}";
-        sb.AppendLine(fogged
-            ? $"    ALBEDO = mix({cylLight}, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);"
-            : $"    ALBEDO = {cylLight};");
+        const string worldLit = "col.rgb * csky_world_light_at(CAMERA_POSITION_WORLD)";
+        string cylLight = glow || !lit ? "col.rgb" : worldLit;
+        if (shared)
+        {
+            string unglowed = $"(cyl_lit ? {worldLit} : col.rgb)";
+            cylLight = glowUniform ? $"(cyl_glow ? col.rgb * {EmissiveLiteral} : {unglowed})"
+                : glow ? $"col.rgb * {EmissiveLiteral}" : unglowed;
+        }
+        string fogMix = $"mix({cylLight}, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt)";
+        sb.AppendLine(shared ? $"    ALBEDO = cyl_fogged ? {fogMix} : {cylLight};"
+            : fogged ? $"    ALBEDO = {fogMix};" : $"    ALBEDO = {cylLight};");
         // As in GetBillboardShader: csky_tint exists only where the preamble was taken.
         if (blend || scissor)
         {

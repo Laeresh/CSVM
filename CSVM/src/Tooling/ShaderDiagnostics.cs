@@ -126,6 +126,7 @@ internal static class ShaderDiagnostics
             .Select(g => $"{g.Key}:{g.Count()}");
         Log.Info("perf", $"shader-diag census {when} mode={(GraphicsMode.Enhanced ? "enhanced" : "original")} drawn={shaders.Count} texts={byFamily.Values.Sum(v => v.Texts.Count)} families=[{string.Join(" ", byFamily.Select(kv => $"{kv.Key}:{kv.Value.Shaders}/{kv.Value.Texts.Count}"))}] registered=[{string.Join(" ", registered)}] pipelines={Print(Pipelines())}");
         Log.Info("perf", $"shader-diag keys {ShaderTwins.SharedCensus()} made={ShaderTwins.Made} reused={ShaderTwins.Reused}");
+        Log.Info("perf", $"shader-diag world keys [{string.Join(" ", ShaderTwins.WornKeys("world"))}]");
     }
 
     private static string Family(Shader shader)

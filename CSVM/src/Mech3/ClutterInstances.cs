@@ -236,6 +236,41 @@ public sealed class ClutterInstances
             _nearCells.Write(i, placed);
     }
 
+    // GodotSharp's Transform3D * Aabb, the same float operations in the same order. It reads the basis rows
+    // directly, since the indexer cost the load's cut ~0.2 s. ⚠ Keep the order: a cell's
+    // offset is its bounds' centre, and every stamp's local origin moves with it.
+    internal static Aabb Transformed(in Transform3D t, Vector3 min, Vector3 max)
+    {
+        var (minX, maxX) = Axis(t.Origin.X, t.Basis.Row0, min, max);
+        var (minY, maxY) = Axis(t.Origin.Y, t.Basis.Row1, min, max);
+        var (minZ, maxZ) = Axis(t.Origin.Z, t.Basis.Row2, min, max);
+        var lo = new Vector3(minX, minY, minZ);
+        return new Aabb(lo, new Vector3(maxX, maxY, maxZ) - lo);
+
+        static (float Lo, float Hi) Axis(float origin, Vector3 row, Vector3 min, Vector3 max)
+        {
+            float lo = origin, hi = origin;
+            Add(ref lo, ref hi, row.X * min.X, row.X * max.X);
+            Add(ref lo, ref hi, row.Y * min.Y, row.Y * max.Y);
+            Add(ref lo, ref hi, row.Z * min.Z, row.Z * max.Z);
+            return (lo, hi);
+        }
+
+        static void Add(ref float lo, ref float hi, float e, float f)
+        {
+            if (e < f)
+            {
+                lo += e;
+                hi += f;
+            }
+            else
+            {
+                lo += f;
+                hi += e;
+            }
+        }
+    }
+
     // Placement i in the frame of the drawn MultiMesh that holds it, exactly as its buffer holds it.
     internal Transform3D LocalTransform(int i)
     {
@@ -444,10 +479,12 @@ public sealed class ClutterInstances
             {
                 var mesh = near?.Variants?[v] ?? proto.Mesh;
                 var meshBox = mesh.GetAabb();
+                var boxMin = meshBox.Position;
+                var boxMax = meshBox.Position + meshBox.Size;
                 Aabb? bounds = null;
                 foreach (int i in list)
                 {
-                    var box = placements[i] * meshBox;
+                    var box = Transformed(placements[i], boxMin, boxMax);
                     bounds = bounds?.Merge(box) ?? box;
                     far2[c] = Mathf.Max(far2[c], fades[i].G);
                     neverFades[c] |= fades[i].G <= 0f;
@@ -462,7 +499,7 @@ public sealed class ClutterInstances
                     cellOf[i] = c;
                     slotOf[i] = s;
                 }
-                meshes[c] = Fill(mesh, local, list, fades, variant.Colors, perInstance: group != null);
+                meshes[c] = Fill(mesh, local, list, fades, variant.Colors, load: group != null);
                 ClutterCull.Index(meshes[c], local);
                 offsets[c] = offset;
                 members[c] = list.ToArray();
@@ -579,13 +616,14 @@ public sealed class ClutterInstances
         private static Basis DrawnBasis(Basis basis, IReadOnlyList<bool>? hidden, int i) =>
             hidden != null && hidden[i] ? basis.Scaled(Vector3.Zero) : basis;
 
-        // One cell's MultiMesh. A recut fills it with one buffer upload. A load fills it one instance
-        // at a time, whose first frame carries a different motion history under TAA.
-        // ⚠ Keep a load on the per-instance fill; the buffer moves c5-city-night-enhanced.
-        // ⚠ Keep the one per-instance write ahead of the buffer. It gives the renderer a CPU copy, so
-        // a later stamp write never reads the buffer back from the GPU.
+        // One cell's MultiMesh in one buffer upload. Under TAA a load's leading transform write turns motion
+        // history on. The buffer then fills the current half and leaves the previous zero, as a per-instance
+        // fill did. A recut leads with custom data, and the buffer fills both halves.
+        // ⚠ Keep a load's transform write first; filling both halves moves c5-city-night-enhanced.
+        // ⚠ Keep one per-instance write ahead of the buffer: the renderer's CPU copy spares a later
+        // stamp write a GPU readback.
         private static MultiMesh Fill(Mesh mesh, List<Transform3D> local, List<int> members,
-            IReadOnlyList<Color> fades, IReadOnlyList<Color>? colors, bool perInstance)
+            IReadOnlyList<Color> fades, IReadOnlyList<Color>? colors, bool load)
         {
             var mm = new MultiMesh
             {
@@ -595,22 +633,14 @@ public sealed class ClutterInstances
                 Mesh = mesh,
                 InstanceCount = local.Count,
             };
-            if (perInstance)
-            {
-                for (int s = 0; s < local.Count; s++)
-                {
-                    mm.SetInstanceTransform(s, local[s]);
-                    if (colors != null)
-                        mm.SetInstanceColor(s, colors[members[s]]);
-                    mm.SetInstanceCustomData(s, fades[members[s]]);
-                }
-                return mm;
-            }
             int stride = colors != null ? ColorStride : Stride;
             var buffer = new float[local.Count * stride];
             for (int s = 0; s < local.Count; s++)
                 Pack(buffer, s * stride, local[s], colors?[members[s]], fades[members[s]]);
-            mm.SetInstanceCustomData(0, fades[members[0]]);
+            if (load)
+                mm.SetInstanceTransform(0, local[0]);
+            else
+                mm.SetInstanceCustomData(0, fades[members[0]]);
             mm.Buffer = buffer;
             return mm;
         }

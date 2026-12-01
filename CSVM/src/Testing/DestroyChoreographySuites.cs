@@ -660,6 +660,99 @@ internal static class DestroyChoreographySuites
         });
     }
 
+    // ---- a pooled effect copy restarts its trails at the new site --------------------------------
+
+    // Every engine on a zeppelin killed at a rocket barrage's pace, the death calls routed to a
+    // replica of the session's world-effects stage. A copy moved with an emitter still running
+    // trails from the old engine. A real puffer draws that as a puff line between the two (#443).
+    // The burst effects ride `zep_eng_boom`, a one-copy library root each engine death moves on.
+    [Suite("effect-copy-trail-rehome",
+        "every engine of C1B/M03's piratezep killed in quick succession, the death calls routed as a session routes them to a replica world-effects stage at the shipped pool sizes: no emitter on either runtime is fed at one engine and then the next without a stop between, so no puff line streaks across")]
+    internal static void EffectCopyTrailRehome(TestContext ctx)
+    {
+        var worldEmitters = new CountingEmitterFactory();
+        ctx.EmitterFactory = worldEmitters;
+        ctx.WithWorld("C1B", collision: false, "M03", world => KillEnginesInTurn(ctx, world, "piratezep", worldEmitters));
+    }
+
+    internal static void KillEnginesInTurn(TestContext ctx, TestWorld world, string zepName, CountingEmitterFactory worldEmitters)
+    {
+        var runtime = world.Runtime;
+        var zep = runtime.FindNodes(zepName).FirstOrDefault();
+        var engines = zep == null
+            ? new List<DestructibleRegistry.Instance>()
+            : runtime.Destructibles.All
+                .Where(p => zep.IsAncestorOf(p.Anchor)
+                            && AnimRuntime.NameOf(p.Anchor).Contains("eng", System.StringComparison.OrdinalIgnoreCase))
+                .GroupBy(p => p.Anchor).Select(g => g.First()).ToList();
+        ctx.Check(engines.Count >= 2,
+            $"{zepName} carries at least two engine pods [{string.Join(",", engines.Select(e => AnimRuntime.NameOf(e.Anchor)))}]");
+
+        // The replica of WorldEffectsFactory.BuildWorldEffectsRuntime: every stage root in as many
+        // copies as effect_pools.json gives it, bound to the same derived name set.
+        var program = world.Session.Program;
+        var names = EffectCatalogue.WorldEffectAnimNames(program);
+        var roots = Session.World.WorldEffectsFactory.EffectStageRootNames(program, world.Gamez);
+        var pools = EffectPools.Load();
+        var stage = new Node3D { Name = "EffectCopyTrailStage" };
+        for (int slot = 0, depth = pools.DepthFor(roots, 1); slot < depth; slot++)
+        {
+            var pool = new Node3D { Name = $"pool{slot}" };
+            pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
+            stage.AddChild(pool);
+            int at = slot;
+            Session.World.WorldEffectsFactory.BuildEffectStage(world.Gamez, world.Session.Builder.Scene, pool,
+                roots.Where(r => pools.SlotsFor(r, 1) > at));
+            foreach (var child in pool.GetChildren())
+                if (child is Node3D copy)
+                    copy.Visible = false;
+        }
+        var effectEmitters = new CountingEmitterFactory();
+        var effects = AnimRuntime.ForEffects(
+            AnimRuntime.NewTemplateStage(pooled: true, shown: true, placesCalled: true),
+            1, effectEmitters, false, 32f, () => ctx.Camera.GlobalPosition);
+        effects.ManualAdvance = true;
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(effects);
+        var (previous, previousStop, previousMoving) = (runtime.ExternalEffect, runtime.ExternalEffectStop, runtime.CopyMoving);
+        try
+        {
+            effects.Bind(stage, program.Subset(names));
+            Session.World.WorldEffectsFactory.RouteEffects(runtime, effects);
+            void Step(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    runtime.Advance(1f / 60f);
+                    effects.Advance(1f / 60f);
+                }
+            }
+
+            // A barrage's pace: an engine every quarter second, then the fires left to burn.
+            foreach (var engine in engines)
+            {
+                runtime.DamageAt(engine.Anchor, engine.MaxHealth + 1f);
+                Step(15);
+            }
+            Step(300);
+        }
+        finally
+        {
+            (runtime.ExternalEffect, runtime.ExternalEffectStop, runtime.CopyMoving) = (previous, previousStop, previousMoving);
+            effects.Free();
+            stage.Free();
+        }
+
+        // A falling or carried host moves well under a metre a frame; an engine-to-engine jump
+        // is tens of metres.
+        static string Jumps(CountingEmitterFactory f) =>
+            string.Join(" ", f.Built.Where(e => e.LongestJump > 1f).Select(e => $"{e.Key}={e.LongestJump:0.#}"));
+        var streaks = worldEmitters.Built.Concat(effectEmitters.Built).Where(e => e.LongestJump > 10f).ToList();
+        ctx.Note($"{zepName}: {engines.Count} engines, effects-pool wraps {effects.PoolRecycles}, world jumps [{Jumps(worldEmitters)}], effects jumps [{Jumps(effectEmitters)}]");
+        ctx.Same(0, streaks.Count,
+            $"{zepName}: no emitter is fed at one site and then another tens of metres off without a stop: {string.Join(" ", streaks.Select(e => $"{e.Key} {e.LongestJump:0} m"))}");
+    }
+
     // ---- a def's own death choreography is never a revival --------------------------------------
 
     // The Barracuda (`sub_destruction`, C3/M03) switches its `dbase` node off as an ordinary step of

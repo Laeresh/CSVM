@@ -1455,8 +1455,10 @@ internal static class GraphicsSwitchSuites
                 string boxCode = hull?.BoxMaterial.Shader.Code ?? "", nearCode = hull?.NearMaterial.Shader.Code ?? "";
                 ctx.Check(!boxCode.Contains("instance uniform", StringComparison.Ordinal) && !boxCode.Contains("csky_instance_uniforms", StringComparison.Ordinal)
                         && !nearCode.Contains("csky_instance_uniforms", StringComparison.Ordinal) && boxCode.Contains("v_box *= " + Mech3.ClutterBuilder.ModelShare, StringComparison.Ordinal)
-                        && nearCode.Contains("|| csky_clutter_dither_keep(FRAGCOORD.xy, v_box)", StringComparison.Ordinal),
-                    $"neither city shader declares an instance uniform, the box fades by the band's share and the near model keeps the cells it gives up");
+                        && nearCode.Contains("|| csky_clutter_dither_keep(FRAGCOORD.xy, v_box)", StringComparison.Ordinal)
+                        && hull != null && hull.BoxMaterial.Shader == hull.NearMaterial.Shader
+                        && hull.NearMaterial.GetShaderParameter(CityModels.NearSideParam).AsBool() && !hull.BoxMaterial.GetShaderParameter(CityModels.NearSideParam).AsBool(),
+                    $"neither city shader declares an instance uniform, the box fades by the band's share and the near model keeps the cells it gives up, both on one shader");
                 string look = CityModels.LookCode();
                 ctx.Check(boxCode.Contains(look, StringComparison.Ordinal) && nearCode.Contains(look, StringComparison.Ordinal)
                         && boxCode.Contains("v_seed = uint(INSTANCE_CUSTOM.w + 0.5);", StringComparison.Ordinal)
@@ -1739,9 +1741,10 @@ internal static class GraphicsSwitchSuites
                     $"Extreme ranges the near nodes out with its band ({extreme:0} m), no further than the fade");
                 Models(live, Utils.VegetationModelsSetting.Near);
                 var tree = (ShaderMaterial)farCells.First(c => c.Name.ToString().StartsWith(Mech3.CityDressing.Tree, StringComparison.Ordinal)).MaterialOverride;
-                ctx.Check(tree.Shader.Code.Contains("float keep = live * step(0.004, v_card);", StringComparison.Ordinal)
-                        && tree.Shader.Code.Contains("if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_card)) {", StringComparison.Ordinal),
-                    $"the far tree keeps the dither cells the near tree gives up across the band");
+                var nearTree = (ShaderMaterial)nearCells.First(c => c.Name.ToString().StartsWith(Mech3.CityDressing.Tree, StringComparison.Ordinal)).MaterialOverride;
+                ctx.Check(tree.Shader.Code.Contains("? v_card : v_far - v_card", StringComparison.Ordinal) && tree.Shader == nearTree.Shader
+                        && tree.GetShaderParameter(Mech3.VegetationModels.FarSideParam).AsBool() && !nearTree.GetShaderParameter(Mech3.VegetationModels.FarSideParam).AsBool(),
+                    $"the far tree keeps the dither cells the near tree gives up across the band, both on one shader");
                 Variant Param(string kind, string param) =>
                     ((ShaderMaterial)nearCells.First(c => c.Name.ToString().StartsWith(kind, StringComparison.Ordinal)).MaterialOverride).GetShaderParameter(param);
                 var wallTone = Param("gd_wall", CityModels.BoardToneParam);
@@ -1753,8 +1756,8 @@ internal static class GraphicsSwitchSuites
                 var cars = dressing.Root.GetNodeOrNull("traffic") is { } traffic ? CellsOf(traffic) : new List<MultiMeshInstance3D>();
                 ctx.Check(cars.Count > 0 && cars.All(c => c.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off && c.Layers == Mech3.VegetationModels.Layer && c.VisibilityRangeEnd > 0f),
                     $"{cars.Count} traffic nodes drive the streets, ranged, on the models' layer with no shadow");
-                bool drives = new[] { true, false }.All(near => new[] { false, true }.All(toned => new[] { false, true }.All(paint =>
-                    Mech3.CityTraffic.DrivingCode(CityModels.ShaderCode(near, toned: toned), paint) != null)));
+                bool drives = new[] { false, true }.All(toned => new[] { false, true }.All(paint =>
+                    Mech3.CityTraffic.DrivingCode(CityModels.ShaderCode(toned: toned), paint) != null));
                 ctx.Check(drives, $"every city shader a car may draw with holds each text the traffic's driving rewrite edits");
                 // Every highway polygon chains, every lane loop closes on itself, and every highway car stays on the deck.
                 var polygons = Mech3.CityHighway.Polygons(ctx.ChapterGamez("C5")!);
@@ -3380,9 +3383,11 @@ internal static class GraphicsSwitchSuites
         + "compiles nothing new: it only moves each material onto the twin it already compiled, "
         + "and no drawn material is left on the other mode's twin, the cockpit gauges' own copies "
         + "and the fade twins included; under either mode the cache keys whose texts agree draw "
-        + "one shader between them")]
+        + "one shader between them; a world surface's fog, scroll and edge clamp (a cutout's and a "
+        + "blend's too) and an aircraft's lit flag split Original's text and not Enhanced's")]
     internal static void ShaderTwins(TestContext ctx)
     {
+        CheckWorldTextsShare(ctx);
         RequireData(ctx);
         bool wasEnhanced = GraphicsMode.Enhanced;
         bool wasDrawn = Mech3.ShaderTwins.EnhancedDrawn;
@@ -3957,6 +3962,40 @@ internal static class GraphicsSwitchSuites
         foreach (var (id, count) in counts)
             text.Append(CultureInfo.InvariantCulture, $"{id:x}:{count} ");
         return new VertexReading(nodes, counts.Count, counts.Values.Sum(), text.ToString());
+    }
+
+    // Each pair is two world keys one bit apart. Original's texts differ, which is the control that the bit reaches the text.
+    private static void CheckWorldTextsShare(TestContext ctx)
+    {
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        static string World(bool shaded = false, bool blend = false, bool scissor = false, bool scroll = false,
+            bool clampUv = false, bool lit = true, bool fogged = true) =>
+            SceneBuilder.WorldShaderCode(shaded, blend, scissor, scroll, clampUv, lit, fogged);
+        var pairs = new (string Bit, Func<bool, string> Code)[]
+        {
+            ("fog on a fullbright surface", on => World(lit: false, fogged: on)),
+            ("fog on an aircraft", on => World(shaded: true, fogged: on)),
+            ("scroll", on => World(scroll: on)),
+            ("a cutout's edge clamp", on => World(scissor: true, clampUv: on)),
+            ("a blend's edge clamp", on => World(blend: true, clampUv: on)),
+            ("an aircraft's lit flag", on => World(shaded: true, lit: on)),
+        };
+        try
+        {
+            foreach (var (bit, code) in pairs)
+            {
+                GraphicsMode.Set(false);
+                bool originalSplits = code(true) != code(false);
+                GraphicsMode.Set(true);
+                bool enhancedShares = code(true) == code(false);
+                ctx.Check(originalSplits && enhancedShares,
+                    $"{bit} splits Original's world text ({originalSplits}) and Enhanced reads it as a uniform ({enhancedShares})");
+            }
+        }
+        finally
+        {
+            GraphicsMode.Set(wasEnhanced);
+        }
     }
 
     // Drawn materials whose cache shader is not the standing mode's twin.
