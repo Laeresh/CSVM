@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -3031,6 +3032,32 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheMarketSpread_ReadsTheStockLoadoutsOnce_AcrossFrames()
+    {
+        // Every BUY line's label and every airframe's price asks for the stock fits. A source read per ask parsed
+        // the file hundreds of times a frame and held the Market tab near 6 fps.
+        int loads = 0;
+        string path = Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json");
+        var shell = Bridge(out var career, stock: () =>
+        {
+            loads++;
+            return StockLoadouts.Load(path);
+        });
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Mount(state);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        Assert.Equal(OriginalScreen.CareerPort, shell.Screen);
+        for (int frame = 0; frame < 10; frame++)
+        {
+            shell.Step(new MenuCommands());
+            shell.Compose();
+        }
+
+        Assert.InRange(loads, 0, 1);
+    }
+
+    [Fact]
     public void TheMarketSpread_BuysRoundsARocketAGunAndAnEngine_IntoTheHold()
     {
         var shell = Bridge(out var career);
@@ -3761,9 +3788,10 @@ public class OriginalLogbookTests
         return shell.Rows.ToList().FindIndex(r => r.X == lit[0].X && r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
     }
 
-    private static OriginalShell Bridge(out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null)
+    private static OriginalShell Bridge(
+        out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null, Func<StockLoadouts?>? stock = null)
     {
-        var shell = Shell(out career, nations, hangar, strings);
+        var shell = Shell(out career, out _, nations, hangar, strings, stock);
         Press(shell, OriginalShell.CareerKey);
         StartGang(shell, "Rusty Gulls");
         return shell;
@@ -3788,11 +3816,13 @@ public class OriginalLogbookTests
     private static OriginalShell Shell(out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null) =>
         Shell(out career, out _, nations, hangar, strings);
 
-    private static OriginalShell Shell(out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null)
+    private static OriginalShell Shell(
+        out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null,
+        Func<StockLoadouts?>? stock = null)
     {
         store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         var saves = store;
-        career = new CareerFeature(() => saves, newSeed: () => 7, nations: nations);
+        career = new CareerFeature(() => saves, stock, newSeed: () => 7, nations: nations);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());

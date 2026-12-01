@@ -23,7 +23,8 @@ public sealed class CareerFeature : IMenuFeature
     public const string Over = "The career is over";
 
     private readonly Func<CareerStore> _store;
-    private readonly Func<StockLoadouts?> _stock;
+    // ⚠ Read once. The Market tab asks for a stock fit or label many times a frame, and a read per ask held it near 6 fps.
+    private readonly Lazy<StockLoadouts?> _stock;
     private readonly Func<ulong> _newSeed;
     private readonly Lazy<CareerNations> _nations;
     private readonly Lazy<CareerWeather> _weather;
@@ -33,7 +34,7 @@ public sealed class CareerFeature : IMenuFeature
     private readonly Dictionary<string, bool> _finished = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
-    /// stock guns off <paramref name="stock"/> when it answers; <paramref name="newSeed"/> draws a new
+    /// stock guns off <paramref name="stock"/> when it answers, read on first ask and kept; <paramref name="newSeed"/> draws a new
     /// career's seed, the clock's by default. The map's nation polygons, the board's weather table and
     /// the captives' names come from <paramref name="nations"/>, <paramref name="weather"/> and
     /// <paramref name="names"/> once a page asks, none by default.</summary>
@@ -42,7 +43,7 @@ public sealed class CareerFeature : IMenuFeature
         Func<CareerWeather>? weather = null, Func<AceNames>? names = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
-        _stock = stock ?? (() => null);
+        _stock = new Lazy<StockLoadouts?>(stock ?? (() => null));
         _newSeed = newSeed ?? (() => (ulong)DateTime.UtcNow.Ticks);
         _nations = new Lazy<CareerNations>(nations ?? (() => CareerNations.None));
         _weather = new Lazy<CareerWeather>(weather ?? (() => CareerWeather.None));
@@ -365,7 +366,7 @@ public sealed class CareerFeature : IMenuFeature
         StockFit(airframe)?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
 
     /// <summary>The stock loadout of <paramref name="airframe"/>, which a starting, found or bought plane wears; null without stock loadouts.</summary>
-    public LoadoutDef? StockFit(int airframe) => _stock()?.ForModel(StockAirframes.Node(airframe));
+    public LoadoutDef? StockFit(int airframe) => _stock.Value?.ForModel(StockAirframes.Node(airframe));
 
     /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="Hands.Hire"/> rules.</summary>
     public bool Hire(CrewMember candidate) => Change(c => c.Hands.Hire(candidate) != null);
@@ -379,12 +380,12 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
     /// without stock loadouts.</summary>
-    public string AmmoLabel(AmmoKind kind) => _stock()?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();
+    public string AmmoLabel(AmmoKind kind) => _stock.Value?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();
 
     /// <summary>The Ammo Selection dropdown's word for rocket <paramref name="weaponId"/>, or the id
     /// where the dropdown does not offer it.</summary>
     public string RocketLabel(string weaponId) =>
-        _stock()?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label ?? weaponId;
+        _stock.Value?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label ?? weaponId;
 
     /// <summary>Writes the open career to its save.</summary>
     public void Save()
