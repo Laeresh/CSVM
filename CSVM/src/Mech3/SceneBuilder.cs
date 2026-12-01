@@ -271,14 +271,15 @@ public sealed class SceneBuilder
     internal const string CoverageLines = "    ALPHA_ANTIALIASING_EDGE = 0.0;\n"
         + "    ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));";
 
-    /// <summary>Enhanced's edge clamp of <c>suv</c>: <c>uv_edge_inset</c>, half a mip-0 texel, scaled to the mip
-    /// the sample takes. A bilinear tap at level n reaches half a level-n texel, 2^n mip-0 texels. The anisotropic
-    /// probes stay within half the major axis, whose length sets n. Below 1 it is the mip-0 inset exactly.</summary>
+    /// <summary>Enhanced's edge clamp of <c>suv</c>: half a mip-0 texel of the bound texture, scaled to the sampled
+    /// mip. A tap at level n reaches 2^n mip-0 texels; the major axis sets n. <c>uv_edge_inset</c> only picks the axes.
+    /// ⚠ Measure in <c>textureSize</c>'s texels. An HD replacement reports the original's size (TextureArchive).
+    /// An inset scaled from <c>uv_edge_inset</c> is then 4x too wide and clamps a far roof into stripes.</summary>
     internal const string MipInsetLines = "    vec2 csky_texels = vec2(textureSize(albedo_tex, 0));\n"
         + "    vec2 csky_dx = dFdx(suv) * csky_texels;\n"
         + "    vec2 csky_dy = dFdy(suv) * csky_texels;\n"
         + "    float csky_major = sqrt(max(dot(csky_dx, csky_dx), dot(csky_dy, csky_dy))) * exp2(max(csky_mip_bias, 0.0));\n"
-        + "    vec2 csky_inset = min(uv_edge_inset * max(csky_major, 1.0), vec2(0.5));\n"
+        + "    vec2 csky_inset = mix(uv_edge_inset, min(0.5 * max(csky_major, 1.0) / csky_texels, vec2(0.5)), step(0.0, uv_edge_inset));\n"
         + "    suv = clamp(suv, csky_inset, 1.0 - csky_inset);";
 
     /// <summary>Enhanced only: the declarations a blended surface takes to draw after the volumetric slab.
