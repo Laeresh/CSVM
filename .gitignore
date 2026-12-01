@@ -1,6 +1,6 @@
 # HARD RULE (XWVM legal model): the game install and anything derived from it
 # must NEVER be committed. Code and documentation only.
-/CrimsonSkiesGame/
+/CrimsonSkiesGame
 /extracted/
 # HD texture packs dropped in for HdTextures: redraws of the game's art.
 /HD/

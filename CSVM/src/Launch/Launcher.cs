@@ -1129,7 +1129,7 @@ public partial class Launcher : Node3D
     /// command line: Godot consumes that flag, so <c>OS.GetCmdlineArgs()</c> never returns it.</summary>
     internal static string? EngineLogFileArg()
     {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = ProcessCommandLine();
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "--log-file")
@@ -1139,6 +1139,24 @@ public partial class Launcher : Node3D
         }
 
         return null;
+    }
+
+    // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
+    // there GetCommandLineArgs carries only the host's arguments, not Godot's.
+    private static string[] ProcessCommandLine()
+    {
+        if (System.OperatingSystem.IsLinux())
+        {
+            try
+            {
+                return File.ReadAllText("/proc/self/cmdline").Split('\0', System.StringSplitOptions.RemoveEmptyEntries);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        return System.Environment.GetCommandLineArgs();
     }
 
     // Where a flight left early lands, taken from the launch that starts it. Every menu launch path
