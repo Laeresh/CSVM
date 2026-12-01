@@ -994,6 +994,30 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheContractsSpread_GaugesThePickedJobsSides_AboveItsTerms()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        int at = state.Voyage.Board.Offers.ToList().FindIndex(o => o.EmployerFaction != null && o.TargetFaction != null);
+        Assert.True(at >= 0);
+        var offer = state.Voyage.Board.Offers[at];
+        string Name(string id) => Factions.Shipped.Of(id)?.Name ?? id;
+        Assert.DoesNotContain(Name(offer.EmployerFaction!) + ", employer", Lines(shell));
+
+        // The pick names each side with its standing and draws its gauge, both above the points line.
+        state.Standing.Change(offer.EmployerFaction, -30);
+        Press(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var lines = shell.Compose().Overlays.SelectMany(o => o.Lines).ToList();
+        var employer = Assert.Single(lines, l => l.Text == Name(offer.EmployerFaction!) + ", employer");
+        var target = Assert.Single(lines, l => l.Text == Name(offer.TargetFaction!) + ", target");
+        var points = Assert.Single(lines, l => l.Text.EndsWith("negotiation points left", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Text == "disliked -30" && l.Y == employer.Y);
+        Assert.True(employer.Y < target.Y && target.Y < points.Y);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f.Y > employer.Y && f.Y < target.Y && f.Width > 300f);
+    }
+
+    [Fact]
     public void TheContractsSpread_FliesTheTakenContract_OntoTheFlightCheck()
     {
         var shell = Bridge(out var career);

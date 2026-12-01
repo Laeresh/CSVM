@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
+using CSVM.UI.Boards;
 using static CSVM.UI.Menu.Original.CareerContractsContent;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
@@ -21,15 +22,21 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private const float SidesDrop = 20f;
     private const float DetailPitch = 14f;
 
-    // THE JOB's lines under its head, then the points and the four terms from a fixed top, so the rows never
-    // move. Room for nine lines above the points; ACCEPT's refusal stands over the foot plaques.
+    // THE JOB's lines under its head, its sides' standing gauges, then the points and the four terms. Each starts
+    // from a fixed top, so the rows never move. Room for eight lines above the gauges; ACCEPT's refusal stands over the plaques.
     private const float JobLinesTop = BodyTop + 22f;
     private const float JobPitch = 15f;
-    private const float PointsY = 316f;
-    private const float TermsTop = 334f;
+    private const float SidesTop = 292f;
+    private const float PointsY = 372f;
+    private const float TermsTop = 390f;
     private const float TermPitch = 26f;
     private const float TermButton = 22f;
     private const float RefusalY = PageFoot - FootPlaqueHeight - 20f;
+
+    // A side's block: its name and standing, the gauge under it, then a rival gang's strength and grudge.
+    private const float SidePitch = 38f;
+    private const float SideGaugeDrop = 16f;
+    private const float SideGangDrop = 23f;
 
     private readonly CareerContractsPage _board;
 
@@ -132,6 +139,8 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
             {
                 Write(layers, lines[i], right, JobLinesTop + (i * JobPitch), TextWidth, DetailSize, bold: false);
             }
+
+            ComposeSides(layers, state, job, Math.Max(SidesTop, JobLinesTop + (lines.Count * JobPitch) + 4f));
         }
 
         if (picked != null)
@@ -182,4 +191,33 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     // A term's minus or plus button on the right page, a small plaque.
     private static OriginalRow TermRow(string prefix, int term, string label, float dx, float y, bool enabled) =>
         CareerLogbookChrome.ListRow(prefix, term, label, TextX(right: true) + dx, y, enabled) with { Kind = OriginalRowKind.TextButton, Width = TermButton, Height = TermButton };
+
+    // The job's employer and target, each with its standing against the Standing tab's gauge, and a rival gang's
+    // strength and grudge under it. A taken job's longer lines push the block down, with no terms under it then.
+    private void ComposeSides(BoardLayers layers, CareerState state, Contract job, float top)
+    {
+        float x = TextX(right: true);
+        var sides = new[] { (job.EmployerFaction, "employer"), (job.TargetFaction, "target") };
+        foreach (var (faction, role) in sides)
+        {
+            if (faction == null)
+            {
+                continue;
+            }
+
+            var cells = CareerReputationContent.Cells(state, faction).Split('\t');
+            int standing = state.Standing.Of(faction);
+            Write(layers, cells[1] + ", " + role, x, top, TextWidth, DetailSize, bold: true);
+            layers.Lines.Add(new BoardLine(cells[2] + " " + cells[0], x, top, TextWidth, DetailSize, BoardInk.Row,
+                Justify: BoardJustify.Right, Colour: standing < 0 ? Alarm : Ink));
+            CareerStandingSpread.Gauge(layers, standing, state.Tunes.StandingTierFloors, x, top + SideGaugeDrop);
+            if (CareerStandingSpread.RivalOf(state, faction) is { } rival)
+            {
+                Write(layers, "Rival gang. " + CareerReputationContent.Gang(state, rival, Career.AirframeLabel)[1], x, top + SideGangDrop,
+                    TextWidth, ChromeType.Size(ChromeSize.Note), bold: false, Faded);
+            }
+
+            top += SidePitch;
+        }
+    }
 }

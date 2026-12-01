@@ -156,6 +156,26 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) =>
         Chrome.ComposeListRow(row, focused, picked: false, layers);
 
+    // A gauge across the writing's width from Standing.Min to Max. A faint bed, the fill from 0 to the standing (red
+    // below 0). A tick at each tier floor, a darker one at 0. The contract board draws its job's sides with it too.
+    internal static void Gauge(BoardLayers layers, int standing, IReadOnlyList<int> floors, float x, float y)
+    {
+        float Across(int v) => x + (TextWidth * (v - Standing.Min) / (Standing.Max - Standing.Min));
+        layers.Fills.Add(new BoardFill(x, y, TextWidth, GaugeHeight, Faded.R, Faded.G, Faded.B, GaugeBed));
+        float zero = Across(0), at = Across(standing);
+        var fill = standing < 0 ? Alarm : Ink;
+        layers.Fills.Add(new BoardFill(Math.Min(zero, at), y, Math.Abs(at - zero), GaugeHeight, fill.R, fill.G, fill.B));
+        foreach (int floor in floors)
+        {
+            layers.Strokes.Add(new BoardStroke(Across(floor), y - TickReach, Across(floor), y + GaugeHeight + TickReach, Faded.R, Faded.G, Faded.B));
+        }
+
+        layers.Strokes.Add(new BoardStroke(zero, y - TickReach, zero, y + GaugeHeight + TickReach, Ink.R, Ink.G, Ink.B));
+    }
+
+    // The rival gang a faction is, if it is one.
+    internal static Rival? RivalOf(CareerState state, string faction) => state.Rivals.All.FirstOrDefault(r => r.Faction == faction);
+
     /// <summary>Scrolls <paramref name="faction"/>'s row into view on its page, so the cursor can be put on it.</summary>
     internal void Reveal(string faction)
     {
@@ -184,8 +204,6 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         return (all[false].ToList(), all[true].ToList());
     }
 
-    private static Rival? RivalOf(CareerState state, string faction) => state.Rivals.All.FirstOrDefault(r => r.Faction == faction);
-
     // One rival block's height, from the longest roster.
     private static float GangPitch(CareerState state) =>
         AcesDrop + (state.Rivals.All.Select(r => state.Rivals.Aces.Count(a => a.Gang == r.Faction)).DefaultIfEmpty(0).Max() * AcesPitch) + GangGap;
@@ -195,21 +213,4 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
     // An ace's cells as one phrase: rank and name, then airframe and state.
     private static string Ace(string cells) => cells.Split('\t') is var c ? c[0] + " " + c[1] + ", " + c[2] + ", " + c[3] : cells;
-
-    // A gauge across the writing's width from Standing.Min to Max. A faint bed, the fill from 0 to the standing (red
-    // below 0). A tick at each tier floor, a darker one at 0.
-    private static void Gauge(BoardLayers layers, int standing, IReadOnlyList<int> floors, float x, float y)
-    {
-        float Across(int v) => x + (TextWidth * (v - Standing.Min) / (Standing.Max - Standing.Min));
-        layers.Fills.Add(new BoardFill(x, y, TextWidth, GaugeHeight, Faded.R, Faded.G, Faded.B, GaugeBed));
-        float zero = Across(0), at = Across(standing);
-        var fill = standing < 0 ? Alarm : Ink;
-        layers.Fills.Add(new BoardFill(Math.Min(zero, at), y, Math.Abs(at - zero), GaugeHeight, fill.R, fill.G, fill.B));
-        foreach (int floor in floors)
-        {
-            layers.Strokes.Add(new BoardStroke(Across(floor), y - TickReach, Across(floor), y + GaugeHeight + TickReach, Faded.R, Faded.G, Faded.B));
-        }
-
-        layers.Strokes.Add(new BoardStroke(zero, y - TickReach, zero, y + GaugeHeight + TickReach, Ink.R, Ink.G, Ink.B));
-    }
 }
