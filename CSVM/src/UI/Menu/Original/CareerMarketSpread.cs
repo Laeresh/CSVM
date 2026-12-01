@@ -51,6 +51,11 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     private bool _sell;
     private int _pick;
 
+    // ⚠ The table as BuildRows last built it. Lists, Compose and every ComposeRow read it; building it per row held a frame
+    // at 22 builds. Only BuildRows rebuilds it, so the shell's every ask for rows sees the state as it stands.
+    private List<(string Key, string Text, string? Why)>? _built;
+    private CareerState? _builtFor;
+
     /// <summary>The Market spread of <paramref name="router"/>'s, pressing through to <paramref name="port"/>.</summary>
     public CareerMarketSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerPortPage port)
         : base(router, career, chrome, OriginalScreen.CareerPort)
@@ -70,6 +75,7 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         float x = TextX(right: false);
         rows.Add(new OriginalRow(BuyKey, "BUY", OriginalRowKind.TextButton, x, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
         rows.Add(new OriginalRow(SellKey, "SELL", OriginalRowKind.TextButton, x + SubTabWidth + SubTabGap, SubTabY, SubTabWidth, SubTabHeight, true, 0, null));
+        _built = null;
         var lines = Lines(state);
         foreach (int i in _table.Shown(lines.Count, RowPitch))
         {
@@ -112,6 +118,7 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         // The port page reads a trade key against the table of its market or sale page.
         _port.TurnTo(_sell ? CareerPortPage.SellPage : CareerPortPage.MarketPage);
         _port.Activate(row);
+        _built = null;
     }
 
     /// <summary>The sub-tab's heading and column heads over its table; the pick's name, figures and plaque on the right.</summary>
@@ -195,7 +202,7 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     /// <summary>Shows the BUY table, or SELL's, at its top with line <paramref name="pick"/> picked.</summary>
     internal void Show(bool sell, int pick)
     {
-        (_sell, _pick) = (sell, pick);
+        (_sell, _pick, _built) = (sell, pick, null);
         _table.Reveal(0, 1, RowPitch);
     }
 
@@ -210,8 +217,17 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         layers.Lines.Add(new BoardLine(cells[2], x + TextWidth - PriceWidth, y, PriceWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: ink));
     }
 
-    // The showing sub-tab's table.
-    private List<(string Key, string Text, string? Why)> Lines(CareerState state) => CareerPortContent.MarketLines(Career, state, _sell);
+    // The showing sub-tab's table, built when none is kept for this career.
+    private List<(string Key, string Text, string? Why)> Lines(CareerState state)
+    {
+        if (_built == null || !ReferenceEquals(_builtFor, state))
+        {
+            (_built, _builtFor) = (CareerPortContent.MarketLines(Career, state, _sell), state);
+        }
+
+        return _built;
+    }
+
 
     // The picked line, held on the table as lines go; none on an empty table.
     private int? Pick(List<(string Key, string Text, string? Why)> lines) => lines.Count == 0 ? null : Math.Min(_pick, lines.Count - 1);

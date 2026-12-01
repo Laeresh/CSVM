@@ -3058,6 +3058,21 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheMarketSpread_KeptTable_ShowsABuyOnTheNextFrame()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Mount(state);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        int before = int.Parse(CareerPortContent.MarketLines(career, state, sell: false)[0].Text.Split('\t')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("On the shelf: " + before.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+
+        Deal(shell, career, sell: false, l => l.Key == CareerPortPage.ShelfRowPrefix + "0");
+        Assert.Contains("On the shelf: " + (before - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+    }
+
+    [Fact]
     public void TheMarketSpread_BuysRoundsARocketAGunAndAnEngine_IntoTheHold()
     {
         var shell = Bridge(out var career);
