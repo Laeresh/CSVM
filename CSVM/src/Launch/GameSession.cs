@@ -745,6 +745,7 @@ public partial class GameSession : Node3D
                     ApplyDeferredSpawnOverride();
                 }
             };
+            _cutscene.OutOfFlightChanged = held => _campaign?.HoldForOutOfFlight(held);
             // Read live, not captured: the pane rig is built later in this same build, and an
             // intro's first code lands in the animation bootstrap before it exists (BindRigs
             // re-raises this for that episode).

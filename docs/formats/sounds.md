@@ -277,7 +277,10 @@ Entry shapes (all start with the group name):
   speaks them in order as one radio call, and `WorldSounds.Prewarm` decodes their lines. No chain
   group mixes chains with weighted members, and each holds exactly one chain (2–13 lines). Every
   line of every chain an objective cues is a `QUEUE` definition; not one is `3D`. A group with neither
-  members nor chains is not registered. Music `*_sg` groups parse but no `SOUND` event names them:
+  members nor chains is not registered. A `SOUND` event may name a chain as well (C4's `snd_RM1Rescue`,
+  `snd_RM3AnimDock`, `snd_RM3Drop`, `snd_RM3SwanDown`, `snd_RM4Dock`); the library routes any
+  `QUEUE` definition to the one queue whoever plays it, so a film's chain speaks on the radio, with
+  no cue delay. Music `*_sg` groups parse but no `SOUND` event names them:
   music is cued by name from the missions' `objectives.zrd` and from the menu scripts, not by an
   animation event (see [The music channel](#the-music-channel)).
 - **Combat-voice variant groups**: 466 entries named `snd_<FAMILY>-A_id<N>_random`
