@@ -1141,6 +1141,12 @@ public partial class Launcher : Node3D
         return null;
     }
 
+    // Where a flight left early lands, taken from the launch that starts it. Every menu launch path
+    // writes it here, ExitSession reads it back, and the rule stands in one place.
+    // ⚠ Keep it internal rather than private. Nothing instantiates a Launcher headlessly, so the
+    // launch-return suite pins this round trip on the live node or not at all.
+    internal void LaunchedFrom(MenuExit exit) => ExitDestination = MenuReturnDestination.ForLaunch(exit);
+
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
     // there GetCommandLineArgs carries only the host's arguments, not Godot's.
     private static string[] ProcessCommandLine()
@@ -1158,12 +1164,6 @@ public partial class Launcher : Node3D
 
         return System.Environment.GetCommandLineArgs();
     }
-
-    // Where a flight left early lands, taken from the launch that starts it. Every menu launch path
-    // writes it here, ExitSession reads it back, and the rule stands in one place.
-    // ⚠ Keep it internal rather than private. Nothing instantiates a Launcher headlessly, so the
-    // launch-return suite pins this round trip on the live node or not at all.
-    internal void LaunchedFrom(MenuExit exit) => ExitDestination = MenuReturnDestination.ForLaunch(exit);
 
     // --synthetic-data replaces the data root, whatever it held, with a tree written into scratch.
     // The switch alone opts in, and a synthetic tree is named in the log on every run that reads one.
