@@ -46,6 +46,9 @@ internal sealed class CareerSortieHost
     /// <summary>The flown sortie's debrief, null once it is left; the logbook's debrief draws it.</summary>
     public CareerDebriefPage? Debrief => _debrief;
 
+    /// <summary>Whether the debrief offers FLY AGAIN (<see cref="CareerDebriefReturn.FlyAgain"/>), false once it is left.</summary>
+    public bool FlyAgain { get; private set; }
+
     /// <summary>Opens the briefing over a fresh draft.</summary>
     public void Open(CareerSortieDraft draft)
     {
@@ -68,6 +71,7 @@ internal sealed class CareerSortieHost
         {
             Names = _career.Names,
         };
+        FlyAgain = debrief.FlyAgain;
         _host.Open(OriginalScreen.CareerDebrief);
         return true;
     }
@@ -76,6 +80,7 @@ internal sealed class CareerSortieHost
     public void LeaveDebrief()
     {
         _debrief = null;
+        FlyAgain = false;
         _router.OpenBridgeOrSalvage();
     }
 

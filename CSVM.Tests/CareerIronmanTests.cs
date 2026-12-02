@@ -158,6 +158,29 @@ public class CareerIronmanTests
         Assert.NotNull(feature.Snapshot());
     }
 
+    [Fact]
+    public void FlyAgain_PutsTheCareerBackAsItsLaunchSnapshot_EvenAfterTheCollectorsEndedIt()
+    {
+        var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
+        var feature = new CareerFeature(() => store, newSeed: () => 7);
+        Assert.True(feature.Start("Second Gang"));
+        var state = feature.Current!;
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
+        var defence = state.Jobs.TakeDefence()!;
+        feature.Save();
+        string launch = feature.RestartSnapshot()!;
+
+        var sunk = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, ZoneDamage = new[] { 3, 2, 0, 1 } } } };
+        Assert.NotNull(feature.CompleteSortie(defence, sunk));
+        Assert.True(feature.Current!.Finished);
+
+        feature.Restore(launch);
+        Assert.Equal(launch, CareerStore.Serialize(feature.Current!));
+        Assert.False(feature.Current!.Finished);
+        Assert.Equal(defence.Id, feature.Current!.Jobs.ActiveContract!.Id);
+        Assert.False(store.Load("Second Gang")!.Finished);
+    }
+
     // An accepted offer and its order: the captain's Warhawk flies armour-piercing on its one single gun, a 50-round load.
     private static (CareerState State, SortieOrder Order) Launched(CareerOptions options)
     {

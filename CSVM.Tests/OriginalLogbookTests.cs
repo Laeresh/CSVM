@@ -1717,6 +1717,22 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AFailedSortiesDebrief_OffersFlyAgainFirst_EvenOnAFinishedCareer_AndAWonOneDoesNot()
+    {
+        var shell = Shell(out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":last-debrief"));
+        Assert.True(career.Current!.Finished);
+        var again = Row(shell, CareerSortieDebrief.FlyAgainKey);
+        Assert.True(again.Enabled);
+        Assert.True(again.X < Row(shell, CareerSortieDebrief.QueueAllKey).X);
+        Assert.IsType<CareerFlyAgainExit>(PressFor(shell, CareerSortieDebrief.FlyAgainKey));
+
+        var won = Shell(out _);
+        Assert.True(won.Logbook!.Pose(CareerPoseAid.Aid + ":debrief"));
+        Assert.DoesNotContain(won.Rows, r => r.Key == CareerSortieDebrief.FlyAgainKey);
+    }
+
+    [Fact]
     public void TheDebriefsReport_TakesNoCursor_AndScrollsUnderItsButtons()
     {
         var shell = Shell(out _);

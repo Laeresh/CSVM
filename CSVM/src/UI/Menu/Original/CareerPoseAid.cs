@@ -246,13 +246,13 @@ internal sealed class CareerPoseAid
                 PoseFates(state);
                 break;
             case "last-debrief":
-                // The collectors' win with the hull down, which ends the career on its debrief.
+                // The collectors' win with the hull down, which ends the career on its debrief, FLY AGAIN offered.
                 (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
                 var lost = state.Jobs.TakeDefence()!;
                 var sunk = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 2, ZoneDamage = new[] { 3, 2, 0, 1 } } } };
                 if (_career.CompleteSortie(lost, sunk) is { } last)
                 {
-                    _router.ShowDebrief(new CareerDebriefReturn(lost, new SortieEnding(false, Array.Empty<MissionObjective>(), false, false, 212f, sunk), last));
+                    _router.ShowDebrief(new CareerDebriefReturn(lost, new SortieEnding(false, Array.Empty<MissionObjective>(), false, false, 212f, sunk), last, FlyAgain: true));
                 }
 
                 break;

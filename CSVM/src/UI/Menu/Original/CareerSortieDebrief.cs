@@ -14,7 +14,7 @@ namespace CSVM.UI.Menu.Original;
 /// The sortie's debrief on the sortie chart, a clipboard (<see cref="CareerClipboard{TSheet}"/>) beside the briefing's map
 /// and pins. Each objective's pin is stamped met or missed, a pencil cross stands where each enemy fell and a red ring
 /// where an ambush came in. The top sheet is the after-action report, every line of the debrief
-/// (<see cref="CareerDebriefPage"/>), with QUEUE ALL and CONTINUE under the board. CONTINUE turns to the salvage sheet
+/// (<see cref="CareerDebriefPage"/>), with QUEUE ALL and CONTINUE under the board. An offered restart puts FLY AGAIN first. CONTINUE turns to the salvage sheet
 /// while a pool waits, else to the Chart. The salvage sheet's picks and DONE go through the career; its end lands on the Chart.
 /// </summary>
 internal sealed class CareerSortieDebrief : CareerSortiePage
@@ -23,6 +23,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     public const string ContinueKey = nameof(BoardButton.Continue);
 
     public const string QueueAllKey = nameof(BoardButton.QueueAllRepairs);
+
+    /// <summary>A failed sortie's FLY AGAIN, first under the report while second chances offer it (phase 6 B12).</summary>
+    public const string FlyAgainKey = "CV_FLY_AGAIN";
 
     /// <summary>A salvage item's TAKE and SELL rows ahead of its index, and the salvage sheet's DONE.</summary>
     public const string SalvageTakePrefix = "CV_TAKE_";
@@ -153,7 +156,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (Salvage || direction == 0 || Router.Debrief is not { } debrief || focus < 0 || focus >= rows.Count
-            || rows[focus].Key is not (QueueAllKey or ContinueKey))
+            || rows[focus].Key is not (FlyAgainKey or QueueAllKey or ContinueKey))
         {
             return false;
         }
@@ -189,13 +192,26 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
 
         // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over, as the board's.
         bool queue = Career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state);
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(QueueAllKey, "QUEUE ALL", 0, 2, queue));
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, PoolWaits ? "SALVAGE" : "TO THE CHART", 1, 2, true));
+        // ⚠ FLY AGAIN stands on a finished career too: the collectors' fall is offered the restart (decision 21).
+        int count = Router.FlyAgain ? 3 : 2, slot = 0;
+        if (Router.FlyAgain)
+        {
+            rows.Add(CareerClipboard<DebriefSheet>.Plaque(FlyAgainKey, "FLY AGAIN", slot++, count, true));
+        }
+
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(QueueAllKey, "QUEUE ALL", slot++, count, queue));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, PoolWaits ? "SALVAGE" : "TO THE CHART", slot, count, true));
     }
 
-    /// <summary>CONTINUE and QUEUE ALL as the debrief board's; TAKE, SELL and DONE on the salvage sheet.</summary>
+    /// <summary>CONTINUE and QUEUE ALL as the debrief board's, FLY AGAIN leaving for the restart; TAKE, SELL and DONE on
+    /// the salvage sheet.</summary>
     protected override MenuExit? ActivateDocument(OriginalRow row)
     {
+        if (row.Key == FlyAgainKey && Router.FlyAgain && !Salvage)
+        {
+            return new CareerFlyAgainExit();
+        }
+
         if (row.Key == ContinueKey && !Salvage)
         {
             Continue();

@@ -98,10 +98,11 @@ public sealed record DebriefReturn(
 
 /// <summary>Back to a career's debrief after a flown sortie: the contract it flew, how it ended and
 /// what the career made of the result. The result is already applied and saved when this is built;
-/// the debrief only shows it, and its continue lands on the career's bridge.</summary>
+/// the debrief only shows it, and its continue lands on the career's bridge. The flag <paramref name="FlyAgain"/>
+/// offers the restart of a failed sortie (<see cref="CareerFlyAgainExit"/>), only while a launch snapshot stands.</summary>
 public sealed record CareerDebriefReturn(
     CSVM.Session.Career.Contract Contract, CSVM.Session.Career.SortieEnding Ending,
-    CSVM.Session.Career.SortieOutcome Outcome) : MenuReturnDestination;
+    CSVM.Session.Career.SortieOutcome Outcome, bool FlyAgain = false) : MenuReturnDestination;
 
 /// <summary>A co-op guest back from its host's mission, onto the host's boards again. It carries
 /// the guest's own attempt for the host's debrief, or null when it flew nothing. A guest

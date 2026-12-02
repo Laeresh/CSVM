@@ -153,10 +153,10 @@ public partial class Launcher : Node3D
     // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
     private bool _legendsFlown;
 
-    // A menu career sortie's launch: the career as saved before it, its contract and the screen it
-    // lands on. A restart puts back a result an ending already applied, a crash's, so the sortie
-    // flies again rather than ending as that failure. Any other menu launch clears it.
-    private (string Snapshot, Session.Career.Contract Contract, MenuReturnDestination Exit)? _careerLaunch;
+    // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
+    // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
+    // crash's, so the sortie flies again rather than ending as that failure. Any other menu launch clears it.
+    private (string Snapshot, Session.Career.Contract? Contract, MenuReturnDestination Exit)? _careerLaunch;
 
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
@@ -2113,6 +2113,12 @@ public partial class Launcher : Node3D
             case LegendsMissionExit legends:
                 StartLegendsFromMenu(legends);
                 break;
+            case CareerFlyAgainExit when _careerLaunch != null:
+                RestartSession();
+                break;
+            case CareerFlyAgainExit:
+                ReturnToMenu(_exitDestination);
+                break;
             case QuitExit:
                 BlankAndQuit();
                 break;
@@ -2259,6 +2265,7 @@ public partial class Launcher : Node3D
         LaunchedFrom(legends);
         _careerFlown = null;
         _legendsFlown = true;
+        _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, null, _exitDestination) : null;
         // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
         OpenCareer()?.MarkLaunch(legends.MissionSeq, legends.Sortie);
         _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, legends.Sortie, planes, fits, customs);
@@ -2316,7 +2323,9 @@ public partial class Launcher : Node3D
         ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
         if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
         {
-            _exitDestination = new CareerDebriefReturn(flown, ending, outcome);
+            // A failed sortie's debrief offers FLY AGAIN while the launch's snapshot stands; never past a network flight's door.
+            bool again = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
+            _exitDestination = new CareerDebriefReturn(flown, ending, outcome, again);
             Log.Info("core", $"career: result applied and saved, paid {outcome.Paid}, {outcome.Wrecked.Count} wreck(s)");
         }
         else
@@ -2368,12 +2377,13 @@ public partial class Launcher : Node3D
 
         // The ending the old flight raised (a crash's down) is dropped, and a result it applied is put back.
         _pendingCareerEnding = null;
-        if (_careerLaunch is { } launch && _careerFlown == null)
+        if (_careerLaunch is { } launch && _careerFlown == null && !_legendsFlown)
         {
             OpenCareer()?.Restore(launch.Snapshot);
             _careerFlown = launch.Contract;
+            _legendsFlown = launch.Contract == null;
             _exitDestination = launch.Exit;
-            Log.Info("core", $"restart: the career sortie's applied result is put back, contract {launch.Contract.Id} flies again");
+            Log.Info("core", $"restart: the career sortie's applied result is put back, {(launch.Contract is { } c ? $"contract {c.Id}" : "the Legends mission")} flies again");
         }
 
         StepSortieSeed();

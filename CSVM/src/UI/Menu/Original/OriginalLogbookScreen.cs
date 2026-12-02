@@ -121,6 +121,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The flown sortie's debrief, null once it is left.</summary>
     internal Campaign.CareerDebriefPage? Debrief => _sortie.Debrief;
 
+    /// <summary>Whether the debrief offers a failed sortie's FLY AGAIN.</summary>
+    internal bool FlyAgain => _sortie.FlyAgain;
+
     /// <summary>The ammo board's content over the sortie, which the armourer's chit edits.</summary>
     internal Campaign.CareerAmmoPage? Ammo => _sortie.Ammo;
 

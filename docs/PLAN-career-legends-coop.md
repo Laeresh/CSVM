@@ -257,7 +257,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, in flight
 
 11. ☑ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
-12. ☐ The restart dialog on a failed sortie
+12. ◐ The restart dialog on a failed sortie
 13. ☑ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
 14. ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
 
@@ -635,7 +635,38 @@ The campaign's own suites and goldens stay green.
 authored enemies, objectives and swaps are untouched (the milestone boundary). Campaign co-op's
 tested path must keep working (B14 relies on it).
 
-## B12 ☐ The restart dialog on a failed sortie
+## B12 ◐ The restart dialog on a failed sortie
+
+**Landed, awaiting the user's look.** The dialog's place (the TODO) was not settled by the code, so it
+takes the plan's provisional choice: the debrief's clipboard, with no separate dialog. A failed
+sortie's report carries FLY AGAIN as the first of three plaques under the board, before QUEUE ALL
+and CONTINUE; CONTINUE is the accept. `Launcher.EndCareerSortie` builds the `CareerDebriefReturn`
+with `FlyAgain` set when the primary was missed, the launch took a restart snapshot
+(`CareerFeature.RestartSnapshot`, so never under Ironman or with second chances off) and the flight
+had no network link (a co-op host's door is gone by the debrief). The plaque raises a new
+`CareerFlyAgainExit`, which the launcher hands to the pause board's own `RestartSession`: the
+snapshot is restored and saved, the contract is the flown one again, and the same spec is rebuilt
+with the seed stepped as any restart. FLY AGAIN stays live on a finished career, so the collectors'
+fall that ends a career is offered the restart (the trap); the restore puts back the unfinished
+career, the save included. The fall is still applied and saved before the choice, as every
+debrief's result is, so a crash on that debrief keeps it (provisional, user to confirm). A Legends
+launch now keeps the same snapshot with no contract, so a restart after its result landed (the
+pause board during the leaving hold) puts the career back too. A Legends mission has no debrief
+until C22, so its FLY AGAIN plaque is C22's: the exit and the restore are in place for it. The
+pose `career:last-debrief` shows the plaque.
+
+**Verified.** `OriginalLogbookTests.AFailedSortiesDebrief_OffersFlyAgainFirst_EvenOnAFinishedCareer_AndAWonOneDoesNot`
+(the plaque first and live on the collectors' fall, its press the exit, none on a won debrief) and
+`CareerIronmanTests.FlyAgain_PutsTheCareerBackAsItsLaunchSnapshot_EvenAfterTheCollectorsEndedIt`
+(the restored career serialises as its launch snapshot, unfinished, the defence active again, the
+store unfinished); the existing `TheRestartSnapshot_IsRefusedUnderIronman_AndWithSecondChancesOff`
+covers no offer under Ironman. No engine suite drives the launcher's FLY AGAIN: nothing instantiates
+a `Launcher` headlessly, and the path is the pause board's `RestartSession`. Agent runs on lc-b12: -Filter career passed (units 9922, 6 skipped; engine 33;
+goldens 14 hash-identical); -Filter menu-original passed (engine 36, goldens 14 hash-identical).
+Capture for the user in the career worktree's `.scratch/legends/b12/`. The complete battery follows
+on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** With second chances on, a failed sortie (contract, base defence or Legends mission) ends in
 a dialog: fly it again from the moment before launch, or accept the result. Accepting goes on to the

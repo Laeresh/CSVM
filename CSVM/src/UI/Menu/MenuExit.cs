@@ -142,3 +142,7 @@ public sealed record LegendsMissionExit(int MissionSeq, CareerSortieSpec Sortie,
 /// <summary>A co-op guest's launch of its host's career sortie: the host's <paramref name="Word"/>, the network
 /// <paramref name="Seat"/> the host gave this machine, and the door's wire. Nothing on this machine keeps a career.</summary>
 public sealed record CareerGuestExit(CSVM.Session.Career.CareerCoopWord Word, int Seat, MenuNetLaunch Net) : MenuExit;
+
+/// <summary>A failed sortie's FLY AGAIN on its debrief (phase 6 B12). The career goes back to its launch's snapshot
+/// and the same sortie flies again. Raised only where <see cref="CareerDebriefReturn.FlyAgain"/> offered it.</summary>
+public sealed record CareerFlyAgainExit : MenuExit;
