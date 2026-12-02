@@ -398,9 +398,10 @@ What C6 and D7 inherit:
 - Triangles per model stay at or under the C5 city models' near and far counts for a like
   footprint; the concrete elevator's far box (58) is the one over. Near counts: 10 (crate) to 114
   (concrete elevator); wreck nears 24 to 222. LOD distances and the Deck draw cost are D7's.
-- The fly-through barn's passage is 24 m wide and 12 m high, sized for the Brigand (12.63 m span,
-  4.05 m high) with about 5.7 m each side; the 15 m planes (Kestrel, Peacemaker, Hellhound) get about
-  4 m; the Balmoral, Warhawk and Firebrand do not fit.
+- The fly-through barn (40 m wide, 44 m long, 30 m to the ridge) has a passage 34 m wide and 15 m
+  high. Each side clears, by planes.zbd's spans: the Hoplite 12.6 m, the 11.6 to 12.6 m planes (Bloodhawk,
+  Fury, Devastator, Brigand) about 10.7 to 11.2 m, the 15.4 to 15.9 m planes (Hellhound, Peacemaker,
+  Kestrel) about 9 m, the Firebrand 7.3 m, the Warhawk 6.0 m and the Balmoral 3.4 m.
 - Debris pieces are generic planks and sheets.
 - The generator script pins Blender 5.2, which is no longer installed; the models were made with
   5.3 (`-Blender`). Under 5.3 the C5 city models do not regenerate byte for byte, so do not
@@ -494,17 +495,19 @@ its own `Random(seed*7919+47)`, appends `model` objects to `Grid.Objects` (so `G
 them) and lists each settlement in `Grid.Settlements` (kind, middle, claimed area, front, a farm's lane) for E9 and D8.
 A new profile group, `settlements`, holds every count (all 0 in the desert and islands). In order: grain towns at
 section crossings (`towns_min`/`max` 2 to 4, 3.2 km apart) on 4 x 4 clear quads no steeper than `town_slope` 0.04
-whose main street is tracked: four to seven false-front stores face the street with one to three past the cross street,
-town houses behind, a timber elevator (and on half of them a concrete one) across the street by the track, houses
-behind it. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
+whose main street is tracked, in one of three seeded plans: false-front stores along one side (some past the cross
+street) with the elevators across the street; stores facing each other with the elevators past the cross street; or
+stores in an L up the cross street. Each plan stands a timber elevator by the track (on half, a concrete one beside it)
+and town houses behind the stores. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
 under it for the first half of the tries, with ground no higher than 4 m over its floor, no track within 8 m and no
 claim for `barn_approach` 300 m past either end, 40 m across. Then a farmstead per section (`farms_per_section` 1):
-a 2 x 2 quad yard in the corner a quarter-quarter line makes with a tracked section line, the house facing the track,
-the gambrel barn's doors toward it, the windmill behind the house, two to four bins in a row, mirrored by a seeded
-flip, and a one-quad lane `LayTrack` lays in from the track between the yard's quads (the junction pass draws the T).
+a 2 x 2 quad yard in the corner a quarter-quarter line makes with a tracked section line, house, gambrel barn,
+windmill and two to four bins in one of three plans (`FarmPlans`: bins in a row, an L or a square; the barn beside the
+lane, behind it or side-on), mirrored by a seeded flip, and a one-quad lane `LayTrack` lays in from the track between the yard's quads (the junction pass draws the T).
 `derelict_share` 0.33 of the farms, ranked by a draw less `drought_lean` 0.3 on scoured ground, take the derelict
 variants; `bases_min`/`max` 2 to 4 of them are pirate bases with two wall tents, a bell tent, two crate stacks and three
-crates at the back of the yard. Every yard's quads are cleared to bare prairie (`Grid.Yard`, `YardAt`): no field,
+crates at the back of the yard. Every yard's quads are cleared (`Grid.Yard`, `YardAt`), a farm's, base's or town's to the profile's gravel
+`yard` ground (`plains_yard`, `Grid.GravelAt`) and a barn's to bare prairie: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
 Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
 `Grid.SettleClear`, the clear rule B4's fields now share. LOD: each model's `far` and `wreck_far` meshes stand beside

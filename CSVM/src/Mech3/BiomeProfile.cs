@@ -164,7 +164,7 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
-        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured }
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
@@ -327,6 +327,10 @@ public sealed record BiomeProfile
         public GroundLook? Fallow { get; init; }
         public GroundLook? Stubble { get; init; }
         public GroundLook? Scoured { get; init; }
+
+        /// <summary>The ground a farm, pirate base or town yard draws (<see cref="GeneratedSettlements"/>); without it a
+        /// yard draws bare prairie.</summary>
+        public GroundLook? Yard { get; init; }
     }
 
     /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it

@@ -9,7 +9,7 @@ namespace CSVM.Mech3;
 /// Farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid, as generated-model
 /// objects in world space. Towns stand at section crossings and barns in open ground with a clear approach. A
 /// farmstead stands at a field corner by a section track, a lane leading in; a pirate base is a derelict farm with camp
-/// props. Each yard clears its quads to bare prairie. Counts are the profile's <see cref="BiomeProfile.SettlementTune"/>.
+/// props. A farm, base or town yard clears its quads to the profile's gravel yard ground, a barn's to bare prairie. Counts are the profile's <see cref="BiomeProfile.SettlementTune"/>.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedSettlements.cs.
 /// </summary>
 public static class GeneratedSettlements
@@ -29,7 +29,7 @@ public static class GeneratedSettlements
     private static readonly Dictionary<string, Vector2> Halves = new(StringComparer.Ordinal)
     {
         ["barn"] = new(6.0f, 12.4f),
-        ["big_barn"] = new(15f, 20.6f),
+        ["big_barn"] = new(20f, 24.65f),
         ["crate"] = new(0.6f, 0.6f),
         ["crate_stack"] = new(2.5f, 1.15f),
         ["elevator_concrete"] = new(10.5f, 3.5f),
@@ -47,6 +47,21 @@ public static class GeneratedSettlements
     };
 
     private static readonly (int X, int Z)[] Axes = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    // A farm's plans in the yard's frame: the house, barn and windmill (a side-on one faces +u), then its bins' places in
+    // order. Each keeps the lane at u = 64 clear out to v = 64, and the back of the yard clear for a base.
+    private static readonly ((string Model, float U, float V, bool Side)[] Buildings, (float U, float V)[] Bins)[] FarmPlans =
+    {
+        // The house by the track, the barn across the lane, the windmill behind the house, the bins in a row.
+        (new[] { ("house", 36f, 22f, false), ("barn", 96f, 42f, false), ("windmill", 44f, 54f, false) },
+            new[] { (70f, 80f), (77.5f, 80f), (85f, 80f), (92.5f, 80f) }),
+        // The barn across the back at the lane's head, the windmill across the lane from the house, the bins in an L.
+        (new[] { ("house", 36f, 24f, false), ("barn", 64f, 100f, false), ("windmill", 96f, 30f, false) },
+            new[] { (92f, 60f), (99.5f, 60f), (107f, 60f), (107f, 67.5f) }),
+        // The house across the lane, the barn side-on at the left facing the yard, the bins in a square behind.
+        (new[] { ("house", 92f, 24f, false), ("barn", 30f, 80f, true), ("windmill", 104f, 54f, false) },
+            new[] { (72f, 96f), (79.5f, 96f), (72f, 103.5f), (79.5f, 103.5f) }),
+    };
 
     /// <summary>A model's half footprint (x, z) in its own frame, front along +z.</summary>
     public static Vector2 HalfOf(string model) => Halves[GeneratedModels.BaseOf(model)];
@@ -98,7 +113,7 @@ public static class GeneratedSettlements
             if (claims.Any(c => c.Intersects(approach)) || !site.Fits(f, -1, -1, 1, 1, s.SettleSlope)
                 || (tries < BarnTries / 2 && !site.Open(f, -1, -1, 1, 1)) || !site.Approach(f, reach, HalfOf("big_barn").Y))
                 continue;
-            site.Clear(f, -1, -1, 1, 1);
+            site.Clear(f, -1, -1, 1, 1, gravel: false);
             claims.Add(barn);
             claims.Add(approach);
             laid.Add(new Settlement(Barn, f.O, approach, ToV(v)));
@@ -207,20 +222,20 @@ public static class GeneratedSettlements
 
     private static Vector2 ToV((int X, int Z) a) => new(a.X, a.Z);
 
-    // A house facing the track, a gambrel barn, a windmill and a row of grain bins round a yard. Its lane runs in at
-    // u = 64. A pirate base adds tents and crates at the back.
+    // One of the farm plans, mirrored or not, round a yard whose lane runs in at u = 64. A pirate base adds tents and
+    // crates at the back.
     private static void FarmModels(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, Frame f, bool mirror, bool derelict, bool pirate,
         Random rng)
     {
         string D(string model) => derelict ? model + "_derelict" : model;
         float U(float u) => mirror ? 128f - u : u;
         var front = Neg(f.V);
-        objects.Add(Model(g, D("house"), f, U(36f), 22f, front));
-        objects.Add(Model(g, D("barn"), f, U(96f), 42f, front));
-        objects.Add(Model(g, D("windmill"), f, U(44f), 54f, front));
+        var (buildings, places) = FarmPlans[rng.Next(FarmPlans.Length)];
+        foreach (var (model, u, v, side) in buildings)
+            objects.Add(Model(g, D(model), f, U(u), v, side ? (mirror ? Neg(f.U) : f.U) : front));
         int bins = rng.Next(2, 5);
         for (int b = 0; b < bins; b++)
-            objects.Add(Model(g, D("grain_bin"), f, U(70f + (7.5f * b)), 80f, front));
+            objects.Add(Model(g, D("grain_bin"), f, U(places[b].U), places[b].V, front));
         if (!pirate)
             return;
         foreach (var (model, u, v) in new[]
@@ -231,27 +246,53 @@ public static class GeneratedSettlements
             objects.Add(Model(g, model, f, U(u), v, front));
     }
 
-    // Stores face the main street (u along it, v toward the store side) with town houses behind them. Across the
-    // street stand one or two elevators by the track, houses behind.
+    // A town in one of three plans round the crossing, u along the main street and v across it. Every plan stands one
+    // timber elevator by the track, the landmark the career's sites name.
     private static void TownModels(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, Frame f, Random rng)
     {
         var street = Neg(f.V);
         string[] stores = { "store_a", "store_b", "store_c" };
-        int along = rng.Next(4, 8);
-        for (int k = 0; k < along; k++)
-            objects.Add(Model(g, stores[rng.Next(3)], f, 20f + (10f * k), 15f, street));
-        int back = rng.Next(1, 4);
-        for (int k = 0; k < back; k++)
-            objects.Add(Model(g, stores[rng.Next(3)], f, -20f - (10f * k), 15f, street));
-        int houses = rng.Next(3, 6);
-        for (int k = 0; k < houses; k++)
-            objects.Add(Model(g, rng.Next(2) == 0 ? "town_house_a" : "town_house_b", f, 14f + (16f * k), 50f, street));
-        objects.Add(Model(g, "elevator_timber", f, 30f, -13f, f.V));
-        if (rng.Next(2) == 0)
-            objects.Add(Model(g, "elevator_concrete", f, 56f, -11f, f.V));
-        int across = rng.Next(2, 4);
-        for (int k = 0; k < across; k++)
-            objects.Add(Model(g, rng.Next(2) == 0 ? "town_house_a" : "town_house_b", f, -24f - (16f * k), -50f, f.V));
+        void Row(int count, Func<int, float> u, Func<int, float> v, (int X, int Z) facing, bool houses)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                string model = houses ? (rng.Next(2) == 0 ? "town_house_a" : "town_house_b") : stores[rng.Next(3)];
+                objects.Add(Model(g, model, f, u(k), v(k), facing));
+            }
+        }
+        void Elevators(float u)
+        {
+            objects.Add(Model(g, "elevator_timber", f, u, -13f, f.V));
+            if (rng.Next(2) == 0)
+                objects.Add(Model(g, "elevator_concrete", f, u + 26f, -11f, f.V));
+        }
+        switch (rng.Next(3))
+        {
+            case 0:
+                // Stores along one side, a few past the cross street, houses behind; the elevators across the street.
+                Row(rng.Next(4, 8), k => 20f + (10f * k), _ => 15f, street, false);
+                Row(rng.Next(1, 4), k => -20f - (10f * k), _ => 15f, street, false);
+                Row(rng.Next(3, 6), k => 14f + (16f * k), _ => 50f, street, true);
+                Elevators(30f);
+                Row(rng.Next(2, 4), k => -24f - (16f * k), _ => -50f, f.V, true);
+                break;
+            case 1:
+                // Stores facing each other along the main street, houses behind both rows; the elevators past the cross street.
+                Row(rng.Next(4, 7), k => 20f + (10f * k), _ => 15f, street, false);
+                Row(rng.Next(3, 6), k => 20f + (10f * k), _ => -15f, f.V, false);
+                Row(rng.Next(3, 6), k => 14f + (16f * k), _ => 50f, street, true);
+                Row(rng.Next(2, 4), k => 14f + (16f * k), _ => -50f, f.V, true);
+                Elevators(-60f);
+                break;
+            default:
+                // Stores in an L round the corner, along the main street and up the cross street, houses in the corner's lot.
+                Row(rng.Next(4, 7), k => 20f + (10f * k), _ => 15f, street, false);
+                Row(rng.Next(3, 6), _ => 15f, k => 32f + (10f * k), Neg(f.U), false);
+                Row(rng.Next(3, 5), k => 40f + (16f * k), _ => 50f, street, true);
+                Elevators(40f);
+                Row(rng.Next(2, 4), k => -24f - (16f * k), _ => -50f, f.V, true);
+                break;
+        }
     }
 
     // A model at (u, v) in the frame, its front (+z) facing the grid axis given.
@@ -315,10 +356,10 @@ public static class GeneratedSettlements
         public bool Open(Frame f, int iu0, int iv0, int iu1, int iv1) =>
             Quads(f, iu0, iv0, iu1, iv1).All(q => _g.FieldAt(q.Qx, q.Qz) == GeneratedWorld.Field.None);
 
-        public void Clear(Frame f, int iu0, int iv0, int iu1, int iv1)
+        public void Clear(Frame f, int iu0, int iv0, int iu1, int iv1, bool gravel = true)
         {
             foreach (var (qx, qz) in Quads(f, iu0, iv0, iu1, iv1))
-                _g.Yard(qx, qz);
+                _g.Yard(qx, qz, gravel);
         }
 
         public bool Tracked(Frame f, int iu, int iv, (int X, int Z) side)
@@ -331,7 +372,8 @@ public static class GeneratedSettlements
         // barn's floor. Past the barn no track comes within 8 m.
         public bool Approach(Frame f, float reach, float inside)
         {
-            var low = new[] { (-15f, -inside), (15f, -inside), (-15f, inside), (15f, inside) }.Min(c => _g.HeightAt(f.At(c.Item1, c.Item2).X, f.At(c.Item1, c.Item2).Y));
+            float w = HalfOf("big_barn").X;
+            var low = new[] { (-w, -inside), (w, -inside), (-w, inside), (w, inside) }.Min(c => _g.HeightAt(f.At(c.Item1, c.Item2).X, f.At(c.Item1, c.Item2).Y));
             for (float t = -reach; t <= reach; t += 16f)
             {
                 foreach (float a in new[] { -20f, 0f, 20f })

@@ -110,7 +110,8 @@ def _gauge(span, height, length, y):
     return o
 
 
-def render_all(built, out_dir, passage_w, passage_h, gauge=(12.63, 4.05, 7.83)):
+# The Warhawk's span, height and length off planes.zbd, the widest airframe but the Balmoral bomber.
+def render_all(built, out_dir, passage_w, passage_h, gauge=(21.92, 5.71, 16.44)):
     os.makedirs(out_dir, exist_ok=True)
     scene, cam = _setup()
     everything = [o for objs in built.values() for o in objs]

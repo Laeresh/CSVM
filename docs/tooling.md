@@ -988,7 +988,7 @@ destructible path:
 - Nodes, unmoved in the model frame, front facing +Z: `near0` and `far` standing, `collision0..n`
   convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
   pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
-  24 x 12 m passage open.
+  34 x 15 m passage open.
 - A wreck and its debris use only the intact model's materials plus `char`. A model with a
   derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
   the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins
