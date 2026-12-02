@@ -149,7 +149,7 @@ public class CareerBountyDuelTests
     /// <summary>The bounty and duel pins target Broadway Bomber, a rival in every career. A seed launch hunts the
     /// roster ace a fresh career of that seed would (B12).</summary>
     [Theory]
-    [InlineData(3UL)]
+    [InlineData(598UL)]
     [InlineData(129UL)]
     public void ThePinnedBountyAndDuel_HuntTheirTargetsRosterAce(ulong seed)
     {

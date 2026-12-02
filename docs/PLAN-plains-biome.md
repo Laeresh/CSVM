@@ -396,8 +396,9 @@ swapped). Montages: `Z:\CSVM\.scratchKeep\plains-brief\c5\`.
 
 What C6 and D7 inherit:
 - Triangles per model stay at or under the C5 city models' near and far counts for a like
-  footprint; the concrete elevator's far box (58) is the one over. Near counts: 10 (crate) to 114
-  (concrete elevator); wreck nears 24 to 222. LOD distances and the Deck draw cost are D7's.
+  footprint; the concrete elevator's far mesh (108) is the one over. Near counts: 10 (crate) to 274
+  (concrete elevator: two red bands round each silo, a gallery with the co-op's name board on both
+  faces, a cut-out ladder); wreck nears 24 to 222. LOD distances and the Deck draw cost are D7's.
 - The fly-through barn (40 m wide, 44 m long, 30 m to the ridge) has a passage 34 m wide and 15 m
   high. Each side clears, by planes.zbd's spans: the Hoplite 12.6 m, the 11.6 to 12.6 m planes (Bloodhawk,
   Fury, Devastator, Brigand) about 10.7 to 11.2 m, the 15.4 to 15.9 m planes (Hellhound, Peacemaker,
@@ -506,8 +507,10 @@ windmill and two to four bins in one of three plans (`FarmPlans`: bins in a row,
 lane, behind it or side-on), mirrored by a seeded flip, and a one-quad lane `LayTrack` lays in from the track between the yard's quads (the junction pass draws the T).
 `derelict_share` 0.33 of the farms, ranked by a draw less `drought_lean` 0.3 on scoured ground, take the derelict
 variants; `bases_min`/`max` 2 to 4 of them are pirate bases with two wall tents, a bell tent, two crate stacks and three
-crates at the back of the yard. Every yard's quads are cleared (`Grid.Yard`, `YardAt`), a farm's, base's or town's to the profile's gravel
-`yard` ground (`plains_yard`, `Grid.GravelAt`) and a barn's to bare prairie: no field,
+crates at the back of the yard. Every yard's quads are cleared (`Grid.Yard`, `YardAt`), a farm's, base's or barn's to
+the profile's gravel `yard` ground (`plains_yard`, a fine warm brown-grey gravel, `Grid.GravelAt`; the barn's 2 x 2 quads
+are its apron, its approach beyond them prairie). A town's 4 x 4 quads clear to bare prairie, and only the quads a
+town model's footprint reaches take the gravel (`Site.Gravel`), so a town is a gravel strip or L along its street: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
 Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
 `Grid.SettleClear`, the clear rule B4's fields now share. LOD: each model's `far` and `wreck_far` meshes stand beside
@@ -616,16 +619,16 @@ generators exist. <TODO: whether rows along a line fit the plant scatter or need
 
 **Landed.** A profile ground names its Rich cover (`cover`, `cover_height`, `cover_keep` on `grounds.*`),
 which `GeneratedWorld.CoverPicks` turns into cards-only picks ahead of the chapter's. The Plains grow `wheat` on ripe
-(0.8) and young (0.45) wheat, short half-kept stubble (0.2, 0.45) and short sparse prairie grass (0.7, 0.6); fallow and
+(0.8) and young (0.45) wheat and short sparse prairie grass (0.7, 0.6); stubble, fallow and
 scoured earth stay bare. `wheat` is a third `GroundCover.Cover`: the crops' lattice and art, each card two quads crossed
 35 degrees about its row and dithered out edge on, so a row keeps its body from every heading. Turned fields need nothing:
 the lattice lives in texture space, so B4's u/v swap turns the cards with the painted rows. A generated world grows its
-picks unmasked (its mask is density noise). `GroundCoverShells.BuildFar` draws shells over the crops in the far band
-only, fading in over 90 to 120 m as the cards fade out and gone by 420 m. `--debug-crops=rows|crossed[,noshells]`
-switches to C1's card rows or drops the far shells. Desert and islands hashes unmoved (seeds 1 to 40); C1's crop field at the same pose is
+picks unmasked (its mask is density noise). No far shells draw past the cards. The cards keep off the tracks, their
+junctions and the yards (`GeneratedWorld.Grid.Bare`), and a wheat card's ends keep off them too. `--debug-crops=rows|crossed`
+switches to C1's card rows. Desert and islands hashes unmoved (seeds 1 to 40); C1's crop field at the same pose is
 pixel-identical before and after. On the RTX 5080 at 2560x1440 the cover costs no GPU time (median `gpu_ms` 2.40 against
-3.00 with Ground Cover off at 2 m over ripe wheat, 3.8 against 4.2 at 30 m: the cards hide the ground they stand on);
-the far shells add 0.15 to 0.4 ms over the crossed cards alone. The Deck check is owed.
+3.00 with Ground Cover off at 2 m over ripe wheat, 3.8 against 4.2 at 30 m: the cards hide the ground they stand on).
+The Deck check is owed.
 Montage: `Z:\CSVM\.scratchKeep\plains-brief\d11\`.
 
 **Verified.** The complete battery on the career branch at 63ddbb309, which holds D8, E9, D11 and E10, passed in 322.8 s: units 9853 passed (6 skipped), engine 620 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
@@ -683,7 +686,11 @@ or the pads; a catalogue without settlements (every chapter, the desert, the isl
   bins, derelict, and its tents and crates), put on the enemy team by `Site.AdoptCamp` for that sortie only, so the world
   as laid stays neutral and no hash moves. Only the flak is placed, 200 m round the base. The briefing pins the base.
 - **Strike on a town:** the sortie's own supply dumps (a medium pad's 3 or 4) in a ring in the town's back lots, as on a
-  pad: a town held by pirates, their stores the target. The town's buildings stay scenery.
+  pad: a town held by pirates, their stores the target. The town's buildings stay scenery. On a world that built the
+  crates and tents (`SupplyDump.Buildable`), each dump is our own models (`SupplyDump.Layout`): two or three crate
+  stacks, two to five crates and up to two wall or bell tents, scattered within 9 m of every stack so one stack's blast
+  fells the rest, drawn on a `Random` seeded by the dump's number and position, so a sortie lays it the same each time
+  and no mission or career stream moves. The first stack, at the middle, is the counted pool.
 - **Ground defence at a town:** the client's supply dumps there, the same ring, with its flak.
 
 Why the town is not its own targets: the loss share (`SiteLost`) counts the site's buildings and raiders aim through the
@@ -723,13 +730,16 @@ id and index stands (a unit test lists them). Why each field:
 - **Region Colorado:** the nearest existing region on the map (Sky Haven about 620 km off, Hollywood about 1,500 km), as
   Barstow and Waimea took their nearest. Its threat floor is Colorado's 2, and Sky Haven's board now adds a plains contract
   after its own through the neighbour stream, its own offers unmoved.
-- **Nation Republic of Texas:** the atlas polygon Amarillo stands in (no other polygon is within the Panhandle). The factions
-  table has no Texas faction, so no law's fee, closure or hunt acts there, and `lawless` stays false so that a later faction
-  makes it a lawful port as Texas is. Three factions tests took the rule "a port's nation is its polygon, a map-nation faction
-  unless the table has none yet"; the Notorious start counts six port nations.
+- **Nation Republic of Texas:** the atlas polygon Amarillo stands in (no other polygon is within the Panhandle), and a
+  `Nation` faction appended last to `career_factions.json`, shaped as the other map nations (no livery, the four pirate
+  gangs its enemies and each of theirs, the eight nation jobs). Amarillo is a lawful port, so the law's fee, closure and
+  hunts act there. `Factions.Assign` weighs the home nation by the port flying a generated contract's biome, so plains
+  contracts hire Texas, not Hollywood. The factions, cargo and options tests check invariants, not the table's rows.
 - **No shipyard:** like the other generated ports; Hollywood, Sky Haven and Manhattan keep the yards.
-- **Goods:** grain, cattle and helium are no `GoodsKind`. Cheap Fuel stands for the helium works and the Panhandle oil
-  field; dear MachineParts for what a wheat and cattle town buys (machinery, windmill and pump parts).
+- **Goods:** `GoodsKind` gains Grain, Cattle and Helium, appended (a save names a kind). A port's `dear` and `cheap`
+  are lists. Amarillo is cheap in Grain, Cattle and Helium and dear in MachineParts (machinery, windmill and pump parts);
+  Sky Haven, the zeppelin haven next door, is dear in Helium, Manhattan in Cattle beside MachineParts, Kapuai in Grain
+  beside Fuel. A captured hull's crates draw over every kind.
 
 The plains are landlocked, so no Amarillo contract rolls a coast; the board and briefing say "Over the Texas Panhandle".
 

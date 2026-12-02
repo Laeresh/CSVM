@@ -32,8 +32,11 @@ internal static class CareerSuites
     private const ulong StrikeSeed = 70;
     private const ulong PatrolSeed = 14136;
 
+    // A threat 3 C3 strike on Black Swan whose first dump an ordered top wingman destroys in about 30 s. Most seeds take over 75 s.
+    private const ulong WingmanStrikeSeed = 1707;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
-    private const ulong BountySeed = 3;
+    private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
 
     // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16).
@@ -395,7 +398,7 @@ internal static class CareerSuites
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, ChaseThroughTheReturnRange);
-        FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump, SeatTopWingman);
+        FlySortie(ctx, WingmanStrikeSeed, StrikeTheOrderedDump, SeatTopWingman);
     }
 
     [Suite("career-mooring",
@@ -509,7 +512,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-bounty-duel",
-        "a --career-seed= duel (seed 129) and bounty (seed 3) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
+        "a --career-seed= duel (seed 129) and bounty (seed 598) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
         + "the one a fresh career of the seed hunts, on the enemy team "
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "

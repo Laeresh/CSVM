@@ -388,6 +388,9 @@ public sealed record CareerTunes
         [GoodsKind.Liquor] = 500,
         [GoodsKind.Medicine] = 600,
         [GoodsKind.Valuables] = 1200,
+        [GoodsKind.Grain] = 100,
+        [GoodsKind.Cattle] = 250,
+        [GoodsKind.Helium] = 450,
     };
 
     /// <summary>What a port pays for its <see cref="Port.Dear"/> goods and for its <see cref="Port.Cheap"/> goods,

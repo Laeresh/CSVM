@@ -59,10 +59,10 @@ PALETTES = {
     # breaks-02's dry sandbar hue at drought-01's drift shares, darkened from the overexposed photograph.
     "drift": [((0.580, 0.500, 0.370), 0.06), ((0.660, 0.570, 0.430), 0.16), ((0.730, 0.640, 0.500), 0.26),
               ((0.780, 0.700, 0.570), 0.29), ((0.820, 0.750, 0.630), 0.23)],
-    # A settlement's packed yard: limestone gravel over trodden dirt, a neutral grey no crop, grass or drought ground
-    # shares, so a yard reads from the air. No picture; the brief describes gravelled farmyards.
-    "yard": [((0.330, 0.300, 0.260), 0.10), ((0.440, 0.410, 0.360), 0.20), ((0.540, 0.515, 0.470), 0.32),
-             ((0.620, 0.600, 0.555), 0.26), ((0.700, 0.680, 0.635), 0.12)],
+    # A settlement's packed yard: gravel pressed into trodden dirt, a warm brown-grey, greyer than the fallow and the
+    # stubble and darker than the scoured ground and the track's dust. No picture; the brief describes gravelled farmyards.
+    "yard": [((0.310, 0.275, 0.235), 0.10), ((0.395, 0.355, 0.305), 0.22), ((0.465, 0.425, 0.370), 0.34),
+             ((0.530, 0.490, 0.430), 0.24), ((0.600, 0.560, 0.495), 0.10)],
 }
 
 # The fields read too saturated from altitude: each colour is pulled this share toward the stubble and prairie mean at
@@ -71,6 +71,11 @@ MUTE = {"wheat_ripe": 0.15, "wheat_young": 0.15, "fallow": 0.08}
 for _kind, _share in MUTE.items():
     PALETTES[_kind] = [(tuple(c + _share * ((s + p) / 2 - c) for c, s, p in zip(rgb, PALETTES["stubble"][k][0], PALETTES["prairie"][k][0])), w)
                        for k, (rgb, w) in enumerate(PALETTES[_kind])]
+
+# The field kinds' rows, metres apart, and the share of them the HD picture's mip levels 1 and 2 keep. Rows four pixels
+# apart or closer alias into moire stripes at distance, so neither level nor the original-resolution picture keeps any. TUNE.
+ROWS = {"wheat_ripe": 2, "wheat_young": 2, "fallow": 2, "stubble": 2}
+ROW_FADE = (0.0, 0.0)
 
 # The desert's edge overlays. TUNE.
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
@@ -157,12 +162,14 @@ def drift(rng):
 
 
 def yard(rng):
-    # Trodden dark patches where wheels and stock wear the gravel through, a coarse gravel grain, a few weed tufts.
+    # A fine gravel grain over a pebble mottle; faint worn patches where wheels and stock tread, and small weed tufts.
+    # The grain, not the patches, sets each pixel's shade, so the yard reads as an even fine texture from the air.
     wear = band(rng, 64) + 0.4 * band(rng, 16)
     gravel = band(rng, 0.75, 0.7)
-    weed = np.maximum(band(rng, 6, 0.6), 0) ** 3
-    field = wear + 0.7 * gravel - 0.8 * weed
-    return relief(paint(field, PALETTES["yard"]), field, 0.02), 0.3 * wear + gravel
+    pebble = band(rng, 2, 0.6)
+    weed = np.maximum(band(rng, 2.5, 0.6), 0) ** 4
+    field = 0.3 * wear + 0.8 * gravel + 0.9 * pebble - 0.4 * weed
+    return relief(paint(field, PALETTES["yard"]), field, 0.015), 0.15 * wear + gravel + 0.5 * pebble
 
 
 def smooth(lo, hi, x):

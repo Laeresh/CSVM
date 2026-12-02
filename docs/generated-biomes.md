@@ -16,7 +16,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 | `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
-| `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS` | Written by hand on `ground_textures.py` |
+| `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
 | `<biome>_*.png.bin` and `hd/` | The ground pictures, 256 px and 1024 px | `python <biome>_ground.py` |
 | `career_ports.json` row, its trade goods (`dear`, `cheap`) among its fields | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
 
@@ -45,8 +45,8 @@ too, so a new group never changes an older biome.
      that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
    - A ground grows Rich ground cover through its own `grounds` entry: `cover` (`grass`, `crop` or `wheat`), with
      `cover_height` and `cover_keep`. The picks come ahead of the borrowed chapter's, cards only, and a generated
-     world grows them unmasked; row crops also draw far shells past the cards. Cover is render-side, so no hash moves.
-     The Plains' wheat, stubble and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
+     world grows them unmasked. Cover is render-side, so no hash moves.
+     The Plains' wheat and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
      ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
      carved the ground (hills, highlands, breaks, a butte), so flat tiles never turn.
@@ -130,7 +130,8 @@ too, so a new group never changes an older biome.
 - A pinned set piece (the airfield) stays level: every field is held off pins.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
-  one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, which
-  need not be a faction (Amarillo's Republic of Texas is none, so no law acts there yet); its `dear` and `cheap` are
-  the nearest `GoodsKind` names to its real trade. Every job the borrowed chapter flies flies over the biome; a probe of
+  one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a
+  `Nation` faction of `career_factions.json` (appended, since the table's order is its draw order; a new row still moves pinned employer draws); its `dear`
+  and `cheap` are `GoodsKind` names for its real trade, a new kind appended to the enum, and each of its `cheap`
+  kinds is some other port's `dear`. Every job the borrowed chapter flies flies over the biome; a probe of
   each from the port's board, and a base defence at the port, is the check of step 5.

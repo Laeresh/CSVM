@@ -278,6 +278,10 @@ public sealed class ClutterBuilder
     /// Set before <see cref="Build"/>.</summary>
     public IReadOnlyList<TemplateTriangle> TemplateGround { get; init; } = Array.Empty<TemplateTriangle>();
 
+    /// <summary>Decoration models the original's templates never stand, by name, however a stamp rolled them. A generated
+    /// biome drops what does not grow there (<see cref="BiomeProfile.PlantTune.DropModels"/>). Set before <see cref="Build"/>.</summary>
+    public IReadOnlyCollection<string> Dropped { get; init; } = Array.Empty<string>();
+
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
 
@@ -918,7 +922,7 @@ public sealed class ClutterBuilder
     private static void PlaceOnTriangle(Template template, Vector3 a, Vector3 b, Vector3 c,
         Vector2 uva, Vector2 uvb, Vector2 uvc, int owner, HashSet<(int, int, int)> seen,
         LatticeStats stats, Random rng, Random fadeRng, IReadOnlyList<FogVolumeBox> fogVolumes,
-        List<RichStamp>? stamps)
+        List<RichStamp>? stamps, IReadOnlyCollection<string> dropped)
     {
         if (Lattice(a, b, c, uva, uvb, uvc, stats) is not { } tri)
             return;
@@ -972,6 +976,9 @@ public sealed class ClutterBuilder
                         // and leaving the substitute/scale draws alone keeps a fade A/B fade-only.
                         var fade = ClutterKindProps.FadeThresholds(
                             kind.FarFadeMin, kind.FarFadeMax, (float)fadeRng.NextDouble());
+                        // After every draw, so a dropped model moves no other stamp.
+                        if (dropped.Contains(target.Model))
+                            continue;
                         // w: a card's fog-volume row, a building's seed (CityModels). No solid shader reads w.
                         float w = target.Solid ? CityModels.Seed(p) : FogVolumeRow(fogVolumes, p);
                         target.Fades.Add(new Color(fade.X, fade.Y, fade.Z, w));
@@ -1834,11 +1841,11 @@ public sealed class ClutterBuilder
 
         ForEachTriangle(worldName, tex => templates.GetValueOrDefault(tex), _stats,
             (template, a, b, c, uva, uvb, uvc, owner) =>
-                PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps));
+                PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps, Dropped));
         foreach (var t in TemplateGround)
         {
             if (templates.GetValueOrDefault(t.Texture) is { } template)
-                PlaceOnTriangle(template, t.A, t.B, t.C, t.UvA, t.UvB, t.UvC, t.Owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps);
+                PlaceOnTriangle(template, t.A, t.B, t.C, t.UvA, t.UvB, t.UvC, t.Owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps, Dropped);
         }
     }
 

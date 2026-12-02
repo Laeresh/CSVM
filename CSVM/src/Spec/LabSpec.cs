@@ -43,8 +43,8 @@ public sealed record LabSpec
     /// pad. Null = flag absent; empty = every model; else the comma-separated model names, repeats kept.</summary>
     public string? DebugModels { get; private set; }
 
-    /// <summary><c>--debug-crops=rows|crossed[,noshells]</c>: a biome profile's crops draw as the crop rows' cards or
-    /// the crossed wheat cards, and with <c>noshells</c> no far shells. Null = flag absent, the profile's own look.</summary>
+    /// <summary><c>--debug-crops=rows|crossed</c>: a biome profile's crops draw as the crop rows' cards or the crossed
+    /// wheat cards. Null = flag absent, the profile's own look.</summary>
     public string? DebugCrops { get; private set; }
     /// <summary><c>--debug-ainets[=name,…]</c>: open the AI patrol-net overlay (F13) at
     /// launch. Null = flag absent; empty = every net; else the comma-separated net names to

@@ -231,6 +231,7 @@ public sealed class WorldSession
                 Along = entry != null && gamez.Generated is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
                 AlongReach = gamez.Generated is { } reach ? reach.BedReaches : null,
                 TemplateGround = gamez.Generated?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),
+                Dropped = gamez.Generated?.Profile.Plants.DropModels ?? Array.Empty<string>(),
             };
             if (clutterBuilder.Build(clutterNames, collision: o.Collision) is { } clutter)
             {

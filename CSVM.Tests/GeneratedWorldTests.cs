@@ -123,6 +123,48 @@ public class GeneratedWorldTests
         Assert.True(turned > 0 && plain > 0, $"{turned} turned and {plain} plain field polygons");
     }
 
+    /// <summary>The cover keeps off the painted tracks out to their edge, their junctions' rounded corners and the yards, and
+    /// grows right beside a track.</summary>
+    [Fact]
+    public void TheCoverKeepsOffTracksAndYards()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        var g = GeneratedWorld.Solve(plains, 2)!;
+        var bare = new VegetationGround.Overlays(g.Bare(VegetationGround.OverlayReachM, 0.6f));
+        const float Q = GeneratedWorld.MeshMetres;
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        Vector3 Ground(float x, float z) => new(x, g.HeightAt(x, z), z);
+        int sides = 0, yards = 0, junctions = 0;
+        for (int qz = 0; qz < g.Quads; qz++)
+        {
+            for (int qx = 0; qx < g.Quads; qx++)
+            {
+                float lx = x0 + (qx * Q), lz = z0 + (qz * Q);
+                if (g.YardAt(qx, qz))
+                {
+                    yards++;
+                    Assert.True(bare.Covers(Ground(lx + (0.5f * Q), lz + (0.5f * Q))), $"cover in the yard at quad {qx},{qz}");
+                    continue;
+                }
+                if (g.TrackAt(qx, qz, 1, 0) && !g.TrackAt(qx, qz, -1, 0))
+                {
+                    // Middle of the side, so no other track is near; the paint is opaque to 3.2 m and gone by 3.8 m.
+                    sides++;
+                    float ex = lx + Q, mz = lz + (0.5f * Q);
+                    foreach (float off in new[] { 0f, 1.5f, 3.2f })
+                        Assert.True(bare.Covers(Ground(ex - off, mz)), $"cover on the track {off} m off its line at quad {qx},{qz}");
+                    Assert.False(bare.Covers(Ground(ex - 4f, mz)), $"no cover beside the track at quad {qx},{qz}");
+                }
+                if (g.TrackAt(qx, qz, 1, 0) && g.TrackAt(qx, qz, 0, 1))
+                {
+                    junctions++;
+                    Assert.True(bare.Covers(Ground(lx + Q - 3.6f, lz + Q - 3.6f)), $"cover in the junction's corner at quad {qx},{qz}");
+                }
+            }
+        }
+        Assert.True(sides > 100 && yards > 30 && junctions > 30, $"{sides} sides, {yards} yards, {junctions} junctions");
+    }
+
     /// <summary>The stage spec reads a biome a profile names, landlocked or with a coast its profile offers, with or without
     /// a seed, and nothing else. A refused biome's warning lists the known ones.</summary>
     [Fact]

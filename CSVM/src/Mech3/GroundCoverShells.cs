@@ -33,14 +33,7 @@ public static class GroundCoverShells
     /// <summary>The cut's cell edge where the chapter has no brush mask, the C1 mask's own texel.</summary>
     public const float UnmaskedCellM = 12f;
 
-    /// <summary>The far shells' fade-in, near and far in metres: none nearer than x, whole past y. It overlaps the
-    /// cards' crop band (<see cref="GroundCover.Band"/>), so the cards hand over to the shells while both draw.</summary>
-    public static readonly Vector2 FarFadeIn = new(90f, 120f);
-
-    /// <summary>The far shells' band, near and far in metres: whole inside x, gone by y.</summary>
-    public static readonly Vector2 FarBand = new(320f, 420f);
-
-    private static readonly Dictionary<(Cover, bool, bool), Shader> Shaders = new();
+    private static readonly Dictionary<(Cover, bool), Shader> Shaders = new();
 
     /// <summary>The band of <paramref name="cover"/>, near and far in metres, the cards' (<see cref="GroundCover.Band"/>).
     /// Inside near it draws whole, and it dithers out by far, eye to fragment, so it ends with altitude too.</summary>
@@ -338,31 +331,6 @@ public static class GroundCoverShells
         return root;
     }
 
-    /// <summary>The far shells over <paramref name="entry"/>'s cards-only row picks (a biome profile's crops), for the
-    /// band past the cards, or null where none is picked. Cells build as cameras come near (<see cref="Far.Update"/>).</summary>
-    public static Far? BuildFar(GameZ gamez, TextureArchive textures, VegetationEntry entry, Func<GameZNode, bool>? switchedOff = null)
-    {
-        var picks = entry.Cover.Where(c => c.CardsOnly && GroundCover.InRows(c.Grows)).ToList();
-        if (picks.Count == 0)
-            return null;
-        var own = new VegetationEntry { Cover = picks };
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var cells = new Dictionary<(int X, int Z), List<(SurfaceTriangle T, Vector3[] W)>>();
-        foreach (var t in VegetationGround.PaintedSurface(gamez, tex => own.CoverFor(tex) != null, switchedOff: switchedOff))
-        {
-            foreach (var piece in Clip(Flat(t.A.At), Flat(t.B.At), Flat(t.C.At), Vector2.Zero, GroundCover.CellM, (_, _) => true))
-            {
-                if (!cells.TryGetValue((piece.I, piece.J), out var list))
-                    cells[(piece.I, piece.J)] = list = new();
-                list.Add((t, piece.Weights));
-            }
-        }
-        if (cells.Count == 0)
-            return null;
-        Log.Info("world", $"ground cover far shells: {cells.Count} cells of {GroundCover.CellM:0} m from {picks.Count} picks, fade in {FarFadeIn.X:0}-{FarFadeIn.Y:0} m, out {FarBand.X:0}-{FarBand.Y:0} m, indexed in {watch.ElapsedMilliseconds} ms");
-        return new Far(cells, own, textures, GroundCover.OverlaysFor(gamez, entry));
-    }
-
     private static float Median(List<float>? values) => values is { Count: > 0 } ? values.OrderBy(v => v).ElementAt(values.Count / 2) : 0f;
 
     // Keeps the side of a clip polygon where `side` is at least zero, cutting the edges that cross it.
@@ -453,10 +421,10 @@ public static class GroundCoverShells
         return TextureUpload.Create(w, h, Image.Format.R8, grows.Select(g => g ? (byte)255 : (byte)0).ToArray());
     }
 
-    private static ShaderMaterial Material(Cover cover, bool lit, Texture2D? ground, float metresPerUv, Texture2D? rows, bool far = false)
+    private static ShaderMaterial Material(Cover cover, bool lit, Texture2D? ground, float metresPerUv, Texture2D? rows)
     {
-        if (!Shaders.TryGetValue((cover, lit, far), out var shader))
-            Shaders[(cover, lit, far)] = shader = new Shader { Code = ShaderCode(cover, lit, far) };
+        if (!Shaders.TryGetValue((cover, lit), out var shader))
+            Shaders[(cover, lit)] = shader = new Shader { Code = ShaderCode(cover, lit) };
         var material = new ShaderMaterial { Shader = shader };
         if (ground != null)
             material.SetShaderParameter("albedo_tex", ground);
@@ -473,16 +441,16 @@ public static class GroundCoverShells
     // so the pattern moves with the painted ground. Past a few pixels a cell, it dithers at that layer's mean cover
     // instead, which does not shimmer. The blade is the ground's texel under the world's light, darker at its foot.
     // ⚠ Never give it an instance uniform: every chunk would take 16 slots of Godot's global buffer.
-    private static string ShaderCode(Cover cover, bool lit, bool far = false)
+    private static string ShaderCode(Cover cover, bool lit)
     {
-        bool crop = GroundCover.InRows(cover);
+        bool crop = cover == Cover.Crop;
         // The baked terrain shadow's share, read once per vertex. A piece is small and the cover's
         // overdraw is deep, so the fragment stage fetches nothing for it.
         bool shadow = lit && Utils.ShadowQualitySetting.TerrainShadows;
         float height = crop ? 0.9f : 0.5f;
         // The pattern's cell: a tuft's spacing, or the row spacing.
         float cell = crop ? 0.75f : 0.45f;
-        var band = far ? FarBand : Band(cover);
+        var band = Band(cover);
         string pattern = crop ? """
                 vec2 g = texture(row_tex, UV).rg * 2.0 - 1.0;
                 // The painted fields run along the texture's axes: snap to the nearer one, then let the rows wander.
@@ -533,7 +501,6 @@ public static class GroundCoverShells
             uniform float metres_per_uv = 256.0;
             uniform sampler2D gate_tex : filter_nearest, repeat_enable;
             uniform bool gated = false;
-            uniform float height_scale = 1.0;
 
             #include "res://shaders/csky_atmosphere.gdshaderinc"
             #include "res://shaders/csky_srgb.gdshaderinc"
@@ -545,8 +512,6 @@ public static class GroundCoverShells
             const float CELL = {{F(cell)}};
             const float NEAR_M = {{F(band.X)}};
             const float FAR_M = {{F(band.Y)}};
-            const float IN_NEAR_M = {{F(far ? FarFadeIn.X : 0f)}};
-            const float IN_FAR_M = {{F(far ? FarFadeIn.Y : 0f)}};
             const float PLANT = 0.2;
             const float DETAIL_LO = {{(crop ? "4.0" : "2.0")}};
             const float DETAIL_SPAN = {{(crop ? "6.0" : "3.0")}};
@@ -581,7 +546,7 @@ public static class GroundCoverShells
                 // A piece's corners share its centre (UV2), so a piece past the band collapses whole.
                 vec3 centre = (MODEL_MATRIX * vec4(UV2.x, VERTEX.y, UV2.y, 1.0)).xyz;
                 float keep = step(distance(centre, CAMERA_POSITION_WORLD), FAR_M + 18.0);
-                VERTEX.y += v_h * HEIGHT * height_scale;
+                VERTEX.y += v_h * HEIGHT;
                 VERTEX *= keep;
                 v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                 v_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -589,7 +554,6 @@ public static class GroundCoverShells
             }
 
             void fragment() {
-                {{(far ? "float fade_in = smoothstep(IN_NEAR_M, IN_FAR_M, distance(v_world, CAMERA_POSITION_WORLD));\n    if (fade_in <= 0.0) {\n        discard;\n    }" : "float fade_in = 1.0;")}}
                 float h = v_h;
                 vec2 p = UV * metres_per_uv;
                 p += vec2(sin(csky_time * 1.9 + dot(p, vec2(0.21, 0.17))), cos(csky_time * 1.4 + dot(p, vec2(-0.13, 0.23)))) * (0.05 * h * h);
@@ -605,7 +569,7 @@ public static class GroundCoverShells
                 vec3 ground = texture(albedo_tex, UV, 1.5).rgb;
                 // The pick's gate, the cards' own map of the authored texels: grey rock and pale paths grow none.
                 bool grows = !gated || texture(gate_tex, UV).r > 0.5;
-                if (!keep || !grows || !csky_clutter_dither_keep(FRAGCOORD.xy, fade_in * (1.0 - smoothstep(NEAR_M, FAR_M, d)))) {
+                if (!keep || !grows || !csky_clutter_dither_keep(FRAGCOORD.xy, 1.0 - smoothstep(NEAR_M, FAR_M, d))) {
                     discard;
                 }
                 ALBEDO = csky_srgb_to_linear(COLOR.rgb) * ground * shade;
@@ -628,113 +592,6 @@ public static class GroundCoverShells
     /// as barycentric weights.</summary>
     public readonly record struct Piece(int I, int J, Vector3[] Weights);
 
-    /// <summary>The far shells' cells around the cameras, each one MultiMesh per texture drawing its pieces once per layer.
-    /// A cell is built once a camera comes within <see cref="FarBand"/>'s far edge and freed a cell past it. A cell keeps
-    /// off the overlays (the tracks) as the shells do.</summary>
-    public sealed class Far
-    {
-        private readonly Dictionary<(int X, int Z), List<(SurfaceTriangle T, Vector3[] W)>> _cells;
-        private readonly VegetationEntry _entry;
-        private readonly TextureArchive _textures;
-        private readonly VegetationGround.Overlays _overlays;
-        private readonly Dictionary<string, ShaderMaterial> _materials = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<(int X, int Z), Node3D> _live = new();
-
-        internal Far(Dictionary<(int X, int Z), List<(SurfaceTriangle T, Vector3[] W)>> cells, VegetationEntry entry, TextureArchive textures,
-            VegetationGround.Overlays overlays)
-        {
-            (_cells, _entry, _textures, _overlays) = (cells, entry, textures, overlays);
-        }
-
-        /// <summary>The node every cell stands under.</summary>
-        public Node3D Root { get; } = new() { Name = "ground_cover_far" };
-
-        /// <summary>The cells built now.</summary>
-        public int Cells => _live.Count;
-
-        /// <summary>Builds the cells within the band's far edge of a focus, nearest first, and frees those past it by a cell.
-        /// Once some stand it builds at most <paramref name="budget"/> a call. Call once a frame.</summary>
-        public void Update(IReadOnlyList<Vector3> focuses, int budget = GroundCover.MaxCellsPerFrame)
-        {
-            float far = FarBand.Y;
-            var wanted = new List<(float D, (int X, int Z) Cell)>();
-            var keep = new HashSet<(int, int)>();
-            int rings = (int)MathF.Ceiling((far + GroundCover.CellM) / GroundCover.CellM);
-            foreach (var f in focuses)
-            {
-                int fx = (int)MathF.Floor(f.X / GroundCover.CellM), fz = (int)MathF.Floor(f.Z / GroundCover.CellM);
-                for (int x = fx - rings; x <= fx + rings; x++)
-                {
-                    for (int z = fz - rings; z <= fz + rings; z++)
-                    {
-                        if (!_cells.TryGetValue((x, z), out var pieces))
-                            continue;
-                        float dx = MathF.Max(MathF.Max((x * GroundCover.CellM) - f.X, f.X - ((x + 1) * GroundCover.CellM)), 0f);
-                        float dz = MathF.Max(MathF.Max((z * GroundCover.CellM) - f.Z, f.Z - ((z + 1) * GroundCover.CellM)), 0f);
-                        float dy = f.Y - pieces[0].T.A.At.Y;
-                        float d = MathF.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
-                        if (d > far + GroundCover.CellM)
-                            continue;
-                        keep.Add((x, z));
-                        if (d <= far && !_live.ContainsKey((x, z)))
-                            wanted.Add((d, (x, z)));
-                    }
-                }
-            }
-            foreach (var gone in _live.Keys.Where(k => !keep.Contains(k)).ToList())
-            {
-                Root.RemoveChild(_live[gone]);
-                _live[gone].QueueFree();
-                _live.Remove(gone);
-            }
-            wanted.Sort((a, b) => a.D.CompareTo(b.D));
-            int take = _live.Count == 0 ? wanted.Count : Math.Min(budget, wanted.Count);
-            for (int i = 0; i < take; i++)
-                _live[wanted[i].Cell] = BuildCell(wanted[i].Cell);
-        }
-
-        // One cell's pieces, a chunk per texture, kept off the overlays near them.
-        private Node3D BuildCell((int X, int Z) cell)
-        {
-            var node = new Node3D { Name = string.Create(CultureInfo.InvariantCulture, $"far_{cell.X}_{cell.Z}") };
-            var at = new Vector3((cell.X + 0.5f) * GroundCover.CellM, _cells[cell][0].T.A.At.Y, (cell.Z + 0.5f) * GroundCover.CellM);
-            foreach (var byTexture in _cells[cell].GroupBy(p => p.T.Texture, StringComparer.OrdinalIgnoreCase))
-            {
-                var chunk = new Chunk(at);
-                foreach (var (t, w) in byTexture)
-                {
-                    Vector3 a = t.A.At, b = t.B.At, c = t.C.At;
-                    var grow = Vector2.One * VegetationGround.OverlayReachM;
-                    var flat = w.Select(x => Flat((a * x.X) + (b * x.Y) + (c * x.Z))).ToList();
-                    var near = _overlays.Near(flat.Aggregate((m, v) => m.Min(v)) - grow, flat.Aggregate((m, v) => m.Max(v)) + grow);
-                    foreach (var kept in KeepOff(w, a, b, c, near))
-                    {
-                        var corners = kept.Select(x => (At: (a * x.X) + (b * x.Y) + (c * x.Z), A: Lerp(t, x))).ToList();
-                        chunk.Add(corners, corners.Aggregate(Vector3.Zero, (s, v) => s + v.At) / corners.Count);
-                    }
-                }
-                if (chunk.Empty)
-                    continue;
-                node.AddChild(chunk.Draw(MaterialFor(byTexture.Key, byTexture.First().T), FarBand.Y, System.IO.Path.GetFileNameWithoutExtension(byTexture.Key)));
-            }
-            Root.AddChild(node);
-            return node;
-        }
-
-        // A texture's far material: its picture, row field and the pick's height, its metres a repeat from one triangle.
-        private ShaderMaterial MaterialFor(string tex, SurfaceTriangle t)
-        {
-            if (_materials.TryGetValue(tex, out var material))
-                return material;
-            var pick = _entry.CoverFor(tex)!;
-            float uvArea = Math.Abs((t.B.Uv - t.A.Uv).Cross(t.C.Uv - t.A.Uv));
-            float mpu = uvArea > 1e-9f ? MathF.Sqrt((t.B.At - t.A.At).Cross(t.C.At - t.A.At).Length() / uvArea) : ChunkM;
-            material = Material(Cover.Crop, t.Lit, _textures.Find(tex), mpu, RowTexture(_textures, tex), far: true);
-            material.SetShaderParameter("height_scale", pick.Height);
-            return _materials[tex] = material;
-        }
-    }
-
     // One chunk's pieces, relative to its centre, each a fan carrying its own centre in UV2.
     private sealed class Chunk
     {
@@ -751,8 +608,6 @@ public static class GroundCoverShells
         {
             _at = at;
         }
-
-        public bool Empty => _indices.Count == 0;
 
         public void Add(List<(Vector3 At, (Vector2 Uv, Color Color, Vector3 Normal) A)> corners, Vector3 centre)
         {

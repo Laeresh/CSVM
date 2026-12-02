@@ -24,11 +24,11 @@ public enum CareerRegion
 /// there (the polygons' own, docs/architecture/Session.md). A <see cref="Lawless"/> port answers to no one: no
 /// law's fee, never closed, never refused. A port with a <see cref="Biome"/> flies a generated world of that biome over
 /// <see cref="World"/>, the chapter it borrows, and the board and briefing call it <see cref="Place"/>. A crate of
-/// <see cref="Dear"/> sells there at <see cref="CareerTunes.CargoDearFactor"/>, one of <see cref="Cheap"/> at
+/// a <see cref="Dear"/> kind sells there at <see cref="CareerTunes.CargoDearFactor"/>, one of a <see cref="Cheap"/> kind at
 /// <see cref="CareerTunes.CargoCheapFactor"/>, and every other kind at the base; <see cref="RegionStart"/> marks <see cref="CareerPorts.StartOf"/>.
 /// </summary>
 public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false,
-    string? Biome = null, string? Place = null, GoodsKind? Dear = null, GoodsKind? Cheap = null, bool RegionStart = false)
+    string? Biome = null, string? Place = null, IReadOnlyList<GoodsKind>? Dear = null, IReadOnlyList<GoodsKind>? Cheap = null, bool RegionStart = false)
 {
     /// <summary>The dice stream a contract's generated world is drawn on, keyed by the contract's seed.</summary>
     public const string StageStream = "generated world";
@@ -111,7 +111,7 @@ public static class CareerPorts
 
     /// <summary>The ports of <paramref name="json"/> in its order. An unknown key or region, a row without an id,
     /// name, world, region or nation, or no port at all throws. So does a biome the game cannot build over that world,
-    /// or one without a place, and a second start port in one region.</summary>
+    /// or one without a place, and a second start port in one region. A port naming one goods kind both dear and cheap throws.</summary>
     public static IReadOnlyList<Port> Parse(string json)
     {
         var rows = (JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc()).Ports ?? new List<Row>();
@@ -129,6 +129,11 @@ public static class CareerPorts
         if (rows.Where(r => r.RegionStart).GroupBy(r => r.Region).Any(g => g.Count() > 1))
         {
             throw new JsonException("a region has at most one start port");
+        }
+
+        if (rows.Any(r => r.Dear != null && r.Cheap != null && r.Dear.Intersect(r.Cheap).Any()))
+        {
+            throw new JsonException("a port's goods kind is dear or cheap, not both");
         }
 
         return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place, r.Dear, r.Cheap, r.RegionStart)).ToArray();
@@ -183,9 +188,9 @@ public static class CareerPorts
 
         public string? Place { get; set; }
 
-        public GoodsKind? Dear { get; set; }
+        public List<GoodsKind>? Dear { get; set; }
 
-        public GoodsKind? Cheap { get; set; }
+        public List<GoodsKind>? Cheap { get; set; }
 
         public bool RegionStart { get; set; }
     }

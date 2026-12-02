@@ -1208,19 +1208,45 @@ public sealed class TextureArchive : IDisposable
     /// <summary>Answers <paramref name="name"/> with <paramref name="image"/> from now on, in place of
     /// any texture the game ships by that name; the generated world's ground. The record's key is
     /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.
-    /// The optional tangent-space normal map (<paramref name="normal"/>) is what <see cref="NormalOf"/> answers.</summary>
-    public void AddGenerated(string name, string key, Image image, Image? normal = null)
+    /// The optional tangent-space normal map (<paramref name="normal"/>) is what <see cref="NormalOf"/> answers.
+    /// <paramref name="levels"/> and <paramref name="normalLevels"/> are drawn mip levels 1 and 2 of each. A null keeps
+    /// the box filter's level.</summary>
+    public void AddGenerated(string name, string key, Image image, Image? normal = null, Image?[]? levels = null, Image?[]? normalLevels = null)
     {
         bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
-        image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
+        var format = alpha ? Image.Format.Rgba8 : Image.Format.Rgb8;
+        image.Convert(format);
         _byBaseName[name] = new TextureImage(name, key, image.GetWidth(), image.GetHeight(),
             alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, image.GetData());
+        for (int i = 0; levels != null && i < levels.Length; i++)
+        {
+            if (levels[i] is { } level)
+            {
+                level.Convert(format);
+                string sibling = $"{key}_{i + 1}";
+                _byBaseName[sibling] = new TextureImage(sibling, null, level.GetWidth(), level.GetHeight(),
+                    alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, level.GetData());
+            }
+        }
         _cache.Remove(name);
         _normals.Remove(name);
         if (normal != null)
         {
             normal.Convert(Image.Format.Rgb8);
             normal.GenerateMipmaps();
+            var data = normal.GetData();
+            for (int i = 0; normalLevels != null && i < normalLevels.Length; i++)
+            {
+                // A level of any other size is not this map's; the box filter's stays.
+                if (normalLevels[i] is { } level && i + 1 <= normal.GetMipmapCount()
+                    && level.GetWidth() == normal.GetWidth() >> (i + 1) && level.GetHeight() == normal.GetHeight() >> (i + 1))
+                {
+                    level.Convert(Image.Format.Rgb8);
+                    var src = level.GetData();
+                    Buffer.BlockCopy(src, 0, data, (int)normal.GetMipmapOffset(i + 1), src.Length);
+                }
+            }
+            normal.SetData(normal.GetWidth(), normal.GetHeight(), true, Image.Format.Rgb8, data);
             _normals[name] = TextureUpload.Create(normal);
         }
     }

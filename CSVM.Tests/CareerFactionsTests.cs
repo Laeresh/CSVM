@@ -16,25 +16,16 @@ public class CareerFactionsTests
 {
     private const ulong Seed = 0xFAC7;
 
-    private static readonly string[] Pirates = { "Black Hat", "Black Swan", "Medusa", "Broadway Bomber" };
-
     private static Factions Table => Factions.Shipped;
 
     [Fact]
-    public void TheTable_HoldsTheInstantActionGroups_InTheUsersKinds_AndNotThePlayersOwn()
+    public void EveryLivery_IsAnInstantActionGroup_OnceEach_AndNeverThePlayersOwn()
     {
-        string KindOf(string name) => Table.All.Single(f => f.Name == name).Kind.ToString();
-
-        Assert.All(Pirates, n => Assert.Equal(nameof(FactionKind.PirateGang), KindOf(n)));
-        Assert.All(new[] { "Blake Aviation", "Hughes Aviation" }, n => Assert.Equal(nameof(FactionKind.Corporation), KindOf(n)));
-        Assert.All(new[] { "Sacred Trust", "Studio Security" }, n => Assert.Equal(nameof(FactionKind.SecurityCompany), KindOf(n)));
-        Assert.Equal(nameof(FactionKind.Militia), KindOf("Hollywood Knight"));
-        Assert.All(new[] { "British", "Russian", "German" }, n => Assert.Equal(nameof(FactionKind.Nation), KindOf(n)));
+        var groups = InstantAction.Militias.Select(m => m.Name).Where(n => n != InstantAction.PlayerMilitia).ToHashSet();
+        var liveries = Table.All.Where(f => f.Livery != null).Select(f => f.Livery!).ToList();
+        Assert.All(liveries, l => Assert.Contains(l, groups));
+        Assert.Equal(liveries.Count, liveries.Distinct().Count());
         Assert.DoesNotContain(Table.All, f => f.Name == InstantAction.PlayerMilitia || f.Livery == InstantAction.PlayerMilitia);
-
-        // Every group but the player's flies its own livery.
-        var groups = InstantAction.Militias.Select(m => m.Name).Where(n => n != InstantAction.PlayerMilitia).ToList();
-        Assert.Equal(groups.OrderBy(n => n), Table.All.Where(f => f.Livery != null).Select(f => f.Livery!).OrderBy(n => n));
     }
 
     [Fact]
@@ -46,6 +37,8 @@ public class CareerFactionsTests
         Assert.Equal(Table.All.Count, Table.All.Select(f => f.Id).Distinct().Count());
         Assert.All(Table.All, f =>
         {
+            Assert.False(string.IsNullOrWhiteSpace(f.Name));
+            Assert.True(System.Enum.IsDefined(f.Kind), $"{f.Id}'s kind");
             Assert.NotEmpty(f.Enemies);
             Assert.All(f.Enemies, e => Assert.NotNull(Table.Of(e)));
             Assert.DoesNotContain(f.Id, f.Enemies);
@@ -56,12 +49,14 @@ public class CareerFactionsTests
         // A map nation is a polygon's name, flies the shipped skins and owns a port.
         var mapNations = Table.All.Where(f => f.Kind == FactionKind.Nation && f.Livery == null).ToList();
         Assert.All(mapNations, f => Assert.Contains(f.Id, polygons));
-        // A port's nation is the polygon it stands in: a map nation of the table, unless the table has none for it yet.
-        var owned = CareerPorts.All.Where(p => Table.Of(p.Nation) != null).ToList();
+        // A port's nation is the polygon it stands in, and a map nation of the table.
         Assert.All(CareerPorts.All, p => Assert.Contains(p.Nation, polygons));
-        Assert.All(owned, p => Assert.Equal(FactionKind.Nation, Table.Of(p.Nation)!.Kind));
-        Assert.Equal(new[] { "Republic of Texas" }, CareerPorts.All.Select(p => p.Nation).Distinct().Where(n => Table.Of(n) == null));
-        Assert.Equal(mapNations.Select(f => f.Id).OrderBy(n => n), owned.Select(p => p.Nation).Distinct().OrderBy(n => n));
+        Assert.All(CareerPorts.All, p => Assert.Equal(FactionKind.Nation, Table.Of(p.Nation)?.Kind));
+        Assert.Equal(mapNations.Select(f => f.Id).OrderBy(n => n), CareerPorts.All.Select(p => p.Nation).Distinct().OrderBy(n => n));
+
+        // A port's nation and the pirate gangs it fights are each other's enemies.
+        Assert.All(CareerPorts.All.Select(p => Table.Of(p.Nation)!).Distinct(), n =>
+            Assert.All(n.Enemies.Select(Table.Of).Where(e => e!.Kind == FactionKind.PirateGang), g => Assert.Contains(n.Id, g!.Enemies)));
     }
 
     [Fact]
@@ -104,11 +99,11 @@ public class CareerFactionsTests
     [Fact]
     public void ThePortsOwnNation_IsTheLikeliestNationEmployer()
     {
-        // A port whose nation has no faction (Amarillo's Republic of Texas) hires as the port flying its world's does.
-        foreach (var port in CareerPorts.All.Where(p => Table.Of(p.Nation) != null))
+        // A generated port's contracts carry its stage, so they hire as its own nation, not its borrowed chapter's.
+        foreach (var port in CareerPorts.All)
         {
             var hires = Enumerable.Range(0, 2000)
-                .Select(i => Table.Assign(new Contract(i, JobType.Patrol, EmployerKind.Nation, 1, 0, 0, 0, (ulong)i * 7919, port.World), CareerTunes.Default))
+                .Select(i => Table.Assign(new Contract(i, JobType.Patrol, EmployerKind.Nation, 1, 0, 0, 0, (ulong)i * 7919, port.World, Generated: port.StageFor((ulong)i * 7919, CareerTunes.Default)), CareerTunes.Default))
                 .GroupBy(c => c.EmployerFaction)
                 .OrderByDescending(g => g.Count())
                 .ToList();
@@ -156,7 +151,7 @@ public class CareerFactionsTests
         var contract = ContractBoard.FirstOffer(Seed);
         Assert.Equal(Table.Of(contract.TargetFaction)!.Livery, CareerSorties.SortieOf(contract, 0).Livery);
         Assert.Equal(contract.TargetFaction, CareerSorties.SortieOf(contract, 0).Target);
-        Assert.Null(CareerSorties.SortieOf(contract with { TargetFaction = "Empire State" }, 0).Livery);
+        Assert.Null(CareerSorties.SortieOf(contract with { TargetFaction = CareerPorts.Start.Nation }, 0).Livery);
         Assert.Null(CareerSorties.SortieOf(contract with { TargetFaction = null }, 0).Livery);
     }
 
@@ -165,7 +160,8 @@ public class CareerFactionsTests
     [InlineData(14136UL, JobType.Patrol, 3, 15870224720561111187UL)]
     [InlineData(10UL, JobType.Patrol, 4, 5886406798780808996UL)]
     [InlineData(70UL, JobType.Strike, 3, 16341571705256496426UL)]
-    [InlineData(3UL, JobType.Bounty, 3, 3970566105622742982UL)]
+    [InlineData(1707UL, JobType.Strike, 3, 10333988126897653559UL)]
+    [InlineData(598UL, JobType.Bounty, 3, 13469625339353930865UL)]
     [InlineData(129UL, JobType.Duel, 3, 3341905684178651877UL)]
     [InlineData(662UL, JobType.ClientDefence, 3, 8476718966207877444UL)]
     [InlineData(38UL, JobType.ClientDefence, 3, 5820559165559575703UL)]

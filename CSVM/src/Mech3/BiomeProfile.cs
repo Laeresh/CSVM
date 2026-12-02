@@ -553,6 +553,10 @@ public sealed record BiomeProfile
         public required float BedTreesPerHa { get; init; }
         public required string BedTreeSet { get; init; }
         public required IReadOnlyList<string> BedTreeModels { get; init; }
+
+        /// <summary>The borrowed chapter's decorations this biome never stands, by model, whichever template or substitution
+        /// stamps them: the Plains keep C2's palms out.</summary>
+        public required IReadOnlyList<string> DropModels { get; init; }
     }
 
     /// <summary>The jungle valleys. Sand becomes scrub where the land stands <see cref="ValleyBelow"/> metres or more under the

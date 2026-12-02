@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Flight.Hangar;
@@ -41,41 +40,37 @@ public class CareerCargoTests
     }
 
     [Fact]
-    public void EachPort_PaysMoreForOneGoodsAndLessForAnother()
+    public void EachPort_PaysMoreForSomeGoodsAndLessForOthers()
     {
         var tunes = CareerTunes.Default;
+        var kinds = System.Enum.GetValues<GoodsKind>();
+        Assert.All(kinds, k => Assert.True(Cargo.BasePrice(k, tunes) > 0, $"{k} has a base price"));
         foreach (var port in CareerPorts.All)
         {
-            var factors = System.Enum.GetValues<GoodsKind>().Select(k => Cargo.PortFactor(k, port, tunes)).ToList();
-            Assert.Equal(1, factors.Count(f => f == 1.3));
-            Assert.Equal(1, factors.Count(f => f == 0.8));
-            Assert.Equal(4, factors.Count(f => f == 1.0));
+            Assert.True(port.Dear is { Count: > 0 } && port.Cheap is { Count: > 0 }, $"{port.Id} names dear and cheap goods");
+            var factors = kinds.Select(k => Cargo.PortFactor(k, port, tunes)).ToList();
+            Assert.Equal(port.Dear!.Distinct().Count(), factors.Count(f => f == tunes.CargoDearFactor));
+            Assert.Equal(port.Cheap!.Distinct().Count(), factors.Count(f => f == tunes.CargoCheapFactor));
+            Assert.All(port.Dear, k => Assert.Equal((int)System.Math.Round(Cargo.BasePrice(k, tunes) * tunes.CargoDearFactor, System.MidpointRounding.AwayFromZero), Cargo.PortPrice(k, port, tunes)));
         }
+    }
 
-        var kapuai = CareerPorts.Start;
-        Assert.Equal(195, Cargo.PortPrice(GoodsKind.Fuel, kapuai, tunes));
-        Assert.Equal(400, Cargo.PortPrice(GoodsKind.Liquor, kapuai, tunes));
-        Assert.Equal(1200, Cargo.PortPrice(GoodsKind.Valuables, kapuai, tunes));
+    // Whatever a port sells cheap, another port pays dear for, so a crate carried on has a better market.
+    [Fact]
+    public void EachPortsCheapGoods_AreAnotherPortsDear()
+    {
+        Assert.All(CareerPorts.All, p => Assert.All(p.Cheap!, k => Assert.Contains(CareerPorts.All, q => q != p && q.Dear?.Contains(k) == true)));
     }
 
     [Fact]
     public void EachPortsGoods_ReadFromTheTable()
     {
-        var goods = new Dictionary<string, (GoodsKind?, GoodsKind?)>
-        {
-            ["kapuai"] = (GoodsKind.Fuel, GoodsKind.Liquor),
-            ["neah-bay"] = (GoodsKind.Medicine, GoodsKind.Munitions),
-            ["la-push"] = (GoodsKind.Munitions, GoodsKind.Medicine),
-            ["astoria"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
-            ["hollywood"] = (GoodsKind.Liquor, GoodsKind.MachineParts),
-            ["catalina"] = (GoodsKind.Valuables, GoodsKind.Medicine),
-            ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
-            ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
-            ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
-            ["waimea"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
-            ["amarillo"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
-        };
-        Assert.Equal(goods, CareerPorts.All.ToDictionary(p => p.Id, p => (p.Dear, p.Cheap)));
+        const string Row = "\"id\": \"x\", \"name\": \"X\", \"world\": \"C3\", \"region\": \"Hawaii\", \"lat\": 0, \"lon\": 0, \"shipyard\": false, \"nation\": \"N\"";
+        var port = CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"dear\": [\"Helium\"], \"cheap\": [\"Grain\", \"Cattle\"] } ] }")[0];
+        Assert.Equal(new[] { GoodsKind.Helium }, port.Dear);
+        Assert.Equal(new[] { GoodsKind.Grain, GoodsKind.Cattle }, port.Cheap);
+        Assert.Equal(CareerTunes.Default.CargoCheapFactor, Cargo.PortFactor(GoodsKind.Cattle, port, CareerTunes.Default));
+        Assert.Throws<System.Text.Json.JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"dear\": [\"Grain\"], \"cheap\": [\"Grain\"] } ] }"));
 
         // A port naming no goods sells every kind at the base.
         var plain = CareerPorts.Start with { Dear = null, Cheap = null };

@@ -229,8 +229,11 @@ islands (never a coastal variant, since the islands lay an archipelago), and Kap
 every sixth offer, so a new career's first board often shows one. Amarillo, in the Texas Panhandle
 and the Colorado region (the nearest region on the map), is the third: its board offers only
 contracts over the generated plains (never coastal, since the plains are landlocked), and Sky
-Haven's adds one about every sixth offer. It stands in the Republic of Texas, which has no faction
-yet, so no law's fee or port closure reaches it.
+Haven's adds one about every sixth offer. It stands in the Republic of Texas, a lawful nation of
+the factions table: its law's fee, closure and hunts act there as at any lawful port, and its plains
+contracts hire Texas as the home nation. Amarillo sells grain, cattle and helium cheap and pays dear for
+machine parts; Sky Haven, the zeppelin haven next door, pays dear for helium, Manhattan for cattle
+and Kapuai for grain.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
@@ -667,11 +670,12 @@ cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to i
 in a career, kept as a second hull. Captured pilots go into the brig and can be ransomed, recruited
 or released, each with a standing and heat consequence.
 
-Phase 4 carries the prizes in the career's state. A crate holds one of six goods (fuel, munitions,
-machine parts, liquor, medicine, valuables), each with a base price. The cargo hold stows crates
+Phase 4 carries the prizes in the career's state. A crate holds one of nine goods (fuel, munitions,
+machine parts, liquor, medicine, valuables, grain, cattle, helium), each with a base price, and a
+captured hull's crates are drawn over all of them. The cargo hold stows crates
 up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
-debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for one
-kind and 0.8 for another. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for the kinds
+it wants and 0.8 for those it has plenty of. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
 its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
 plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
 full the captain sells it or sells one of the gang's planes to make room. A found plane or a

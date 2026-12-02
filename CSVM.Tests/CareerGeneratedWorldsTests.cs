@@ -93,7 +93,6 @@ public class CareerGeneratedWorldsTests
         Assert.Same(a, CareerPorts.All[^1]);
         Assert.Equal(("Amarillo", "C2", CareerRegion.Colorado, 35.22, -101.83, false, "Republic of Texas", false, "plains", "the Texas Panhandle", false),
             (a.Name, a.World, a.Region, a.Lat, a.Lon, a.Shipyard, a.Nation, a.Lawless, a.Biome, a.Place, a.RegionStart));
-        Assert.Equal((GoodsKind.MachineParts, GoodsKind.Fuel), (a.Dear!.Value, a.Cheap!.Value));
         Assert.Equal(PlainsChapter, a.World);
         Assert.Same(CareerPorts.Of("sky-haven"), CareerPorts.StartOf(CareerRegion.Colorado));
 

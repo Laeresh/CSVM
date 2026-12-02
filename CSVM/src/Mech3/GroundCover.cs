@@ -48,6 +48,8 @@ public static class GroundCover
     // Steeper than this (normal Y) is a bank or a wall, which grows no card.
     private const float MinUp = 0.5f;
 
+    // Halfway up the overlays' height window, so the bare ground's flat strips stay in it over a quad's crease.
+    private const float BareLiftM = 0.6f;
 
     // A triangle whose lattice over one cell passes this is a stretched UV map, skipped rather than walked.
     private const long MaxPoints = 1_000_000;
@@ -209,7 +211,9 @@ public static class GroundCover
                         bare++;
                     if (under is not { } cover || (only != null && cover != only) || covered?.Invoke(at) == true)
                         continue;
-                    if (Make(g, cover, at, u, v, alongV ?? true, Hash((int)i, (int)j, pass + 7)) is { } card)
+                    // A wheat card reaches a metre along its row, so most of it keeps off an overlay too; C1's crops keep the foot test.
+                    if (Make(g, cover, at, u, v, alongV ?? true, Hash((int)i, (int)j, pass + 7)) is { } card
+                        && (cover != Cover.Wheat || covered == null || !(covered(card.Xf * new Vector3(0.3f, 0f, 0f)) || covered(card.Xf * new Vector3(-0.3f, 0f, 0f)))))
                         into[(int)cover].Add(card);
                 }
             }
@@ -304,9 +308,11 @@ public static class GroundCover
     }
     /// <summary>The polygons both covers keep off: every textured world triangle <paramref name="entry"/>'s <c>cover</c>
     /// does not pick: rails, roads, aprons and decals over the picked ground. Transitions are exempt, as for the added
-    /// stamps (<see cref="VegetationGround.IsTransition"/>), since C1's forest-edge blends lie over its fields.</summary>
+    /// stamps (<see cref="VegetationGround.IsTransition"/>), since C1's forest-edge blends lie over its fields. A generated
+    /// world's tracks and yards are painted passes on the field's own polygons, so its grid adds them (<see cref="GeneratedWorld.Grid.Bare"/>).</summary>
     public static VegetationGround.Overlays OverlaysFor(GameZ gamez, VegetationEntry entry, string worldName = "world1") =>
-        VegetationGround.OverlaysOn(gamez, tex => entry.CoverFor(tex) != null || VegetationGround.IsTransition(tex), worldName);
+        new(VegetationGround.Painted(gamez, tex => !(entry.CoverFor(tex) != null || VegetationGround.IsTransition(tex)), worldName)
+            .Concat(gamez.Generated?.Bare(VegetationGround.OverlayReachM, BareLiftM) ?? Array.Empty<Vector3>()).ToArray());
 
     private static int Cell(float v) => (int)MathF.Floor(v / CellM);
 
