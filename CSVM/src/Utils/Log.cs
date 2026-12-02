@@ -51,9 +51,15 @@ public static class Log
     private static readonly List<string> Prelude = new();
     private static readonly List<string> UnknownCategories = new();
 
+    // The writer thread's queue: an engine run's console and file lines, in call order.
+    private static readonly System.Collections.Concurrent.BlockingCollection<Entry> Queue = new();
+    private static readonly object WriterGate = new();
+
     private static Level _threshold = DefaultThreshold;
     private static StreamWriter? _sink;
     private static bool _preludeOverflowed;
+    private static Thread? _writer;
+    private static bool _direct;
 
     public enum Level
     {
@@ -72,6 +78,11 @@ public static class Log
     /// <see cref="PushConsoleSink"/> instead, this one is shared by every thread in the process.
     /// The file sink is untouched by this, it always takes everything regardless.</summary>
     public static Action<string>? ConsoleSink { get; set; }
+
+    // An engine run hands its lines to the writer thread, so no caller waits on console or disk IO.
+    // An error still waits until it is written, and a kill loses only the lines still queued.
+    // A managed console sink (a test host) keeps every line on the caller's thread for its asserts.
+    private static bool Queued => !_direct && (ScopedSink.Value ?? ConsoleSink) == null;
 
     /// <summary>Routes this execution flow's console lines to <paramref name="sink"/> until the
     /// returned handle is disposed, then restores whatever this flow had before. Scopes nest, and
@@ -145,6 +156,8 @@ public static class Log
         {
             return;
         }
+        // Every queued line reaches the prelude first, so the file keeps call order.
+        Flush();
         string dir = DirectoryFor(root, exported);
         string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string path = Path.Combine(dir, $"{mode}-{stamp}.log");
@@ -216,8 +229,34 @@ public static class Log
     /// <c>StringBuilder</c> reports (<c>--dump-*</c>) that do not fit a one-line grammar.</summary>
     public static void Raw(string text)
     {
+        if (Queued)
+        {
+            Enqueue(new Entry(text, false, text, null));
+            return;
+        }
         WriteConsole(text, isError: false);
         WriteFile(text);
+    }
+
+    /// <summary>Returns once every line logged before the call has been written to both sinks. A
+    /// reader of the log file in this process calls it first.</summary>
+    public static void Flush()
+    {
+        if (_writer == null || Thread.CurrentThread == _writer)
+        {
+            return;
+        }
+        using var done = new ManualResetEventSlim();
+        Queue.Add(new Entry(null, false, null, done));
+        done.Wait();
+    }
+
+    /// <summary>Writes what is queued, then every later line on its caller's thread. ⚠ Call it as
+    /// the engine starts tearing down: the writer thread must not print into a freed engine.</summary>
+    public static void WriteDirect()
+    {
+        Flush();
+        _direct = true;
     }
 
     /// <summary>Would this line reach the console? The file sink takes everything regardless, so
@@ -246,6 +285,23 @@ public static class Log
 
     private static void Emit(Level level, string cat, string message, string? detail)
     {
+        if (Queued)
+        {
+            string? console = !ConsoleShows(cat, level) ? null : level switch
+            {
+                Level.Error => $"ERROR [{cat}] {message}",
+                Level.Warn => $"WARN [{cat}] {message}",
+                _ => $"[{cat}] {message}",
+            };
+            string file = FileLine(level, cat, message);
+            Enqueue(new Entry(console, level == Level.Error, detail == null ? file : file + "\n" + detail, null));
+            // An error is what a crash report needs, so it is on disk before the caller goes on.
+            if (level == Level.Error)
+            {
+                Flush();
+            }
+            return;
+        }
         if (ConsoleShows(cat, level))
         {
             switch (level)
@@ -289,6 +345,39 @@ public static class Log
         else
         {
             GD.Print(line);
+        }
+    }
+
+    private static void Enqueue(Entry entry)
+    {
+        if (_writer == null)
+        {
+            lock (WriterGate)
+            {
+                if (_writer == null)
+                {
+                    var thread = new Thread(Drain) { IsBackground = true, Name = "csvm-log" };
+                    thread.Start();
+                    _writer = thread;
+                }
+            }
+        }
+        Queue.Add(entry);
+    }
+
+    private static void Drain()
+    {
+        foreach (var entry in Queue.GetConsumingEnumerable())
+        {
+            if (entry.Console != null)
+            {
+                WriteConsole(entry.Console, entry.IsError);
+            }
+            if (entry.File != null)
+            {
+                WriteFile(entry.File);
+            }
+            entry.Done?.Set();
         }
     }
 
@@ -361,6 +450,8 @@ public static class Log
         }
         return string.Join(",", parts);
     }
+
+    private readonly record struct Entry(string? Console, bool IsError, string? File, ManualResetEventSlim? Done);
 
     private sealed class ConsoleSinkScope : IDisposable
     {

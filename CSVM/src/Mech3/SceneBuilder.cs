@@ -1154,8 +1154,7 @@ void light() {{
     /// the halo, with no quad edge.</summary>
     internal static ImageTexture ColorKeyed(ImageTexture tex)
     {
-        // ⚠ A copy: headless hands back the texture's own Image, which TextureUpload may still hold.
-        var img = (Image)tex.GetImage().Duplicate();
+        var img = TextureUpload.ReadBack(tex);
         img.ClearMipmaps();
         img.Convert(Image.Format.Rgba8);
         var bg = img.GetPixel(0, 0);
@@ -1190,8 +1189,7 @@ void light() {{
     /// colour, with a mip chain built from that. Their black darkens a soft edge in every smaller level.</summary>
     internal static ImageTexture EdgeFilled(ImageTexture tex)
     {
-        // ⚠ A copy, as in ColorKeyed.
-        var img = (Image)tex.GetImage().Duplicate();
+        var img = TextureUpload.ReadBack(tex);
         img.ClearMipmaps();
         img.Convert(Image.Format.Rgba8);
         CanopyClumps.Bleed(img);

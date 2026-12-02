@@ -140,12 +140,13 @@ public static class EnhancedLook
 
     /// <summary>Has Godot build the advanced scene-shader variants a TAA frame needs, for every shader
     /// alive, while the load screen is still up. It draws one frame of a hidden 256x256 viewport under
-    /// <paramref name="host"/> with TAA and SSAO on and an empty world. Only an Original process that
-    /// has drawn no Enhanced frame needs it; the first Enhanced frame does it otherwise. Returns
-    /// whether it raised the viewport. The engine's side is docs/verification.md PERF-45.</summary>
-    public static bool WarmAdvancedVariants(Node host)
+    /// <paramref name="host"/> with TAA and SSAO on and an empty world. An Original process that has
+    /// drawn no Enhanced frame needs it, and so does an Enhanced load before its build
+    /// (<paramref name="beforeEnhancedLoad"/>). Returns whether it raised the viewport. The engine's
+    /// side is docs/verification.md PERF-45.</summary>
+    public static bool WarmAdvancedVariants(Node host, bool beforeEnhancedLoad = false)
     {
-        if (GraphicsMode.Enhanced || ShaderTwins.EnhancedDrawn)
+        if (ShaderTwins.EnhancedDrawn || (GraphicsMode.Enhanced && !beforeEnhancedLoad))
             return false;
         // ⚠ Keep the viewport this size or larger. At 2x2 the screen-space passes ask for more mips
         // than the buffer holds, and the Deck crashed on the null texture that leaves.

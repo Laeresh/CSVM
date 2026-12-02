@@ -599,7 +599,7 @@ public sealed partial class Puffer : Node3D
             var tex = textures.Find(names[i]);
             if (tex == null)
                 return (null, false);
-            var img = tex.GetImage();
+            var img = TextureUpload.ReadBack(tex);
             img.Convert(Image.Format.Rgba8);
             frames[i] = img;
             fw = Mathf.Max(fw, img.GetWidth());

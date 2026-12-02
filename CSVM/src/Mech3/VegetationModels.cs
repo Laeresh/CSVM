@@ -287,19 +287,48 @@ public static class VegetationModels
             Log.Warn("world", $"vegetation model {source} skipped: not one textured glTF mesh");
             return null;
         }
-        var image = albedo.GetImage();
+        // ⚠ Never read the albedo back from the server: the read waits on the render thread.
+        var image = EmbeddedAlbedo(state) ?? albedo.GetImage();
         // A clear texel's black would bleed into the foliage's mips and darken the model as it recedes.
         image.ClearMipmaps();
         image.Convert(Image.Format.Rgba8);
         CanopyClumps.Bleed(image);
         image.GenerateMipmaps();
         var mesh = importer.GetMesh();
+        // ⚠ The drawn mesh's arrays, not the importer's: their sums round apart and the grade moves the goldens.
         var arrays = mesh.SurfaceGetArrays(0);
+        int[] indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
         var grade = Grade(cardMean,
             SurfaceMean(image.GetData(), image.GetWidth(), image.GetHeight(), arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array(),
-                arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(), arrays[(int)Mesh.ArrayType.Index].AsInt32Array(), CrownShare), maxChroma);
-        Log.Info("world", $"vegetation model {source}: {mesh.GetFaces().Length / 3} triangles, grade {grade.X:0.###} {grade.Y:0.###} {grade.Z:0.###}");
+                arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(), indices, CrownShare), maxChroma);
+        Log.Info("world", $"vegetation model {source}: {indices.Length / 3} triangles, grade {grade.X:0.###} {grade.Y:0.###} {grade.Z:0.###}");
         return new Model(mesh, TextureUpload.Create(image), grade, source);
+    }
+
+    // The first material's base-colour image, decoded from the file's own buffer. Null when it lives in
+    // a separate file or is not PNG or JPEG.
+    private static Image? EmbeddedAlbedo(GltfState state)
+    {
+        var json = state.Json;
+        if (json.TryGetValue("materials", out var mats) && mats.AsGodotArray() is { Count: > 0 } materials
+            && materials[0].AsGodotDictionary().TryGetValue("pbrMetallicRoughness", out var pbr)
+            && pbr.AsGodotDictionary().TryGetValue("baseColorTexture", out var bct)
+            && json.TryGetValue("textures", out var texs) && json.TryGetValue("images", out var imgs))
+        {
+            int texture = bct.AsGodotDictionary()["index"].AsInt32();
+            var textureEntry = texs.AsGodotArray()[texture].AsGodotDictionary();
+            if (!textureEntry.TryGetValue("source", out var src))
+                return null;
+            var entry = imgs.AsGodotArray()[src.AsInt32()].AsGodotDictionary();
+            if (!entry.TryGetValue("bufferView", out var view))
+                return null;
+            byte[] bytes = state.BufferViews[view.AsInt32()].LoadBufferViewData(state);
+            string mime = entry.TryGetValue("mimeType", out var m) ? m.AsString() : "";
+            var image = new Image();
+            var err = mime == "image/jpeg" ? image.LoadJpgFromBuffer(bytes) : image.LoadPngFromBuffer(bytes);
+            return err == Error.Ok ? image : null;
+        }
+        return null;
     }
 
     // The card's look on a mesh, under the card's own far fade and clump handover (neither on a canopy model). Over

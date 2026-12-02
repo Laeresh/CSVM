@@ -29,6 +29,8 @@ public sealed class ClutterInstances
     private const int Stride = 16;
     private const int ColorStride = 20;
 
+    private static readonly StringName NodeBiasName = "node_bias";
+
     // The whole node as the builder made it, kept so a recut can make it again. Null for an
     // instance a suite made from a bare MultiMesh, which has nothing to recut.
     private readonly Prototype? _proto;
@@ -90,6 +92,15 @@ public sealed class ClutterInstances
     public static ClutterInstances Whole(MultiMesh mm) =>
         new(null, Layout.Single(mm, null), mm.InstanceCount);
 
+    /// <summary>Sets <paramref name="whole"/>'s draw-order bias, and keeps a copy that
+    /// <see cref="Draw"/> reads back. ⚠ Never read the instance parameter back: that waits on the
+    /// render thread.</summary>
+    public static void SetNodeBias(GeometryInstance3D whole, float bias)
+    {
+        whole.SetInstanceShaderParameter(NodeBiasName, bias);
+        whole.SetMeta(NodeBiasName, bias);
+    }
+
     /// <summary>Puts <paramref name="whole"/> under <paramref name="root"/> as the standing mode
     /// draws it. The faithful path keeps it whole, and Enhanced cuts it into cells at
     /// <see cref="EffectsLevel.RegisteredScaleSq"/>. The MultiMesh holds the authored
@@ -101,7 +112,7 @@ public sealed class ClutterInstances
         City? city = null)
     {
         var proto = new Prototype(root, whole.Name, whole.Multimesh!.Mesh, whole.MaterialOverride,
-            whole.CastShadow, whole.ExtraCullMargin, whole.GetInstanceShaderParameter("node_bias"),
+            whole.CastShadow, whole.ExtraCullMargin, NodeBiasOf(whole),
             placements, fades);
         var single = Layout.Single(whole.Multimesh!, whole.MaterialOverride);
         var drawn = new ClutterInstances(proto, single, placements.Count)
@@ -137,7 +148,7 @@ public sealed class ClutterInstances
         IReadOnlyList<Transform3D> placements, IReadOnlyList<Color> fades, float fadeScaleSq)
     {
         var proto = new Prototype(null, whole.Name, whole.Multimesh!.Mesh, whole.MaterialOverride,
-            whole.CastShadow, whole.ExtraCullMargin, whole.GetInstanceShaderParameter("node_bias"),
+            whole.CastShadow, whole.ExtraCullMargin, NodeBiasOf(whole),
             placements, fades);
         var layout = Layout.Cut(proto, proto.Original, CellFor(KindFarM(fades, fadeScaleSq)), fadeScaleSq);
         var instances = new ClutterInstances(null, layout, placements.Count);
@@ -280,6 +291,9 @@ public sealed class ClutterInstances
         var placed = GetInstanceTransform(i);
         return new Transform3D(placed.Basis, placed.Origin - _drawn.Offsets[c]);
     }
+
+    private static Variant NodeBiasOf(GeometryInstance3D whole) =>
+        whole.HasMeta(NodeBiasName) ? whole.GetMeta(NodeBiasName) : default;
 
     // A kind that never fades takes the largest cell, since no range cuts it anyway.
     private static float CellFor(float farM) =>
