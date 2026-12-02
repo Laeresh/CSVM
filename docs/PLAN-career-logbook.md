@@ -125,6 +125,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 35. ☑ The armourer's chit: ammunition types
 36. ☑ Debrief on the stamped chart
 37. ☑ Refit: the blueprint and the work order
+38. ☐ Market economy: packages, no salvage mark
+39. ☐ The Market spread redrawn on the prototype's table
 
 ### Wave D, the changeover
 
@@ -145,7 +147,7 @@ B12 and everything after it. A3 and A4 are independent of A2 and of each other. 
 prototype and can run first or beside wave A. B12 → B13 → B14 → B15 is a chain, and B15's look check
 gates wave C. The wave C pages each need B12 and A3; C24 blocks C25. C32 also needs B14, whose
 stopwatches it moves, and blocks C33 to C36; C34 blocks C35, whose chit is a sheet of C34's
-clipboard; C36 blocks C30; C37 needs C32's frame and C34's clipboard. Wave D needs all of wave C. E51
+clipboard; C36 blocks C30; C37 needs C32's frame and C34's clipboard; C38 blocks C39. Wave D needs all of wave C. E51
 needs B11's slot list and can run beside wave C; E52 and E53 need B14 and at least one landed page;
 E54 is last.
 
@@ -3262,6 +3264,110 @@ and a way to rename the plane, which is the work order's name box (part 2).
 figure comes from `Workshop` and the catalogue. The paint system is the hangar's own
 (`docs/formats/paint.md`) and is more than a list of schemes. The original hangar screen is shared
 with Instant Action, so D41 removes only the career's door to it.
+
+## C38 ☐ Market economy: packages, no salvage mark
+
+**Goal.** Rounds and rockets are bought in packages, one press filling one mount, and nothing in the
+hold says whether it was salvaged. The user's notes on C23's Market tab: "Buy complete packages of
+Ammunition for their respective price instead of x100 or single rockets. Buying rockets and ammo after
+every mission isnt fun." and "Dont mark munition as salvaged. Perhaps remove salvage marking completly.
+1930 will not have DRM for plane parts. so nobody should now if its salvaged or used."
+
+Settled with the user (2026-11-30):
+- *A package is one fill.* A rounds package of a calibre and kind is a twin gun's full load of it
+  (`SortieOrder.FullLoad` of a twin mount, the weapon's `CLUSTER_SIZE`), so a single gun flies two
+  sorties on one. A rocket package is one rack (the rocket's `CLUSTER_SIZE`). Its price is its rounds or
+  rockets at today's unit prices (`PortShelf.LotPrice` per 100, `CareerTunes.RocketPrice` each).
+- *The shelf stocks packages.* Its restock rolls packages, not lots of 100 or single rockets. The save
+  keeps raw counts, so an old save loads.
+- *Quantities.* BUY takes one package (or one gun or engine); BUY ALL as many as the cash covers, up to
+  the shelf, refused only when not one is affordable. SELL sells one package, or the remainder when
+  less is held; SELL ALL every round, rocket, part or crate of the line, a part-package priced pro
+  rata. Ten at a time (C39's shift-click) keeps the same caps. Slug is never listed, bought or sold.
+- *No salvage mark.* `Hold`'s salvaged shares, `Market`'s salvaged-first sales and the split sale
+  rows go. A save's `salvaged` object is read and dropped. While a broker is in port every part (gun
+  or engine) sells at `BrokerSellRate`; rounds and rockets always at `SellRate`. The broker's rework is
+  career-mode.md's phase 8 idea, not this item.
+- *Rearm* (one press on the flight check buying what the chosen loads lack) is #462, not this item.
+
+**Evidence (confidence: traced).** `Market.BuyRounds/BuyRockets/SellRounds/SellRockets/SellGuns/SellEngine`
+(`Session/Career/Market.cs`), `PortShelf.Restock` (lots of `RoundsPerLot` = 100, at most
+`MaxSpecialistRounds` = 600; rockets at most `MaxRocketsPerId` = 8 singly), `Hold`'s `_salvaged*` and
+`RestoreSalvaged`, `CareerStore`'s optional `salvaged` object (write 171-178, read 472-476). Guns carry
+`CLUSTER_SIZE == AMMO_LIMIT`, for example 2800 on a .30 (`docs/formats/weapons.md:173`), the
+`HangarEconomy.GunTable` magazine column; rockets 3 or 4 a pylon (`weapons.md:175-178`).
+
+**Approach.** The package size is a seam on the career, read from `WeaponDefs` by `CareerFeature`
+where it loads the game's data (as `CareerSortiePages` builds its `cluster`), so `Session/Career` stays
+engine-free and units pass a stub. `Market` gains package buys and sells with count, all and ten, and
+the line's sale value pro rata. The sale's salvage branches and the split rows go; `SellPrice` keeps
+its broker rate for parts only.
+
+**Model recommendation.** A mid-tier model: one module and its save, with unit tests.
+
+**Verify.** Units: a package's size and price per calibre, kind and rocket; BUY ALL capped by cash and
+by shelf; SELL of a part-package; SELL ALL pro rata; a broker's 60 % on a gun and 40 % on rounds; an
+old save with `salvaged` loads with its counts whole; the restock rolls whole packages. The career
+engine suites (`-Filter career`).
+
+**⚠ Traps.** `SortieOrder.Create` claims rounds seat by seat (`Claim`), and the flight check's chit
+greys what the hold cannot fill: a package size other than its full load leaves a gang one press
+short. The salvage page's picks still put parts in the hold, now unmarked; `CareerSalvageTests` and
+`CareerBrokerTests` assert the mark and change with it. The tunes' shelf caps are in lots and rockets
+today and become package counts; any economy retune beyond that is out of scope.
+
+## C39 ☐ The Market spread redrawn on the prototype's table
+
+**Goal.** The Market tab is the prototype's: one table, Hold | Item | Shelf | Price, a line per item,
+filtered by paper tabs, with the item on the right page and its BUY and SELL buttons. The user's notes
+on C23: "The prototype had tabs/filter for Everything, ammunition/rockets (can be merged), parts,
+cargo. The table could be more like the prototypes."; "two buttons "buy" and "buy all" / sell and
+"sell all""; "Select a item with pressing A button => focus buy/sell button, user can press right to
+"buy all"/"sell all" buttons"; "Sell does not need two line with the same goods"; "Mouse doubleclick
+buys or sells"; "Shift click buys ten or sells ten (not needed on controller)"; "We should display
+ammunition thats in the hold on the market."
+
+Settled with the user (2026-11-30):
+- *One table*, not BUY and SELL pages: Hold | Item | Shelf | Price, one line per item. The shelf lists
+  rounds in the calibres the gang mounts; the hold lists every round it has. Hold counts packages, a
+  part-package as a decimal ("1.4"). Slug is not listed.
+- *Filters.* Paper tabs where BUY and SELL stand: Everything, Ammunition (rockets with it), Parts,
+  Cargo. They are focusable rows, and LT and RT cycle them (#463 shows their glyphs).
+- *The right page*, in the prototype's order: the name; the flavour text; stat bars from real weapon
+  figures only, never invented; In the hold, On the shelf and the price per package with exact counts;
+  Fits, the gang's planes that mount it; then BUY and BUY ALL in a row and SELL and SELL ALL under
+  them; the port's line and the broker's at the foot.
+- *The flavour text.* The original's own prose, whole: `IDS_AMMODESCRIPTION` 3370, `IDS_ROCKETDESCRIPTION`
+  3410 (`docs/formats/campaign-screens.md:596-601`), `IDS_GUNDESCRIPTION` 3330 and the engines' 3240
+  (`HangarDescriptions`), in a box that scrolls when it does not fit. `CSVM/data/market_texts.json` holds
+  this project's own texts by key (`ammo:<kind>`, `rocket:wep_NN`, `gun:<calibre>`, `engine:<id>`,
+  `cargo:<kind>`); an entry overrides the original's, a missing one falls back to it. Cargo has no
+  original prose, so its texts are written there. No sentence explains a control.
+- *Input.* A on a line focuses BUY; Right goes to BUY ALL, Down to SELL and SELL ALL. A double-click on
+  a line's Shelf cell buys one, on its Hold cell sells one; shift-click on those cells or on BUY or SELL
+  moves ten. A plain click anywhere on a line picks it.
+
+**Evidence (confidence: traced).** The prototype's design D draws design B's market
+(`analysis/career-ui-prototype/index.html:680-681`: the `Everything/Ammunition/Rockets/Parts/Cargo`
+chips, `itemTable` at 505 with Hold, Item, Shelf and Price, the right page's text, `statBars`,
+`itemFacts` and Fits). Today's page is `CareerMarketSpread` over `CareerPortContent.MarketLines`.
+LB and RB turn the log's tabs (A4, `MenuInput.MenuPreviousTab/MenuNextTab`).
+
+**Approach.** The table is built from C38's `Market` per item, merging the shelf and the hold by key;
+the page keeps C23's `Scroll`, list rows and cached table. The buttons call `Market` directly, not
+through the port page's keys. LT and RT go into the menu input map only if they are unbound there.
+
+**Model recommendation.** A mid-tier model on C23's page, with the user judging captures.
+
+**Verify.** `OriginalLogbookTests`: the merged table under each filter; A, Right and Down through the
+buttons; a double-click on each cell; shift-click's ten; BUY ALL and SELL ALL; an override from the data
+file and the fallback. Captures of `career:market-buy` and `career:market-sell` (reposed for the one
+table) at 1920x1080 for the user.
+
+**⚠ Traps.** The prose is the player's game data: never committed, never quoted into the repo; the
+data file holds only this project's words. A double-click's first click is a plain pick, so it must
+not move stock. C23's frame fix (build the table once per rows pass, 056287c92) must survive the
+merge: the merged table is costlier than either half.
 
 # Wave D, the changeover
 

@@ -1151,6 +1151,10 @@ phase builds on it.
    - **Liveries for the map nations**, which fly a default livery.
    - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
    - **An economy retune**, salvage value first, judged over a long career.
+   - **The broker reworked.** Parts carry no salvage mark (PLAN-career-logbook C38), so the broker
+     becomes a dealer: buy deals, and an item searched for on request and sold at a markup. The
+     radio operator hears of deals at other ports, farther away with a higher radio room level and
+     a more skilled operator.
    - **Pilot skills on the tabletop's stats.** Six of the original AI's stats come from the Crimson
      Skies tabletop game: Constitution, QuickDraw, DeadEye, SteadyHand, NaturalTouch and SixthSense.
      A pilot rates and raises these six directly, in place of the four grouped skills. The three
