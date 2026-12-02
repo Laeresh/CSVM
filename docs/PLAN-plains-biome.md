@@ -567,18 +567,22 @@ chapter card, which no plains species has. So the trees have their own placement
 first follow on its own `Random(seed*7919+53)` and outside the grid, so no hash, site or golden can move. Shelterbelts
 stand along `belt_share` 0.15 of the section-line miles (one draw per mile between crossings, on a seeded side) and on
 the north (-z) and west (-x) sides of `farm_belt_share` 0.5 of the living farmsteads, never the side their track runs:
-`rows_min` 3 to `rows_max` 5 rows `row_metres` 4.5 apart from `offset_metres` 10 off the line (6 m off a yard), a
-tree every `tree_metres` 5, alternate rows staggered and every tree jittered, about 14 to 23 m across the crowns. The
-outermost rows are cedars, the middle row tall broadleaves (scale 1.3 to 1.6, 12 to 15 m), lower broadleaves between.
+`rows_min` 3 to `rows_max` 5 rows `row_metres` 4.5 apart from `offset_metres` 10 off the line (6 m off a yard), about
+14 to 23 m across the crowns. Planted rows, not ruled lines: each belt draws on its own sub-stream and bends 1 to 2.5 m
+over 80 to 200 m, a row starts and ends up to two steps ragged, a tree stands every 0.75 to 1.3 of `tree_metres` 5,
+jittered ±0.8 m along and ±1 m across, sized 0.8 to 1.2 of its row. One tree in 13 is missing, one in 70 starts a run of
+2 to 5 missing, and a gap of 8 to 25 m crosses the whole belt every 150 to 450 m; farm windbreaks take the same noise.
+The outermost rows are cedars, the middle row tall cottonwoods (scale 1.3 to 1.6, 13 to 16 m), lower cottonwoods between.
 Every tree keeps inside the border strip on a `SettleClear` quad no steeper than `max_slope` 0.12 and no yard, off every
 settlement's area grown 10 m (towns, a barn's approach) and `track_clear` 8 m from any track, so a belt gaps at crossing
 tracks, lanes, pads and the breaks. Each living farmstead's yard takes `yard_trees_min` 3 to `yard_trees_max` 6
 broadleaves 10 to 22 m round its house, clear of its models and lane; a derelict farm or pirate base `dead_min` 1 to
 `dead_max` 3 dead trees.
 
-Models: the broadleaf (cottonwood, elm) reuses C5's `citytree` and `citytree_far`; `data/vegetation_models/plainstree.py`
-adds `PLAINS/cedar` (36 triangles) and `PLAINS/deadtree` (232), with `_far` stand-ins (11 and 30), written under
-Blender 5.3. Rich on and off follow the chapters, whose trees stand in both modes (the original's cards) and gain near 3D
+Models: `data/vegetation_models/plainstree.py` builds `PLAINS/cedar` (36 triangles), `PLAINS/deadtree` (232, trunk
+0.44 m at the foot, limbs 0.22, forks 0.12, twigs 0.06, so its limbs read at 130 m) and `PLAINS/cottonwood` (203, a
+broad 11.7 m crown, 9.8 m tall, pale dusty olive over light grey bark, from `citytree.py`'s builders), with `_far`
+stand-ins (11, 30 and 24), written under Blender 5.3. Rich on and off follow the chapters, whose trees stand in both modes (the original's cards) and gain near 3D
 models under Rich: Rich on draws each near model inside the 3D Scenery band and its stand-in past it, Rich off hides the
 near cells and draws the stand-in at every distance, as an Original card. The material is `VegetationModels`' with a
 new `scaled` flag (the instance basis sets the size), lit and fogged, under an authored 4 to 5.5 km fade the clutter

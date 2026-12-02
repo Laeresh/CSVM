@@ -817,7 +817,9 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   painted canopy) in place of a card. `plainstree.py` builds the Plains' own trees under `PLAINS/`,
   which no card meets either: `cedar` (stacked ragged cones on a short trunk, a shelterbelt's outer
   rows) and `deadtree` (a grey trunk forking into bare limbs and twigs), each with a `_far`
-  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas. Its
+  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
+  `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
+  script) at a broader crown in pale dusty olive on an atlas of its own. Its
   files were written under Blender 5.3 (`-Blender`), as the Plains models were.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file

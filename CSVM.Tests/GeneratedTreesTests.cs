@@ -55,4 +55,27 @@ public class GeneratedTreesTests
             }
         }
     }
+
+    /// <summary>A section belt's rows are planted, not ruled: a tree's distance off its line strays well beyond the old
+    /// sub-metre jitter about its row.</summary>
+    [Fact]
+    public void BeltRowsAreNotRuledLines()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        var g = GeneratedWorld.Solve(plains, 1)!;
+        var t = g.Profile.Trees;
+        float low = g.Centre.X - g.HalfExtent, reach = t.OffsetMetres + (t.RowsMax * t.RowMetres);
+        var lines = g.SurveyX.Where(l => l.Level == 2).Select(l => low + (l.Edge * Q)).ToList();
+        var farms = g.Settlements.Select(s => s.Area.Grow(60f)).ToList();
+        var residuals = GeneratedTrees.Place(g)
+            .Select(x => new Vector2(x.At.X, x.At.Z))
+            .Where(p => !farms.Any(f => f.HasPoint(p)))
+            .SelectMany(p => lines.Select(x => MathF.Abs(p.X - x)).Where(d => d <= reach))
+            .Select(d => ((((d - t.OffsetMetres + (t.RowMetres / 2f)) % t.RowMetres) + t.RowMetres) % t.RowMetres) - (t.RowMetres / 2f))
+            .ToList();
+        Assert.True(residuals.Count > 1000, $"only {residuals.Count} belt trees");
+        float mean = residuals.Average();
+        float sd = MathF.Sqrt(residuals.Average(r => (r - mean) * (r - mean)));
+        Assert.True(sd > 1.0f, $"belt rows read as ruled lines: residual sd {sd:0.00} m");
+    }
 }
