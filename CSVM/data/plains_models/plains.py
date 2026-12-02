@@ -93,6 +93,11 @@ MATS = [
     ("lattice_derelict.cutout", None, lambda: T.lattice((0.45, 0.31, 0.21))),
     ("wheel_derelict.cutout", None, lambda: T.wheel(True)),
     ("vane_derelict.cutout", None, lambda: T.vane(rust=0.8)),
+    # The concrete elevator's: added last, so every earlier material keeps its index and every other model its bytes.
+    ("silo_concrete", 4.8, T.silo),
+    ("band_paint", 2.0, lambda: T.band_paint((0.50, 0.14, 0.11))),
+    ("coop_sign", None, T.coop_sign),
+    ("ladder.cutout", None, T.ladder),
 ]
 M = {name.split(".")[0]: i for i, (name, _, _) in enumerate(MATS)}
 TILE = [t for _, t, _ in MATS]
@@ -730,23 +735,35 @@ def elevator_timber(seed="elevator_timber"):
 
 
 def elevator_concrete(seed="elevator_concrete"):
-    """A concrete elevator: three 7 m silos 30 m tall in a row and a headhouse on top (elevator-01, -02)."""
+    """A concrete elevator: three 7 m silos 30 m tall in a row, stained and banded in red paint near the top,
+    a gallery across their tops carrying the co-op's name board on both sides, a headhouse over it, and a
+    ladder up the cusp between two silos (elevator-01, -02)."""
     rng = np.random.default_rng(zlib.crc32(seed.encode()))
     md = Model()
-    ck, r, h, xs = M["concrete"], 3.5, 30.0, (-7.0, 0.0, 7.0)
+    ck, sk, bk, r, h, xs = M["concrete"], M["silo_concrete"], M["band_paint"], 3.5, 30.0, (-7.0, 0.0, 7.0)
     n = md.near
     for x in xs:
-        cylinder(n, x, 0, r, 0, h, 12, ck, top=ck)
-        cylinder(md.far, x, 0, r, 0, h, 6, ck, top=ck)
+        cylinder(n, x, 0, r, 0, h, 12, sk, top=ck)
+        cylinder(md.far, x, 0, r, 0, h, 6, sk, top=ck)
         md.cols.append(col_cyl(x, 0, r, 0, h, 8))
-    box(n, -2.5, 2.5, h, h + 8, -3, 3, ck)
-    patch(n, M["window"], (0, h + 5, 3), (0, 0, 1), 0.8, 1.2)
-    box(md.far, -2.5, 2.5, h, h + 8, -3, 3, ck)
-    md.cols.append(col_box(-2.5, 2.5, h, h + 8, -3, 3))
+        # Two painted bands, standing a few centimetres proud of the wall so they never fight it.
+        for y0, y1 in ((26.4, 28.4), (25.2, 25.7)):
+            cylinder(n, x, 0, r + 0.04, y0, y1, 12, bk)
+        cylinder(md.far, x, 0, r + 0.06, 26.4, 28.4, 6, bk)
+    # The gallery stands proud of the headhouse, so neither face of the name board is hidden.
+    for m in (n, md.far):
+        box(m, -9.5, 9.5, h, h + 3, -3.2, 3.2, ck)
+        box(m, -2.5, 2.5, h + 3, h + 9, -2.5, 2.5, ck)
+        for z in (3.2, -3.2):
+            patch(m, M["coop_sign"], (0, h + 1.5, z), (0, 0, np.sign(z)), 17.0, 2.4)
+    patch(n, M["window"], (0, h + 6.5, 2.5), (0, 0, 1), 0.8, 1.2)
+    # The ladder: one cut-out quad in the cusp between the left and middle silos, a rung every 0.6 m.
+    poly(n, [(-3.75, 0.3, 2.0), (-3.25, 0.3, 2.0), (-3.25, h, 2.0), (-3.75, h, 2.0)], M["ladder"], (0, 0, 1), size=(0.5, 0.6))
+    md.cols += [col_box(-9.5, 9.5, h, h + 3, -3.2, 3.2), col_box(-2.5, 2.5, h + 3, h + 9, -2.5, 2.5)]
     W = md.wreck
     scorch(W, (-10.5, 10.5, -3.5, 3.5))
     for x, (lo, hi) in zip(xs, ((14, 22), (5, 11), (9, 18))):
-        cylinder(W, x, 0, r, 0, hi, 12, ck, inner=CH, tops=rng.uniform(lo, hi, 12).tolist())
+        cylinder(W, x, 0, r, 0, hi, 12, sk, inner=CH, tops=rng.uniform(lo, hi, 12).tolist())
         cylinder(md.wreck_far, x, 0, r, 0, lo, 6, ck, top=CH)
         md.wreck_cols.append(col_cyl(x, 0, r, 0, lo, 8))
     hh = Mesh()

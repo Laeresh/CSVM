@@ -14,8 +14,8 @@ public class GeneratedSettlementsTests
 {
     private const float Q = GeneratedWorld.MeshMetres;
 
-    /// <summary>No model overlaps another, a pad or a track, and every one stands on a yard, gravelled but for a barn's. The derelict share and
-    /// the counts hold, and towns stand on section crossings. Every lane joins its section track in a T. Nothing stands
+    /// <summary>No model overlaps another, a pad or a track, and every one stands on a gravelled yard. The derelict share and
+    /// the counts hold, and towns stand on section crossings, part of each lot left prairie. Every lane joins its section track in a T. Nothing stands
     /// in a fly-through barn's approach. The desert lays none.</summary>
     [Fact]
     public void SettlementsKeepClearAndFollowTheGrid()
@@ -38,7 +38,7 @@ public class GeneratedSettlementsTests
                 Assert.False(OnTrack(g, low, box.Grow(3.5f)), $"seed {seed}: {models[i].Name} on a track at {box.Position}");
                 Assert.True(Corners(box).All(c => g.YardUnder(c.X, c.Y)), $"seed {seed}: {models[i].Name} off its yard at {box.Position}");
                 var at = (box.GetCenter() - low) / Q;
-                Assert.Equal(models[i].Name != "big_barn", g.GravelAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)));
+                Assert.True(g.GravelAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), $"seed {seed}: {models[i].Name} off gravel at {box.Position}");
             }
 
             var farms = g.Settlements.Where(l => l.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base).ToList();
@@ -54,6 +54,8 @@ public class GeneratedSettlementsTests
                 var e = (town.Centre - low) / Q;
                 Assert.Contains(((int)MathF.Round(e.X), 2), g.SurveyX);
                 Assert.Contains(((int)MathF.Round(e.Y), 2), g.SurveyZ);
+                int gravel = Enumerable.Range(-2, 4).Sum(a => Enumerable.Range(-2, 4).Count(b => g.GravelAt((int)MathF.Round(e.X) + a, (int)MathF.Round(e.Y) + b)));
+                Assert.InRange(gravel, 1, 12);
             }
             foreach (var farm in farms)
             {

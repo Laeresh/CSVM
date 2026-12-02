@@ -9,7 +9,8 @@ namespace CSVM.Mech3;
 /// Farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid, as generated-model
 /// objects in world space. Towns stand at section crossings and barns in open ground with a clear approach. A
 /// farmstead stands at a field corner by a section track, a lane leading in; a pirate base is a derelict farm with camp
-/// props. A farm, base or town yard clears its quads to the profile's gravel yard ground, a barn's to bare prairie. Counts are the profile's <see cref="BiomeProfile.SettlementTune"/>.
+/// props. Yards, a barn's apron and a town's building quads draw the profile's gravel; counts are the profile's
+/// <see cref="BiomeProfile.SettlementTune"/>.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedSettlements.cs.
 /// </summary>
 public static class GeneratedSettlements
@@ -94,10 +95,14 @@ public static class GeneratedSettlements
             if (laid.Any(l => l.Kind == Town && l.Centre.DistanceTo(f.O) < TownSpacing) || claims.Any(c => c.Intersects(area))
                 || !site.Fits(f, -2, -2, 2, 2, s.TownSlope) || !Enumerable.Range(-2, 4).All(a => site.Tracked(f, a, 0, Neg(v))))
                 continue;
-            site.Clear(f, -2, -2, 2, 2);
+            // The lot clears to bare prairie, and only the quads a building stands on take gravel.
+            site.Clear(f, -2, -2, 2, 2, gravel: false);
             claims.Add(area);
             laid.Add(new Settlement(Town, f.O, area, ToV(u)));
+            int first = objects.Count;
             TownModels(g, objects, f, rng);
+            foreach (var o in objects.Skip(first))
+                site.Gravel(new Vector2(o.Position.X, o.Position.Z), o.Radius);
         }
 
         // Fly-through barns in open ground, their passage along a grid axis, their approach clear both ends.
@@ -113,7 +118,7 @@ public static class GeneratedSettlements
             if (claims.Any(c => c.Intersects(approach)) || !site.Fits(f, -1, -1, 1, 1, s.SettleSlope)
                 || (tries < BarnTries / 2 && !site.Open(f, -1, -1, 1, 1)) || !site.Approach(f, reach, HalfOf("big_barn").Y))
                 continue;
-            site.Clear(f, -1, -1, 1, 1, gravel: false);
+            site.Clear(f, -1, -1, 1, 1);
             claims.Add(barn);
             claims.Add(approach);
             laid.Add(new Settlement(Barn, f.O, approach, ToV(v)));
@@ -360,6 +365,21 @@ public static class GeneratedSettlements
         {
             foreach (var (qx, qz) in Quads(f, iu0, iv0, iu1, iv1))
                 _g.Yard(qx, qz, gravel);
+        }
+
+        // Gravels the yard quads a footprint of the given radius round p reaches.
+        public void Gravel(Vector2 p, float radius)
+        {
+            var a = (p - _low - new Vector2(radius, radius)) / Q;
+            var b = (p - _low + new Vector2(radius, radius)) / Q;
+            for (int qz = (int)MathF.Floor(a.Y); qz <= (int)MathF.Floor(b.Y); qz++)
+            {
+                for (int qx = (int)MathF.Floor(a.X); qx <= (int)MathF.Floor(b.X); qx++)
+                {
+                    if (_g.YardAt(qx, qz))
+                        _g.Yard(qx, qz);
+                }
+            }
         }
 
         public bool Tracked(Frame f, int iu, int iv, (int X, int Z) side)

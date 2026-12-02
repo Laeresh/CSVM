@@ -998,6 +998,10 @@ destructible path:
   swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/plains_models/models` checks
   the rule; `analysis/plains-models/montage.py` lays out the review montage.
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
+- A new material goes at the end of `plains.py`'s `MATS`, so every earlier material keeps its index and
+  the other models' files keep their bytes. The concrete elevator's (`silo_concrete`, `band_paint`,
+  `coop_sign`, `ladder.cutout`) are the last; its name board reads a made-up co-op's name, drawn from
+  `plains_textures.py`'s own block letters.
 
 ## `tools/` (git-ignored)
 

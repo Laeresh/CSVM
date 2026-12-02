@@ -183,6 +183,77 @@ def concrete():
     return _rgb(shade, (0.71, 0.70, 0.67))
 
 
+def silo():
+    """A silo's slip-formed concrete over a 4.8 m tile: the plain concrete's form lines and mottle, a
+    vertical form seam every 1.2 m, and grey-brown water stains streaking down."""
+    rng = _rng("silo")
+    n = N
+    img = concrete()
+    x = np.arange(n)
+    img = img * np.where((x % 32 == 0)[None, :, None], 0.9, 1.0)
+    runs = np.clip(_blur(rng.standard_normal((1, n)), 2)[0] * 1.6 - 0.6, 0, 1)[None, :]
+    stain = (runs * np.clip(0.7 + 0.3 * _noise((n, n), 6, rng), 0, 1))[..., None]
+    return np.clip(img * (1 - 0.16 * stain) + np.array((0.08, 0.05, 0.02)) * 0.16 * stain, 0, 1)
+
+
+def band_paint(col):
+    """A painted band on concrete over a 2 m tile: the paint a little mottled, flaked to the concrete in spots."""
+    rng = _rng("band_paint")
+    n = N
+    img = _rgb(1 + 0.05 * _noise((n, n), 3, rng), col)
+    flake = (_noise((n, n), 1, rng) > 1.9)[..., None]
+    return np.where(flake, np.array((0.66, 0.65, 0.62)), img)
+
+
+# The name board's block letters, 5 x 7, rows top down.
+GLYPHS = {
+    "M": ("10001", "11011", "10101", "10101", "10001", "10001", "10001"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "W": ("10001", "10001", "10001", "10101", "10101", "11011", "10001"),
+    "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+    "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+    "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
+    "C": ("01110", "10001", "10000", "10000", "10000", "10001", "01110"),
+    "P": ("11110", "10001", "10001", "11110", "10000", "10000", "10000"),
+    "-": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
+    " ": ("00000",) * 7,
+}
+
+
+def coop_sign(text="MEADOWLARK CO-OP"):
+    """An elevator's painted name board, face-normalised (448 x 64): cream block letters on a dark red
+    panel inside a cream rule, weathered. The name is made up, a 1930s farmers' co-op's."""
+    rng = _rng("coop_sign")
+    h, w, s = 64, 448, 4
+    y, x = np.mgrid[0:h, 0:w]
+    red, cream = np.array((0.46, 0.13, 0.10)), np.array((0.86, 0.83, 0.72))
+    on = ((x >= 6) & (x < 9) | (x >= w - 9) & (x < w - 6)) & (y >= 6) & (y < h - 6)
+    on |= ((y >= 6) & (y < 9) | (y >= h - 9) & (y < h - 6)) & (x >= 6) & (x < w - 6)
+    x0, y0 = (w - (len(text) * 6 - 1) * s) // 2, (h - 7 * s) // 2
+    for i, ch in enumerate(text):
+        for r, row in enumerate(GLYPHS[ch]):
+            for c, bit in enumerate(row):
+                if bit == "1":
+                    on[y0 + r * s:y0 + (r + 1) * s, x0 + (i * 6 + c) * s:x0 + (i * 6 + c + 1) * s] = True
+    img = np.where(on[..., None], cream, red) * (1 + 0.06 * _noise((h, w), 2, rng))[..., None]
+    # Drawn top down; the rows run bottom up (the module's convention).
+    return np.clip(img[::-1], 0, 1)
+
+
+def ladder():
+    """One rung's height of a steel ladder, face-normalised RGBA (64 x 64), repeated up its face: two
+    rails and a rung."""
+    n = 64
+    y, x = np.mgrid[0:n, 0:n]
+    img = np.ones((n, n, 4))
+    img[..., :3] = (0.30, 0.31, 0.32)
+    img[..., 3] = ((x < 8) | (x >= n - 8) | ((y >= 28) & (y < 35))).astype(float)
+    return img
+
+
 def canvas(name, col):
     """Tent canvas over a 2 m tile: a faint weave, a double-stitched seam every metre. Neutral, so
     it reads on any map."""
