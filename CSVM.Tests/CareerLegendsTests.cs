@@ -29,8 +29,8 @@ public class CareerLegendsTests
         Assert.Equal(Enumerable.Range(0, 24), acts.SelectMany(a => a.Missions).Select(m => m.Seq));
         Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [0], "fee": 1 } ] }"""));
         Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [] } ] }"""));
-        Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [ { "seq": 0, "target": "british", "fee": 0 } ] } ] }"""));
         Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [ { "seq": 0, "employer": null, "fee": 100 } ] } ] }"""));
+        Assert.Throws<JsonException>(() => Legends.Parse("""{ "acts": [ { "id": "a", "region": "Hawaii", "missions": [ { "seq": 0, "employer": null, "target": "british", "fee": -1 } ] } ] }"""));
     }
 
     // A4: every mission names both sides (the employer null on purpose), a fee and a fame, and a fee above the act's board.
@@ -51,9 +51,12 @@ public class CareerLegendsTests
         double richest = Enum.GetValues<JobType>().Max(tunes.FeeFactor);
         for (int i = 0; i < Legends.Shipped.Count; i++)
         {
+            // CM10 (seq 9) is unpaid: its briefing says "No shares. No pay."
             var act = Legends.Shipped[i];
-            Assert.All(act.Missions, m => Assert.True(m.Fee > tunes.FeeBand(i + 1).Max * richest, $"{act.Id} seq {m.Seq}"));
-            Assert.True(i == 0 || act.Missions.Min(m => m.Fee) > Legends.Shipped[i - 1].Missions.Max(m => m.Fee), act.Id);
+            var paid = act.Missions.Where(m => m.Seq != 9).ToList();
+            Assert.All(act.Missions.Where(m => m.Seq == 9), m => Assert.Equal(0, m.Fee));
+            Assert.All(paid, m => Assert.True(m.Fee > tunes.FeeBand(i + 1).Max * richest, $"{act.Id} seq {m.Seq}"));
+            Assert.True(i == 0 || paid.Min(m => m.Fee) > Legends.Shipped[i - 1].Missions.Max(m => m.Fee), act.Id);
             Assert.True(act.Bonus > 0, act.Id);
         }
     }

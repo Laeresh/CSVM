@@ -125,7 +125,7 @@ public sealed class Legends
     {
         var rows = (JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc()).Acts ?? new List<Row>();
         if (rows.Any(r => string.IsNullOrEmpty(r.Id) || r.Region == null || r.Bonus < 0 || r.Missions is not { Count: > 0 }
-                || r.Missions.Any(m => m.Seq is not >= 0 || string.IsNullOrEmpty(m.Target) || m.Fee <= 0 || m.Fame < 0))
+                || r.Missions.Any(m => m.Seq is not >= 0 || string.IsNullOrEmpty(m.Target) || m.Fee < 0 || m.Fame < 0))
             || rows.GroupBy(r => r.Id).Any(g => g.Count() > 1))
         {
             throw new JsonException("an act needs a unique id, a region and missions, each with a seq of 0 or more, a target and a fee");

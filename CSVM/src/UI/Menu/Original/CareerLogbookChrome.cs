@@ -260,7 +260,8 @@ internal sealed class CareerLogbookChrome
         layers.Fills.Add(new BoardFill(CashRight - OdoWidth, 12f, OdoWidth, 24f, 90, 74, 42, Border: true));
         layers.Lines.Add(new BoardLine(state.Finished ? CareerFeature.Over : CareerWords.Money(state.Ledger.Cash),
             CashRight - OdoWidth, BoardLine.InkCentredTop(12f, 24f, odo), OdoWidth - 6f, odo, BoardInk.Row,
-            Justify: BoardJustify.Right, Bold: true, Colour: Odometer));
+            Justify: BoardJustify.Right, Bold: true, Colour: Odometer)
+        { Marquee = true });
     }
 
     /// <summary>The open log into a page's own layers. A veil darkens the table below the rail, and the

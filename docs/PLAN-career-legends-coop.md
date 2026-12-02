@@ -252,18 +252,18 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
 2. ☑ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
 3. ☑ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
-4. ◐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+4. ☑ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
 
 ### Wave B, in flight
 
 11. ☑ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
-12. ◐ The restart dialog on a failed sortie
+12. ☑ The restart dialog on a failed sortie
 13. ☑ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
 14. ☑ Co-op guests in Legends: campaign co-op seats in hangar spares
 
 ### Wave C, the pages
 
-21. ◐ The new-career page's options and the roster slot
+21. ☑ The new-career page's options and the roster slot
 22. ☐ Legends on the bridge and the map, the act's mission page and its debrief
 23. ☐ Co-op on the career pages: the host's guest seats and the guests' result
 
@@ -323,8 +323,8 @@ hold: upkeep and its per-level share, upgrades, gas cells, fuel, the ferry fee a
 Wages, hire fees, sale prices, ransoms, event cash and the arrears penalty are not scaled. Pilot
 death off folds each Killed chance into BadlyHurt, wingmen included; flight reads it through
 `CareerSortieSpec.PilotDeath`. Each region's start port is data: a `regionStart` flag on one
-`career_ports.json` row per region (Kapuai, Neah Bay, Hollywood, Sky Haven, Manhattan, a provisional
-default awaiting the user), and only the mooring moves, so Kapuai keeps the career seed. Privateer
+`career_ports.json` row per region (Kapuai, Neah Bay, Hollywood, Sky Haven, Manhattan, the user's
+choice), and only the mooring moves, so Kapuai keeps the career seed. Privateer
 takes standing 40 with the start port's nation; Notorious heat 60 and standing -30 with every
 port-owning nation. The director's and `Relaunch`'s `CareerTunes.Default` reads go through the
 career's tunes; flight timing, footprint, ordnance and skill reads stay on Default until an option
@@ -502,9 +502,9 @@ its mission; giving up skips the rest and later acts stay; the state round-trips
 act first, or the event?>). A held collectors' attack must still come due, or a broke gang escapes it
 by flying an act.
 
-## A4 ◐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+## A4 ☑ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
 
-**Landed, awaiting the user's check of the sides (decision 6).** Each mission in
+**Landed; the user approved the sides as read.** Each mission in
 `career_legends.json` is `{seq, employer, target, fee, fame}` and each act has a `bonus`; the plane
 rewards stay the decoded `CampaignProgression.MissionRewards`, one source. `Legends.Pay` (from
 `CompleteLegendsMission(met, objectives)`, before the sortie's days pass) earns the fee, plus the
@@ -517,8 +517,9 @@ paint and fit), stowed on the deck or among the found planes (`Spoils.Stow`); on
 saved state, since a met mission never runs again. The reward table's airframe index is Instant
 Action's plane order (MaskOrder, the `langui` type names and the swap codes agree). Fees per mission
 by act 3,000 / 6,000 / 9,000 / 13,500 / 18,000 (each above the best board fee at its threat), fame 2
-to 6, act bonus 5,000 to 30,000, all TUNE. The 24 missions' sides were read from the briefing and
-in-mission transcripts; the table below stays TODO until the user has checked them.
+to 6, act bonus 5,000 to 30,000, all TUNE. CM10 pays no fee ("No shares. No pay."), its act's bonus
+still paid as the act's last mission. The 24 missions' sides were read from the briefing and
+in-mission transcripts, and the user approved the table as read.
 
 **Verified.** `CareerLegendsTests` 16 (5 new): the 24 missions' keys and ids, fees above the board
 and rising, a met mission's fee, fame and target-only standing, Generous, a failed mission paying
@@ -635,10 +636,11 @@ The campaign's own suites and goldens stay green.
 authored enemies, objectives and swaps are untouched (the milestone boundary). Campaign co-op's
 tested path must keep working (B14 relies on it).
 
-## B12 ◐ The restart dialog on a failed sortie
+## B12 ☑ The restart dialog on a failed sortie
 
-**Landed, awaiting the user's look.** The dialog's place (the TODO) was not settled by the code, so it
-takes the plan's provisional choice: the debrief's clipboard, with no separate dialog. A failed
+**Landed; the user approved the place and the look.** The dialog sits on the debrief's clipboard,
+with no separate dialog, and a pause-menu quit's debrief offers it too. The odometer's "The career is
+over" scrolls in its box rather than wrapping. A failed
 sortie's report carries FLY AGAIN as the first of three plaques under the board, before QUEUE ALL
 and CONTINUE; CONTINUE is the accept. `Launcher.EndCareerSortie` builds the `CareerDebriefReturn`
 with `FlyAgain` set when the primary was missed, the launch took a restart snapshot
@@ -649,7 +651,7 @@ snapshot is restored and saved, the contract is the flown one again, and the sam
 with the seed stepped as any restart. FLY AGAIN stays live on a finished career, so the collectors'
 fall that ends a career is offered the restart (the trap); the restore puts back the unfinished
 career, the save included. The fall is still applied and saved before the choice, as every
-debrief's result is, so a crash on that debrief keeps it (provisional, user to confirm). A Legends
+debrief's result is, so a crash on that debrief keeps it, as the user accepted. A Legends
 launch now keeps the same snapshot with no contract, so a restart after its result landed (the
 pause board during the leaving hold) puts the career back too. A Legends mission has no debrief
 until C22, so its FLY AGAIN plaque is C22's: the exit and the restore are in place for it. The
@@ -815,9 +817,9 @@ build and that its damage returns to the hangar.>
 
 # Wave C, the pages
 
-## C21 ◐ The new-career page's options and the roster slot
+## C21 ☑ The new-career page's options and the roster slot
 
-**Landed, awaiting the user's look.** The page is now the logbook's roster (PLAN-career-logbook
+**Landed; the user approved the look, and Ironman off restoring second chances.** The page is now the logbook's roster (PLAN-career-logbook
 C31): the blank log's right page carries six option rows level with the name box (Region, Position,
 Economy, Pilot death, Second chances, Ironman), each two small `<` `>` plaques and a line such as
 "Region: Hawaii", the Contracts terms' and the refit's stepper layout. Defaults pre-selected; lists

@@ -12,7 +12,7 @@
       { "seq": 6, "employer": null, "target": "blake-aviation", "fee": 6000, "fame": 3 },
       { "seq": 7, "employer": null, "target": "russian", "fee": 6000, "fame": 3 },
       { "seq": 8, "employer": null, "target": "blake-aviation", "fee": 6000, "fame": 3 },
-      { "seq": 9, "employer": null, "target": "black-hat", "fee": 6000, "fame": 3 } ] },
+      { "seq": 9, "employer": null, "target": "black-hat", "fee": 0, "fame": 3 } ] },
     { "id": "hollywood", "region": "Hollywood", "bonus": 15000, "missions": [
       { "seq": 10, "employer": null, "target": "studio-security", "fee": 9000, "fame": 4 },
       { "seq": 11, "employer": null, "target": "studio-security", "fee": 9000, "fame": 4 },
