@@ -39,6 +39,9 @@ public static class Boarding
     /// <c>zcrane_hook</c>: <c>cg_manual_hook</c> 1.5 m under it, the hook point 4.2 m.</summary>
     public static readonly Vector3 HookToApproach = new(0f, 2.7f, 0f);
 
+    // A prize's crates draw on every goods kind, so an appended kind turns up in the hold.
+    private static readonly int LastGoods = Enum.GetValues<GoodsKind>().Length - 1;
+
     /// <summary>Whether a prize strikes its colours: its engines dead, or an escort of at least one plane all down
     /// with at least <see cref="CareerTunes.SurrenderEngineShare"/> of its <paramref name="engines"/> dead. A prize
     /// that flew with no escort never surrenders on the escort.</summary>
@@ -61,7 +64,7 @@ public static class Boarding
     /// of one goods kind, drawn on the <c>prize-cargo</c> stream, pure in the contract's seed.</summary>
     public static Dictionary<GoodsKind, int> ZeppelinCargo(ulong contractSeed, CareerTunes tunes)
     {
-        var kind = (GoodsKind)CareerDice.For(contractSeed, "prize-cargo").Range(0, 0, (int)GoodsKind.Valuables);
+        var kind = (GoodsKind)CareerDice.For(contractSeed, "prize-cargo").Range(0, 0, LastGoods);
         return tunes.PrizeZeppelinCrates > 0 ? new() { [kind] = tunes.PrizeZeppelinCrates } : new();
     }
 
@@ -74,7 +77,7 @@ public static class Boarding
         var crates = new Dictionary<GoodsKind, int>();
         for (int i = 0; i < tunes.PrizeZeppelinCrates + (tunes.CargoRaidCratesPerThreat * threat); i++)
         {
-            var kind = (GoodsKind)dice.Range(i, 0, (int)GoodsKind.Valuables);
+            var kind = (GoodsKind)dice.Range(i, 0, LastGoods);
             crates[kind] = crates.GetValueOrDefault(kind) + 1;
         }
 

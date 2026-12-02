@@ -124,7 +124,7 @@ public sealed class Factions
 
     /// <summary><paramref name="contract"/> with its employer and target faction. The employer is of its
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs
-    /// <see cref="CareerTunes.HomeNationWeight"/>. The target is one of the employer's enemies, a pirate
+    /// <see cref="CareerTunes.HomeNationWeight"/>: the port flying the contract's generated biome, else its chapter's. The target is one of the employer's enemies, a pirate
     /// gang on a defence job where it has one. A base defence names none.</summary>
     public Contract Assign(Contract contract, CareerTunes tunes)
     {
@@ -140,7 +140,9 @@ public sealed class Factions
         var ofKind = _all.Where(f => kinds.Contains(f.Kind)).ToList();
         var pool = ofKind.Where(f => f.Jobs.Contains(contract.Job)).ToList() is { Count: > 0 } offering ? offering
             : ofKind.Count > 0 ? ofKind : _all.ToList();
-        string? owner = CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter)?.Nation;
+        // A generated world belongs to the port flying its biome, not to the chapter it borrows.
+        string? owner = ((contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
+            ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter))?.Nation;
         var weights = pool.Select(f => f.Id == owner ? Math.Max(1, tunes.HomeNationWeight) : 1).ToList();
         int pick = dice.Range(EmployerDraw, 0, weights.Sum() - 1);
         int at = 0;

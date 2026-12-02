@@ -5,7 +5,8 @@ using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
 
-/// <summary>What one crate of cargo holds; <see cref="CareerTunes.CrateBasePrices"/> prices each.</summary>
+/// <summary>What one crate of cargo holds; <see cref="CareerTunes.CrateBasePrices"/> prices each.
+/// A save names a kind, so a new kind is appended and a kind is never renamed.</summary>
 public enum GoodsKind
 {
     Fuel,
@@ -14,6 +15,9 @@ public enum GoodsKind
     Liquor,
     Medicine,
     Valuables,
+    Grain,
+    Cattle,
+    Helium,
 }
 
 /// <summary>What a captured prize is. Both carry crates; only a transport rolls the fitted-plane
@@ -40,8 +44,8 @@ public sealed record PrizeOutcome(IReadOnlyDictionary<GoodsKind, int> Stowed, IR
 
 /// <summary>
 /// The cargo's prices and the fitted-plane find. A crate sells at any port at its base price times
-/// the port's factor. That is <see cref="CareerTunes.CargoDearFactor"/> for the kind the port wants,
-/// <see cref="CareerTunes.CargoCheapFactor"/> for the kind it has plenty of, and 1 for the rest.
+/// the port's factor. That is <see cref="CareerTunes.CargoDearFactor"/> for the kinds the port wants,
+/// <see cref="CareerTunes.CargoCheapFactor"/> for the kinds it has plenty of, and 1 for the rest.
 /// The find is pure in the career's seed, the day and the prize's index on its own dice stream.
 /// </summary>
 public static class Cargo
@@ -53,8 +57,8 @@ public static class Cargo
     public static double PortFactor(GoodsKind kind, Port port, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
-        return kind == port.Dear ? tunes.CargoDearFactor
-            : kind == port.Cheap ? tunes.CargoCheapFactor
+        return port.Dear?.Contains(kind) == true ? tunes.CargoDearFactor
+            : port.Cheap?.Contains(kind) == true ? tunes.CargoCheapFactor
             : 1.0;
     }
 

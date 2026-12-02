@@ -130,7 +130,8 @@ too, so a new group never changes an older biome.
 - A pinned set piece (the airfield) stays level: every field is held off pins.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
-  one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, which
-  need not be a faction (Amarillo's Republic of Texas is none, so no law acts there yet); its `dear` and `cheap` are
-  the nearest `GoodsKind` names to its real trade. Every job the borrowed chapter flies flies over the biome; a probe of
+  one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a
+  `Nation` faction of `career_factions.json` (appended, since the table's order is its draw order; a new row still moves pinned employer draws); its `dear`
+  and `cheap` are `GoodsKind` names for its real trade, a new kind appended to the enum, and each of its `cheap`
+  kinds is some other port's `dear`. Every job the borrowed chapter flies flies over the biome; a probe of
   each from the port's board, and a base defence at the port, is the check of step 5.

@@ -723,13 +723,16 @@ id and index stands (a unit test lists them). Why each field:
 - **Region Colorado:** the nearest existing region on the map (Sky Haven about 620 km off, Hollywood about 1,500 km), as
   Barstow and Waimea took their nearest. Its threat floor is Colorado's 2, and Sky Haven's board now adds a plains contract
   after its own through the neighbour stream, its own offers unmoved.
-- **Nation Republic of Texas:** the atlas polygon Amarillo stands in (no other polygon is within the Panhandle). The factions
-  table has no Texas faction, so no law's fee, closure or hunt acts there, and `lawless` stays false so that a later faction
-  makes it a lawful port as Texas is. Three factions tests took the rule "a port's nation is its polygon, a map-nation faction
-  unless the table has none yet"; the Notorious start counts six port nations.
+- **Nation Republic of Texas:** the atlas polygon Amarillo stands in (no other polygon is within the Panhandle), and a
+  `Nation` faction appended last to `career_factions.json`, shaped as the other map nations (no livery, the four pirate
+  gangs its enemies and each of theirs, the eight nation jobs). Amarillo is a lawful port, so the law's fee, closure and
+  hunts act there. `Factions.Assign` weighs the home nation by the port flying a generated contract's biome, so plains
+  contracts hire Texas, not Hollywood. The factions, cargo and options tests check invariants, not the table's rows.
 - **No shipyard:** like the other generated ports; Hollywood, Sky Haven and Manhattan keep the yards.
-- **Goods:** grain, cattle and helium are no `GoodsKind`. Cheap Fuel stands for the helium works and the Panhandle oil
-  field; dear MachineParts for what a wheat and cattle town buys (machinery, windmill and pump parts).
+- **Goods:** `GoodsKind` gains Grain, Cattle and Helium, appended (a save names a kind). A port's `dear` and `cheap`
+  are lists. Amarillo is cheap in Grain, Cattle and Helium and dear in MachineParts (machinery, windmill and pump parts);
+  Sky Haven, the zeppelin haven next door, is dear in Helium, Manhattan in Cattle beside MachineParts, Kapuai in Grain
+  beside Fuel. A captured hull's crates draw over every kind.
 
 The plains are landlocked, so no Amarillo contract rolls a coast; the board and briefing say "Over the Texas Panhandle".
 
