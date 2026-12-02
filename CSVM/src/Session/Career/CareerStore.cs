@@ -130,11 +130,6 @@ public sealed class CareerStore
                 w.WriteString("heatRegion", heatRegion.ToString());
             }
 
-            if (state.Notoriety.HeatThisWeek)
-            {
-                w.WriteBoolean("heatThisWeek", true);
-            }
-
             if (state.Notoriety.Fame > 0)
             {
                 w.WriteNumber("fame", state.Notoriety.Fame);
@@ -424,7 +419,7 @@ public sealed class CareerStore
             // Read before the ports, whose fresh boards the fame lifts.
             state.Notoriety.Heat = root.TryGetProperty("heat", out var heat) ? Math.Clamp(heat.GetInt32(), 0, Heat.Max) : 0;
             state.Notoriety.HeatRegion = root.TryGetProperty("heatRegion", out var heatRegion) ? Enum.Parse<CareerRegion>(heatRegion.GetString() ?? string.Empty) : null;
-            state.Notoriety.HeatThisWeek = root.TryGetProperty("heatThisWeek", out var heatWeek) && heatWeek.GetBoolean();
+            // An older save's heatThisWeek is read as nothing: every payday cools now.
             state.Notoriety.Fame = root.TryGetProperty("fame", out var fame) ? Math.Max(0, fame.GetInt32()) : 0;
             state.Notoriety.HuntersQuietUntil = root.TryGetProperty("huntersQuietUntil", out var quiet) ? Math.Max(0, quiet.GetInt32()) : 0;
 

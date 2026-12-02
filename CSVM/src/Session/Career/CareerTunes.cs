@@ -1027,8 +1027,11 @@ public sealed record CareerTunes
     /// <summary>The jobs that attack civilian targets: a cargo raid robs merchants, as <see cref="CodeBreakingJobs"/> holds.</summary>
     public IReadOnlyList<JobType> CivilianJobs { get; init; } = new[] { JobType.CargoRaid };
 
-    /// <summary>The heat a payday takes off after a week with no heat gained.</summary>
+    /// <summary>The heat every payday takes off, whatever the week gained.</summary>
     public int HeatDecayPerWeek { get; init; } = 5;
+
+    /// <summary>The heat the law's hunt beaten takes off (every raider down), so the next payday raises none. Provisional, the user to tune.</summary>
+    public int HeatHuntBeaten { get; init; } = 20;
 
     /// <summary>The share of a contract's heat one No questions point cuts, never below none.</summary>
     public double NoQuestionsHeatCut { get; init; } = 0.25;

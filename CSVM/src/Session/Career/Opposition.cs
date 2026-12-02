@@ -487,7 +487,7 @@ internal sealed class Opposition
 
         var at = ai.WorldPosition;
         bool overLand = _director.Site.Ground?.Sample(at.X, at.Z) is { Water: false };
-        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster, At: (at.X, at.Z));
+        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster, At: (at.X, at.Z), Faction: flight.Faction);
         Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {(rockets.Count == 0 ? "none" : string.Join(", ", rockets.Select(p => $"{p.Key} x{p.Value}")))}");
         return down;
     }

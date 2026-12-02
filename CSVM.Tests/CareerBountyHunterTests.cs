@@ -18,7 +18,7 @@ public class CareerBountyHunterTests
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
     private static readonly Contract Patrol = new(1, JobType.Patrol, EmployerKind.Corporation, 2, 3000, 0, 5, 77,
-        EmployerFaction: "blake-aviation", TargetFaction: "black-hat");
+        EmployerFaction: "blake-aviation", TargetFaction: "hollywood-knight");
 
     [Fact]
     public void TheChance_RisesFromItsLineToItsTop_AndOffTheTrailIsNone()
@@ -54,7 +54,7 @@ public class CareerBountyHunterTests
     }
 
     [Fact]
-    public void TheDebrief_CoolsTheHeat_WithoutHoldingTheDecay_AndTheHuntersLoseTheTrail()
+    public void TheDebrief_CoolsTheHeat_AndTheHuntersLoseTheTrail()
     {
         var state = Gang();
         var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
@@ -66,7 +66,6 @@ public class CareerBountyHunterTests
         state.CompleteSortie(result);
 
         Assert.Equal(80 + gain - (2 * Tunes.HeatPerHunterDown) - Tunes.HeatHuntersCleared, state.Notoriety.Heat);
-        Assert.Equal(gain > 0, state.Notoriety.HeatThisWeek);
         Assert.InRange(state.Notoriety.HuntersQuietUntil - day, Tunes.HunterTrailDays.Min, Tunes.HunterTrailDays.Max);
         Assert.False(state.Notoriety.HuntersOnTrail);
         state.AdvanceDays(state.Notoriety.HuntersQuietDays);

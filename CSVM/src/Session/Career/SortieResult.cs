@@ -53,11 +53,11 @@ public sealed class PlaneReport
 
 /// <summary>One enemy down in a sortie, as the spawned plane carried it at the down. Guns are per
 /// slot in the hangar's calibre row and twin bit, rockets the unfired count per <c>wep_*</c> id.
-/// The ground under the down point decides <c>OverLand</c>. <c>Third</c> marks a team 3 rival's plane (B11), <c>Hunter</c> a bounty hunter's, and
+/// The ground under the down point decides <c>OverLand</c>. <c>Faction</c> is the faction it flew for, null for the contract's target. <c>Third</c> marks a team 3 rival's plane (B11), <c>Hunter</c> a bounty hunter's, and
 /// <c>Ace</c> a roster ace's roster id (B12), whose fate <c>Bailed</c> decides. <c>At</c> is where it fell in world X and Z,
 /// which the debrief's chart pencils (C36); null where nothing recorded it.</summary>
 public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int Engine,
-    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false, int? Ace = null, (float X, float Z)? At = null, bool Hunter = false)
+    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false, int? Ace = null, (float X, float Z)? At = null, bool Hunter = false, string? Faction = null)
 {
     /// <summary>The hangar calibre row (0 for .30 through 4 for .70) a gun weapon id fires. It reads
     /// the three gun tiers of <c>docs/formats/weapons.md</c>: base, player matrix and AI-detuned.

@@ -469,7 +469,14 @@ public sealed class CareerState
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
         (Jobs.ActiveContract, Jobs.Launch) = (null, null);
+        // The law's hunt beaten, every raider down, cools the heat below the hunt's line for a while.
+        bool huntBeaten = defence && Jobs.PendingDefenceKind == DefenceKind.Hunt && result.PrimaryMet;
         var (plunder, cells) = defence ? Jobs.EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
+        if (huntBeaten)
+        {
+            Notoriety.Add(-Tunes.HeatHuntBeaten);
+        }
+
         Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
 
@@ -616,11 +623,13 @@ public sealed class CareerState
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
                 Payday();
-                Notoriety.PayTheLaw(inPort);
+                // The hunt comes on the week's heat, before the payday cools it.
                 if (Notoriety.HuntOn)
                 {
                     Jobs.RaiseDefence(DefenceKind.Hunt);
                 }
+
+                Notoriety.PayTheLaw(inPort);
 
                 if (inPort)
                 {

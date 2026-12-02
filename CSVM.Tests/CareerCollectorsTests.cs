@@ -156,13 +156,30 @@ public class CareerCollectorsTests
     {
         var state = Gang(cash: 50_000);
         state.Notoriety.Heat = Heat.Max;
-        state.Notoriety.HeatThisWeek = true;
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
         Assert.Same(state.Voyage.Moored, state.Jobs.PendingDefence);
         Assert.Equal(DefenceKind.Hunt, state.Jobs.PendingDefenceKind);
         Assert.NotEqual(CareerDice.For(state.Seed, "defence", state.Day).Next(0), state.Jobs.DefenceContract!.Seed);
+    }
+
+    [Fact]
+    public void TheHuntBeaten_CoolsTheHeatBelowItsLine_AndLostLeavesIt()
+    {
+        foreach (bool won in new[] { true, false })
+        {
+            var state = Gang(cash: 50_000);
+            state.Notoriety.Heat = Heat.Max;
+            state.Jobs.PendingDefence = state.Voyage.Moored;
+            state.Jobs.PendingDefenceKind = DefenceKind.Hunt;
+            state.Jobs.TakeDefence();
+
+            var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = won, Planes = { new PlaneReport { Plane = 0 } } });
+
+            Assert.Equal(won ? -state.Tunes.HeatHuntBeaten : 0, outcome.Heat);
+            Assert.Equal(won, !state.Notoriety.HuntOn);
+        }
     }
 
     [Fact]
