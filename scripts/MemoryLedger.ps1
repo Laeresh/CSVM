@@ -20,7 +20,7 @@ if ($Action -eq "status") {
 
 if ($Action -eq "watch") {
     while ($true) {
-        $procs = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'Godot%'")
+        $procs = @(Get-GodotProcesses)
         $lines = @(Format-MemLedger)
         $godots = @(Get-CsvmGodots -Processes $procs)
         $lines += "  scripted Godots: $($godots.Count)"
@@ -76,7 +76,8 @@ if ($SelfTest) {
         # Liveness across processes: a killed holder frees its reservation with its process.
         $ledger = Join-Path $PSScriptRoot "MemoryLedgerCore.ps1"
         $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = "powershell.exe"
+        # This shell, so the child is pwsh or Windows PowerShell as the parent is.
+        $psi.FileName = (Get-Process -Id $PID).Path
         $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command `". '$ledger'; `$r = Request-MemAdmission -Kind probe -Worktree child; Start-Sleep 60`""
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow = $true
@@ -110,15 +111,20 @@ if ($SelfTest) {
 
         # An engine-shard peak is learned only from a launch marked a full shard (RunTests.ps1's
         # Get-EngineShardPlan decides which, and its -SelfTest checks that).
+        $onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
         foreach ($complete in @($false, $true)) {
             $res = (Request-MemAdmission -Kind "engine-shard" -Worktree "selftest").Reservation
+            $shortCmd = if ($onWindows) { @("cmd.exe", "/c ping -n 2 127.0.0.1 >nul") } else { @("/bin/sh", '-c "sleep 1"') }
             $short = [System.Diagnostics.Process]::Start((New-Object System.Diagnostics.ProcessStartInfo -Property @{
-                FileName = "cmd.exe"; Arguments = "/c ping -n 2 127.0.0.1 >nul"; UseShellExecute = $false; CreateNoWindow = $true }))
+                FileName = $shortCmd[0]; Arguments = $shortCmd[1]; UseShellExecute = $false; CreateNoWindow = $true }))
             Set-MemReservationPid -Reservation $res -ProcessId $short.Id
             $short.WaitForExit()
             Close-MemReservation -Reservation $res -LearnShardPeak:$complete
         }
-        Assert-Mem (@((Read-MemHistory)["engine-shard"]).Count -eq 1) "an unmarked engine-shard peak is not recorded, a full shard's is"
+        # Off Windows no peak is readable, so none is recorded either way (MemoryLedgerCore.ps1).
+        $wantPeaks = if ($onWindows) { 1 } else { 0 }
+        $peaks = (Read-MemHistory)["engine-shard"]
+        Assert-Mem ($(if ($peaks) { @($peaks).Count } else { 0 }) -eq $wantPeaks) "an unmarked engine-shard peak is not recorded, a full shard's is"
 
         Assert-Mem ((Get-MemKind @("--run-tests=quick")) -eq "engine-suites" -and (Get-MemKind @("--det", "--graphics=enhanced", "--frames=9")) -eq "capture-enhanced") "kinds classify from the user arguments"
         Assert-Mem ((Test-MemNonInteractive @("--frames=9")) -and -not (Test-MemNonInteractive @("--plane=player_bhawk"))) "interactive play is not admitted"

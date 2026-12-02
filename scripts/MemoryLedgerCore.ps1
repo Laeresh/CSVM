@@ -9,6 +9,9 @@
 # launch's lifetime. The open handle is the claim, as with the net-port slots: a dead holder frees
 # its reservation with its process. A named semaphore would not; its count survives a crash.
 #
+# Off Windows the same ledger runs on /proc/meminfo and the holder pids of HeldFile.ps1, but records
+# no peaks (an exited process's peak is unreadable there), so every kind keeps its seed estimate.
+#
 # Pure ASCII on purpose (PROJECT_CONTEXT.md).
 
 if (-not ([System.Management.Automation.PSTypeName]'CSVMMemLedger').Type) {
@@ -243,7 +246,7 @@ function Get-MemFiles {
     $out = @()
     if (-not (Test-Path -LiteralPath $MemLedgerDir)) { return $out }
     foreach ($f in [System.IO.Directory]::GetFiles($MemLedgerDir, "$Prefix-*.json")) {
-        try { [System.IO.File]::Delete($f); continue } catch { }
+        if (-not ([Environment]::OSVersion.Platform -ne 'Win32NT')) { try { [System.IO.File]::Delete($f); continue } catch { } }
         $fields = Read-HeldFile $f
         if ($fields) { $out += $fields }
     }
@@ -281,7 +284,24 @@ function Get-MemAvailableGB {
         foreach ($r in $Reservations) { $used += $r.PrivateGB }
         return [double]$env:CSVM_MEM_AVAILABLE_GB - $used
     }
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+        $line = [System.IO.File]::ReadAllLines("/proc/meminfo") | Where-Object { $_ -like "MemAvailable:*" } | Select-Object -First 1
+        return [double](($line -split '\s+')[1]) * 1024 / $MemGB
+    }
     return [CSVMMemLedger]::AvailableBytes() / $MemGB
+}
+
+<#
+.SYNOPSIS
+Every running Godot as { ProcessId; CommandLine; CreationDate }, on any OS.
+#>
+function Get-GodotProcesses {
+    if (-not ([Environment]::OSVersion.Platform -ne 'Win32NT')) {
+        return @(Get-CimInstance Win32_Process -Filter "Name LIKE 'Godot%'")
+    }
+    return @(Get-Process -Name "Godot*" -ErrorAction SilentlyContinue | ForEach-Object {
+        [pscustomobject]@{ ProcessId = $_.Id; CommandLine = $_.CommandLine; CreationDate = $_.StartTime }
+    })
 }
 
 <#
@@ -349,7 +369,8 @@ function Close-MemReservation {
     param($Reservation, [switch]$LearnShardPeak)
     if (-not $Reservation) { return }
     $handle = [IntPtr]::Zero
-    if ($Reservation.PSObject.Properties["Process"]) { $handle = $Reservation.Process.Handle }
+    $onWindows = -not ([Environment]::OSVersion.Platform -ne 'Win32NT')
+    if ($onWindows -and $Reservation.PSObject.Properties["Process"]) { $handle = $Reservation.Process.Handle }
     $record = $handle -ne [IntPtr]::Zero -and [CSVMMemLedger]::ExitCode($handle) -ne $MemTripwireExitCode -and
         ($LearnShardPeak -or $Reservation.Fields.kind -notlike "engine-*")
     if ($record) {
@@ -475,7 +496,7 @@ game is gaming mode's business, and an editor idles. Kind is the reservation's, 
 scripted launch nothing admitted). -Processes is test-only.
 #>
 function Get-CsvmGodots {
-    param([object[]]$Processes = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'Godot%'"))
+    param([object[]]$Processes = @(Get-GodotProcesses))
     $kinds = @{}
     foreach ($r in @(Get-MemReservations)) { $kinds[$r.Pid] = $r.Kind }
     $out = @()
@@ -485,9 +506,11 @@ function Get-CsvmGodots {
         if (-not $reserved -and -not (Test-MemNonInteractive ($cmd -split '\s+'))) { continue }
         if ($cmd -notmatch '--path\s+(?:"([^"]+)"|(\S+))') { continue }
         $project = $(if ($Matches[1]) { $Matches[1] } else { $Matches[2] }).TrimEnd('\', '/')
-        if ((Split-Path -Leaf $project) -ne "CSVM") { continue }
+        # Split by hand: Split-Path off Windows rewrites a Windows path's separators.
+        $cut = $project.LastIndexOfAny([char[]]@('\', '/'))
+        if ($cut -lt 0 -or $project.Substring($cut + 1) -ne "CSVM") { continue }
         $kind = if ($reserved) { $kinds[[int]$p.ProcessId] } else { "unledgered" }
-        $out += [pscustomobject]@{ Pid = [int]$p.ProcessId; Kind = $kind; Worktree = (Split-Path -Parent $project) }
+        $out += [pscustomobject]@{ Pid = [int]$p.ProcessId; Kind = $kind; Worktree = $project.Substring(0, $cut) }
     }
     return $out
 }

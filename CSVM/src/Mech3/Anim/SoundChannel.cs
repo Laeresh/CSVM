@@ -200,6 +200,14 @@ internal sealed class SoundChannel
             ReportLateSoundFailure(name, "there is no audio session", "SOUND");
             return;
         }
+        // A QUEUE definition or a VO chain is a radio line whoever plays it. The library routes it
+        // to the one queue, never to a point in the world (docs/formats/sounds.md).
+        if (sounds.Radio?.Speak(name, _rng()) != null)
+        {
+            OneShotSoundsPlayed++;
+            _recordApplied();
+            return;
+        }
         if (sounds.PlayOneShot(name, OneShotSoundPosition(ev, def, anchor), _rng(),
                 pitch: _rateFor(def)) != null)
         {

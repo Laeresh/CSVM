@@ -398,11 +398,8 @@ $DefaultEngineShards = 7
 # results from --log-file and the JSON reports, never from stdout; anything that needs to be seen on
 # the console is echoed from the log below. Launching it needs Invoke-Godot -- a GUI-subsystem
 # binary neither blocks PowerShell nor keeps its output inside the caller's pipes.
-$GodotRel = "tools\godot\Godot_v4.7-stable_mono_win64\Godot_v4.7-stable_mono_win64.exe"
-$GodotExe = Join-Path $RepoRoot $GodotRel
-if ((-not (Test-Path $GodotExe)) -and $env:CSVM_DATA_ROOT) {
-    $GodotExe = Join-Path $env:CSVM_DATA_ROOT $GodotRel
-}
+. (Join-Path $PSScriptRoot "GodotPath.ps1")
+$GodotExe = Get-GodotExe -RepoRoot $RepoRoot
 
 # Every launch goes on a separate, never-displayed Windows desktop, so nothing this script starts can
 # appear on screen at all. The engine hides its own window too, but only once _Ready knows the flags
@@ -615,13 +612,12 @@ function Invoke-GodotPool {
     $waiter = $null
     while ($running.Count -gt 0 -or ($pending.Count -gt 0 -and -not $script:Deferred)) {
         foreach ($item in @($running)) {
-            $handle = if ($item.Launch.Kind -eq "desktop") { $item.Launch.Handle } else { $item.Launch.Process.Handle }
             if ($TimeoutSec -gt 0 -and $item.Watch.Elapsed.TotalSeconds -ge $TimeoutSec) {
                 $item.Overdue = "ran past its ${TimeoutSec}s wall-time watchdog"
             } elseif ($StallSec -gt 0 -and (Get-LaunchQuietSec $item) -ge $StallSec) {
                 $item.Overdue = "its log did not grow for ${StallSec}s"
             }
-            if (-not $script:Rebuilt -and -not $item.Overdue -and -not [CSVMMemLedger]::HasExited($handle)) { continue }
+            if (-not $script:Rebuilt -and -not $item.Overdue -and -not (Test-GodotExited $item.Launch)) { continue }
             # An overdue launch is killed here, and its reservation released only after the kill.
             $item.ExitCode = Wait-Godot -Launch $item.Launch -TimeoutSec 1
             Close-MemReservation -Reservation $item.Reservation -LearnShardPeak:([bool]$item.LearnPeak)
@@ -653,8 +649,7 @@ function Invoke-GodotPool {
             } finally {
                 Remove-Item Env:\CSVM_MEM_RESERVATION -ErrorAction SilentlyContinue
             }
-            $handle = if ($next.Launch.Kind -eq "desktop") { $next.Launch.Handle } else { $next.Launch.Process.Handle }
-            Set-MemReservationPid -Reservation $reservation -ProcessId ([CSVMMemLedger]::ProcessId($handle))
+            Set-MemReservationPid -Reservation $reservation -ProcessId (Get-GodotPid $next.Launch)
             $next | Add-Member -NotePropertyName Reservation -NotePropertyValue $reservation -Force
             $next | Add-Member -NotePropertyName Watch -NotePropertyValue ([System.Diagnostics.Stopwatch]::StartNew()) -Force
             $next | Add-Member -NotePropertyName Quiet -NotePropertyValue ([System.Diagnostics.Stopwatch]::StartNew()) -Force
@@ -754,14 +749,30 @@ function Start-Godot {
     $psi.UseShellExecute        = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError  = $true
+    # Off Windows a windowed launch goes into a headless gamescope instead (HiddenDesktop.ps1).
+    $exitFile = Use-HeadlessCompositor -Psi $psi
     $p = Invoke-WithXrSimFeature -Arguments $Arguments -Launch { [System.Diagnostics.Process]::Start($psi) }
     # Joined after it starts, which is safe because Godot starts no child process of its own.
-    Add-ToRunJob -Process $p.Handle
+    Add-ToRunJob -Process $p
     return [pscustomobject]@{
-        Kind = "process"; Process = $p; StreamBase = $streamBase
+        Kind = "process"; Process = $p; StreamBase = $streamBase; ExitFile = $exitFile
         OutRead = $p.StandardOutput.ReadToEndAsync()
         ErrRead = $p.StandardError.ReadToEndAsync()
     }
+}
+
+# A Start-Godot launch's state, for either path: a desktop launch is a raw handle, a plain one a
+# Process (the only kind off Windows, where the handle APIs do not exist).
+function Test-GodotExited {
+    param($Launch)
+    if ($Launch.Kind -eq "desktop") { return [CSVMMemLedger]::HasExited($Launch.Handle) }
+    return $Launch.Process.HasExited
+}
+
+function Get-GodotPid {
+    param($Launch)
+    if ($Launch.Kind -eq "desktop") { return [CSVMMemLedger]::ProcessId($Launch.Handle) }
+    return $Launch.Process.Id
 }
 
 # Waits for one Start-Godot launch and returns its exit code (124 on timeout).
@@ -775,9 +786,13 @@ function Wait-Godot {
     }
     $p = $Launch.Process
     if ($TimeoutSec -gt 0 -and -not $p.WaitForExit($TimeoutSec * 1000)) {
-        $p.Kill()
+        if ($Launch.ExitFile) { $p.Kill($true) } else { $p.Kill() }
         $p.WaitForExit()
         $code = 124
+        if ($Launch.ExitFile) { $null = Get-HeadlessExitCode $Launch.ExitFile }
+    } elseif ($Launch.ExitFile) {
+        $p.WaitForExit()
+        $code = Get-HeadlessExitCode $Launch.ExitFile
     } else {
         $code = $p.ExitCode
     }
@@ -936,18 +951,23 @@ if ($SelfTest) {
         Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -RetryHash "") -eq "moved") "goldens: a re-render that printed no hash is moved"
         Assert-SelfTest ((Get-GoldenVerdict -Shot $faithful -Hash "a1") -eq "moved") "goldens: a moved Faithful shot is moved, with no re-render"
         Assert-SelfTest ((Get-GoldenVerdict -Shot $enh -Hash "a1" -Regen) -eq "moved") "goldens: -RegenGoldens re-renders nothing"
-        Add-Type -AssemblyName System.Drawing
-        $frames = @(foreach ($green in 0, 1) {
-            $bmp = New-Object System.Drawing.Bitmap 4, 3
-            $bmp.SetPixel(2, 1, [System.Drawing.Color]::FromArgb(255, 0, $green, 0))
-            $framePath = Join-Path $dir "frame$green.png"
-            $bmp.Save($framePath, [System.Drawing.Imaging.ImageFormat]::Png)
-            $bmp.Dispose()
-            $framePath
-        })
-        $diff = Get-GoldenFrameDiff $frames[0] $frames[1]
-        Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 1 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
-        Assert-SelfTest ((Get-GoldenFrameDiff $frames[0] $frames[0]) -eq "pixel-identical") "goldens: frame diff of a frame against itself"
+        # System.Drawing is Windows-only on .NET 7 and later, so off Windows the diff reads "no diff".
+        if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+            Write-Host "  SKIP  goldens: frame diff (System.Drawing is Windows-only)"
+        } else {
+            Add-Type -AssemblyName System.Drawing
+            $frames = @(foreach ($green in 0, 1) {
+                $bmp = New-Object System.Drawing.Bitmap 4, 3
+                $bmp.SetPixel(2, 1, [System.Drawing.Color]::FromArgb(255, 0, $green, 0))
+                $framePath = Join-Path $dir "frame$green.png"
+                $bmp.Save($framePath, [System.Drawing.Imaging.ImageFormat]::Png)
+                $bmp.Dispose()
+                $framePath
+            })
+            $diff = Get-GoldenFrameDiff $frames[0] $frames[1]
+            Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 1 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
+            Assert-SelfTest ((Get-GoldenFrameDiff $frames[0] $frames[0]) -eq "pixel-identical") "goldens: frame diff of a frame against itself"
+        }
     } finally {
         $env:CSVM_MEM_AVAILABLE_GB = $savedAvail
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
@@ -985,7 +1005,7 @@ function Invoke-Dotnet {
     $p = [System.Diagnostics.Process]::Start($psi)
     # Joined after it starts, since ProcessStartInfo cannot start suspended: a child dotnet started
     # before this line would run outside the job, and its host has the SDK to load before it starts any.
-    Add-ToRunJob -Process $p.Handle
+    Add-ToRunJob -Process $p
     # Both streams are read at once, or a full stderr pipe blocks dotnet while stdout is drained.
     $readers = @($p.StandardOutput, $p.StandardError)
     $pending = @($readers[0].ReadLineAsync(), $readers[1].ReadLineAsync())
@@ -1075,11 +1095,13 @@ function Stop-StrayGodots {
     $killed = 0
     $mine = @()
     $others = @()
-    $godots = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'Godot%'" | Where-Object {
+    # Slashes compared as one, so a marker written with Windows separators matches on Linux too.
+    $Marker = $Marker -replace '\\', '/'
+    $godots = @(Get-GodotProcesses | Where-Object {
         $_.CommandLine -and $_.CommandLine.IndexOf($ProjectDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
     })
     foreach ($godot in $godots) {
-        if ($godot.CommandLine.IndexOf($Marker, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        if (($godot.CommandLine -replace '\\', '/').IndexOf($Marker, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
             $others += $godot
             continue
         }
@@ -2896,7 +2918,11 @@ Write-Host $dataRootLine
 if ($HiddenDesktop) {
     Write-Host "  windows: hidden desktop '$([CSVMHiddenDesktop]::Name)' -- nothing was drawn on your screen"
 } else {
-    Write-Host "  windows: THIS desktop -- the hidden one was refused, so launches were visible" -ForegroundColor Yellow
+    if (Test-HeadlessCompositor) {
+        Write-Host "  windows: headless gamescope -- nothing was drawn on your screen"
+    } else {
+        Write-Host "  windows: THIS desktop -- the hidden one was refused, so launches were visible" -ForegroundColor Yellow
+    }
 }
 Close-HiddenDesktop
 Close-RunJob

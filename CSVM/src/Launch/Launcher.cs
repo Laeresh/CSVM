@@ -1130,7 +1130,7 @@ public partial class Launcher : Node3D
     /// command line: Godot consumes that flag, so <c>OS.GetCmdlineArgs()</c> never returns it.</summary>
     internal static string? EngineLogFileArg()
     {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = ProcessCommandLine();
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "--log-file")
@@ -1147,6 +1147,24 @@ public partial class Launcher : Node3D
     // ⚠ Keep it internal rather than private. Nothing instantiates a Launcher headlessly, so the
     // launch-return suite pins this round trip on the live node or not at all.
     internal void LaunchedFrom(MenuExit exit) => ExitDestination = MenuReturnDestination.ForLaunch(exit);
+
+    // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
+    // there GetCommandLineArgs carries only the host's arguments, not Godot's.
+    private static string[] ProcessCommandLine()
+    {
+        if (System.OperatingSystem.IsLinux())
+        {
+            try
+            {
+                return File.ReadAllText("/proc/self/cmdline").Split('\0', System.StringSplitOptions.RemoveEmptyEntries);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        return System.Environment.GetCommandLineArgs();
+    }
 
     // --synthetic-data replaces the data root, whatever it held, with a tree written into scratch.
     // The switch alone opts in, and a synthetic tree is named in the log on every run that reads one.

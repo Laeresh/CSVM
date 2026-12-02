@@ -745,6 +745,7 @@ public partial class GameSession : Node3D
                     ApplyDeferredSpawnOverride();
                 }
             };
+            _cutscene.OutOfFlightChanged = held => _campaign?.HoldForOutOfFlight(held);
             // Read live, not captured: the pane rig is built later in this same build, and an
             // intro's first code lands in the animation bootstrap before it exists (BindRigs
             // re-raises this for that episode).
@@ -2755,6 +2756,14 @@ public partial class GameSession : Node3D
                 if (voices.Voice is { } voice && _rigs.Count > 0 && _rigs[0].Controller is { } flown)
                 {
                     voice.DangerZoneCompleted(flown);
+                }
+            },
+            // The camera's shutter, on P1's own-ship audio: the photograph is always P1's.
+            DangerZoneCamera = () =>
+            {
+                if (_rigs.Count > 0 && _rigs[0].Controller is { } flown)
+                {
+                    flown.Presentation.Audio?.OnDangerZoneCamera();
                 }
             },
             BeginSpectate = BeginCampaignSpectate,
