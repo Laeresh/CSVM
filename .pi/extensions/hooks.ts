@@ -28,17 +28,6 @@ interface Gate {
 }
 
 const GATES: Gate[] = [
-  // Bash runs git/gh only, PowerShell everything else. That split exists because of Windows
-  // PowerShell 5.1 quoting; on Linux/macOS the Bash tool is the only shell, so the guard is off.
-  {
-    script: "CheckBashCommand.ps1",
-    reason: "non-git bash command",
-    fallback: "Use PowerShell instead of bash",
-    timeout: 15000,
-    level: "info",
-    bashOnly: true,
-    windowsOnly: true,
-  },
   // Whether a command invokes the Godot binary is CheckGodotCommand.ps1's decision.
   {
     script: "CheckGodotCommand.ps1",
