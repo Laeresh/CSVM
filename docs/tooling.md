@@ -817,7 +817,9 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   painted canopy) in place of a card. `plainstree.py` builds the Plains' own trees under `PLAINS/`,
   which no card meets either: `cedar` (stacked ragged cones on a short trunk, a shelterbelt's outer
   rows) and `deadtree` (a grey trunk forking into bare limbs and twigs), each with a `_far`
-  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas. Its
+  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
+  `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
+  script) at a broader crown in pale dusty olive on an atlas of its own. Its
   files were written under Blender 5.3 (`-Blender`), as the Plains models were.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
@@ -988,7 +990,7 @@ destructible path:
 - Nodes, unmoved in the model frame, front facing +Z: `near0` and `far` standing, `collision0..n`
   convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
   pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
-  24 x 12 m passage open.
+  34 x 15 m passage open.
 - A wreck and its debris use only the intact model's materials plus `char`. A model with a
   derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
   the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins

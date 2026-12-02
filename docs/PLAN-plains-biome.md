@@ -398,9 +398,10 @@ What C6 and D7 inherit:
 - Triangles per model stay at or under the C5 city models' near and far counts for a like
   footprint; the concrete elevator's far box (58) is the one over. Near counts: 10 (crate) to 114
   (concrete elevator); wreck nears 24 to 222. LOD distances and the Deck draw cost are D7's.
-- The fly-through barn's passage is 24 m wide and 12 m high, sized for the Brigand (12.63 m span,
-  4.05 m high) with about 5.7 m each side; the 15 m planes (Kestrel, Peacemaker, Hellhound) get about
-  4 m; the Balmoral, Warhawk and Firebrand do not fit.
+- The fly-through barn (40 m wide, 44 m long, 30 m to the ridge) has a passage 34 m wide and 15 m
+  high. Each side clears, by planes.zbd's spans: the Hoplite 12.6 m, the 11.6 to 12.6 m planes (Bloodhawk,
+  Fury, Devastator, Brigand) about 10.7 to 11.2 m, the 15.4 to 15.9 m planes (Hellhound, Peacemaker,
+  Kestrel) about 9 m, the Firebrand 7.3 m, the Warhawk 6.0 m and the Balmoral 3.4 m.
 - Debris pieces are generic planks and sheets.
 - The generator script pins Blender 5.2, which is no longer installed; the models were made with
   5.3 (`-Blender`). Under 5.3 the C5 city models do not regenerate byte for byte, so do not
@@ -494,17 +495,19 @@ its own `Random(seed*7919+47)`, appends `model` objects to `Grid.Objects` (so `G
 them) and lists each settlement in `Grid.Settlements` (kind, middle, claimed area, front, a farm's lane) for E9 and D8.
 A new profile group, `settlements`, holds every count (all 0 in the desert and islands). In order: grain towns at
 section crossings (`towns_min`/`max` 2 to 4, 3.2 km apart) on 4 x 4 clear quads no steeper than `town_slope` 0.04
-whose main street is tracked: four to seven false-front stores face the street with one to three past the cross street,
-town houses behind, a timber elevator (and on half of them a concrete one) across the street by the track, houses
-behind it. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
+whose main street is tracked, in one of three seeded plans: false-front stores along one side (some past the cross
+street) with the elevators across the street; stores facing each other with the elevators past the cross street; or
+stores in an L up the cross street. Each plan stands a timber elevator by the track (on half, a concrete one beside it)
+and town houses behind the stores. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
 under it for the first half of the tries, with ground no higher than 4 m over its floor, no track within 8 m and no
 claim for `barn_approach` 300 m past either end, 40 m across. Then a farmstead per section (`farms_per_section` 1):
-a 2 x 2 quad yard in the corner a quarter-quarter line makes with a tracked section line, the house facing the track,
-the gambrel barn's doors toward it, the windmill behind the house, two to four bins in a row, mirrored by a seeded
-flip, and a one-quad lane `LayTrack` lays in from the track between the yard's quads (the junction pass draws the T).
+a 2 x 2 quad yard in the corner a quarter-quarter line makes with a tracked section line, house, gambrel barn,
+windmill and two to four bins in one of three plans (`FarmPlans`: bins in a row, an L or a square; the barn beside the
+lane, behind it or side-on), mirrored by a seeded flip, and a one-quad lane `LayTrack` lays in from the track between the yard's quads (the junction pass draws the T).
 `derelict_share` 0.33 of the farms, ranked by a draw less `drought_lean` 0.3 on scoured ground, take the derelict
 variants; `bases_min`/`max` 2 to 4 of them are pirate bases with two wall tents, a bell tent, two crate stacks and three
-crates at the back of the yard. Every yard's quads are cleared to bare prairie (`Grid.Yard`, `YardAt`): no field,
+crates at the back of the yard. Every yard's quads are cleared (`Grid.Yard`, `YardAt`), a farm's, base's or town's to the profile's gravel
+`yard` ground (`plains_yard`, `Grid.GravelAt`) and a barn's to bare prairie: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
 Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
 `Grid.SettleClear`, the clear rule B4's fields now share. LOD: each model's `far` and `wreck_far` meshes stand beside
@@ -564,18 +567,22 @@ chapter card, which no plains species has. So the trees have their own placement
 first follow on its own `Random(seed*7919+53)` and outside the grid, so no hash, site or golden can move. Shelterbelts
 stand along `belt_share` 0.15 of the section-line miles (one draw per mile between crossings, on a seeded side) and on
 the north (-z) and west (-x) sides of `farm_belt_share` 0.5 of the living farmsteads, never the side their track runs:
-`rows_min` 3 to `rows_max` 5 rows `row_metres` 4.5 apart from `offset_metres` 10 off the line (6 m off a yard), a
-tree every `tree_metres` 5, alternate rows staggered and every tree jittered, about 14 to 23 m across the crowns. The
-outermost rows are cedars, the middle row tall broadleaves (scale 1.3 to 1.6, 12 to 15 m), lower broadleaves between.
+`rows_min` 3 to `rows_max` 5 rows `row_metres` 4.5 apart from `offset_metres` 10 off the line (6 m off a yard), about
+14 to 23 m across the crowns. Planted rows, not ruled lines: each belt draws on its own sub-stream and bends 1 to 2.5 m
+over 80 to 200 m, a row starts and ends up to two steps ragged, a tree stands every 0.75 to 1.3 of `tree_metres` 5,
+jittered ±0.8 m along and ±1 m across, sized 0.8 to 1.2 of its row. One tree in 13 is missing, one in 70 starts a run of
+2 to 5 missing, and a gap of 8 to 25 m crosses the whole belt every 150 to 450 m; farm windbreaks take the same noise.
+The outermost rows are cedars, the middle row tall cottonwoods (scale 1.3 to 1.6, 13 to 16 m), lower cottonwoods between.
 Every tree keeps inside the border strip on a `SettleClear` quad no steeper than `max_slope` 0.12 and no yard, off every
 settlement's area grown 10 m (towns, a barn's approach) and `track_clear` 8 m from any track, so a belt gaps at crossing
 tracks, lanes, pads and the breaks. Each living farmstead's yard takes `yard_trees_min` 3 to `yard_trees_max` 6
 broadleaves 10 to 22 m round its house, clear of its models and lane; a derelict farm or pirate base `dead_min` 1 to
 `dead_max` 3 dead trees.
 
-Models: the broadleaf (cottonwood, elm) reuses C5's `citytree` and `citytree_far`; `data/vegetation_models/plainstree.py`
-adds `PLAINS/cedar` (36 triangles) and `PLAINS/deadtree` (232), with `_far` stand-ins (11 and 30), written under
-Blender 5.3. Rich on and off follow the chapters, whose trees stand in both modes (the original's cards) and gain near 3D
+Models: `data/vegetation_models/plainstree.py` builds `PLAINS/cedar` (36 triangles), `PLAINS/deadtree` (232, trunk
+0.44 m at the foot, limbs 0.22, forks 0.12, twigs 0.06, so its limbs read at 130 m) and `PLAINS/cottonwood` (203, a
+broad 11.7 m crown, 9.8 m tall, pale dusty olive over light grey bark, from `citytree.py`'s builders), with `_far`
+stand-ins (11, 30 and 24), written under Blender 5.3. Rich on and off follow the chapters, whose trees stand in both modes (the original's cards) and gain near 3D
 models under Rich: Rich on draws each near model inside the 3D Scenery band and its stand-in past it, Rich off hides the
 near cells and draws the stand-in at every distance, as an Original card. The material is `VegetationModels`' with a
 new `scaled` flag (the instance basis sets the size), lit and fogged, under an authored 4 to 5.5 km fade the clutter

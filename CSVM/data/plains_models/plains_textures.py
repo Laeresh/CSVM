@@ -137,7 +137,7 @@ def tin(name, col, rust=0.0):
     return np.clip(img, 0, 1)
 
 
-def corrugated(name, rust=0.0):
+def corrugated(name, rust=0.0, tone=(0.60, 0.61, 0.62)):
     """A grain bin's corrugated galvanised sheet over a 2 m tile: a horizontal rib every 0.0625 m,
     a vertical sheet lap every metre with a rivet row; rust runs down from the laps."""
     rng = _rng(name)
@@ -164,7 +164,7 @@ def corrugated(name, rust=0.0):
         for dx0, dy0 in dents:
             d = np.hypot((x - dx0 + n / 2) % n - n / 2, (y - dy0 + n / 2) % n - n / 2)
             shade = shade * np.where(d < 5, 0.78 + 0.04 * d, 1.0)
-    img = _rgb(shade, (0.60, 0.61, 0.62))
+    img = _rgb(shade, tone)
     if rust:
         r = np.clip(mask, 0, 0.85)[..., None] * rust
         img = img * (1 - r) + np.array((0.40, 0.22, 0.11)) * shade[..., None] * r

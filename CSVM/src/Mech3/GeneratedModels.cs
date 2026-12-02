@@ -127,46 +127,28 @@ public sealed partial class GeneratedModels : Node
     /// <paramref name="seed"/> and each model's index, never the clock.</summary>
     public static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<Placed> placed, int seed)
     {
-        if (placed.Count == 0)
-            return null;
-        var models = new GeneratedModels(runtime, seed);
-        var defs = new Dictionary<string, AnimDefinition>(StringComparer.Ordinal);
-        foreach (var p in placed)
-        {
-            // The name query also claims the root, which keeps the whole model out of the world merge.
-            if (runtime.FindNodes(p.Root, root) is not { Count: > 0 } found)
-            {
-                Log.Warn("world", $"generated model '{p.Root}' was not built, it stays scenery");
-                continue;
-            }
-
-            var anchor = found[0];
-            HideHulls(anchor);
-            Lod(anchor);
-            var spec = Specs[BaseOf(p.Model)];
-            if (!defs.TryGetValue(p.Model, out var def))
-                defs[p.Model] = def = DefinitionFor(p.Model, spec, Footprint(p.Model)?.Size.Y ?? 4f);
-            var pool = runtime.Destructibles.Register(def, anchor, spec.Health);
-            var debris = new List<(Node3D Node, Transform3D Pose)>();
-            if (anchor.FindChild(DestroyedName, recursive: false, owned: false) is Node3D destroyed)
-            {
-                foreach (var child in destroyed.GetChildren())
-                {
-                    if (child is Node3D piece && piece.Name.ToString().StartsWith("pm_debris", StringComparison.Ordinal))
-                        debris.Add((piece, piece.Transform));
-                }
-            }
-
-            var live = new Live(p, pool, spec, debris);
-            models._live.Add(live);
-            models._byPool[pool] = live;
-        }
-
-        runtime.DestructibleDamaged += models.OnDamaged;
-        root.AddChild(models);
-        Log.Info("world", $"generated models: {models._live.Count} of {placed.Count} destructible, {defs.Count} definition(s) built in code");
-        return models;
+        // The name query also claims the root, which keeps the whole model out of the world merge.
+        var anchored = placed.Select(p => (p, runtime.FindNodes(p.Root, root).FirstOrDefault())).ToList();
+        foreach (var (p, _) in anchored.Where(a => a.Item2 == null))
+            Log.Warn("world", $"generated model '{p.Root}' was not built, it stays scenery");
+        return Wire(runtime, root, anchored.Where(a => a.Item2 != null).Select(a => (a.p, a.Item2!)).ToList(), seed, placed.Count);
     }
+
+    /// <summary>Registers a destructible on each given root, built and indexed under <paramref name="root"/> after the
+    /// bootstrap, as <see cref="Wire(AnimRuntime, Node3D, IReadOnlyList{Placed}, int)"/> does. One call's models pass
+    /// their blasts among themselves only.</summary>
+    public static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> placed, int seed) =>
+        Wire(runtime, root, placed, seed, placed.Count);
+
+    /// <summary>The template a placed model is copied from: the first root of <paramref name="model"/> a generated
+    /// world built, or null where none stands.</summary>
+    public static GameZNode? TemplateOf(GameZ gamez, string model) =>
+        gamez.Generated?.Models.FirstOrDefault(p => p.Model == model) is { } p ? gamez.FindByName(p.Root) : null;
+
+    /// <summary>The local transform standing <paramref name="model"/>'s footprint centre at <paramref name="at"/>
+    /// facing <paramref name="heading"/> degrees, as a world build stands it on level ground.</summary>
+    public static Transform3D StandAt(string model, Vector3 at, float heading) =>
+        GeneratedWorld.Stand(Footprint(model) ?? new Aabb(), new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, at, heading, 0f), (_, _) => at.Y);
 
     /// <summary>Puts every texture <paramref name="stems"/> names into <paramref name="archive"/> under its gamez
     /// name; a missing file warns and draws the archive's fallback.</summary>
@@ -235,6 +217,41 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>Removes this node's sink from the runtime it registered on.</summary>
     public override void _ExitTree() => _runtime.DestructibleDamaged -= OnDamaged;
+
+    private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
+    {
+        if (anchored.Count == 0)
+            return null;
+        var models = new GeneratedModels(runtime, seed);
+        var defs = new Dictionary<string, AnimDefinition>(StringComparer.Ordinal);
+        foreach (var (p, anchor) in anchored)
+        {
+            HideHulls(anchor);
+            Lod(anchor);
+            var spec = Specs[BaseOf(p.Model)];
+            if (!defs.TryGetValue(p.Model, out var def))
+                defs[p.Model] = def = DefinitionFor(p.Model, spec, Footprint(p.Model)?.Size.Y ?? 4f);
+            var pool = runtime.Destructibles.Register(def, anchor, spec.Health);
+            var debris = new List<(Node3D Node, Transform3D Pose)>();
+            if (anchor.FindChild(DestroyedName, recursive: false, owned: false) is Node3D destroyed)
+            {
+                foreach (var child in destroyed.GetChildren())
+                {
+                    if (child is Node3D piece && piece.Name.ToString().StartsWith("pm_debris", StringComparison.Ordinal))
+                        debris.Add((piece, piece.Transform));
+                }
+            }
+
+            var live = new Live(p, pool, spec, debris);
+            models._live.Add(live);
+            models._byPool[pool] = live;
+        }
+
+        runtime.DestructibleDamaged += models.OnDamaged;
+        root.AddChild(models);
+        Log.Info("world", $"generated models: {models._live.Count} of {asked} destructible, {defs.Count} definition(s) built in code");
+        return models;
+    }
 
     // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
     private static string TextureOf(string stem) => "pm_" + stem;

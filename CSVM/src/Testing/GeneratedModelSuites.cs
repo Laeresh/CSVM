@@ -164,18 +164,18 @@ internal static class GeneratedModelSuites
                 faces.AddRange(concave.GetFaces());
         }
         int open = 0, rays = 0;
-        foreach (float x in new[] { -10f, 0f, 10f })
+        foreach (float x in new[] { -15f, 0f, 15f })
         {
-            foreach (float y in new[] { 1f, 6f, 11f })
+            foreach (float y in new[] { 1f, 7f, 14f })
             {
                 rays++;
-                open += Hits(faces, new Vector3(x, y, -30f), new Vector3(x, y, 30f)) ? 0 : 1;
+                open += Hits(faces, new Vector3(x, y, -40f), new Vector3(x, y, 40f)) ? 0 : 1;
             }
         }
-        bool roof = Hits(faces, new Vector3(0f, 13f, -30f), new Vector3(0f, 13f, 30f));
-        bool wall = Hits(faces, new Vector3(13.5f, 6f, -30f), new Vector3(13.5f, 6f, 30f));
+        bool roof = Hits(faces, new Vector3(0f, 16f, -40f), new Vector3(0f, 16f, 40f));
+        bool wall = Hits(faces, new Vector3(18.5f, 6f, -40f), new Vector3(18.5f, 6f, 40f));
         ctx.Check(faces.Count > 0 && open == rays && roof && wall,
-            $"the fly-through barn's 24 x 12 m passage meets no collider ({open} of {rays} rays clear), its roof block and side wall do (roof {roof}, wall {wall})");
+            $"the fly-through barn's 34 x 15 m passage meets no collider ({open} of {rays} rays clear), its roof block and side wall do (roof {roof}, wall {wall})");
     }
 
     // Every effect a model names, in the program of each chapter a biome borrows, as the world-effects runtime binds it.

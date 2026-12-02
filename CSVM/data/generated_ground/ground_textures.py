@@ -23,6 +23,8 @@ A recipe module provides:
            kinds whose profile names an `edge`. A kind added to a biome goes in a new group, so the
            grounds already drawn keep their bytes.
   OVERLAYS optional {file name: function(rng) -> RGBA strip, SIZE x SIZE/4} for overlays no ground owns.
+  OVERLAY_SEED optional: the first overlay's seed, SEED plus the group count by default. A recipe that adds a
+           group pins the old value so its overlays keep their bytes.
   EDGE     the edge overlays' shape: `from`, the height (0 top, 1 bottom) its opaque ramp starts
            at; `ramp`, how fast it turns opaque below that; `patches`, (gain, wavelength) noise
            layers that break the line into patches.
@@ -141,8 +143,9 @@ def main(recipe, argv):
     for kind, (_, height) in drawn.items():
         textures[grounds[kind]["texture"] + "_normal"] = normals(height, recipe.RELIEF[kind])
     # Overlays no ground owns, each on a generator after the groups', so the grounds keep their bytes.
+    overlay_seed = getattr(recipe, "OVERLAY_SEED", recipe.SEED + len(recipe.GROUPS))
     for k, (name, draw) in enumerate(getattr(recipe, "OVERLAYS", {}).items()):
-        textures[name] = draw(np.random.default_rng(recipe.SEED + len(recipe.GROUPS) + k))
+        textures[name] = draw(np.random.default_rng(overlay_seed + k))
     missing = [f for f in borrowed if f not in textures and not os.path.exists(os.path.join(HERE, f + ".png.bin"))]
     assert not missing, f"{recipe.BIOME}: no kind draws {missing}"
     # A height rising along +u leans the normal toward -u.

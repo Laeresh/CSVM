@@ -28,7 +28,7 @@ public sealed class GeneratedTrees
     // Each species' model (chapter folder, near name), its far stand-in and its width for the sun-side gain.
     private static readonly (string Chapter, string Near, string Far, float Width)[] Models =
     {
-        ("C5", "citytree", "citytree_far", 9f),
+        ("PLAINS", "cottonwood", "cottonwood_far", 11.5f),
         ("PLAINS", "cedar", "cedar_far", 5f),
         ("PLAINS", "deadtree", "deadtree_far", 6f),
     };
@@ -48,7 +48,7 @@ public sealed class GeneratedTrees
     /// <summary>The kinds of tree.</summary>
     public enum Species
     {
-        /// <summary>A cottonwood or elm, borrowed from C5's city tree.</summary>
+        /// <summary>A cottonwood, a belt's middle rows and a farmstead's yard.</summary>
         Broadleaf,
 
         /// <summary>A red cedar, a belt's outer rows.</summary>
@@ -168,23 +168,38 @@ public sealed class GeneratedTrees
     }
 
     // Rows parallel to a to b, stepping out along outward from the tune's offset (or offset). The middle rows are tall
-    // broadleaves, the next ones lower, the outermost cedars. Alternate rows stagger by half a step; every tree jitters.
+    // broadleaves, the next ones lower, the outermost cedars. Planted rows, never ruled lines: the belt bends gently,
+    // spacing and size vary. Trees go missing alone, in runs along a row and in gaps across the belt.
     private static void Belt(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, Vector2 a, Vector2 b, Vector2 outward, int rows, Random rng,
         IReadOnlyList<Rect2> claims, List<Tree> trees, float? offset = null)
     {
+        // A belt's own stream, so retuning its noise moves no other belt.
+        rng = new Random(rng.Next());
         float length = a.DistanceTo(b), mid = (rows - 1) / 2f;
         var dir = (b - a) / length;
+        // TUNE. The bend's amplitude and wavelength in metres, and the gaps where a stretch of the whole belt died.
+        float bend = Lerp(rng, 1f, 2.5f), wave = Mathf.Tau / Lerp(rng, 80f, 200f), phase = Lerp(rng, 0f, Mathf.Tau);
+        var gaps = new List<(float From, float To)>();
+        for (float s = Lerp(rng, 40f, 300f); s < length; s += Lerp(rng, 150f, 450f))
+            gaps.Add((s, s + Lerp(rng, 8f, 25f)));
         for (int r = 0; r < rows; r++)
         {
             float d = MathF.Abs(r - mid);
             var species = rows > 1 && d >= mid - 0.01f ? Species.Cedar : Species.Broadleaf;
             float scale = species == Species.Cedar ? Lerp(rng, 0.85f, 1.1f) : d < 0.6f ? Lerp(rng, 1.3f, 1.6f) : Lerp(rng, 0.95f, 1.2f);
-            float across = (offset ?? t.OffsetMetres) + (r * t.RowMetres);
-            for (float s = (r % 2) * t.TreeMetres * 0.5f; s < length; s += t.TreeMetres)
+            float across = (offset ?? t.OffsetMetres) + (r * t.RowMetres), end = length - Lerp(rng, 0f, 2f * t.TreeMetres);
+            int skip = 0;
+            for (float s = Lerp(rng, 0f, 2f * t.TreeMetres); s < end; s += t.TreeMetres * Lerp(rng, 0.75f, 1.3f))
             {
-                var p = a + (dir * (s + Lerp(rng, -1f, 1f))) + (outward * (across + Lerp(rng, -0.6f, 0.6f)));
-                float size = scale * Lerp(rng, 0.9f, 1.1f);
+                var p = a + (dir * (s + Lerp(rng, -0.8f, 0.8f)))
+                    + (outward * (across + (bend * MathF.Sin((s * wave) + phase)) + Lerp(rng, -1f, 1f)));
+                float size = scale * Lerp(rng, 0.8f, 1.2f), roll = (float)rng.NextDouble();
                 bool mirror = rng.Next(2) == 0;
+                // TUNE. One tree in 13 missing, one in 70 starting a run of 2 to 5 missing.
+                if (roll < 0.015f)
+                    skip = rng.Next(2, 6);
+                if (skip-- > 0 || roll < 0.075f || gaps.Any(x => s >= x.From && s < x.To))
+                    continue;
                 if (Clear(g, t, p, claims))
                     trees.Add(new Tree(Foot(g, p), size, species, mirror));
             }

@@ -1,12 +1,14 @@
-"""Generates the Plains' own trees under PLAINS/: cedar, the eastern red cedar of a shelterbelt's outer rows, and
-deadtree, a leafless dead tree for derelict farms and pirate bases, each with a cheap _far stand-in. The broadleaf
-rows (cottonwood, elm) borrow C5's citytree. No card exists for any of them: the original has no plains, so the
-models stand where GeneratedTrees places them.
+"""Generates the Plains' own trees under PLAINS/: cedar, the eastern red cedar of a shelterbelt's outer rows,
+deadtree, a leafless dead tree for derelict farms and pirate bases, and cottonwood, the broadleaf of the belts and
+yards, each with a cheap _far stand-in. No card exists for any of them: the original has no plains, so the models
+stand where GeneratedTrees places them.
 
 The cedar is a short trunk under stacked cones of dark blue-green foliage, each tier's rim ragged; its far model is
 one cone. The dead tree is a weathered grey trunk forking three times into bare limbs and twigs; its far model keeps
-the trunk and the first limbs. All four share one atlas: two foliage cells (lit, shaded), grey bark and red-brown
-bark. Heights are TUNE (about 6 to 8 m for the cedar, 9 to 10 m for the dead tree, before GeneratedTrees' scale).
+the trunk and the first limbs. Those four share one atlas: two foliage cells (lit, shaded), grey bark and red-brown
+bark. The cottonwood is citytree's builder at a broader, lower crown in a pale dusty olive over light grey bark, on
+its own atlas. Heights are TUNE (about 6 to 8 m for the cedar, 9 to 10 m for the dead tree and the cottonwood,
+before GeneratedTrees' scale).
 
 Usage and conventions: veg_blender.py.
 """
@@ -22,7 +24,22 @@ import bmesh  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
+import citytree as ct  # noqa: E402
 import veg_blender as vb  # noqa: E402
+
+# The cottonwood: citytree's crown spread wider and lower, dusty olive leaves, pale grey bark. TUNE in game.
+COTTONWOOD = {
+    **ct.SPEC,
+    "seed": 61,
+    "colours": ((0.150, 0.165, 0.095), (0.315, 0.335, 0.200), (0.540, 0.545, 0.370)),
+    "bark": ((0.42, 0.41, 0.38), (0.50, 0.49, 0.46), (0.26, 0.25, 0.23)),
+    "trunk": {"r": (0.32, 0.21), "clear": 2.8, "top": 6.4, "sides": 5},
+    "limbs": {"count": 3, "r": 0.14, "sides": 3},
+    "top": {"r": 3.2, "z": 7.6, "squash": 0.7},
+    "ring": {"count": 6, "out": (2.8, 3.6), "r": (2.3, 2.9), "z": (5.8, 6.6), "squash": 0.7},
+    "lumps": 0.3,
+    "far": {"r": 5.6, "z": 6.4, "squash": 0.62, "sides": 6, "rings": (60.0, 120.0), "trunk_sides": 3},
+}
 
 SPEC = {
     "seed": 83,
@@ -33,8 +50,9 @@ SPEC = {
     "brown": ((0.26, 0.17, 0.12), (0.38, 0.26, 0.18), (0.15, 0.10, 0.08)),
     "cedar": {"trunk": (0.18, 1.0), "tiers": ((2.3, 0.6, 3.2), (1.9, 2.1, 2.9), (1.4, 3.6, 2.6), (0.8, 5.0, 2.4)),
               "sides": 7, "rag": 0.18, "far": {"r": 2.2, "z": 0.6, "h": 6.8, "sides": 5}},
-    "dead": {"trunk": {"r": (0.30, 0.16), "top": 4.2, "sides": 5}, "limbs": 4, "limb_len": (3.0, 4.2), "limb_r": 0.14,
-             "forks": (2, 3), "fork_len": (1.6, 2.6), "fork_r": 0.07, "twigs": 2, "twig_len": (0.8, 1.4), "twig_r": 0.035,
+    # Radii hold a limb at a pixel or more from 130 m. TUNE.
+    "dead": {"trunk": {"r": (0.44, 0.25), "top": 4.2, "sides": 5}, "limbs": 4, "limb_len": (3.0, 4.2), "limb_r": 0.22,
+             "forks": (2, 3), "fork_len": (1.6, 2.6), "fork_r": 0.12, "twigs": 2, "twig_len": (0.8, 1.4), "twig_r": 0.06,
              "rise": (0.45, 0.8)},
 }
 
@@ -188,6 +206,9 @@ def main(spec):
     limbs = dead_limbs(spec, rng)
     objs = [build_cedar(spec, mat, rng), build_cedar_far(spec, mat, rng),
             build_dead(spec, mat, rng, limbs, False), build_dead(spec, mat, rng, limbs, True)]
+    crng = np.random.default_rng(COTTONWOOD["seed"])
+    cmat = vb.atlas_material("cottonwood", vb.make_image("cottonwood_atlas", ct.draw_texture(COTTONWOOD, crng)))
+    objs += [ct.build_near(COTTONWOOD, cmat, crng, "cottonwood"), ct.build_far(COTTONWOOD, cmat, crng, "cottonwood_far")]
     for obj in objs:
         vb.report(obj, vb.export_glb(obj, args.out, args.chapter, obj.name), [])
     if args.render:

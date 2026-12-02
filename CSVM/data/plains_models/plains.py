@@ -83,7 +83,8 @@ MATS = [
     ("white_boards_derelict", 2.0, lambda: T.boards("white_boards_derelict", GREY, weather=1.0)),
     ("wood_derelict", 2.0, lambda: T.boards("wood_derelict", (0.44, 0.41, 0.37), k=8, vertical=True, weather=1.0)),
     ("shingle_derelict", 2.0, lambda: T.shingle("shingle_derelict", (0.34, 0.33, 0.31))),
-    ("galvanised_derelict", 2.0, lambda: T.corrugated("galvanised_derelict", rust=1.0)),
+    # Weathered zinc, a dull grey well under the new sheet's.
+    ("galvanised_derelict", 2.0, lambda: T.corrugated("galvanised_derelict", rust=1.0, tone=(0.36, 0.36, 0.35))),
     ("brick_derelict", 8.0, T.brick),
     ("steel_derelict", 2.0, lambda: T.steel(rust=0.8)),
     ("window_derelict", None, lambda: T.window(True)),
@@ -521,15 +522,15 @@ def barn(der=False, seed="barn"):
 
 
 # The passage of the fly-through barn: clear width and height (the C5 report has the sizing).
-PASSAGE_W, PASSAGE_H = 24.0, 12.0
+PASSAGE_W, PASSAGE_H = 34.0, 15.0
 
 
 def big_barn(seed="big_barn"):
-    """The large barn open at both ends: a gambrel 30 m wide, 36 m long, 24 m to the ridge, with a
+    """The large barn open at both ends: a gambrel 40 m wide, 44 m long, 30 m to the ridge, with a
     passage PASSAGE_W wide and PASSAGE_H high straight through, lined inside, its hulls round it."""
     rng = np.random.default_rng(zlib.crc32(seed.encode()))
     md = Model()
-    hw, L, eave, bx, by, ridge = 15.0, 36.0, 14.0, 10.5, 20.5, 24.0
+    hw, L, eave, bx, by, ridge = 20.0, 44.0, 17.0, 14.0, 25.0, 30.0
     pw, ph = PASSAGE_W / 2, PASSAGE_H
     wk, rk, ik = M["red_boards"], M["shingle"], M["wood"]
     prof = gambrel(hw, eave, bx, by, ridge)
@@ -548,8 +549,8 @@ def big_barn(seed="big_barn"):
     n = md.near
     for s in (-1, 1):
         patch(n, M["barn_door"], (0, by - 1.0, s * L / 2), (0, 0, s), 3.0, 2.6)
-        for zz in (-12.0, -4.0, 4.0, 12.0):
-            patch(n, M["window"], (s * hw, 9.0, zz), (s, 0, 0), 1.2, 1.2)
+        for zz in (-15.0, -5.0, 5.0, 15.0):
+            patch(n, M["window"], (s * hw, 11.0, zz), (s, 0, 0), 1.2, 1.2)
         h = Mesh()
         hay_hood(h, L / 2, ridge, wk, rk, size=2.2)
         put(n, h, rot(ry=0 if s > 0 else 180))
@@ -629,6 +630,32 @@ def windmill(der=False, seed="windmill"):
     return md
 
 
+def dented_bin(m, r, h, cone, k, rng, n=12, phase=-15):
+    """The derelict bin's wall and roof: the 12-sided wall in three bands, three dents pushed in on the side away
+    from the door and the hole, and a roof sagging off its centre."""
+    rows = [0.0, h / 3, 2 * h / 3, h]
+    push = np.zeros((len(rows), n))
+    # Corners 6 to 11 face away from the door (about 90 degrees) and the hole (30), so neither patch sinks.
+    for i0 in rng.choice(np.arange(6, 12), 3, replace=False):
+        j0, d = int(rng.integers(1, 3)), rng.uniform(0.5, 0.9)
+        push[j0, i0] += d
+        for j, i, s in ((j0, i0 - 1, 0.4), (j0, (i0 + 1) % n, 0.4), (j0 - 1, i0, 0.35), (j0 + 1, i0, 0.35)):
+            if j > 0:
+                push[j, i % n] += d * s
+    ang = [math.radians(phase) + 2 * math.pi * i / n for i in range(n)]
+    ring = [[(math.cos(a) * (r - push[j, i]), y, math.sin(a) * (r - push[j, i])) for i, a in enumerate(ang)] for j, y in enumerate(rows)]
+    for j in range(len(rows) - 1):
+        for i in range(n):
+            a, b, c, d = ring[j][i], ring[j][(i + 1) % n], ring[j + 1][(i + 1) % n], ring[j + 1][i]
+            out = (math.cos(ang[i]) + math.cos(ang[(i + 1) % n]), 0, math.sin(ang[i]) + math.sin(ang[(i + 1) % n]))
+            poly(m, [a, b, c], k, out)
+            poly(m, [a, c, d], k, out)
+    apex = (0.35, h + cone - 0.35, -0.2)
+    for i in range(n):
+        a, b = ring[-1][i], ring[-1][(i + 1) % n]
+        poly(m, [a, b, apex], k, ((a[0] + b[0]) / 2, r * 0.6, (a[2] + b[2]) / 2))
+
+
 def grain_bin(der=False, seed="grain_bin"):
     """One round corrugated bin, 6 m across, 5.5 m to the eave, a shallow cone roof; D7 stands two
     to four in a row."""
@@ -637,7 +664,10 @@ def grain_bin(der=False, seed="grain_bin"):
     r, h, cone = 3.0, 5.5, 1.5
     gk, sk = mat("galvanised", der), mat("steel", der)
     n = md.near
-    cylinder(n, 0, 0, r, 0, h, 12, gk, top=gk, cone=cone, phase=-15)
+    if der:
+        dented_bin(n, r, h, cone, gk, rng)
+    else:
+        cylinder(n, 0, 0, r, 0, h, 12, gk, top=gk, cone=cone, phase=-15)
     if not der:
         box(n, -0.3, 0.3, h + cone - 0.25, h + cone + 0.2, -0.3, 0.3, gk)
     patch(n, sk, (0, 1.1, r * math.cos(math.radians(15))), (0, 0, 1), 0.8, 1.4)

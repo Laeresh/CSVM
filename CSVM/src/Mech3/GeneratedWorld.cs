@@ -251,6 +251,7 @@ public static class GeneratedWorld
                 Fields = new[] { -1, AddMaterial(gamez, g.WheatRipe!.Texture, sand), AddMaterial(gamez, g.WheatYoung!.Texture, sand),
                     AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand) },
                 Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
+                Yard = g.Yard != null ? AddMaterial(gamez, g.Yard.Texture, sand) : -1,
                 TrackEdge = AddMaterial(gamez, profile.Fields.TrackEdge, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
@@ -444,7 +445,7 @@ public static class GeneratedWorld
     {
         ArgumentNullException.ThrowIfNull(profile);
         var g = profile.Grounds;
-        return new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured }
+        return new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard }
             .Where(l => l?.Cover != null)
             .Select(l => new CoverPick((l!.Replaces ?? l.Texture) + ".tif", Enum.Parse<GroundCover.Cover>(l.Cover!, ignoreCase: true),
                 CardsOnly: true, Height: l.CoverHeight ?? 1f, Keep: l.CoverKeep ?? 1f))
@@ -839,7 +840,7 @@ public static class GeneratedWorld
             (g.Scrub.Edge!, g.Scrub.Edge!), (g.Rock.Edge!, g.Rock.Edge!),
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
-        }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture,
+        }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Yard?.Texture,
             profile.Fields.TrackEdge, profile.Fields.TrackJunction }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
@@ -944,6 +945,9 @@ public static class GeneratedWorld
                 var field = t.FieldAt(qx, qz);
                 bool turned = t.TurnedAt(qx, qz);
                 material = field != Field.None ? palette.Fields![(int)field] : material;
+                // A settlement's yard draws whole, as a field does, so its square reads from the air.
+                bool gravel = palette.Yard >= 0 && t.GravelAt(qx, qz);
+                material = gravel ? palette.Yard : material;
                 // Ground mirrors per column and row of repeats (MirrorsRepeat), about the repeat's low edge.
                 int cellQuads = (int)(MetresPerRepeat / MeshMetres);
                 int cellX = qx / cellQuads, cellZ = qz / cellQuads;
@@ -972,7 +976,7 @@ public static class GeneratedWorld
                         (Piece: Cut(mesh, p, t.Profile.BeachTop, false), above.Material, above.Ground),
                     }).Where(p => p.Piece.Length >= 3);
                 }
-                if (edges && vent == null && field == Field.None && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
+                if (edges && vent == null && field == Field.None && !gravel && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
                 {
                     // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays.
                     if (!(blend && ground == Ground.Beach))
@@ -1727,6 +1731,9 @@ public static class GeneratedWorld
 
         public int Scoured { get; init; }
 
+        /// <summary>A settlement yard's ground, -1 where the profile names none.</summary>
+        public int Yard { get; init; } = -1;
+
         public int TrackEdge { get; init; }
 
         public int TrackJunction { get; init; }
@@ -1788,6 +1795,7 @@ public static class GeneratedWorld
 
         // Each quad a settlement's yard clears to bare prairie; null where none is laid.
         private bool[]? _yards;
+        private bool[]? _gravel;
 
         // The scour noise at and above which a drought seed's fields are scoured; NaN on a seed with no drought.
         private float _scourCut = float.NaN;
@@ -2544,11 +2552,16 @@ public static class GeneratedWorld
         internal bool YardUnder(float x, float z) => _yards != null
             && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
 
-        /// <summary>Clears a quad's field to a settlement's bare yard.</summary>
-        internal void Yard(int qx, int qz)
+        /// <summary>Whether a yard quad draws the profile's yard ground rather than bare prairie.</summary>
+        internal bool GravelAt(int qx, int qz) => YardAt(qx, qz) && _gravel![(qz * _quads) + qx];
+
+        /// <summary>Clears a quad's field to a settlement's bare yard, gravelled unless <paramref name="gravel"/> is false.</summary>
+        internal void Yard(int qx, int qz, bool gravel = true)
         {
             _yards ??= new bool[_quads * _quads];
+            _gravel ??= new bool[_quads * _quads];
             _yards[(qz * _quads) + qx] = true;
+            _gravel[(qz * _quads) + qx] = gravel;
             if (_fields != null)
             {
                 _fields[(qz * _quads) + qx] = 0;

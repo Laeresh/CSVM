@@ -1,6 +1,6 @@
 """The generated Plains' ground recipe for ground_textures.py (PLAN-plains-biome A2, decision 4): short-grass
 prairie, red-brown breaks earth, ripe and young wheat, ploughed fallow, stubble, and the drought's scoured earth
-and drift sand, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track edge overlay that
+and drift sand, the settlements' gravel yard, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track edge overlay that
 section roads and farm lanes draw along quad sides. No chapter shows the
 Plains, so the palettes were read off the look brief's pictures (k-means, k=5, outside the repo) where they are
 in colour, and coloured to the brief's black-and-white ones' brightness where they are not; each PALETTES entry
@@ -30,7 +30,7 @@ SEED = 53
 
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: the fallow's furrows deepest.
 RELIEF = {"sand": 0.2, "rock": 0.45, "wheat_ripe": 0.3, "wheat_young": 0.3, "fallow": 0.5, "stubble": 0.25,
-          "scoured": 0.15, "beach": 0.15}
+          "scoured": 0.15, "beach": 0.15, "yard": 0.2}
 
 # (sRGB colour, share of the texture) darkest first. TUNE.
 PALETTES = {
@@ -59,6 +59,10 @@ PALETTES = {
     # breaks-02's dry sandbar hue at drought-01's drift shares, darkened from the overexposed photograph.
     "drift": [((0.580, 0.500, 0.370), 0.06), ((0.660, 0.570, 0.430), 0.16), ((0.730, 0.640, 0.500), 0.26),
               ((0.780, 0.700, 0.570), 0.29), ((0.820, 0.750, 0.630), 0.23)],
+    # A settlement's packed yard: limestone gravel over trodden dirt, a neutral grey no crop, grass or drought ground
+    # shares, so a yard reads from the air. No picture; the brief describes gravelled farmyards.
+    "yard": [((0.330, 0.300, 0.260), 0.10), ((0.440, 0.410, 0.360), 0.20), ((0.540, 0.515, 0.470), 0.32),
+             ((0.620, 0.600, 0.555), 0.26), ((0.700, 0.680, 0.635), 0.12)],
 }
 
 # The fields read too saturated from altitude: each colour is pulled this share toward the stubble and prairie mean at
@@ -152,6 +156,15 @@ def drift(rng):
     return relief(paint(field, PALETTES["drift"]), field, 0.025), 0.3 * dune + ripple
 
 
+def yard(rng):
+    # Trodden dark patches where wheels and stock wear the gravel through, a coarse gravel grain, a few weed tufts.
+    wear = band(rng, 64) + 0.4 * band(rng, 16)
+    gravel = band(rng, 0.75, 0.7)
+    weed = np.maximum(band(rng, 6, 0.6), 0) ** 3
+    field = wear + 0.7 * gravel - 0.8 * weed
+    return relief(paint(field, PALETTES["yard"]), field, 0.02), 0.3 * wear + gravel
+
+
 def smooth(lo, hi, x):
     t = np.clip((x - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
@@ -207,8 +220,10 @@ def junction(rng):
 OVERLAYS = {"plains_track_edge": track, "plains_track_junction": junction}
 
 GROUNDS = {"sand": prairie, "rock": breaks, "wheat_ripe": wheat("wheat_ripe"), "wheat_young": wheat("wheat_young"),
-           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift}
-GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"),)
+           "fallow": fallow, "stubble": stubble, "scoured": scoured, "beach": drift, "yard": yard}
+GROUPS = (("sand", "rock", "wheat_ripe", "wheat_young", "fallow", "stubble", "scoured", "beach"), ("yard",))
+# The overlays keep the seed they had before the yard's group, so their bytes do not move.
+OVERLAY_SEED = SEED + 1
 
 if __name__ == "__main__":
     ground_textures.main(sys.modules[__name__], sys.argv[1:])
