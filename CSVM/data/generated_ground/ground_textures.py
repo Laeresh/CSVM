@@ -25,7 +25,9 @@ A recipe module provides:
   OVERLAYS optional {file name: function(rng) -> RGBA strip, SIZE x SIZE/4} for overlays no ground owns.
   OVERLAY_SEED optional: the first overlay's seed, SEED plus the group count by default. A recipe that adds a
            group pins the old value so its overlays keep their bytes.
-  EDGE     the edge overlays' shape: `from`, the height (0 top, 1 bottom) its opaque ramp starts
+  ROWS     optional {kind: row period in metres}: kinds whose rows fade_rows takes out of the far levels.
+  ROW_FADE with ROWS, the rows' share kept at each of the HD picture's first mip levels; the runtime installs
+           <name>_<level>.png.bin over the levels it would box-filter.  EDGE     the edge overlays' shape: `from`, the height (0 top, 1 bottom) its opaque ramp starts
            at; `ramp`, how fast it turns opaque below that; `patches`, (gain, wavelength) noise
            layers that break the line into patches.
 """
@@ -121,6 +123,22 @@ def save(rgb, path):
     Image.fromarray(data, "RGBA" if data.shape[2] == 4 else "RGB").save(path, "PNG", optimize=True)
 
 
+def fade_rows(stem, period, keeps):
+    """Writes the HD picture's first mip levels as <stem>_<level>.png.bin, each keeping its share of the rows
+    `period` metres apart, and the original-resolution picture without them: at a metre a pixel they alias."""
+    big = np.asarray(Image.open(os.path.join(HERE, "hd", stem + ".png.bin"))).astype(float)
+    n = int(period * SCALE)
+    # A box one period long across the rows (down the image) takes them out and keeps the rest.
+    flat = sum(np.roll(big, s, 0) for s in range(-(n // 2), n - (n // 2))) / n
+
+    def shrink(pic, factor):
+        return Image.fromarray(np.clip(np.round(pic), 0, 255).astype(np.uint8)).resize((SIZE // factor, SIZE // factor), Image.BOX)
+
+    for level, keep in enumerate(keeps, 1):
+        shrink(keep * big + (1 - keep) * flat, 2 ** level).save(os.path.join(HERE, "hd", f"{stem}_{level}.png.bin"), "PNG", optimize=True)
+    shrink(flat, int(SCALE)).save(os.path.join(HERE, stem + ".png.bin"), "PNG", optimize=True)
+
+
 def main(recipe, argv):
     with open(os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json"), encoding="utf-8") as f:
         grounds = json.load(f)["grounds"]
@@ -157,6 +175,9 @@ def main(recipe, argv):
         big = Image.open(os.path.join(HERE, "hd", name + ".png.bin"))
         small = big.resize((big.width // int(SCALE), big.height // int(SCALE)), Image.BOX)
         small.save(os.path.join(HERE, name + ".png.bin"), "PNG", optimize=True)
+    for kind, period in getattr(recipe, "ROWS", {}).items():
+        for stem in (grounds[kind]["texture"], grounds[kind]["texture"] + "_normal"):
+            fade_rows(stem, period, recipe.ROW_FADE)
 
     if "--sheet" in argv:
         # Each texture tiled 2 x 2 at the original's size, an edge over the sand kind's ground.

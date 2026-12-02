@@ -72,6 +72,11 @@ for _kind, _share in MUTE.items():
     PALETTES[_kind] = [(tuple(c + _share * ((s + p) / 2 - c) for c, s, p in zip(rgb, PALETTES["stubble"][k][0], PALETTES["prairie"][k][0])), w)
                        for k, (rgb, w) in enumerate(PALETTES[_kind])]
 
+# The field kinds' rows, metres apart, and the share of them the HD picture's mip levels 1 and 2 keep. Rows four pixels
+# apart or closer alias into moire stripes at distance, so neither level nor the original-resolution picture keeps any. TUNE.
+ROWS = {"wheat_ripe": 2, "wheat_young": 2, "fallow": 2, "stubble": 2}
+ROW_FADE = (0.0, 0.0)
+
 # The desert's edge overlays. TUNE.
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
 

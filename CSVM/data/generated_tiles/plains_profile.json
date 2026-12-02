@@ -12,7 +12,7 @@
     "wheat_ripe": { "texture": "plains_wheat_ripe", "cover": "wheat", "cover_height": 0.8 },
     "wheat_young": { "texture": "plains_wheat_young", "cover": "wheat", "cover_height": 0.45 },
     "fallow": { "texture": "plains_fallow" },
-    "stubble": { "texture": "plains_stubble", "cover": "wheat", "cover_height": 0.2, "cover_keep": 0.45 },
+    "stubble": { "texture": "plains_stubble" },
     "scoured": { "texture": "plains_scoured" },
     "yard": { "texture": "plains_yard" }
   },
@@ -55,7 +55,8 @@
     "sand_per_ha": 6, "scrub_per_ha": 0, "scrub_set": "plains_scrub",
     "bed_bushes_per_ha": 0, "bed_bush_set": "plains_bed",
     "bed_trees_per_ha": 0, "bed_tree_set": "plains_bed_trees",
-    "bed_tree_models": []
+    "bed_tree_models": [],
+    "drop_models": ["palmtree1.flt", "palmtree2.flt", "palmtree3.flt"]
   },
   "jungle": { "valley_metres": 0, "valley_below": 0, "valley_soft": 20 },
   "beach_palms": { "texture": "", "metres": 0, "repeat_metres": 84, "clump_metres": 150, "clump_above": 1 },

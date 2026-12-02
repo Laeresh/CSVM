@@ -167,7 +167,9 @@ public static class GeneratedWorld
             }
             // The edge overlays ship none and keep the plain arm.
             var normal = ReadPng($"{folder}{generated}_normal.png.bin");
-            archive.AddGenerated(name, generated, image, normal);
+            // A field's rows fade in its own drawn far levels, where a recipe draws them (ground_textures.py fade_rows).
+            Image?[] Levels(string stem) => new[] { ReadPng($"{folder}{stem}_1.png.bin"), ReadPng($"{folder}{stem}_2.png.bin") };
+            archive.AddGenerated(name, generated, image, normal, Levels(generated), Levels($"{generated}_normal"));
             added++;
             normals += normal != null ? 1 : 0;
         }
@@ -2551,6 +2553,72 @@ public static class GeneratedWorld
         /// <summary>Whether the quad under a world point is a settlement's yard.</summary>
         internal bool YardUnder(float x, float z) => _yards != null
             && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
+
+        /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
+        /// tracked side's strip, each junction's rounded inside corner and every yard quad. The track's paint is opaque out to
+        /// 3.5 m, so a strip stops <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
+        internal Vector3[] Bare(float reach, float lift)
+        {
+            var corners = new List<Vector3>();
+            if (_tracks == null && _yards == null)
+            {
+                return corners.ToArray();
+            }
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent, w = 3.5f - reach;
+            Vector3 At(float x, float z) => new(x, HeightAt(x, z) + lift, z);
+            void Quad(float xa, float za, float xb, float zb)
+            {
+                Vector3 a = At(xa, za), b = At(xb, za), c = At(xb, zb), d = At(xa, zb);
+                corners.AddRange(new[] { a, b, c, a, c, d });
+            }
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    float lx = x0 + (qx * MeshMetres), lz = z0 + (qz * MeshMetres), hx = lx + MeshMetres, hz = lz + MeshMetres;
+                    if (YardAt(qx, qz))
+                    {
+                        Quad(lx, lz, hx, hz);
+                    }
+                    foreach (var (dx, dz) in Sides)
+                    {
+                        if (!TrackAt(qx, qz, dx, dz))
+                        {
+                            continue;
+                        }
+                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f;
+                        if (dx != 0)
+                        {
+                            Quad(Math.Min(ex, ex - (dx * w)), lz, Math.Max(ex, ex - (dx * w)), hz);
+                        }
+                        else
+                        {
+                            Quad(lx, Math.Min(ez, ez - (dz * w)), hx, Math.Max(ez, ez - (dz * w)));
+                        }
+                    }
+                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py draws it.
+                    foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                    {
+                        if (!TrackAt(qx, qz, sx, 0) || !TrackAt(qx, qz, 0, sz))
+                        {
+                            continue;
+                        }
+                        float cx = sx > 0 ? hx : lx, cz = sz > 0 ? hz : lz;
+                        const int Steps = 6;
+                        for (int k = 0; k < Steps; k++)
+                        {
+                            Vector3 Arc(int i)
+                            {
+                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = 5f + reach;
+                                return At(cx - (sx * (7.8f + (r * MathF.Cos(a)))), cz - (sz * (7.8f + (r * MathF.Sin(a)))));
+                            }
+                            corners.AddRange(new[] { At(cx, cz), Arc(k), Arc(k + 1) });
+                        }
+                    }
+                }
+            }
+            return corners.ToArray();
+        }
 
         /// <summary>Whether a yard quad draws the profile's yard ground rather than bare prairie.</summary>
         internal bool GravelAt(int qx, int qz) => YardAt(qx, qz) && _gravel![(qz * _quads) + qx];
