@@ -33,8 +33,8 @@ internal static class SoundPackSuites
         + "pack, Enhanced Sound's archive and flown engine slot play the pack's WAV of the same name while "
         + "Original Sound plays the archive's; the pack's override lies over the shipped tuning, so the "
         + "Enhanced engine slot takes its full-throttle pitch and its hit confirm pitch while Original Sound "
-        + "keeps the decoded pitch and the shipped confirm pitch; the override's volume and range blocks "
-        + "scale the engine definition under Enhanced Sound alone; the sound lab over the pack opens with no "
+        + "keeps the decoded pitch and the shipped confirm pitch; the override's volume block (by definition name) "
+        + "and range block (by WAV name) scale the engine definition under Enhanced Sound alone; the sound lab over the pack opens with no "
         + "unsaved changes and saves into the override alone, the shipped file unchanged, and an override "
         + "inside a zip turns Save off")]
     internal static void SoundPack(TestContext ctx)
@@ -62,7 +62,7 @@ internal static class SoundPackSuites
             WavWriter.Pcm16(samples, PackRate));
         string overridePath = Path.Combine(folder, HdSounds.OverrideName);
         File.WriteAllText(overridePath, FormattableString.Invariant(
-            $"{{ \"_about\": \"a generated pack\", \"enginePitchFull\": {OverridePitchFull}, \"hitConfirmPitch\": {OverrideConfirmPitch}, \"volume\": {{ \"{engineDef.Name}\": {OverrideVolume} }}, \"range\": {{ \"{engineDef.Name}\": {OverrideRange} }} }}"));
+            $"{{ \"_about\": \"a generated pack\", \"enginePitchFull\": {OverridePitchFull}, \"hitConfirmPitch\": {OverrideConfirmPitch}, \"volume\": {{ \"{engineDef.Name}\": {OverrideVolume} }}, \"range\": {{ \"{engineDef.WavName.ToUpperInvariant()}\": {OverrideRange} }} }}"));
         byte[] packData = new byte[samples.Length * 2];
         Buffer.BlockCopy(samples, 0, packData, 0, packData.Length);
 

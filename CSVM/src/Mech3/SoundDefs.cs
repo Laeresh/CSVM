@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Mech3;
 
@@ -163,21 +164,27 @@ public static class SoundDefs
         return groups;
     }
 
-    // "volume" multiplies VOLUME, "range" both RANGE radii.
+    // "volume" multiplies VOLUME, "range" both RANGE radii. The name is a definition, or a WAV as a
+    // pack file names it (HdSounds.KeyFor), which reaches every definition playing that WAV.
     private static void Scale(Dictionary<string, SoundDef> defs, string block, string name, float value, string origin)
     {
-        if (!defs.TryGetValue(name, out var def))
+        var hits = defs.TryGetValue(name, out var named)
+            ? new List<SoundDef> { named }
+            : defs.Values.Where(d => Extraction.HdSounds.KeyFor(d.WavName) == Extraction.HdSounds.KeyFor(name)).ToList();
+        if (hits.Count == 0)
         {
-            CSVM.Utils.Log.Warn("sound", $"{origin} {block} names no sound definition: {name}");
-            return;
+            CSVM.Utils.Log.Warn("sound", $"{origin} {block} names no sound definition or WAV: {name}");
         }
-        if (block == "volume")
+        foreach (var def in hits)
         {
-            def.Volume *= value;
-            return;
+            if (block == "volume")
+            {
+                def.Volume *= value;
+                continue;
+            }
+            def.RangeMin *= value;
+            def.RangeMax *= value;
         }
-        def.RangeMin *= value;
-        def.RangeMax *= value;
     }
 
     // An enhanced_sound.json's "volume" and "range" blocks ({ "snd_x": factor }) as (block, sound,
