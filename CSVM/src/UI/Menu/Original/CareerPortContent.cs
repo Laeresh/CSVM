@@ -66,39 +66,6 @@ internal static class CareerPortContent
         string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
         + (BrokerLine(state) is { } broker ? " " + broker : string.Empty);
 
-    /// <summary>The logbook Market tab's table, BUY's or <paramref name="sell"/>'s: each row's port page key, cells and
-    /// refusal. BUY is the shelf's rounds and rockets, then the market's guns and engines; SELL the hold's crates, then its
-    /// parts, rounds and rockets. Airframes, the gang's planes and the prizes are the Aircraft and Zeppelin tabs', and the
-    /// brig the Crew tab's. A trade row's key is its <see cref="TradeLines"/> index with no found plane asking.</summary>
-    public static List<(string Key, string Text, string? Why)> MarketLines(CareerFeature career, CareerState state, bool sell)
-    {
-        ArgumentNullException.ThrowIfNull(career);
-        ArgumentNullException.ThrowIfNull(state);
-        var lines = new List<(string Key, string Text, string? Why)>();
-        var shelf = sell ? new List<(AmmoLine? Rounds, string? Rocket)>() : ShelfLines(state);
-        for (int i = 0; i < shelf.Count; i++)
-        {
-            lines.Add((CareerPortPage.ShelfRowPrefix + i.ToString(CultureInfo.InvariantCulture), ShelfText(career, state, shelf[i]), Short(state, Price(state, shelf[i]))));
-        }
-
-        // The sale's prize rows run two a found plane, two a zeppelin, two a crate kind, three a captive, then the planes.
-        var spoils = state.Spoils;
-        int crates = 2 * (spoils.FoundPlanes.Count + spoils.ZeppelinPrizes.Count);
-        int cratesEnd = CareerPrizesContent.CaptiveTop(state);
-        int hold = cratesEnd + (3 * spoils.Captives.Count) + state.Planes.Count;
-        int airframes = state.Voyage.Shelf.Airframes.Count() + state.Voyage.Shelf.Used.Count;
-        var trade = TradeLines(career, state, !sell, null, _ => { });
-        for (int i = 0; i < trade.Count; i++)
-        {
-            if (sell ? (i >= crates && i < cratesEnd) || i >= hold : i >= airframes)
-            {
-                lines.Add((CareerPortPage.TradeRowPrefix + i.ToString(CultureInfo.InvariantCulture), trade[i].Text, trade[i].Why));
-            }
-        }
-
-        return lines;
-    }
-
     /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
     /// offers, each the plane it sells as. SELL is the found planes marked PRIZE, then the gang's planes. Each line keeps its
     /// <see cref="TradeLines"/> key and refusal, a found plane's SELL IT and KEEP IT both, with no found plane asking.</summary>

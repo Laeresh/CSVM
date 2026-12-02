@@ -3146,171 +3146,208 @@ public class OriginalLogbookTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
-        Mount(state);
+        var line = Mount(state);
         Press(shell, OriginalLogbookScreen.TabKey(4));
-        int before = int.Parse(CareerPortContent.MarketLines(career, state, sell: false)[0].Text.Split('\t')[0], System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Contains("On the shelf: " + before.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+        int before = state.Voyage.Shelf.PackagesOf(line);
+        PickMarket(shell, career, i => i.Rounds == line);
+        Assert.Contains(Lines(shell), l => l.StartsWith("On the shelf: " + before.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
-        Deal(shell, career, sell: false, l => l.Key == CareerPortPage.ShelfRowPrefix + "0");
-        Assert.Contains("On the shelf: " + (before - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+        Press(shell, CareerMarketSpread.BuyKey);
+        Assert.Contains(Lines(shell), l => l.StartsWith("On the shelf: " + (before - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheMarketSpread_BuysRoundsARocketAGunAndAnEngine_IntoTheHold()
+    public void TheMarketSpread_IsOneTable_OfTheShelfAndTheHold_UnderFourFilters()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var line = Mount(state);
+        state.Hold.AddRounds(line, PortShelf.RoundsPerPackage(line.Calibre) * 7 / 5);
+        state.Hold.AddGuns(new GunStock(2, Damaged: true), 1);
+        state.Spoils.StowCrates(GoodsKind.Liquor, 2);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+
+        // The four paper tabs stand over the left page, EVERYTHING on: one line a stock, the rounds' Hold and Shelf both.
+        var tabs = Enumerable.Range(0, 4).Select(f => Row(shell, CareerMarketSpread.FilterPrefix + f.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
+        Assert.Equal(new[] { "EVERYTHING", "AMMUNITION", "PARTS", "CARGO" }, tabs.Select(r => r.Label));
+        Assert.All(tabs, r => Assert.True(r.Y < CareerLogbookChrome.PageY && r.X >= CareerLogbookChrome.LeftPageX, r.Key));
+        var items = CareerMarketContent.Items(career, state, MarketFilter.Everything);
+        Assert.Equal(items.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
+        Assert.Single(items, i => i.Rounds == line);
+        var rounds = items.Single(i => i.Rounds == line);
+        Assert.Equal("1.4", CareerMarketContent.Cells(state, rounds)[0]);
+        Assert.Equal(state.Voyage.Shelf.PackagesOf(line).ToString(System.Globalization.CultureInfo.InvariantCulture), CareerMarketContent.Cells(state, rounds)[2]);
+        Assert.Contains(items, i => i.Gun is { Damaged: true } && i.Shelf == 0);
+        Assert.Contains("Hold", Lines(shell));
+        Assert.Contains("Shelf", Lines(shell));
+
+        // Each filter keeps its kind; the triggers step them, wrapping.
+        foreach (var (filter, kind) in new[] { (1, MarketFilter.Ammunition), (2, MarketFilter.Parts), (3, MarketFilter.Cargo) })
+        {
+            Press(shell, CareerMarketSpread.FilterPrefix + filter.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var shown = CareerMarketContent.Items(career, state, kind);
+            Assert.NotEmpty(shown);
+            Assert.All(shown, i => Assert.Equal(kind, i.Kind));
+            Assert.Equal(shown.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
+        }
+
+        shell.Step(new MenuCommands { NextFilter = true });
+        Assert.Equal(items.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
+        shell.Step(new MenuCommands { PreviousFilter = true });
+        Assert.Equal(new[] { "Liquor" }, MarketRows(shell).Select(r => r.Label));
+    }
+
+    [Fact]
+    public void TheMarketSpread_BuysAPackageARackAGunAndAnEngine_AndSellsAPackageAndAll()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
-        Mount(state);
+        var line = Mount(state);
         Press(shell, OriginalLogbookScreen.TabKey(4));
-        Assert.Equal(OriginalScreen.CareerPort, shell.Screen);
+        int per = PortShelf.RoundsPerPackage(line.Calibre);
 
-        // BUY's table down the left page: the shelf's rounds and rockets, then the market's guns and engines; no airframe.
-        var lines = CareerPortContent.MarketLines(career, state, sell: false);
-        var shelf = CareerPortContent.ShelfLines(state);
-        Assert.Equal(shelf.Count + state.Voyage.Shelf.Guns.Count() + state.Voyage.Shelf.Engines.Count(), lines.Count);
-        Assert.DoesNotContain(lines, l => l.Text.Contains("airframe", StringComparison.Ordinal));
-        var items = MarketRows(shell);
-        Assert.Equal(lines.Take(items.Count).Select(l => l.Text.Split('\t')[1]), items.Select(r => r.Label));
-        Assert.All(items, r => Assert.True(OnPage(r, right: false), r.Key));
-        Assert.Contains("THE MARKET", Lines(shell));
-
-        // The first line is picked: its name heads the right page, BUY under it keyed as the port page keys the line.
-        Assert.Contains(Lines(shell, page: true), l => l.Text == lines[0].Text.Split('\t')[1]);
-        var buy = Row(shell, lines[0].Key);
-        Assert.Equal("BUY", buy.Label);
-        Assert.True(OnPage(buy, right: true) && buy.Enabled);
-
-        // A package of rounds, a rack of rockets, a gun and an engine: each takes its price and lands in the hold.
-        var lot = shelf.First(s => s.Rounds != null);
-        int cash = state.Ledger.Cash, rounds = state.Hold.RoundsOf(lot.Rounds!.Value);
-        Deal(shell, career, sell: false, l => l.Key == CareerPortPage.ShelfRowPrefix + shelf.IndexOf(lot).ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal((cash - CareerPortContent.Price(state, lot), rounds + PortShelf.RoundsPerPackage(lot.Rounds.Value.Calibre)),
-            (state.Ledger.Cash, state.Hold.RoundsOf(lot.Rounds.Value)));
+        int cash = state.Ledger.Cash;
+        PickMarket(shell, career, i => i.Rounds == line);
+        Press(shell, CareerMarketSpread.BuyKey);
+        Assert.Equal((cash - state.Market.PackageBuyPrice(line), per), (state.Ledger.Cash, state.Hold.RoundsOf(line)));
 
         string rocket = state.Voyage.Shelf.RocketStock.First(p => state.Voyage.Shelf.RacksOf(p.Key, state.Tunes) > 0).Key;
-        int rack = state.Tunes.RocketRack(rocket);
-        (cash, int rockets) = (state.Ledger.Cash, state.Hold.RocketsOf(rocket));
-        Deal(shell, career, sell: false, l => l.Text.Split('\t')[1] == career.RocketLabel(rocket));
-        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), rockets + rack), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
+        cash = state.Ledger.Cash;
+        PickMarket(shell, career, i => i.Rocket == rocket);
+        Press(shell, CareerMarketSpread.BuyKey);
+        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), state.Tunes.RocketRack(rocket)), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
 
         var gun = new GunStock(state.Voyage.Shelf.Guns.First().Key);
-        (cash, int guns) = (state.Ledger.Cash, state.Hold.GunsOf(gun));
-        Deal(shell, career, sell: false, l => l.Text.Split('\t')[1] == CareerWords.GunName(gun));
-        Assert.Equal((cash - state.Market.BuyPrice(gun.CataloguePrice), guns + 1), (state.Ledger.Cash, state.Hold.GunsOf(gun)));
+        cash = state.Ledger.Cash;
+        PickMarket(shell, career, i => i.Gun == gun);
+        Press(shell, CareerMarketSpread.BuyKey);
+        Assert.Equal((cash - state.Market.BuyPrice(gun.CataloguePrice), 1), (state.Ledger.Cash, state.Hold.GunsOf(gun)));
 
         var engine = state.Voyage.Shelf.Engines.First().Key;
-        (cash, int engines) = (state.Ledger.Cash, state.Hold.EnginesOf(engine));
-        Deal(shell, career, sell: false, l => l.Text.Split('\t')[1] == CareerWords.EngineName(engine));
-        Assert.Equal((cash - state.Market.BuyPrice(engine.CataloguePrice), engines + 1), (state.Ledger.Cash, state.Hold.EnginesOf(engine)));
+        PickMarket(shell, career, i => i.Engine == engine);
+        Press(shell, CareerMarketSpread.BuyKey);
+        Assert.Equal(1, state.Hold.EnginesOf(engine));
+
+        // SELL takes a package, the part left after it, then nothing; SELL ALL empties a line.
+        state.Hold.AddRounds(line, per / 2);
+        cash = state.Ledger.Cash;
+        PickMarket(shell, career, i => i.Rounds == line);
+        Press(shell, CareerMarketSpread.SellKey);
+        Assert.Equal((cash + state.Market.RoundsSalePrice(line, per), per / 2), (state.Ledger.Cash, state.Hold.RoundsOf(line)));
+        Press(shell, CareerMarketSpread.SellAllKey);
+        Assert.Equal(0, state.Hold.RoundsOf(line));
+
+        state.Hold.AddGuns(gun, 2);
+        PickMarket(shell, career, i => i.Gun == gun);
+        Press(shell, CareerMarketSpread.SellAllKey);
+        Assert.Equal(0, state.Hold.GunsOf(gun));
         Assert.True(career.Open(state.Name));
-        Assert.Equal((rockets + rack, engines + 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
+        Assert.Equal((state.Tunes.RocketRack(rocket), 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
     }
 
     [Fact]
-    public void TheMarketSpread_SellsTheHoldsPartsRoundsRocketsAndCrates_ButNoPlaneOrPrize()
+    public void TheMarketSpread_BuyAll_TakesWhatTheCashCovers()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
-        Assert.NotNull(career.CompleteSortie(contract, CareerPoseAid.PrizeHaul(state)));
-        var gun = new GunStock(2);
-        var engine = EngineStock.Of(state.Planes[0].Build.Airframe, 3);
-        var lot = Mount(state);
-        string rocket = state.Tunes.RocketPrices.Keys.Min(StringComparer.Ordinal)!;
-        state.Hold.AddGuns(gun, 2);
-        state.Hold.AddEngines(engine, 1);
-        int package = PortShelf.RoundsPerPackage(lot.Calibre);
-        state.Hold.AddRounds(lot, 2 * package);
-        state.Hold.AddRockets(rocket, 2);
+        var line = Mount(state);
+        int price = state.Market.PackageBuyPrice(line);
+        Assert.True(state.Voyage.Shelf.PackagesOf(line) >= 2, "the pose needs two packages on the shelf");
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash - ((2 * price) - 1));
         Press(shell, OriginalLogbookScreen.TabKey(4));
-        Press(shell, CareerMarketSpread.SellKey);
+        PickMarket(shell, career, i => i.Rounds == line);
 
-        // SELL's table: the hold's crates and stocks. The found planes, the zeppelin, the brig and the gang's planes stay off.
-        var lines = CareerPortContent.MarketLines(career, state, sell: true);
-        var names = lines.Select(l => l.Text.Split('\t')[1]).ToList();
-        Assert.Contains("THE HOLD", Lines(shell));
-        Assert.Equal(names.Take(MarketRows(shell).Count), MarketRows(shell).Select(r => r.Label));
-        Assert.Contains(CareerWords.GunName(gun), names);
-        Assert.Contains(CareerWords.EngineName(engine), names);
-        Assert.Contains("Valuables crate", names);
-        Assert.DoesNotContain(names, n => n.Contains("SELL", StringComparison.Ordinal) || n.Contains("KEEP", StringComparison.Ordinal)
-            || n.StartsWith("Zeppelin", StringComparison.Ordinal) || n.StartsWith("RANSOM", StringComparison.Ordinal)
-            || n.StartsWith("RECRUIT", StringComparison.Ordinal) || n.StartsWith("RELEASE", StringComparison.Ordinal));
-        Assert.DoesNotContain(names, n => state.Planes.Any(p => p.Build.Name == n) || state.Spoils.FoundPlanes.Any(p => p.Build.Name == n));
-        Assert.NotEmpty(state.Spoils.FoundPlanes);
-        Assert.NotEmpty(state.Spoils.Captives);
-
-        // A gun, an engine, a package of rounds, the rockets short of a rack and a crate: each leaves the hold for its price.
-        var (cash, held) = (state.Ledger.Cash, state.Hold.GunsOf(gun));
-        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.GunName(gun));
-        Assert.Equal((cash + state.Market.SellPrice(gun.CataloguePrice, part: true), held - 1), (state.Ledger.Cash, state.Hold.GunsOf(gun)));
-        Assert.Equal("SELL", MarketPlaque(shell, career, sell: true).Label);
-
-        (cash, held) = (state.Ledger.Cash, state.Hold.EnginesOf(engine));
-        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.EngineName(engine));
-        Assert.Equal((cash + state.Market.SellPrice(engine.CataloguePrice, part: true), held - 1), (state.Ledger.Cash, state.Hold.EnginesOf(engine)));
-
-        (cash, held) = (state.Ledger.Cash, state.Hold.RoundsOf(lot));
-        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.RoundsName(career, lot));
-        Assert.Equal((cash + state.Market.RoundsSalePrice(lot, package), held - package), (state.Ledger.Cash, state.Hold.RoundsOf(lot)));
-
-        (cash, held) = (state.Ledger.Cash, state.Hold.RocketsOf(rocket));
-        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == career.RocketLabel(rocket));
-        int sold = Math.Min(held, state.Tunes.RocketRack(rocket));
-        Assert.Equal((cash + state.Market.RocketsSalePrice(rocket, sold), held - sold), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
-
-        (cash, int crates) = (state.Ledger.Cash, state.Spoils.Crates[GoodsKind.Valuables]);
-        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == "Valuables crate");
-        Assert.Equal((cash + state.Market.CargoPrice(GoodsKind.Valuables), crates - 1), (state.Ledger.Cash, state.Spoils.Crates[GoodsKind.Valuables]));
-        Assert.NotEmpty(state.Spoils.FoundPlanes);
+        Press(shell, CareerMarketSpread.BuyAllKey);
+        Assert.Equal(PortShelf.RoundsPerPackage(line.Calibre), state.Hold.RoundsOf(line));
+        Assert.Equal(price - 1, state.Ledger.Cash);
     }
 
     [Fact]
-    public void TheMarketSpread_GreysABuyTheCashCannotCover_UnderThePortsRefusal()
+    public void TheMarketSpread_GreysABuyTheCashCannotCover_UnderTheRefusal()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
         state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash);
         Press(shell, OriginalLogbookScreen.TabKey(4));
+        PickMarket(shell, career, i => i.Gun != null);
 
-        var lines = CareerPortContent.MarketLines(career, state, sell: false);
-        Assert.All(lines, l => Assert.Equal(CareerWords.NoCash, l.Why));
-        Assert.False(Row(shell, lines[0].Key).Enabled);
+        Assert.False(Row(shell, CareerMarketSpread.BuyKey).Enabled);
+        Assert.False(Row(shell, CareerMarketSpread.BuyAllKey).Enabled);
+        Assert.False(Row(shell, CareerMarketSpread.SellKey).Enabled);
         Assert.Contains(Lines(shell, page: true), l => l.Text == CareerWords.NoCash + "." && l.Colour == CareerLogbookChrome.Alarm);
-        Assert.All(MarketRows(shell), r => Assert.Contains(Lines(shell, page: false), l => l.Text == r.Label && l.Colour == CareerLogbookChrome.Faded));
-
-        // A press on the greyed BUY changes nothing.
         int entries = state.Ledger.Entries.Count;
-        Press(shell, lines[0].Key);
+        Press(shell, CareerMarketSpread.BuyKey);
         Assert.Equal(entries, state.Ledger.Entries.Count);
     }
 
     [Fact]
-    public void TheMarketSpread_SubTabsSwitchTheTable_EachAtItsTopWithItsFirstLinePicked()
+    public void TheMarketSpread_APressFromThePad_GoesOnToBuy_ThenRightToBuyAll_AndDownToSell()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.Hold.AddGuns(new GunStock(2), 1);
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        var line = Mount(state);
+        state.Hold.AddRounds(line, 10);
         Press(shell, OriginalLogbookScreen.TabKey(4));
-        var buy = CareerPortContent.MarketLines(career, state, sell: false);
-        var tabs = new[] { Row(shell, CareerMarketSpread.BuyKey), Row(shell, CareerMarketSpread.SellKey) };
-        Assert.Equal(new[] { "BUY", "SELL" }, tabs.Select(r => r.Label));
-        Assert.All(tabs, r => Assert.True(r.Y < CareerLogbookChrome.PageY && r.X >= CareerLogbookChrome.LeftPageX, r.Key));
+        int at = PickMarket(shell, career, i => i.Rounds == line);
+        Assert.Equal(CareerMarketSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture), shell.FocusedKey);
 
-        Press(shell, CareerMarketSpread.ItemRowPrefix + "1");
-        Press(shell, CareerMarketSpread.SellKey);
-        var sell = CareerPortContent.MarketLines(career, state, sell: true);
-        Assert.Equal(sell.Select(l => l.Text.Split('\t')[1]), MarketRows(shell).Select(r => r.Label));
-        Assert.Contains("THE HOLD", Lines(shell));
-        Assert.Contains("Held", Lines(shell));
-        Assert.Equal("SELL", Row(shell, sell[0].Key).Label);
-        Assert.DoesNotContain("THE MARKET", Lines(shell));
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerMarketSpread.BuyKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Assert.Equal(CareerMarketSpread.BuyAllKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(CareerMarketSpread.SellAllKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { MoveX = -1 });
+        Assert.Equal(CareerMarketSpread.SellKey, shell.FocusedKey);
+    }
 
-        Press(shell, CareerMarketSpread.BuyKey);
-        Assert.Equal(buy.Take(MarketRows(shell).Count).Select(l => l.Text.Split('\t')[1]), MarketRows(shell).Select(r => r.Label));
-        Assert.Equal("BUY", Row(shell, buy[0].Key).Label);
-        Assert.Contains("THE MARKET", Lines(shell));
+    [Fact]
+    public void TheMarketSpread_ADoubleClickOnTheShelfBuys_OnTheHoldSells_AndShiftMovesTen()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Mount(state);
+        var gun = new GunStock(state.Voyage.Shelf.Guns.First().Key);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        int at = PickMarket(shell, career, i => i.Gun == gun);
+        var row = Row(shell, CareerMarketSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var (holdEnd, shelfStart, shelfEnd) = CareerMarketSpread.CellBounds(row.X);
+        float y = row.Y + (row.Height / 2f), shelfX = (shelfStart + shelfEnd) / 2f, holdX = holdEnd - 6f;
+
+        // A single click picks and moves nothing; its double buys one off the shelf.
+        ClickWith(shell, shelfX, y);
+        Assert.Equal(0, state.Hold.GunsOf(gun));
+        ClickWith(shell, shelfX, y, doubled: true);
+        Assert.Equal(1, state.Hold.GunsOf(gun));
+
+        // A double on the Hold cell sells it back.
+        ClickWith(shell, holdX, y, doubled: true);
+        Assert.Equal(0, state.Hold.GunsOf(gun));
+
+        // Shift on the Shelf cell buys ten, as far as the shelf goes; Shift on SELL sells ten, as far as the hold goes.
+        int shelf = state.Voyage.Shelf.GunsOf(gun.Calibre);
+        ClickWith(shell, shelfX, y, shift: true);
+        Assert.Equal(Math.Min(10, shelf), state.Hold.GunsOf(gun));
+        var sell = Row(shell, CareerMarketSpread.SellKey);
+        ClickWith(shell, sell.X + 4f, sell.Y + (sell.Height / 2f), shift: true);
+        Assert.Equal(0, state.Hold.GunsOf(gun));
+    }
+
+    [Fact]
+    public void TheMarketSpread_WritesTheDataFilesTextOverTheOriginals_AndCargoFromIt()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Spoils.StowCrates(GoodsKind.Medicine, 1);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        PickMarket(shell, career, i => i.Crate == GoodsKind.Medicine);
+        string text = CareerMarketTexts.Shipped.For("cargo:Medicine")!;
+        var spread = shell.Compose().Overlays.SelectMany(o => o.Lines).Where(l => l.Italic).Select(l => l.Text.Replace('\n', ' ')).ToList();
+        Assert.Contains(text, spread);
+        Assert.Contains(Lines(shell), l => l.StartsWith("The port pays " + CareerWords.Money(state.Market.CargoPrice(GoodsKind.Medicine)), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -3658,23 +3695,22 @@ public class OriginalLogbookTests
     private static System.Collections.Generic.List<OriginalRow> MarketRows(OriginalShell shell) =>
         shell.Rows.Where(r => r.Key.StartsWith(CareerMarketSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
 
-    // The Market spread's BUY or SELL plaque on its picked line.
-    private static OriginalRow MarketPlaque(OriginalShell shell, CareerFeature career, bool sell)
+    // Picks the Market table's line that `match` finds under EVERYTHING, scrolled into view, and answers its index.
+    private static int PickMarket(OriginalShell shell, CareerFeature career, Func<MarketItem, bool> match)
     {
-        var keys = CareerPortContent.MarketLines(career, career.Current!, sell).Select(l => l.Key).ToHashSet();
-        return shell.Rows.Single(r => keys.Contains(r.Key));
-    }
-
-    // Picks the Market table's line that `match` finds, scrolled into view, and presses its live BUY or SELL.
-    private static void Deal(OriginalShell shell, CareerFeature career, bool sell, Func<(string Key, string Text, string? Why), bool> match)
-    {
-        var lines = CareerPortContent.MarketLines(career, career.Current!, sell);
-        int at = lines.FindIndex(l => match(l));
+        Press(shell, CareerMarketSpread.FilterPrefix + "0");
+        int at = CareerMarketContent.Items(career, career.Current!, MarketFilter.Everything).FindIndex(i => match(i));
         Assert.True(at >= 0, "no such line");
         shell.Lists.Single(l => l.Key == CareerLogbookChrome.ListKey).ScrollTo(at);
         Press(shell, CareerMarketSpread.ItemRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.True(Row(shell, lines[at].Key).Enabled, lines[at].Text);
-        Press(shell, lines[at].Key);
+        return at;
+    }
+
+    // A pointer press and release at an authored point, the press a double-click's second or with Shift held.
+    private static void ClickWith(OriginalShell shell, float x, float y, bool doubled = false, bool shift = false)
+    {
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, true, true, DoubleClicked: doubled, Shift: shift) });
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
     }
 
     // The cutaway's highlight frame drawn on the Zeppelin spread.

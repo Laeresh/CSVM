@@ -387,6 +387,22 @@ public sealed class CareerFeature : IMenuFeature
     public string RocketLabel(string weaponId) =>
         _stock.Value?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label ?? weaponId;
 
+    /// <summary>Rocket <paramref name="weaponId"/>'s row in the Ammo Selection screen's rocket table, the index its langui
+    /// strings take (<c>docs/formats/campaign-screens.md</c>). It is -1 where the table lacks it or none was read.</summary>
+    public int RocketRow(string weaponId)
+    {
+        var table = _stock.Value?.Options.PylonOrdnance;
+        for (int i = 0; table != null && i < table.Count; i++)
+        {
+            if (table[i].Id == weaponId)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>Writes the open career to its save.</summary>
     public void Save()
     {

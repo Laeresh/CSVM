@@ -40,6 +40,10 @@ public interface IOriginalScreenHost
     /// <summary>The pointer's last authored position, or null when the seat has none.</summary>
     (float X, float Y)? Pointer { get; }
 
+    /// <summary>How the row being activated was pressed: by the pointer, a double-click, Shift held. A plain key press
+    /// outside a pointer's activation.</summary>
+    OriginalPress Press => default;
+
     /// <summary>The device a host's copy hint names, the one the seat last moved.</summary>
     CopyWay CopyWay { get; }
 
@@ -165,3 +169,7 @@ public interface IOriginalScreenModule
     /// being the shell's to draw last and nothing under it focused.</summary>
     void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers);
 }
+
+/// <summary>How a press went down. <paramref name="Pointer"/> is the pointer's rather than a key's or a pad's,
+/// <paramref name="Double"/> a double-click's second and <paramref name="Shift"/> one with the Shift key held.</summary>
+public readonly record struct OriginalPress(bool Pointer, bool Double, bool Shift);

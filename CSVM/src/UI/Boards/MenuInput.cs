@@ -109,6 +109,13 @@ public sealed class MenuInput
     /// <summary>The forward half of <see cref="PreviousTab"/>.</summary>
     public bool NextTab;
 
+    /// <summary>Step a page's filter back or on (edges): the pad's left and right trigger. Under <see cref="PreviousTab"/>'s
+    /// text entry rule.</summary>
+    public bool PreviousFilter;
+
+    /// <summary>The forward half of <see cref="PreviousFilter"/>.</summary>
+    public bool NextFilter;
+
     /// <summary>−1 toward a list's head, +1 toward its foot, 0 none (auto-repeat already applied). It is the
     /// right stick's vertical, which scrolls a menu's list without moving the cursor.</summary>
     public int Scroll;
@@ -176,7 +183,7 @@ public sealed class MenuInput
     private ulong _typedFrame = TypedText.Live.Frame;
 
     private bool _acceptPrev, _backPrev, _padBackPrev, _startPrev, _loadoutPrev, _presetsPrev;
-    private bool _erasePrev, _unbindPrev, _previousTabPrev, _nextTabPrev;
+    private bool _erasePrev, _unbindPrev, _previousTabPrev, _nextTabPrev, _previousFilterPrev, _nextFilterPrev;
     private int _dirPrev, _dirXPrev, _dirPadPrev, _dirPadXPrev, _scrollPrev;
 
     // The stick profile revision this seat's menu rows were last merged from.
@@ -445,6 +452,14 @@ public sealed class MenuInput
         NextTab = nextTab && !_nextTabPrev && !TextEntry;
         _nextTabPrev = nextTab;
 
+        bool previousFilter = _live.Held(InputAction.MenuPreviousFilter);
+        PreviousFilter = previousFilter && !_previousFilterPrev && !TextEntry;
+        _previousFilterPrev = previousFilter;
+
+        bool nextFilter = _live.Held(InputAction.MenuNextFilter);
+        NextFilter = nextFilter && !_nextFilterPrev && !TextEntry;
+        _nextFilterPrev = nextFilter;
+
         bool unbind = RawUnbind();
         Unbind = unbind && !_unbindPrev;
         _unbindPrev = unbind || Utils.LoadGate.Closed;
@@ -463,6 +478,8 @@ public sealed class MenuInput
         _presetsPrev = RawPresets();
         _previousTabPrev = RawPreviousTab();
         _nextTabPrev = RawNextTab();
+        _previousFilterPrev = _live.Held(InputAction.MenuPreviousFilter);
+        _nextFilterPrev = _live.Held(InputAction.MenuNextFilter);
         _unbindPrev = RawUnbind() || Utils.LoadGate.Closed;
         _dirPrev = RawDir();
         if (_dirPrev != 0)
@@ -488,7 +505,7 @@ public sealed class MenuInput
         // screen is not read as the press that hands the hints to the other device.
         _device.Observe(_keysOnly.Current, _padOnly.Current, Keyboard, _sticksOnly.Current);
         Accept = KeylessAccept = Back = PadBack = Start = Loadout = Presets = Unbind = DeviceMoved = false;
-        PreviousTab = NextTab = false;
+        PreviousTab = NextTab = PreviousFilter = NextFilter = false;
     }
 
     // The letters, the digit row, the space bar and then the punctuation, in that order. The

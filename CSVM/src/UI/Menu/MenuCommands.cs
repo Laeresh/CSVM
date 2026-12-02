@@ -25,13 +25,13 @@ public interface IMenuInputSource
 
 /// <summary>The pointer half of one seat's commands, in window pixels; the active presentation
 /// maps it into its own canvas (the Original presentation through <see cref="Boards.BoardFit"/>). A
-/// source with no pointer reports null, not a zeroed position. <paramref name="Wheel"/> is the
-/// wheel's steps this frame, positive toward a list's foot; a presentation turns it into list
-/// steps over whatever list the pointer stands on. <paramref name="RightPressed"/> is the
-/// secondary button as a held state and not an edge, which is all the one screen that reads it
-/// needs; it drives no command of its own.</summary>
+/// source with no pointer reports null, not a zeroed position. The <paramref name="Wheel"/> is the
+/// wheel's steps this frame, positive toward a list's foot, which a presentation turns into steps of the list under it.
+/// The secondary button, <paramref name="RightPressed"/>, is a held state driving no command, all the one screen
+/// reading it needs. A <paramref name="DoubleClicked"/> click came soon after the last and near it, a
+/// <paramref name="Shift"/> one with the Shift key held.</summary>
 public readonly record struct MenuPointer(
-    float X, float Y, bool Pressed, bool Clicked, int Wheel = 0, bool RightPressed = false);
+    float X, float Y, bool Pressed, bool Clicked, int Wheel = 0, bool RightPressed = false, bool DoubleClicked = false, bool Shift = false);
 
 /// <summary>
 /// One frame of one seat's semantic menu commands, already device-neutral: cursor steps arrive
@@ -76,6 +76,12 @@ public sealed record MenuCommands
 
     /// <summary>Step to the next tab of a tabbed screen (edge), under <see cref="PreviousTab"/>'s rule.</summary>
     public bool NextTab { get; init; }
+
+    /// <summary>Step a page's filter back (edge), such as the Market tab's, under <see cref="PreviousTab"/>'s rule.</summary>
+    public bool PreviousFilter { get; init; }
+
+    /// <summary>Step a page's filter on (edge), under <see cref="PreviousTab"/>'s rule.</summary>
+    public bool NextFilter { get; init; }
 
     /// <summary>Scroll the screen's list without moving the cursor: −1 toward its head, +1 toward its
     /// foot, 0 none (auto-repeat already applied). The pad's right stick.</summary>

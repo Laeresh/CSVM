@@ -54,6 +54,10 @@ internal class CareerLogbookPage
     {
     }
 
+    /// <summary>Steps the page's filter one way, <paramref name="direction"/> -1 or 1 (the pad's triggers); false where the
+    /// page has none, the default.</summary>
+    public virtual bool StepFilter(int direction) => false;
+
     /// <summary>Back on the page; false leaves it to the router, which closes the log onto the chart.</summary>
     public virtual bool Back() => false;
 

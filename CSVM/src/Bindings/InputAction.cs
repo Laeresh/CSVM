@@ -205,4 +205,9 @@ public enum InputAction
     // because the enum is positional.
     MenuScrollUp,
     MenuScrollDown,
+
+    // Stepping a career page's filter, the Market tab's (PLAN-career-logbook C39), on the pad's triggers. A menu
+    // action with no keyboard default, where the filter tabs are rows. Appended because the enum is positional.
+    MenuPreviousFilter,
+    MenuNextFilter,
 }

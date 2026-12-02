@@ -276,6 +276,11 @@ public static class DefaultBindings
         b.Stick(InputAction.MenuScrollUp, JoyAxis.RightY, -1, MenuStickDeadzone);
         b.Stick(InputAction.MenuScrollDown, JoyAxis.RightY, 1, MenuStickDeadzone);
 
+        // The filter pair, on the triggers, which no other menu action reads (flight's throttle and the free camera's
+        // speed are other contexts). The keyboard reaches the filter tabs as rows.
+        b.Stick(InputAction.MenuPreviousFilter, JoyAxis.TriggerLeft, 1, TriggerThreshold);
+        b.Stick(InputAction.MenuNextFilter, JoyAxis.TriggerRight, 1, TriggerThreshold);
+
         // Joining is any control on a pad no seat owns yet, which is a gesture rather than a
         // binding: every control it watches already belongs to another menu action here.
         b.Leave(InputAction.MenuJoin);

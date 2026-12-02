@@ -1,0 +1,10 @@
+{
+  "texts": {
+    "cargo:Fuel": "Drums of aviation spirit. Every port with a mooring mast takes them, and none asks where they were filled.",
+    "cargo:Munitions": "Shells and cartridges stencilled for somebody's army. A militia quartermaster pays without reading the stencil.",
+    "cargo:MachineParts": "Bearings, gears and spare cylinders packed in grease. A shipyard town never has enough of them.",
+    "cargo:Liquor": "Bottled under a label nobody checks. Dear where a nation has gone dry, cheap where it has not.",
+    "cargo:Medicine": "Quinine, iodine and morphine in rattling cases. Worth most where the fighting has been heaviest.",
+    "cargo:Valuables": "Bullion, bonds and jewellery out of a strongroom. Light to carry, and easy to sell to the right buyer."
+  }
+}

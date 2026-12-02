@@ -126,7 +126,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 36. ☑ Debrief on the stamped chart
 37. ☑ Refit: the blueprint and the work order
 38. ☑ Market economy: packages, no salvage mark
-39. ☐ The Market spread redrawn on the prototype's table
+39. ☑ The Market spread redrawn on the prototype's table
 
 ### Wave D, the changeover
 
@@ -3339,7 +3339,34 @@ short. The salvage page's picks still put parts in the hold, now unmarked; `Care
 `CareerBrokerTests` assert the mark and change with it. The tunes' shelf caps are in lots and rockets
 today and become package counts; any economy retune beyond that is out of scope.
 
-## C39 ☐ The Market spread redrawn on the prototype's table
+## C39 ☑ The Market spread redrawn on the prototype's table
+
+**Landed.** The Market tab is one Hold | Item | Shelf | Price table under four filter tabs, the pick on the right page.
+- `CareerMarketContent` (new) builds the table, one `MarketItem` a stock across the shelf and the hold, and holds its prices,
+  buys and sales, flavour text, figures and fits; `CareerPortContent.MarketLines` is gone, and the spread trades through
+  `CareerFeature` rather than the port page's keys.
+- `CareerMarketTexts` (new) reads `CSVM/data/market_texts.json`: our texts by item key, overriding the original's prose;
+  it carries the six cargo texts. The original's prose is `IDS_AMMODESCRIPTION`, `IDS_ROCKETDESCRIPTION` (by
+  `CareerFeature.RocketRow`) and `IDS_GUNDESCRIPTION` (`HangarDescriptions.GunProse`); engines have none of their own (the
+  game's is per airframe), so they show the file's text or nothing.
+- The right page: the name, the text (five lines, the rest scrolled as `LM_PROSE`), the figures as bars off the launch's
+  `WeaponDefs` (armour and health damage, fire rate or a rocket's blast, each a share of its class's most), the facts, the
+  port's and broker's lines, the refusal, then BUY | BUY ALL over SELL | SELL ALL.
+- Input: a key or pad press on a line goes on to BUY; a double-click on the Shelf cell buys one, on the Hold cell sells one;
+  Shift with a click there or on BUY or SELL moves ten. `MenuPointer` gained `DoubleClicked` and `Shift` (`PointerSeat`
+  reads them, 0.4 s and 6 px), the shell hands them to the activated row as `IOriginalScreenHost.Press`. LT and RT step
+  the filter: new menu actions `MenuPreviousFilter`/`MenuNextFilter` on the triggers, unbound in the menu before, carried
+  as `MenuCommands.PreviousFilter`/`NextFilter` to `CareerLogbookPage.StepFilter`.
+- A rocket's name is the Ammo Selection dropdown's (`High explosive`, `Armor-piercing`), so the rocket and the rounds of
+  one kind differ only by the rounds' calibre.
+
+**Verified.** On lb-c39: the complete unit set 9986 (6 skipped) before the last layout change, then `-Quick` passed (units
+1804, engine 13); new `CareerMarketContentTests`, the rewritten `TheMarketSpread_*` tests in `OriginalLogbookTests`, the
+double-click case in `MenuCueTableTests` and the trigger rows in `MenuInputBindingTests`. `-Filter menu-original,career,menu`
+engine 77 passed and `career-worlds` failed, the cargo raid escort red the career branch already has (C38). Captures
+`.scratch/c39/market-buy.png` and `market-sell.png` (1920x1080) in the lb-c39 worktree.
+
+**Original approach (kept for reference).**
 
 **Goal.** The Market tab is the prototype's: one table, Hold | Item | Shelf | Price, a line per item,
 filtered by paper tabs, with the item on the right page and its BUY and SELL buttons. The user's notes

@@ -97,7 +97,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, _contracts),
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, hangar),
             OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome, crew, Port),
-            OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, Port),
+            OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome),
             OriginalScreen.CareerZeppelin => new CareerZeppelinSpread(this, career, _chrome),
             OriginalScreen.CareerAircraft => new CareerAircraftSpread(this, career, _chrome, Port),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
@@ -417,6 +417,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         OpenTab((tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length);
         return true;
     }
+
+    /// <summary>Steps the showing page's filter, <paramref name="direction"/> -1 or 1 (<see cref="CareerLogbookPage.StepFilter"/>);
+    /// false where the page has none.</summary>
+    public bool StepFilter(int direction) => SortiePage == null && direction != 0 && (Page?.StepFilter(Math.Sign(direction)) ?? false);
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -986,8 +990,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The Market spread's poses over the port aid. Market-buy leaves the cash at the first lot's price and picks
-    // the first part, so its BUY greys. Market-sell stocks the hold with guns, an engine, rockets and crates, on SELL.
+    // The Market spread's poses over the port aid. Market-buy picks the first part and leaves the cash a dollar short of
+    // it, so its BUY greys over the refusal. Market-sell stocks the hold with a package and a part of rounds, guns,
+    // an engine, rockets and crates, the rounds picked.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
@@ -997,20 +1002,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         var state = _career.Current!;
+        var line = state.Voyage.Shelf.SpecialistStock.FirstOrDefault().Key;
         if (sell)
         {
+            state.Hold.AddRounds(line, PortShelf.RoundsPerPackage(line.Calibre) * 7 / 5);
             state.Hold.AddGuns(new GunStock(2), 3);
             state.Hold.AddEngines(EngineStock.Of(state.Planes[0].Build.Airframe, 3), 1);
             state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.Min(StringComparer.Ordinal)!, 4);
             state.Spoils.StowCrates(GoodsKind.Valuables, 2);
         }
-        else if (CareerPortContent.ShelfLines(state).FirstOrDefault() is { Rounds: not null } lot)
+
+        var items = CareerMarketContent.Items(_career, state, MarketFilter.Everything);
+        if (!sell && items.FirstOrDefault(i => i.Kind == MarketFilter.Parts) is { } part && CareerMarketContent.BuyPrice(state, part) is { } price)
         {
-            state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash - CareerPortContent.Price(state, lot));
+            state.Ledger.TrySpend(state.Day, LedgerCategory.Market, Math.Max(0, state.Ledger.Cash - (price - 1)), "aid");
         }
 
-        var lines = CareerPortContent.MarketLines(_career, state, sell);
-        ((CareerMarketSpread)_pages[4]).Show(sell, sell ? 0 : Math.Max(0, lines.FindIndex(l => l.Key.StartsWith(CareerPortPage.TradeRowPrefix, StringComparison.Ordinal))));
+        int pick = sell ? items.FindIndex(i => i.Rounds == line) : items.FindIndex(i => i.Kind == MarketFilter.Parts);
+        ((CareerMarketSpread)_pages[4]).Show(MarketFilter.Everything, Math.Max(0, pick));
         return true;
     }
 

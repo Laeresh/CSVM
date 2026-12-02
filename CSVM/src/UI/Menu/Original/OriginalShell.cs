@@ -453,6 +453,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // frame while the button is down and fires only when the button comes up still on it. A press
     // released anywhere else fires nothing.
     private string? _armed;
+    // How the armed press went down (a double-click, Shift held), and so how the row it fires was pressed while it is
+    // activated. Every other press is a plain one.
+    private OriginalPress _armedPress;
+    private OriginalPress _press;
     // Which bitmap the pointer wears. It answers an enter or a leave and is recomputed only when
     // the pointer moves. A screen drawn under a still pointer keeps the bitmap it arrived with.
     private bool _pointerLive;
@@ -1150,6 +1154,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             if (pointer.Clicked && !dragging && over >= 0 && rows[over].Enabled)
             {
                 _armed = rows[over].Key;
+                _armedPress = new OriginalPress(true, pointer.DoubleClicked, pointer.Shift);
             }
 
             bool onArmed = _armed != null && over >= 0 && rows[over].Enabled && rows[over].Key == _armed;
@@ -1175,7 +1180,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                     _focus[(int)_screen] = focus;
                 }
 
+                _press = _armedPress;
                 exit = Activate(rows[over], cues, byPointer: true);
+                _press = default;
                 changed = true;
                 rows = Rows;
                 focus = EnsureFocus(rows);
@@ -1243,7 +1250,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         // A tab step changes the screen, so the frame's Accept and Back are not read against it.
         bool tabbed = exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousTab != commands.NextTab
             && Logbook is { } logbook && logbook.StepTab(commands.NextTab ? 1 : -1);
-        if (tabbed)
+        bool filtered = !tabbed && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousFilter != commands.NextFilter
+            && Logbook is { } book && book.StepFilter(commands.NextFilter ? 1 : -1);
+        if (tabbed || filtered)
         {
             cues.Add(OriginalCues.Click);
             changed = true;
@@ -2122,6 +2131,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     int IOriginalScreenHost.FocusBeforeDialog => _box.FocusBefore;
 
     (float X, float Y)? IOriginalScreenHost.Pointer => _pointer;
+
+    OriginalPress IOriginalScreenHost.Press => _press;
 
     CSVM.Flight.Hangar.CustomPlaneStore? IOriginalScreenHost.CampaignPlanes => Campaign.Planes;
 
