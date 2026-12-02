@@ -924,6 +924,7 @@ public partial class Launcher : Node3D
     // sidecar's flush-interval loss bound (HitchSidecar's own doc) covers instead.
     public override void _ExitTree()
     {
+        Log.WriteDirect();
         Mech3.ShaderTwins.StopWarm();
         SweepXrShaderCache();
         // ⚠ Do not move this below the teardown calls, nor out of here. The engine disposes the

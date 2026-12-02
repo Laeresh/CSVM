@@ -1938,7 +1938,7 @@ public sealed class ClutterBuilder
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Name = Sanitize(kind.Label),
         };
-        mmi.SetInstanceShaderParameter("node_bias", NodeBiasOf(kind));
+        ClutterInstances.SetNodeBias(mmi, NodeBiasOf(kind));
         return mmi;
     }
 
@@ -1969,7 +1969,7 @@ public sealed class ClutterBuilder
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Name = Sanitize(kind.Label + "_" + meshIndex),
         };
-        mmi.SetInstanceShaderParameter("node_bias", NodeBiasOf(kind));
+        ClutterInstances.SetNodeBias(mmi, NodeBiasOf(kind));
         return mmi;
     }
 

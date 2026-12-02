@@ -3614,7 +3614,8 @@ internal static class GraphicsSwitchSuites
         + "on a machine whose ordinary frame is slow as well; "
         + "the stall reaches the sim clock's accumulator as no step; a pause the player had up stands "
         + "after the cover drops; with no pause state the clock is held and put back as it was; and the "
-        + "load warm-up's hidden TAA frame is raised once by an Original process alone")]
+        + "load warm-up's hidden TAA frame is raised once by an Original process, and by an Enhanced "
+        + "load before its build while no Enhanced frame has drawn")]
     internal static void SwitchCoverOrder(TestContext ctx)
     {
         var flying = CoverRun(ctx, paused: false, FastFrames);
@@ -3795,9 +3796,9 @@ internal static class GraphicsSwitchSuites
         view.Free();
     }
 
-    // The load warm-up's hidden TAA frame: raised once by an Original process that has drawn no
-    // Enhanced frame, and never by an Enhanced one. Freed before it draws, so this shard builds no
-    // advanced variants.
+    // The load warm-up's hidden TAA frame: raised once by an Original process with no Enhanced frame
+    // drawn, and by an Enhanced load before its build. Freed before it draws, so this shard builds
+    // no advanced variants.
     private static void AdvancedVariantFrame(TestContext ctx)
     {
         bool wasEnhanced = GraphicsMode.Enhanced;
@@ -3815,6 +3816,12 @@ internal static class GraphicsSwitchSuites
             bool again = EnhancedLook.WarmAdvancedVariants(host);
             ctx.Check(!underEnhanced && first && !again && view is { UseTaa: true } && Mech3.ShaderTwins.EnhancedDrawn,
                 $"an Original process with no Enhanced frame raises one hidden TAA viewport, once (Enhanced {underEnhanced}, first {first}, again {again}, TAA {view?.UseTaa})");
+            GraphicsMode.Set(true);
+            bool drawnLoad = EnhancedLook.WarmAdvancedVariants(host, beforeEnhancedLoad: true);
+            Mech3.ShaderTwins.EnhancedDrawn = false;
+            bool freshLoad = EnhancedLook.WarmAdvancedVariants(host, beforeEnhancedLoad: true);
+            ctx.Check(!drawnLoad && freshLoad && host.GetChildCount() == 2,
+                $"an Enhanced load raises it before its build only while no Enhanced frame has drawn (drawn {drawnLoad}, fresh {freshLoad})");
         }
         finally
         {

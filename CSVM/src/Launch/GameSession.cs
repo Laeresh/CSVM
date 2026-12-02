@@ -1494,6 +1494,29 @@ public partial class GameSession : Node3D
         return _gatedScan;
     }
 
+    // An Enhanced load's first frame would build every shader's advanced variants alone, 5 to 7 s.
+    // Raised before the world's shaders exist, the render thread builds them beside the rest of the load.
+    // ⚠ Upload the chapter's textures first: each upload waits on the device lock every variant build holds.
+    // Both modes upload them, so a session holds the same textures whichever mode it was launched in.
+    private void RaiseAdvancedVariantsEarly(BuildState state)
+    {
+        if (state.Gamez is not { } gamez || state.Textures is not { } textures)
+        {
+            return;
+        }
+
+        long start = Stopwatch.GetTimestamp();
+        textures.DecodeHdAhead(gamez.TextureNames);
+        int uploaded = gamez.TextureNames.Count(name => textures.Find(name) != null);
+        double uploadMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (GraphicsMode.Enhanced && _xrRig == null && EnhancedLook.WarmAdvancedVariants(this, beforeEnhancedLoad: true))
+        {
+            // The build holds the main thread until it ends, so the hidden frame is drawn here.
+            RenderingServer.ForceDraw(false);
+            Log.Info("world", $"advanced variants: raised before the world build, {uploaded} texture(s) uploaded first in {uploadMs:0} ms");
+        }
+    }
+
     // The whole warm-up at once, while the load screen is still up (--shader-warmup=load).
     private void WarmShadersNow()
     {
@@ -1734,6 +1757,7 @@ public partial class GameSession : Node3D
             voiceClips = CombatVoice.SessionPrewarmNames(
                 state.Zrdr, state.MissionZrdr, voiceDefs, voiceGroups, extraAccents, seatPilots);
         }
+        RaiseAdvancedVariantsEarly(state);
         var worldOtherSpan = StartupProfile.Open();
         var session = WorldSession.Build(
             new WorldSession.Options
