@@ -214,12 +214,7 @@ public static class CareerSorties
             return null;
         }
 
-        var slug = new LoadoutChoice();
-        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
-        {
-            slug.SetPylon(pylon, LoadoutChoice.None);
-        }
-
+        var slug = Slug();
         var seats = new List<CareerSeatSpec> { SeatOf(career.Planes[captain], captain, slug) with { Pilot = SortieOrder.PilotOf(career.Hands.Captain, career.Tunes) } };
         if (wingman is { } w)
         {
@@ -229,6 +224,36 @@ public static class CareerSorties
         return new CareerSortieSpec(0, 0, 0, seats.Count - 1, seats, PilotDeath: career.Options.PilotDeath,
             SecondChances: career.Options.SecondChances, Ironman: career.Options.Ironman);
     }
+
+    /// <summary>The gang planes a Legends mission's co-op guests fly (phase 6 decision 11), one per guest in join order.
+    /// The host picks each in <paramref name="picks"/>, or leaves it <see cref="Campaign.CoopPlanePool.Unpicked"/>.
+    /// They settle among the spares as the campaign's co-op settles its hangar (<see cref="Campaign.CoopPlanePool.Resolve"/>).
+    /// A spare can fly and <paramref name="sortie"/> seats it nowhere. Each loads slug and no rockets and carries no pilot.
+    /// Null with <paramref name="refusal"/> for a pick that is no spare or a guest left without one.</summary>
+    public static List<CareerSeatSpec>? LegendsSpares(CareerState career, CareerSortieSpec sortie, IReadOnlyList<int> picks, out string? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(picks);
+        var seated = (sortie.Seats ?? Array.Empty<CareerSeatSpec>()).Select(s => s.Plane).ToHashSet();
+        var spares = Enumerable.Range(0, career.Planes.Count).Where(p => !seated.Contains(p) && SortieOrder.Offered(career.Planes[p])).ToList();
+        // The pool compares by name; a plane's index is its unique name here, since two gang planes may share one.
+        var planes = Campaign.CoopPlanePool.Resolve(spares.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(),
+            picks.Select(p => p == Campaign.CoopPlanePool.Unpicked ? p : spares.IndexOf(p)).ToList());
+        refusal = picks.Any(p => p != Campaign.CoopPlanePool.Unpicked && !spares.Contains(p)) ? "A guest's plane is no spare"
+            : planes.Any(p => p < 0) ? "No spare plane for every guest"
+            : null;
+        return refusal != null ? null : planes.Select(p => SeatOf(career.Planes[spares[p]], spares[p], Slug())).ToList();
+    }
+
+    /// <summary><paramref name="sortie"/> with each of <paramref name="guests"/>, network seats in join order, in the spare at
+    /// the same place of <paramref name="spares"/> (<see cref="LegendsSpares"/>). The spares sit after the gang's own seats
+    /// and the authored wingman's seat stays the gang's (phase 6 decision 10). A guest past the spares flies none.</summary>
+    public static CareerSortieSpec SeatLegendsGuests(CareerSortieSpec sortie, IReadOnlyList<int> guests, IReadOnlyList<CareerSeatSpec> spares) =>
+        sortie with
+        {
+            Seats = (sortie.Seats ?? Array.Empty<CareerSeatSpec>())
+                .Concat(guests.Zip(spares, (guest, spare) => spare with { Pilot = null, Guest = guest })).ToList(),
+        };
 
     /// <summary>Why career seat <paramref name="seat"/> of <paramref name="sortie"/> takes no co-op guest, or null when it
     /// does. Only an AI wingman's seat takes one (phase 6 decision 11): never the captain's, a spare or a duel's.</summary>
@@ -419,4 +444,16 @@ public static class CareerSorties
         : injury == InjuryOutcome.Killed ? "the captain is killed"
         : injury == InjuryOutcome.BadlyHurt ? "the captain is badly hurt"
         : null;
+
+    // A Legends seat's loads until C22's page picks them: slug in the guns and nothing on the pylons.
+    private static LoadoutChoice Slug()
+    {
+        var slug = new LoadoutChoice();
+        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
+        {
+            slug.SetPylon(pylon, LoadoutChoice.None);
+        }
+
+        return slug;
+    }
 }

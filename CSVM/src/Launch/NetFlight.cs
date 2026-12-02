@@ -327,9 +327,11 @@ internal sealed class NetFlight
 
     /// <summary>A co-op career host's wire (phase 6 decision 11), <see cref="TakeCoopLaunch"/>'s field. Each guest takes
     /// the wingman seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies its career plane.
-    /// Answers <paramref name="sortie"/> so seated, which the launch spec flies and <see cref="TellCareer"/> tells.</summary>
+    /// Answers <paramref name="sortie"/> so seated, which the launch spec flies and <see cref="TellCareer"/> tells. A Legends
+    /// act's guests fly <paramref name="spares"/> beside the gang's seats instead (B14).</summary>
     public CareerSortieSpec TakeCareerCoopLaunch(MenuNetLaunch? net, IReadOnlyList<string> planes, IReadOnlyList<LoadoutChoice?> fits,
-        IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats)
+        IReadOnlyList<Flight.Hangar.CustomPlaneDef?> customs, CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats,
+        IReadOnlyList<CareerSeatSpec>? spares = null)
     {
         TakeCoopLaunch(net, planes, fits, customs, "", null, null);
         _career = null;
@@ -338,7 +340,7 @@ internal sealed class NetFlight
             return sortie;
         }
 
-        (_roster, var seated) = SeatFields.CareerGuestField(_roster, sortie, guestSeats);
+        (_roster, var seated) = SeatFields.CareerGuestField(_roster, sortie, guestSeats, spares);
         _career = new Session.Career.CareerCoopWord("", null, seated);
         return seated;
     }

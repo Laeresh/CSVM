@@ -136,8 +136,11 @@ public sealed record CareerSortieExit(
     IReadOnlyList<int>? GuestSeats = null) : MenuExit;
 
 /// <summary>A Legends act's story mission launch (phase 6 B11): its <c>cm_sequence</c> position and the career seats
-/// (<c>CareerSorties.LegendsOf</c>). Then one <see cref="MenuSeatChoice"/> per joined human, seat 0 the captain's.</summary>
-public sealed record LegendsMissionExit(int MissionSeq, CareerSortieSpec Sortie, IReadOnlyList<MenuSeatChoice> Seats) : MenuExit;
+/// (<c>CareerSorties.LegendsOf</c>). Then one <see cref="MenuSeatChoice"/> per joined human, seat 0 the captain's. A co-op
+/// host's launch carries the door's wire in <paramref name="Net"/> and each joined guest's spare in join order in
+/// <paramref name="Spares"/> (<c>CareerSorties.LegendsSpares</c>, B14).</summary>
+public sealed record LegendsMissionExit(int MissionSeq, CareerSortieSpec Sortie, IReadOnlyList<MenuSeatChoice> Seats,
+    MenuNetLaunch? Net = null, IReadOnlyList<CareerSeatSpec>? Spares = null) : MenuExit;
 
 /// <summary>A co-op guest's launch of its host's career sortie: the host's <paramref name="Word"/>, the network
 /// <paramref name="Seat"/> the host gave this machine, and the door's wire. Nothing on this machine keeps a career.</summary>

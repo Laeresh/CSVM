@@ -12,8 +12,9 @@ using CSVM.Spec;
 namespace CSVM.Session.Career;
 
 /// <summary>A co-op host's career sortie as its guests build it: the world, a <c>--career-seed=</c> launch's seed, and
-/// the launch spec with every seat. The stage a generated world flies rides in <see cref="CareerSortieSpec.Generated"/>.</summary>
-public sealed record CareerCoopWord(string Chapter, ulong? CareerSeed, CareerSortieSpec Sortie);
+/// the launch spec with every seat. The stage a generated world flies rides in <see cref="CareerSortieSpec.Generated"/>.
+/// A Legends act's story mission names its <c>cm_sequence</c> position in <paramref name="Legends"/> (B14).</summary>
+public sealed record CareerCoopWord(string Chapter, ulong? CareerSeed, CareerSortieSpec Sortie, int? Legends = null);
 
 /// <summary>
 /// A career sortie carried to co-op guests, engine-free. The host's launch spec is the whole input of a sortie. The
@@ -26,11 +27,16 @@ public static class CareerCoop
 {
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = false };
 
-    /// <summary>The word a co-op host's launch of <paramref name="spec"/> sends, or null outside a career sortie. The
+    /// <summary>The word a co-op host's launch of <paramref name="spec"/> sends, or null outside a career sortie or act. The
     /// stage the host flies replaces the sortie's own, so a seed launch's flags and a menu sortie's world both cross.</summary>
     public static CareerCoopWord? Of(SessionSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        if (spec.World.Legends is { } seats && spec.World.CampaignMissionSeq is { } seq)
+        {
+            return new CareerCoopWord(spec.World.Chapter, null, seats, seq);
+        }
+
         if (spec.World.CareerSortie is not { } sortie)
         {
             return null;
@@ -47,9 +53,15 @@ public static class CareerCoop
     public static SessionSpec? GuestSpec(SessionSpec cli, CareerCoopWord word, int seat)
     {
         ArgumentNullException.ThrowIfNull(word);
-        return word.Sortie.Seats?.FirstOrDefault(s => s.Guest == seat) is { } flown
-            ? SessionSpec.FromCareerGuest(cli, word.Chapter, word.CareerSeed, word.Sortie, flown)
-            : null;
+        if (word.Sortie.Seats?.FirstOrDefault(s => s.Guest == seat) is not { } flown)
+        {
+            return null;
+        }
+
+        // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
+        return word.Legends is { } seq
+            ? SessionSpec.FromLegends(cli, seq, word.Sortie, new[] { StockAirframes.Node(flown.Build.Airframe) }, new[] { flown.Fit }, new CustomPlaneDef?[] { flown.Build })
+            : SessionSpec.FromCareerGuest(cli, word.Chapter, word.CareerSeed, word.Sortie, flown);
     }
 
     /// <summary><paramref name="word"/> as one line of JSON.</summary>
@@ -66,6 +78,8 @@ public static class CareerCoop
             {
                 w.WriteNumber("careerSeed", careerSeed);
             }
+
+            WriteInt(w, "legends", word.Legends);
 
             w.WriteNumber("job", s.Job);
             w.WriteNumber("threat", s.Threat);
@@ -146,7 +160,7 @@ public static class CareerCoop
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
                 o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean());
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
-                o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie);
+                o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

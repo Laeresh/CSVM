@@ -769,7 +769,9 @@ public partial class GameSession : Node3D
             campaign.EndsOnPlayerDeath = !_spec.World.NoCrashLoss;
         }
 
-        _legends = _campaign != null && _spec.World.Legends is { } legends ? new LegendsFlight(legends) : null;
+        _legends = _campaign != null && _spec.World.Legends is { } legends
+            ? new LegendsFlight(legends, _wire.Link is { IsHost: false } guestLink ? guestLink.LocalSeat : null) { SendWord = word => _wire.World?.SendCareerWord(word) }
+            : null;
 
         // Resolved once here rather than per death: a kill must not reach the disk.
         _pilotName = _campaign?.PilotName
@@ -1454,9 +1456,10 @@ public partial class GameSession : Node3D
         _careerSortieEnded?.Invoke(ending);
     }
 
-    // The gang planes' reports read while their aircraft live: the captain's seat and the mission's wingman block.
+    // The gang planes' reports read while their aircraft live: the captain's seat, the mission's wingman block, each guest's.
     private void StepLegends() =>
-        _legends?.Step(_rigs.Count > 0 ? _rigs[0].Controller : null, _campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName));
+        _legends?.Step(_rigs.Count > 0 ? _rigs[0].Controller : null, _campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName),
+            seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null);
 
     // A launch with no menu has nothing to take over on black, so the fade lifts under the pause
     // board. Its Restart rebuilds the sortie and its Exit leaves, as after a crash.
@@ -2920,6 +2923,10 @@ public partial class GameSession : Node3D
         if (_career != null && _wire.World is { } careerWorld)
         {
             careerWorld.CareerWord = _career.TakeWord;
+        }
+        else if (_legends != null && _wire.World is { } legendsWorld)
+        {
+            legendsWorld.CareerWord = _legends.TakeWord;
         }
         // Zeppelin vs Zeppelin, once the hulls, their pools and the world's wire stand.
         _dogfight?.WireZeppelinVersus(new VersusDirector.ZeppelinVersusWireInputs

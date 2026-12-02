@@ -2266,9 +2266,15 @@ public partial class Launcher : Node3D
         _careerFlown = null;
         _legendsFlown = true;
         _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, null, _exitDestination) : null;
+
+        // A co-op host seats each joined guest in its spare (B14), and tells the guests the mission it flies.
+        var sortie = legends.Net != null
+            ? _net.TakeCareerCoopLaunch(legends.Net, planes, fits, customs, legends.Sortie, null, legends.Spares ?? System.Array.Empty<CareerSeatSpec>())
+            : legends.Sortie;
         // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
-        OpenCareer()?.MarkLaunch(legends.MissionSeq, legends.Sortie);
-        _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, legends.Sortie, planes, fits, customs);
+        OpenCareer()?.MarkLaunch(legends.MissionSeq, sortie);
+        _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, sortie, planes, fits, customs);
+        _net.TellCareer(_spec);
         StepSortieSeed();
         BindMenuPads(pads);
         BeginLaunch();

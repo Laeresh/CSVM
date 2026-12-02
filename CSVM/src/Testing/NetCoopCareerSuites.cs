@@ -5,7 +5,9 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
+using CSVM.Mech3;
 using CSVM.Net;
+using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -51,6 +53,12 @@ internal static class NetCoopCareerSuites
     // The trapeze's whole hang and drop with room to spare, in fixed steps.
     private const int DropSteps = 60 * 20;
 
+    // A Legends guest's spare: a Bloodhawk, which no gang seat flies, so the guest's airframe shows.
+    private const int SpareBloodhawk = 3;
+
+    // The longest a story mission's ending takes past its win, the leaving hold included: 60 s of fixed steps.
+    private const int EndSteps = 60 * 60;
+
     [Suite("net-coop-career",
         "the --career-seed=14136 C3 patrol flown as a co-op career by a host and one guest over a lossy loopback: the "
         + "guest's door hears the host's sortie and builds the same mission, AI spawn order and zeppelin from it with no "
@@ -81,6 +89,120 @@ internal static class NetCoopCareerSuites
             ctx.Check(host.Site.Targets.Count > 0 && Placed(host) == Placed(guest) && guest.Site.Targets.All(t => t.Pool != null),
                 $"the guest places every target where the host does ({host.Site.Targets.Count} target(s): host [{Placed(host)}] | guest [{Placed(guest)}])");
         });
+
+    [Suite("net-coop-legends",
+        "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
+        + "on either end: the guest's door hears the host's mission and seats, and flies the host's pick among the gang's spares, "
+        + "a Bloodhawk with its stored nose wear, while the host chases a copy of it; both ends fly the mission's wingman block "
+        + "in the gang's second plane; the guest's damage and spent rounds reach the host as report words, the host's docking "
+        + "win ends the mission with a row for the spare with no pilot, the guest raises no ending of its own, and the result "
+        + "lands the spare's new damage in the career's hangar")]
+    internal static void CCoopLegends(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireZrdrEntry(ctx.Zrdr, CampaignSequence.FileName);
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var stock = StockLoadouts.Load();
+        var builds = new[] { (10, "Legend One"), (10, "Legend Two"), (SpareBloodhawk, "Legend Spare") }.Select(p =>
+        {
+            var build = new CustomPlaneDef { Name = p.Item2, Airframe = p.Item1, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+            build.Guns[0] = new GunChoice(2, false);
+            return build;
+        }).ToArray();
+        // In memory alone: nothing here opens a store, so no user://Careers file is written.
+        var gang = CareerState.New("Legends Coop Suite", 7, builds, CareerTunes.Quiet with { LegendsOn = true });
+        gang.AdvanceDays(21);
+        gang.Planes[2].Damage(ArmourZone.Nose, 2);
+        int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
+        var seats = CareerSorties.LegendsOf(gang, 0, 1, pilot, out string? refusal);
+        var spares = seats is { } legends ? CareerSorties.LegendsSpares(gang, legends, new[] { 2 }, out refusal) : null;
+        if (gang.Legends.Running?.NextMission is not { } seq || seats == null || spares == null)
+        {
+            ctx.Check(false, $"the act runs and seats the captain, a wingman and the guest's spare ({refusal})");
+            return;
+        }
+
+        var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2414));
+        var host = Door(mesh[0]);
+        var guest = Door(mesh[1]);
+        var ambient = NetCombatSuites.Ambient.Save();
+        Ends? hostEnd = null;
+        Ends? guestEnd = null;
+        try
+        {
+            host.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
+            host.Offer(SessionAdvertMessage.NoMission, "Host", 1);
+            guest.OpenJoin();
+            Pump(SettleSteps, host, guest);
+            host.ShowCoop(NetCoopScreen.FlightCheck, SessionAdvertMessage.NoMission, 0, 1 << CoopGuestPick.StarterAirframe);
+            Pump(SettleSteps, host, guest);
+            guest.Pick.Set(CoopGuestPick.StarterAirframe, true);
+            Pump(SettleSteps, host, guest);
+            if (!guest.IsCoopGuest || !host.CoopAllReady)
+            {
+                ctx.Check(false, $"the guest joins the host's co-op door and is Ready ({guest.Stage}, ready {host.CoopAllReady})");
+                return;
+            }
+
+            // The host's launch, the launcher's way: the co-op field, the guest in its spare, the mission and seats told.
+            var launch = host.BuildLaunch()!;
+            var cli = SessionSpec.Parse(new[] { "--mute", "--no-pads" });
+            var captain = seats.Value.Seats![0];
+            var (field, _) = SeatFields.CoopLaunchField(host, launch.Transport, new[] { StockAirframes.Node(captain.Build.Airframe) },
+                new[] { captain.Fit }, stock);
+            var (roster, seated) = SeatFields.CareerGuestField(field, seats.Value, null, spares);
+            var hostSpec = SessionSpec.FromLegends(cli, seq, seated, new[] { StockAirframes.Node(captain.Build.Airframe) },
+                new[] { captain.Fit }, new CustomPlaneDef?[] { captain.Build });
+            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec)!));
+            hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
+                seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
+            for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)
+            {
+                hostEnd.Session._PhysicsProcess(GameClock.FixedDt);
+                host.Step(GameClock.FixedDt);
+                guest.Step(GameClock.FixedDt);
+            }
+
+            var exit = guest.CareerGuestExit();
+            var guestSpec = exit == null ? null : CareerCoop.GuestSpec(cli, exit.Word, exit.Seat);
+            ctx.Check(exit is { Seat: 1, Word.Legends: var told } && told == seq && guestSpec?.World.Legends != null && guestSpec.World.CareerSortie == null,
+                $"the guest's door hears the host's Legends mission {exit?.Word.Legends} and its seats, the guest's in seat {exit?.Seat}");
+            if (exit == null || guestSpec == null)
+            {
+                return;
+            }
+
+            var word = exit.Word.Sortie;
+            guestEnd = Ends.Open(ctx, guestSpec, exit.Net.Transport, isHost: false, HostSeed + 1, null, null,
+                seat => SeatFields.CareerSeatFor(word, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(word, seat)?.Build);
+            if (!hostEnd.Built || !guestEnd.Built || hostEnd.Session.Legends is not { } hostLegends || guestEnd.Session.Legends is not { } guestLegends)
+            {
+                ctx.Check(false, $"both Legends sessions build (host {hostEnd.Built}, guest {guestEnd!.Built})");
+                return;
+            }
+
+            var ends = new[] { hostEnd, guestEnd };
+            var doors = new[] { host, guest };
+            foreach (var end in ends)
+            {
+                if (end.Session.Cutscene?.Skip() == true)
+                {
+                    end.Session._Process(GameClock.FixedDt);
+                }
+            }
+
+            Fly(SettleSteps, ends, doors);
+            LegendsGuest(ctx, gang, seated, hostEnd, guestEnd, hostLegends, guestLegends, ends, doors);
+        }
+        finally
+        {
+            guestEnd?.Close();
+            hostEnd?.Close();
+            ambient.Restore();
+            guest.Discard();
+            host.Discard();
+        }
+    }
 
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
@@ -315,6 +437,67 @@ internal static class NetCoopCareerSuites
                   && result.Planes[0] is { Plane: 0, Crashed: true } && result.Planes[0].Pilot == seated.Seats[0].Pilot?.Id,
             $"and the guest's spare with its kill and no injury, beside the captain's own row ({result?.Planes.Count} row(s))");
         ctx.Note($"guest fold: zones [{string.Join(",", zones)}], rounds {rounds}, spare kills {second?.Kills}");
+    }
+
+    // The guest flies its spare with the spare's wear beside the gang's wingman. Its damage and rounds reach the host's
+    // ending, which the career lands in its hangar.
+    private static void LegendsGuest(TestContext ctx, CareerState gang, CareerSortieSpec seated, Ends hostEnd, Ends guestEnd,
+        LegendsFlight hostLegends, LegendsFlight guestLegends, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var spare = seated.Seats![2];
+        string node = StockAirframes.Node(spare.Build.Airframe);
+        var own = guestEnd.Session.Rigs[0].Controller;
+        var copy = hostEnd.Session.SeatRigs.ElementAtOrDefault(1)?.Controller;
+        var captain = hostEnd.Session.Rigs[0].Controller;
+        ctx.Check(spare is { Guest: 1, Pilot: null } && own?.Stats?.NodeName == node && copy?.Stats?.NodeName == node && copy.RemoteOwned
+                  && ReferenceEquals(hostLegends.Aircraft[2], copy) && ReferenceEquals(guestLegends.Aircraft[2], own) && guestLegends.Aircraft[0] == null,
+            $"the guest flies the gang's spare {node} and the host's Legends seats a copy of it ({own?.Stats?.NodeName}, {copy?.Stats?.NodeName})");
+        if (own?.Damage?.Parts.GetValueOrDefault("nose") is not { } nose || copy == null || captain == null)
+        {
+            return;
+        }
+
+        int worn = (int)MathF.Round(nose.Def.MaxArmor - nose.Armor);
+        ctx.Check(worn == spare.ZoneDamage[(int)ArmourZone.Nose] && worn > 0,
+            $"the guest's spare carries its stored nose wear ({worn} of {spare.ZoneDamage[(int)ArmourZone.Nose]})");
+        var hostCampaign = hostEnd.Session.Campaign!;
+        var guestCampaign = guestEnd.Session.Campaign!;
+        ctx.Check(hostCampaign.WingmanSeat is { Plane: 1 } && guestCampaign.WingmanSeat is { Plane: 1 } && hostCampaign.WingmanNode == guestCampaign.WingmanNode
+                  && hostLegends.Aircraft[1] is { } wingman && ReferenceEquals(wingman, hostCampaign.Roster.GetValueOrDefault(CampaignDirector.WingmanName)),
+            $"both ends fly the mission's wingman block in the gang's second plane ({hostCampaign.WingmanNode}, {guestCampaign.WingmanNode})");
+
+        // The guest's hit and burst, held still so the mission's own fire decides nothing.
+        captain.Held = true;
+        own.Held = true;
+        float before = nose.Armor;
+        int loaded = own.Weapons.Loadout?.Guns.Sum(g => g.Ammo) ?? 0;
+        own.Damage.Apply("nose", 0f, NoseArmourLost);
+        own.Weapons.AutoFire = true;
+        Fly(BurstSteps, ends, doors);
+        own.Weapons.AutoFire = false;
+        Fly(ReportSteps, ends, doors);
+        int lost = (int)MathF.Round(before - nose.Armor);
+        int fired = loaded - (own.Weapons.Loadout?.Guns.Sum(g => g.Ammo) ?? 0);
+
+        int planeNose = gang.Planes[2].ZoneDamage(ArmourZone.Nose);
+        ctx.Check(hostCampaign.Graph!.NotifyDockingComplete(), $"the host's docking win lands");
+        for (int i = 0; i < EndSteps && hostLegends.Ended == null; i++)
+        {
+            FlyOnce(ends, doors);
+        }
+
+        var result = hostLegends.Ended?.Result;
+        var row = result?.Planes.FirstOrDefault(p => p.Plane == spare.Plane);
+        ctx.Check(result is { PrimaryMet: true } && result.Planes.Select(p => p.Plane).SequenceEqual(new[] { 0, 1, 2 }) && guestLegends.Ended == null,
+            $"the host's docking win ends the mission met with rows for planes {string.Join(", ", result?.Planes.Select(p => p.Plane) ?? Array.Empty<int>())}, the guest raising none");
+        ctx.Check(row is { Pilot: null, Injury: null, Crashed: false, Kills: 0 } && lost > 0 && row.ZoneDamage[(int)ArmourZone.Nose] == lost
+                  && row.ZoneDamage.Where((_, z) => z != (int)ArmourZone.Nose).All(z => z == 0),
+            $"the spare's row carries the guest's damage with no pilot ([{string.Join(",", row?.ZoneDamage ?? Array.Empty<int>())}], nose {lost} lost on the guest)");
+        ctx.Check(fired > 0 && row!.RoundsFired.Values.Sum() == fired,
+            $"and its spent rounds, {row?.RoundsFired.Values.Sum()} of the {fired} the guest's own machine fired");
+        var applied = result == null ? null : gang.CompleteLegendsMission(result.PrimaryMet, result.Objectives, result);
+        ctx.Check(applied is { Fee: > 0 } && gang.Planes[2].ZoneDamage(ArmourZone.Nose) > planeNose,
+            $"the career pays the fee and the spare's nose wear grows in the hangar ({planeNose} to {gang.Planes[2].ZoneDamage(ArmourZone.Nose)})");
     }
 
     // One fresh press of the respawn control on a crashed guest's own seat, read by its edges.

@@ -259,7 +259,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
 12. ◐ The restart dialog on a failed sortie
 13. ☑ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
-14. ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
+14. ☑ Co-op guests in Legends: campaign co-op seats in hangar spares
 
 ### Wave C, the pages
 
@@ -745,7 +745,54 @@ flies a career patrol with one guest and checks the guest's kill and damage reac
 rolls an injury. `net-coop-mission` watches the real profile store and can go red while the user
 plays.
 
-## B14 ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
+## B14 ☑ Co-op guests in Legends: campaign co-op seats in hangar spares
+
+**Landed.** The measurement: the campaign's co-op seats a guest in a plane of the host's campaign
+hangar, which the host offers through the co-op flow and settles with `CoopPlanePool.Resolve`; a
+Legends launch has no campaign profile, so that hangar is empty and every guest would fly the stock
+Devastator. The campaign's guest also builds the wingman from `CoopWingmanMessage` (an airframe and a
+fit), which carries no build, paint or pilot, and its host's word for an empty profile names the
+fresh profile's plane, not the gang's. A guest's plane is owned on its machine, so the host's copy
+cannot measure its damage; B13's report words (world event 10) already carry it. So a Legends guest
+travels as a contract guest does: `CareerSorties.LegendsSpares` settles the host's pick per guest
+among the planes that can fly and no gang seat holds (through `CoopPlanePool.Resolve`, the index as
+the clash key, since two gang planes may share a name), refusing a pick that is no spare or a guest
+left without one; each spare loads slug and no rockets until C22 picks loads. `SeatLegendsGuests`
+appends each spare after the gang's seats with `Guest` set and no pilot; `Wingmen` is unchanged, and
+`CampaignDirector.BindLegendsWingman` now reads seat 1 only when `Wingmen` is 1, so a guest's spare on
+a solo mission is never bound as the wingman. `LegendsMissionExit` carries `Net` and `Spares`;
+`StartLegendsFromMenu` seats them through `NetFlight.TakeCareerCoopLaunch(..., spares)` and tells the
+guests with `TellCareer`. `CareerCoopWord.Legends` names the `cm_sequence` position (a `"legends"`
+key in the 0x6F JSON); `CareerCoop.GuestSpec` turns it into `SessionSpec.FromLegends` over the
+guest's spare, the campaign's co-op launch over no profile, so the campaign co-op code runs
+unchanged (decision 10). A Legends guest binds the wingman from the host's seats, so both ends spawn
+the gang's wingman alike. `LegendsFlight` seats each guest's spare by network seat: on the guest it
+puts the spare's stored wear on its own plane and sends report words every half second, at its down
+and at the mission's end; on the host it folds them with `GangFlight.GuestReport` into a row with no
+pilot, so no wage, injury or skill. A guest raises no ending; its flight ends at the host's, as the
+campaign's co-op does, and a downed guest spectates (decision 12, no relaunch). A guest's kills are
+not counted, as a wingman's are not (B11). The seam C23 calls: on the host, build
+`CareerSorties.LegendsSpares(career, sortie, picks, out refusal)` with one pick per joined guest
+(`door.CoopGuests` order, `CoopPlanePool.Unpicked` for none) and raise `LegendsMissionExit(seq,
+sortie, seats, door.BuildLaunch(), spares)`; on the guest, `door.CareerGuestExit()` as for a
+contract.
+
+Not done: the host's ending settles before the guest's last words arrive, so fire in the last half
+second and the link's delay is missed (as B13's fold); the guest lands through `CoopGuestReturn` with
+its campaign attempt, which the campaign's guest debrief shows, not a career result.
+
+**Verified.** `CareerLegendsTests` (two new: the spares settle the host's picks, a clash takes the
+next free plane, a non-spare pick and too few spares refuse; the guests ride after the gang's seats,
+the wingman count unchanged, the word round-trips the mission and the guest's spec is the campaign's
+co-op launch in its spare) and the release-tier loopback suite `net-coop-legends`: CM01 with one guest
+in a Bloodhawk spare with stored nose wear, the host chasing a remote copy, both ends flying the
+wingman block in the gang's second plane; the guest's nose loss and burst reach the host's met ending
+as a row for the spare with no pilot, the guest raising no ending, and the career lands the spare's
+new nose wear and the fee. Agent runs on lc-b14: -Filter career passed (units 9922 passed, 6 skipped;
+engine 33; goldens 14 hash-identical); -Filter net-coop -SkipGoldens passed (16 suites, the new one
+included). The complete battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** A Legends mission flown in co-op seats up to three guests as the campaign's co-op does,
 beside the gang's wingman in the authored seat, each in a hangar spare the host picked. A downed
@@ -839,6 +886,10 @@ hangar spare in an act. Guests wait in the co-op lobby and see a short result (k
 a sortie.
 
 **Evidence (confidence: lead-only).** Decision 13. The co-op lobby's seat rows (`NetPlayFeature.cs`).
+The seams: B13's `CareerSortieExit(..., Net, GuestSeats)`, and B14's `CareerSorties.LegendsSpares`
+(one pick per guest in `door.CoopGuests` order) into `LegendsMissionExit(..., Net, Spares)`; a guest
+of either takes `door.CareerGuestExit()`. A Legends guest currently lands on the campaign's guest
+debrief through `CoopGuestReturn`.
 
 **Approach.** <TODO: after B13: where the host's seat assignment lives (the flight orders page, the
 lobby) and how the result reaches the guest.>

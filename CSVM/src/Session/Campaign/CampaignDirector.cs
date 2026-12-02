@@ -445,13 +445,14 @@ public sealed class CampaignDirector
         Log.Info("core", $"campaign: '{profile.Name}' flying {mission.ChapterFolder}/{mission.MissionFolder}, {script.Objectives.Count} objective(s)");
         var director = new CampaignDirector(script, mission, profile, store, missionZrdr,
             CampaignSequence.PreviousInSameChapter(CampaignSequence.Load(zrdr), seq)?.Seq);
-        if (hostWingman != null)
-        {
-            director.BindHostWingman(hostWingman());
-        }
-        else if (world.Legends is { } legends)
+        // A Legends guest holds the host's seats whole (B14), so it binds the gang's wingman as its host does.
+        if (world.Legends is { } legends)
         {
             director.BindLegendsWingman(legends);
+        }
+        else if (hostWingman != null)
+        {
+            director.BindHostWingman(hostWingman());
         }
         else if (world.CampaignWingman is { } settled)
         {
@@ -1255,10 +1256,10 @@ public sealed class CampaignDirector
     }
 
     // A Legends mission's gang wingman (phase 6 decision 7): the career's seat 1, where the mission authors the seat.
-    // With none picked, the block flies its own def.
+    // With none picked, the block flies its own def; a co-op guest's spare after the captain is no wingman (B14).
     private void BindLegendsWingman(CareerSortieSpec legends)
     {
-        if (!_mission.Wingman || legends.Seats is not { Count: > 1 } seats)
+        if (!_mission.Wingman || legends.Wingmen < 1 || legends.Seats is not { Count: > 1 } seats)
         {
             return;
         }

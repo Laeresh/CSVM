@@ -6,8 +6,11 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
+using CSVM.Spec;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -385,6 +388,64 @@ public class CareerLegendsTests
         Assert.Equal(("", (int?)1, false), (spec.World.CampaignProfile, spec.World.CampaignMissionSeq, spec.World.Career));
         Assert.Equal(seats, spec.World.Legends);
         Assert.Null(Spec.SessionSpec.FromCampaign(spec, "Pilot", 1, new[] { StockAirframes.Node(10) }, 1).World.Legends);
+    }
+
+    // B14: each co-op guest's spare, the host's pick settled among the gang's free planes as the campaign's co-op settles its hangar.
+    [Fact]
+    public void LegendsSpares_SettleTheHostsPicksAmongTheFreePlanes_RefusingANonSpareOrTooFew()
+    {
+        var gang = Gang(CareerTunes.Quiet, planes: 4);
+        gang.AdvanceDays(21);
+        int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
+        var seats = CareerSorties.LegendsOf(gang, 0, 1, pilot, out _)!.Value;
+        gang.Planes[3].Damage(ArmourZone.Tail, 2);
+        const int none = CoopPlanePool.Unpicked;
+
+        var spares = CareerSorties.LegendsSpares(gang, seats, new[] { 3, none }, out string? refusal);
+
+        Assert.Null(refusal);
+        Assert.Equal(new[] { 3, 2 }, spares!.Select(s => s.Plane));
+        Assert.Equal(gang.Planes[3].ZoneDamage(ArmourZone.Tail), spares[0].ZoneDamage[(int)ArmourZone.Tail]);
+        Assert.All(spares, s => Assert.True(s.Pilot == null && s.Guest == null && s.Fit!.PylonFor(1) == LoadoutChoice.None));
+        Assert.Equal(new[] { 2, 3 }, CareerSorties.LegendsSpares(gang, seats, new[] { 2, 2 }, out _)!.Select(s => s.Plane));
+        Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { 1 }, out refusal));
+        Assert.Equal("A guest's plane is no spare", refusal);
+        Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { none, none, none }, out refusal));
+        Assert.Equal("No spare plane for every guest", refusal);
+    }
+
+    // B14: the guests' spares ride after the gang's seats, and the authored wingman's seat stays the gang's. The guest's word
+    // launches the campaign's co-op over no profile in its spare.
+    [Fact]
+    public void LegendsGuests_FlyTheirSparesBesideTheGang_AndTheWordLaunchesEachInItsOwn()
+    {
+        var gang = Gang(CareerTunes.Quiet, planes: 3);
+        gang.AdvanceDays(21);
+        var solo = CareerSorties.LegendsOf(gang, 0, null, null, out _)!.Value;
+        var spares = CareerSorties.LegendsSpares(gang, solo, new[] { 2, 1 }, out _)!;
+        var roster = new[]
+        {
+            new NetSeat { SeatIndex = 0, PeerId = 1, FlownHere = true, PlaneNode = "player_warhawk" },
+            new NetSeat { SeatIndex = 1, PeerId = 2, FlownHere = false, PlaneNode = "player_devastator" },
+            new NetSeat { SeatIndex = 2, PeerId = 3, FlownHere = false, PlaneNode = "player_devastator" },
+        };
+
+        var (field, seated) = Launch.SeatFields.CareerGuestField(roster, solo, null, spares);
+
+        Assert.Equal(solo.Wingmen, seated.Wingmen);
+        Assert.Equal(new int?[] { null, 1, 2 }, seated.Seats!.Select(s => s.Guest));
+        Assert.Equal(new[] { 0, 2, 1 }, seated.Seats.Select(s => s.Plane));
+        Assert.Equal(StockAirframes.Node(10), field[1].PlaneNode);
+
+        var cli = Spec.SessionSpec.Parse(new[] { "--mute" });
+        var host = Spec.SessionSpec.FromLegends(cli, 1, seated, new[] { StockAirframes.Node(10) });
+        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host)!))!;
+        Assert.Equal((int?)1, word.Legends);
+        var guest = CareerCoop.GuestSpec(cli, word, 2)!;
+        Assert.Equal(("", (int?)1, false, (CareerSortieSpec?)null), (guest.World.CampaignProfile, guest.World.CampaignMissionSeq, guest.World.Career, guest.World.CareerSortie));
+        Assert.Equal(seated.Seats.Select(s => (s.Plane, s.Guest)), guest.World.Legends!.Value.Seats!.Select(s => (s.Plane, s.Guest)));
+        Assert.Equal(gang.Planes[1].Build.Name, guest.Aircraft.MenuCustomPlanes[0]!.Name);
+        Assert.Null(CareerCoop.GuestSpec(cli, word, 3));
     }
 
     // B11 under Ironman: the launch is saved, and a process dying in flight settles on the next open as the failed mission.

@@ -296,6 +296,7 @@ public static class SuiteCatalog
         "net-coop-guest-seats",
         "net-coop-guest-shot-kill",
         "net-coop-intro-field",
+        "net-coop-legends",
         "net-coop-mission",
         "net-coop-persist-log",
         "net-coop-restart",

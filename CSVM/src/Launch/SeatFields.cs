@@ -99,12 +99,15 @@ internal static class SeatFields
 
     /// <summary>A co-op career host's field (phase 6 decision 11). Each guest seat of <paramref name="roster"/>, in join
     /// order, takes the wingman seat <paramref name="guestSeats"/> names (<c>CareerSorties.SeatGuests</c>) and flies
-    /// that career plane's airframe. Answers the roster and the sortie so seated.</summary>
+    /// that career plane's airframe. A Legends act's guests take <paramref name="spares"/> instead (B14). Answers the roster
+    /// and the sortie so seated.</summary>
     internal static (Net.NetSeat[] Roster, CareerSortieSpec Sortie) CareerGuestField(IReadOnlyList<Net.NetSeat> roster,
-        CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats)
+        CareerSortieSpec sortie, IReadOnlyList<int>? guestSeats, IReadOnlyList<CareerSeatSpec>? spares = null)
     {
-        var seated = Session.Career.CareerSorties.SeatGuests(sortie,
-            Enumerable.Range(0, roster.Count).Where(s => !roster[s].FlownHere).ToList(), guestSeats);
+        var guests = Enumerable.Range(0, roster.Count).Where(s => !roster[s].FlownHere).ToList();
+        var seated = spares != null
+            ? Session.Career.CareerSorties.SeatLegendsGuests(sortie, guests, spares)
+            : Session.Career.CareerSorties.SeatGuests(sortie, guests, guestSeats);
         return (CareerRoster(roster, seated), seated);
     }
 
