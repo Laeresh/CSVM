@@ -258,10 +258,22 @@ public static class CareerSorties
     /// <summary>Why career seat <paramref name="seat"/> of <paramref name="sortie"/> takes no co-op guest, or null when it
     /// does. Only an AI wingman's seat takes one (phase 6 decision 11): never the captain's, a spare or a duel's.</summary>
     public static string? GuestRefusal(CareerSortieSpec sortie, int seat) =>
-        sortie.Job == (int)JobType.Duel || sortie.Event == (int)EventSortieKind.PilotDuel ? "a duel flies no wingman"
+        GuestRefusal(sortie.Job, sortie.Event, Math.Min(sortie.Wingmen, (sortie.Seats?.Count ?? 0) - 1), seat)
+        ?? (sortie.Seats![seat].Guest != null ? "a guest already flies it" : null);
+
+    /// <summary><see cref="GuestRefusal(CareerSortieSpec, int)"/> on a flight check's <paramref name="order"/> before its
+    /// launch spec is built, which a page may ask every frame (phase 6 C23).</summary>
+    public static string? GuestRefusal(SortieOrder order, int seat)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return GuestRefusal((int)order.Contract.Job, (int?)order.Contract.Event, Math.Min(order.Wingmen, order.Seats.Count - 1), seat);
+    }
+
+    /// <summary>The refusal of both overloads by the sortie's job, event and wingman seats, before any guest is seated.</summary>
+    public static string? GuestRefusal(int job, int? sortieEvent, int wingmen, int seat) =>
+        job == (int)JobType.Duel || sortieEvent == (int)EventSortieKind.PilotDuel ? "a duel flies no wingman"
         : seat == 0 ? "the captain's seat"
-        : seat < 0 || seat > sortie.Wingmen || seat >= (sortie.Seats?.Count ?? 0) ? "no wingman's seat"
-        : sortie.Seats![seat].Guest != null ? "a guest already flies it"
+        : seat < 0 || seat > wingmen ? "no wingman's seat"
         : null;
 
     /// <summary><paramref name="sortie"/> with the guest at network seat <paramref name="guest"/> flying wingman seat

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Display;
+using CSVM.Net;
 using CSVM.Session.Career;
+using CSVM.Spec;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -62,6 +64,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly CareerLogbookPage[] _pages;
     private readonly CareerSortiePage[] _sorties;
     private readonly CareerRosterShelf _shelf;
+    private readonly CareerGuestPage _guest;
+    private readonly Func<NetPlayFeature?> _net;
+    private readonly Action<NetSessionKind?, Action> _ask;
 
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
@@ -75,21 +80,26 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
     /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
-    /// default. The Hangar tab's REFIT and STRIP ALL stand only where <paramref name="canRefit"/>.</summary>
+    /// default. The Hangar tab's REFIT and STRIP ALL stand only where <paramref name="canRefit"/>. The co-op door is <paramref name="net"/>'s,
+    /// opened after <paramref name="ask"/>'s network boxes (phase 6 C23).</summary>
     public OriginalLogbookScreen(
-        CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null, bool canRefit = false)
+        CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null, bool canRefit = false,
+        Func<NetPlayFeature?>? net = null, Action<NetSessionKind?, Action>? ask = null)
     {
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         ArgumentNullException.ThrowIfNull(layout);
         _chrome = new CareerLogbookChrome(host);
+        _net = net ?? (() => null);
+        _ask = ask ?? ((_, then) => then());
+        _guest = new CareerGuestPage(host, _chrome, _net);
         _roster = new CareerRosterPage(this, career, host);
         Bridge = new CareerBridgePage(this, career, host);
         _contracts = new CareerContractsPage(this, career, host);
         Port = new CareerPortPage(this, career, host);
         var hangar = new CareerHangarPage(this, career, host, canRefit);
         var crew = new CareerCrewPage(this, career, host);
-        _sortie = new CareerSortieHost(this, career, host, Campaign.CampaignLayout.Over(layout), captainPads ?? (() => Array.Empty<int>()));
+        _sortie = new CareerSortieHost(this, career, host, Campaign.CampaignLayout.Over(layout), captainPads ?? (() => Array.Empty<int>()), _net);
         _aid = new CareerPoseAid(this, career, host, _roster, _contracts, _sortie);
         _pages = Array.ConvertAll(Tabs, t => t.Screen switch
         {
@@ -112,6 +122,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _shelf = new CareerRosterShelf(this, career, _chrome, _roster);
     }
 
+    /// <summary>Whether the co-op guest's page shows.</summary>
+    public bool IsGuest => _host.Screen == OriginalScreen.CareerGuest;
+
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
 
@@ -132,6 +145,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>The port's presses, which the Market, Aircraft, Zeppelin and Crew tabs keep.</summary>
     internal CareerPortPage Port { get; }
+
+    /// <summary>The co-op door, null without one.</summary>
+    internal NetPlayFeature? Door => _net();
+
+    /// <summary>The sortie state, which the flight check reads for its guests.</summary>
+    internal CareerSortieHost Sortie => _sortie;
 
     /// <summary>The motion's clock and the arrival it plays, which every page reads.</summary>
     internal LogbookMotion Motion => _chrome.Motion;
@@ -161,7 +180,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
-        || Array.Exists(_sorties, s => s.Shows(screen));
+        || Array.Exists(_sorties, s => s.Shows(screen)) || screen == OriginalScreen.CareerGuest;
 
     /// <summary>Poses a <c>--menu=career[:page]</c> aid over <see cref="CareerPoseAid"/>'s state; false when it is not one.
     /// The aids each screen takes are listed in <c>docs/cli.md</c>'s <c>--menu</c> entry. An aid this screen does not pick,
@@ -429,6 +448,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        if (IsGuest)
+        {
+            _guest.BuildRows(rows);
+            return;
+        }
+
         SortiePage?.BuildRows(rows);
         Shelf?.BuildRows(rows);
         if (Page is not { } page)
@@ -487,6 +512,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (IsGuest)
+        {
+            _guest.Activate(row);
+            return null;
+        }
+
         if (SortiePage is { } sortie)
         {
             return sortie.Activate(row);
@@ -508,6 +539,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool Back()
     {
+        if (IsGuest)
+        {
+            return _guest.Back();
+        }
+
         if ((Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
         {
             return true;
@@ -520,6 +556,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
         else
         {
+            // Leaving the career shuts its co-op door, as leaving the campaign shuts the cabin's.
+            if (_net() is { IsCoopHost: true } door)
+            {
+                door.Close();
+            }
+
             _career.Close();
             _host.Open(OriginalScreen.TopLevel);
         }
@@ -534,6 +576,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(layers);
         layers.AuthoredWidth = BoardFit.WideWidth;
         See();
+        if (IsGuest)
+        {
+            _guest.Compose(rows, focus, layers);
+            return;
+        }
+
         if (Shelf is { } shelf)
         {
             // The roster's shelf hangs on the panelled wall, no rail over it.
@@ -605,6 +653,88 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Opens the debrief of a flown sortie whose result the open career already holds.
     /// False, opening nothing, when no career is open.</summary>
     public bool ShowDebrief(CareerDebriefReturn debrief) => _sortie.ShowDebrief(debrief);
+
+    /// <summary>Opens the guest's page on a door joined to a career host (<see cref="NetPlayFeature.FollowsCareer"/>).
+    /// False, opening nothing, off such a door.</summary>
+    public bool OpenGuest()
+    {
+        if (_net() is not { IsCoopGuest: true, FollowsCareer: true })
+        {
+            return false;
+        }
+
+        _career.Close();
+        _host.CloseDialog();
+        _host.Open(OriginalScreen.CareerGuest);
+        _host.FocusKey(CareerGuestPage.LeaveKey);
+        return true;
+    }
+
+    /// <summary>A co-op guest's launch once its career host has launched (<see cref="NetPlayFeature.CareerGuestExit"/>),
+    /// or null.</summary>
+    public MenuExit? GuestLaunch() => IsGuest && _net() is { IsCoopGuest: true } door ? door.CareerGuestExit() : null;
+
+    /// <summary>One frame of a career host's word to its guests: the gang's name in the advert and no mission. The
+    /// last sortie's result goes too while one stands. A launched host's flight names the board instead. Returns false.</summary>
+    public bool StepCoop()
+    {
+        if (_net() is not { IsCoopHost: true, Released: false } door || _career.Current is not { } state)
+        {
+            return false;
+        }
+
+        door.Offer(SessionAdvertMessage.NoMission, state.Name, 1);
+        if (_sortie.GuestResult is { } result)
+        {
+            door.HostFlow.ShowCareerResult(result.Met, result.Fee, result.Kills);
+        }
+
+        door.ShowCoop(_sortie.GuestResult != null ? NetCoopScreen.Debrief : NetCoopScreen.Cabin, SessionAdvertMessage.NoMission, 0, 0);
+        return false;
+    }
+
+    /// <summary>The flight check's HOST CO-OP: asks Game and Player Information, then opens the career's co-op door for
+    /// up to three guests. CLOSE NETWORK shuts it. A door the games list opened is left alone.</summary>
+    internal void ToggleCoop()
+    {
+        if (_net() is not { } door)
+        {
+            return;
+        }
+
+        if (door.IsCoopHost)
+        {
+            door.Close();
+            return;
+        }
+
+        if (door.Stage is not (NetDoorStage.Shut or NetDoorStage.Failed))
+        {
+            return;
+        }
+
+        _ask(NetSessionKind.CampaignCoop, () =>
+        {
+            door.Close();
+            door.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
+            StepCoop();
+            if (door.Fault.Length > 0)
+            {
+                _host.RaiseDialog($"The network did not open: {door.Fault}", Campaign.DialogIcon.Warning,
+                    new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, "OK", null));
+            }
+        });
+    }
+
+    /// <summary>C22's seam for a Legends act's launch with its co-op guests (<see cref="CareerSortieHost.LegendsLaunch"/>).</summary>
+    internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
+        out string? refusal) => _sortie.LegendsLaunch(seq, sortie, seats, picks, out refusal);
+
+    /// <summary>C22's seam for greying a Legends launch: why the joined guests have no spare, null when they do.</summary>
+    internal string? LegendsGuestRefusal(CareerSortieSpec sortie, IReadOnlyList<int>? picks) => _sortie.LegendsRefusal(sortie, picks, out _);
+
+    /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
+    internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
 
     /// <summary>Opens the sortie's briefing over a fresh draft.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft) => _sortie.Open(draft);

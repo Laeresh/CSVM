@@ -55,6 +55,9 @@ public class OriginalCoverageTests : IDisposable
     // The open gang moored at Hollywood's shipyard with the cash for an upgrade.
     private const string ShipyardStep = "*shipyard";
 
+    // A co-op guest of a career host on its page, the walk's own door stood back in so Back leaves without asking.
+    private const string CareerGuestStep = "*careerguest";
+
     private static readonly MenuCommands Accept = new() { Accept = true };
     private static readonly MenuCommands Back = new() { Back = true };
     private static readonly MenuCommands Erase = new() { Erase = true };
@@ -149,6 +152,7 @@ public class OriginalCoverageTests : IDisposable
         new("career-standing", OriginalScreen.CareerReputation, Then(LogbookChart, OriginalLogbookScreen.TabKey(7)), LeaveSpread),
         new("career-ledger", OriginalScreen.CareerLedger, Then(LogbookChart, OriginalLogbookScreen.TabKey(8)), LeaveSpread),
         new("career-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)), LeaveSpread),
+        new("career-guest", OriginalScreen.CareerGuest, new[] { CareerGuestStep }, new[] { SeatBackStep }, Expect: new[] { CareerGuestPage.LeaveKey }),
 
         // REFIT opens the work order on the Hangar tab and the paint sheet steps the pattern. BOOK THE WORK lands back on the
         // spread with REFIT live.
@@ -359,6 +363,7 @@ public class OriginalCoverageTests : IDisposable
 
     // The career of the shell a journey is walking, for the debrief directive.
     private CareerFeature? _career;
+    private NetPlayFeature? _net;
 
     public OriginalCoverageTests(ITestOutputHelper output)
     {
@@ -643,6 +648,12 @@ public class OriginalCoverageTests : IDisposable
             {
                 ShowDebrief(shell, step == SalvageStep);
             }
+            else if (step == CareerGuestStep)
+            {
+                shell.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: true), ready: false));
+                Assert.True(shell.Logbook!.OpenGuest());
+                shell.StandInNetDoor(_net!);
+            }
             else if (step == ShipyardStep)
             {
                 var state = _career!.Current!;
@@ -925,6 +936,7 @@ public class OriginalCoverageTests : IDisposable
 
         careers.Save(gang);
         _career = career;
+        _net = net;
         return new OriginalShell(layout, new FreeFlightFeature(), setup, measure,
             hangar: hangar, planes: planes, campaign: campaign, profiles: () => store, dataRoot: dataRoot,
             controls: controls, net: net, career: career);

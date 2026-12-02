@@ -448,6 +448,10 @@ public sealed class NetPlayFeature : IMenuFeature
     public string? CoopCareer =>
         IsCoopGuest && _transport?.Career is { } word && CoopFlow is { } flow && word.Epoch == flow.Epoch ? word.Json : null;
 
+    /// <summary>Whether this co-op guest's host is in a career (phase 6 C23): its flow names no campaign mission. The
+    /// guest then waits on the career's guest page, and a debrief flow carries its kills and the fee.</summary>
+    public bool FollowsCareer => CoopFlow is { MissionSeq: SessionAdvertMessage.NoMission };
+
     /// <summary>The persist log as this co-op guest's host launched it, or null off a co-op guest.
     /// </summary>
     public IReadOnlyCollection<CoopPersistMessage>? CoopPersisted => IsCoopGuest ? _transport?.Persisted : null;

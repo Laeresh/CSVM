@@ -24,6 +24,9 @@ public sealed class CoopHostFlow
     private int _objectives;
     private int _cash;
 
+    // A career result's kills by player number, which replace the shared objectives per guest; null for a campaign's.
+    private Dictionary<int, int>? _bySlot;
+
     // The last film's ordinal, which the next one counts on from.
     private byte _filmOrdinal;
 
@@ -48,6 +51,16 @@ public sealed class CoopHostFlow
         _won = won;
         _objectives = objectives;
         _cash = cash;
+        _bySlot = null;
+    }
+
+    /// <summary>A career host's sortie result (phase 6 C23): whether the primary was met and the fee, with each guest's kills
+    /// by player number in <paramref name="killsBySlot"/>. Each guest's flow carries its own kills where a campaign's
+    /// carries the objectives mask. A guest knows this because its host's flow names no mission.</summary>
+    public void ShowCareerResult(bool met, int fee, IReadOnlyDictionary<int, int> killsBySlot)
+    {
+        ShowResult(met, 0, fee);
+        _bySlot = new Dictionary<int, int>(killsBySlot);
     }
 
     /// <summary>The plane seat <paramref name="seat"/> flies as the host last settled every pick
@@ -128,7 +141,7 @@ public sealed class CoopHostFlow
         foreach (var (peer, seats) in seated)
         {
             var flow = new CoopFlowMessage(Screen, _seq, round, (byte)Math.Min(slot, byte.MaxValue), mask, humans,
-                _progress, _won, _airframes, _objectives, _cash, (byte)Math.Min(localPlayers, byte.MaxValue),
+                _progress, _won, _airframes, _bySlot is { } kills ? kills.GetValueOrDefault(slot) : _objectives, _cash, (byte)Math.Min(localPlayers, byte.MaxValue),
                 (byte)Math.Clamp(seats - 1, 0, byte.MaxValue));
             slot += seats;
             var told = TellingTo(peer);
@@ -180,6 +193,7 @@ public sealed class CoopHostFlow
         _won = false;
         _objectives = 0;
         _cash = 0;
+        _bySlot = null;
         FilmShown = null;
     }
 

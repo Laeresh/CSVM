@@ -137,6 +137,7 @@ internal sealed class GangFlight
         return new PlaneReport
         {
             Plane = seat.Plane,
+            Guest = seat.Guest,
             ZoneDamage = Enumerable.Range(0, ZoneNames.Length).Select(Word).ToArray(),
             PartsHit = (PlaneParts)Word(PartsKey),
             Crashed = downed || Word(CrashedKey) > 0,

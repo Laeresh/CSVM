@@ -185,6 +185,9 @@ public enum OriginalScreen
 
     /// <summary>The logbook's Timeline tab.</summary>
     CareerTimeline,
+
+    /// <summary>A co-op guest's page while its host flies a career: the session and the last sortie's result.</summary>
+    CareerGuest,
 }
 
 /// <summary>How a row draws and reacts.</summary>
@@ -548,7 +551,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         LocalLobby = new OriginalLocalLobby(this, Lobby, _setup, _free, _chapters, _flightDevices, _stock ?? (() => null), BeginLocalSeatWalk);
         Logbook = career != null
             ? new OriginalLogbookScreen(
-                career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(), canRefit: Hangar != null)
+                career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(), canRefit: Hangar != null,
+                () => _net, (hosting, then) => AskNetInfo(hosting, then))
             : null;
         var modules = new List<IOriginalScreenModule> { InstantAction, Options, Campaign };
         if (Hangar != null)
@@ -835,7 +839,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         int revision = net.Revision;
         net.LocalSeats = _setup.Seats.Count;
         net.Step(dt);
-        bool changed = FollowCoopGuest(net) | FollowDogfight(net) | Campaign.StepCoop() | (net.Revision != revision);
+        bool changed = FollowCoopGuest(net) | FollowDogfight(net) | Campaign.StepCoop() | (Logbook?.StepCoop() ?? false) | (net.Revision != revision);
         return Connection.Tick(dt) | Lobby.Tick(dt) || changed;
     }
 
@@ -850,7 +854,12 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     /// <summary>A co-op or Dogfight guest's launch once its host has launched, taken after
     /// <see cref="StepNet"/>, or null.</summary>
-    public MenuExit? TakeNetExit() => _net != null ? Lobby.GuestLaunch() ?? Campaign.GuestLaunch() : null;
+    public MenuExit? TakeNetExit() => _net != null ? Lobby.GuestLaunch() ?? Campaign.GuestLaunch() ?? Logbook?.GuestLaunch() : null;
+
+    /// <summary>A co-op guest back from its host's flight. A career host's guest lands on the career's guest page (phase 6 C23),
+    /// another onto the campaign's boards with its <paramref name="attempt"/>. False when the link has ended.</summary>
+    public bool ShowCoopGuest(CSVM.Session.Campaign.MissionAttempt? attempt) =>
+        _net is { FollowsCareer: true } && Logbook != null ? Logbook.OpenGuest() : Campaign.ShowGuestDebrief(attempt);
 
     /// <summary>Stands the network boxes over the page showing: Game Information then Player
     /// Information for a host of <paramref name="hosting"/>, Player Information alone for null.
@@ -883,7 +892,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // It goes back to the list when the link ends, and the list then says why.
     private bool FollowCoopGuest(NetPlayFeature net)
     {
-        if (Campaign.IsGuest)
+        if (Campaign.IsGuest || Logbook?.IsGuest == true)
         {
             if (net.IsCoopGuest)
             {
@@ -900,7 +909,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         Connection.StopFollowing();
-        return Campaign.OpenGuestCampaign();
+        return net.FollowsCareer && Logbook != null ? Logbook.OpenGuest() : Campaign.OpenGuestCampaign();
     }
 
     // A joined Dogfight guest leaves the games list for the lobby once its host's lobby answers. A

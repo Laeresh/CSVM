@@ -231,6 +231,13 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// loopback wire. The first is Ready and the second not, so FLY MISSION waits.</summary>
     public const string CampaignCoopReadyAid = "campaign-coop-ready";
 
+    /// <summary>The aid value that shows the career's flight check with its co-op door open. Two guests on the aids'
+    /// loopback wire each fly a wingman's seat (phase 6 C23).</summary>
+    public const string CareerCoopAid = "career:flight-coop";
+
+    /// <summary>The aid value that shows a co-op guest's page while its host flies a career, after a met sortie.</summary>
+    public const string CareerCoopGuestAid = "career:coop-guest";
+
     /// <summary>The aid value that opens the Multiplayer Games list over the session's own door.</summary>
     public const string ConnectionAid = "connection";
 
@@ -610,7 +617,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         else if (destination is CoopGuestReturn guest)
         {
             // Back onto the host's boards, or onto the games list saying why the link ended.
-            if (!_shell.Campaign.ShowGuestDebrief(guest.Attempt))
+            if (!_shell.ShowCoopGuest(guest.Attempt))
             {
                 _shell.ReturnToConnection();
             }
@@ -627,6 +634,10 @@ public sealed class OriginalPresentation : IMenuPresentation
         else if (aid.Length > 0 && OpenCampaignAid(aid))
         {
             // A campaign aid over the scratch store.
+        }
+        else if (aid is CareerCoopAid or CareerCoopGuestAid && _shell.Logbook is { } book && PoseCareerCoop(book, aid == CareerCoopGuestAid))
+        {
+            // A career co-op aid over the aids' loopback door.
         }
         else if (aid.Length > 0 && (_shell.Logbook?.Pose(aid) ?? false))
         {
@@ -1753,6 +1764,30 @@ public sealed class OriginalPresentation : IMenuPresentation
     // The guest as the host's boards leave it, three humans on the wire and this guest the second.
     // The third is Ready on the check, so a shot shows another's mark beside this guest's own. The
     // aid pilot's hangar is named first, so the guest stands on the first plane nobody holds.
+    // The career co-op poses: the host's flight check with Nathan and Sheila on its wire, or a guest's page.
+    private bool PoseCareerCoop(OriginalLogbookScreen book, bool guest)
+    {
+        if (guest)
+        {
+            _shell!.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: true), ready: false));
+            return book.OpenGuest();
+        }
+
+        if (!book.Pose(CareerPoseAid.Aid + ":flight-check"))
+        {
+            return false;
+        }
+
+        var door = NetDoorAid.Host(2, out _, out var named);
+        door.Identity.PlayerName = NetDoorAid.HostName;
+        _shell!.StandInNetDoor(door);
+        NetDoorAid.OpenCoopHost(door, SessionAdvertMessage.NoMission, localPlayers: 1);
+        _shell.StepNet(0.0);
+        NetDoorAid.NameGuests(door, named);
+        _shell.StepNet(0.0);
+        return true;
+    }
+
     private void PoseCoopGuest(string board)
     {
         var host = CampaignAidProfiles.Store(seeded: true, progressed: true).Load(CampaignAidProfiles.Pilot);

@@ -433,9 +433,9 @@ internal static class NetCoopCareerSuites
             $"the host's result carries the guest's first plane with no pilot and no injury, crashed, with the guest's damage ([{string.Join(",", first?.ZoneDamage ?? Array.Empty<int>())}] of [{string.Join(",", zones)}])");
         ctx.Check(first != null && rounds > 0 && first.RoundsFired.Values.Sum() == rounds,
             $"and its spent rounds, {first?.RoundsFired.Values.Sum()} of the {rounds} the guest's own machine counted");
-        ctx.Check(second is { Pilot: null, Injury: null, Crashed: true, Kills: 1 } && result!.Planes.Count == 3
+        ctx.Check(second is { Pilot: null, Injury: null, Crashed: true, Kills: 1, Guest: 1 } && first is { Guest: 1 } && result!.Planes.Count == 3
                   && result.Planes[0] is { Plane: 0, Crashed: true } && result.Planes[0].Pilot == seated.Seats[0].Pilot?.Id,
-            $"and the guest's spare with its kill and no injury, beside the captain's own row ({result?.Planes.Count} row(s))");
+            $"and the guest's spare with its kill and no injury, both rows naming the guest (C23), beside the captain's own row ({result?.Planes.Count} row(s))");
         ctx.Note($"guest fold: zones [{string.Join(",", zones)}], rounds {rounds}, spare kills {second?.Kills}");
     }
 

@@ -1312,6 +1312,89 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void ACareerCoopHost_SeatsItsGuestOnAWingmansSeat_LaunchesWithTheWire_AndTellsItsResult()
+    {
+        var shell = Checked(out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        guest.Identity.PlayerName = "Lucy";
+        shell.StandInNetDoor(host);
+        try
+        {
+            // HOST CO-OP stands under the board beside LAUNCH and BRIEFING, and opens the door.
+            Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerSortieFlightCheck.CoopKey).Label);
+            Press(shell, CareerSortieFlightCheck.CoopKey);
+            Assert.False(host.IsCoopHost);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            Assert.True(host.IsCoopHost);
+            Assert.Equal(CoopDoorText.CloseNetworkButton, Row(shell, CareerSortieFlightCheck.CoopKey).Label);
+            guest.OpenJoin();
+            for (int i = 0; i < 40; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            Assert.True(guest.IsCoopGuest && guest.FollowsCareer);
+            var sortie = shell.Logbook!.Sortie;
+            Assert.Single(sortie.Guests);
+            int slot = sortie.Guests[0].Slot;
+
+            // The guest takes the first wingman's seat, and the pilot list can move it to the third.
+            Assert.Equal(slot, sortie.GuestAt(1)?.Slot);
+            Assert.Equal("the captain's seat", sortie.GuestRefusal(0));
+            Assert.True(sortie.SeatGuest(3, slot));
+            Assert.Null(sortie.GuestAt(1));
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.NotNull(exit.Net);
+            Assert.Equal(new[] { 3 }, exit.GuestSeats);
+
+            // Back from the flight, the debrief tells the guest its own kills, the result and the fee.
+            Assert.True(host.Reclaim());
+            var result = new SortieResult
+            {
+                PrimaryMet = true,
+                Planes = { new PlaneReport { Plane = 0, Kills = 5 }, new PlaneReport { Plane = 3, Guest = slot, Kills = 2 } },
+            };
+            shell.Logbook.TellGuests(new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 0f, result), 4_000);
+            for (int i = 0; i < 10; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            Assert.Equal(new[] { "Mission completed", "Kills: 2", "Fee: " + CareerWords.Money(4_000) }, CareerGuestPage.ResultLines(guest.CoopFlow!.Value));
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    [Fact]
+    public void ACareerHostsGuest_WaitsOnItsOwnPage_AndBackLeavesWithNoDoor()
+    {
+        var shell = Shell(out _);
+        shell.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: true), ready: false));
+        Assert.True(shell.Logbook!.OpenGuest());
+        Assert.Equal(OriginalScreen.CareerGuest, shell.Screen);
+        var lines = Lines(shell);
+        Assert.Contains("Players: 3", lines);
+        Assert.Contains("Kills: 4", lines);
+        Assert.Contains("Mission completed", lines);
+        Assert.Null(shell.Logbook.GuestLaunch());
+
+        // LEAVE asks before the guest leaves its host.
+        Press(shell, CareerGuestPage.LeaveKey);
+        Assert.Equal(CoopDoorText.LeaveQuestion, shell.Dialog?.Message);
+    }
+
+    [Fact]
     public void TheFlightCheck_IsTheRosterClipboard_FourSeatsWithTheCaptainsPilotCellClosed()
     {
         var shell = Checked(out var career);

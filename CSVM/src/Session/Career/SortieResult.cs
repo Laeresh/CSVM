@@ -25,6 +25,9 @@ public sealed class PlaneReport
     /// <summary>The crew id of the plane's flier, from its seat; null where the seat named none.</summary>
     public int? Pilot { get; init; }
 
+    /// <summary>The network seat of the co-op guest who flew it (B13), null for a gang flier; its kills are that guest's result.</summary>
+    public int? Guest { get; init; }
+
     /// <summary>Armour units lost this sortie, per zone in <see cref="ArmourZone"/> order.</summary>
     public int[] ZoneDamage { get; init; } = new int[4];
 
