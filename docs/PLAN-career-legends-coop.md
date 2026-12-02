@@ -599,7 +599,7 @@ career director, no campaign store, Restart offered, a docking win ending as a m
 planes, its fee paid and the act moved to CM02; CM02 on Ironman seats with no Restart, the captain's
 crash ending it failed with the captain down, nothing paid, the plane wrecked and the act held.
 Agent run on lc-b11: -Filter career units 9920 passed, 6 skipped; engine 33 passed; goldens 14
-hash-identical. -Filter campaign: engine 79 passed, 1 skipped; goldens 14 hash-identical. The complete battery follows on the merged career branch.
+hash-identical. -Filter campaign: engine 79 passed, 1 skipped; goldens 14 hash-identical. The complete battery on the merged career branch passed: units 9920, engine 621, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
