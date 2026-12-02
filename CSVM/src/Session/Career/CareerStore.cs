@@ -140,6 +140,11 @@ public sealed class CareerStore
                 w.WriteNumber("fame", state.Notoriety.Fame);
             }
 
+            if (state.Notoriety.HuntersQuietUntil > 0)
+            {
+                w.WriteNumber("huntersQuietUntil", state.Notoriety.HuntersQuietUntil);
+            }
+
             w.WriteStartArray("shop");
             foreach (var job in state.Workshop.Shop)
             {
@@ -421,6 +426,7 @@ public sealed class CareerStore
             state.Notoriety.HeatRegion = root.TryGetProperty("heatRegion", out var heatRegion) ? Enum.Parse<CareerRegion>(heatRegion.GetString() ?? string.Empty) : null;
             state.Notoriety.HeatThisWeek = root.TryGetProperty("heatThisWeek", out var heatWeek) && heatWeek.GetBoolean();
             state.Notoriety.Fame = root.TryGetProperty("fame", out var fame) ? Math.Max(0, fame.GetInt32()) : 0;
+            state.Notoriety.HuntersQuietUntil = root.TryGetProperty("huntersQuietUntil", out var quiet) ? Math.Max(0, quiet.GetInt32()) : 0;
 
             // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
             if (root.TryGetProperty("zeppelin", out var zeppelin))

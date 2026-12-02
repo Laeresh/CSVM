@@ -189,6 +189,12 @@ public sealed class CareerDebriefPage
             };
         }
 
+        // The bounty hunters downed cool the gang's heat, and every one flown has lost the trail for now.
+        if (Heat.HunterRelief(_ending.Result, _state.Tunes) is > 0 and var relief)
+        {
+            yield return $"{_ending.Result.EnemyDowns.Count(d => d.Hunter && d.ByGang)} bounty hunter(s) shot down cooled the heat by {relief}. The hunters have lost the trail for {_state.Notoriety.HuntersQuietDays} days.";
+        }
+
         if (_state.Finished)
         {
             yield return (_state.CaptainKilled ? "The captain was killed." : "The collectors took the zeppelin.") + " The career is over.";

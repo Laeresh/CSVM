@@ -115,7 +115,9 @@ public class CareerSpawnRulesTests
         {
             var contract = Factions.Shipped.Assign(new Contract(1, JobType.Patrol, EmployerKind.Corporation, 4, 1000, 0, 5, seed), Tunes);
             var spec = MissionGenerator.Generate(contract, Catalogue(), 1)!;
-            var hunters = MissionGenerator.WithThirdParties(spec, contract, heat: Heat.Max).ThirdParties.Where(f => f.Team == InstantActionRuntime.EnemyTeam).ToList();
+            var hunters = MissionGenerator.WithThirdParties(spec, contract, heat: Heat.Max, tunes: Tunes with { HunterChanceAtMax = 1.0 })
+                .ThirdParties.Where(f => f.Team == InstantActionRuntime.EnemyTeam).ToList();
+            Assert.NotEmpty(hunters);
             var tail = Flat(spec.PlayerStart - spec.Centre).Normalized();
             Assert.All(hunters, f =>
             {

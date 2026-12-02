@@ -17,10 +17,13 @@ namespace CSVM.Tests;
 /// Each draws on its own key of the <c>"third"</c> stream, so the contract's sortie is the one generated without them.</summary>
 public class CareerThirdPartyTests
 {
-    // Every pinned --career-seed= suite seed (CareerSuites); career-third-party forces its parties onto seed 10.
-    private static readonly ulong[] SuiteSeeds = { 14136, 10, 70, 3, 129, 662, 38, 32, 47, 9, 51, 46 };
+    // Every pinned --career-seed= suite seed (CareerSuites); career-third-party forces its parties onto seed 656.
+    private static readonly ulong[] SuiteSeeds = { 14136, 10, 70, 3, 129, 662, 38, 32, 47, 9, 623, 46, 656 };
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
+
+    // The hunters certain at the top, so a test reads the party they bring.
+    private static readonly CareerTunes Certain = Tunes with { HunterChanceAtMax = 1.0 };
 
     [Fact]
     public void EveryPinnedSuiteSeed_DrawsNoThirdParty_AtHeatZeroStandingZeroAndNoGrudge()
@@ -50,13 +53,13 @@ public class CareerThirdPartyTests
     }
 
     [Fact]
-    public void BountyHunters_ComeFromHeatFifty_OnTheEnemyTeam_CertainAtTheTop()
+    public void BountyHunters_ComeFromHeatFifty_OnTheEnemyTeam_InASecurityCompanysPlanes()
     {
         for (ulong seed = 1; seed <= 200; seed++)
         {
             var contract = Patrol(seed);
             Assert.Empty(MissionGenerator.WithThirdParties(Spec(contract), contract, heat: Heat.HuntersLine - 1).ThirdParties);
-            var hunters = MissionGenerator.WithThirdParties(Spec(contract), contract, heat: Heat.Max).ThirdParties;
+            var hunters = MissionGenerator.WithThirdParties(Spec(contract), contract, heat: Heat.Max, tunes: Certain).ThirdParties;
             Assert.NotEmpty(hunters);
             Assert.All(hunters, f =>
             {
@@ -67,8 +70,7 @@ public class CareerThirdPartyTests
             });
         }
 
-        double rate = Enumerable.Range(1, 4000).Count(s => MissionGenerator.WithThirdParties(Spec(Patrol((ulong)s)), Patrol((ulong)s), heat: Heat.HuntersLine).ThirdParties.Count > 0) / 4000.0;
-        Assert.InRange(rate, Tunes.HunterChanceAtLine - 0.03, Tunes.HunterChanceAtLine + 0.03);
+        // Their chance is CareerBountyHunterTests's.
     }
 
     [Fact]
@@ -181,9 +183,9 @@ public class CareerThirdPartyTests
         for (ulong seed = 1; seed <= 100; seed++)
         {
             var contract = Patrol(seed);
-            var hunters = MissionGenerator.WithThirdParties(Spec(contract), contract, heat: Heat.Max).ThirdParties;
+            var hunters = MissionGenerator.WithThirdParties(Spec(contract), contract, heat: Heat.Max, tunes: Certain).ThirdParties;
             var all = MissionGenerator.WithThirdParties(Spec(contract with { Support = true }), contract with { Support = true }, heat: Heat.Max,
-                rival: OtherGang(contract), grudge: Rival.MaxGrudge).ThirdParties;
+                rival: OtherGang(contract), grudge: Rival.MaxGrudge, tunes: Certain).ThirdParties;
             Assert.Equal(hunters, all.Where(f => f.Team == InstantActionRuntime.EnemyTeam));
         }
     }

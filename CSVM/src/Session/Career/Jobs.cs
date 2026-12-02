@@ -324,6 +324,11 @@ public sealed class Jobs
         hands.ShakeCrew(pick.CrewMorale);
         _career.Standing.Change(pending.Faction, pick.Standing);
         _career.Notoriety.Add(pick.Heat);
+        if (ev.When.OnTrail)
+        {
+            _career.Notoriety.LoseTrail();
+        }
+
         _career.Notoriety.Fame = Math.Max(0, _career.Notoriety.Fame + pick.Fame);
         if (_career.Rivals.Of(pending.Rival) is { } rival)
         {

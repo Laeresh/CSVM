@@ -34,6 +34,15 @@ public sealed class Notoriety
     /// <summary>Whether bounty hunters are out, heat at <see cref="HeatRules.HuntersLine"/> or more. Nothing here acts on it.</summary>
     public bool HuntersOut => Heat >= HeatRules.HuntersLine;
 
+    /// <summary>The day the bounty hunters pick the trail up again, 0 while they never lost it. The setter is the store's seam.</summary>
+    public int HuntersQuietUntil { get; internal set; }
+
+    /// <summary>Whether bounty hunters may come, in a sortie or as the trip event: <see cref="HuntersOut"/> and not off the trail.</summary>
+    public bool HuntersOnTrail => HuntersOut && _career.Day >= HuntersQuietUntil;
+
+    /// <summary>The days left before the bounty hunters pick the trail up again, 0 when they are on it or never lost it.</summary>
+    public int HuntersQuietDays => Math.Max(0, HuntersQuietUntil - _career.Day);
+
     /// <summary>Whether lawful ports refuse mooring (<see cref="Voyage.TripQuote"/>), heat at <see cref="HeatRules.ClosedLine"/> or more.</summary>
     public bool PortsClosed => Heat >= HeatRules.ClosedLine;
 
@@ -62,11 +71,25 @@ public sealed class Notoriety
         HeatThisWeek = false;
     }
 
-    /// <summary>A flown contract's fame and its heat, kept within the scale. Only a gain marks the week and the region.</summary>
+    /// <summary>A flown contract's fame and its heat, kept within the scale. Only a gain marks the week and the region.
+    /// The bounty hunters downed then take theirs off (<see cref="HeatRules.HunterRelief"/>), and hunters flown lose the trail.</summary>
     internal void Weigh(Contract contract, SortieResult result)
     {
         Fame += HeatRules.FameOf(contract, result, _career.Tunes);
         Add(Math.Max(0, HeatRules.GainOf(contract, result, _career.Tunes, Factions.Shipped)));
+        Add(-HeatRules.HunterRelief(result, _career.Tunes));
+        if (result.HuntersFlown > 0)
+        {
+            LoseTrail();
+        }
+    }
+
+    /// <summary>The bounty hunters lose the gang's trail for <see cref="CareerTunes.HunterTrailDays"/>, drawn on the
+    /// <c>"hunter-trail"</c> stream by the day, so no other roll moves.</summary>
+    internal void LoseTrail()
+    {
+        var (min, max) = _career.Tunes.HunterTrailDays;
+        HuntersQuietUntil = _career.Day + CareerDice.For(_career.Seed, "hunter-trail", _career.Day).Range(0, min, max);
     }
 
     /// <summary>Moves heat within the scale. A gain marks the week and the moored port's region; heat at 0 forgets the region.</summary>

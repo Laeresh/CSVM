@@ -169,6 +169,7 @@ public static class CareerSorties
         return sortie with
         {
             Heat = career.Notoriety.Heat,
+            HuntersQuiet = career.Notoriety.HuntersQuietDays > 0,
             Fame = career.Notoriety.Fame,
             Rival = rival?.Faction,
             Grudge = rival?.Grudge ?? 0,

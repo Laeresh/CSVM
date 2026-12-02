@@ -99,6 +99,9 @@ internal sealed class Opposition
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => _director.Defence || _director.ClientDefence || _director.Escort;
 
+    // The trip event's hunters fly every raider as a bounty hunter.
+    private bool HuntersEvent => _director.Contract.Event == EventSortieKind.Hunters;
+
     // A route as the plain net a follower walks; its volumes stay the actor's own.
     internal static AiNet NetOf(RouteSite route) => new()
     {
@@ -219,6 +222,9 @@ internal sealed class Opposition
     internal List<RebelReport> RebelReports() => _enemies.Where(e => e.Flight.Rebel >= 0 && Rebels[e.Flight.Rebel].Pilot != null)
         .Select(e => new RebelReport(Rebels[e.Flight.Rebel].Pilot!.Id, Rebels[e.Flight.Rebel].Plane, _down.Contains(e.Aircraft), e.Aircraft.BailedOut)).ToList();
 
+    /// <summary>How many bounty hunters flew: every raider of the trip event's hunters, else the in-sortie party's planes that arrived.</summary>
+    internal int HuntersFlown() => HuntersEvent ? _enemies.Count : _third.Count(t => IsHunter(t.Flight) && !t.Aircraft.Inert);
+
     /// <summary>C23: each third party that joined, by the kind its team and faction tell (<c>MissionGenerator.WithThirdParties</c>).</summary>
     internal List<(ThirdParty Kind, string? Faction)> ThirdPartiesMet() => _third
         .Where(t => t.Flight.Wave == EnemyWave.Third && !t.Aircraft.Inert)
@@ -227,6 +233,9 @@ internal sealed class Opposition
             : t.Flight.Faction == _director.Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters, t.Flight.Faction))
         .Distinct().ToList();
 
+
+    // An in-sortie bounty hunter: a third party on the enemy team, never the double-cross.
+    private static bool IsHunter(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Team == InstantActionRuntime.EnemyTeam;
 
     // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
     private static int DifficultyOf(SkillTier skill) => skill switch
@@ -351,7 +360,7 @@ internal sealed class Opposition
 
             _down.Add(ai);
             _teamDowns[flight.Team] = DownsOf(flight.Team) + 1;
-            _enemyDowns.Add(DownOf(flight, ai, byGang: _score(ai, killer)));
+            _enemyDowns.Add(DownOf(flight, ai, byGang: _score(ai, killer)) with { Hunter = HuntersEvent });
         };
         _enemies.Add((flight, ai));
     }
@@ -448,7 +457,7 @@ internal sealed class Opposition
                 return;
             }
 
-            _enemyDowns.Add(DownOf(flight, ai, byGang: _score(ai, killer)) with { Third = flight.Team == MissionGenerator.ThirdTeam });
+            _enemyDowns.Add(DownOf(flight, ai, byGang: _score(ai, killer)) with { Third = flight.Team == MissionGenerator.ThirdTeam, Hunter = IsHunter(flight) });
         };
         _third.Add((flight, ai));
     }

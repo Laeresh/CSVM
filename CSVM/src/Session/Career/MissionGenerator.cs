@@ -245,12 +245,12 @@ public static class MissionGenerator
     }
 
     /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (living-sky B11 and decision 6) in
-    /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/>, and hunters after
+    /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/> unless <paramref name="huntersQuiet"/>, and hunters after
     /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
     /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
     /// carries it. A duel, a base defence and a mutiny take none.</summary>
     public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
-        CareerTunes? tunes = null, RolledAce? rivalAce = null)
+        CareerTunes? tunes = null, RolledAce? rivalAce = null, bool huntersQuiet = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
@@ -263,8 +263,8 @@ public static class MissionGenerator
         var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
         var side = new Vector3(-back.Z, 0f, back.X);
         var flights = new List<EnemyFlight>();
-        double hunters = heat < Heat.HuntersLine ? 0.0
-            : tunes.HunterChanceAtLine + ((1.0 - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
+        double hunters = heat < Heat.HuntersLine || huntersQuiet ? 0.0
+            : tunes.HunterChanceAtLine + ((tunes.HunterChanceAtMax - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
         // The hunters follow the flight in; the pirate hunters come from the far side, the rival across the line.
         Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.HunterDistance));
         bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;

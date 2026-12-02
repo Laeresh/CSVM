@@ -341,7 +341,7 @@ public sealed class CareerDirector
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
-            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null) with
+            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,
@@ -794,6 +794,7 @@ public sealed class CareerDirector
             // zeppelin-travel decision 21: the captain's down withdraws every wingman still flying.
             Planes = GangFlight.Reports(captainDown),
             EnemyDowns = Opposition.EnemyDowns.ToList(),
+            HuntersFlown = Opposition.HuntersFlown(),
             // B12: a roster ace still up escapes; one whose party never joined never flew.
             AcesAlive = Opposition.AcesAlive(),
             GunShots = gunShots,

@@ -84,6 +84,9 @@ public sealed class EventConditions
     /// <summary>Asks a moored port that is the law's (<see cref="Heat.Lawful"/>).</summary>
     public bool Lawful { get; init; }
 
+    /// <summary>Asks the bounty hunters on the gang's trail (<see cref="Notoriety.HuntersOnTrail"/>). Answering the event loses it them.</summary>
+    public bool OnTrail { get; init; }
+
     public bool CellsSound { get; init; }
 
     /// <summary>Asks someone in the brig.</summary>
@@ -317,6 +320,7 @@ public sealed class CareerEvents
             && (w.Module is not { } module || In(s.Zeppelin.Level(module), w.ModuleMin, w.ModuleMax))
             && (!w.Mutiny || s.Hands.MutinyBrewing)
             && (!w.Lawful || Heat.Lawful(s.Voyage.Moored, Factions.Shipped))
+            && (!w.OnTrail || s.Notoriety.HuntersOnTrail)
             && (!w.CellsSound || !s.Zeppelin.GasCellsWrecked)
             && (!w.Captive || s.Spoils.Captives.Count > 0)
             && (!w.QuartersRoom || !s.Hands.QuartersFull)

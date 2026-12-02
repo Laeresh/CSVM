@@ -132,8 +132,8 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// from <c>PilotDeath</c> on.
 /// <c>Shown</c> is how many of the contract's hidden
 /// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.
-/// <c>Target</c> and <c>Livery</c> are the target faction and its paint; B11 reads <c>Employer</c> to
-/// <c>Fame</c>, B12 the aces, B13 <c>DoubleCross</c>, B14 <c>Traitor</c>. B16 reads <c>Event</c>, a
+/// <c>Target</c> and <c>Livery</c> are the faction and paint; B11 reads <c>Employer</c> to
+/// <c>Fame</c> and <c>HuntersQuiet</c>, B12 the aces, B13 <c>DoubleCross</c>, B14 <c>Traitor</c>. B16 reads <c>Event</c>, a
 /// <c>Session.Career.EventSortieKind</c> value, <c>Rebels</c>, the gang seats flown against the gang, and
 /// <see cref="SessionSpec.FromCareer"/> stages <c>Generated</c>, the contract's generated world.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
@@ -141,7 +141,7 @@ public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, 
     string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
     CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
     int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
-    bool SecondChances = true, bool Ironman = false);
+    bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).

@@ -57,6 +57,9 @@ internal static class CareerSuites
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
 
+    // A threat 2 C3 patrol far from the mooring whose bounty hunters come at heat 100, at their 25 % there.
+    private const ulong ThirdPartySeed = 656;
+
     // A C4 patrol whose contract rolls M05's rain and fog (B17), pinned in CareerModifiersTests.
     private const ulong WeatherSeed = 3;
     private const string WeatherWorld = "C4";
@@ -555,20 +558,20 @@ internal static class CareerSuites
     }
 
     [Suite("career-third-party",
-        "a --career-seed= patrol on C3 far from the mooring (seed 10) flown at heat 100 with support from its employer and a rival "
+        "a --career-seed= patrol on C3 far from the mooring (seed 656, whose bounty hunters come) flown at heat 100 with support from its employer and a rival "
         + "gang of grudge 100 (B11): the support flight flies from the start on the player's team in its employer's planes, escorting the "
         + "captain free to engage and taking no orders, and fights an enemy brought before it; the bounty hunters, on the enemy team "
         + "after the captain, and the rival, on team 3 ranking its own targets, stand inert until their time and fly in announced on "
         + "the HUD. The rival engages the gang with only the captain near and the enemy with only an enemy near. Every hunter down "
-        + "meets no objective and ends nothing, a rival plane the captain downs is counted on team 3 and marked for its fame, and "
+        + "meets no objective and ends nothing, each marked a bounty hunter's down for the heat it cools, a rival plane the captain downs is counted on team 3 and marked for its fame, and "
         + "the contract's enemies down win the patrol with the rest of the rival still flying")]
     internal static void CareerThirdParty(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        FlySortie(ctx, FarSeed, FlyAmongThirdParties, spec =>
+        FlySortie(ctx, ThirdPartySeed, FlyAmongThirdParties, spec =>
         {
             var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-            string? target = ContractBoard.FirstOffer(FarSeed).TargetFaction;
+            string? target = ContractBoard.FirstOffer(ThirdPartySeed).TargetFaction;
             string rival = Factions.Shipped.All.First(f => f.Kind == FactionKind.PirateGang && f.Id != target).Id;
             return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { Heat = Heat.Max, Support = true, Rival = rival, Grudge = Rival.MaxGrudge });
         });
@@ -950,6 +953,9 @@ internal static class CareerSuites
         ctx.Check(career.Ending is { PrimaryMet: true } end && end.Met.Count == mission.Objectives.Count && (rivals.Count == 1 || rivals.Skip(1).Any(r => r.InPlay))
                 && downs.Count(d => d.Third && d.ByGang) == 1 && downs.Count == career.Opposition.Enemies.Count + hunters.Count + 1,
             $"the contract's enemies down win it with {rivals.Count(r => r.InPlay)} rival plane(s) still up: {career.Ending}; {downs.Count} downs, {downs.Count(d => d.Third)} on team 3");
+        int flown = career.Ending?.Result.HuntersFlown ?? 0;
+        ctx.Check(flown == hunters.Count && downs.Count(d => d.Hunter && d.ByGang) == hunters.Count && downs.Count(d => d.Hunter && d.Third) == 0,
+            $"every hunter down is marked a bounty hunter's, all {flown} flown: {downs.Count(d => d.Hunter)} hunter downs, which cool the heat by {Heat.HunterRelief(career.Ending!.Result, career.Tunes)}");
     }
 
     // B13: the employer's flight held inert until the primary, then turned on the gang; downed, it wins and pays.

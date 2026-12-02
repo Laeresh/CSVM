@@ -643,8 +643,21 @@ public sealed record CareerTunes
     public double SupportFlightChance { get; init; } = 0.25;
 
     /// <summary>B11: the chance bounty hunters join a sortie at heat <see cref="Heat.HuntersLine"/>, rising evenly to
-    /// certain at <see cref="Heat.Max"/>. Provisional, the user to confirm.</summary>
-    public double HunterChanceAtLine { get; init; } = 0.25;
+    /// <see cref="HunterChanceAtMax"/> at <see cref="Heat.Max"/>. None while they have lost the trail. Provisional, the user to tune.</summary>
+    public double HunterChanceAtLine { get; init; } = 0.10;
+
+    /// <summary>The chance bounty hunters join a sortie at <see cref="Heat.Max"/>. Provisional, the user to tune.</summary>
+    public double HunterChanceAtMax { get; init; } = 0.25;
+
+    /// <summary>The fewest and most days bounty hunters stay off the gang's trail once they have met it.
+    /// A sortie they flew in, or the trip event's hunters, starts it (<see cref="Notoriety.LoseTrail"/>). Provisional, the user to tune.</summary>
+    public (int Min, int Max) HunterTrailDays { get; init; } = (7, 14);
+
+    /// <summary>The heat each bounty hunter the gang downs takes off (<see cref="Heat.HunterRelief"/>). Provisional, the user to tune.</summary>
+    public int HeatPerHunterDown { get; init; } = 3;
+
+    /// <summary>The heat taken off on top once every bounty hunter flown is down, one at least by the gang. Provisional, the user to tune.</summary>
+    public int HeatHuntersCleared { get; init; } = 15;
 
     /// <summary>The chance hunters after a pirate gang target join on the gang's side, once its fame reaches
     /// <see cref="PirateHunterFame"/>. Provisional, the user to confirm.</summary>

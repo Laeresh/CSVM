@@ -28,7 +28,7 @@ public static class Heat
 
     /// <summary>The heat a flown <paramref name="contract"/> draws, each source once, cut by its No questions
     /// points (<see cref="Negotiation.HeatShare"/>). Broker work, a nation target, a job on civilians, each prize,
-    /// a failed primary and each enemy pilot who bailed out (a witness) add. A base defence draws none.</summary>
+    /// a failed primary and each enemy pilot who bailed out (a witness) add. A bounty hunter is no witness. A base defence draws none.</summary>
     public static int GainOf(Contract contract, SortieResult result, CareerTunes tunes, Factions factions)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -45,8 +45,20 @@ public static class Heat
             + (tunes.CivilianJobs.Contains(contract.Job) ? tunes.HeatCivilianJob : 0)
             + (result.Prizes.Count * tunes.HeatPerPrize)
             + (result.PrimaryMet ? 0 : tunes.HeatSeenFailed)
-            + (result.EnemyDowns.Count(d => d.Bailed) * tunes.HeatPerWitness);
+            + (result.EnemyDowns.Count(d => d.Bailed && !d.Hunter) * tunes.HeatPerWitness);
         return (int)Math.Round(gain * contract.Terms.HeatShare(tunes), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>The heat the bounty hunters downed take off, as a positive count. Each the gang downed takes off
+    /// <see cref="CareerTunes.HeatPerHunterDown"/>. Every hunter flown down, one at least by the gang, takes off
+    /// <see cref="CareerTunes.HeatHuntersCleared"/> more, whatever the contract's outcome. Unlike a gain, it ignores No questions.</summary>
+    public static int HunterRelief(SortieResult result, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(tunes);
+        int byGang = result.EnemyDowns.Count(d => d.Hunter && d.ByGang);
+        bool cleared = byGang > 0 && result.EnemyDowns.Count(d => d.Hunter) >= result.HuntersFlown;
+        return (byGang * tunes.HeatPerHunterDown) + (cleared ? tunes.HeatHuntersCleared : 0);
     }
 
     /// <summary>The fame a flown <paramref name="contract"/> brings: a met primary, an ace downed (a met

@@ -39,7 +39,7 @@
       "choices": [
         { "text": "Pay him", "cash": -800, "heat": -10 },
         { "text": "Refuse", "standing": -3 } ] },
-    { "id": "bounty-hunters", "trigger": "Trip", "weight": 4, "when": { "heatMin": 50 },
+    { "id": "bounty-hunters", "trigger": "Trip", "weight": 4, "when": { "heatMin": 50, "onTrail": true },
       "text": "Bounty hunters picked up the zeppelin's trail on the way in and are circling the mooring.",
       "choices": [
         { "text": "Scramble and fight them off", "sortie": "Hunters" },
