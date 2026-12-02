@@ -475,6 +475,11 @@ internal sealed class Site
     // which the animation index reads, and never clash as siblings.
     private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
+        if (placed.Prefab != MissionGenerator.FlakPrefab && SupplyDump.Buildable(gamez))
+        {
+            return PlaceDump(placed, team, world, parent, scene, gamez);
+        }
+
         if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
             || gamez.FindByName(modelName) is not { } model
             || scene.BuildSubtree(model) is not { } copy)
@@ -512,6 +517,29 @@ internal sealed class Site
 
         Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
         return new CareerTarget(placed.Prefab, copy, pool, adopted);
+    }
+
+    // A dump of our own models where the world built them (SupplyDump). The target is its holder, so the site's fire gate
+    // and the raiders' holder bias reach every part. The counted stack's pool says whether it stands.
+    private CareerTarget? PlaceDump(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez)
+    {
+        var holder = new Node3D
+        {
+            Name = $"{TargetHolder}{_targets.Count}",
+            Position = placed.Position,
+            Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
+        };
+        parent.AddChild(holder);
+        if (SupplyDump.Build(holder, world, scene, gamez, Ground, _targets.Count) is not { } pool)
+        {
+            holder.QueueFree();
+            return null;
+        }
+
+        // A team puts the dump on the AI's structure list, as a placed copy's does.
+        pool.Team = team;
+        Log.Info("core", $"career: {placed.Prefab} of generated models at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool.MaxHealth:0} HP counted");
+        return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>());
     }
 
     // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team
