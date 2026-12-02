@@ -723,8 +723,8 @@ public sealed record CareerTunes
         [AmmoKind.Magnesium] = 3,
     };
 
-    /// <summary>Most rounds of one specialist kind and calibre a shelf stocks in a week.</summary>
-    public int MaxSpecialistRounds { get; init; } = 600;
+    /// <summary>TUNE. Most packages of one specialist kind and calibre a shelf stocks in a week (<see cref="PortShelf.RoundsPerPackage"/>).</summary>
+    public int MaxRoundPackages { get; init; } = 3;
 
     /// <summary>Price of one rocket by <c>wep_*</c> id; an id not listed costs <see cref="DefaultRocketPrice"/>.
     /// The keys are the ids the shelf stocks, the Ammo Selection dropdown's. No pylon takes the
@@ -746,8 +746,26 @@ public sealed record CareerTunes
 
     public int DefaultRocketPrice { get; init; } = 100;
 
-    /// <summary>Most rockets of one id a shelf stocks in a week.</summary>
-    public int MaxRocketsPerId { get; init; } = 8;
+    /// <summary>The rockets in one rack of each <c>wep_*</c> id, the package the shelf sells. Each is the weapon's
+    /// <c>CLUSTER_SIZE</c>, what one pylon carries (<c>docs/formats/weapons.md</c>). Kept here so the shelf's weekly roll
+    /// needs no game data; a data test holds each to the shipped weapon. An id not listed racks one.</summary>
+    public IReadOnlyDictionary<string, int> RocketRacks { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["wep_05"] = 4,
+        ["wep_06"] = 3,
+        ["wep_07"] = 4,
+        ["wep_08"] = 2,
+        ["wep_09"] = 2,
+        ["wep_10"] = 4,
+        ["wep_11"] = 4,
+        ["wep_12"] = 2,
+        ["wep_13"] = 6,
+        ["wep_14"] = 1,
+        ["wep_15"] = 2,
+    };
+
+    /// <summary>TUNE. Most racks of one rocket id a shelf stocks in a week.</summary>
+    public int MaxRocketRacks { get; init; } = 3;
 
     /// <summary>Bare airframes the market rolls each week, each drawn by the catalogue's
     /// availability, so a week may offer two of one type.</summary>
@@ -768,11 +786,11 @@ public sealed record CareerTunes
     public int MarketEngines { get; init; } = 4;
 
     /// <summary>The share of the catalogue price the port pays for anything the gang sells (decision
-    /// 16). A broker pays more for a salvage-marked part.</summary>
+    /// 16). A broker pays more for a part.</summary>
     public double SellRate { get; init; } = 0.4;
 
-    /// <summary>The share of the catalogue price a broker pays for a salvage-marked hold part, in
-    /// place of <see cref="SellRate"/> (zeppelin-travel decision 19).</summary>
+    /// <summary>The share of the catalogue price a broker in port pays for a gun or an engine, in place of
+    /// <see cref="SellRate"/> (zeppelin-travel decision 19). Since PLAN-career-logbook C38 it is every part's.</summary>
     public double BrokerSellRate { get; init; } = 0.6;
 
     /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (zeppelin-travel
@@ -1228,6 +1246,10 @@ public sealed record CareerTunes
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
     public int RocketPrice(string weaponId) =>
         RocketPrices.TryGetValue(weaponId, out int price) ? price : DefaultRocketPrice;
+
+    /// <summary>The rockets in one rack of <paramref name="weaponId"/> (<see cref="RocketRacks"/>).</summary>
+    public int RocketRack(string weaponId) =>
+        RocketRacks.TryGetValue(weaponId, out int rack) ? rack : 1;
 
     private static float ByTeamwork((float AtZero, float AtNine) ends, int teamwork) =>
         ends.AtZero + ((ends.AtNine - ends.AtZero) * Math.Clamp(teamwork, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);

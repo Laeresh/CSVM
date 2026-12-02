@@ -180,7 +180,7 @@ public class OriginalCareerTests
         Press(shell, OriginalLogbookScreen.TabKey(4));
 
         Assert.Contains("Kapuai Islands, Hawaii: no shipyard", Lines(shell));
-        Assert.Contains("Broker in port: 60 % for salvaged parts.", Lines(shell));
+        Assert.Contains("Broker in port: parts sell at 60 %.", Lines(shell));
     }
 
     [Fact]

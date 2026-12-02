@@ -171,9 +171,9 @@ public class CareerMarketTests
         Assert.True(state.Market.SellRockets("wep_07", 2));
 
         // .70 wing gun $580: 232 whole, 116 damaged. Heavy nitrous engine $3405: 681 damaged.
-        // A lot of .40 AP $30: 12. Two wep_07 at $70: 56.
-        Assert.Equal(cash + 232 + 116 + 681 + 12 + 56, state.Ledger.Cash);
-        Assert.Equal(50, state.Hold.RoundsOf(ap));
+        // 150 .40 AP, a part-package of 2,400 at $720: 18 pro rata. Two wep_07 at $70, short of a rack of 4: 56.
+        Assert.Equal(cash + 232 + 116 + 681 + 18 + 56, state.Ledger.Cash);
+        Assert.Equal(0, state.Hold.RoundsOf(ap));
         Assert.Empty(state.Hold.Guns);
         Assert.Empty(state.Hold.Engines);
     }
@@ -446,12 +446,13 @@ public class CareerMarketTests
     }
 
     // A two-plane gang rich enough for any airframe, and the cheapest airframe its market offers.
+    // No broker at any port, so a part sells at the port's rate (CareerBrokerTests has the broker's).
     private static CareerState Market(out int airframe)
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, LeftHardpoints = 1 };
         warhawk.Guns[0] = new GunChoice(2, false);
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2 };
-        var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = 50_000 });
+        var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = 50_000, BrokerChance = 0 });
         airframe = state.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => HangarEconomy.Airframes[a].Cost);
         return state;
     }

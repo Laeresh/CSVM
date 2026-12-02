@@ -166,7 +166,7 @@ public class CareerStandingTests
         var plain = new PortShelf();
         plain.Restock(Seed, state.Week, Tunes);
         Assert.NotEmpty(plain.SpecialistStock);
-        Assert.All(plain.SpecialistStock, p => Assert.Equal((int)Math.Round(p.Value / 100 * 1.5, MidpointRounding.AwayFromZero), state.Voyage.Shelf.LotsOf(p.Key)));
+        Assert.All(plain.SpecialistStock, p => Assert.Equal((int)Math.Round(p.Value / PortShelf.RoundsPerPackage(p.Key.Calibre) * 1.5, MidpointRounding.AwayFromZero), state.Voyage.Shelf.PackagesOf(p.Key)));
         Assert.NotEmpty(plain.Airframes.Concat(plain.Used.Select(u => KeyValuePair.Create(u.Airframe, 1))));
         Assert.All(Enumerable.Range(0, HangarEconomy.Airframes.Length), a => Assert.Equal((int)Math.Round(Offered(plain, a) * 1.5, MidpointRounding.AwayFromZero), Offered(state.Voyage.Shelf, a)));
 

@@ -140,7 +140,7 @@ internal sealed class CareerPoseAid
                 break;
             case "port":
             case "market":
-                // A lot of the first specialist round on the shelf already in the hold, so BUY and SELL both show stock.
+                // A package of the first specialist round on the shelf already in the hold, so BUY and SELL both show stock.
                 if (state.Voyage.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
                 {
                     _career.BuyRounds(lot.Key, 1);

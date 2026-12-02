@@ -199,7 +199,7 @@ public class CareerRelaunchTests
     public void ASpare_FliesItsKeptRack_OnlyWhereTheHoldCoversItAfterTheFlownSeats(int held, bool racked)
     {
         var state = Gang(3);
-        state.Hold.AddRockets(Rocket, held, salvaged: false);
+        state.Hold.AddRockets(Rocket, held);
         state.Planes[0].Rockets[0] = Rocket;
         state.Planes[2].Rockets[0] = Rocket;
         var pilot = state.Hands.Crew.First(c => c.IsPilot);

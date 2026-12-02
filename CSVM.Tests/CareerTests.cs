@@ -152,16 +152,16 @@ public class CareerTests
         var slug = new AmmoLine(2, AmmoKind.Slug);
 
         // Every gun carries slug without limit, so the port neither stocks nor sells it.
-        Assert.Equal(0, state.Voyage.Shelf.LotsOf(slug));
+        Assert.Equal(0, state.Voyage.Shelf.PackagesOf(slug));
         Assert.False(state.Market.BuyRounds(slug, 1));
         Assert.Equal(0, state.Hold.RoundsOf(slug));
         Assert.Equal(6000, state.Ledger.Cash);
 
         var (line, rounds) = state.Voyage.Shelf.SpecialistStock.First();
-        int lots = rounds / PortShelf.RoundsPerLot;
+        int lots = rounds / PortShelf.RoundsPerPackage(line.Calibre);
         Assert.False(state.Market.BuyRounds(line, lots + 1));
         Assert.True(state.Market.BuyRounds(line, lots));
-        Assert.Equal(0, state.Voyage.Shelf.LotsOf(line));
+        Assert.Equal(0, state.Voyage.Shelf.PackagesOf(line));
     }
 
     [Fact]

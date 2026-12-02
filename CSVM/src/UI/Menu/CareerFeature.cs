@@ -251,11 +251,11 @@ public sealed class CareerFeature : IMenuFeature
         return outcome;
     }
 
-    /// <summary>Buys <paramref name="lots"/> lots of <paramref name="line"/> into the hold.</summary>
-    public bool BuyRounds(AmmoLine line, int lots) => Change(c => c.Market.BuyRounds(line, lots));
+    /// <summary>Buys <paramref name="packages"/> packages of <paramref name="line"/> into the hold.</summary>
+    public bool BuyRounds(AmmoLine line, int packages) => Change(c => c.Market.BuyRounds(line, packages));
 
-    /// <summary>Buys <paramref name="count"/> rockets of <paramref name="weaponId"/> into the hold.</summary>
-    public bool BuyRockets(string weaponId, int count) => Change(c => c.Market.BuyRockets(weaponId, count));
+    /// <summary>Buys <paramref name="racks"/> racks of <paramref name="weaponId"/> into the hold.</summary>
+    public bool BuyRockets(string weaponId, int racks) => Change(c => c.Market.BuyRockets(weaponId, racks));
 
     /// <summary>Buys <paramref name="airframe"/> off the market in its <see cref="StockFit"/>, named by its stock type.</summary>
     public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe), StockFit(airframe)) != null);
@@ -267,20 +267,20 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
     public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
 
-    /// <summary>Buys one <paramref name="engine"/> into the hold.</summary>
-    public bool BuyEngine(EngineStock engine) => Change(c => c.Market.BuyEngine(engine));
+    /// <summary>Buys <paramref name="count"/> of <paramref name="engine"/> into the hold.</summary>
+    public bool BuyEngine(EngineStock engine, int count = 1) => Change(c => c.Market.BuyEngine(engine, count));
 
-    /// <summary>Sells <paramref name="lots"/> lots of <paramref name="line"/> out of the hold.</summary>
-    public bool SellRounds(AmmoLine line, int lots) => Change(c => c.Market.SellRounds(line, lots));
+    /// <summary>Sells <paramref name="packages"/> packages of <paramref name="line"/> out of the hold, the last a part-package.</summary>
+    public bool SellRounds(AmmoLine line, int packages) => Change(c => c.Market.SellRounds(line, packages));
 
-    /// <summary>Sells <paramref name="count"/> rockets of <paramref name="weaponId"/> out of the hold.</summary>
-    public bool SellRockets(string weaponId, int count) => Change(c => c.Market.SellRockets(weaponId, count));
+    /// <summary>Sells <paramref name="racks"/> racks of <paramref name="weaponId"/> out of the hold, the last a part-rack.</summary>
+    public bool SellRockets(string weaponId, int racks) => Change(c => c.Market.SellRockets(weaponId, racks));
 
     /// <summary>Sells <paramref name="count"/> loose guns out of the hold.</summary>
     public bool SellGuns(GunStock guns, int count) => Change(c => c.Market.SellGuns(guns, count));
 
-    /// <summary>Sells one loose engine out of the hold.</summary>
-    public bool SellEngine(EngineStock engine) => Change(c => c.Market.SellEngine(engine));
+    /// <summary>Sells <paramref name="count"/> loose engines out of the hold.</summary>
+    public bool SellEngine(EngineStock engine, int count = 1) => Change(c => c.Market.SellEngine(engine, count));
 
     /// <summary>Sells plane <paramref name="index"/>, as <see cref="Market.SellPlane"/> rules.</summary>
     public bool SellPlane(int index) => Change(c => c.Market.SellPlane(index));

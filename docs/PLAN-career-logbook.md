@@ -125,7 +125,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 35. ☑ The armourer's chit: ammunition types
 36. ☑ Debrief on the stamped chart
 37. ☑ Refit: the blueprint and the work order
-38. ☐ Market economy: packages, no salvage mark
+38. ☑ Market economy: packages, no salvage mark
 39. ☐ The Market spread redrawn on the prototype's table
 
 ### Wave D, the changeover
@@ -3265,7 +3265,30 @@ figure comes from `Workshop` and the catalogue. The paint system is the hangar's
 (`docs/formats/paint.md`) and is more than a list of schemes. The original hangar screen is shared
 with Instant Action, so D41 removes only the career's door to it.
 
-## C38 ☐ Market economy: packages, no salvage mark
+## C38 ☑ Market economy: packages, no salvage mark
+
+**Landed.** Rounds and rockets trade in packages and the hold carries no salvage mark.
+- `PortShelf.RoundsPerPackage` is the calibre's `HangarEconomy.GunTable` magazine (2,800 a .30 to 1,200 a .70), which is
+  every gun weapon's `CLUSTER_SIZE`, all four kinds alike. `CareerTunes.RocketRacks` holds each stocked rocket's
+  `CLUSTER_SIZE` (1 to 6) so the weekly roll needs no game data; `CareerPackageTests.ThePackages_AreTheShippedClusterSizes`
+  holds both to the shipped weapons. `PackagePrice` and `RackPrice` are the unit prices times the package.
+- The shelf rolls up to `MaxRoundPackages` (3) and `MaxRocketRacks` (3) whole packages a line, kept in rounds and rockets;
+  `PackagesOf` and `RacksOf` count them. `MaxSpecialistRounds` and `MaxRocketsPerId` are gone.
+- `Market.BuyRounds` and `BuyRockets` take packages; `SellRounds` and `SellRockets` sell packages, the last the part left,
+  pro rata (`RoundsSalePrice`, `RocketsSalePrice`), `int.MaxValue` all of it. `Affordable` is BUY ALL's count. `BuyEngine`
+  and `SellEngine` take a count.
+- `Hold`'s salvaged shares, `RestoreSalvaged` and the salvaged-first takes are gone; `Spoils.PickSalvage` adds plainly.
+  `SellPrice(part: true)` pays `BrokerSellRate` for every gun and engine while a broker is in port; rounds and rockets
+  never. The save writes no `salvaged` object and reads an older one past, its counts whole.
+- The Market tab's SELL lists one line a stock, rounds and rockets as packages (`CareerWords.Packages`, "1.4"); the broker
+  line reads "Broker in port: parts sell at 60 %.".
+
+**Verified.** On lb-c38b: units `Career*`, `OriginalLogbook*` and `OriginalCareer*` 931 passed, among them the new
+`CareerPackageTests` (12, its data test run against the extracted weapons) and the rewritten `CareerBrokerTests`;
+`-Filter career` engine 31 passed and 1 failed, `career-worlds` on a cargo raid's escort spacing, which fails the same way on
+the career branch at 49fbef8c6 without this item; `-Quick` passed (units 1799, engine 13).
+
+**Original approach (kept for reference).**
 
 **Goal.** Rounds and rockets are bought in packages, one press filling one mount, and nothing in the
 hold says whether it was salvaged. The user's notes on C23's Market tab: "Buy complete packages of

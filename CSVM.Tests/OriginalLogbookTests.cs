@@ -3181,16 +3181,18 @@ public class OriginalLogbookTests
         Assert.Equal("BUY", buy.Label);
         Assert.True(OnPage(buy, right: true) && buy.Enabled);
 
-        // A lot of rounds, a rocket, a gun and an engine: each takes its price and lands in the hold.
+        // A package of rounds, a rack of rockets, a gun and an engine: each takes its price and lands in the hold.
         var lot = shelf.First(s => s.Rounds != null);
         int cash = state.Ledger.Cash, rounds = state.Hold.RoundsOf(lot.Rounds!.Value);
         Deal(shell, career, sell: false, l => l.Key == CareerPortPage.ShelfRowPrefix + shelf.IndexOf(lot).ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal((cash - CareerPortContent.Price(state, lot), rounds + PortShelf.RoundsPerLot), (state.Ledger.Cash, state.Hold.RoundsOf(lot.Rounds.Value)));
+        Assert.Equal((cash - CareerPortContent.Price(state, lot), rounds + PortShelf.RoundsPerPackage(lot.Rounds.Value.Calibre)),
+            (state.Ledger.Cash, state.Hold.RoundsOf(lot.Rounds.Value)));
 
-        string rocket = state.Voyage.Shelf.RocketStock.First(p => p.Value > 0).Key;
+        string rocket = state.Voyage.Shelf.RocketStock.First(p => state.Voyage.Shelf.RacksOf(p.Key, state.Tunes) > 0).Key;
+        int rack = state.Tunes.RocketRack(rocket);
         (cash, int rockets) = (state.Ledger.Cash, state.Hold.RocketsOf(rocket));
         Deal(shell, career, sell: false, l => l.Text.Split('\t')[1] == career.RocketLabel(rocket));
-        Assert.Equal((cash - state.Market.BuyPrice(state.Tunes.RocketPrice(rocket)), rockets + 1), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
+        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), rockets + rack), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
 
         var gun = new GunStock(state.Voyage.Shelf.Guns.First().Key);
         (cash, int guns) = (state.Ledger.Cash, state.Hold.GunsOf(gun));
@@ -3202,7 +3204,7 @@ public class OriginalLogbookTests
         Deal(shell, career, sell: false, l => l.Text.Split('\t')[1] == CareerWords.EngineName(engine));
         Assert.Equal((cash - state.Market.BuyPrice(engine.CataloguePrice), engines + 1), (state.Ledger.Cash, state.Hold.EnginesOf(engine)));
         Assert.True(career.Open(state.Name));
-        Assert.Equal((rockets + 1, engines + 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
+        Assert.Equal((rockets + rack, engines + 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
     }
 
     [Fact]
@@ -3218,7 +3220,8 @@ public class OriginalLogbookTests
         string rocket = state.Tunes.RocketPrices.Keys.Min(StringComparer.Ordinal)!;
         state.Hold.AddGuns(gun, 2);
         state.Hold.AddEngines(engine, 1);
-        state.Hold.AddRounds(lot, 2 * PortShelf.RoundsPerLot);
+        int package = PortShelf.RoundsPerPackage(lot.Calibre);
+        state.Hold.AddRounds(lot, 2 * package);
         state.Hold.AddRockets(rocket, 2);
         Press(shell, OriginalLogbookScreen.TabKey(4));
         Press(shell, CareerMarketSpread.SellKey);
@@ -3238,23 +3241,24 @@ public class OriginalLogbookTests
         Assert.NotEmpty(state.Spoils.FoundPlanes);
         Assert.NotEmpty(state.Spoils.Captives);
 
-        // A gun, an engine, a lot of rounds, a rocket and a crate: each leaves the hold for its price.
+        // A gun, an engine, a package of rounds, the rockets short of a rack and a crate: each leaves the hold for its price.
         var (cash, held) = (state.Ledger.Cash, state.Hold.GunsOf(gun));
         Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.GunName(gun));
-        Assert.Equal((cash + state.Market.SellPrice(gun.CataloguePrice), held - 1), (state.Ledger.Cash, state.Hold.GunsOf(gun)));
+        Assert.Equal((cash + state.Market.SellPrice(gun.CataloguePrice, part: true), held - 1), (state.Ledger.Cash, state.Hold.GunsOf(gun)));
         Assert.Equal("SELL", MarketPlaque(shell, career, sell: true).Label);
 
         (cash, held) = (state.Ledger.Cash, state.Hold.EnginesOf(engine));
         Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.EngineName(engine));
-        Assert.Equal((cash + state.Market.SellPrice(engine.CataloguePrice), held - 1), (state.Ledger.Cash, state.Hold.EnginesOf(engine)));
+        Assert.Equal((cash + state.Market.SellPrice(engine.CataloguePrice, part: true), held - 1), (state.Ledger.Cash, state.Hold.EnginesOf(engine)));
 
         (cash, held) = (state.Ledger.Cash, state.Hold.RoundsOf(lot));
-        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.RoundsName(career, lot) + " lot");
-        Assert.Equal((cash + state.Market.SellPrice(PortShelf.LotPrice(lot, state.Tunes)), held - PortShelf.RoundsPerLot), (state.Ledger.Cash, state.Hold.RoundsOf(lot)));
+        Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == CareerWords.RoundsName(career, lot));
+        Assert.Equal((cash + state.Market.RoundsSalePrice(lot, package), held - package), (state.Ledger.Cash, state.Hold.RoundsOf(lot)));
 
         (cash, held) = (state.Ledger.Cash, state.Hold.RocketsOf(rocket));
         Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == career.RocketLabel(rocket));
-        Assert.Equal((cash + state.Market.SellPrice(state.Tunes.RocketPrice(rocket)), held - 1), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
+        int sold = Math.Min(held, state.Tunes.RocketRack(rocket));
+        Assert.Equal((cash + state.Market.RocketsSalePrice(rocket, sold), held - sold), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
 
         (cash, int crates) = (state.Ledger.Cash, state.Spoils.Crates[GoodsKind.Valuables]);
         Deal(shell, career, sell: true, l => l.Text.Split('\t')[1] == "Valuables crate");

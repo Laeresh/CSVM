@@ -28,23 +28,24 @@ internal static class CareerPortContent
     {
         ArgumentNullException.ThrowIfNull(state);
         var calibres = state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().ToHashSet();
-        var rounds = state.Voyage.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
+        var shelf = state.Voyage.Shelf;
+        var rounds = shelf.SpecialistStock.Where(p => shelf.PackagesOf(p.Key) > 0 && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
             .OrderBy(l => l.Calibre).ThenBy(l => l.Kind)
             .Select(l => ((AmmoLine?)l, (string?)null));
-        var rockets = state.Voyage.Shelf.RocketStock.Where(p => p.Value > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
+        var rockets = shelf.RocketStock.Where(p => shelf.RacksOf(p.Key, state.Tunes) > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
         return rounds.Take(ListedShelf).Concat(rockets.Take(ListedRockets)).ToList();
     }
 
-    /// <summary>A shelf line's price: a lot of rounds, or a rocket.</summary>
+    /// <summary>A shelf line's price: a package of rounds, or a rack of rockets.</summary>
     public static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
-        state.Market.BuyPrice(item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!));
+        item.Rounds is { } line ? state.Market.PackageBuyPrice(line) : state.Market.RackBuyPrice(item.Rocket!);
 
-    /// <summary>A shelf line's cells: the lots or rockets left, the name and the price.</summary>
+    /// <summary>A shelf line's cells: the packages or racks left, the name and the price.</summary>
     public static string ShelfText(CareerFeature career, CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
-        ? Cells(state.Voyage.Shelf.LotsOf(line), RoundsName(career, line), Price(state, item))
-        : Cells(state.Voyage.Shelf.RocketsOf(item.Rocket!), career.RocketLabel(item.Rocket!), Price(state, item));
+        ? Cells(state.Voyage.Shelf.PackagesOf(line), RoundsName(career, line), Price(state, item))
+        : Cells(state.Voyage.Shelf.RacksOf(item.Rocket!, state.Tunes), career.RocketLabel(item.Rocket!), Price(state, item));
 
-    /// <summary>A press on a shelf line: one lot of its rounds, or one rocket.</summary>
+    /// <summary>A press on a shelf line: one package of its rounds, or one rack.</summary>
     public static bool Buy(CareerFeature career, (AmmoLine? Rounds, string? Rocket) item) =>
         item.Rounds is { } line ? career.BuyRounds(line, 1) : career.BuyRockets(item.Rocket!, 1);
 
@@ -57,13 +58,13 @@ internal static class CareerPortContent
 
     /// <summary>The broker's line under the port's while one is in port, else null.</summary>
     public static string? BrokerLine(CareerState state) => state.Market.BrokerInPort
-        ? string.Format(CultureInfo.InvariantCulture, "Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate)
+        ? string.Format(CultureInfo.InvariantCulture, "Broker in port: parts sell at {0:P0}.", state.Tunes.BrokerSellRate)
         : null;
 
     /// <summary>The sale page's line under its heading: what the port pays, and the broker's rate while one is in port.</summary>
     public static string SalePays(CareerState state) =>
         string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
-        + (state.Market.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
+        + (BrokerLine(state) is { } broker ? " " + broker : string.Empty);
 
     /// <summary>The logbook Market tab's table, BUY's or <paramref name="sell"/>'s: each row's port page key, cells and
     /// refusal. BUY is the shelf's rounds and rockets, then the market's guns and engines; SELL the hold's crates, then its
@@ -197,42 +198,29 @@ internal static class CareerPortContent
 
             foreach (var (guns, n) in state.Hold.Guns)
             {
-                Sale(n, state.Hold.SalvagedGunsOf(guns), GunName(guns), guns.CataloguePrice, guns.Damaged, () => career.SellGuns(guns, 1));
+                lines.Add((Cells(n, GunName(guns), state.Market.SellPrice(guns.CataloguePrice, guns.Damaged, part: true)), null, () => career.SellGuns(guns, 1)));
             }
 
             foreach (var (engine, n) in state.Hold.Engines)
             {
-                Sale(n, state.Hold.SalvagedEnginesOf(engine), EngineName(engine), engine.CataloguePrice, engine.Damaged, () => career.SellEngine(engine));
+                lines.Add((Cells(n, EngineName(engine), state.Market.SellPrice(engine.CataloguePrice, engine.Damaged, part: true)), null, () => career.SellEngine(engine)));
             }
 
-            foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
+            // A line is one package or rack, or the part-package the hold has left.
+            foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug))
             {
-                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(career, line) + " lot", state.Market.SellPrice(PortShelf.LotPrice(line, state.Tunes))), null, () => career.SellRounds(line, 1)));
+                int per = PortShelf.RoundsPerPackage(line.Calibre);
+                lines.Add((PackageCells(n, per, RoundsName(career, line), state.Market.RoundsSalePrice(line, Math.Min(n, per))), null, () => career.SellRounds(line, 1)));
             }
 
             foreach (var (rocket, n) in state.Hold.Rockets)
             {
-                Sale(n, state.Hold.SalvagedRocketsOf(rocket), career.RocketLabel(rocket), state.Tunes.RocketPrice(rocket), false, () => career.SellRockets(rocket, 1));
+                int per = state.Tunes.RocketRack(rocket);
+                lines.Add((PackageCells(n, per, career.RocketLabel(rocket), state.Market.RocketsSalePrice(rocket, Math.Min(n, per))), null, () => career.SellRockets(rocket, 1)));
             }
         }
 
         return lines;
-
-        // A hold stock as a bought line and a salvaged line. A sale takes the salvaged first with a
-        // broker in port and the bought first otherwise, so only the line it takes from is live.
-        void Sale(int held, int marked, string name, int catalogue, bool damaged, Func<bool> act)
-        {
-            bool broker = state.Market.BrokerInPort;
-            if (held > marked)
-            {
-                lines.Add((Cells(held - marked, name, state.Market.SellPrice(catalogue, damaged)), broker && marked > 0 ? "Broker: salvaged first" : null, act));
-            }
-
-            if (marked > 0)
-            {
-                lines.Add((Cells(marked, name + " salvaged", state.Market.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked ? null : "Bought ones sell first", act));
-            }
-        }
     }
 
     // Used offer i as it would be bought, and its price.

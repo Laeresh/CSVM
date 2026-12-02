@@ -39,6 +39,23 @@ internal static class CareerWords
     internal static string Cells(int? count, string name, int price) =>
         string.Join('\t', count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, name, Money(price));
 
+    /// <summary>A table line's cells as <see cref="Cells"/>, its count <paramref name="units"/> rounds or rockets as packages of
+    /// <paramref name="per"/> (<see cref="Packages"/>).</summary>
+    internal static string PackageCells(int units, int per, string name, int price) => string.Join('\t', Packages(units, per), name, Money(price));
+
+    /// <summary><paramref name="units"/> rounds or rockets as packages of <paramref name="per"/>: whole ones bare, a part-package
+    /// to one decimal, never rounded up to a whole one ("1.4", "0.1", "3").</summary>
+    internal static string Packages(int units, int per)
+    {
+        if (per <= 0 || units % per == 0)
+        {
+            return (per <= 0 ? units : units / per).ToString(CultureInfo.InvariantCulture);
+        }
+
+        double tenths = Math.Max(1, Math.Floor(10.0 * units / per));
+        return (tenths / 10).ToString("0.0", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>A gun stock by its calibre, marked when damaged.</summary>
     internal static string GunName(GunStock guns) =>
         string.Format(CultureInfo.InvariantCulture, ".{0} gun{1}", HangarEconomy.Calibre(guns.Calibre), guns.Damaged ? ", damaged" : string.Empty);

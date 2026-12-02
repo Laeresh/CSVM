@@ -125,8 +125,8 @@ public class CareerFeatureTests
         var line = feature.Current!.Voyage.Shelf.SpecialistStock.First().Key;
 
         Assert.True(feature.BuyRounds(line, 1));
-        Assert.Equal(PortShelf.RoundsPerLot, feature.Current.Hold.RoundsOf(line));
-        Assert.Equal(CareerTunes.Default.StartingCash - PortShelf.LotPrice(line, CareerTunes.Default), feature.Current.Ledger.Cash);
+        Assert.Equal(PortShelf.RoundsPerPackage(line.Calibre), feature.Current.Hold.RoundsOf(line));
+        Assert.Equal(CareerTunes.Default.StartingCash - PortShelf.PackagePrice(line, CareerTunes.Default), feature.Current.Ledger.Cash);
     }
 
     [Fact]

@@ -168,16 +168,6 @@ public sealed class CareerStore
             WriteGuns(w, state.Hold.Guns);
             WriteEngines(w, state.Hold.Engines);
 
-            // Optional, written only when any part carries it: the salvage-marked share of the counts above.
-            if (state.Hold.SalvagedRockets.Any() || state.Hold.SalvagedGuns.Any() || state.Hold.SalvagedEngines.Any())
-            {
-                w.WriteStartObject("salvaged");
-                WriteRockets(w, state.Hold.SalvagedRockets);
-                WriteGuns(w, state.Hold.SalvagedGuns);
-                WriteEngines(w, state.Hold.SalvagedEngines);
-                w.WriteEndObject();
-            }
-
             // Optional, written only while the cargo hold has a crate: the count by goods name.
             if (state.Spoils.Crates.Count > 0)
             {
@@ -469,11 +459,8 @@ public sealed class CareerStore
                 state.Hold.AddEngines(engine, n);
             }
 
-            // The salvage marks are optional: a file without them holds nothing marked.
-            if (hold.TryGetProperty("salvaged", out var salvaged))
-            {
-                state.Hold.RestoreSalvaged(ReadRockets(salvaged), ReadGuns(salvaged), ReadEngines(salvaged));
-            }
+            // An older file's "salvaged" object is read past. PLAN-career-logbook C38 removed the salvage marks. Its counts
+            // are shares of the counts above, so the hold stands whole without it.
 
             // A version 2 file holds one port's stock at its root, which becomes the start port's
             // (zeppelin-travel decision 8). A port the file lacks rolls this week's stock and today's board.

@@ -57,7 +57,7 @@ public sealed class Spoils
     public int SalvageSalePrice(SalvageItem item) => item.Count * _career.Market.SellPrice(item.UnitPrice(Tunes));
 
     /// <summary>Spends one pick on salvage item <paramref name="index"/> (wingmen-market decision 19): into the hold,
-    /// salvage-marked, or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
+    /// or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
     /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
     /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
     /// Refused with no pick left or no such item, and an airframe kept with the hangar deck full.</summary>
@@ -82,15 +82,15 @@ public sealed class Spoils
         }
         else if (item.Kind == SalvageKind.Gun)
         {
-            hold.AddGun(item.Gun, false, salvaged: true);
+            hold.AddGun(item.Gun, false);
         }
         else if (item.Kind == SalvageKind.Engine)
         {
-            hold.AddEngines(EngineStock.Of(item.Airframe, item.Engine), 1, salvaged: true);
+            hold.AddEngines(EngineStock.Of(item.Airframe, item.Engine), 1);
         }
         else if (item.Kind == SalvageKind.Rockets)
         {
-            hold.AddRockets(item.Rocket, item.Rockets, salvaged: true);
+            hold.AddRockets(item.Rocket, item.Rockets);
         }
         else
         {

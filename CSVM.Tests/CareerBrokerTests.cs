@@ -5,9 +5,9 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The broker and the salvage mark (phase 3's A6). A part picked from salvage into the hold
-/// carries the mark and a bought one never does. A broker, rolled at each port's restock, pays its
-/// rate for marked parts; a fitted part loses the mark. The save keeps the marks and the brokers.</summary>
+/// <summary>The broker (phase 3's A6) without the salvage mark (PLAN-career-logbook C38). A broker is rolled at each port's
+/// restock. It pays its rate for every hold part, salvaged or bought alike; rounds and rockets sell at the port's rate. The
+/// save keeps the brokers, and an older save's salvage marks are read past with every count whole.</summary>
 public class CareerBrokerTests
 {
     private const ulong Seed = 0xC21;
@@ -23,7 +23,6 @@ public class CareerBrokerTests
     {
         var withBroker = Salvaged(brokerChance: 1);
         Assert.True(withBroker.Market.BrokerInPort);
-        Assert.Equal(1, withBroker.Hold.SalvagedGunsOf(Seventy));
         int cash = withBroker.Ledger.Cash;
         Assert.True(withBroker.Market.SellGuns(Seventy, 1));
         Assert.Equal(cash + BrokerPrice, withBroker.Ledger.Cash);
@@ -36,36 +35,42 @@ public class CareerBrokerTests
     }
 
     [Fact]
-    public void ABoughtGun_SellsAtThePortsRateEitherWay()
+    public void ABoughtGun_SellsAsASalvagedOneDoes()
     {
-        foreach (double chance in new[] { 0.0, 1.0 })
+        foreach (var (chance, price) in new[] { (0.0, PortPrice), (1.0, BrokerPrice) })
         {
             var state = Gang(chance);
-            var bought = new GunStock(state.Voyage.Shelf.Guns.First().Key);
-            Assert.True(state.Market.BuyGuns(bought.Calibre, 1));
-            Assert.Equal(0, state.Hold.SalvagedGunsOf(bought));
-
-            state.Hold.AddGuns(Seventy, 1);
+            state.Hold.AddGuns(Seventy, 2);
             int cash = state.Ledger.Cash;
-            Assert.True(state.Market.SellGuns(Seventy, 1));
-            Assert.Equal(cash + PortPrice, state.Ledger.Cash);
+            Assert.True(state.Market.SellGuns(Seventy, 2));
+            Assert.Equal(cash + (2 * price), state.Ledger.Cash);
+            Assert.Equal(0, state.Hold.GunsOf(Seventy));
         }
     }
 
     [Fact]
-    public void ASale_TakesTheMarkedFirstWithABrokerAndTheBoughtFirstWithout()
+    public void AnEngine_SellsAtTheBrokersRate_AndRoundsAndRocketsNever()
     {
-        var broker = Salvaged(brokerChance: 1);
-        broker.Hold.AddGuns(Seventy, 1);
-        int cash = broker.Ledger.Cash;
-        Assert.True(broker.Market.SellGuns(Seventy, 1));
-        Assert.Equal(cash + BrokerPrice, broker.Ledger.Cash);
-        Assert.Equal((1, 0), (broker.Hold.GunsOf(Seventy), broker.Hold.SalvagedGunsOf(Seventy)));
+        var engine = EngineStock.Of(10, 2);
+        var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
+        int package = PortShelf.RoundsPerPackage(2);
+        foreach (double chance in new[] { 0.0, 1.0 })
+        {
+            var state = Gang(chance);
+            double rate = chance > 0 ? state.Tunes.BrokerSellRate : state.Tunes.SellRate;
+            state.Hold.AddEngines(engine, 1);
+            int cash = state.Ledger.Cash;
+            Assert.True(state.Market.SellEngine(engine));
+            Assert.Equal(cash + (int)System.Math.Round(engine.CataloguePrice * rate, System.MidpointRounding.AwayFromZero), state.Ledger.Cash);
 
-        var none = Salvaged(brokerChance: 0);
-        none.Hold.AddGuns(Seventy, 1);
-        Assert.True(none.Market.SellGuns(Seventy, 1));
-        Assert.Equal((1, 1), (none.Hold.GunsOf(Seventy), none.Hold.SalvagedGunsOf(Seventy)));
+            state.Hold.AddRounds(line, package);
+            state.Hold.AddRockets("wep_07", state.Tunes.RocketRack("wep_07"));
+            cash = state.Ledger.Cash;
+            Assert.True(state.Market.SellRounds(line, 1));
+            Assert.True(state.Market.SellRockets("wep_07", 1));
+            int port = state.Market.SellPrice(PortShelf.PackagePrice(line, state.Tunes)) + state.Market.SellPrice(PortShelf.RackPrice("wep_07", state.Tunes));
+            Assert.Equal(cash + port, state.Ledger.Cash);
+        }
     }
 
     [Fact]
@@ -87,56 +92,34 @@ public class CareerBrokerTests
     }
 
     [Fact]
-    public void AFittedPart_LosesTheMark_AndARefitNeverMarksABoughtOne()
-    {
-        var state = Gang(1);
-        var fifty = new GunStock(2);
-        state.Hold.AddGuns(fifty, 1);
-        state.Hold.AddGuns(fifty, 1, salvaged: true);
-
-        // Fitting takes the bought barrel first, so the marked one waits for the broker.
-        Assert.True(state.Workshop.FitGun(0, 0, new GunChoice(2, false), false));
-        Assert.Equal((1, 1), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
-        Assert.True(state.Workshop.FitGun(0, 0, default, false));
-        Assert.Equal((2, 1), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
-
-        // A twin takes both, the marked one too; off again, both come back unmarked.
-        Assert.True(state.Workshop.FitGun(0, 0, new GunChoice(2, true), false));
-        Assert.Equal((0, 0), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
-        Assert.True(state.Workshop.FitGun(0, 0, default, false));
-        Assert.Equal((2, 0), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
-        Assert.Empty(state.Hold.SalvagedGuns);
-    }
-
-    [Fact]
-    public void TheSave_KeepsTheMarksAndTheBrokers_AndAnOlderFileLoadsWithNeither()
+    public void TheSave_KeepsTheBrokers_AndAnOlderFilesSalvageMarksAreReadPast()
     {
         var state = Salvaged(brokerChance: 1);
-        state.Hold.AddRockets("wep_07", 3, salvaged: true);
-        state.Hold.AddEngines(EngineStock.Of(10, 2), 1, salvaged: true);
+        state.Hold.AddRockets("wep_07", 3);
         string text = CareerStore.Serialize(state);
+        Assert.DoesNotContain("salvaged", text);
 
         var loaded = CareerStore.Deserialize(text)!;
-
         Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.Equal(1, loaded.Hold.SalvagedGunsOf(Seventy));
-        Assert.Equal(3, loaded.Hold.SalvagedRocketsOf("wep_07"));
-        Assert.Equal(1, loaded.Hold.SalvagedEnginesOf(EngineStock.Of(10, 2)));
         Assert.True(loaded.Voyage.Ports.All(p => loaded.Market.BrokerAt(p.Port)));
 
+        // A file written before C38 carries the marked share of the counts; it loads with every count whole.
         var old = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
-        old["hold"]!.AsObject().Remove("salvaged");
+        var hold = old["hold"]!.AsObject();
+        hold["salvaged"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["rockets"] = hold["rockets"]!.DeepClone(),
+            ["guns"] = hold["guns"]!.DeepClone(),
+        };
         foreach (var (_, port) in old["ports"]!.AsObject())
         {
             port!.AsObject().Remove("broker");
         }
 
         var before = CareerStore.Deserialize(old.ToJsonString())!;
-        Assert.Equal(1, before.Hold.GunsOf(Seventy));
-        Assert.Empty(before.Hold.SalvagedGuns);
-        Assert.Empty(before.Hold.SalvagedRockets);
-        Assert.Empty(before.Hold.SalvagedEngines);
+        Assert.Equal((1, 3), (before.Hold.GunsOf(Seventy), before.Hold.RocketsOf("wep_07")));
         Assert.False(before.Voyage.Ports.Any(p => before.Market.BrokerAt(p.Port)));
+        Assert.DoesNotContain("salvaged", CareerStore.Serialize(before));
     }
 
     // A gang with one .70 wing gun picked from salvage into the hold.
@@ -145,6 +128,7 @@ public class CareerBrokerTests
         var state = Gang(brokerChance);
         state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Gun, 10, Gun: new GunChoice(4, false)) }, 1);
         Assert.True(state.Spoils.PickSalvage(0, sell: false));
+        Assert.Equal(1, state.Hold.GunsOf(Seventy));
         return state;
     }
 
