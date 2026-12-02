@@ -154,7 +154,8 @@ public static class MissionGenerator
     /// <summary><paramref name="spec"/> with every first-wave enemy, the planes live at the start, moved clear of a launch at
     /// <paramref name="launch"/> nosed at <paramref name="headingDeg"/>. A raid's (<see cref="IsRaid"/>) is first moved out along
     /// its bearing from the centre until it reaches the centre <see cref="CareerTunes.RaidHeadStartSeconds"/> after the gang could.
-    /// Then any enemy inside <see cref="CareerTunes.SpawnClearance"/> of the launch steps away from it until clear, nosed at the centre.
+    /// Then any enemy inside <see cref="CareerTunes.SpawnClearance"/> of the launch steps away from it until clear, nosed at the centre,
+    /// except a guard on the target's <see cref="CareerTunes.DefenderRing"/>.
     /// So does one in the tail cone (<see cref="CareerTunes.TailConeDeg"/> within <see cref="CareerTunes.TailConeDistance"/>). A duel's and a rebel's head-on layouts stand as placed. Draws nothing.</summary>
     public static MissionSpec ClearSpawns(MissionSpec spec, Vector3 launch, float headingDeg, CareerTunes? tunes = null)
     {
@@ -181,8 +182,15 @@ public static class MissionGenerator
                 at = new Vector3(spec.Centre.X, at.Y, spec.Centre.Z) + (outward.Normalized() * lead);
             }
 
+            // A guard on the target's ring may stand near the launch, never behind it.
+            bool guard = !raid && Flat(e.Position - spec.Centre).Length() <= tunes.DefenderRing + 1f;
+            if (guard && Blocked(at, guard) && SlideOnRing(e) is { } slid)
+            {
+                return slid;
+            }
+
             // 100 m steps directly away from the launch: out of the bubble, and out of the tail cone past its reach.
-            for (int step = 0; step < 200 && Blocked(at); step++)
+            for (int step = 0; step < 200 && Blocked(at, guard); step++)
             {
                 var away = Flat(at - launch);
                 at += (away.LengthSquared() > 1f ? away.Normalized() : forward) * 100f;
@@ -191,11 +199,31 @@ public static class MissionGenerator
             return at == e.Position ? e : e with { Position = at, HeadingDeg = HeadingTo(at, spec.Centre) };
         }
 
-        bool Blocked(Vector3 at)
+        // A guard in the tail cone moves round its ring, 10 degrees a step either way, to the nearest clear slot.
+        EnemyFlight? SlideOnRing(EnemyFlight e)
+        {
+            var off = Flat(e.Position - spec.Centre);
+            for (int step = 1; step <= 18; step++)
+            {
+                foreach (int sign in new[] { 1, -1 })
+                {
+                    var turned = off.Rotated(Vector3.Up, Mathf.DegToRad(10f * step * sign));
+                    var at = new Vector3(spec.Centre.X + turned.X, e.Position.Y, spec.Centre.Z + turned.Z);
+                    if (!Blocked(at, guard: true))
+                    {
+                        return e with { Position = at, HeadingDeg = Mathf.RadToDeg(MathF.Atan2(turned.X, turned.Z)) + 90f };
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        bool Blocked(Vector3 at, bool guard)
         {
             var off = Flat(at - launch);
             float d = off.Length();
-            return d < tunes.SpawnClearance || (d < tunes.TailConeDistance && -off.Dot(forward) > d * cone);
+            return (!guard && d < tunes.SpawnClearance) || (d < tunes.TailConeDistance && -off.Dot(forward) > d * cone);
         }
     }
 

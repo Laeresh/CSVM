@@ -32,7 +32,8 @@ public class CareerSpawnRulesTests
                 }
 
                 checkedJobs++;
-                Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => AssertClear(e, spec.PlayerStart, spec.PlayerHeadingDeg, $"{job} seed {seed}"));
+                Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => AssertClear(e, spec.PlayerStart, spec.PlayerHeadingDeg, $"{job} seed {seed}",
+                    guard: !MissionGenerator.IsRaid(job) && Flat(e.Position - spec.Centre).Length() <= Tunes.DefenderRing + 1f));
             }
         }
 
@@ -133,12 +134,47 @@ public class CareerSpawnRulesTests
         }
     }
 
-    private static void AssertClear(EnemyFlight e, Vector3 launch, float headingDeg, string what)
+    [Fact]
+    public void AGuardNearTheLaunch_StaysOnItsRing_UnlessBehindTheFlight()
+    {
+        var ahead = new EnemyFlight(0, SkillTier.Regular, new Vector3(0f, 400f, 800f), 0f, null, EnemyWave.Initial, 0);
+        var behind = ahead with { Position = new Vector3(0f, 400f, -800f) };
+        var spec = new MissionSpec
+        {
+            Job = JobType.CargoRaid,
+            Threat = 3,
+            Seed = 1,
+            Centre = Vector3.Zero,
+            PlayerStart = new Vector3(0f, 400f, 1500f),
+            PlayerHeadingDeg = 0f,
+            WingmanSeats = 0,
+            ReserveTrigger = ReserveTrigger.TimeElapsed,
+            ReserveDelaySeconds = 0,
+            Budget = 0,
+            Spent = 0,
+            Enemies = new[] { ahead, behind },
+            Targets = Array.Empty<TargetPlacement>(),
+            Objectives = Array.Empty<MissionObjective>(),
+        };
+
+        // Heading 0 noses down -Z: the guard at z 800 is 700 m ahead, the one at z -800 ahead beyond the centre.
+        var cleared = MissionGenerator.ClearSpawns(spec, spec.PlayerStart, spec.PlayerHeadingDeg);
+        Assert.Equal(spec.Enemies, cleared.Enemies);
+
+        // Launched past the centre, the z 800 guard is behind the flight and slides round its ring out of the cone.
+        var launch = new Vector3(0f, 400f, 300f);
+        var moved = MissionGenerator.ClearSpawns(spec, launch, 0f);
+        AssertClear(moved.Enemies[0], launch, 0f, "the guard behind", guard: true);
+        Assert.Equal(800f, Flat(moved.Enemies[0].Position).Length(), 1);
+        Assert.Equal(behind, moved.Enemies[1]);
+    }
+
+    private static void AssertClear(EnemyFlight e, Vector3 launch, float headingDeg, string what, bool guard = false)
     {
         var off = Flat(e.Position - launch);
         float h = Mathf.DegToRad(headingDeg);
         var tail = new Vector3(MathF.Sin(h), 0f, MathF.Cos(h));
-        Assert.True(off.Length() >= Tunes.SpawnClearance, $"{what}: an enemy {off.Length():0} m from the launch");
+        Assert.True(guard || off.Length() >= Tunes.SpawnClearance, $"{what}: an enemy {off.Length():0} m from the launch");
         float degrees = Mathf.RadToDeg(MathF.Acos(Math.Clamp(off.Normalized().Dot(tail), -1f, 1f)));
         Assert.True(off.Length() >= Tunes.TailConeDistance || degrees >= Tunes.TailConeDeg,
             $"{what}: an enemy {off.Length():0} m out, {degrees:0} degrees off the tail");
