@@ -72,16 +72,22 @@ public class CareerMarketContentTests
     }
 
     [Fact]
-    public void TheShippedTexts_NameEveryCargoKind_AndOnlyKeysAnItemCanHave()
+    public void TheShippedTexts_NameEveryCargoKindGunAndEngine_AndOnlyKeysAnItemCanHave()
     {
-        foreach (var kind in Enum.GetValues<GoodsKind>())
+        var keys = Enum.GetValues<GoodsKind>().Select(k => "cargo:" + k)
+            .Concat(Enumerable.Range(0, HangarEconomy.GunTable.Length).Select(c => "gun:" + c))
+            .Concat(
+                from size in Enumerable.Range(0, EngineStock.Sizes)
+                from id in Enumerable.Range(0, HangarEconomy.EngineCostOffsets.Length)
+                select "engine:" + size + "-" + id);
+        foreach (string key in keys)
         {
-            Assert.False(string.IsNullOrWhiteSpace(CareerMarketTexts.Shipped.For("cargo:" + kind)), kind.ToString());
+            Assert.False(string.IsNullOrWhiteSpace(CareerMarketTexts.Shipped.For(key)), key);
         }
 
         string json = File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "market_texts.json"));
-        var keys = System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("texts").EnumerateObject().Select(p => p.Name);
-        Assert.All(keys, k => Assert.Matches("^(ammo|rocket|gun|engine|cargo):", k));
+        var shipped = System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("texts").EnumerateObject().Select(p => p.Name);
+        Assert.All(shipped, k => Assert.Matches("^(ammo|rocket|gun|engine|cargo):", k));
     }
 
     [Fact]
