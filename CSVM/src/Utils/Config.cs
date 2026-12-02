@@ -197,6 +197,31 @@ public static class Config
         return fallback;
     }
 
+    /// <summary>Every numeric override under <paramref name="prefix"/>, keyed by the rest of its key.
+    /// For a block keyed by data names (sound definitions), which no getter queries one by one.
+    /// A non-number warns and is left out.</summary>
+    public static Dictionary<string, float> FloatsUnder(string prefix)
+    {
+        var found = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, el) in _values)
+        {
+            if (!key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            Register(key, 1f);
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetSingle(out float v))
+            {
+                found[key[prefix.Length..]] = v;
+            }
+            else
+            {
+                WarnType(key, "number", el.ValueKind);
+            }
+        }
+        return found;
+    }
+
     /// <summary>Warn loudly about every key present in config.json that no getter ever queried,
     /// a typo or a stale key that is silently doing nothing. Call after the tunable code paths have
     /// been exercised (the launcher's startup warmup does this), so the registry is populated.</summary>

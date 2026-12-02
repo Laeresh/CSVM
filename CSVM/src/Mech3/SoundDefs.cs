@@ -64,6 +64,20 @@ public static class SoundDefs
                     defs[name] = def;
                 }
         }
+
+        // config.json's sound.volume.<snd name> multiplies VOLUME here, where every play site reads it.
+        // --det clears overrides, so captures keep the stock levels.
+        foreach (var (name, gain) in CSVM.Utils.Config.FloatsUnder("sound.volume."))
+        {
+            if (defs.TryGetValue(name, out var def))
+            {
+                def.Volume *= gain;
+            }
+            else
+            {
+                CSVM.Utils.Log.Warn("sound", $"config sound.volume names no sound definition: {name}");
+            }
+        }
         return defs;
     }
 
