@@ -65,33 +65,24 @@ public static class SoundDefs
                 }
         }
 
-        // config.json's sound.volume.<snd name> multiplies VOLUME, sound.range.<snd name> both RANGE radii.
-        // Every play site reads them from here. --det clears overrides, so captures keep stock levels.
-        foreach (var (name, gain) in CSVM.Utils.Config.FloatsUnder("sound.volume."))
+        // The pack's enhanced_sound.json volume/range blocks (Enhanced Sound only, like the pack's
+        // files), then config.json's sound block, both multiplying. Every play site reads them here.
+        var pack = Extraction.HdSounds.Current;
+        if (CSVM.Utils.SoundModeSetting.EnhancedOn && pack.OverrideBytes() is { } bytes)
         {
-            if (Named(name, "volume") is { } def)
+            foreach (var (block, name, value) in PackScales(bytes, pack.OverrideSource!))
             {
-                def.Volume *= gain;
+                Scale(defs, block, name, value, pack.OverrideSource!);
             }
         }
-        foreach (var (name, scale) in CSVM.Utils.Config.FloatsUnder("sound.range."))
+        foreach (string block in new[] { "volume", "range" })
         {
-            if (Named(name, "range") is { } def)
+            foreach (var (name, value) in CSVM.Utils.Config.FloatsUnder($"sound.{block}."))
             {
-                def.RangeMin *= scale;
-                def.RangeMax *= scale;
+                Scale(defs, block, name, value, "config.json sound");
             }
         }
         return defs;
-
-        SoundDef? Named(string name, string block)
-        {
-            if (!defs.TryGetValue(name, out var def))
-            {
-                CSVM.Utils.Log.Warn("sound", $"config sound.{block} names no sound definition: {name}");
-            }
-            return def;
-        }
     }
 
     /// <summary>
@@ -170,6 +161,64 @@ public static class SoundDefs
             }
         }
         return groups;
+    }
+
+    // "volume" multiplies VOLUME, "range" both RANGE radii.
+    private static void Scale(Dictionary<string, SoundDef> defs, string block, string name, float value, string origin)
+    {
+        if (!defs.TryGetValue(name, out var def))
+        {
+            CSVM.Utils.Log.Warn("sound", $"{origin} {block} names no sound definition: {name}");
+            return;
+        }
+        if (block == "volume")
+        {
+            def.Volume *= value;
+            return;
+        }
+        def.RangeMin *= value;
+        def.RangeMax *= value;
+    }
+
+    // An enhanced_sound.json's "volume" and "range" blocks ({ "snd_x": factor }) as (block, sound,
+    // factor). A malformed file or entry warns and is skipped, never thrown.
+    private static List<(string Block, string Name, float Value)> PackScales(byte[] bytes, string source)
+    {
+        var found = new List<(string, string, float)>();
+        try
+        {
+            int bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(bom), new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+            foreach (string block in new[] { "volume", "range" })
+            {
+                if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty(block, out var map)
+                    || map.ValueKind != System.Text.Json.JsonValueKind.Object)
+                {
+                    continue;
+                }
+                foreach (var entry in map.EnumerateObject())
+                {
+                    if (entry.Value.ValueKind == System.Text.Json.JsonValueKind.Number && entry.Value.TryGetSingle(out float v))
+                    {
+                        found.Add((block, entry.Name, v));
+                    }
+                    else
+                    {
+                        CSVM.Utils.Log.Warn("sound", $"{source} {block}.{entry.Name} is not a number, ignored");
+                    }
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            CSVM.Utils.Log.Warn("sound", $"{source} is not valid JSON, ignored: {e.Message}");
+        }
+        return found;
     }
 }
 
