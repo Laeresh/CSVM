@@ -65,20 +65,33 @@ public static class SoundDefs
                 }
         }
 
-        // config.json's sound.volume.<snd name> multiplies VOLUME here, where every play site reads it.
-        // --det clears overrides, so captures keep the stock levels.
+        // config.json's sound.volume.<snd name> multiplies VOLUME, sound.range.<snd name> both RANGE radii.
+        // Every play site reads them from here. --det clears overrides, so captures keep stock levels.
         foreach (var (name, gain) in CSVM.Utils.Config.FloatsUnder("sound.volume."))
         {
-            if (defs.TryGetValue(name, out var def))
+            if (Named(name, "volume") is { } def)
             {
                 def.Volume *= gain;
             }
-            else
+        }
+        foreach (var (name, scale) in CSVM.Utils.Config.FloatsUnder("sound.range."))
+        {
+            if (Named(name, "range") is { } def)
             {
-                CSVM.Utils.Log.Warn("sound", $"config sound.volume names no sound definition: {name}");
+                def.RangeMin *= scale;
+                def.RangeMax *= scale;
             }
         }
         return defs;
+
+        SoundDef? Named(string name, string block)
+        {
+            if (!defs.TryGetValue(name, out var def))
+            {
+                CSVM.Utils.Log.Warn("sound", $"config sound.{block} names no sound definition: {name}");
+            }
+            return def;
+        }
     }
 
     /// <summary>
