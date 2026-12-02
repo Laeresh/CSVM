@@ -256,7 +256,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, in flight
 
-11. ☐ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
+11. ☑ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
 12. ☐ The restart dialog on a failed sortie
 13. ☑ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
 14. ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
@@ -559,7 +559,49 @@ named plane and not a stock one.>
 
 # Wave B, in flight
 
-## B11 ☐ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
+## B11 ☑ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
+
+**Landed.** `CareerSorties.LegendsOf` builds the seats for the running act's next mission: the
+captain's plane, and where the host picks one, a second gang plane with a fit pilot, each with its
+build, stored zone damage and the pilot's skills. It refuses with no act running, a hurt captain, a
+plane that cannot fly, the same plane twice or no fit pilot. The loads are slug and no rockets until
+C22's page picks them. `SessionSpec.FromLegends` is the campaign launch over the empty profile (the
+guest path, no profile store) with the seats on `WorldSpec.Legends`; `World.Career` stays false, so no
+contract is generated and the mission runs as authored. `CampaignDirector` seats the mission's own
+`wingman_1` block, where it authors one, in the gang wingman's build, paint, nitro and pilot skills
+(`RosterSpawnPlan.Build`), and its award save is skipped without a store. `LegendsFlight` (beside the
+director in `GameSession`) puts each seat's stored armour loss on its aircraft, counts its loads, and
+reads damage, rounds and rockets fired, a crash and a bail-out while the aircraft lives. A swap
+callback (965 to 967) freezes the captain's gang-plane report and is carried on `SortieResult.Swap`.
+The mission's end (its `MissionEnded`, after the leaving hold) becomes a `SortieEnding` for
+`EndCareerSortie`, never `CampaignProgression`: met from the outcome, the objective mask on
+`SortieResult.Objectives`, the captain's kills, shots and hits from the attempt. A quit before the end
+is a failure. `Launcher` takes a `LegendsMissionExit` (C22's page raises it) and hands the result to
+`CareerFeature.CompleteLegends`, which runs `CareerState.CompleteLegendsMission` with the flown result
+and saves. That applies each report as a contract's are (sortie, kills, armour lost, a crash's wreck,
+stock out of the hold, each flier's experience, injuries rolled) on `LegendsResult.Flown`, met or not.
+Restart follows the seats' second chances, so an Ironman's Legends mission offers none. Under
+Ironman the launch is saved before the world builds through A2's mechanism: `Jobs.MarkLaunch(seq,
+seats)` keeps the seats as `Jobs.Launch` and the mission on `Jobs.LaunchLegends` (an optional
+`"launchLegends"` key), `Jobs.Counted` turns a quit into that failure, and `Jobs.SettleLaunch` on the
+next open settles it through `CompleteLegendsMission` as the failed mission. Any landed result clears it.
+
+Not done: a wingman's kills are not counted (the campaign tallies only the player's); carried damaged
+parts are not enforced on a Legends aircraft and `PartsHit` stays empty; the saved Legends launch
+counts no loads (slug and no rockets until C22); the chapter's persisted
+log does not carry between Legends missions; the HUD kill line names no pilot.
+
+**Verified.** `CareerLegendsTests` (19, three new: a flown failed mission lands its planes; the seats,
+refusals and launch spec; an Ironman launch saved, settled on the next open as the failed mission,
+a quit counted as it) and the engine suite `career-legends`: CM01 (seq 0) in the gang's seats with
+the captain's nose armour loss on the aircraft, the mission's wingman block in the second Warhawk, no
+career director, no campaign store, Restart offered, a docking win ending as a met sortie reporting both
+planes, its fee paid and the act moved to CM02; CM02 on Ironman seats with no Restart, the captain's
+crash ending it failed with the captain down, nothing paid, the plane wrecked and the act held.
+Agent run on lc-b11: -Filter career units 9920 passed, 6 skipped; engine 33 passed; goldens 14
+hash-identical. -Filter campaign: engine 79 passed, 1 skipped; goldens 14 hash-identical. The complete battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** The act's next mission launches as the original mission with its own script, the captain
 in the gang plane chosen for it (build, fit, stored damage) and, where the mission has the seat, a

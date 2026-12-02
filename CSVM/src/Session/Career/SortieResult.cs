@@ -151,6 +151,13 @@ public sealed class SortieResult
     /// <summary>C36: where the contract's ambush came in, its flights' mean spawn point in world X and Z, for the debrief's
     /// chart. Null when none was released. Settable so a pose can place one.</summary>
     public (float X, float Z)? Ambush { get; set; }
+
+    /// <summary>A Legends mission's completed-objective mask, as <see cref="Campaign.CampaignProgression"/> reads it (B11).</summary>
+    public int Objectives { get; init; }
+
+    /// <summary>The <c>CALLBACK</c> code (965 to 967) of the airframe a Legends mission swapped the captain into, null for none.
+    /// The captain's gang plane reports what it took up to the swap.</summary>
+    public int? Swap { get; init; }
 }
 
 /// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.

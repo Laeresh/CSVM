@@ -331,6 +331,92 @@ public class CareerLegendsTests
         Assert.Equal(63, older.Legends.Next!.Day);
     }
 
+    // B11: a flown mission's planes land as a contract's do, a failed one's too: damage, the wreck, the stock and the flier's credit.
+    [Fact]
+    public void AFlownMission_LandsItsPlanes_EvenFailed()
+    {
+        var gang = Running(CareerTunes.Quiet);
+        var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
+        gang.Hold.AddRounds(line, 100);
+        var captain = gang.Hands.Captain;
+        var flown = new SortieResult
+        {
+            PrimaryMet = false,
+            Planes = { new PlaneReport { Plane = 0, Pilot = captain.Id, ZoneDamage = new[] { 2, 0, 1, 0 }, Crashed = true, RoundsFired = { [line] = 30 } } },
+        };
+
+        var result = gang.CompleteLegendsMission(met: false, flown: flown)!;
+        Assert.Equal(new[] { 0 }, result.Flown!.Wrecked);
+        Assert.Equal(30, result.Flown.RoundsUsed);
+        Assert.Equal(70, gang.Hold.RoundsOf(line));
+        Assert.False(gang.Planes[0].CanFly);
+        Assert.Equal((1, 1), (gang.Planes[0].Sorties, captain.Sorties));
+        Assert.All(result.Flown.Injuries, i => Assert.Same(captain, i.Member));
+        Assert.Equal(0, result.Act.Next);
+
+        // No result flown, as A4's callers pass, leaves the planes alone.
+        Assert.Null(Running(CareerTunes.Quiet).CompleteLegendsMission(met: true)!.Flown);
+    }
+
+    // B11: the seats a mission flies, the captain's and the gang wingman's with their pilots, slug loaded and the options carried.
+    [Fact]
+    public void LegendsSeats_TheCaptainAndAWingman_RefusedWithNoActOrAnUnfitSeat()
+    {
+        var gang = Gang(CareerTunes.Quiet, new CareerOptions(Ironman: true), planes: 2);
+        Assert.Null(CareerSorties.LegendsOf(gang, 0, null, null, out string? refusal));
+        Assert.Equal("No act running", refusal);
+
+        gang.AdvanceDays(21);
+        int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
+        var seats = CareerSorties.LegendsOf(gang, 0, 1, pilot, out refusal);
+        Assert.Null(refusal);
+        Assert.Equal((2, 1, true, false), (seats!.Value.Seats!.Count, seats.Value.Wingmen, seats.Value.Ironman, seats.Value.SecondChances));
+        Assert.Equal((0, gang.Hands.Captain.Id, 1, pilot), (seats.Value.Seats[0].Plane, seats.Value.Seats[0].Pilot!.Id, seats.Value.Seats[1].Plane, seats.Value.Seats[1].Pilot!.Id));
+        Assert.All(seats.Value.Seats, s => Assert.NotNull(s.Fit));
+
+        Assert.Single(CareerSorties.LegendsOf(gang, 1, null, null, out _)!.Value.Seats!);
+        Assert.Null(CareerSorties.LegendsOf(gang, 0, 0, pilot, out refusal));
+        Assert.Equal("The wingman's plane cannot fly", refusal);
+        Assert.Null(CareerSorties.LegendsOf(gang, 0, 1, gang.Hands.Captain.Id + 999, out refusal));
+        Assert.Equal("No fit pilot for the wingman's plane", refusal);
+
+        // The launch spec: a campaign mission on no profile, the seats riding it, no contract generated.
+        var spec = Spec.SessionSpec.FromLegends(Spec.SessionSpec.Parse(new[] { "--det" }), 1, seats.Value, new[] { StockAirframes.Node(10) });
+        Assert.Equal(("", (int?)1, false), (spec.World.CampaignProfile, spec.World.CampaignMissionSeq, spec.World.Career));
+        Assert.Equal(seats, spec.World.Legends);
+        Assert.Null(Spec.SessionSpec.FromCampaign(spec, "Pilot", 1, new[] { StockAirframes.Node(10) }, 1).World.Legends);
+    }
+
+    // B11 under Ironman: the launch is saved, and a process dying in flight settles on the next open as the failed mission.
+    [Fact]
+    public void AnIronmanLegendsLaunch_SettlesOnTheNextOpen_AsTheFailedMission()
+    {
+        var gang = Gang(CareerTunes.Quiet, new CareerOptions(Ironman: true));
+        gang.AdvanceDays(21);
+        var seats = CareerSorties.LegendsOf(gang, 0, null, null, out _)!.Value;
+        Assert.False(Running(CareerTunes.Quiet).Jobs.MarkLaunch(0, seats));
+        Assert.True(gang.Jobs.MarkLaunch(0, seats));
+        int day = gang.Day;
+        var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
+        store.Save(gang);
+        Assert.Equal(0, store.Load(gang.Name)!.Jobs.LaunchLegends);
+
+        var feature = new UI.Menu.CareerFeature(() => store);
+        Assert.True(feature.Open(gang.Name));
+        var settled = feature.Current!;
+        Assert.Equal((null, (int?)null), (settled.Jobs.Launch, settled.Jobs.LaunchLegends));
+        Assert.Equal((1, day + settled.Tunes.SortieDays, 0), (settled.Planes[0].Sorties, settled.Day, settled.Legends.Running!.Next));
+        Assert.DoesNotContain(settled.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
+        Assert.Null(store.Load(gang.Name)!.Jobs.Launch);
+
+        // A quit counts as that failure; a landed result clears the launch.
+        var quit = new SortieEnding(true, Array.Empty<MissionObjective>(), false, true, 1f, new SortieResult { PrimaryMet = true });
+        Assert.True(gang.Jobs.MarkLaunch(0, seats));
+        Assert.False(gang.Jobs.Counted(quit).Result.PrimaryMet);
+        gang.CompleteLegendsMission(met: false);
+        Assert.Null(gang.Jobs.Launch);
+    }
+
     /// <summary>Binds <see cref="Legends.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() =>
@@ -354,10 +440,14 @@ public class CareerLegendsTests
         return gang;
     }
 
-    private static CareerState Gang(CareerTunes tunes, CareerOptions? options = null)
+    private static CareerState Gang(CareerTunes tunes, CareerOptions? options = null, int planes = 1)
     {
-        var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
-        warhawk.Guns[0] = new GunChoice(2, false);
-        return CareerState.New("Legends Gang", Seed, new[] { warhawk }, tunes with { LegendsOn = true }, options);
+        var warhawks = Enumerable.Range(0, planes).Select(i =>
+        {
+            var warhawk = new CustomPlaneDef { Name = i == 0 ? "Rusty" : $"Rusty {i + 1}", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+            warhawk.Guns[0] = new GunChoice(2, false);
+            return warhawk;
+        }).ToArray();
+        return CareerState.New("Legends Gang", Seed, warhawks, tunes with { LegendsOn = true }, options);
     }
 }

@@ -407,37 +407,9 @@ public sealed class CareerState
         int ferry = result.Ferried && !defence ? result.Planes.Count * contract.Threat * Tunes.FerryFeePerThreat : 0;
         Ledger.Charge(Day, LedgerCategory.Ferry, ferry, FormattableString.Invariant($"{result.Planes.Count} plane(s) home from contract {contract.Id}"));
 
-        int rounds = 0;
-        int rockets = 0;
         var wrecked = new List<int>();
         int repairsBefore = RepairQuoteOf(result);
-        foreach (var report in result.Planes)
-        {
-            var plane = _planes[report.Plane];
-            plane.Sorties++;
-            plane.Kills += report.Kills;
-            plane.DamagedParts |= report.PartsHit;
-            foreach (var zone in Enum.GetValues<ArmourZone>())
-            {
-                plane.Damage(zone, report.ZoneDamage[(int)zone]);
-            }
-
-            if (report.Crashed)
-            {
-                plane.Wreck();
-                wrecked.Add(report.Plane);
-            }
-
-            foreach (var (line, n) in report.RoundsFired)
-            {
-                rounds += Hold.TakeRounds(line, n);
-            }
-
-            foreach (var (id, n) in report.RocketsFired)
-            {
-                rockets += Hold.TakeRockets(id, n);
-            }
-        }
+        var (rounds, rockets) = ApplyReports(result, wrecked);
 
         // B16: the rebels' planes held by reference, since a plane leaving the gang moves every later index. A downed one is a wreck.
         var rebels = result.Rebels.Where(r => r.Plane >= 0 && r.Plane < _planes.Count)
@@ -449,22 +421,7 @@ public sealed class CareerState
         }
 
         CreditExpenses(contract, result, repairsBefore);
-
-        // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
-        var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
-        Hands.AwardExperience(result, pilotByPlane);
-        // A relaunched captain crashed twice keeps the worse of the rolls made at the downs.
-        var injuries = result.Planes.Where(r => r.Crashed && (r.Pilot == null || r.Pilot != result.Turned))
-            .GroupBy(r => r.Pilot)
-            .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
-            .Select(Hands.RollInjury).OfType<CrewInjury>().ToList();
-        var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (plane, pilot) in pilotByPlane)
-        {
-            pairing[_planes[plane].Build.Name] = pilot;
-        }
-
-        LastPairing = pairing;
+        var injuries = CreditFliers(result);
         Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
@@ -523,19 +480,28 @@ public sealed class CareerState
         { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame };
     }
 
-    /// <summary>Applies the running Legends act's mission result. The repair and rest days of any sortie pass under the act.
-    /// Then a met mission moves the act on and a failed one leaves it waiting (<see cref="Legends.Record"/>). The act's last
-    /// mission met ends it, and what it held comes due. Null, changing nothing, with no act running or the career finished.
-    /// A met mission is paid first (<see cref="Legends.Pay"/>), its plane gated on <paramref name="objectives"/>, the run's
-    /// completed-objective mask as <see cref="Campaign.CampaignProgression"/> reads it.</summary>
-    public LegendsResult? CompleteLegendsMission(bool met, int objectives = 0)
+    /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
+    /// plane gated on <paramref name="objectives"/>, the completed-objective mask <see cref="Campaign.CampaignProgression"/>
+    /// reads. A <paramref name="flown"/> result lands its planes as a contract's do (B11). The sortie's days pass under the
+    /// act. A met mission moves it on, a failed one leaves it waiting (<see cref="Legends.Record"/>). Null, changing
+    /// nothing, with no act running or the career finished.</summary>
+    public LegendsResult? CompleteLegendsMission(bool met, int objectives = 0, SortieResult? flown = null)
     {
+        // The result landed, so an Ironman's saved launch is spent whatever follows.
+        Jobs.DropLaunch();
         if (Finished || Legends.Running is not { } act)
         {
             return null;
         }
 
         var result = met ? Legends.Pay(act, objectives) : new LegendsResult(act);
+        if (flown != null)
+        {
+            var wrecked = new List<int>();
+            var (rounds, rockets) = ApplyReports(flown, wrecked);
+            result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, CreditFliers(flown)) };
+        }
+
         AdvanceDays(Tunes.SortieDays, inPort: true);
         Legends.Record(met);
         return result;
@@ -654,6 +620,63 @@ public sealed class CareerState
 
         Market.RollBrokers();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
+    }
+
+    // Each report onto its plane: its sortie, kills, parts hit and armour lost, a crash's wreck, and its stock fired out of the hold.
+    private (int Rounds, int Rockets) ApplyReports(SortieResult result, List<int> wrecked)
+    {
+        int rounds = 0;
+        int rockets = 0;
+        foreach (var report in result.Planes)
+        {
+            var plane = _planes[report.Plane];
+            plane.Sorties++;
+            plane.Kills += report.Kills;
+            plane.DamagedParts |= report.PartsHit;
+            foreach (var zone in Enum.GetValues<ArmourZone>())
+            {
+                plane.Damage(zone, report.ZoneDamage[(int)zone]);
+            }
+
+            if (report.Crashed)
+            {
+                plane.Wreck();
+                wrecked.Add(report.Plane);
+            }
+
+            foreach (var (line, n) in report.RoundsFired)
+            {
+                rounds += Hold.TakeRounds(line, n);
+            }
+
+            foreach (var (id, n) in report.RocketsFired)
+            {
+                rockets += Hold.TakeRockets(id, n);
+            }
+        }
+
+        return (rounds, rockets);
+    }
+
+    // Each flier's sortie credited, each crashed flier's injury rolled, and the pairing kept for the next flight check.
+    private List<CrewInjury> CreditFliers(SortieResult result)
+    {
+        // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
+        var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
+        Hands.AwardExperience(result, pilotByPlane);
+        // A relaunched captain crashed twice keeps the worse of the rolls made at the downs.
+        var injuries = result.Planes.Where(r => r.Crashed && (r.Pilot == null || r.Pilot != result.Turned))
+            .GroupBy(r => r.Pilot)
+            .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
+            .Select(Hands.RollInjury).OfType<CrewInjury>().ToList();
+        var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (plane, pilot) in pilotByPlane)
+        {
+            pairing[_planes[plane].Build.Name] = pilot;
+        }
+
+        LastPairing = pairing;
+        return injuries;
     }
 
     // The work queue's quote for every plane the sortie flew, at the current pairing.

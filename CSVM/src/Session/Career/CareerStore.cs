@@ -212,6 +212,10 @@ public sealed class CareerStore
             if (state.Jobs.Launch is { } launch)
             {
                 WriteLaunch(w, launch);
+                if (state.Jobs.LaunchLegends is { } seq)
+                {
+                    w.WriteNumber("launchLegends", seq);
+                }
             }
 
             // Optional, written only when set: a file without them has no event waiting, none fired and no event sortie.
@@ -502,6 +506,7 @@ public sealed class CareerStore
             state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
             state.CaptainKilled = root.TryGetProperty("captainKilled", out var killed) && killed.GetBoolean();
             state.Jobs.Launch = root.TryGetProperty("launch", out var launch) ? ReadLaunch(launch, state.Planes.Count) : null;
+            state.Jobs.LaunchLegends = state.Jobs.Launch != null && root.TryGetProperty("launchLegends", out var seq) ? seq.GetInt32() : null;
 
             // The event keys are optional; an event the table no longer holds reads as none, so nothing waits on it.
             if (root.TryGetProperty("event", out var ev) && CareerEvents.Shipped.Of(ev.GetProperty("id").GetString()) != null)

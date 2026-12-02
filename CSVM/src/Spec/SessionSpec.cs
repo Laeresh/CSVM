@@ -566,6 +566,17 @@ public sealed record SessionSpec
             Kind = cli.Kind.WithFlight(stunt: false, versus: false, worldMode: true),
         };
 
+    /// <summary>A Legends act's story mission <paramref name="seq"/> flown by a career's <paramref name="seats"/>
+    /// (phase 6 B11). It is <see cref="FromCampaign"/> with no profile: the mission runs its own script and writes no
+    /// campaign profile. <paramref name="planeNodes"/> entry 0 is the captain's gang plane.</summary>
+    public static SessionSpec FromLegends(SessionSpec cli, int seq, CareerSortieSpec seats,
+        IReadOnlyList<string> planeNodes, IReadOnlyList<LoadoutChoice?>? fits = null,
+        IReadOnlyList<CustomPlaneDef?>? customs = null)
+    {
+        var spec = FromCampaign(cli, "", seq, planeNodes, planeNodes.Count, fits, customs);
+        return spec with { World = spec.World.WithLegends(seq, seats) };
+    }
+
     /// <summary>A career flight check's launch of <paramref name="sortie"/> over
     /// <paramref name="chapter"/>, <see cref="FromCampaign"/>'s counterpart: one aircraft per joined
     /// human in <paramref name="planeNodes"/>, seat 0 the captain's. No Instant Action or campaign

@@ -244,6 +244,8 @@ public partial class GameSession : Node3D
     // end/return flow (see CampaignDirector). Built at the top of StartSession alongside the
     // Instant Action one, null outside a --campaign= launch.
     private CampaignDirector? _campaign;
+    // A Legends act's story mission's gang planes (phase 6 B11), beside the campaign director; null on any other launch.
+    private LegendsFlight? _legends;
     // The name the HUD kill line prints when the player is the one shot down. It is the flying
     // campaign profile's, and outside a campaign the profile last used. That is where the
     // original's startup takes its PlayerName from (docs/org/vehicleDamage.md "The kill message").
@@ -505,7 +507,7 @@ public partial class GameSession : Node3D
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
     /// flight is its host's, which restarts it for every machine. Nor does a career sortie with no second chances, Ironman's
     /// among them (phase 6 decision 21); a <c>--career-seed=</c> sortie, which has no save, keeps it.</summary>
-    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && _spec.World.CareerSortie is not { SecondChances: false };
+    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false };
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>
@@ -550,6 +552,9 @@ public partial class GameSession : Node3D
 
     /// <summary>The career sortie's director, null outside one. Read by the suites.</summary>
     internal CareerDirector? Career => _career;
+
+    /// <summary>A Legends mission's gang planes and its ending, null outside one. Read by the suites.</summary>
+    internal LegendsFlight? Legends => _legends;
 
     /// <summary>How many AI aircraft the flight roster holds now.</summary>
     internal int AiAircraftCount => AiPlanes.Count;
@@ -763,6 +768,8 @@ public partial class GameSession : Node3D
             // convenience of flying on past a crash.
             campaign.EndsOnPlayerDeath = !_spec.World.NoCrashLoss;
         }
+
+        _legends = _campaign != null && _spec.World.Legends is { } legends ? new LegendsFlight(legends) : null;
 
         // Resolved once here rather than per death: a kill must not reach the disk.
         _pilotName = _campaign?.PilotName
@@ -1323,6 +1330,16 @@ public partial class GameSession : Node3D
         _raceDirector?.Leave(toLobby: _menuDriven);
         // A career sortie left before its end is a quit: it reports its result as a failure.
         _career?.Quit();
+        // A Legends mission left before its end is a failure too; one already decided keeps its outcome.
+        if (_legends != null && _campaign?.Result is { } decided)
+        {
+            OnCampaignMissionEnded(decided);
+        }
+        else
+        {
+            EndLegends(met: false, 0, 0, 0, 0, _campaign?.Graph?.Elapsed ?? 0f, quit: true);
+        }
+
         _exitSession();
     }
 
@@ -1408,6 +1425,14 @@ public partial class GameSession : Node3D
     // this director just wrote.
     private void OnCampaignMissionEnded(CampaignMissionResult result)
     {
+        if (_legends != null)
+        {
+            var attempt = result.Attempt;
+            EndLegends(result.Outcome == MissionOutcome.Won, attempt.CompletedMask, attempt.Kills.Sum() + attempt.AceKills.Sum(),
+                attempt.Shots, attempt.Hits, attempt.TimeMs / 1000f, quit: false);
+            return;
+        }
+
         if (_spec.World.CampaignProfile is not { } profile || _campaignMissionEnded == null)
         {
             return;
@@ -1416,6 +1441,22 @@ public partial class GameSession : Node3D
         Log.Info("core", $"campaign: {result.Outcome}, handing '{profile}' back to the menu's debrief");
         _campaignMissionEnded(profile, result);
     }
+
+    // A Legends mission's end goes to the career as a sortie ending (phase 6 B11), never to the campaign's debrief. Once.
+    private void EndLegends(bool met, int objectives, int kills, int shots, int hits, float elapsed, bool quit)
+    {
+        if (_legends?.End(met, objectives, kills, shots, hits, elapsed, quit) is not { } ending)
+        {
+            return;
+        }
+
+        Log.Info("core", $"legends: mission {(met ? "met" : "failed")}{(quit ? " by a quit" : "")}, {ending.Result.Planes.Count} plane report(s){(ending.Result.Swap is { } code ? $", the captain swapped by {code}" : "")}");
+        _careerSortieEnded?.Invoke(ending);
+    }
+
+    // The gang planes' reports read while their aircraft live: the captain's seat and the mission's wingman block.
+    private void StepLegends() =>
+        _legends?.Step(_rigs.Count > 0 ? _rigs[0].Controller : null, _campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName));
 
     // A launch with no menu has nothing to take over on black, so the fade lifts under the pause
     // board. Its Restart rebuilds the sortie and its Exit leaves, as after a crash.
@@ -3567,6 +3608,12 @@ public partial class GameSession : Node3D
 
         var owner = order.Owner ?? _rigs[0];
         var outgoingPass = owner.Controller?.Dressing.Pass;
+        if (ReferenceEquals(owner, _rigs[0]))
+        {
+            // Before the rebuild frees the gang plane's aircraft.
+            _legends?.Swapped(order.Airframe.Code);
+        }
+
         try
         {
             var result = _flightRoster.RunSwap(owner, order,
@@ -3937,6 +3984,7 @@ public partial class GameSession : Node3D
 
         public void StepCampaign(float dt)
         {
+            session.StepLegends();
             session._campaign?.Step(dt);
             if (EndingHold)
             {

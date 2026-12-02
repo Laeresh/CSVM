@@ -194,6 +194,42 @@ public static class CareerSorties
         };
     }
 
+    /// <summary>The seats the running act's next mission flies (phase 6 B11): the captain in plane
+    /// <paramref name="captain"/>, and crew <paramref name="pilot"/> in plane <paramref name="wingman"/> for the seat. Each loads slug and no rockets, drawing nothing from the hold. Job, threat and seed stay 0, since no
+    /// contract is generated. Null with <paramref name="refusal"/> saying why.</summary>
+    public static CareerSortieSpec? LegendsOf(CareerState career, int captain, int? wingman, int? pilot, out string? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        bool Flies(int plane) => plane >= 0 && plane < career.Planes.Count && SortieOrder.Offered(career.Planes[plane]);
+        var flier = career.Hands.Crew.FirstOrDefault(c => c.Id == pilot);
+        refusal = career.Legends.Running?.NextMission == null ? "No act running"
+            : career.Hands.CaptainDaysToFit > 0 ? "The captain is hurt"
+            : !Flies(captain) ? "The captain's plane cannot fly"
+            : wingman is not { } seat ? null
+            : seat == captain || !Flies(seat) ? "The wingman's plane cannot fly"
+            : flier is not { IsPilot: true, IsFit: true } ? "No fit pilot for the wingman's plane"
+            : null;
+        if (refusal != null)
+        {
+            return null;
+        }
+
+        var slug = new LoadoutChoice();
+        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
+        {
+            slug.SetPylon(pylon, LoadoutChoice.None);
+        }
+
+        var seats = new List<CareerSeatSpec> { SeatOf(career.Planes[captain], captain, slug) with { Pilot = SortieOrder.PilotOf(career.Hands.Captain, career.Tunes) } };
+        if (wingman is { } w)
+        {
+            seats.Add(SeatOf(career.Planes[w], w, slug) with { Pilot = SortieOrder.PilotOf(flier!, career.Tunes) });
+        }
+
+        return new CareerSortieSpec(0, 0, 0, seats.Count - 1, seats, PilotDeath: career.Options.PilotDeath,
+            SecondChances: career.Options.SecondChances, Ironman: career.Options.Ironman);
+    }
+
     /// <summary>Why career seat <paramref name="seat"/> of <paramref name="sortie"/> takes no co-op guest, or null when it
     /// does. Only an AI wingman's seat takes one (phase 6 decision 11): never the captain's, a spare or a duel's.</summary>
     public static string? GuestRefusal(CareerSortieSpec sortie, int seat) =>

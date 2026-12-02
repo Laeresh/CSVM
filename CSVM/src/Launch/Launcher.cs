@@ -150,6 +150,9 @@ public partial class Launcher : Node3D
     // The contract the career sortie in flight was launched for, null once its result is applied.
     private Session.Career.Contract? _careerFlown;
 
+    // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
+    private bool _legendsFlown;
+
     // A menu career sortie's launch: the career as saved before it, its contract and the screen it
     // lands on. A restart puts back a result an ending already applied, a crash's, so the sortie
     // flies again rather than ending as that failure. Any other menu launch clears it.
@@ -1198,6 +1201,7 @@ public partial class Launcher : Node3D
     {
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
         _careerLaunch = null;
+        _legendsFlown = false;
     }
 
     // --synthetic-data replaces the data root, whatever it held, with a tree written into scratch.
@@ -1395,7 +1399,7 @@ public partial class Launcher : Node3D
             return; // a CLI launch leaves the log to tell the story, as it always did
         }
         // A sortie that never flew drops its saved launch, so the next open does not settle it as a failure.
-        if (_careerFlown != null)
+        if (_careerFlown != null || _legendsFlown)
         {
             OpenCareer()?.DropLaunch();
         }
@@ -2106,6 +2110,9 @@ public partial class Launcher : Node3D
             case CareerGuestExit guest:
                 StartCareerGuest(guest);
                 break;
+            case LegendsMissionExit legends:
+                StartLegendsFromMenu(legends);
+                break;
             case QuitExit:
                 BlankAndQuit();
                 break;
@@ -2244,6 +2251,22 @@ public partial class Launcher : Node3D
         BeginLaunch();
     }
 
+    // A Legends act's story mission from the career (phase 6 B11): the campaign's launch over no profile, in the gang's
+    // seats. Its end comes back through EndCareerSortie.
+    private void StartLegendsFromMenu(LegendsMissionExit legends)
+    {
+        var (planes, pads, fits, customs) = Unpack(legends.Seats);
+        LaunchedFrom(legends);
+        _careerFlown = null;
+        _legendsFlown = true;
+        // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
+        OpenCareer()?.MarkLaunch(legends.MissionSeq, legends.Sortie);
+        _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, legends.Sortie, planes, fits, customs);
+        StepSortieSeed();
+        BindMenuPads(pads);
+        BeginLaunch();
+    }
+
     // A co-op guest's launch of its host's career sortie, in the seat the host gave this machine. Nothing is applied or
     // saved here: the guest keeps no career, and its flight ends at its host's word.
     private void StartCareerGuest(CareerGuestExit guest)
@@ -2277,6 +2300,18 @@ public partial class Launcher : Node3D
     {
         var flown = _careerFlown;
         _careerFlown = null;
+        if (_legendsFlown)
+        {
+            // The act's mission page and debrief are C22's; the flight lands where it launched from.
+            _legendsFlown = false;
+            // An Ironman quit is the saved launch's failure, as a contract's is.
+            ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
+            var legends = OpenCareer()?.CompleteLegends(ending.Result);
+            Log.Info("core", $"legends: {(legends == null ? "no running act took the result" : $"result applied and saved, fee {legends.Fee + legends.Bonus}, {legends.Flown?.Wrecked.Count ?? 0} wreck(s)")}");
+            _pendingCareerEnding = ending;
+            return;
+        }
+
         // An Ironman quit is the failure its saved launch holds, so the debrief shows what the career applies.
         ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
         if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
@@ -2312,7 +2347,7 @@ public partial class Launcher : Node3D
     {
         // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may. Nor a career sortie with no
         // second chances, whose board offers no Restart (phase 6 decision 21).
-        if (_net.RefusesRestart() || _spec.World.CareerSortie is { SecondChances: false })
+        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false })
         {
             return;
         }

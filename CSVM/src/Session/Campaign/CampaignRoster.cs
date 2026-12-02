@@ -32,7 +32,7 @@ public enum GeneratorLaunch
 /// from the block's fields, the vehicle def table and the chapter's nets, and nothing read from
 /// the engine. <see cref="Escorts"/> and <see cref="Net"/> are the decoded fork and are never
 /// both set (docs/org/aiPilot.md "A net demotes a wingman").</summary>
-public sealed class RosterSpawnPlan
+public sealed record RosterSpawnPlan
 {
     public required string Name { get; init; }
 
@@ -145,6 +145,9 @@ public sealed class RosterSpawnPlan
     /// resolve. Set only for the airframe hand-over's <c>wingman_4</c>, which wears the player's
     /// own livery because it is about to be handed the player's own aeroplane.</summary>
     public PaintScheme? Scheme { get; init; }
+
+    /// <summary>The hangar build the block flies, its guns, engine and armour: a Legends mission's gang wingman alone.</summary>
+    public Flight.Hangar.CustomPlaneDef? Build { get; init; }
 
     /// <summary>The spawn nose, from the block's yaw in the mission-data convention.</summary>
     public Vector3 Forward => new Basis(Vector3.Up, Mathf.DegToRad(YawDeg)) * Vector3.Forward;
@@ -438,7 +441,7 @@ public sealed class CampaignRosterPlan
             Nitro: plan.Nitro, RosterSkills: plan.Skills, NodeName: nodeName ?? plan.Name,
             PilotName: plan.Title, InitHealth: plan.InitHealth, Armor: plan.Armor, Ace: plan.Ace,
             ObjectiveMarker: plan.ObjectiveTarget,
-            ObjectiveTypeLabel: plan.CategoryLabel, ObjectiveCategory: plan.HelpLabel);
+            ObjectiveTypeLabel: plan.CategoryLabel, ObjectiveCategory: plan.HelpLabel, Build: plan.Build);
 
     /// <summary>The generator parameter blocks of one mission, keyed by the
     /// <c>vehicle.params</c> label a generator names. Mission data, so a launch resolves its block

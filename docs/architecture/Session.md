@@ -1048,6 +1048,14 @@ A career sortie's gang in the air, which `CareerDirector` composes as `GangFligh
 `SeatCaptain` and `BuildWingmen` seat each `GangPlane` (the wingmen with their `FlightOrders` entry); `PrepareAll` puts the carried damage on and counts the loads, and `WireOrders` hands the captain's orders to `Order`. The director's `Step` calls `StepParts`, then `StepOrders` (`Obey`, `Stand`) and `StepTraitor` in its fixed order.
 `Score` credits a down's gang killer (`CaptainKill` for the weapon bonus); `Reports`, `TurnedPilot`, `GunKill` and `RocketKill` feed the result, and `SettleCaptain`, `Reseat` and `PrepareCaptain` carry the relaunch's rebuild. In co-op `BuildWingmen` spawns no AI for a guest's seat, the host seats each guest's copy (`SeatGuest`, `ReseatGuest` on its relaunch) and takes its words (`TakeReport`), and `GuestReport` folds them with the host's kill count into a row with no pilot; a guest's machine sends `ReportWords`. A guest's plane rolls no injury.
 
+## src/Session/Career/LegendsFlight.cs
+A Legends act's story mission's gang planes (phase 6 B11), which `GameSession` builds beside the
+`CampaignDirector` when the spec carries `WorldSpec.Legends`. `Step` seats the captain's aircraft and
+the mission's `wingman_1` block once each exists, puts each seat's stored armour loss on it and counts
+its loads, then reads its armour lost, rounds and rockets fired while it lives. `Swapped` freezes the
+captain's report at an airframe swap (965 to 967). `End` turns the campaign's ending into one
+`SortieEnding` for the career, the captain's kills, shots and hits taken from the campaign's attempt.
+
 ## src/Session/Career/FlightOrders.cs
 The captain's orders to a sortie's AI wingmen, engine-free. Each wingman holds a standing targeting
 order (Attack my target, Cover me or Engage at will) and a Use rockets flag beside it. `Give` queues

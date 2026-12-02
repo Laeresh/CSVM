@@ -41,6 +41,9 @@ public sealed record LegendsAct(string Id, CareerRegion Region, IReadOnlyList<Le
 public sealed record LegendsResult(ActState Act, int Fee = 0, int Bonus = 0, int Fame = 0, PlaneInstance? Plane = null)
 {
     public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>What the flown planes cost (B11): the stock drawn, the wrecks and the injuries. Null when no result was flown.</summary>
+    public SortieOutcome? Flown { get; init; }
 }
 
 /// <summary>One act on a career's calendar: the day it opens, its outcome and, while it runs, the index of its next mission.</summary>

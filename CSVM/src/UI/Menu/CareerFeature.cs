@@ -251,6 +251,20 @@ public sealed class CareerFeature : IMenuFeature
         return outcome;
     }
 
+    /// <summary>Applies a flown Legends mission's <paramref name="result"/> to the running act and saves at once
+    /// (<see cref="CareerState.CompleteLegendsMission"/>). Null, saving nothing, when no act runs.</summary>
+    public LegendsResult? CompleteLegends(SortieResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (Current?.CompleteLegendsMission(result.PrimaryMet, result.Objectives, result) is not { } outcome)
+        {
+            return null;
+        }
+
+        Save();
+        return outcome;
+    }
+
     /// <summary>Buys <paramref name="packages"/> packages of <paramref name="line"/> into the hold.</summary>
     public bool BuyRounds(AmmoLine line, int packages) => Change(c => c.Market.BuyRounds(line, packages));
 
@@ -423,6 +437,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Saves the launch of <paramref name="order"/> under Ironman, before its world loads, as <see cref="Jobs.MarkLaunch"/>
     /// rules. A quit or a crash from here on loads as a failed sortie.</summary>
     public bool MarkLaunch(SortieOrder order) => Change(c => c.Jobs.MarkLaunch(order));
+
+    /// <summary>Saves a Legends mission's launch under Ironman before its world loads (B11), as the contract's overload does.</summary>
+    public bool MarkLaunch(int seq, Spec.CareerSortieSpec seats) => Change(c => c.Jobs.MarkLaunch(seq, seats));
 
     /// <summary>Drops the saved launch of a sortie whose world failed to build, so it never counts as flown.</summary>
     public void DropLaunch() => Change(c => c.Jobs.DropLaunch());

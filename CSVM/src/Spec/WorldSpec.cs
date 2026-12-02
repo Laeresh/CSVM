@@ -65,6 +65,10 @@ public sealed record WorldSpec
     public CareerSortieSpec? CareerSortie { get; private set; }
     /// <summary>Whether this launch flies a career sortie, from the flag or from the menu.</summary>
     public bool Career => CareerSeed != null || CareerSortie != null;
+    /// <summary>Set only by <see cref="SessionSpec.FromLegends"/>: the career seats a Legends act's story mission flies
+    /// (phase 6 B11). Seat 0 is the captain's, seat 1 the gang wingman in <c>wingman_1</c>. The mission runs
+    /// as a campaign one with no profile behind it, so <see cref="Career"/> stays false and no contract is generated.</summary>
+    public CareerSortieSpec? Legends { get; private set; }
 
     /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
     /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
@@ -179,6 +183,7 @@ public sealed record WorldSpec
             // A command line's --career-seed never rides a menu launch: placement stays career-only.
             CareerSeed = null,
             CareerSortie = null,
+            Legends = null,
         };
 
     /// <summary>A copy on a campaign profile's story position, for
@@ -194,7 +199,12 @@ public sealed record WorldSpec
             ChapterGiven = true,
             CareerSeed = null,
             CareerSortie = null,
+            Legends = null,
         };
+
+    /// <summary>A copy flying story position <paramref name="seq"/> in a career's <paramref name="seats"/>, for
+    /// <see cref="SessionSpec.FromLegends"/>: a campaign launch with an empty profile, which no store stands behind.</summary>
+    internal WorldSpec WithLegends(int seq, CareerSortieSpec seats) => WithCampaign("", seq, null) with { Legends = seats };
 
     /// <summary>A copy flying a career flight check's <paramref name="sortie"/>, for
     /// <see cref="SessionSpec.FromCareer"/>. No Instant Action or campaign pick rides along. The stage is the sortie's
@@ -210,6 +220,7 @@ public sealed record WorldSpec
             CampaignProfile = null,
             CampaignMissionSeq = null,
             CampaignWingman = null,
+            Legends = null,
             GeneratedSeed = sortie.Generated?.Seed,
             GeneratedCoast = sortie.Generated?.Coast ?? false,
             GeneratedBiome = sortie.Generated?.Biome,

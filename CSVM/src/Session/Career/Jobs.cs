@@ -29,6 +29,10 @@ public sealed class Jobs
     /// this. Null with none; the setter is the store's and the sortie's seam.</summary>
     public IReadOnlyList<PlaneReport>? Launch { get; internal set; }
 
+    /// <summary>The Legends mission (its <c>cm_sequence</c> position) a saved <see cref="Launch"/> flies (B11), null for a
+    /// contract's. The setter is the store's and the sortie's seam.</summary>
+    public int? LaunchLegends { get; internal set; }
+
     /// <summary>The port where raiders ambushed the last trip, its base defence not yet flown; null when
     /// none. While set, no contract is accepted, travel is refused and the skip stops at it. The setter
     /// is the store's, travel's and the base defence's seam.</summary>
@@ -223,8 +227,23 @@ public sealed class Jobs
         return true;
     }
 
+    /// <summary>Saves a Legends mission's <paramref name="seats"/> as <see cref="Launch"/> under Ironman, as
+    /// <see cref="MarkLaunch(SortieOrder)"/> does a contract's. False, changing nothing, outside Ironman.</summary>
+    public bool MarkLaunch(int seq, Spec.CareerSortieSpec seats)
+    {
+        if (!_career.Options.Ironman)
+        {
+            return false;
+        }
+
+        // ponytail: no loads counted, since a Legends seat flies slug (no price) and no rockets until C22 picks its loads.
+        Launch = (seats.Seats ?? Array.Empty<Spec.CareerSeatSpec>()).Select(s => new PlaneReport { Plane = s.Plane, Pilot = s.Pilot?.Id }).ToList();
+        LaunchLegends = seq;
+        return true;
+    }
+
     /// <summary>Drops a saved <see cref="Launch"/> whose sortie never flew: its world failed to build.</summary>
-    public void DropLaunch() => Launch = null;
+    public void DropLaunch() => (Launch, LaunchLegends) = (null, null);
 
     /// <summary>The ending a sortie of this career stands on. With a <see cref="Launch"/> saved, a quit is its failure (phase
     /// 6 decision 18): a pause-menu quit comes to what a crash does. Any other ending stands as flown.</summary>
@@ -238,9 +257,14 @@ public sealed class Jobs
 
     /// <summary>Settles a saved <see cref="Launch"/> through <see cref="CareerState.CompleteSortie"/>, which clears it. It is a
     /// failed sortie: no fee, the contract lost, every load spent, no new damage, nobody hurt. Null with none saved; with
-    /// no contract taken it only clears.</summary>
+    /// no contract taken it only clears. A Legends launch settles as its failed mission instead.</summary>
     public SortieOutcome? SettleLaunch()
     {
+        if (LaunchLegends != null && LaunchFailure() is { } lost)
+        {
+            return _career.CompleteLegendsMission(met: false, flown: lost)?.Flown;
+        }
+
         if (LaunchFailure() is not { } failed || ActiveContract == null)
         {
             Launch = null;

@@ -287,6 +287,79 @@ internal static class CareerSuites
         FlyIronmanQuit(ctx);
     }
 
+    [Suite("career-legends",
+        "a running Legends act's story missions flown in the gang's seats (phase 6 B11), over no campaign profile and no career store: "
+        + "CM01 seats the captain's damaged Warhawk with its armour loss on the aircraft and the mission's wingman block in the gang's "
+        + "second plane, builds no career director, offers Restart, and a docking win ends it as a met sortie with both planes reported; "
+        + "CM02 flown on an Ironman's seats offers no Restart, and the captain's crash ends it failed with the captain down. Each result "
+        + "applied to the career pays CM01's fee, wrecks the crashed plane and moves the act on only on the win")]
+    internal static void CareerLegends(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireZrdrEntry(ctx.Zrdr, CampaignSequence.FileName);
+        var story = CampaignSequence.Load(ctx.Zrdr);
+        ctx.RequireData(ctx.ChapterGamez(story[0].ChapterFolder), $"{story[0].ChapterFolder}'s world");
+
+        var warhawks = Enumerable.Range(0, 2).Select(i =>
+        {
+            var build = new CustomPlaneDef { Name = $"Legend {i + 1}", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+            build.Guns[0] = new GunChoice(2, false);
+            return build;
+        }).ToArray();
+        var gang = CareerState.New("Legends Suite", 7, warhawks, CareerTunes.Quiet with { LegendsOn = true });
+        gang.AdvanceDays(21);
+        gang.Planes[0].Damage(ArmourZone.Nose, 2);
+        int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
+        var seats = CareerSorties.LegendsOf(gang, 0, 1, pilot, out string? refusal);
+        if (gang.Legends.Running is not { } act || seats is not { } cm01)
+        {
+            ctx.Check(false, $"the act runs and seats the captain and a wingman ({refusal})");
+            return;
+        }
+
+        var won = FlyLegends(ctx, cm01, 0, (session, captain) =>
+        {
+            var nose = captain.Damage!.Parts["nose"];
+            ctx.Check(nose.Armor < nose.Def.MaxArmor && session.Career == null && session.RestartOffered,
+                $"CM01 flies the captain's plane with its nose armour at {nose.Armor:0.#} of {nose.Def.MaxArmor:0.#}, no career director, Restart offered");
+            var wingman = session.Campaign!.Roster.GetValueOrDefault(Session.Campaign.CampaignDirector.WingmanName);
+            ctx.Check(session.Campaign.WingmanSeat is { Plane: 1 } && session.Campaign.WingmanNode == StockAirframes.Node(10)
+                      && wingman != null && ReferenceEquals(session.Legends!.Aircraft[1], wingman),
+                $"the mission's wingman block flies the gang's second Warhawk (seat {session.Campaign.WingmanSeat?.Plane}, {session.Campaign.WingmanNode})");
+            ctx.Check(!session.Campaign.HasStore, $"the mission keeps no campaign profile");
+            ctx.Check(session.Campaign.Graph!.NotifyDockingComplete(), $"the docking win lands");
+        });
+        if (won != null)
+        {
+            ctx.Check(won.Result.PrimaryMet && !won.CaptainDown && won.Result.Planes.Select(p => p.Plane).SequenceEqual(new[] { 0, 1 }),
+                $"the win ends a met sortie reporting planes {string.Join(", ", won.Result.Planes.Select(p => p.Plane))}");
+            var paid = gang.CompleteLegendsMission(won.Result.PrimaryMet, won.Result.Objectives, won.Result)!;
+            ctx.Check(paid.Fee > 0 && act.NextMission == 1 && gang.Planes.All(p => p.CanFly),
+                $"the career pays CM01's fee {paid.Fee} and moves the act to mission {act.NextMission}");
+        }
+
+        var cm02 = CareerSorties.LegendsOf(gang, 0, null, null, out refusal);
+        if (cm02 is not { } solo)
+        {
+            ctx.Check(false, $"the act seats CM02's captain ({refusal})");
+            return;
+        }
+
+        var lost = FlyLegends(ctx, solo with { SecondChances = false, Ironman = true }, act.NextMission ?? -1, (session, captain) =>
+        {
+            ctx.Check(!session.RestartOffered, $"an Ironman's Legends mission offers no Restart");
+            captain.DebugForceCrash();
+        });
+        if (lost != null)
+        {
+            ctx.Check(!lost.Result.PrimaryMet && lost.CaptainDown && lost.Result.Planes is [{ Plane: 0, Crashed: true }],
+                $"the captain's crash ends CM02 failed with the captain down");
+            var failed = gang.CompleteLegendsMission(lost.Result.PrimaryMet, lost.Result.Objectives, lost.Result)!;
+            ctx.Check(failed.Fee == 0 && failed.Flown!.Wrecked.SequenceEqual(new[] { 0 }) && !gang.Planes[0].CanFly && act.NextMission == 1,
+                $"the career pays nothing, wrecks the captain's plane and keeps the act on mission {act.NextMission}");
+        }
+    }
+
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
         + "on Cover me, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
@@ -2366,6 +2439,68 @@ internal static class CareerSuites
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome.Aces.GetValueOrDefault(law.Id) is AceFate.Killed or AceFate.Captured && law.State != AceState.Active && !state.Finished,
             $"the debrief settles the law's ace {law.Name}: {string.Join(", ", outcome.Aces.Select(a => $"{a.Key} {a.Value}"))}, now {law.State}");
+    }
+
+    // One Legends mission in its seats, the session built as the menu would with the sortie ending caught. The film is
+    // skipped, then the flight runs until the ending or 60 s.
+    private static SortieEnding? FlyLegends(TestContext ctx, CareerSortieSpec seats, int seq, Action<GameSession, FlightController> fly)
+    {
+        var savedClock = GameClock.Current;
+        var captainSeat = seats.Seats![0];
+        var spec = SessionSpec.FromLegends(SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" }), seq, seats,
+            new[] { StockAirframes.Node(captainSeat.Build.Airframe) }, new[] { captainSeat.Fit }, new[] { captainSeat.Build });
+        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        var camera = new Camera3D();
+        var sun = new DirectionalLight3D();
+        pane.AddChild(camera);
+        pane.AddChild(sun);
+        ctx.Host.AddChild(pane);
+        SortieEnding? ended = null;
+        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
+        var session = new GameSession(spec, new LauncherContext
+        {
+            Decode = ctx.Decode,
+            Paths = paths,
+            ProbeRunner = new ProbeRunner(paths),
+            CaptureDirector = new CaptureDirector(spec),
+            MasterSeed = 1,
+            Camera = camera,
+            Orbit = new Flight.Camera.OrbitCamera(camera),
+            Sun = sun,
+            Env = new Godot.Environment(),
+            MenuDriven = false,
+            MenuPads = null,
+            ExitSession = () => { },
+            RestartSession = () => { },
+            CareerSortieEnded = e => ended ??= e,
+        });
+        pane.AddChild(session);
+        try
+        {
+            if (!session.StartSession() || session.Campaign == null || session.Legends == null || session.SeatRigs.FirstOrDefault()?.Controller is not { } captain)
+            {
+                ctx.Check(false, $"Legends seq {seq} builds a campaign mission with the gang's seats (campaign={session.Campaign != null}, legends={session.Legends != null})");
+                return null;
+            }
+
+            PastTheLaunch(session);
+            StepLive(session);
+            ctx.Check(ReferenceEquals(session.Legends.Aircraft[0], captain), $"seq {seq} seats the captain's aircraft");
+            fly(session, captain);
+            for (float t = 0f; t < 60f && ended == null; t += GameClock.FixedDt)
+            {
+                StepLive(session);
+            }
+
+            ctx.Check(ended != null && ReferenceEquals(ended, session.Legends.Ended), $"seq {seq} ends as a career sortie ending, once");
+            return ended;
+        }
+        finally
+        {
+            session.Free();
+            pane.Free();
+            GameClock.Current = savedClock;
+        }
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
