@@ -16,10 +16,10 @@ namespace CSVM.Tests;
 /// fee; a loss pays nothing and leaves the gang's cash and cells alone.</summary>
 public class CareerClientDefenceTests
 {
-    // The suite's --career-seed= client defences on C3, threat 3: near the mooring, six raiders then
-    // two, and far from it, five then three.
-    private const ulong ClientSeed = 662;
-    private const ulong FarClientSeed = 38;
+    // The suite's --career-seed= client defences on C3, threat 3: near the mooring, five raiders then
+    // three, and far from it, six then two.
+    private const ulong ClientSeed = 38;
+    private const ulong FarClientSeed = 662;
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
@@ -111,7 +111,8 @@ public class CareerClientDefenceTests
     public void NearTheMooring_TheGangsZeppelinFliesToo_AndFarItStaysAway()
     {
         var client = Site("cargozep1", "M01") with { Position = new Vector3(0f, 300f, 0f) };
-        var near = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(1000f, 130f, 0f) };
+        // Beside the client: a raid's first wave starts its head start out (CareerTunes.RaidHeadStartSeconds), near MooringRadius.
+        var near = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(100f, 130f, 0f) };
         var far = near with { Position = new Vector3(40_000f, 130f, 0f) };
 
         var withGang = CareerSorties.Generate("C3", Contract(3, 11), Catalogue(near, client), 1)!;

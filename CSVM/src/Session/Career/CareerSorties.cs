@@ -90,10 +90,13 @@ public static class CareerSorties
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence);
-        // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground.
+        // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
+        // from the hull towards the flight's start, so the first wave is cleared of that launch too.
         return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring
             && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
-            ? mission with { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
+            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), tunes)
+                with
+            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
             : mission;
     }
 

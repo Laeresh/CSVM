@@ -16,8 +16,8 @@ namespace CSVM.Tests;
 /// <see cref="CareerTunes.GroundDefenceLossShare"/> of its buildings, won with both waves down.</summary>
 public class CareerGroundDefenceTests
 {
-    // The suite's --career-seed= ground defence on C3: threat 3, far, three buildings and four flak, six raiders then two.
-    private const ulong GroundSeed = 51;
+    // The suite's --career-seed= ground defence on C3: threat 3, far, three buildings and four flak, five raiders then two.
+    private const ulong GroundSeed = 623;
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
@@ -213,7 +213,7 @@ public class CareerGroundDefenceTests
         Assert.Equal(("C3", JobType.GroundDefence, 3), (offer.Chapter, offer.Job, offer.Threat));
         Assert.Null(spec.Zeppelin);
         Assert.Equal((3, 4), (spec.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab), spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)));
-        Assert.Equal((6, 2), (spec.Enemies.Count(e => e.Wave == EnemyWave.Initial), spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)));
+        Assert.Equal((5, 2), (spec.Enemies.Count(e => e.Wave == EnemyWave.Initial), spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)));
         var modifiers = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
         Assert.False(modifiers.Ambush);
         Assert.Empty(modifiers.Bonuses);

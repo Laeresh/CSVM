@@ -821,6 +821,34 @@ public sealed record CareerTunes
     /// <summary>The radius, in metres, of the ring a strike's defenders start on.</summary>
     public float DefenderRing { get; init; } = 800f;
 
+    /// <summary>The fewest metres, on the ground plane, between an enemy live at the start and the gang's launch point.
+    /// That is the flight's start, or the mooring a near sortie drops from. A duel's and a mutiny's head-on layouts are exempt.
+    /// Provisional, the user to tune.</summary>
+    public float SpawnClearance { get; init; } = 2000f;
+
+    /// <summary>The half-angle, in degrees, of the cone about the launch's tail no enemy live at the start stands in
+    /// nearer than <see cref="TailConeDistance"/>. Provisional, the user to tune.</summary>
+    public float TailConeDeg { get; init; } = 60f;
+
+    public float TailConeDistance { get; init; } = 5000f;
+
+    /// <summary>The arc, in degrees off the flight's approach bearing, a raid's first wave comes in on.
+    /// Zero is the flight's own side; 180 is the reserve's far side. The side is drawn. Provisional, the user to tune.</summary>
+    public (float Min, float Max) RaidArcDeg { get; init; } = (90f, 150f);
+
+    /// <summary>The seconds a raid's first wave reaches the defended centre after the gang could, both at
+    /// <see cref="CruiseSpeed"/> from their starts, so the gang can intercept. Provisional, the user to tune.</summary>
+    public float RaidHeadStartSeconds { get; init; } = 30f;
+
+    /// <summary>The ground speed, in metres a second, the head start is reckoned at. Provisional, the user to tune.</summary>
+    public float CruiseSpeed { get; init; } = 90f;
+
+    /// <summary>The metres from the flight's start bounty hunters come in at, fanned on an arc of
+    /// <see cref="HunterArcDeg"/> either side of the flight's tail. Provisional, the user to tune.</summary>
+    public float HunterDistance { get; init; } = 3000f;
+
+    public float HunterArcDeg { get; init; } = 60f;
+
     /// <summary>Seconds after the start a patrol's reserve wave arrives.</summary>
     public int ReserveDelaySeconds { get; init; } = 120;
 

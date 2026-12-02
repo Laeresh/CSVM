@@ -39,6 +39,10 @@ public static class MissionGenerator
     /// there moves every later one.</summary>
     public const string SettlementStream = "settlements";
 
+    /// <summary>The dice stream a raid's first wave draws its side of the approach on (<see cref="CareerTunes.RaidArcDeg"/>). ⚠ Never
+    /// <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string RaidStream = "raid-side";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -144,8 +148,59 @@ public static class MissionGenerator
                 : null,
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? spec with { Event = contract.Event } : null;
+        }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }
+
+    /// <summary><paramref name="spec"/> with every first-wave enemy, the planes live at the start, moved clear of a launch at
+    /// <paramref name="launch"/> nosed at <paramref name="headingDeg"/>. A raid's (<see cref="IsRaid"/>) is first moved out along
+    /// its bearing from the centre until it reaches the centre <see cref="CareerTunes.RaidHeadStartSeconds"/> after the gang could.
+    /// Then any enemy inside <see cref="CareerTunes.SpawnClearance"/> of the launch steps away from it until clear, nosed at the centre.
+    /// So does one in the tail cone (<see cref="CareerTunes.TailConeDeg"/> within <see cref="CareerTunes.TailConeDistance"/>). A duel's and a rebel's head-on layouts stand as placed. Draws nothing.</summary>
+    public static MissionSpec ClearSpawns(MissionSpec spec, Vector3 launch, float headingDeg, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        if (spec.Job == JobType.Duel)
+        {
+            return spec;
+        }
+
+        float h = Mathf.DegToRad(headingDeg);
+        var forward = new Vector3(-MathF.Sin(h), 0f, -MathF.Cos(h));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        float lead = Flat(launch - spec.Centre).Length() + (tunes.RaidHeadStartSeconds * tunes.CruiseSpeed);
+        bool raid = IsRaid(spec.Job);
+        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 ? e : Clear(e)).ToList() };
+
+        EnemyFlight Clear(EnemyFlight e)
+        {
+            var at = e.Position;
+            var outward = Flat(at - spec.Centre);
+            if (raid && outward.Length() < lead && outward.LengthSquared() > 1f)
+            {
+                at = new Vector3(spec.Centre.X, at.Y, spec.Centre.Z) + (outward.Normalized() * lead);
+            }
+
+            // 100 m steps directly away from the launch: out of the bubble, and out of the tail cone past its reach.
+            for (int step = 0; step < 200 && Blocked(at); step++)
+            {
+                var away = Flat(at - launch);
+                at += (away.LengthSquared() > 1f ? away.Normalized() : forward) * 100f;
+            }
+
+            return at == e.Position ? e : e with { Position = at, HeadingDeg = HeadingTo(at, spec.Centre) };
+        }
+
+        bool Blocked(Vector3 at)
+        {
+            var off = Flat(at - launch);
+            float d = off.Length();
+            return d < tunes.SpawnClearance || (d < tunes.TailConeDistance && -off.Dot(forward) > d * cone);
+        }
+    }
+
+    /// <summary>Whether <paramref name="job"/> flies <see cref="Raid"/>: raiders flying in on a centre the gang defends.</summary>
+    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence;
 
     /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
     /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, 200 m aside.</summary>
@@ -211,7 +266,7 @@ public static class MissionGenerator
         double hunters = heat < Heat.HuntersLine ? 0.0
             : tunes.HunterChanceAtLine + ((1.0 - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
         // The hunters follow the flight in; the pirate hunters come from the far side, the rival across the line.
-        Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.StartDistance * 0.5f));
+        Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.HunterDistance));
         bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;
         Party(ThirdParty.PirateHunters, gangTarget && fame >= tunes.PirateHunterFame ? tunes.PirateHunterChance : 0.0,
             null, AimAssist.PlayerTeam, spec.Centre - (back * tunes.StartDistance));
@@ -245,7 +300,15 @@ public static class MissionGenerator
             for (int i = 0; i < bought.Count; i++)
             {
                 // Abreast across the line to the centre, 200 m apart, as a raid's first wave. A rival's ace flies in the first plane's place.
+                // Hunters fan out evenly on HunterArcDeg either side of the flight's tail, HunterDistance from its start.
                 var at = from + (across * (200f * i));
+                if (kind == ThirdParty.Hunters)
+                {
+                    float fan = bought.Count == 1 ? 0f : Mathf.DegToRad(tunes.HunterArcDeg) * ((2f * i / (bought.Count - 1)) - 1f);
+                    float tail = MathF.Atan2(back.X, back.Z) + fan;
+                    at = spec.PlayerStart + (new Vector3(MathF.Sin(tail), 0f, MathF.Cos(tail)) * tunes.HunterDistance);
+                }
+
                 at.Y = spec.PlayerStart.Y;
                 bool lead = i == 0 && kind == ThirdParty.Rival && rivalAce != null;
                 var (airframe, skill, value) = lead ? (rivalAce!.Airframe, SkillTier.Ace, rivalAce.Value) : (bought[i].Airframe, bought[i].Skill, bought[i].Value);
@@ -438,7 +501,8 @@ public static class MissionGenerator
             return spec;
         }
 
-        var toward = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var wave = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
+        var toward = new Vector3(wave.Average(e => e.Position.X) - spec.Centre.X, 0f, wave.Average(e => e.Position.Z) - spec.Centre.Z).Normalized();
         var navy = catalogue.Assault is { } hull && !hull.Node.Equals(mooring.Node, StringComparison.OrdinalIgnoreCase)
             ? hull with { Position = spec.Centre + (toward * tunes.HuntStandoff) }
             : (ZeppelinSite?)null;
@@ -465,22 +529,28 @@ public static class MissionGenerator
             ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client }
             : null;
 
-    // Two raider waves bought as any contract's opposition, both on the centre. The first comes in
-    // on the flight's side, the second from the far side once half the first is down.
+    // Two raider waves bought as any contract's opposition, both on the centre. The first comes in on a flank, RaidArcDeg off
+    // the flight's approach on a side drawn on RaidStream. The second comes from the far side once half the first is down.
+    // ClearSpawns then holds the first wave out for the gang's head start.
     private static MissionSpec Raid(Contract contract, Vector3 centre, int wingmen, CareerTunes tunes, Draws draw)
     {
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
+        var side = new Draws(CareerDice.For(contract.Seed, RaidStream));
+        float sign = side.Range(0, 1) == 0 ? -1f : 1f;
+        float off = Mathf.DegToRad(tunes.RaidArcDeg.Min + ((tunes.RaidArcDeg.Max - tunes.RaidArcDeg.Min) * (float)side.Unit()));
+        // Reserve flies in on the far side of the bearing it is handed, so the first wave's is turned to land off its arc.
+        float flank = bearing + MathF.PI + (sign * off);
         var placed = new List<EnemyFlight>();
         int first = 0;
         foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract, tunes, draw, reserveAlwaysOne: true))
         {
-            var raider = Reserve(airframe, skill, value, centre, wave == EnemyWave.Initial ? bearing + MathF.PI : bearing, tunes);
+            var raider = Reserve(airframe, skill, value, centre, wave == EnemyWave.Initial ? flank : bearing, tunes);
             if (wave == EnemyWave.Initial)
             {
-                // Abreast, 200 m apart, so the first wave does not start in one point.
+                // Abreast across its line to the centre, 200 m apart, so the first wave does not start in one point.
                 float across = 200f * first++;
-                var at = raider.Position + new Vector3(across * MathF.Cos(bearing), 0f, -across * MathF.Sin(bearing));
+                var at = raider.Position + new Vector3(across * MathF.Cos(flank), 0f, -across * MathF.Sin(flank));
                 raider = raider with { Position = at, HeadingDeg = HeadingTo(at, centre), Wave = wave };
             }
 
@@ -775,6 +845,8 @@ public static class MissionGenerator
             Budget = budget,
             Spent = enemies.Sum(e => e.Value) + targets.Sum(t => t.Value),
         };
+
+    private static Vector3 Flat(Vector3 v) => new(v.X, 0f, v.Z);
 
     // A running draw index over one set of dice, so each call takes the next draw.
     private sealed class Draws

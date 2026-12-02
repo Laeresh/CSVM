@@ -36,9 +36,9 @@ internal static class CareerSuites
     private const ulong BountySeed = 3;
     private const ulong DuelSeed = 129;
 
-    // Threat 3 client defences on Hawaii near the mooring (six raiders then two) and far from it (five then three) (B16).
-    private const ulong ClientSeed = 662;
-    private const ulong FarClientSeed = 38;
+    // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16).
+    private const ulong ClientSeed = 38;
+    private const ulong FarClientSeed = 662;
 
     // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12).
     private const ulong AssaultSeed = 32;
@@ -51,8 +51,8 @@ internal static class CareerSuites
     // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, seven raiders then two.
     private const ulong EscortSeed = 9;
 
-    // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, six raiders then two.
-    private const ulong GroundSeed = 51;
+    // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, five raiders then two.
+    private const ulong GroundSeed = 623;
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
@@ -450,7 +450,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-client-defence",
-        "a --career-seed= client defence on C3 (B16), near the mooring (seed 662) and far from it (seed 38): the client's cargozep1 stands "
+        "a --career-seed= client defence on C3 (B16), near the mooring (seed 38) and far from it (seed 662): the client's cargozep1 stands "
         + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
@@ -540,7 +540,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-ground-defence",
-        "a --career-seed= ground defence on C3 (B19, seed 51, far from the mooring): the client's site, three supply dumps and four flak "
+        "a --career-seed= ground defence on C3 (B19, seed 623, far from the mooring): the client's site, three supply dumps and four flak "
         + "batteries, stands on the player's team, every dump in the AI's structure list and every flak gun awake on that team; the "
         + "captain's rounds are refused on every pool of the site and a raider's pass. Every raider flies its stock fit with no gas bag "
         + "round, ranks its own targets and opts out of the aircraft-first preference, which no wingman does; a raider within reach of "

@@ -66,7 +66,11 @@ public class MissionGeneratorTests
         Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial), e =>
         {
             Assert.Equal(spec.Route, e.Route);
-            Assert.Contains(route.Points, p => p.X == e.Position.X && p.Z == e.Position.Z);
+            // On a route point, or stepped out from one along the line from the flight's start (MissionGenerator.ClearSpawns).
+            var off = new Vector2(e.Position.X - spec.PlayerStart.X, e.Position.Z - spec.PlayerStart.Z);
+            Assert.Contains(route.Points, p => (p.X == e.Position.X && p.Z == e.Position.Z)
+                || (new Vector2(p.X - spec.PlayerStart.X, p.Z - spec.PlayerStart.Z) is var from && from.Length() < off.Length()
+                    && from.Normalized().Dot(off.Normalized()) > 0.9999f));
         });
         Assert.Equal(new MissionObjective(ObjectiveKind.DestroyWave, true, EnemyWave.Initial), spec.Objectives[0]);
         Assert.Equal(ReserveTrigger.TimeElapsed, spec.ReserveTrigger);
