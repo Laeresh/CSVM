@@ -119,6 +119,49 @@ public class GeneratedSettlementsTests
         Assert.All(beside.Where(c => g.YardField(c.P.X, c.P.Y) <= -GeneratedWorld.YardEdgeMetres), c => Assert.False(Covered(c.P), $"no cover past the overlay at {c.P}"));
     }
 
+    /// <summary>On a drought world the scour runs from the fields into a lot's prairie up to its noisy clearing. It carries
+    /// on across a fielded side and never reaches the gravel or its overlay.</summary>
+    [Fact]
+    public void DroughtScourRunsIntoALotToItsClearing()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        int scoured = 0, cleared = 0, sides = 0;
+        foreach (int seed in Enumerable.Range(1, 8))
+        {
+            var g = GeneratedWorld.Solve(plains, seed)!;
+            if (!g.Drought)
+                continue;
+            int n = (int)MathF.Round(2f * g.HalfExtent / Q);
+            float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+            foreach (var (qx, qz) in Enumerable.Range(0, n * n).Select(k => (k % n, k / n)).Where(q => g.Clearing(q.Item1, q.Item2) != null))
+            {
+                for (int k = 0; k < 32 * 32; k++)
+                {
+                    float x = x0 + (qx * Q) + ((k % 32) + 0.5f) * 2f, z = z0 + (qz * Q) + ((k / 32) + 0.5f) * 2f;
+                    bool scour = g.ScouredAt(x, z);
+                    scoured += scour ? 1 : 0;
+                    cleared += !scour && g.QuadScour(x, z, qx, qz) >= 0f && g.YardField(x, z) <= -GeneratedWorld.YardEdgeMetres ? 1 : 0;
+                    Assert.False(scour && g.YardField(x, z) > -GeneratedWorld.YardEdgeMetres, $"seed {seed}: scour on the gravel at {x},{z}");
+                }
+                // Across a fielded side with no track and no gravel near, the scour carries straight on.
+                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                {
+                    if (g.FieldAt(qx + dx, qz + dz) == GeneratedWorld.Field.None || g.YardAt(qx + dx, qz + dz) || g.TrackAt(qx, qz, dx, dz))
+                        continue;
+                    for (float s = 4f; s < Q; s += 8f)
+                    {
+                        float x = x0 + (qx * Q) + (dx != 0 ? (dx > 0 ? Q - 0.5f : 0.5f) : s), z = z0 + (qz * Q) + (dz != 0 ? (dz > 0 ? Q - 0.5f : 0.5f) : s);
+                        if (g.YardField(x, z) > -GeneratedWorld.YardEdgeMetres || MathF.Abs(g.QuadScour(x + (1f * dx), z + (1f * dz), qx + dx, qz + dz)) < 0.002f)
+                            continue;
+                        sides++;
+                        Assert.True(g.QuadScour(x + (1f * dx), z + (1f * dz), qx + dx, qz + dz) >= 0f == g.ScouredAt(x, z), $"seed {seed}: the scour stops at the lot side at {x},{z}");
+                    }
+                }
+            }
+        }
+        Assert.True(scoured > 0 && cleared > 0 && sides > 0, $"lot scour {scoured}, cleared {cleared}, fielded sides {sides}");
+    }
+
     /// <summary>A concrete elevator's painted-name variant is still the elevator: its footprint, hit points and wreck.</summary>
     [Fact]
     public void ElevatorNameVariantsAreTheElevator()
