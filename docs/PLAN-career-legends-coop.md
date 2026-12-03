@@ -293,7 +293,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, the controls
 
-31. ☐ The at-the-controls batch
+31. ◐ The at-the-controls batch
 
 ## Dependency and parallelism notes
 
@@ -1216,7 +1216,7 @@ with no structure left breaks everything it holds (career-loop decision 44).
 
 # Wave D, the controls
 
-## D31 ☐ The at-the-controls batch
+## D31 ◐ The at-the-controls batch
 
 **Goal.** The user flies each part once and judges it.
 
@@ -1252,3 +1252,8 @@ fixed and the batch goes on; tuning notes go to the issues for after the landing
     destroyed meshes (#469).
 
 **Verify.** The user's verdicts, quoted in the run log.
+
+**Verdicts.** Steps 1 to 8 pass. Step 5 passes, CM01 and CM02 with Jumping Jane in the hangar, and asks
+for the Legends briefing with its narration and animation (#474). Notes beside them: the refit
+blueprint flickers on a colour change (#475); a generated islands world's airfield is overgrown
+(#476). Steps 9 to 11 wait for a second machine.
