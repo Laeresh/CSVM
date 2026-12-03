@@ -98,6 +98,10 @@ MATS = [
     ("band_paint", 2.0, lambda: T.band_paint((0.50, 0.14, 0.11))),
     ("coop_sign", None, T.coop_sign),
     ("ladder.cutout", None, T.ladder),
+    # The concrete elevator's other painted names, each on its own variant file (ELEVATOR_NAMES).
+    ("coop_sign_2", None, lambda: T.coop_sign("PRAIRIE STAR CO-OP")),
+    ("coop_sign_3", None, lambda: T.coop_sign("HIGH PLAINS GRAIN")),
+    ("coop_sign_4", None, lambda: T.coop_sign("SIX MILE ELEVATOR")),
 ]
 M = {name.split(".")[0]: i for i, (name, _, _) in enumerate(MATS)}
 TILE = [t for _, t, _ in MATS]
@@ -734,7 +738,7 @@ def elevator_timber(seed="elevator_timber"):
     return md
 
 
-def elevator_concrete(seed="elevator_concrete"):
+def elevator_concrete(seed="elevator_concrete", sign="coop_sign"):
     """A concrete elevator: three 7 m silos 30 m tall in a row, stained and banded in red paint near the top,
     a gallery across their tops carrying the co-op's name board on both sides, a headhouse over it, and a
     ladder up the cusp between two silos (elevator-01, -02)."""
@@ -755,7 +759,7 @@ def elevator_concrete(seed="elevator_concrete"):
         box(m, -9.5, 9.5, h, h + 3, -3.2, 3.2, ck)
         box(m, -2.5, 2.5, h + 3, h + 9, -2.5, 2.5, ck)
         for z in (3.2, -3.2):
-            patch(m, M["coop_sign"], (0, h + 1.5, z), (0, 0, np.sign(z)), 17.0, 2.4)
+            patch(m, M[sign], (0, h + 1.5, z), (0, 0, np.sign(z)), 17.0, 2.4)
     patch(n, M["window"], (0, h + 6.5, 2.5), (0, 0, 1), 0.8, 1.2)
     # The ladder: one cut-out quad in the cusp between the left and middle silos, a rung every 0.6 m.
     poly(n, [(-3.75, 0.3, 2.0), (-3.25, 0.3, 2.0), (-3.25, h, 2.0), (-3.75, h, 2.0)], M["ladder"], (0, 0, 1), size=(0.5, 0.6))
@@ -1008,6 +1012,10 @@ MODELS = [
     ("big_barn", lambda der: big_barn(), "Fly-through barn", False),
     ("elevator_timber", lambda der: elevator_timber(), "Timber elevator", False),
     ("elevator_concrete", lambda der: elevator_concrete(), "Concrete elevator", False),
+    # Its other painted names (GeneratedModels.ElevatorNames): the same seed, so the same shape and wreck.
+    ("elevator_concrete_2", lambda der: elevator_concrete(sign="coop_sign_2"), "Concrete elevator 2", False),
+    ("elevator_concrete_3", lambda der: elevator_concrete(sign="coop_sign_3"), "Concrete elevator 3", False),
+    ("elevator_concrete_4", lambda der: elevator_concrete(sign="coop_sign_4"), "Concrete elevator 4", False),
     ("store_a", lambda der: store("a"), "Store A", False),
     ("store_b", lambda der: store("b"), "Store B (porch)", False),
     ("store_c", lambda der: store("c"), "Store C (2 storeys)", False),

@@ -231,7 +231,9 @@ quarter junction, drawn from a corner). The user accepted the sheet with young w
 prairie-03's olive, and asked for merged crossings. `ground_textures.py` falls back to the recipe's
 `FILES` when no `<biome>_profile.json` exists (B3 deletes `FILES` once the profile names the grounds;
 the kind names are placeholders B3 and B4 may rename) and draws optional `OVERLAYS`. The desert's and
-islands' bytes do not move. Sheets: `Z:\CSVM\.scratchKeep\plains-brief\a2\`.
+islands' bytes do not move. Sheets: `Z:\CSVM\.scratchKeep\plains-brief\a2\`. The prairie's tussocks
+(2.5 m, sparse) and the scoured ground's crust cracks (3 m, faint) are fine enough to read as grain from the
+air rather than as specks; each recipe keeps its draws in order, so the other grounds keep their bytes.
 
 What B3 and B4 inherit:
 - One texture repeat is 256 m (`GeneratedWorld.MetresPerRepeat`), not one quad; field rows have periods
@@ -499,7 +501,9 @@ section crossings (`towns_min`/`max` 2 to 4, 3.2 km apart) on 4 x 4 clear quads 
 whose main street is tracked, in one of three seeded plans: false-front stores along one side (some past the cross
 street) with the elevators across the street; stores facing each other with the elevators past the cross street; or
 stores in an L up the cross street. Each plan stands a timber elevator by the track (on half, a concrete one beside it)
-and town houses behind the stores. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
+and town houses behind the stores; a concrete elevator carries one of `GeneratedModels.ElevatorNames` painted names
+(`elevator_concrete`, `_2` to `_4`, made-up co-op and grain-company names), hashed from the crossing and the seed so the
+settlements' stream draws no more. Then the fly-through barns (`barns_min`/`max` 1 to 2) on a quad corner, passage along a grid axis, prairie
 under it for the first half of the tries, with ground no higher than 4 m over its floor, no track within 8 m and no
 claim for `barn_approach` 300 m past either end, 40 m across. Then a farmstead per section (`farms_per_section` 1):
 a 2 x 2 quad yard in the corner a quarter-quarter line makes with a tracked section line, house, gambrel barn,
@@ -508,7 +512,9 @@ lane, behind it or side-on), mirrored by a seeded flip, and a one-quad lane `Lay
 `derelict_share` 0.33 of the farms, ranked by a draw less `drought_lean` 0.3 on scoured ground, take the derelict
 variants; `bases_min`/`max` 2 to 4 of them are pirate bases with two wall tents, a bell tent, two crate stacks and three
 crates at the back of the yard. Every yard's quads are cleared (`Grid.Yard`, `YardAt`), a farm's, base's or barn's to
-the profile's gravel `yard` ground (`plains_yard`, a fine warm brown-grey gravel, `Grid.GravelAt`; the barn's 2 x 2 quads
+the profile's gravel `yard` ground (`plains_yard`, a fine warm brown-grey gravel tinted in warmer, cooler, lighter and
+darker patches of packed earth, `Grid.GravelAt`, which spills raggedly up to 16 m onto the ground beside through
+its edge overlay `plains_yard_edge`, the crop and grass cards kept off it where it is half opaque; the barn's 2 x 2 quads
 are its apron, its approach beyond them prairie). A town's 4 x 4 quads clear to bare prairie, and only the quads a
 town model's footprint reaches take the gravel (`Site.Gravel`), so a town is a gravel strip or L along its street: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
@@ -690,7 +696,11 @@ or the pads; a catalogue without settlements (every chapter, the desert, the isl
   crates and tents (`SupplyDump.Buildable`), each dump is our own models (`SupplyDump.Layout`): two or three crate
   stacks, two to five crates and up to two wall or bell tents, scattered within 9 m of every stack so one stack's blast
   fells the rest, drawn on a `Random` seeded by the dump's number and position, so a sortie lays it the same each time
-  and no mission or career stream moves. The first stack, at the middle, is the counted pool.
+  and no mission or career stream moves. The first stack, at the middle, is the counted pool. A post-and-rail pen
+  25 m square, open on one side, stands round each dump (scenery: no collision, no pool). After the placer,
+  `SupplyDump.Settle` moves a dump whose pen would straddle two grounds (gravel and prairie, a field's edge, a scour
+  edge) or come within 4 m of a track to the nearest spot on one ground, searched in fixed 6 m rings out to 72 m
+  under the placer's own fit and spacing rules; nothing is drawn, so every mission draw stays.
 - **Ground defence at a town:** the client's supply dumps there, the same ring, with its flak.
 
 Why the town is not its own targets: the loss share (`SiteLost`) counts the site's buildings and raiders aim through the

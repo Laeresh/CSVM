@@ -111,7 +111,9 @@ public class GeneratedWorldTests
         int turned = 0, plain = 0;
         foreach (var mesh in gz.Meshes)
         {
-            foreach (var p in mesh.Polygons.Where(p => materials.Contains(p.MaterialIndex)))
+            // Whole quads only: one cut by a yard's gravel spill starts elsewhere.
+            foreach (var p in mesh.Polygons.Where(p => materials.Contains(p.MaterialIndex) && p.VertexIndices.Count == 4
+                && mesh.Vertices[p.VertexIndices[1]] - mesh.Vertices[p.VertexIndices[0]] is { X: 0f, Z: GeneratedWorld.MeshMetres }))
             {
                 var a = mesh.Vertices[p.VertexIndices[0]];
                 bool turn = g.TurnedAt((int)MathF.Floor((a.X - x0) / GeneratedWorld.MeshMetres), (int)MathF.Floor((a.Z - z0) / GeneratedWorld.MeshMetres));

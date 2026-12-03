@@ -184,8 +184,11 @@ internal sealed class Site
             Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
         }
 
+        // Our own dumps stand on one ground each, never across a yard's or a field's edge.
+        var standing = gamez.Generated is { } grid && SupplyDump.Buildable(gamez)
+            ? SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default) : placement.Placed;
         var clutter = parent.GetNodeOrNull<Node3D>("clutter");
-        foreach (var placed in placement.Placed)
+        foreach (var placed in standing)
         {
             if (PlaceCopy(placed, SiteTeam, world, parent, scene, gamez, guns) is { } target)
             {
