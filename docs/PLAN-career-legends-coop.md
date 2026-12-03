@@ -269,17 +269,25 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, the playtest notes
 
-41. ◐ The hold on its own logbook page, behind a bookmark on the right
-42. ◐ A captive's faction on the crew page
-43. ◐ Timeline days that wrap instead of scrolling
-44. ◐ The UI copy rule, its sweep, and the four named texts
-45. ◐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
-46. ◐ The zeppelin gliding along its route on the chart
-47. ◐ The page flip showing the real pages
-48. ◐ The way out after the primary: a map-edge waypoint where no zeppelin is near
-49. ◐ Ground defence that can be won
-50. ◐ The enemy factions a career meets
-51. ◐ Wingmen that shoot enemies down and stay airborne
+41. ☑ The hold on its own logbook page, behind a bookmark on the right
+42. ☑ A captive's faction on the crew page
+43. ☑ Timeline days that wrap instead of scrolling
+44. ☑ The UI copy rule, its sweep, and the four named texts
+45. ☑ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
+46. ☑ The zeppelin gliding along its route on the chart
+47. ☑ The page flip showing the real pages
+48. ☑ The way out after the primary: a map-edge waypoint where no zeppelin is near
+49. ☑ Ground defence that can be won
+50. ☑ The enemy factions a career meets
+51. ☑ Wingmen that shoot enemies down and stay airborne
+
+### Wave F, the second playtest notes
+
+52. ☐ Wingmen on Engage leave the side's own ground targets alone
+53. ☐ Gun ammunition kept between sorties
+54. ☐ The salvage page scrolls
+55. ☐ The briefing as the employer's prose, with only revealed bonus objectives and the terms bought
+56. ☐ The market's focus after BUY ALL, SELL ALL and Back
 
 ### Wave D, the controls
 
@@ -1047,7 +1055,7 @@ lobby) and how the result reaches the guest.>
 The user's playtest notes on the career, settled in a grilling. Each item lands after the user's look or at-the-controls
 check; D31 follows the wave.
 
-## E41 ◐ The hold on its own logbook page, behind a bookmark on the right
+## E41 ☑ The hold on its own logbook page, behind a bookmark on the right
 
 **Goal.** The hold (rounds, rockets, guns, engines) is a full logbook page reached by a bookmark on the logbook's right
 edge, beside the hangar. The hangar's hold textbox over the logbook goes.
@@ -1058,7 +1066,7 @@ leaf on the Hangar tab to the hold's spread (`CareerHangarSpread.TurnHold`, the 
 each kind under its heading with a count per line, each page scrolling (`CareerHangarContent.HoldStock`). The bookmark,
 the HANGAR plate or Back turn back to the deck. THE HOLD under the deck's planes is gone. `career:hold` poses it.
 
-## E42 ◐ A captive's faction on the crew page
+## E42 ☑ A captive's faction on the crew page
 
 **Goal.** Each captive on the crew page shows the faction it was taken from.
 
@@ -1066,7 +1074,7 @@ the HANGAR plate or Back turn back to the deck. THE HOLD under the deck's planes
 captive's file names the faction after what it was ("A rival's named ace, Black Hat"). A captive taken before
 factions shows none.
 
-## E43 ◐ Timeline days that wrap instead of scrolling
+## E43 ☑ Timeline days that wrap instead of scrolling
 
 **Goal.** The timeline gives each day more room, and a long day wraps onto a second line instead of scrolling.
 
@@ -1074,7 +1082,7 @@ factions shows none.
 next. `CareerLogbookChrome.WrapRows` estimates its lines from a mean glyph width, as a tag's height is, and the block
 shrinks if the real wrap runs over.
 
-## E44 ◐ The UI copy rule, its sweep, and the four named texts
+## E44 ☑ The UI copy rule, its sweep, and the four named texts
 
 **Goal.** UI text is labels, figures, and refusals only where the player would otherwise try and fail. The rule goes into
 PROJECT_CONTEXT.md's conventions; the stop-describing-ui skill points at it, without its ban on colons and its icon-led
@@ -1092,7 +1100,7 @@ for it on the deck.", the empty shelf's, recruits' and standing's lines, "this p
 be read". The doubtful lines took the user's choices: the zeppelin modules' about lines in the gang's voice, and
 short port, prize, briefing, debrief and seat lines.
 
-## E45 ◐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
+## E45 ☑ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
 
 **Goal.** Hover only highlights a hardpoint; a click opens its list, and moving down the list never switches the
 hardpoint. On a controller, up and down move between hardpoints, left and right cycle the rocket, A opens the list, and
@@ -1104,7 +1112,7 @@ its list at its load, and a pick or B returns it to the mount. On the pad the fo
 glyph (`ControlGlyphs.PadSideways`) at the right of its load. The chit has no COST column. The chit draws its own rows, so the campaign's Ammo Selection is
 unchanged. Pose `career:flight-chit-pad`.
 
-## E46 ◐ The zeppelin gliding along its route on the chart
+## E46 ☑ The zeppelin gliding along its route on the chart
 
 **Goal.** A voyage moves the zeppelin's marker along its route to the new port over a few seconds while the days tick on
 the timeline; a click skips to the end.
@@ -1114,7 +1122,7 @@ its course, for a time set by the trip's distance (`LogbookMotion.VoyageTime`: `
 the rail's day counts up. Any press, Back or tab step lands it. The event the trip rolled and the moored note wait for
 the landing.
 
-## E47 ◐ The page flip showing the real pages
+## E47 ☑ The page flip showing the real pages
 
 **Goal.** The logbook's page flip shows the pages it turns, rendered to a texture, instead of empty pages.
 
@@ -1123,34 +1131,62 @@ into a 2134x1200 transparent SubViewport (about 10 MB of video memory while the 
 turn). Each frame of the turn cuts that texture into 48 strips along the leaf, posed and projected as the Blender rig
 poses `leaf_turn`, so the writing bends and foreshortens with the paper.
 
-## E48 ◐ The way out after the primary: a map-edge waypoint where no zeppelin is near
+## E48 ☑ The way out after the primary: a map-edge waypoint where no zeppelin is near
 
 **Goal.** After the primary, with no zeppelin near enough to dock, the mission goes on and a waypoint marks the map's
 edge; reaching it ends the mission as completed. Docking still ends it where a zeppelin is near.
 
-**Landed.** With no hookup armed, the objectives met no longer end the sortie: `CareerDirector.Step` opens `WayOut`, the point `ExitInsetM` (500 m, TUNE) inside the nearest map edge whose line is still ahead of the captain, posts LEAVE THE AREA TO THE NORTH (or SOUTH, EAST, WEST; north is world -Z) and selects the `career_exit` site, and crossing that edge's inset line (`ExitEdge`) ends it won with the kills and wingmen counted as before. The session sets `MapArea` from `world1`'s area. Checked by `CareerWayOutTests` and `career-mooring`'s far win; the other far wins in `CareerSuites` clear `MapArea` and end at their objectives. Owed: the user flies one far win out at the controls.
+**Landed.** With no hookup armed, the objectives met no longer end the sortie: `CareerDirector.Step` opens `WayOut`, the point `ExitInsetM` (500 m, TUNE) inside the nearest map edge whose line is still ahead of the captain, posts LEAVE THE AREA TO THE NORTH (or SOUTH, EAST, WEST; north is world -Z) and selects the `career_exit` site, and crossing that edge's inset line (`ExitEdge`) ends it won with the kills and wingmen counted as before. The session sets `MapArea` from `world1`'s area. Checked by `CareerWayOutTests` and `career-mooring`'s far win; the other far wins in `CareerSuites` clear `MapArea` and end at their objectives.
 
-## E49 ◐ Ground defence that can be won
+## E49 ☑ Ground defence that can be won
 
 **Goal.** The attackers spawn farther out so the player meets them before the targets, the targets spread over the site,
 and each takes more hits; bounty hunters stay. Today the attackers kill the targets in one or two strafing runs. The user
 judges the tune at the controls.
 
-**Landed.** A ground defence's first wave now reaches the site `GroundDefenceHeadStartSeconds` (60 s, was the raids' 30 s) after the gang could, its buildings stand at `GroundDefenceRim` (0.9) to 1 of their pad's or square's room (was 0.6), the fallback cluster spreads over `GroundDefenceRadius` 1400 m (was 800 m), and each building's health is times `GroundDefenceHealthScale` (3). All four are TUNE. The draws are unchanged, so every pinned seed keeps its counts. Bounty hunters stay. Owed: the user judges the four numbers at the controls.
+**Landed.** A ground defence's first wave now reaches the site `GroundDefenceHeadStartSeconds` (60 s, was the raids' 30 s) after the gang could, its buildings stand at `GroundDefenceRim` (0.9) to 1 of their pad's or square's room (was 0.6), the fallback cluster spreads over `GroundDefenceRadius` 1400 m (was 800 m), and each building's health is times `GroundDefenceHealthScale` (3). All four are TUNE. The draws are unchanged, so every pinned seed keeps its counts. Bounty hunters stay.
 
-## E50 ◐ The enemy factions a career meets
+## E50 ☑ The enemy factions a career meets
 
 **Goal.** Count the factions and planes a career's missions spawn (the user met mostly Furies, perhaps only Black Swan).
 Where one faction is picked too often by a fault, contracts draw from the region's factions and their own plane mixes.
 
 **Landed.** No fault found, nothing changed in the draw. Over every port's board and 400 seeds the four pirate gangs are drawn about equally (Broadway Bomber 4992, Medusa 4802, Black Swan 4713, Black Hat 4655 offers), and no region shifts the split, since `Factions.Assign` draws the target evenly from the employer's enemies. The Furies come from the plane mixes: Black Swan flies only the Fury, Hughes and Studio Security fly it too, and a target with no livery draws from every airframe its threat unlocks. Weighted planes: Peacemaker 5691, Fury 5263, Brigand 4211, Kestrel 2921, Warhawk 1742, Autogyro 1709, the rest under 650. `CareerFactionsTests` pins each gang's share between 20 and 30 %. At the user's call a contract's target now favours the rival gangs homed in the port's region, `CareerTunes.HomeGangWeight` (3, TUNE) against 1 for every other enemy; Black Swan's mix is unchanged.
 
-## E51 ◐ Wingmen that shoot enemies down and stay airborne
+## E51 ☑ Wingmen that shoot enemies down and stay airborne
 
 **Goal.** The gang's AI wingmen down enemies and crash less. The user's career game logs (`.scratch/logs/` in the career
 worktree) are the evidence of today's behaviour.
 
-**Landed.** Two causes in `GangFlight`. Cover, the starting order, freed a wingman only onto an enemy whose gunner held the captain, so on a client defence, an escort or a ground defence, where the raiders go for the hull or the site, the wingmen held station: measured headless on seed 38's client defence with three wingmen, they were released onto their target 18 of 32400 wingman-steps. Cover now frees onto any hostile attacking the gang's side (a gang plane, or a hull, pool or gun), and the same run reads 32400 of 32400. The wingmen also flew the airframe's 1200 m return range, where Instant Action's wingmen and every career enemy fly `ApplyActorVolumes`' 10 km, so a freed wingman broke off live chases; they fly the actor volumes now. Not fixed: wingmen ramming each other on one shared quarry and the terrain crashes in the logs. Owed: the user flies a defence job with wingmen at the controls.
+**Landed.** Two causes in `GangFlight`. Cover, the starting order, freed a wingman only onto an enemy whose gunner held the captain, so on a client defence, an escort or a ground defence, where the raiders go for the hull or the site, the wingmen held station: measured headless on seed 38's client defence with three wingmen, they were released onto their target 18 of 32400 wingman-steps. Cover now frees onto any hostile attacking the gang's side (a gang plane, or a hull, pool or gun), and the same run reads 32400 of 32400. The wingmen also flew the airframe's 1200 m return range, where Instant Action's wingmen and every career enemy fly `ApplyActorVolumes`' 10 km, so a freed wingman broke off live chases; they fly the actor volumes now. Not fixed: wingmen ramming each other on one shared quarry and the terrain crashes in the logs.
+
+# Wave F, the second playtest notes
+
+The user's notes after wave E's checks at the controls. D31 follows the wave.
+
+## F52 ☐ Wingmen on Engage leave the side's own ground targets alone
+
+**Goal.** On a ground defence, Engage sent the wingmen onto the ground targets and the town the gang defends. A wingman
+attacks only the enemy side, whatever the order.
+
+## F53 ☐ Gun ammunition kept between sorties
+
+**Goal.** A plane's gun loads (Slug, DD, AP, EX) stay as picked on the next sortie, as its hardpoints' rockets already do.
+
+## F54 ☐ The salvage page scrolls
+
+**Goal.** A salvage list longer than its page scrolls with the wheel, the keys and the pad.
+
+## F55 ☐ The briefing as the employer's prose
+
+**Goal.** The briefing's prose carries the mission; the contract-type, thread, faction, target-count, reserve and defender
+lines go, so nothing overlaps the objectives. OBJECTIVES lists only the bonus objectives the radio room revealed, and
+TERMS only the terms the player put points in.
+
+## F56 ☐ The market's focus after BUY ALL, SELL ALL and Back
+
+**Goal.** After BUY ALL or SELL ALL the focus returns to the item. On a controller, B on the buy field returns the focus to
+the item instead of closing the logbook.
 
 # Wave D, the controls
 
