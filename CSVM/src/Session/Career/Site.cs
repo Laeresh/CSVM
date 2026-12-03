@@ -100,6 +100,9 @@ internal sealed class Site
     private DockingRun? _docking;
     private bool _boardingMarked;
 
+    // A co-op guest's word that its host's captain boarded the prize, whose capture the guest never builds.
+    private bool _boarded;
+
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
     /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
     /// <paramref name="post"/> a line on every pane's HUD.</summary>
@@ -156,6 +159,9 @@ internal sealed class Site
 
     // Where a surrendered prize docks: its crane hook, else its cargo bay, else the hull; null with no target.
     private Node3D? Dock => _hookpoint ?? _bay ?? _target;
+
+    // Whether the prize has struck and no plane has boarded it yet, on this machine or its host's.
+    private bool OpenToBoard => _surrendered && _capture == null && !_boarded;
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
     /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
@@ -259,7 +265,7 @@ internal sealed class Site
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
                     ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
                     : key == BoardingSite && Dock is { } point
-                        ? new SiteSide(AimAssist.PlayerTeam, messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _surrendered && _capture == null, At: point.GlobalPosition)
+                        ? new SiteSide(AimAssist.PlayerTeam, messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: OpenToBoard, At: point.GlobalPosition)
                         : key == prize && _target != null
                             ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", messages.Get(DisableLabel), CategoryId.None, TargetRef.CategoryOf(DisableLabel),
                                 Shown: !_surrendered && Zeppelins?.IsDead(prize) != true)
@@ -338,15 +344,13 @@ internal sealed class Site
     // zeppelin's. Its broadside waits for the flight to come within the record's cannon_fire_range (Step).
     internal void ArmAssault(Node3D hull, AnimRuntime world)
     {
-        _world = world;
-        FindHulls(hull);
+        FindPrize(hull, world);
         if (Zeppelins == null || _director.EnemyHull == null)
         {
             Log.Warn("core", $"career: no zeppelin runtime holds the assault's hull, it cannot be brought down");
             return;
         }
 
-        _target = hull;
         var parts = new List<HullPart>();
         Zeppelins.CollectHullParts(Enumerable.Range(0, Zeppelins.LiveCount).FirstOrDefault(i => Zeppelins.NodeAt(i) == _director.EnemyHull.Node), parts);
         _engines = parts.Count(p => p.Kind == HullPartKind.Engine);
@@ -359,9 +363,6 @@ internal sealed class Site
         {
             Log.Info("core", $"career: the {job}'s {_director.EnemyHull.Node} posed by {site.Mission}'s resets ({_world.ApplyResetsWithin(hull, own.Defs)} definition(s))");
         }
-
-        _hookpoint = _world?.FindNodes(HookPoint, hull).FirstOrDefault();
-        _bay = _hookpoint == null ? _world?.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
 
         // ponytail: C2/M05 hangs its story's pods (a fighter among them) under cargozep2's brokenzep cranes.
         // A raid flies the plain hull, the pods hidden; a provisional call the user may reverse.
@@ -377,6 +378,38 @@ internal sealed class Site
         bool woken = Zeppelins.Wake(_director.EnemyHull.Node);
         int guns = Zeppelins.WakeTurrets(_director.EnemyHull.Node, "the " + job);
         Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(_engines * CareerTunes.Default.SurrenderEngineShare)} of its {_engines} pooled engines");
+    }
+
+    /// <summary>The prize's hull, its runtime and its dock, which every machine marks. A co-op guest finds them here alone,
+    /// since its host arms the prize (<see cref="ArmAssault"/>) and decides its fate.</summary>
+    internal void FindPrize(Node3D hull, AnimRuntime world)
+    {
+        _world = world;
+        FindHulls(hull);
+        if (Zeppelins == null)
+        {
+            return;
+        }
+
+        _target = hull;
+        _hookpoint = world.FindNodes(HookPoint, hull).FirstOrDefault();
+        _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
+    }
+
+    /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61).</summary>
+    internal void Follow(bool struck, bool boarded)
+    {
+        _surrendered = struck;
+        _boarded = boarded;
+    }
+
+    /// <summary>The boarding point selected for the first pane's plane once its target pool offers it, while it is open.</summary>
+    internal void MarkBoarding(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (!_boardingMarked && OpenToBoard && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(BoardingSite) == true)
+        {
+            _boardingMarked = true;
+        }
     }
 
     // full-board B13 and decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human on
@@ -409,11 +442,7 @@ internal sealed class Site
             return;
         }
 
-        // The boarding point marked for the captain once its target pool offers it.
-        if (!_boardingMarked && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(BoardingSite) == true)
-        {
-            _boardingMarked = true;
-        }
+        MarkBoarding(rigs);
 
         // The speed band shows only as a refusal, once each time a plane comes onto the approach too fast.
         bool fast = rigs.Any(r => r.Controller is { InPlay: true } p && Boarding.TooFast(ApproachFrame!.Value, p.WorldPosition, p.Attitude, p.WorldVelocity.Length()));

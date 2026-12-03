@@ -294,8 +294,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave G, the co-op playtest notes
 
 59. ☑ A Legends act starts in co-op: the guest can ready
-60. ☐ The guest flies on after the goal is reached, with no black screen
-61. ☐ The guest sees the way out
+60. ☑ The guest flies on after the goal is reached, with no black screen
+61. ☑ The guest sees the way out
 62. ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
 63. ☐ A borrowed zeppelin shows its mission's state on every machine
 64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
@@ -1242,13 +1242,15 @@ the hangar spare the host picked (decision 10, 11).
 
 **Landed.** The host's draft word listed a guest only on a wingman's seat, and a Legends order refuses every seat to a guest because the guest flies a spare (`CareerSorties.GuestRefusal`), so the guest heard no seat of its own and its READY stayed greyed. The guest also opened every draft as a contract's (`CareerSortieDraft.Open`), which throws when no contract is taken. `CareerDraftWord.Legends` names the act's `cm_sequence` position, and a guest opens that draft with `CareerSortieDraft.OpenLegends`. On an act's draft `CareerSortieHost.StepHost` lists every joined guest with no draft seat (`CareerDraftGuest.Spare`) and settles no pick; the guest edits no seat, READY is its only live plaque, and LAUNCH waits on it as for a contract. The launch settles the guest's spare through `CareerSorties.LegendsSpares` as before. `OriginalLogbookTests.ACoopHostsAct_LaunchesItsGuestInASpare_AndTellsTheLegendsFee` drives a loopback guest shell onto the act's briefing and flight check and presses its READY. The host's flight check shows no Ready mark for an act's guest, since no draft seat names it.
 
-## G60 ☐ The guest flies on after the goal is reached, with no black screen
+## G60 ☑ The guest flies on after the goal is reached, with no black screen
 
 **Goal.** When the sortie's goal is reached the guest's screen goes black instead of flying on. The
 guest keeps flying to the way out as the host does. The first human to cross the way out ends the
 sortie for every machine (the user's call), and the ending reaches all of them together.
 
-## G61 ☐ The guest sees the way out
+**Landed.** A near sortie's host fixed its ending as its way home opened and sent it to the guests at once (`NetWorldEvent.CareerEnded` in `Finish`), so a guest ran the fly-out and faded to black while its host flew home for up to 120 s. The host sends the ending at `Hand`, when the result is handed on at the hookup, the window's end or a far sortie's line, and every machine runs the same fly-out from that word. The first human across the way out ends the sortie: `StepWayOut` reads the captain and each guest's copy on the host. A guest's own hookup film decides nothing (`HookUp`); the host's landing trigger reads the guest's copy and its film ends the sortie for all. `net-coop-career-marks` (release tier, about 40 s) checks on every board job that the guest has no ending and no fade past the goal, that its crossing of the way out ends the sortie won on both machines, and that the host's hookup ends a near one on both.
+
+## G61 ☑ The guest sees the way out
 
 **Goal.** The guest gets no mission end point, and on a cargo raid no marker on the transport's dock.
 The way out after the primary (E48), its HUD line and its marker, and the boarding point's objective
@@ -1256,6 +1258,8 @@ marker show on every machine. The first human to cross the way out ends the sort
 Markers are one mechanism, not a fix per job: every objective marker a sortie raises (targets, the
 client, the boarding point, the way out) reaches every guest, and a loopback co-op test runs every
 job kind and checks the guest's markers against the host's (the user's call).
+
+**Landed.** Every marker built from the career director's state lived on the host alone: the way out and its LEAVE THE AREA line, the open hookup, and the prize struck or boarded. A guest never found the prize hull or its dock, since only the host's `ArmAssault` did. The host sends its markers as one word whenever they change (`NetWorldEvent.CareerMarks`: struck, boarded, hookup open, the way out with its edge, height and place along the edge). A guest's `FollowMarks` sets the same `Site`, `HookOpen` and `WayOut` with the host's lines, `SelectMarks` selects them for its own plane, and `Site.FindPrize` finds the prize and its dock on every machine. Every other marker reads the replicated world, so `Site.Sites` marks the same sites on every machine with no per-job code. `net-coop-career-marks` flies all eight board jobs on C3 (a duel seats no guest, a base defence is no board job) and compares the guest's markers with the host's at the start, at the strike and past the goal. A guest still cannot board a struck prize itself (`StepPrize` reads the host's planes only), and lines such as PRIMARY COMPLETE stay host-only. The suite keeps the host's copy of a far-start guest out of play until it flies, a workaround for G62 that goes when G62 lands.
 
 ## G62 ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
 

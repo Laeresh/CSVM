@@ -91,7 +91,7 @@ internal sealed class NetWorldLink
     internal int Admitted => _admitted.Count;
 
     /// <summary>Takes every career word that arrives: a guest's report and relaunch ask on the host, the host's
-    /// ending and relaunch grant on a guest. A co-op career sortie's director sets it.</summary>
+    /// ending, grant and markers on a guest. A co-op career sortie's director sets it.</summary>
     internal Action<WorldEventMessage>? CareerWord { get; set; }
 
     /// <summary>The world runtime whose pools this end publishes or follows, or null.</summary>
@@ -829,7 +829,7 @@ internal sealed class NetWorldLink
                 }
 
                 break;
-            case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch:
+            case NetWorldEvent.CareerEnded or NetWorldEvent.CareerRelaunch or NetWorldEvent.CareerMarks:
                 TakeCareerWord(e);
                 break;
         }

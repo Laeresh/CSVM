@@ -80,6 +80,13 @@ public sealed class CareerDirector
     // them at once. The host settles at its ending, so its fold misses this last stretch of fire and the link's delay. TUNE.
     private const int ReportSteps = 30;
 
+    // The bits of a CareerMarks word's subject (NetWorldEvent.CareerMarks); the way out's edge rides above them.
+    private const int StruckMark = 1;
+    private const int BoardedMark = 2;
+    private const int HookMark = 4;
+    private const int ExitMark = 8;
+    private const int EdgeShift = 4;
+
     private readonly SessionSpec _session;
     private readonly HashSet<int> _met = new();
 
@@ -105,6 +112,9 @@ public sealed class CareerDirector
     private int? _asked;
     private Dictionary<int, float> _sentWords = new();
     private int _reportStep;
+
+    // The objective markers as the host last sent them, or as a guest last took them.
+    private int _marks;
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
@@ -180,8 +190,9 @@ public sealed class CareerDirector
 
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
-    /// starts nothing. A released double-cross opens it before the ending, the gang's way out (B13).</summary>
-    public bool HookOpen => _homeward || (Opposition.DoubleCrossReleased && Mooring.HookArmed && Ending == null);
+    /// starts nothing. A released double-cross opens it before the ending, the gang's way out (B13). A guest's is its host's.</summary>
+    public bool HookOpen => Replicated ? (_marks & HookMark) != 0 && Ending == null
+        : _homeward || (Opposition.DoubleCrossReleased && Mooring.HookArmed && Ending == null);
 
     /// <summary>Whether the sortie ended on the hook: the session holds the film's last frame
     /// through the fade.</summary>
@@ -474,12 +485,26 @@ public sealed class CareerDirector
         // An edge already crossed is no flight at all, so only a line still ahead is a way out.
         var ahead = new[]
         {
-            (Gap: from.X - inner.Position.X, Edge: MapEdge.West, At: new Vector3(inner.Position.X, from.Y, z)),
-            (Gap: inner.End.X - from.X, Edge: MapEdge.East, At: new Vector3(inner.End.X, from.Y, z)),
-            (Gap: from.Z - inner.Position.Y, Edge: MapEdge.North, At: new Vector3(x, from.Y, inner.Position.Y)),
-            (Gap: inner.End.Y - from.Z, Edge: MapEdge.South, At: new Vector3(x, from.Y, inner.End.Y)),
+            (Gap: from.X - inner.Position.X, Edge: MapEdge.West),
+            (Gap: inner.End.X - from.X, Edge: MapEdge.East),
+            (Gap: from.Z - inner.Position.Y, Edge: MapEdge.North),
+            (Gap: inner.End.Y - from.Z, Edge: MapEdge.South),
         }.OrderBy(e => e.Gap <= 0f).ThenBy(e => e.Gap).First();
-        return (ahead.At, ahead.Edge);
+        return (OnEdge(area, ahead.Edge, ahead.Edge is MapEdge.West or MapEdge.East ? z : x, from.Y, inset), ahead.Edge);
+    }
+
+    /// <summary>The point on the line <paramref name="inset"/> inside <paramref name="area"/>'s <paramref name="edge"/>,
+    /// <paramref name="along"/> it (Z on the west and east edges, X on the north and south) at height <paramref name="y"/>.</summary>
+    internal static Vector3 OnEdge(Rect2 area, MapEdge edge, float along, float y, float inset)
+    {
+        var inner = area.Grow(-inset);
+        return edge switch
+        {
+            MapEdge.West => new Vector3(inner.Position.X, y, along),
+            MapEdge.East => new Vector3(inner.End.X, y, along),
+            MapEdge.North => new Vector3(along, y, inner.Position.Y),
+            _ => new Vector3(along, y, inner.End.Y),
+        };
     }
 
     /// <summary>The HUD line naming the way out's <paramref name="edge"/>: "LEAVE THE AREA TO THE NORTH".</summary>
@@ -503,6 +528,12 @@ public sealed class CareerDirector
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
     internal void HookUp()
     {
+        // ⚠ A guest's film decides nothing: its host's hookup, its own row's start included, ends the sortie with a word.
+        if (Replicated)
+        {
+            return;
+        }
+
         // B13: hooked up out of a double-cross, the sortie ends won with the employer's flight still up.
         if (!_homeward && HookOpen)
         {
@@ -599,9 +630,16 @@ public sealed class CareerDirector
             Site.ArmClient(client);
         }
 
-        if (!Replicated && EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
+        if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
-            Site.ArmAssault(target, world);
+            if (Replicated)
+            {
+                Site.FindPrize(target, world);
+            }
+            else
+            {
+                Site.ArmAssault(target, world);
+            }
         }
 
         GangFlight.PrepareAll();
@@ -643,6 +681,11 @@ public sealed class CareerDirector
     /// SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
+        if (!Replicated)
+        {
+            SendMarks();
+        }
+
         if (Ending != null)
         {
             if (_homeward && Mooring.FilmPlaying?.Invoke() == true)
@@ -687,6 +730,7 @@ public sealed class CareerDirector
         {
             // ⚠ Decide nothing here: the host owns the waves, the hulls, the objectives and the ending.
             SendReports(force: false);
+            SelectMarks();
             return;
         }
 
@@ -809,6 +853,9 @@ public sealed class CareerDirector
             case NetWorldEvent.CareerEnded when Replicated:
                 TakeHostEnding(word.Subject, word.Value);
                 break;
+            case NetWorldEvent.CareerMarks when Replicated:
+                FollowMarks(word.Subject, word.Argument, word.Value);
+                break;
         }
     }
 
@@ -837,9 +884,12 @@ public sealed class CareerDirector
 
         // The site shows only once the target cycle has rebuilt, so the selection is retried until it takes.
         _exitMarked = _exitMarked || captain.Targeting.Selection?.Select(ExitSite) == true;
-        if (PastEdge(area, captain.WorldPosition, ExitInsetM, ExitEdge))
+
+        // G60: the first human across ends it on every machine, the captain or a guest's copy here.
+        var guests = Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).Where(p => p is { InPlay: true });
+        if (guests.Prepend(captain).FirstOrDefault(p => PastEdge(area, p!.WorldPosition, ExitInsetM, ExitEdge)) is { } across)
         {
-            Log.Info("core", $"career: the captain flies out at ({captain.WorldPosition.X:0},{captain.WorldPosition.Z:0}) after {_elapsed:0.0} s");
+            Log.Info("core", $"career: {across.Name} flies out at ({across.WorldPosition.X:0},{across.WorldPosition.Z:0}) after {_elapsed:0.0} s");
             Finish(captainDown: false);
         }
     }
@@ -908,8 +958,6 @@ public sealed class CareerDirector
                 : Boarding.ZeppelinCargo(Contract.Seed, Tunes),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
-        int flags = (primary ? 1 : 0) | (captainDown ? 2 : 0) | (hullLost ? 4 : 0) | (quit ? 8 : 0);
-        SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerEnded, (ushort)flags, 0, _elapsed));
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
@@ -952,11 +1000,14 @@ public sealed class CareerDirector
     }
 
     // The career takes the result: once, at the ending, or on the way home at the hookup or the
-    // window's end. A sortie that could hook up and did not has its planes ferried.
+    // window's end. A sortie that could hook up and did not has its planes ferried. G60: only now
+    // do the guests hear the ending, since a guest on the way home flies on beside its host.
     private void Hand(bool hooked)
     {
         _homeward = false;
-        Ending!.Result.Ferried = Mooring.HookArmed && !hooked;
+        int flags = (Ending!.PrimaryMet ? 1 : 0) | (Ending.CaptainDown ? 2 : 0) | (Ending.Result.HullLost ? 4 : 0) | (Ending.Quit ? 8 : 0);
+        SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerEnded, (ushort)flags, 0, Ending.Elapsed));
+        Ending.Result.Ferried = Mooring.HookArmed && !hooked;
         if (Ending.Result.Ferried)
         {
             Log.Info("core", $"career: no hookup, {Ending.Result.Planes.Count} plane(s) ferried home");
@@ -1160,6 +1211,65 @@ public sealed class CareerDirector
 
         Post(primary ? "MISSION COMPLETED" : hullLost ? (GroundDefence ? "THE SITE IS LOST" : "THE ZEPPELIN IS LOST") : "MISSION FAILED");
         Log.Info("core", $"career: the host's sortie is over after {elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}");
+    }
+
+    // G61: the host's objective markers to every guest whenever they change. Every marker the sortie raises is read off
+    // these and the replicated world, so each job's markers reach a guest through this one word.
+    private void SendMarks()
+    {
+        int marks = (Site.Surrendered ? StruckMark : 0) | (Site.Capture != null ? BoardedMark : 0) | (HookOpen ? HookMark : 0)
+            | (WayOut != null ? ExitMark | ((int)ExitEdge << EdgeShift) : 0);
+        if (marks == _marks || SendWord == null)
+        {
+            return;
+        }
+
+        _marks = marks;
+        var at = WayOut ?? Vector3.Zero;
+        SendWord(new WorldEventMessage((ushort)NetWorldEvent.CareerMarks, (ushort)marks, BitConverter.SingleToInt32Bits(at.Y),
+            ExitEdge is MapEdge.West or MapEdge.East ? at.Z : at.X));
+    }
+
+    // The host's markers on a guest, each with the host's line: the prize struck or boarded, the hook open, the way out.
+    private void FollowMarks(int marks, int height, float along)
+    {
+        if (Ending != null)
+        {
+            return;
+        }
+
+        int rose = marks & ~_marks;
+        _marks = marks;
+        Site.Follow((marks & StruckMark) != 0, (marks & BoardedMark) != 0);
+        if ((rose & HookMark) != 0)
+        {
+            Mooring.OpenHook();
+            Post("HOOK UP ON THE ZEPPELIN");
+        }
+
+        if ((rose & ExitMark) != 0 && MapArea is { } area)
+        {
+            ExitEdge = (MapEdge)((marks >> EdgeShift) & 3);
+            WayOut = OnEdge(area, ExitEdge, along, BitConverter.Int32BitsToSingle(height), ExitInsetM);
+            Post(LeaveLine(ExitEdge));
+        }
+    }
+
+    // A guest selects each marker its host raised for its own plane, as the host does for the captain, until its cycle takes it.
+    private void SelectMarks()
+    {
+        if (_rigs.Count == 0 || _rigs[0].Controller is not { } own || Ending != null)
+        {
+            return;
+        }
+
+        _exitMarked = _exitMarked || (WayOut != null && own.Targeting.Selection?.Select(ExitSite) == true);
+        if (HookOpen)
+        {
+            Mooring.MarkDock(own);
+        }
+
+        Site.MarkBoarding(_rigs);
     }
 
     // A guest's last down: its wreck stays held, and its host hears the final report.

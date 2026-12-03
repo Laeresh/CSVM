@@ -387,6 +387,12 @@ public enum NetWorldEvent : ushort
     /// <summary>One field of a co-op guest's career plane report, guest to host. The subject is the
     /// guest's seat, the argument the field's key and the value its number.</summary>
     CareerReport = 10,
+
+    /// <summary>A co-op career sortie's objective markers on the host, sent when they change. The subject's
+    /// bits are the prize struck (0), the prize boarded (1), the hookup open (2) and the way out open (3).
+    /// Bits 4 and 5 are the way out's <c>MapEdge</c>, the argument its height as float bits, the value its
+    /// place along that edge.</summary>
+    CareerMarks = 11,
 }
 
 /// <summary>Why a pilot died, the original's own cause word

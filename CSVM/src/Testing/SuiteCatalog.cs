@@ -288,6 +288,7 @@ public static class SuiteCatalog
         "net-combat-events",
         "net-coop-cabbie-delivered",
         "net-coop-career",
+        "net-coop-career-marks",
         "net-coop-career-strike",
         "net-coop-chain-kill",
         "net-coop-crash-return",
