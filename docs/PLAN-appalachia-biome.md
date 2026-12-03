@@ -35,7 +35,8 @@ on main.
   valleys, and its river and reservoir read as water with reflections, shallows and rapids.
 - Coal towns with spoil heaps, valley farms, lumber camps and pirate hideouts with a dirt landing strip
   stand in it, built from generated models with public-domain photo materials, each with a wreck and a
-  far stand-in.
+  far stand-in. No chapter lends a model: the trees, the flak battery and the sortie's dump are
+  generated too.
 - Three set pieces: a viaduct at the water gap on every world, a rail tunnel through a ridge on about
   two worlds in three, a dam and reservoir on about half. A plane can fly through the arches and the
   tunnel.
@@ -68,13 +69,14 @@ sky in this plan.
 | 12 | Destruction | **The landmarks stand, their works are targets**: the dam's powerhouse, transformer yard and pylons, the signal box and water tower at the viaduct, parked rolling stock, the tunnel's portal works |
 | 13 | Missions | **Existing jobs, routed through the valleys**: patrols down the valleys and through the gaps, circuits round the set pieces, strikes on a hideout or a set piece's works, ground defences of a coal town. Recon, smuggling and rescue are #471, #472 and #473 |
 | 14 | Port | **Bluefield**: Coal (a new trade good) and Liquor cheap, Medicine and Machine Parts dear; region Manhattan; its nation is the atlas polygon it stands in |
+| 15 | Borrowed models | **None. Every model is built new for this biome.** The user: "Dont use C1 as borrowed chapter, rebuild the models new for this". No chapter lends a tree, a building, a flak gun, a sortie target or a water tower; the trees, the flak battery (#470) and the sortie's dump are generated |
 
 **Proposed by the orchestrator, settled by the user in A1's brief** (not decisions yet):
 
 | # | Question | Proposal |
 |---|---|---|
 | P1 | Biome name | `appalachia` (`ridges` is already a profile group's name) |
-| P2 | Borrowed chapter | C1: it ships firs, a flak gun (`aagun32`) and a dump (`m_build01`), so strikes have flak, which C2's biomes lack (#470). The sky is the biome's own |
+| P2 | Host chapter | A generated world is still laid over a chapter, which supplies what this plan does not build: effects (explosions, smoke), sounds, the zeppelins and the mission scripts. C2, as the desert and the Plains use, with every plant and model it brings dropped. Nothing of the host is seen once the sky (D9) and the models are the biome's own |
 | P3 | Ridge heading | One strike direction per world, drawn from the seed, with ridges that curve, merge and end in noses |
 | P4 | Forest make-up | Oak, maple and hickory in turning colours, pine and hemlock on crests and in hollows; the species list and their shares come from the brief's pictures |
 | P5 | Rolling stock | Static, destructible coal hoppers, boxcars and a locomotive at sidings and yards |
@@ -88,7 +90,7 @@ No claim here has been disproven yet. The evidence is uneven:
 |---|---|---|
 | **Traced to an exact mechanism in code, with the data that proves it** | none | |
 | **Direction sound, magnitude a judgement call** | none | |
-| **Leads only, no mechanism yet** | A1 to G20 | Everything rests on the grilling, on `generated-biomes.md`'s recipe and on one read-only survey of the machinery. Re-read each member before building on it, and correct the recipe wherever it proves incomplete. |
+| **Leads only, no mechanism yet** | A1 to G20, E21 | Everything rests on the grilling, on `generated-biomes.md`'s recipe and on one read-only survey of the machinery. Re-read each member before building on it, and correct the recipe wherever it proves incomplete. |
 
 **⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
 worktree session here; use a local commit or a file copy. Item agents run in their own worktrees.
@@ -127,10 +129,14 @@ place to re-read, not a traced fact.
 - **Sky.** A generated world takes the borrowed chapter's sky, weather and fog unchanged; a career
   sortie rolls one of the chapter's `weather.json` files. `BiomeProfile` has no fog, haze, sun or sky
   key; its `tone` darkens and warms vertex colours only.
-- **What C1 can lend.** Firs (`firtree1`, `firtree2`, `dougfirtree1`), a flak gun and a dump for
-  sorties, a water tower (`ap_h2otwr`), a scrolling waterfall and a `river2` texture, a refinery with
-  flares. Its train runs on an authored track animation the career does not drive. No chapter ships
-  track pieces, mine buildings or broadleaf trees other than C5's `citytree`.
+- **What the chapters ship, none of it used (decision 15).** C1 has firs, a flak gun, a dump, a water
+  tower, a scrolling waterfall and a `river2` texture; its train runs on an authored track animation the
+  career does not drive. No chapter ships track pieces, mine buildings or broadleaf trees other than
+  C5's `citytree`. A host chapter's own plants come with its vegetation and are dropped with
+  `plants.drop_models`, as the Plains drop C2's palms.
+- **Sortie models come from the chapter today.** A strike's dump and flak battery are the host
+  chapter's models by name (`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`), and a chapter with
+  no gun gets no flak (`CareerSorties.cs:91`, #470). A biome cannot yet name its own.
 - **Jobs.** The board offers Patrol, Strike, Bounty, Duel, ClientDefence, ZeppelinAssault, CargoRaid,
   Escort and GroundDefence (`ContractBoard.cs:9-44`). A strike or ground defence needs the borrowed
   chapter's target models (`CareerSorties.cs:40-47`), ground the placer accepts, and settlements or pads
@@ -202,6 +208,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☐ The generator with photo materials, and the coal-town set
 12. ☐ Farm, lumber-camp and hideout models
 13. ☐ Set-piece models: viaduct, tunnel portals, dam
+21. ☐ Our own flak battery and sortie dump (#470)
 
 ### Wave F, the settlement
 
@@ -223,7 +230,9 @@ B6 need B4. C7 and E11 need only A1 and run beside wave B (Blender and the veget
 world code). C8 needs B3 and C7, and should follow B4 so the forest keeps off the lines. D9 needs B3 for
 something to look at and touches no world code, so it runs beside B4 to B6; D10 needs D9 and B5 (the
 mist lies over the water). E12 and E13 need E11's pipeline. F14 needs B6 and E11; F15 needs B5; F16
-needs C8 and E12; F17 needs B5, B6 and E13. G18 needs wave F; G19 needs G18; G20 is last.
+needs C8 and E12; F17 needs B5, B6 and E13. E21 needs E11's pipeline and is numbered out of order
+because it joined the plan after the first numbering. G18 needs wave F and E21; G19 needs G18; G20 is
+last.
 
 File contention: B3, B4, B5, B6, C8 and F14 to F17 all edit `appalachia_profile.json`, `BiomeProfile.cs`
 and `GeneratedWorld.cs`; never run two of them in parallel worktrees. E11, E12 and E13 share the
@@ -356,7 +365,7 @@ rapids at the gaps and banks that blend into the ground, and the layer can hold 
 reservoir. The Deck draws a simpler water inside its budget.
 
 **Evidence (confidence: lead-only).** One water level exists, at y = 0, and the Enhanced ocean is built
-only on a sea-level sheet (survey, Water). C1 ships a scrolling waterfall and a `river2` texture.
+only on a sea-level sheet (survey, Water). The water's textures are generated; no chapter's are used.
 
 **Approach.** A water surface mesh along each river line at the bed's level plus a depth, descending
 with it, and a level polygon for a lake. Read `Ocean.cs` and its shader before choosing between reusing
@@ -412,7 +421,8 @@ stand-in and colour variants, pass the user's contact sheet.
 the Plains' cottonwood, cedar and dead tree and C3's crowns; the chapters ship no broadleaf tree but
 C5's `citytree`.
 
-**Approach.** Add the broadleaf species and a pine to the generator, with crown colour drawn per tree
+**Approach.** Add the broadleaf species, a pine and a hemlock to the generator (no chapter's fir is
+used, decision 15), with crown colour drawn per tree
 from a palette that runs green through ochre and rust to red, so one model set gives the turning forest.
 Render a contact sheet at near and far distances beside the brief's pictures.
 <TODO: species list and shares, from A1 (proposal P4)>
@@ -571,6 +581,35 @@ in a live `--fly` session.
 **⚠ Traps.** A one-frame harness can miss enabled collision shapes; settle a collider claim in a live
 session.
 
+## E21 ☐ Our own flak battery and sortie dump (#470)
+
+**Goal.** A generated flak battery and a generated supply dump stand in for the chapter models a
+sortie places, so a strike or a ground defence over this biome has flak that fires and can be
+destroyed, and no chapter model appears in it.
+
+**Evidence (confidence: lead-only).** Decision 15. A sortie copies the host chapter's models by name
+(`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`) and sets `MaxFlakBatteries` to 0 where the
+chapter ships no gun (`CareerSorties.cs:91`). #470 asks for a battery of our own built as the Plains
+models are, with a wreck, a far stand-in and a destructible definition built in code, firing as a
+chapter AA gun does with the same gunner AI and the same `flak_battery` value.
+<TODO: re-verify #470 still open against `gh issue view 470 --json state` + the code; how a chapter AA
+gun's turret and gunner are bound to its model, and what a generated model needs to take that binding>
+
+**Approach.** Build the battery (sandbagged gun pit, gun on a turning mount, ammunition stack) and a
+dump (stacked crates, drums and a tarpaulin shelter) on E11's pipeline. Let a biome's profile name its
+own sortie models, falling back to the chapter's where it names none, so every other world places what
+it places today. #470's wider ask (C5 and the desert and the Plains getting the battery) stays with the
+issue; this item makes it possible and turns it on here only.
+
+**Model recommendation.** high. The gun has to aim and fire, which no generated model does yet.
+
+**Verify.** A threat 2 or 3 strike and a ground defence over the biome each place batteries that fire
+at the player and die into their wreck, in a live session; the career-worlds suite; sorties over the
+chapters and the other biomes place the same models at the same seeds as before.
+
+**⚠ Traps.** The career branch owns `CareerSorties.cs`; announce the change to the Career-Mode session
+before it lands. A changed model table moves no draw only if the fallback path draws exactly as today.
+
 # Wave F, the settlement
 
 ## F14 ☐ Coal towns and their spoil heaps
@@ -691,7 +730,7 @@ The other biomes' lanes must not change.
 ## G19 ☐ The Bluefield port, and every career job flown
 
 **Goal.** Bluefield is on the career's map and its board offers the biome's contracts; Coal is a trade
-good; every job the borrowed chapter flies flies over the biome.
+good; every job the board offers flies over the biome.
 
 **Evidence (confidence: lead-only).** Decision 14. Port rows, `GoodsKind` and nation rows are appended
 so saved indices stand; each `cheap` kind must be some other port's `dear`.
