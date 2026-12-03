@@ -513,9 +513,12 @@ lane, behind it or side-on), mirrored by a seeded flip, and a one-quad lane `Lay
 variants; `bases_min`/`max` 2 to 4 of them are pirate bases with two wall tents, a bell tent, two crate stacks and three
 crates at the back of the yard. Every yard's quads are cleared (`Grid.Yard`, `YardAt`), a farm's, base's or barn's to
 the profile's gravel `yard` ground (`plains_yard`, a fine warm brown-grey gravel tinted in warmer, cooler, lighter and
-darker patches of packed earth, `Grid.GravelAt`, which spills raggedly up to 16 m onto the ground beside through
-its edge overlay `plains_yard_edge`, the crop and grass cards kept off it where it is half opaque; the barn's 2 x 2 quads
-are its apron, its approach beyond them prairie). A town's 4 x 4 quads clear to bare prairie, and only the quads a
+darker patches of packed earth, `Grid.GravelAt`; the barn's 2 x 2 quads are its apron, its approach beyond them
+prairie). Where gravel meets prairie or natural ground its outline is organic: a box-filtered gravel share wobbled by
+two noises (`Grid.YardField`) rounds its corners and wanders up to about 15 m in and out of its quads, with the edge
+overlay `plains_yard_edge` fraying it a further 16 m; at a field or across a track it stops square on the quad side.
+The crop and grass cards keep off the gravel and the overlay where it is half opaque. A town's 4 x 4 quads clear their
+fields and stay prairie, and only the quads a
 town model's footprint reaches take the gravel (`Site.Gravel`), so a town is a gravel strip or L along its street: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
 Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
