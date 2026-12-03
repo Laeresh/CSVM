@@ -55,6 +55,9 @@ public static class GeneratedWorld
 
     // How far the gravel outline's box reads round a point: half a quad, so it reads the quads next door alone.
     internal const float YardReach = 32f;
+
+    // How far a lot's clearing box reads round a point: a whole quad, so drought scour runs well into the lot.
+    internal const float ClearReach = 64f;
     internal const float CliffMetresPerRepeat = 190f;
     internal const float ShadeFloor = 0.25f;
     internal const string TextureFolder = "res://data/generated_ground";
@@ -1007,20 +1010,24 @@ public static class GeneratedWorld
                     }
                     pieces = pieces.SelectMany(p => p.Ground == Ground.Beach ? new[] { p } : Natural(mesh, t, p.Piece, bare, palette)).Where(p => p.Piece.Length >= 3);
                 }
-                if (outline)
+                // A lot's prairie beside drought fields lets their scour run in to its noisy clearing.
+                bool clearing = palette.Scoured >= 0 && t.Clearing(qx, qz) != null;
+                if (outline || clearing)
                 {
-                    // Cut along the outline's cells, on whose triangles its field is exact. Then cut at the outline and the
-                    // overlay's reach: gravel inside, the quad's own ground outside.
+                    // Cut along the cells, on whose triangles the outline and clearing fields are exact. Then cut at the
+                    // outline and the overlay's reach (gravel inside), and at the clearing and the quad's scour.
                     var low = mesh.Vertices[corners[0]];
                     var lines = Enumerable.Range(1, 3).SelectMany(k => new Func<Vector3, float>[] { v => v.X - low.X - (k * YardCell), v => v.Z - low.Z - (k * YardCell) })
-                        .Concat(Enumerable.Range(-3, 7).Select(k => (Func<Vector3, float>)(v => v.X - v.Z - (low.X - low.Z) - (k * YardCell))))
-                        .Append(v => t.YardField(v.X, v.Z, qx, qz)).Append(v => t.YardField(v.X, v.Z, qx, qz) + YardEdgeMetres);
+                        .Concat(Enumerable.Range(-3, 7).Select(k => (Func<Vector3, float>)(v => v.X - v.Z - (low.X - low.Z) - (k * YardCell))));
+                    lines = outline ? lines.Append(v => t.YardField(v.X, v.Z, qx, qz)).Append(v => t.YardField(v.X, v.Z, qx, qz) + YardEdgeMetres) : lines;
+                    lines = clearing ? lines.Append(v => t.ClearingField(v.X, v.Z, qx, qz)).Append(v => t.QuadScour(v.X, v.Z, qx, qz)) : lines;
                     var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                     foreach (var line in lines)
                     {
                         cut = cut.SelectMany(p => CutBy(mesh, p.Piece, line).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                     }
-                    pieces = cut.Select(p => (p.Piece, Material: t.YardField(Middle(mesh, p.Piece).X, Middle(mesh, p.Piece).Z, qx, qz) > 0f ? palette.Yard : p.Material, p.Ground)).ToList();
+                    pieces = cut.Select(p => (p.Piece, Material: Middle(mesh, p.Piece) is var m && t.YardField(m.X, m.Z, qx, qz) > 0f ? palette.Yard
+                        : clearing && t.ScouredAt(m.X, m.Z, qx, qz) ? palette.Scoured : p.Material, p.Ground)).ToList();
                 }
                 foreach (var (piece, pieceMaterial, pieceGround) in pieces)
                 {
@@ -1825,6 +1832,9 @@ public static class GeneratedWorld
         // Each quad's gravel outline field (Outline), made on first read; the mesh and the cover read it from several threads.
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _outlines = new();
 
+        // Each lot quad's clearing field (Clearing), made on first read like the outlines.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _clearings = new();
+
         // The breaks' draw: a point on its line in folded metres, its direction and its depth. Null on a seed with none.
         private readonly (Vector2 At, Vector2 Along, float Depth)? _breaks;
 
@@ -2606,6 +2616,7 @@ public static class GeneratedWorld
             {
                 _tracks![k] = true;
                 _outlines.Clear();
+                _clearings.Clear();
             }
         }
 
@@ -2723,13 +2734,87 @@ public static class GeneratedWorld
             {
                 return GravelAt(qx, qz) ? YardReach : -YardReach;
             }
-            float fx = (x - Centre.X + HalfExtent - (qx * MeshMetres)) / YardCell, fz = (z - Centre.Y + HalfExtent - (qz * MeshMetres)) / YardCell;
-            int i = Math.Clamp((int)MathF.Floor(fx), 0, N - 1), j = Math.Clamp((int)MathF.Floor(fz), 0, N - 1);
+            return CellRead(f, N, YardCell, x, z, qx, qz);
+        }
+
+        // A field held on a quad's corners every `cell` metres (n cells a side), read over each cell's two triangles.
+        internal float CellRead(float[] f, int n, float cell, float x, float z, int qx, int qz)
+        {
+            float fx = (x - Centre.X + HalfExtent - (qx * MeshMetres)) / cell, fz = (z - Centre.Y + HalfExtent - (qz * MeshMetres)) / cell;
+            int i = Math.Clamp((int)MathF.Floor(fx), 0, n - 1), j = Math.Clamp((int)MathF.Floor(fz), 0, n - 1);
             float a = fx - i, b = fz - j;
-            float C(int di, int dj) => f[((j + dj) * (N + 1)) + i + di];
+            float C(int di, int dj) => f[((j + dj) * (n + 1)) + i + di];
             float f0 = C(0, 0), f1 = C(0, 1), f2 = C(1, 1), f3 = C(1, 0);
             return b >= a ? f0 + (b * (f1 - f0)) + (a * (f2 - f1)) : f0 + (a * (f3 - f0)) + (b * (f2 - f3));
         }
+
+        /// <summary>A lot's clearing field in metres as quad (qx, qz) reads it. Above 0 is the cleared prairie; below it the
+        /// drought scour may run in from the fields beside. A quad with no clearing reads <see cref="ClearReach"/>.</summary>
+        internal float ClearingField(float x, float z, int qx, int qz) =>
+            Clearing(qx, qz) is { } f ? CellRead(f, (int)(MeshMetres / YardCell), YardCell, x, z, qx, qz) : ClearReach;
+
+        /// <summary>The clearing field on a lot quad's cell corners, as <see cref="Outline"/> holds the gravel's. Null off a
+        /// drought world's prairie lot quads, and where no scourable field is near.</summary>
+        internal float[]? Clearing(int qx, int qz)
+        {
+            if (!Drought || !YardAt(qx, qz) || GravelAt(qx, qz))
+            {
+                return null;
+            }
+            return _clearings.GetOrAdd((qz * _quads) + qx, _ =>
+            {
+                const int N = (int)(MeshMetres / YardCell);
+                float x0 = Centre.X - HalfExtent + (qx * MeshMetres), z0 = Centre.Y - HalfExtent + (qz * MeshMetres);
+                var f = Enumerable.Range(0, (N + 1) * (N + 1)).Select(k => ClearingAt(x0 + (k % (N + 1) * YardCell), z0 + (k / (N + 1) * YardCell), qx, qz)).ToArray();
+                return f.Min() < 0f ? f : null;
+            });
+        }
+
+        // The clearing at a point of lot quad (qx, qz): its distance to the nearest field, up to ClearReach. Less the wobble's
+        // reach and a metre, it is below 0 within a metre of a fielded side, so the scour carries straight on. A field whose side facing the
+        // lot is tracked is hard, as for the gravel. The wobble keeps the scour inside the lot's outer quads.
+        internal float ClearingAt(float x, float z, int qx, int qz)
+        {
+            const float Low = 22f, High = 8f;
+            float near = ClearReach;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int ox = qx + dx, oz = qz + dz;
+                    if (FieldAt(ox, oz) == Field.None || YardAt(ox, oz) || (dx != 0 && TrackAt(ox, oz, -dx, 0)) || (dz != 0 && TrackAt(ox, oz, 0, -dz)))
+                    {
+                        continue;
+                    }
+                    float lx = Centre.X - HalfExtent + (ox * MeshMetres), lz = Centre.Y - HalfExtent + (oz * MeshMetres);
+                    float ex = Math.Max(0f, Math.Max(lx - x, x - lx - MeshMetres)), ez = Math.Max(0f, Math.Max(lz - z, z - lz - MeshMetres));
+                    near = Math.Min(near, MathF.Sqrt((ex * ex) + (ez * ez)));
+                }
+            }
+            float Wobble(float metres, int channel) => Math.Clamp((Noise(x, z, metres, channel) - 0.5f) / 0.15f, -1f, 1f);
+            return near - 1f - Low - High + (Low * Wobble(128f, 43)) + (High * Wobble(40f, 44));
+        }
+
+        /// <summary>The drought scour as quad (qx, qz)'s mesh reads it: its corners' values over the quad's two triangles.
+        /// A lot's scour so meets the field's beside it on their shared side.</summary>
+        internal float QuadScour(float x, float z, int qx, int qz)
+        {
+            float x0 = Centre.X - HalfExtent + (qx * MeshMetres), z0 = Centre.Y - HalfExtent + (qz * MeshMetres);
+            var f = new[] { Scour(x0, z0), Scour(x0 + MeshMetres, z0), Scour(x0, z0 + MeshMetres), Scour(x0 + MeshMetres, z0 + MeshMetres) };
+            return CellRead(f, 1, MeshMetres, x, z, qx, qz);
+        }
+
+        /// <summary>Whether a point draws the drought's scoured earth. That is a field where the scour reaches, or a lot's
+        /// prairie outside its clearing and the gravel's overlay.</summary>
+        internal bool ScouredAt(float x, float z)
+        {
+            int qx = (int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), qz = (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres);
+            return FieldAt(qx, qz) != Field.None ? Scour(x, z) >= 0f : ScouredAt(x, z, qx, qz);
+        }
+
+        /// <summary>Whether a point of lot quad (qx, qz) draws scoured earth, as its mesh reads the fields.</summary>
+        internal bool ScouredAt(float x, float z, int qx, int qz) =>
+            Clearing(qx, qz) != null && QuadScour(x, z, qx, qz) >= 0f && ClearingField(x, z, qx, qz) < 0f && YardField(x, z, qx, qz) <= -YardEdgeMetres;
 
         /// <summary>The outline field on a quad's cell corners, row by row, where the gravel's outline or its overlay
         /// crosses the quad. Null on a field, a whole gravel quad and ground no gravel reaches.</summary>
@@ -2804,6 +2889,7 @@ public static class GeneratedWorld
             _yards[(qz * _quads) + qx] = true;
             _gravel[(qz * _quads) + qx] = gravel;
             _outlines.Clear();
+            _clearings.Clear();
             if (_fields != null)
             {
                 _fields[(qz * _quads) + qx] = 0;

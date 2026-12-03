@@ -152,6 +152,35 @@ public class GeneratedWorldTests
         }
     }
 
+    /// <summary>A drought lot's mesh draws scoured earth just where the grid's scour reaches into it, never on its gravel.</summary>
+    [Fact]
+    public void ALotsScouredMeshFollowsItsClearing()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        int lot = 0;
+        foreach (int seed in Enumerable.Range(1, 8))
+        {
+            var gz = HandBuiltWorld(out _, out _, out _);
+            GeneratedWorld.Apply(gz, seed, plains);
+            var g = gz.Generated!;
+            int mat = gz.Materials.FindIndex(m => m.TextureName == "plains_scoured.tif");
+            var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+            foreach (var m in gz.Meshes)
+            {
+                foreach (var p in m.Polygons.Where(p => p.MaterialIndex == mat))
+                {
+                    var c = p.VertexIndices.Aggregate(Vector3.Zero, (a, i) => a + m.Vertices[i]) / p.VertexIndices.Count;
+                    var at = (new Vector2(c.X, c.Z) - low) / GeneratedWorld.MeshMetres;
+                    if (!g.YardAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)))
+                        continue;
+                    lot++;
+                    Assert.True(g.ScouredAt(c.X, c.Z), $"seed {seed}: scoured mesh off the scour at {c}");
+                }
+            }
+        }
+        Assert.True(lot > 0, "no lot scour on seeds 1 to 8");
+    }
+
     /// <summary>The cover keeps off the painted tracks out to their edge, their junctions' rounded corners and the yards' gravel, and
     /// grows right beside a track.</summary>
     [Fact]

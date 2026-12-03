@@ -518,7 +518,9 @@ prairie). Where gravel meets prairie or natural ground its outline is organic: a
 two noises (`Grid.YardField`) rounds its corners and wanders up to about 15 m in and out of its quads, with the edge
 overlay `plains_yard_edge` fraying it a further 16 m; at a field or across a track it stops square on the quad side.
 The crop and grass cards keep off the gravel and the overlay where it is half opaque. A town's 4 x 4 quads clear their
-fields and stay prairie, and only the quads a
+fields and stay prairie; on a drought world the fields' scour runs on into the lot's prairie up to a noisy
+clearing (`Grid.ClearingField`, its distance to the nearest field wobbled up to 30 m either way by a 128 m and a 40 m
+noise), so the lot reads as a natural patch. Only the quads a
 town model's footprint reaches take the gravel (`Site.Gravel`), so a town is a gravel strip or L along its street: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
 Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
