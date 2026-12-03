@@ -125,7 +125,34 @@ public class GeneratedWorldTests
         Assert.True(turned > 0 && plain > 0, $"{turned} turned and {plain} plain field polygons");
     }
 
-    /// <summary>The cover keeps off the painted tracks out to their edge, their junctions' rounded corners and the yards, and
+    /// <summary>The gravel's edge overlay lies only on ground beside the gravel, fading across each piece.
+    /// A piece read at one row of the strip draws its colours as stripes.</summary>
+    [Fact]
+    public void TheGravelEdgeOverlayFadesAcrossItsPieces()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        foreach (int seed in new[] { 1, 2, 3, 4, 5 })
+        {
+            var gz = HandBuiltWorld(out _, out _, out _);
+            GeneratedWorld.Apply(gz, seed, plains);
+            int edge = gz.Materials.FindIndex(m => m.TextureName == "plains_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "plains_yard.tif");
+            int passes = 0;
+            // Pieces of a square metre and more: a cut leaves slivers no texel shows on.
+            static float Area(IList<Vector3> v) => MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
+            foreach (var p in gz.Meshes.SelectMany(m => m.Polygons.Where(p => Area(p.VertexIndices.Select(i => m.Vertices[i]).ToList()) >= 1f)))
+            {
+                foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == edge) ?? Enumerable.Empty<GameZPolygonPass>())
+                {
+                    passes++;
+                    Assert.NotEqual(yard, p.MaterialIndex);
+                    Assert.True(pass.UvCoords.Max(uv => uv.Y) - pass.UvCoords.Min(uv => uv.Y) > 1e-3f, $"seed {seed}: an edge overlay piece reads one row");
+                }
+            }
+            Assert.True(passes > 0, $"seed {seed}: no gravel edge overlay");
+        }
+    }
+
+    /// <summary>The cover keeps off the painted tracks out to their edge, their junctions' rounded corners and the yards' gravel, and
     /// grows right beside a track.</summary>
     [Fact]
     public void TheCoverKeepsOffTracksAndYards()
@@ -144,8 +171,12 @@ public class GeneratedWorldTests
                 float lx = x0 + (qx * Q), lz = z0 + (qz * Q);
                 if (g.YardAt(qx, qz))
                 {
-                    yards++;
-                    Assert.True(bare.Covers(Ground(lx + (0.5f * Q), lz + (0.5f * Q))), $"cover in the yard at quad {qx},{qz}");
+                    // A yard's gravel, inside its outline; a town lot's prairie off it may grow.
+                    if (g.GravelAt(qx, qz) && g.YardField(lx + (0.5f * Q), lz + (0.5f * Q)) > 1f)
+                    {
+                        yards++;
+                        Assert.True(bare.Covers(Ground(lx + (0.5f * Q), lz + (0.5f * Q))), $"cover in the yard at quad {qx},{qz}");
+                    }
                     continue;
                 }
                 if (g.TrackAt(qx, qz, 1, 0) && !g.TrackAt(qx, qz, -1, 0))

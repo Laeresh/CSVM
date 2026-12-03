@@ -70,36 +70,53 @@ public class GeneratedSettlementsTests
         }
     }
 
-    /// <summary>The cover keeps off a gravel yard's spill onto the ground beside where its overlay shows, and grows past it.
-    /// The spill field falls a metre a metre from a yard's side.</summary>
+    /// <summary>A gravel yard's outline wanders in and out of its quads, yet stops square at fields and tracks. The cover
+    /// keeps off wherever the gravel or its overlay shows beside a yard, and grows past the overlay's reach.</summary>
     [Fact]
-    public void CoverKeepsOffTheGravelSpill()
+    public void GravelOutlineWandersAndTheCoverFollowsIt()
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
         var g = GeneratedWorld.Solve(plains, 1)!;
         int n = (int)MathF.Round(2f * g.HalfExtent / Q);
-        var (qx, qz) = Enumerable.Range(0, n * n).Select(k => (k % n, k / n))
-            .First(q => g.GravelAt(q.Item1, q.Item2) && !Enumerable.Range(-1, 3).Any(d => g.YardAt(q.Item1 + 1, q.Item2 + d) || g.YardAt(q.Item1 + 2, q.Item2 + d)));
-        float side = g.Centre.X - g.HalfExtent + ((qx + 1) * Q), mid = g.Centre.Y - g.HalfExtent + ((qz + 0.5f) * Q) + 1f;
-        Assert.Equal(0f, g.YardEdgeAt(side, mid), 3);
-        Assert.Equal(-4f, g.YardEdgeAt(side + 4f, mid), 3);
-        bool Covered(float x, float z)
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        var outlined = Enumerable.Range(0, n * n).Select(k => (X: k % n, Z: k / n)).Where(q => g.Outline(q.X, q.Z) != null).ToList();
+        Assert.NotEmpty(outlined);
+        var cells = outlined.SelectMany(q => Enumerable.Range(0, 32 * 32).Select(k => (q.X, q.Z, P: new Vector2(x0 + (q.X * Q) + ((k % 32) + 0.5f) * 2f, z0 + (q.Z * Q) + ((k / 32) + 0.5f) * 2f)))).ToList();
+        Assert.Contains(cells, c => !g.YardAt(c.X, c.Z) && g.YardField(c.P.X, c.P.Y) > 0f);
+        Assert.Contains(cells, c => g.GravelAt(c.X, c.Z) && g.YardField(c.P.X, c.P.Y) < 0f);
+        Assert.DoesNotContain(outlined, q => g.FieldAt(q.X, q.Z) != GeneratedWorld.Field.None);
+        // A gravel quad's side on a field or a track is gravel right to the edge, away from the corners, which round.
+        foreach (var (qx, qz) in Enumerable.Range(0, n * n).Select(k => (k % n, k / n)).Where(q => g.GravelAt(q.Item1, q.Item2)))
         {
-            var t = g.Bare(0.5f, 0f);
-            for (int k = 0; k + 2 < t.Length; k += 3)
+            foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
             {
-                Vector2 a = new(t[k].X, t[k].Z), b = new(t[k + 1].X, t[k + 1].Z), c = new(t[k + 2].X, t[k + 2].Z), p = new(x, z);
+                if (g.FieldAt(qx + dx, qz + dz) == GeneratedWorld.Field.None && !g.TrackAt(qx, qz, dx, dz))
+                    continue;
+                for (float s = Q / 2f; s <= Q / 2f; s += 8f)
+                {
+                    float x = x0 + (qx * Q) + (dx != 0 ? (dx > 0 ? Q - 1f : 1f) : s), z = z0 + (qz * Q) + (dz != 0 ? (dz > 0 ? Q - 1f : 1f) : s);
+                    Assert.True(g.YardField(x, z) > 0f, $"the gravel at quad {qx},{qz} stops short of its side {dx},{dz}");
+                }
+            }
+        }
+        var bare = g.Bare(0.5f, 0f);
+        bool Covered(Vector2 p)
+        {
+            for (int k = 0; k + 2 < bare.Length; k += 3)
+            {
+                Vector2 a = new(bare[k].X, bare[k].Z), b = new(bare[k + 1].X, bare[k + 1].Z), c = new(bare[k + 2].X, bare[k + 2].Z);
                 float d1 = (b - a).Cross(p - a), d2 = (c - b).Cross(p - b), d3 = (a - c).Cross(p - c);
                 if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0))
                     return true;
             }
             return false;
         }
-        Assert.False(Covered(side + 4f, mid));
-        // Opaque within 8 m of the yard, clear beyond, as a two-row strip reads.
-        g.YardEdge = (new[] { 0f, 0f, 1f, 1f }, 2, 2);
-        Assert.True(Covered(side + 4f, mid));
-        Assert.False(Covered(side + 12f, mid));
+        // Off the tracks' own strips, which the cover keeps off anyway.
+        bool NearTrack(int qx, int qz, Vector2 p) => (g.TrackAt(qx, qz, -1, 0) && p.X - x0 - (qx * Q) < 5f) || (g.TrackAt(qx, qz, 1, 0) && x0 + ((qx + 1) * Q) - p.X < 5f)
+            || (g.TrackAt(qx, qz, 0, -1) && p.Y - z0 - (qz * Q) < 5f) || (g.TrackAt(qx, qz, 0, 1) && z0 + ((qz + 1) * Q) - p.Y < 5f);
+        var beside = cells.Where(c => !g.YardAt(c.X, c.Z) && !NearTrack(c.X, c.Z, c.P)).Take(4000).ToList();
+        Assert.All(beside.Where(c => g.YardField(c.P.X, c.P.Y) >= 0f), c => Assert.True(Covered(c.P), $"cover on the gravel at {c.P}"));
+        Assert.All(beside.Where(c => g.YardField(c.P.X, c.P.Y) <= -GeneratedWorld.YardEdgeMetres), c => Assert.False(Covered(c.P), $"no cover past the overlay at {c.P}"));
     }
 
     /// <summary>A concrete elevator's painted-name variant is still the elevator: its footprint, hit points and wreck.</summary>
