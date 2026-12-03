@@ -13,16 +13,50 @@ public class GeneratedTreesTests
 {
     private const float Q = GeneratedWorld.MeshMetres;
 
+    private static readonly SeamTiles Plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+
+    // Plains world 1, solved once for this class's tests, which xunit runs one at a time.
+    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => GeneratedWorld.Solve(Plains, 1)!);
+
     /// <summary>No tree stands near a track, on a pad, in a town or a barn's approach, or inside a model's footprint. A belt
     /// tree stands in a row beside a section line or a farmstead's yard. Dead trees stand only in derelict yards. The desert stands none.</summary>
     [Fact]
-    public void TreesKeepClearAndFollowTheirLines()
+    public void TreesKeepClearAndFollowTheirLines() => TreesHold(1);
+
+    /// <summary><see cref="TreesKeepClearAndFollowTheirLines"/> on seeds 1 to 3. Release tier. Seed 1 alone stands cedars,
+    /// dead trees in derelict yards and over a thousand belt trees.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TreesKeepClearAndFollowTheirLinesOverManySeeds() => TreesHold(1, 2, 3);
+
+    /// <summary>A section belt's rows are planted, not ruled: a tree's distance off its line strays well beyond the old
+    /// sub-metre jitter about its row.</summary>
+    [Fact]
+    public void BeltRowsAreNotRuledLines()
+    {
+        var g = One.Value;
+        var t = g.Profile.Trees;
+        float low = g.Centre.X - g.HalfExtent, reach = t.OffsetMetres + (t.RowsMax * t.RowMetres);
+        var lines = g.SurveyX.Where(l => l.Level == 2).Select(l => low + (l.Edge * Q)).ToList();
+        var farms = g.Settlements.Select(s => s.Area.Grow(60f)).ToList();
+        var residuals = GeneratedTrees.Place(g)
+            .Select(x => new Vector2(x.At.X, x.At.Z))
+            .Where(p => !farms.Any(f => f.HasPoint(p)))
+            .SelectMany(p => lines.Select(x => MathF.Abs(p.X - x)).Where(d => d <= reach))
+            .Select(d => ((((d - t.OffsetMetres + (t.RowMetres / 2f)) % t.RowMetres) + t.RowMetres) % t.RowMetres) - (t.RowMetres / 2f))
+            .ToList();
+        Assert.True(residuals.Count > 1000, $"only {residuals.Count} belt trees");
+        float mean = residuals.Average();
+        float sd = MathF.Sqrt(residuals.Average(r => (r - mean) * (r - mean)));
+        Assert.True(sd > 1.0f, $"belt rows read as ruled lines: residual sd {sd:0.00} m");
+    }
+
+    private static void TreesHold(params int[] seeds)
     {
         Assert.Empty(GeneratedTrees.Place(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!));
-        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
-        foreach (int seed in new[] { 1, 2, 3 })
+        foreach (int seed in seeds)
         {
-            var g = GeneratedWorld.Solve(plains, seed)!;
+            var g = seed == 1 ? One.Value : GeneratedWorld.Solve(Plains, seed)!;
             var t = g.Profile.Trees;
             var trees = GeneratedTrees.Place(g);
             // SequenceEqual, not Assert.Equal: xunit's collection compare took seconds over the thousands of trees.
@@ -57,28 +91,5 @@ public class GeneratedTreesTests
                 Assert.True(onSection || byYard, $"seed {seed}: a belt tree at {p} beside no line or yard");
             }
         }
-    }
-
-    /// <summary>A section belt's rows are planted, not ruled: a tree's distance off its line strays well beyond the old
-    /// sub-metre jitter about its row.</summary>
-    [Fact]
-    public void BeltRowsAreNotRuledLines()
-    {
-        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
-        var g = GeneratedWorld.Solve(plains, 1)!;
-        var t = g.Profile.Trees;
-        float low = g.Centre.X - g.HalfExtent, reach = t.OffsetMetres + (t.RowsMax * t.RowMetres);
-        var lines = g.SurveyX.Where(l => l.Level == 2).Select(l => low + (l.Edge * Q)).ToList();
-        var farms = g.Settlements.Select(s => s.Area.Grow(60f)).ToList();
-        var residuals = GeneratedTrees.Place(g)
-            .Select(x => new Vector2(x.At.X, x.At.Z))
-            .Where(p => !farms.Any(f => f.HasPoint(p)))
-            .SelectMany(p => lines.Select(x => MathF.Abs(p.X - x)).Where(d => d <= reach))
-            .Select(d => ((((d - t.OffsetMetres + (t.RowMetres / 2f)) % t.RowMetres) + t.RowMetres) % t.RowMetres) - (t.RowMetres / 2f))
-            .ToList();
-        Assert.True(residuals.Count > 1000, $"only {residuals.Count} belt trees");
-        float mean = residuals.Average();
-        float sd = MathF.Sqrt(residuals.Average(r => (r - mean) * (r - mean)));
-        Assert.True(sd > 1.0f, $"belt rows read as ruled lines: residual sd {sd:0.00} m");
     }
 }

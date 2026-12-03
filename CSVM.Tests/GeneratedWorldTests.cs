@@ -136,30 +136,6 @@ public class GeneratedWorldTests
     [Trait("Tier", "Release")]
     public void TheGravelEdgeOverlayFadesAcrossItsPiecesOverManySeeds() => GravelEdgeFades(1, 2, 3, 4, 5);
 
-    private static void GravelEdgeFades(params int[] seeds)
-    {
-        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
-        foreach (int seed in seeds)
-        {
-            var gz = HandBuiltWorld(out _, out _, out _);
-            GeneratedWorld.Apply(gz, seed, plains);
-            int edge = gz.Materials.FindIndex(m => m.TextureName == "plains_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "plains_yard.tif");
-            int passes = 0;
-            // Pieces of a square metre and more: a cut leaves slivers no texel shows on.
-            static float Area(IList<Vector3> v) => MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
-            foreach (var p in gz.Meshes.SelectMany(m => m.Polygons.Where(p => Area(p.VertexIndices.Select(i => m.Vertices[i]).ToList()) >= 1f)))
-            {
-                foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == edge) ?? Enumerable.Empty<GameZPolygonPass>())
-                {
-                    passes++;
-                    Assert.NotEqual(yard, p.MaterialIndex);
-                    Assert.True(pass.UvCoords!.Max(uv => uv.Y) - pass.UvCoords.Min(uv => uv.Y) > 1e-3f, $"seed {seed}: an edge overlay piece reads one row");
-                }
-            }
-            Assert.True(passes > 0, $"seed {seed}: no gravel edge overlay");
-        }
-    }
-
     /// <summary>A lot's mesh draws its run-in field, or its scour, just where the grid runs it in.</summary>
     [Fact]
     public void ALotsRunInMeshFollowsItsField() => RunInMeshFollows(1);
@@ -169,35 +145,6 @@ public class GeneratedWorldTests
     [Fact]
     [Trait("Tier", "Release")]
     public void ALotsRunInMeshFollowsItsFieldOverManySeeds() => RunInMeshFollows(Enumerable.Range(1, 8).ToArray());
-
-    private static void RunInMeshFollows(params int[] seeds)
-    {
-        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
-        int lot = 0;
-        foreach (int seed in seeds)
-        {
-            var gz = HandBuiltWorld(out _, out _, out _);
-            GeneratedWorld.Apply(gz, seed, plains);
-            var g = gz.Generated!;
-            int mat = gz.Materials.FindIndex(m => m.TextureName == "plains_scoured.tif");
-            var fields = new[] { "wheat_ripe", "wheat_young", "fallow", "stubble" }.ToDictionary(f => gz.Materials.FindIndex(m => m.TextureName == $"plains_{f}.tif"), f => f.Replace("_", string.Empty));
-            var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-            foreach (var m in gz.Meshes)
-            {
-                foreach (var p in m.Polygons.Where(p => p.MaterialIndex == mat || fields.ContainsKey(p.MaterialIndex)))
-                {
-                    var c = p.VertexIndices.Aggregate(Vector3.Zero, (a, i) => a + m.Vertices[i]) / p.VertexIndices.Count;
-                    var at = (new Vector2(c.X, c.Z) - low) / GeneratedWorld.MeshMetres;
-                    if (!g.YardAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)))
-                        continue;
-                    lot++;
-                    var under = g.FieldUnder(c.X, c.Z);
-                    Assert.True(p.MaterialIndex == mat ? g.ScouredAt(c.X, c.Z) : !g.ScouredAt(c.X, c.Z) && string.Equals(under.ToString(), fields[p.MaterialIndex], StringComparison.OrdinalIgnoreCase), $"seed {seed}: run-in mesh off its field at {c}");
-                }
-            }
-        }
-        Assert.True(lot > 0, $"no run-in field on seeds {string.Join(", ", seeds)}");
-    }
 
     /// <summary>The cover keeps off the painted tracks out to their edge, their junctions' rounded corners and the yards' gravel, and
     /// grows right beside a track.</summary>
@@ -1100,5 +1047,58 @@ public class GeneratedWorldTests
         world.PartitionCellNodes = new List<List<int>> { new() { tile, marker } };
         world.PartitionNodes = new List<int> { tile, marker };
         return gz;
+    }
+
+    private static void GravelEdgeFades(params int[] seeds)
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        foreach (int seed in seeds)
+        {
+            var gz = HandBuiltWorld(out _, out _, out _);
+            GeneratedWorld.Apply(gz, seed, plains);
+            int edge = gz.Materials.FindIndex(m => m.TextureName == "plains_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "plains_yard.tif");
+            int passes = 0;
+            // Pieces of a square metre and more: a cut leaves slivers no texel shows on.
+            static float Area(IList<Vector3> v) => MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
+            foreach (var p in gz.Meshes.SelectMany(m => m.Polygons.Where(p => Area(p.VertexIndices.Select(i => m.Vertices[i]).ToList()) >= 1f)))
+            {
+                foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == edge) ?? Enumerable.Empty<GameZPolygonPass>())
+                {
+                    passes++;
+                    Assert.NotEqual(yard, p.MaterialIndex);
+                    Assert.True(pass.UvCoords!.Max(uv => uv.Y) - pass.UvCoords.Min(uv => uv.Y) > 1e-3f, $"seed {seed}: an edge overlay piece reads one row");
+                }
+            }
+            Assert.True(passes > 0, $"seed {seed}: no gravel edge overlay");
+        }
+    }
+
+    private static void RunInMeshFollows(params int[] seeds)
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        int lot = 0;
+        foreach (int seed in seeds)
+        {
+            var gz = HandBuiltWorld(out _, out _, out _);
+            GeneratedWorld.Apply(gz, seed, plains);
+            var g = gz.Generated!;
+            int mat = gz.Materials.FindIndex(m => m.TextureName == "plains_scoured.tif");
+            var fields = new[] { "wheat_ripe", "wheat_young", "fallow", "stubble" }.ToDictionary(f => gz.Materials.FindIndex(m => m.TextureName == $"plains_{f}.tif"), f => f.Replace("_", string.Empty));
+            var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+            foreach (var m in gz.Meshes)
+            {
+                foreach (var p in m.Polygons.Where(p => p.MaterialIndex == mat || fields.ContainsKey(p.MaterialIndex)))
+                {
+                    var c = p.VertexIndices.Aggregate(Vector3.Zero, (a, i) => a + m.Vertices[i]) / p.VertexIndices.Count;
+                    var at = (new Vector2(c.X, c.Z) - low) / GeneratedWorld.MeshMetres;
+                    if (!g.YardAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)))
+                        continue;
+                    lot++;
+                    var under = g.FieldUnder(c.X, c.Z);
+                    Assert.True(p.MaterialIndex == mat ? g.ScouredAt(c.X, c.Z) : !g.ScouredAt(c.X, c.Z) && string.Equals(under.ToString(), fields[p.MaterialIndex], StringComparison.OrdinalIgnoreCase), $"seed {seed}: run-in mesh off its field at {c}");
+                }
+            }
+        }
+        Assert.True(lot > 0, $"no run-in field on seeds {string.Join(", ", seeds)}");
     }
 }
