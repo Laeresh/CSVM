@@ -103,7 +103,7 @@ internal class CareerSortiePage
     protected virtual IReadOnlyList<(string Label, OriginalScreen Screen)> Rail => Steps;
 
     /// <summary>The name the title card writes, where the chart is (<see cref="CareerSortieDraft.ChartName"/>); none
-    /// leaves it blank.</summary>
+    /// lays no card.</summary>
     protected virtual string? Title => Router.Draft?.ChartName;
 
     private int Current => RailStep(Chrome.Host.Screen);
@@ -240,12 +240,14 @@ internal class CareerSortiePage
             ComposeMap(Window(map.Value.World), sheet);
         }
 
-        float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
-        var title = CareerLogbookChrome.Card(TitleTilt, titleX + (TitleWidth / 2f), titleY + (TitleHeight / 2f));
-        title.Fade = edge >= titleX + TitleWidth ? 1f : 0f;
-        title.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
+        // A chart with no name to give lays no title card.
         if (Title is { } name)
         {
+            float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
+            var title = CareerLogbookChrome.Card(TitleTilt, titleX + (TitleWidth / 2f), titleY + (TitleHeight / 2f));
+            title.Fade = edge >= titleX + TitleWidth ? 1f : 0f;
+            title.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
+
             // A map's cartouche: the place in capitals, centred on the card. Bold capitals run about half their size wide, so
             // a longer name takes two lines; the renderer shrinks a block that still runs over.
             float size = ChromeType.Size(ChromeSize.Body), width = TitleWidth - (2f * TitleInset);
@@ -255,9 +257,8 @@ internal class CareerSortiePage
             {
                 Height = lines * size * 1.25f,
             });
+            sheet.AddPage(title, 0f);
         }
-
-        sheet.AddPage(title, 0f);
 
         // The document and its rows drop as one: after the unroll, or as a step changes it.
         var document = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };

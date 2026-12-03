@@ -21,8 +21,11 @@ namespace CSVM.UI.Campaign;
 public sealed class CareerSortieDraft
 {
     // The campaign briefing board's authored size, which a story mission's map and reveal are placed on.
-    private const int StoryWidth = 640;
-    private const int StoryHeight = 480;
+    private const int StoryWidth = 800;
+    private const int StoryHeight = 600;
+
+    // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365) with slug shortened to the user's "Sl".
+    private static readonly string[] GunShort = { "Sl", "DD", "AP", "EX" };
 
     // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
     // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.
@@ -423,8 +426,7 @@ public sealed class CareerSortieDraft
 
     /// <summary>What mount <paramref name="mount"/> of seat <paramref name="seat"/> carries as <paramref name="pick"/> loads
     /// it, and that stock's catalogue value. Mounts are the ammo board's rows: the gun groups, then the pylon cells. A gun
-    /// group carries its full load, slug's at no cost; a pylon its rack where the hold fills it, else nothing. The roster's
-    /// load cell sums these (<see cref="LoadCost"/>), so it and the armourer's chit show one cost.</summary>
+    /// group carries its full load, slug's at no cost; a pylon its rack where the hold fills it, else nothing.</summary>
     public (int Count, int Cost) Mount(int seat, SeatPick pick, int mount)
     {
         ArgumentNullException.ThrowIfNull(pick);
@@ -450,10 +452,6 @@ public sealed class CareerSortieDraft
         int rack = _cluster(rocket);
         return (rack, rack * State.Tunes.RocketPrice(rocket));
     }
-
-    /// <summary>The catalogue value of seat <paramref name="seat"/>'s whole load, every mount's (<see cref="Mount"/>).</summary>
-    public int LoadCost(int seat) =>
-        Enumerable.Range(0, CustomPlaneDef.GunSlots + Picks[seat].Pylons.Count).Sum(m => Mount(seat, Picks[seat], m).Cost);
 
     /// <summary>The rounds of <paramref name="line"/> the hold keeps once every flying seat is loaded, seat
     /// <paramref name="seat"/> as <paramref name="pick"/>. Slug has no limit, so null. While the picks make no order, the
@@ -584,19 +582,21 @@ public sealed class CareerSortieDraft
     public int FullLoad(int seat, int group, AmmoKind kind) =>
         SortieOrder.FullLoad(State.Planes[Picks[seat].Plane].Build.Guns[group], kind, _cluster);
 
-    /// <summary>Seat <paramref name="seat"/>'s loads on one line, the flight check's load cell. Its guns are grouped by kind,
-    /// then come the pylons loaded of those it has. Grouping keeps four guns of four kinds inside the line's width.</summary>
-    public string LoadLine(int seat)
+    /// <summary>Seat <paramref name="seat"/>'s loads as the flight check's load cell lists them. Row n holds the plane's nth
+    /// gun's round and its nth hardpoint's rocket by short name. A missing gun or hardpoint, or an empty rack, is blank.</summary>
+    public IReadOnlyList<(string Gun, string Rocket)> LoadRows(int seat)
     {
         var pick = Picks[seat];
         var build = State.Planes[pick.Plane].Build;
-        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(g => build.Guns[g].Calibre != null).GroupBy(g => pick.Guns[g])
-            .Select(kind => string.Join(" ", kind.Select(g => string.Create(CultureInfo.InvariantCulture, $".{(build.Guns[g].Calibre!.Value + 3) * 10}"))) + " " + Career.AmmoLabel(kind.Key))
-            .DefaultIfEmpty("none");
-        var pylons = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).ToList();
-        return string.Create(CultureInfo.InvariantCulture,
-            $"Guns {string.Join(", ", guns)}. Rockets {pylons.Count(c => Loaded(seat, c))} of {pylons.Count}.");
+        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(g => build.Guns[g].Calibre != null).Select(g => GunShort[(int)pick.Guns[g]]).ToList();
+        var rockets = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c))
+            .Select(c => Loaded(seat, c) ? RocketShort(Career.RocketLabel(pick.Pylons[c]!)) : string.Empty).ToList();
+        return Enumerable.Range(0, Math.Max(guns.Count, rockets.Count))
+            .Select(n => (guns.ElementAtOrDefault(n) ?? string.Empty, rockets.ElementAtOrDefault(n) ?? string.Empty)).ToList();
     }
+
+    /// <summary>Seat <paramref name="seat"/>'s <see cref="LoadRows"/> on one line, the load cell's label.</summary>
+    public string LoadLine(int seat) => string.Join(", ", LoadRows(seat).Select(r => (r.Gun + " " + r.Rocket).Trim()).Where(r => r.Length > 0));
 
     // Where a point falls on the map's sheet, on its window or past it.
     private static BriefingPoint Projected(EscapeMap sheet, (float X, float Z) point)
@@ -605,8 +605,15 @@ public sealed class CareerSortieDraft
         return at;
     }
 
+    // A rocket's dropdown word as the load cell writes it: the two-word ones as their initials, AP and HE.
+    private static string RocketShort(string label) => label.Contains(' ', StringComparison.Ordinal) || label.Contains('-', StringComparison.Ordinal)
+        ? string.Concat(label.Split(' ', '-').Select(w => char.ToUpperInvariant(w[0])))
+        : label;
+
     // The name of the port that flies chapter world `world`, the title card's for a chapter's chart.
-    private static string? Port(string world) => CareerPorts.All.FirstOrDefault(p => p.Biome == null && p.World == world)?.Name;
+    // A story mission's chapter folder is lower case ("c3"), the ports' worlds upper.
+    private static string? Port(string world) =>
+        CareerPorts.All.FirstOrDefault(p => p.Biome == null && string.Equals(p.World, world, StringComparison.OrdinalIgnoreCase))?.Name;
 
     // The seats that fly: the captain's, and each wingman seat with a pilot.
     private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
@@ -656,7 +663,7 @@ public sealed class CareerSortieDraft
 
 /// <summary>A Legends mission's original briefing on the logbook's sortie chart (phase 6 C22). It holds the <c>cm_sequence</c>
 /// entry, the long name, the map's bitmap and the objectives note's lines. The reveal's pictures and strokes come
-/// at its end, in the 640x480 briefing board's pixels. The page adds no story text (the plan's trap).</summary>
+/// at its end, in the 800x600 briefing board's pixels. The page adds no story text (the plan's trap).</summary>
 public sealed record LegendsBriefing(CampaignMission Mission, string Name, string Background, IReadOnlyList<string> Objectives,
     IReadOnlyList<BoardPicture> Pictures, IReadOnlyList<BoardStroke> Strokes)
 {

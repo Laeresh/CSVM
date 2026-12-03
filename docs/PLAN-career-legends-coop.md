@@ -888,6 +888,12 @@ economy past day 21 now turn the tune off, since the Hawaii act would refuse the
 out: `CareerSimulation.Run` and `CareerPortsTests.Gang`. Poses `career:legends-warning`, `legends-act`, `legends-briefing`,
 `legends-flight-check`, `legends-debrief` (CM02 met, Jumping Jane kept) and `legends-failed`.
 
+**The user's look, applied.** The story map is the briefing board's 800x600 (`StoryWidth`/`StoryHeight`), so the
+window shows the whole board where it showed its left 640 columns, enlarged. A Legends chart's title card names the
+port that flies the mission's chapter ("Kapuai Islands" for Hawaii; the chapter folder is matched without case), and a
+chart with no name lays no card. The debrief puts the mission's long name on a line of its own under "Legends, Hawaii
+act:". Captures in lc-polish's `.scratch/polish/`.
+
 **Verified.** `CareerLegendsTests` (the hub lines and FLY THE ACT on and nothing off, a Legends
 order's refusal, its loads into the launch spec and the Ironman launch, the debrief's bill) and
 `OriginalLogbookTests.TheLegendsAids_PoseTheActsPages` (each pose's screen, LAUNCH's exit, the
@@ -973,6 +979,13 @@ the host shows no sortie and for LAST SORTIE. A guest's picked pilot rides on
 `CareerSeatSpec.Pilot` for a later use of pilot skills on a player's flying:
 `GangFlight.BuildWingmen` reads it for an AI seat, and `SessionSpec.FromCareerGuest` and
 `CareerDirector.OwnSeat` are where a guest's flight would read it.
+
+**The user's look, applied.** The roster's load cell is two columns, a row per gun and hardpoint: the gun's round by the
+game's abbreviation (`IDS_AMMOABBRNAME`, slug written "Sl") and the hardpoint's rocket by its dropdown word, the
+two-word ones as AP and HE; an empty rack or a missing mount is blank. The cell and the chit's foot no longer show a
+cost, since the hold's stock is paid for (`LoadCost` is gone; the chit's COST column stays). A seat the mission does
+not author reads "No seat". On a guest, the plane and pilot lists name an AI wingman's seat by its pilot; the host
+holds the captain's seat and a guest its own.
 
 **Verified.** `OriginalLogbookTests`: a career host's HOST CO-OP opens the door through the network
 boxes, the loopback guest takes the first wingman's seat and moves to the third, the guest hears the

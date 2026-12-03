@@ -543,7 +543,7 @@ public class CareerLegendsTests
         var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, flown);
         var page = new CareerDebriefPage(gang, null, ending, legends.Flown!, CampaignLayout.Fallback, _ => "rounds", id => id) { Legends = legends, MissionName = "Hawaii Mission" };
 
-        Assert.Equal(new[] { "Legends, Hawaii act: Hawaii Mission.", "Mission met." }, page.ObjectiveLines.Take(2));
+        Assert.Equal(new[] { "Legends, Hawaii act:", "Hawaii Mission.", "Mission met." }, page.ObjectiveLines.Take(3));
         Assert.Contains(("Legends fee", string.Create(CultureInfo.InvariantCulture, $"${Legends.Shipped[0].Missions[1].Fee:N0}")), page.BillRows);
         Assert.Contains(("Plane kept", "Jumping Jane"), page.BillRows);
         Assert.DoesNotContain(page.BillRows, row => row.Title == "Contract fee");

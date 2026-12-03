@@ -144,7 +144,8 @@ internal sealed class CareerSortieHost
     internal static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : Net.NetSeats.PlayerTag(guest.Slot);
 
     /// <summary>Who other than this machine's player holds the draft's seat <paramref name="seat"/>, by name, null for none.
-    /// On a host that is the guest flying it; on a guest, another guest flying it or else the host.</summary>
+    /// On a host that is the guest flying it. On a guest, another guest flying it, the host on the captain's seat, else the
+    /// seat's pilot, the gang's AI wingman.</summary>
     internal string? Holder(int seat)
     {
         if (HostDraft is not { } word)
@@ -152,7 +153,9 @@ internal sealed class CareerSortieHost
             return GuestAt(seat) is { } guest ? GuestName(guest) : null;
         }
 
-        return seat == OwnSeat ? null : word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name ?? word.Host;
+        return seat == OwnSeat ? null : word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name
+            ?? (seat > 0 && _sortie is { } draft ? draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name : null)
+            ?? word.Host;
     }
 
     /// <summary>Whether this machine picks the draft seat <paramref name="seat"/>'s plane and loads: a host every seat no guest

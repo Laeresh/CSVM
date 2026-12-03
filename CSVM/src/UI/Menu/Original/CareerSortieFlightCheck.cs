@@ -51,6 +51,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private const float NumberWidth = 18f;
     private const float CellGap = 4f;
     private const float LoadWidth = 99f;
+    private const float GunColumn = 40f;
 
     // A pick list's entry pitch, and its state column's left on the writing.
     private const float Pitch = 40f;
@@ -462,7 +463,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             {
                 // The draft seats no more: a story mission authors no more seats, a duel flies the captain alone, else no
                 // other plane can fly.
-                string empty = seat >= draft.Seats && draft.Story != null ? "Empty: the mission has no seat for it."
+                string empty = seat >= draft.Seats && draft.Story != null ? "No seat"
                     : draft.State.Jobs.ActiveContract?.Job == JobType.Duel ? "Empty: a duel flies the captain alone." : "Empty: no other plane can fly.";
                 Write(layers, empty, pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
                 continue;
@@ -485,11 +486,15 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             string state = CareerPlanePickContent.State(draft.State, pick.Plane);
             Cell(layers, p.Build.Name, Career.AirframeLabel(p.Build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
                 draft.CanSeatPlane(pick.Plane) ? null : Alarm);
-            layers.Lines.Add(new BoardLine(draft.LoadLine(seat) + "\nCost " + CareerWords.Money(draft.LoadCost(seat)),
-                load.X + 2f, y + 2f, load.Width - 4f, DetailSize, BoardInk.Row, Colour: Ink)
+            // Each gun's round beside a hardpoint's rocket, a row each. A plane with more than four rows writes them smaller
+            // to keep inside its band.
+            var loads = draft.LoadRows(seat);
+            float pitch = Math.Min(LinePitch, (SeatPitch - 10f) / Math.Max(1, loads.Count)), size = Math.Min(DetailSize, pitch);
+            for (int n = 0; n < loads.Count; n++)
             {
-                Height = SeatPitch - 10f,
-            });
+                Write(layers, loads[n].Gun, load.X + 2f, y + 2f + (n * pitch), GunColumn, size, bold: false);
+                Write(layers, loads[n].Rocket, load.X + 2f + GunColumn, y + 2f + (n * pitch), load.Width - 4f - GunColumn, size, bold: false);
+            }
         }
 
         if (draft.Order(out string? refusal) == null)
@@ -727,7 +732,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
     // The chit: its heading, each mount's load, count and cost, then the focused mount's list of what the hold has. A line
     // gives the type's figures from the game's weapon data, the stock left once every flying plane is loaded, and the
-    // catalogue price. A type the field greys stays listed, faded. The foot sums the plane's load as the roster does.
+    // catalogue price. A type the field greys stays listed, faded.
     private void ComposeChit(CareerSortieDraft draft, CareerAmmoPage ammo, BoardLayers layers)
     {
         int seat = _clip.Subject;
@@ -749,13 +754,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 CareerWords.Money(cost) }, Ink, bold: mounts[i] == _mount);
         }
 
-        int total = mounts.Sum(m => draft.Mount(seat, pick, m).Cost);
-        layers.Lines.Add(new BoardLine(
-            "Load cost " + CareerWords.Money(total),
-            CareerClipboard<FlightSheet>.WritingX, FootY, CareerClipboard<FlightSheet>.WritingWidth, DetailSize, BoardInk.Row, Colour: Faded)
-        {
-            Height = FootRoom - 2f,
-        });
         if (ammo.Combo(_mount) is { } field)
         {
             ComposeHold(draft, ammo, field, MountY(mounts.Count) + HoldGap, layers);

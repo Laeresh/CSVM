@@ -217,6 +217,12 @@ internal sealed class CareerPoseAid
                     break;
                 }
 
+                if (page == "flightcheck")
+                {
+                    // The captain's plane keeps rockets on its first pylon, so the roster's load cell shows both columns.
+                    state.Planes[0].Rockets[0] = CSVM.Flight.Weapons.Loadout.StockOrdnance;
+                }
+
                 _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
                 if (page != "briefing")
                 {

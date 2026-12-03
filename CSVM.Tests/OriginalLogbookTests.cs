@@ -1249,7 +1249,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheTitleCard_NamesAGeneratedWorldsPlace_AndStaysBlankWithNoName()
+    public void TheTitleCard_NamesAGeneratedWorldsPlace_AndIsNotLaidWithNoName()
     {
         var shell = Briefed(out var career);
         var contract = career.Current!.Jobs.ActiveContract!;
@@ -1257,9 +1257,9 @@ public class OriginalLogbookTests
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 0, contract: contract with { Generated = new CSVM.Mech3.GeneratedStage("desert", 5, false) }));
         Assert.Equal("THE MOJAVE DESERT", Assert.Single(TitleCard(shell).Lines).Text);
 
-        // A chapter no port flies has no name, so the card stays blank.
+        // A chapter no port flies has no name, so no card is laid.
         shell.Logbook.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 0, contract: contract with { Chapter = "C9" }));
-        Assert.Empty(TitleCard(shell).Lines);
+        Assert.DoesNotContain(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("sortie_title.png.bin", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1444,6 +1444,12 @@ public class OriginalLogbookTests
         var lines = Lines(shell);
         Assert.Contains(NetDoorAid.GuestNames[1], lines);
         Assert.Contains("Another seat flies that plane", lines);
+
+        // The lists name each other seat's holder: the host on the captain's, the other guest on its seat, the AI wingman's pilot on its own.
+        var followed = shell.Logbook.Draft!;
+        Assert.Equal(NetDoorAid.HostName, shell.Logbook.Sortie.Holder(0));
+        Assert.Equal(NetDoorAid.GuestNames[1], shell.Logbook.Sortie.Holder(2));
+        Assert.Equal(followed.State.Hands.Crew.First(c => c.Id == followed.Picks[3].Pilot).Name, shell.Logbook.Sortie.Holder(3));
         Press(shell, CareerSortieFlightCheck.ReadyKey);
         Assert.True(door.CoopReady);
         Assert.Equal("CANCEL READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
@@ -1655,7 +1661,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheChit_StepsALoadPastTypesTheHoldIsShortOf_AndAPickedLineSetsIt_WhoseCostTheRosterShows()
+    public void TheChit_StepsALoadPastTypesTheHoldIsShortOf_AndAPickedLineSetsIt_WhichTheRosterLists()
     {
         var shell = Armed(out var career, s =>
         {
@@ -1695,12 +1701,9 @@ public class OriginalLogbookTests
         Assert.Equal(CareerSortieFlightCheck.LoadKey(seat), shell.FocusedKey);
         Assert.Equal(AmmoKind.Magnesium, draft.Picks[seat].Guns[gun]);
 
-        // The roster's load cell and the chit's foot show the same sum of the mounts' costs.
-        int total = Enumerable.Range(0, CustomPlaneDef.GunSlots + 8).Sum(m => draft.Mount(seat, draft.Picks[seat], m).Cost);
-        Assert.Equal(total, draft.LoadCost(seat));
-        Assert.Contains("Cost " + CareerWords.Money(total), Lines(shell));
-        Press(shell, CareerSortieFlightCheck.LoadKey(seat));
-        Assert.Contains("Load cost " + CareerWords.Money(total), Lines(shell));
+        // The roster's load cell lists the gun's round by the game's abbreviation, on the plane's first gun's row.
+        Assert.Equal("EX", draft.LoadRows(seat)[0].Gun);
+        Assert.Contains("EX", Lines(shell));
     }
 
     [Fact]
@@ -1936,8 +1939,7 @@ public class OriginalLogbookTests
         Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(null, ending, legends.Flown!, Legends: legends)));
         Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
         Assert.Equal(0, shell.Logbook.Draft?.Story?.Mission.Seq);
-        Assert.Equal("Legends, Hawaii act: " + shell.Logbook.Draft!.Story!.Name + ".", shell.Logbook.Debrief!.ObjectiveLines[0]);
-    }
+        Assert.Equal(new[] { "Legends, Hawaii act:", shell.Logbook.Draft!.Story!.Name + "." }, shell.Logbook.Debrief!.ObjectiveLines.Take(2));    }
 
     [Fact]
     public void TheContractsAid_RefusesAnUnknownPort_AsAnUnknownPage()

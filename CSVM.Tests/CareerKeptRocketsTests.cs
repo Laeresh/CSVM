@@ -84,7 +84,6 @@ public class CareerKeptRocketsTests
         Assert.False(draft.Loaded(1, 0));
         Assert.Equal((4, 4 * state.Tunes.RocketPrice(Rocket)), draft.Mount(0, draft.Picks[0], CustomPlaneDef.GunSlots));
         Assert.Equal((0, 0), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots));
-        Assert.Equal(4 * state.Tunes.RocketPrice(Rocket), draft.LoadCost(0) - draft.LoadCost(1));
         Assert.Equal(2, draft.Left(1, draft.Picks[1], Rocket));
 
         // On the wingman's chit the rocket stays listed, greyed; on the captain's it is live.

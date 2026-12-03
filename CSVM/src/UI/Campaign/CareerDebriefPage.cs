@@ -134,8 +134,14 @@ public sealed class CareerDebriefPage
     {
         if (_contract == null)
         {
-            // A Legends mission: its act and name, then met or not; the story's own objectives are the campaign's.
-            yield return "Legends, " + (Legends?.Act.Act.Region.ToString() ?? "the story") + " act" + (MissionName is { } name ? ": " + name : string.Empty) + ".";
+            // A Legends mission: its act, its name on a line of its own (a long one fills the line), then met or not. The
+            // story's own objectives are the campaign's.
+            yield return "Legends, " + (Legends?.Act.Act.Region.ToString() ?? "the story") + " act" + (MissionName != null ? ":" : ".");
+            if (MissionName is { } name)
+            {
+                yield return name + ".";
+            }
+
             yield return _ending.PrimaryMet ? "Mission met." : "Mission not met.";
         }
         else
