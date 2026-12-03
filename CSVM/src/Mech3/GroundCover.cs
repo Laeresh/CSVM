@@ -45,6 +45,10 @@ public static class GroundCover
     /// <summary>A wheat card is whole where the eye's ray meets its face at this cosine or more, and gone by half of it.</summary>
     public const float WheatEdgeFade = 0.3f;
 
+    /// <summary>Wheat thins card by card across its band: each card dithers out over this share of it, at its own
+    /// random distance. The row lattice then never fades as one regular stripe.</summary>
+    public const float WheatThin = 0.25f;
+
     // Steeper than this (normal Y) is a bank or a wall, which grows no card.
     private const float MinUp = 0.5f;
 
@@ -72,7 +76,12 @@ public static class GroundCover
 
     /// <summary>Each cover's band, the one place to change it: inside x every card draws, past y none, dithered
     /// between. Camera distance in three dimensions, so a camera y over the ground draws none.</summary>
-    public static Vector2 Band(Cover cover) => cover == Cover.Grass ? new Vector2(160f, 240f) : new Vector2(80f, 120f);
+    public static Vector2 Band(Cover cover) => cover switch
+    {
+        Cover.Grass => new Vector2(160f, 240f),
+        Cover.Wheat => new Vector2(40f, 120f),
+        _ => new Vector2(80f, 120f),
+    };
 
     /// <summary>Whether a cover grows in rows on its texture's row map.</summary>
     public static bool InRows(Cover cover) => cover != Cover.Grass;
@@ -461,6 +470,7 @@ public static class GroundCover
         material.SetShaderParameter("sway", cover == Cover.Grass ? 3f : 1.5f);
         // A wheat card seen edge on reads as a solid slab, so it dithers out there; its crossed twin faces the eye.
         material.SetShaderParameter("edge_fade", cover == Cover.Wheat ? WheatEdgeFade : 0f);
+        material.SetShaderParameter("thin", cover == Cover.Wheat ? WheatThin : 0f);
         return material;
     }
 
@@ -476,6 +486,7 @@ public static class GroundCover
         uniform vec2 cover_band;
         uniform float sway = 1.0;
         uniform float edge_fade = 0.0;
+        uniform float thin = 0.0;
 
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
@@ -489,6 +500,12 @@ public static class GroundCover
         void vertex() {
             vec3 origin = MODEL_MATRIX[3].xyz;
             v_alpha = clamp((cover_band.y - distance(origin, CAMERA_POSITION_WORLD)) / max(cover_band.y - cover_band.x, 1.0), 0.0, 1.0);
+            if (thin > 0.0) {
+                vec3 p3 = fract(origin.xzx * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                float h = fract((p3.x + p3.y) * p3.z);
+                v_alpha = clamp((v_alpha - h * (1.0 - thin)) / thin, 0.0, 1.0);
+            }
         {{ClutterBuilder.LeanLines}}    vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             world += vec3(breeze.x, 0.0, breeze.y) * (lean * sway * (world.y - origin.y));
             world = mix(origin, world, step(0.004, v_alpha));
