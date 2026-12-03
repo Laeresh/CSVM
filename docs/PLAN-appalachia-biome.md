@@ -15,9 +15,10 @@ the models' detail beyond what the Plains reached. It follows
 
 Four pieces of machinery do not exist yet and are built here so that every biome can use them: a
 world-space line layer (rivers and rails, from #452), inland water at its own level, a forest cover,
-and a biome's own sky and light (#454). #452's body was read in this session and a read-only survey
-found no line code in the generated worlds; #454 was not opened.
-<TODO: re-verify #452 and #454 still open against `gh issue view N --json state` and the code>
+and a biome's own sky and light (#454). It also builds our own explosion, fire, smoke and debris
+effects (#455) and our own flak battery (#470), since no chapter lends this biome anything that is
+seen. #452, #454, #455 and #470 were open on GitHub when this was written, and a read-only survey found
+no line code, no inland water, no sky key and no generated flak in the tree.
 
 Out of scope: a graded road network (it stays in #452), moving trains, new career job kinds (recon
 #471, smuggling run #472 and rescue #473, filed in this session), strip mines and quarries, overcast and
@@ -35,7 +36,8 @@ on main.
   valleys, and its river and reservoir read as water with reflections, shallows and rapids.
 - Coal towns with spoil heaps, valley farms, lumber camps and pirate hideouts with a dirt landing strip
   stand in it, built from generated models with public-domain photo materials, each with a wreck and a
-  far stand-in.
+  far stand-in. No chapter lends a model: the trees, the flak battery and the sortie's dump are
+  generated too, and they burn, smoke and break up with our own effects.
 - Three set pieces: a viaduct at the water gap on every world, a rail tunnel through a ridge on about
   two worlds in three, a dam and reservoir on about half. A plane can fly through the arches and the
   tunnel.
@@ -68,17 +70,17 @@ sky in this plan.
 | 12 | Destruction | **The landmarks stand, their works are targets**: the dam's powerhouse, transformer yard and pylons, the signal box and water tower at the viaduct, parked rolling stock, the tunnel's portal works |
 | 13 | Missions | **Existing jobs, routed through the valleys**: patrols down the valleys and through the gaps, circuits round the set pieces, strikes on a hideout or a set piece's works, ground defences of a coal town. Recon, smuggling and rescue are #471, #472 and #473 |
 | 14 | Port | **Bluefield**: Coal (a new trade good) and Liquor cheap, Medicine and Machine Parts dear; region Manhattan; its nation is the atlas polygon it stands in |
+| 15 | Borrowed models | **None. Every model is built new for this biome.** The user: "Dont use C1 as borrowed chapter, rebuild the models new for this". No chapter lends a tree, a building, a flak gun, a sortie target or a water tower; the trees, the flak battery (#470) and the sortie's dump are generated |
 
-**Proposed by the orchestrator, settled by the user in A1's brief** (not decisions yet):
+## Brief verdicts (A1)
 
-| # | Question | Proposal |
+| # | Question | Decision |
 |---|---|---|
-| P1 | Biome name | `appalachia` (`ridges` is already a profile group's name) |
-| P2 | Borrowed chapter | C1: it ships firs, a flak gun (`aagun32`) and a dump (`m_build01`), so strikes have flak, which C2's biomes lack (#470). The sky is the biome's own |
-| P3 | Ridge heading | One strike direction per world, drawn from the seed, with ridges that curve, merge and end in noses |
-| P4 | Forest make-up | Oak, maple and hickory in turning colours, pine and hemlock on crests and in hollows; the species list and their shares come from the brief's pictures |
-| P5 | Rolling stock | Static, destructible coal hoppers, boxcars and a locomotive at sidings and yards |
-| P6 | Pictures | Gathered by the orchestrator from public-domain sources (FSA photographs of the coal fields at the Library of Congress, USGS and state aerial views), kept outside the repo, struck by the user |
+| 16 | Pictures | **All 44 kept**; the subjects with no picture (a still, a dirt airstrip, a supply dump, a burning spoil heap, a log pond, an Appalachian cut-over slope) are judged against the brief's descriptions |
+| 17 | Height, spacing and floors together | **The floor is capped by the spacing**: ridges 250 to 350 m (300 typical, varying about 40 m along a ridge), 2.5 to 4 km apart, a floor no wider than the spacing minus 1,700 m (minus 2,000 m for a 350 m ridge), so every flank stays within what the real ridges reach |
+| 18 | Forest make-up | **Oak forest with dead chestnuts**: oaks 40 %, maples 15 %, hickory 10 %, tulip poplar, birch and others 10 %, pines 12 %, hemlock 8 %, grey chestnut snags 5 %; red held to about a seventh of the crowns |
+| 19 | Host chapter and effects | **C2 underneath with nothing of it seen, and our own effects too** (#455): explosions, fire, smoke and debris are built for this biome. Sounds, the zeppelins and the mission scripts stay the original game's |
+| 20 | The remaining points | **Signed as proposed**: the name `appalachia`; a ridge heading per world from the seed; asymmetric ridges, the steep side the same way round on a world; crests 130 to 320 m broad; a water gap 180 to 300 m wide at the river and 600 to 900 m at half height; up to two saddles a ridge, 150 to 250 m deep; pines on dry crests and hemlock in hollows; static destructible hoppers, boxcars and a locomotive at the sidings; ground about 60 % forest, 15 % meadow, 12 % fields, the rest rock, water and built |
 
 ## ⚠ Read this before implementing anything
 
@@ -87,8 +89,8 @@ No claim here has been disproven yet. The evidence is uneven:
 | Confidence | Items | What that means for you |
 |---|---|---|
 | **Traced to an exact mechanism in code, with the data that proves it** | none | |
-| **Direction sound, magnitude a judgement call** | none | |
-| **Leads only, no mechanism yet** | A1 to G20 | Everything rests on the grilling, on `generated-biomes.md`'s recipe and on one read-only survey of the machinery. Re-read each member before building on it, and correct the recipe wherever it proves incomplete. |
+| **Direction sound, magnitude a judgement call** | B3 | The ridge targets are measured from real elevation data (A1); how they look is the user's call. |
+| **Leads only, no mechanism yet** | A2, B4 to G20, E21, E22 | Everything rests on the grilling, on `generated-biomes.md`'s recipe and on one read-only survey of the machinery. Re-read each member before building on it, and correct the recipe wherever it proves incomplete. |
 
 **⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
 worktree session here; use a local commit or a file copy. Item agents run in their own worktrees.
@@ -127,10 +129,14 @@ place to re-read, not a traced fact.
 - **Sky.** A generated world takes the borrowed chapter's sky, weather and fog unchanged; a career
   sortie rolls one of the chapter's `weather.json` files. `BiomeProfile` has no fog, haze, sun or sky
   key; its `tone` darkens and warms vertex colours only.
-- **What C1 can lend.** Firs (`firtree1`, `firtree2`, `dougfirtree1`), a flak gun and a dump for
-  sorties, a water tower (`ap_h2otwr`), a scrolling waterfall and a `river2` texture, a refinery with
-  flares. Its train runs on an authored track animation the career does not drive. No chapter ships
-  track pieces, mine buildings or broadleaf trees other than C5's `citytree`.
+- **What the chapters ship, none of it used (decision 15).** C1 has firs, a flak gun, a dump, a water
+  tower, a scrolling waterfall and a `river2` texture; its train runs on an authored track animation the
+  career does not drive. No chapter ships track pieces, mine buildings or broadleaf trees other than
+  C5's `citytree`. A host chapter's own plants come with its vegetation and are dropped with
+  `plants.drop_models`, as the Plains drop C2's palms.
+- **Sortie models come from the chapter today.** A strike's dump and flak battery are the host
+  chapter's models by name (`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`), and a chapter with
+  no gun gets no flak (`CareerSorties.cs:91`, #470). A biome cannot yet name its own.
 - **Jobs.** The board offers Patrol, Strike, Bounty, Duel, ClientDefence, ZeppelinAssault, CargoRaid,
   Escort and GroundDefence (`ContractBoard.cs:9-44`). A strike or ground defence needs the borrowed
   chapter's target models (`CareerSorties.cs:40-47`), ground the placer accepts, and settlements or pads
@@ -177,7 +183,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the reference
 
-1. ☐ The look brief, signed off
+1. ☑ The look brief, signed off
 2. ☐ Ground pictures and palette contact sheet
 
 ### Wave B, the land and its lines
@@ -202,6 +208,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☐ The generator with photo materials, and the coal-town set
 12. ☐ Farm, lumber-camp and hideout models
 13. ☐ Set-piece models: viaduct, tunnel portals, dam
+21. ☐ Our own flak battery and sortie dump (#470)
+22. ☐ Our own explosion, fire, smoke and debris effects (#455)
 
 ### Wave F, the settlement
 
@@ -223,7 +231,10 @@ B6 need B4. C7 and E11 need only A1 and run beside wave B (Blender and the veget
 world code). C8 needs B3 and C7, and should follow B4 so the forest keeps off the lines. D9 needs B3 for
 something to look at and touches no world code, so it runs beside B4 to B6; D10 needs D9 and B5 (the
 mist lies over the water). E12 and E13 need E11's pipeline. F14 needs B6 and E11; F15 needs B5; F16
-needs C8 and E12; F17 needs B5, B6 and E13. G18 needs wave F; G19 needs G18; G20 is last.
+needs C8 and E12; F17 needs B5, B6 and E13. E21 needs E11's pipeline and is numbered out of order
+because it joined the plan after the first numbering, as is E22. E22 needs E11 (the wreck pieces its
+debris throws come from the generator) and should land before F14, whose spoil heaps and stacks smoke.
+G18 needs wave F and E21; G19 needs G18; G20 is last.
 
 File contention: B3, B4, B5, B6, C8 and F14 to F17 all edit `appalachia_profile.json`, `BiomeProfile.cs`
 and `GeneratedWorld.cs`; never run two of them in parallel worktrees. E11, E12 and E13 share the
@@ -234,7 +245,38 @@ C7, D9 or wave E.
 
 # Wave A, the reference
 
-## A1 ☐ The look brief, signed off
+## A1 ☑ The look brief, signed off
+
+**Landed.** The brief is `Z:\CSVM\.scratchKeep\appalachia-brief\brief.md`, outside the repo, with its
+questions, 44 numbered public-domain or CC0 pictures (`pictures\sources.md` gives each one's source and
+licence statement), a contact sheet, and the elevation script, results and one profile plot per window.
+The user's verdicts are decisions 16 to 20 above.
+
+**Verified.** The user signed it. The numbers the later items build on, from thirteen 12 km windows at
+64 m spacing over the Pennsylvania and Virginia ridges (AWS Terrain Tiles of USGS 3DEP):
+
+| Measure | Real ridges | Target |
+|---|---|---|
+| Crest over the valley floor | Pennsylvania median 305 m, p90 405 m; Virginia median 350 m, p90 470 m | 250 to 350 m, 300 typical, varying about 40 m along a ridge |
+| Crest-to-crest spacing | 2.5 to 4.0 km at the median in seven windows, 6.4 and 7.4 km in two | 2.5 to 4 km |
+| Steep flank, mean slope | 0.21 to 0.31 at the median in twelve windows of thirteen, up to 0.47 at p90 | within that; rock only on the steepest stretches (64 m slope near 0.7) |
+| Gentle flank, mean slope | 0.14 to 0.23 at the median in most windows, 0.04 to 0.11 in three | the gentle side takes about 63 % of the two flanks' run |
+| Crest width (within 20 m of the top) | 192 m at the median in most windows, 128 m at p10 | 192 m typical, never under 128 m, up to 320 m |
+| Valley floor width | 450 to 900 m at the median in most windows, up to 1,500 m | no wider than the spacing minus 1,700 m (minus 2,000 m at 350 m) |
+| Water gap | 128 to 192 m at river level (undercounted where the river bends), 640 to 960 m at half height, cutting 250 to 530 m | 180 to 300 m at the river, 600 to 900 m at half height |
+| Saddles | 157 to 275 m deep | up to two a ridge, 150 to 250 m deep |
+| Strike | 30 to 74 degrees | any heading per world |
+
+The real tight sections already have a ridge every 2.5 to 4 km, so decision 5 copies real ridges and
+does not squeeze them. A 2.5 km spacing with a 1.5 km floor would need flanks of slope 0.84 to 1.17,
+which is why decision 17 caps the floor.
+
+Not measured: creek widths and reliable river-level gap widths (the method reads along the strike), and
+the forest's and the ground's shares, which are proposals from the literature and the geometry. No
+public-domain picture was found for a moonshine still, a dirt airstrip, a supply dump, a burning spoil
+heap, a log pond or an Appalachian cut-over slope; the brief describes them in words.
+
+**Original approach (kept for reference).**
 
 **Goal.** A brief on `generated-biomes.md`'s template that the user has signed: the land in their
 words, the decisions above, proposals P1 to P6 settled, target numbers from real elevation data, and
@@ -299,7 +341,9 @@ spacing and slope, with rounded crests, level valley floors, and low points wher
 **Evidence (confidence: lead-only).** No existing field is parallel (survey, Fields). The recipe prefers
 a world-space field over tile classes, and the Plains run one plain tile class under fields.
 
-**Approach.** One valley tile class at a height well over `beach_top`, and a new directional ridge
+**Approach.** The targets are A1's table and decisions 17 and 20: asymmetric ridges with the steep side
+the same way round on a world, the floor capped by the spacing, up to two saddles a ridge. One valley
+tile class at a height well over `beach_top`, and a new directional ridge
 field as a profile group that lays nothing in the other profiles: a strike heading drawn from the seed,
 ridge lines spaced by a jittered period across the strike, each line bent by low-frequency noise along
 its length so ridges curve, pinch, merge and end in noses, a rounded crest profile with a flank slope
@@ -356,7 +400,7 @@ rapids at the gaps and banks that blend into the ground, and the layer can hold 
 reservoir. The Deck draws a simpler water inside its budget.
 
 **Evidence (confidence: lead-only).** One water level exists, at y = 0, and the Enhanced ocean is built
-only on a sea-level sheet (survey, Water). C1 ships a scrolling waterfall and a `river2` texture.
+only on a sea-level sheet (survey, Water). The water's textures are generated; no chapter's are used.
 
 **Approach.** A water surface mesh along each river line at the bed's level plus a depth, descending
 with it, and a level polygon for a lake. Read `Ocean.cs` and its shader before choosing between reusing
@@ -412,10 +456,11 @@ stand-in and colour variants, pass the user's contact sheet.
 the Plains' cottonwood, cedar and dead tree and C3's crowns; the chapters ship no broadleaf tree but
 C5's `citytree`.
 
-**Approach.** Add the broadleaf species and a pine to the generator, with crown colour drawn per tree
+**Approach.** Add the broadleaf species, a pine and a hemlock to the generator (no chapter's fir is
+used, decision 15), with crown colour drawn per tree
 from a palette that runs green through ochre and rust to red, so one model set gives the turning forest.
-Render a contact sheet at near and far distances beside the brief's pictures.
-<TODO: species list and shares, from A1 (proposal P4)>
+Render a contact sheet at near and far distances beside the brief's pictures. The species and their
+shares are decision 18; the grey chestnut snag is a dead-tree model.
 
 **Model recommendation.** high.
 
@@ -571,6 +616,64 @@ in a live `--fly` session.
 **⚠ Traps.** A one-frame harness can miss enabled collision shapes; settle a collider claim in a live
 session.
 
+## E21 ☐ Our own flak battery and sortie dump (#470)
+
+**Goal.** A generated flak battery and a generated supply dump stand in for the chapter models a
+sortie places, so a strike or a ground defence over this biome has flak that fires and can be
+destroyed, and no chapter model appears in it.
+
+**Evidence (confidence: lead-only).** Decision 15. A sortie copies the host chapter's models by name
+(`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`) and sets `MaxFlakBatteries` to 0 where the
+chapter ships no gun (`CareerSorties.cs:91`). #470 asks for a battery of our own built as the Plains
+models are, with a wreck, a far stand-in and a destructible definition built in code, firing as a
+chapter AA gun does with the same gunner AI and the same `flak_battery` value.
+<TODO: how a chapter AA gun's turret and gunner are bound to its model, and what a generated model
+needs to take that binding>
+
+**Approach.** Build the battery (sandbagged gun pit, gun on a turning mount, ammunition stack) and a
+dump (stacked crates, drums and a tarpaulin shelter) on E11's pipeline. Let a biome's profile name its
+own sortie models, falling back to the chapter's where it names none, so every other world places what
+it places today. #470's wider ask (C5 and the desert and the Plains getting the battery) stays with the
+issue; this item makes it possible and turns it on here only.
+
+**Model recommendation.** high. The gun has to aim and fire, which no generated model does yet.
+
+**Verify.** A threat 2 or 3 strike and a ground defence over the biome each place batteries that fire
+at the player and die into their wreck, in a live session; the career-worlds suite; sorties over the
+chapters and the other biomes place the same models at the same seeds as before.
+
+**⚠ Traps.** The career branch owns `CareerSorties.cs`; announce the change to the Career-Mode session
+before it lands. A changed model table moves no draw only if the fallback path draws exactly as today.
+
+## E22 ☐ Our own explosion, fire, smoke and debris effects (#455)
+
+**Goal.** The biome's models die with effects of our own: fireballs, fire, smoke columns and debris
+thrown from the wreck pieces, named in one place per model, with the standing smoke of a spoil heap
+and a stack built from the same parts. No chapter's effect shows over this biome.
+
+**Evidence (confidence: lead-only).** Decision 19. #455 asks for generated effects a destructible
+definition names in place of a chapter's `large_fireball` or `large_black_smokeball`, death animations
+beyond the chapters' set (debris from wreck pieces the generator exports, collapses, blast damage passed
+to neighbours), and one place per model that names its effects, which the Plains' destructible
+definitions already have with the borrowed names.
+<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), what the
+Plains' definitions name today, and which of plane, weapon and zeppelin effects over this biome are in
+scope: the decision covers what the biome's own models do, and a shot-down plane's explosion is the
+original game's until the user says otherwise>
+
+**Approach.** Start with a prototype of one fireball, one smoke column and one debris throw on a coal
+house, shown beside the original effect at the same framing for the user's verdict. Then build the set
+and point this biome's definitions at it. The chapters and the other biomes keep the borrowed effects.
+
+**Model recommendation.** max. A new effects path, judged against the original game's look.
+
+**Verify.** A montage of each effect beside the original's; the user's verdict; debris and chain damage
+deterministic across two runs of one seed; frame time on both machines with several models burning; the
+chapters' goldens unchanged.
+
+**⚠ Traps.** The original game's effects are the look reference. Debris and chain damage are simulation
+state and must stay deterministic. Effects that reach a chapter move its goldens.
+
 # Wave F, the settlement
 
 ## F14 ☐ Coal towns and their spoil heaps
@@ -691,7 +794,7 @@ The other biomes' lanes must not change.
 ## G19 ☐ The Bluefield port, and every career job flown
 
 **Goal.** Bluefield is on the career's map and its board offers the biome's contracts; Coal is a trade
-good; every job the borrowed chapter flies flies over the biome.
+good; every job the board offers flies over the biome.
 
 **Evidence (confidence: lead-only).** Decision 14. Port rows, `GoodsKind` and nation rows are appended
 so saved indices stand; each `cheap` kind must be some other port's `dear`.
