@@ -63,11 +63,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private const float HoldHeads = 32f;
     private const float FootRoom = 30f;
 
-    // The room a pad's button takes beside the mount it stands on.
-    private const float GlyphRoom = 16f;
+    // The room the pad's sideways glyph takes at the right of the load it steps, a gap from the load's words included.
+    private const float GlyphRoom = 22f;
 
     // The chit's columns on the writing: each one's left and width, a figure's right-justified.
-    private static readonly (float X, float Width)[] MountColumns = { (0f, 118f), (120f, 128f), (250f, 50f), (302f, 53f) };
+    private static readonly (float X, float Width)[] MountColumns = { (0f, 140f), (142f, 160f), (304f, 51f) };
     private static readonly (float X, float Width)[] HoldColumns = { (0f, 100f), (102f, 50f), (154f, 50f), (206f, 44f), (252f, 52f), (306f, 49f) };
 
     private readonly CareerClipboard<FlightSheet> _clip;
@@ -410,17 +410,12 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
     }
 
-    // A pad's buttons on the line at `y` of the mount it stands on. A, which opens the mount's list, stands ahead of its name.
-    // The d-pad's left and right, which step it, stand at either edge of its load's field.
-    private static void PadButtons(BoardLayers layers, string mount, string load, float y)
+    // The pad's mount's load on the line at `y`, and the d-pad's left and right that step it at the field's right edge.
+    private static void PadButtons(BoardLayers layers, string load, float y)
     {
-        float left = CareerClipboard<FlightSheet>.WritingX, x = left + MountColumns[1].X, width = MountColumns[1].Width;
-        Write(layers, mount, left + GlyphRoom, y, MountColumns[0].Width - GlyphRoom, DetailSize, bold: true, Ink);
-        Write(layers, load, x + GlyphRoom, y, width - (2f * GlyphRoom), DetailSize, bold: true, Ink);
-        foreach (var (glyph, at) in new[] { (ControlGlyphs.PadA, left), (ControlGlyphs.PadLeft, x), (ControlGlyphs.PadRight, x + width - GlyphRoom) })
-        {
-            layers.Lines.Add(new BoardLine(BoardLine.GlyphSlot, at, y, 0f, DetailSize, BoardInk.Row, Colour: Ink) { Glyph = glyph });
-        }
+        float x = CareerClipboard<FlightSheet>.WritingX + MountColumns[1].X, width = MountColumns[1].Width;
+        Write(layers, load, x, y, width - GlyphRoom, DetailSize, bold: true, Ink);
+        layers.Lines.Add(new BoardLine(BoardLine.GlyphSlot, x + width - GlyphRoom + 4f, y, 0f, DetailSize, BoardInk.Row, Colour: Ink) { Glyph = ControlGlyphs.PadSideways });
     }
 
     // The three cells' columns across the writing, right of the seat's number.
@@ -763,16 +758,16 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
     }
 
-    // The chit: its heading, each mount's load, count and cost, then the focused mount's list of what the hold has. A line
+    // The chit: its heading, each mount's load and count, then the focused mount's list of what the hold has. A line
     // gives the type's figures from the game's weapon data, the stock left once every flying plane is loaded, and the
-    // catalogue price. A type the field greys stays listed, faded. With the `pad` on the edited mount, its buttons stand round it.
+    // catalogue price. A type the field greys stays listed, faded. With the `pad` on the edited mount, its load shows the step glyph.
     private void ComposeChit(CareerSortieDraft draft, CareerAmmoPage ammo, BoardLayers layers, bool pad)
     {
         int seat = _clip.Subject;
         var pick = ammo.Loadout;
         CareerClipboard<FlightSheet>.Heading(layers, "ARMOURER'S CHIT",
             string.Format(CultureInfo.InvariantCulture, "Seat {0}, {1}", seat + 1, draft.State.Planes[pick.Plane].Build.Name));
-        TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { "MOUNT", "LOAD", "COUNT", "COST" }, Faded, bold: true);
+        TableLine(layers, MountColumns, 2, CareerClipboard<FlightSheet>.Sheet.Y + 36f, new[] { "MOUNT", "LOAD", "COUNT" }, Faded, bold: true);
         var mounts = Mounts(ammo);
         float x = CareerClipboard<FlightSheet>.WritingX - 4f, width = CareerClipboard<FlightSheet>.WritingWidth + 8f;
         for (int i = 0; i < mounts.Count; i++)
@@ -782,13 +777,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 layers.Fills.Add(new BoardFill(x, MountY(i) - 1f, width, LinePitch, 255, 255, 255, 0.35f));
             }
 
-            var (count, cost) = draft.Mount(seat, pick, mounts[i]);
+            var (count, _) = draft.Mount(seat, pick, mounts[i]);
             bool buttons = pad && mounts[i] == _mount;
-            TableLine(layers, MountColumns, 2, MountY(i), new[] { buttons ? string.Empty : ammo.Mount(mounts[i]), buttons ? string.Empty : ammo.Combo(mounts[i])!.Text,
-                count.ToString(CultureInfo.InvariantCulture), CareerWords.Money(cost) }, Ink, bold: mounts[i] == _mount);
+            TableLine(layers, MountColumns, 2, MountY(i), new[] { ammo.Mount(mounts[i]), buttons ? string.Empty : ammo.Combo(mounts[i])!.Text,
+                count.ToString(CultureInfo.InvariantCulture) }, Ink, bold: mounts[i] == _mount);
             if (buttons)
             {
-                PadButtons(layers, ammo.Mount(mounts[i]), ammo.Combo(mounts[i])!.Text, MountY(i));
+                PadButtons(layers, ammo.Combo(mounts[i])!.Text, MountY(i));
             }
         }
 

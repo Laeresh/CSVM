@@ -135,8 +135,10 @@ internal sealed class LogbookMotion
     /// <summary>One pulse of the picked port's ring.</summary>
     public const double PulseTime = 1.8;
 
-    /// <summary>A voyage's glide on the Chart, whatever its days. TUNE.</summary>
-    public const double VoyageTime = 2.5;
+    /// <summary>A voyage's glide on the Chart: the km it covers in a second, and its shortest and longest glide. TUNE.</summary>
+    public const double VoyagePace = 700.0;
+    public const double VoyageShortest = 1.0;
+    public const double VoyageLongest = 4.0;
 
     private double? _pin;
     private double _now;
@@ -233,6 +235,9 @@ internal sealed class LogbookMotion
 
     /// <summary>CSS's <c>ease-in-out</c>, the prototype's leaf, and a clipboard sheet's flip.</summary>
     public static float EaseInOut(float p) => Ease(p, 0.42f, 0f, 0.58f, 1f);
+
+    /// <summary>The glide of a voyage of <paramref name="km"/>, so a short hop lands quickly and a long voyage takes longer.</summary>
+    public static double VoyageTime(double km) => Math.Clamp(km / VoyagePace, VoyageShortest, VoyageLongest);
 
     /// <summary>The frame of a strip of <paramref name="frames"/> that poses <paramref name="along"/> of its motion: -1 for the
     /// still art of its start, <paramref name="frames"/> for its end. Frame k poses (k + 1) / (frames + 1) of the way.</summary>

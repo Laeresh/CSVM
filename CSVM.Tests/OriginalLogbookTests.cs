@@ -507,22 +507,34 @@ public class OriginalLogbookTests
         var from = career.Current!.Voyage.Moored;
         var to = CareerPorts.Of("hollywood")!;
         shell.Compose();
-        motion.Pin = LogbookMotion.VoyageTime / 2d;
+        motion.Pin = LogbookMotion.VoyageTime(CareerTravel.Km(from, to)) / 2d;
         Press(shell, CareerChartPage.PortRowPrefix + PortIndex("hollywood"));
         Press(shell, CareerChartPage.TravelKey);
 
-        // Halfway the zeppelin flies between the two ports' moorings and the rail reads the voyage's middle day.
+        // Halfway the zeppelin flies nose first between the two moorings and the rail reads the voyage's middle day.
+        // The moored note waits for the landing.
         Assert.Equal(("hollywood", 6), (career.Current.Voyage.Moored.Id, career.Current.Day));
         var zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
         Assert.InRange(zeppelin.X, Math.Min(a.X, b.X) + 1f, Math.Max(a.X, b.X) - 1f);
+        Assert.Equal(MathF.Atan2(b.X - a.X, a.Y - b.Y) / MathF.Tau, zeppelin.Revs, 4);
         Assert.Contains("Day 3, week 1", Lines(shell));
+        Assert.DoesNotContain("Moored at Hollywood", Lines(shell));
 
-        // A press lands it: the rail reads the arrival's day and the zeppelin stands moored.
+        // A press lands it: the rail reads the arrival's day, the zeppelin stands moored and the note is laid.
         shell.Step(new MenuCommands { Accept = true });
         Assert.Contains("Day 6, week 1", Lines(shell));
+        Assert.Contains("Moored at Hollywood", Lines(shell));
         zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         Assert.Equal(CareerChartPage.Sheets.Lifted(to).X, zeppelin.X);
+    }
+
+    [Fact]
+    public void AVoyagesGlide_GrowsWithItsDistance_BetweenItsBounds()
+    {
+        Assert.Equal(LogbookMotion.VoyageShortest, LogbookMotion.VoyageTime(0d));
+        Assert.True(LogbookMotion.VoyageTime(2000d) > LogbookMotion.VoyageTime(1000d));
+        Assert.Equal(LogbookMotion.VoyageLongest, LogbookMotion.VoyageTime(100000d));
     }
 
     [Fact]
@@ -1789,11 +1801,11 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(Field(CustomPlaneDef.GunSlots), shell.FocusedKey);
 
-        // On the pad the focused mount carries A, and the d-pad's left and right either side of its load.
+        // On the pad the focused mount's load carries the d-pad's left and right.
         Assert.DoesNotContain(shell.Compose().Overlays.SelectMany(o => o.Lines), l => l.Glyph != null);
         shell.Step(new MenuCommands { MoveY = -1, OnPad = true });
         var glyphs = shell.Compose().Overlays.SelectMany(o => o.Lines).Select(l => l.Glyph).OfType<GlyphKey>().ToList();
-        Assert.Equal(new[] { ControlGlyphs.PadA, ControlGlyphs.PadLeft, ControlGlyphs.PadRight }, glyphs);
+        Assert.Equal(new[] { ControlGlyphs.PadSideways }, glyphs);
     }
 
     [Fact]

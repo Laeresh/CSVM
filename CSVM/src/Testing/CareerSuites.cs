@@ -3589,7 +3589,7 @@ internal static class CareerSuites
         // B13: dead engines strike its colours instead of winning.
         var struck = hulls.HullPositionAt(index)!.Value;
         FlyLive(session, 1f);
-        ctx.Check(hulls.EnginesDead(def.Node) && hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("STRIKES ITS COLOURS"),
+        ctx.Check(hulls.EnginesDead(def.Node) && hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("BOARD UNDER"),
             $"every engine dead strikes the target's colours and the sortie flies on ({hulls.MotionFor(def.Node)?.AliveEngines} engine(s) live, {career.Ending}): {HudLines(captain)}");
         ctx.Check(hulls.HullPositionAt(index)!.Value.DistanceTo(struck) < 0.01f && !broadside.CannonsEngaged && guns.All(g => !g.Activated),
             $"the surrendered hull holds on its route (moved {hulls.HullPositionAt(index)!.Value.DistanceTo(struck):0.00} m in 1 s), its broadside disengaged and its {guns.Count} guns off");
@@ -3787,7 +3787,7 @@ internal static class CareerSuites
             StepLive(session);
         }
 
-        ctx.Check(hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("STRIKES ITS COLOURS"),
+        ctx.Check(hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("BOARD UNDER"),
             $"every engine dead strikes the transport's colours and the raid flies on ({career.Ending}): {HudLines(captain)}");
 
         // The boarding point is the side crane's hook, marked for the captain on the player's team.

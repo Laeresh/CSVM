@@ -113,7 +113,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
     internal int? Day => Glide is { } p && _voyage is { } voyage ? voyage.Day + (int)MathF.Round(p * voyage.Days) : null;
 
     // How far the zeppelin has glided on its voyage, eased, or null when none glides.
-    private float? Glide => _voyage != null && Chrome.Motion.Progress(LogbookArrival.Voyage, 0d, LogbookMotion.VoyageTime) is var p && p < 1f
+    private float? Glide => _voyage is { } voyage
+        && Chrome.Motion.Progress(LogbookArrival.Voyage, 0d, LogbookMotion.VoyageTime(CareerTravel.Km(voyage.From, voyage.To))) is var p && p < 1f
         ? LogbookMotion.EaseInOut(p) : null;
 
     /// <summary>Where a port's tag body stands: left of the pin and below it, else right-below, left-above or
@@ -234,12 +235,12 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
-        // On a voyage the zeppelin glides from its last port to the new one, which stands ringed at the route's end.
+        // On a voyage the zeppelin glides nose first from its last port to the new one, which stands ringed at the route's end.
         if (Glide is { } p && _voyage is { } voyage)
         {
             var (from, to) = (CareerChartPage.Sheets.Lifted(voyage.From), CareerChartPage.Sheets.Lifted(voyage.To));
             CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, voyage.To, 0f, null, Chrome.Motion.March,
-                (from.X + ((to.X - from.X) * p), from.Y + ((to.Y - from.Y) * p)));
+                (from.X + ((to.X - from.X) * p), from.Y + ((to.Y - from.Y) * p)), MapSheets.Course(from, to));
             return;
         }
 
@@ -417,8 +418,13 @@ internal sealed class CareerChartPage : CareerLogbookPage
         Paper(motion, layers, 2, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
         ComposeWatches(layers, state, Watches, (i, card) => DropNote(motion, card, 3 + i), motion.Hands);
 
-        var moored = CareerMapContent.StatusLines(state, _trip);
-        Paper(motion, layers, 5, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
+        // The moored note names the new port, so it waits for the gliding zeppelin to land there.
+        if (Glide == null)
+        {
+            var moored = CareerMapContent.StatusLines(state, _trip);
+            Paper(motion, layers, 5, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
+        }
+
         if (picked != null)
         {
             // TRAVEL stands on the tag, so it turns with the tag's card.

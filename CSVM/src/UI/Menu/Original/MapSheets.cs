@@ -109,6 +109,10 @@ internal sealed class MapSheets
         _sheets = sheets.Length > 0 ? sheets : throw new ArgumentException("A map needs a sheet", nameof(sheets));
     }
 
+    /// <summary>The turn, in revolutions clockwise from north, of the zeppelin's icon flying from <paramref name="from"/> to
+    /// <paramref name="to"/> on the chart, whose y runs down.</summary>
+    public static float Course((float X, float Y) from, (float X, float Y) to) => MathF.Atan2(to.X - from.X, from.Y - to.Y) / MathF.Tau;
+
     /// <summary>The window a port's pin stands in.</summary>
     public MapWindow WindowOf(Port port)
     {
@@ -155,9 +159,10 @@ internal sealed class MapSheets
     /// <paramref name="picked"/> ringed, with the zeppelin's icon level above the moored city, <paramref name="bob"/> lower.
     /// A <paramref name="pulse"/> phase, 0 to 1, spreads a fading ring from the picked city. Given a <paramref name="march"/>,
     /// a dashed pencil route runs from the zeppelin to the picked city, its dashes that far along it. A <paramref name="sailing"/>
-    /// zeppelin stands there instead, on a voyage, its route running on to the picked city.</summary>
+    /// zeppelin stands there instead, on a voyage, its route running on to the picked city. The icon turns
+    /// <paramref name="course"/> revolutions clockwise from north, facing east while moored.</summary>
     public void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, float bob = 0f, float? pulse = null, float? march = null,
-        (float X, float Y)? sailing = null)
+        (float X, float Y)? sailing = null, float course = 0.25f)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
@@ -200,7 +205,7 @@ internal sealed class MapSheets
             CareerSortieBriefing.Dashes(layers, (zx, zy), PinAt(picked), RouteFrom, RouteTo, run);
         }
 
-        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy + bob, Centered: true, Revs: 0.25f, Scale: ZeppelinScale));
+        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy + bob, Centered: true, Revs: course, Scale: ZeppelinScale));
     }
 
     /// <summary>Where the zeppelin's icon stands moored at <paramref name="port"/>: level just above its city.</summary>

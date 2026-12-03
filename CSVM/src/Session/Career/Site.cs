@@ -402,7 +402,7 @@ internal sealed class Site
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);
                 string dock = _hookpoint != null ? "ITS CRANE HOOK" : _bay != null ? "ITS CARGO BAY" : "IT";
-                _post($"THE ZEPPELIN STRIKES ITS COLOURS: BOARD UNDER {dock}");
+                _post($"BOARD UNDER {dock}");
                 Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern under {dock.ToLowerInvariant()} on {Boarding.Approach.Anim}'s approach");
             }
 

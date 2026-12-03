@@ -997,7 +997,7 @@ the host shows no sortie and for LAST SORTIE. A guest's picked pilot rides on
 **The user's look, applied.** The roster's load cell is two columns, a row per gun and hardpoint: the gun's round by the
 game's abbreviation (`IDS_AMMOABBRNAME`: Slug, DD, AP, EX) and the hardpoint's rocket by its dropdown word, the
 two-word ones as AP and HE; an empty rack or a missing mount is blank. The cell and the chit's foot no longer show a
-cost, since the hold's stock is paid for (`LoadCost` is gone; the chit's COST column stays). A seat the mission does
+cost, since the hold's stock is paid for (`LoadCost` and the chit's COST column are gone). A seat the mission does
 not author reads "No seat". On a guest, the plane and pilot lists name an AI wingman's seat by its pilot; the host
 holds the captain's seat and a guest its own.
 
@@ -1084,8 +1084,8 @@ docking hook's "slower than 220mph" (the prompt names the control and the action
 The sweep removes the plainly explanatory sentences on the career pages and lists the doubtful ones for the user.
 
 **Landed.** The rule is PROJECT_CONTEXT.md's "UI text is labels, figures, and refusals"; the skill moved into the repo
-pointing at it, its colon ban and icon-led lines dropped. The four named texts are gone. The boarding prompt reads "THE
-ZEPPELIN STRIKES ITS COLOURS: BOARD UNDER ITS CRANE HOOK", and a plane on the approach above 220 mph gets "TOO FAST TO
+pointing at it, its colon ban and icon-led lines dropped. The four named texts are gone. The boarding prompt reads "BOARD
+UNDER ITS CRANE HOOK", and a plane on the approach above 220 mph gets "TOO FAST TO
 BOARD" once a pass (`Boarding.TooFast`). The sweep also removed the Aircraft sheet's sell sum, the gas cells' repair
 tags, "Repair one in the hangar.", the salvage's "The employer takes the rest.", "The shop is idle.", "There is room
 for it on the deck.", the empty shelf's, recruits' and standing's lines, "this plane stays home" and "its pages stay to
@@ -1099,8 +1099,8 @@ button glyphs show beside the focused field.
 
 **Landed.** Under the pointer only a click picks the armourer's chit's mount, so a hover crossing the mounts on its way
 to the list leaves it standing. Keys and pad step the mounts with the list following; A on a mount moves the focus into
-its list at its load, and a pick or B returns it to the mount. On the pad the focused mount draws A before its name and
-the d-pad's left and right either side of its load. The chit draws its own rows, so the campaign's Ammo Selection is
+its list at its load, and a pick or B returns it to the mount. On the pad the focused mount draws the d-pad's sideways
+glyph (`ControlGlyphs.PadSideways`) at the right of its load. The chit has no COST column. The chit draws its own rows, so the campaign's Ammo Selection is
 unchanged. Pose `career:flight-chit-pad`.
 
 ## E46 ◐ The zeppelin gliding along its route on the chart
@@ -1108,9 +1108,10 @@ unchanged. Pose `career:flight-chit-pad`.
 **Goal.** A voyage moves the zeppelin's marker along its route to the new port over a few seconds while the days tick on
 the timeline; a click skips to the end.
 
-**Landed.** TRAVEL moors the career at once; the chart's zeppelin then glides from the old mooring to the new over 2.5 s
-(`LogbookMotion.VoyageTime`, TUNE) while the rail's day counts up. Any press, Back or tab step lands it. The event the
-trip rolled waits for the landing.
+**Landed.** TRAVEL moors the career at once; the chart's zeppelin then glides from the old mooring to the new, nose along
+its course, for a time set by the trip's distance (`LogbookMotion.VoyageTime`: `VoyagePace`, 1 s to 4 s, TUNE) while
+the rail's day counts up. Any press, Back or tab step lands it. The event the trip rolled and the moored note wait for
+the landing.
 
 ## E47 ◐ The page flip showing the real pages
 

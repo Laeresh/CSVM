@@ -44,10 +44,9 @@ public static class ControlGlyphs
     /// <summary>The Start button, likewise read raw.</summary>
     public static readonly GlyphKey PadStart = new(ControlKind.Button, (int)JoyButton.Start, 0);
 
-    /// <summary>The d-pad's left and right, a menu's sideways step.</summary>
-    public static readonly GlyphKey PadLeft = new(ControlKind.Button, (int)JoyButton.DpadLeft, 0);
-
-    public static readonly GlyphKey PadRight = new(ControlKind.Button, (int)JoyButton.DpadRight, 0);
+    /// <summary>The d-pad's left and right together as one picture, a menu's sideways step. It is
+    /// the left arm's key with both directions named, which no binding does.</summary>
+    public static readonly GlyphKey PadSideways = new(ControlKind.Button, (int)JoyButton.DpadLeft, 0, HatDirection.Left | HatDirection.Right);
 
     private static ControlGlyphSet _set = new PromptFontGlyphs();
 
@@ -288,7 +287,7 @@ public sealed class PromptFontGlyphs : ControlGlyphSet
                 JoyButton.RightShoulder => '↙',
                 JoyButton.DpadUp => '↟',
                 JoyButton.DpadDown => '↡',
-                JoyButton.DpadLeft => '↞',
+                JoyButton.DpadLeft => key.Direction == (HatDirection.Left | HatDirection.Right) ? '↢' : '↞',
                 JoyButton.DpadRight => '↠',
                 _ => '\0',
             };
@@ -337,7 +336,7 @@ public sealed class PromptFontGlyphs : ControlGlyphSet
             JoyButton.Guide => "GUIDE",
             JoyButton.DpadUp => "UP",
             JoyButton.DpadDown => "DOWN",
-            JoyButton.DpadLeft => "LEFT",
+            JoyButton.DpadLeft => key.Direction == HatDirection.None ? "LEFT" : "LEFT RIGHT",
             JoyButton.DpadRight => "RIGHT",
             _ => "#" + index,
         };
