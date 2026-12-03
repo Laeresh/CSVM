@@ -249,6 +249,7 @@ public static class SuiteCatalog
         "career-relaunch",
         "career-weather",
         "career-worlds",
+        "career-zeppelin-heights",
         "city-buildings",
         "city-dressing",
         "city-ground",

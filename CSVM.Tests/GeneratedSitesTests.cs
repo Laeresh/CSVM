@@ -270,6 +270,23 @@ public class GeneratedSitesTests
         Assert.Equal(GeneratedSites.From(grid).Routes.Select(r => r.Net), catalogue.Routes.Select(r => r.Net));
     }
 
+    /// <summary>G65: a hull's route never flies under its record's own height. C2's cargozep2 keeps its 475 m where the lane
+    /// clearance alone sat lower. A record under the lane level changes nothing.</summary>
+    [Fact]
+    public void AHullFliesNoLowerThanItsRecord()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 1)!;
+        var low = GeneratedSites.From(grid, hulls: Borrowed);
+        var high = GeneratedSites.From(grid, hulls: Borrowed.Select(z => z with { Position = z.Position with { Y = 475f } }));
+        Assert.All(low.Zeppelins, z => Assert.True(z.Position.Y < 475f, $"{z.Node} already at {z.Position.Y:0} m, so the record height is untested"));
+        Assert.All(high.Zeppelins, z =>
+        {
+            Assert.Equal(475f, z.Position.Y);
+            Assert.All(z.Route!.Points, p => Assert.Equal(475f, p.Y));
+        });
+        Assert.Equal(low.Zeppelins.Select(z => (z.Position with { Y = 0f }, z.Net)), high.Zeppelins.Select(z => (z.Position with { Y = 0f }, z.Net)));
+    }
+
     /// <summary>A generated site's route moves the record onto it, so the hull flies it rather than its chapter net.
     /// A chapter's site keeps the record as it is.</summary>
     [Fact]

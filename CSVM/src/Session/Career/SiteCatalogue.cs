@@ -64,6 +64,10 @@ public sealed class SiteCatalogue
     /// world has no friendly or cargo record of its own. Every zeppelin assault's target.</summary>
     public const string ClientFallbackNode = "multiplayer1zep";
 
+    /// <summary>How near two hulls' record starts lie when they share one berth, metres. C5's M02 Arcadia and M03 cargozep2
+    /// start 1.6 m apart at the terminal tower.</summary>
+    public const float BerthMetres = 10f;
+
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins,
         IReadOnlyList<LandmarkSite>? landmarks = null, IReadOnlyList<PadSite>? pads = null, IReadOnlyList<SettlementSite>? settlements = null)
     {
@@ -111,8 +115,9 @@ public sealed class SiteCatalogue
     /// which every world's <c>IA1</c> arms with three cannons a side. Null on a world without its record.</summary>
     public ZeppelinSite? Assault { get; }
 
-    /// <summary>The transport a cargo raid boards (phase 4 B11). It is the first cargo hull authored
-    /// <c>"enemy"</c>, else the first not authored <c>"ally"</c>, else <see cref="Assault"/>'s hull.
+    /// <summary>The transport a cargo raid boards (phase 4 B11). It is a cargo hull authored <c>"enemy"</c>, else one not
+    /// authored <c>"ally"</c>, else <see cref="Assault"/>'s hull. Among those, one not moored at a berth
+    /// (<see cref="BerthMetres"/>) and then the highest record flies (G65), the first harvested on a tie.
     /// An ally's cargo hull is a client's, never a raid's.</summary>
     public ZeppelinSite? Cargo { get; }
 
@@ -231,8 +236,10 @@ public sealed class SiteCatalogue
     private static ZeppelinSite? CargoOf(IReadOnlyList<ZeppelinSite> zeppelins)
     {
         bool Is(ZeppelinSite z, string team) => string.Equals(z.Team, team, StringComparison.OrdinalIgnoreCase);
+        // G65: a hull starting where another hull's record also starts is moored at a berth (C5's terminal tower).
+        bool Berthed(ZeppelinSite z) => zeppelins.Any(o => o.Node != z.Node && o.Position.DistanceTo(z.Position) < BerthMetres);
         var cargo = zeppelins.Where(z => z.Node.Contains("cargo", StringComparison.OrdinalIgnoreCase) && !Is(z, "ally")).ToList();
-        return cargo.OrderBy(z => Is(z, "enemy") ? 0 : 1).Cast<ZeppelinSite?>().FirstOrDefault();
+        return cargo.OrderBy(z => Is(z, "enemy") ? 0 : 1).ThenBy(Berthed).ThenByDescending(z => z.Position.Y).Cast<ZeppelinSite?>().FirstOrDefault();
     }
 
     private static float Flat(Vector3 a, Vector3 b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Z - b.Z) * (a.Z - b.Z));

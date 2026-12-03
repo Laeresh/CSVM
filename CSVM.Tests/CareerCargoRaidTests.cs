@@ -74,6 +74,20 @@ public class CareerCargoRaidTests
     }
 
     [Fact]
+    public void AmongEnemyTransports_TheRaidBoardsOneOffABerth_ThenTheHighestFlying()
+    {
+        // C5's records (G65): M03's cargozep1 skims the river at 100 m, cargozep2 starts at the terminal M02's Arcadia moors at.
+        var arcadia = new ZeppelinSite(new Vector3(-10503.9f, 250f, -5859.9f), 0f, "M2Arcadia", "workersvoyagezep", "M02", "ally");
+        var low = new ZeppelinSite(new Vector3(-11491.1f, 100f, -11651.1f), 180f, "M3Cargo1", "cargozep1", "M03", "enemy");
+        var berthed = new ZeppelinSite(new Vector3(-10503.1f, 250f, -5858.5f), 90f, "M3Cargo2", "cargozep2", "M03", "enemy");
+        var open = new ZeppelinSite(new Vector3(-3288.9f, 250f, -5116.1f), 140f, "M3Cargo3", "cargozep3", "M03", "enemy");
+
+        Assert.Equal(open, Catalogue(arcadia, low, berthed, open).Cargo);
+        Assert.Equal(low, Catalogue(arcadia, low, berthed).Cargo);
+        Assert.Equal(berthed, Catalogue(berthed, low).Cargo);
+    }
+
+    [Fact]
     public void TheGenerator_FliesTheTransportOnItsRecord_WithAnEscort_AndBoardingAsItsOnePrimary()
     {
         var hull = Site("cargozep1", "M01") with { Position = new Vector3(-6288f, 300f, -7700f) };
@@ -171,8 +185,8 @@ public class CareerCargoRaidTests
         Assert.Equal((spec.EnemyZeppelin!.Value.Position.X, spec.EnemyZeppelin.Value.Position.Z), CareerSortieDraft.Marks(spec)[0]);
     }
 
-    // The provisional call per world: C2's and C5's enemy cargo hulls and C3's unauthored one.
-    // A world with none or only an ally's (C4) flies multiplayer1zep. Each flies a chapter net.
+    // The provisional call per world: C2's and C5's enemy cargo hulls and C3's unauthored one. C5's is M03's cargozep3 at
+    // 250 m (G65). A world with none or only an ally's (C4) flies multiplayer1zep. Each flies a chapter net.
     [ExtractedDataTheory]
     [InlineData("C1", SiteCatalogue.ClientFallbackNode, "IA1")]
     [InlineData("C1B", SiteCatalogue.ClientFallbackNode, "IA1")]
@@ -181,7 +195,7 @@ public class CareerCargoRaidTests
     [InlineData("C2B", SiteCatalogue.ClientFallbackNode, "IA1")]
     [InlineData("C3", "cargozep1", "M01")]
     [InlineData("C4", SiteCatalogue.ClientFallbackNode, "IA1")]
-    [InlineData("C5", "cargozep1", "M03")]
+    [InlineData("C5", "cargozep3", "M03")]
     public void EachWorld_HasItsTransport(string chapter, string node, string mission)
     {
         var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);

@@ -296,7 +296,8 @@ public static class GeneratedSites
 
     // Each borrowed record, one per hull node, re-placed on a lane route of loops alone, the lowest-flying first. Its route
     // flies level, clear of the ground within HullLook of every point and MooringLook of its start, the route's most open
-    // point. A route near a pinned base, or a start within HullSpacing of one already placed, is passed over.
+    // point. It never flies under the record's own height. A route near a pinned base, or a start within HullSpacing of one
+    // already placed, is passed over.
     private static List<ZeppelinSite> Hulls(List<AiNet> lanes, IEnumerable<ZeppelinSite> borrowed, IGroundProbe ground, IReadOnlyList<Rect2> bases, float clearance)
     {
         bool NearBase(Vector3 p) => bases.Any(b => new Vector2(Math.Clamp(p.X, b.Position.X, b.End.X), Math.Clamp(p.Z, b.Position.Y, b.End.Y)).DistanceTo(new Vector2(p.X, p.Z)) < HullLook);
@@ -322,7 +323,8 @@ public static class GeneratedSites
                 {
                     continue;
                 }
-                float y = MathF.Max(level, Clear(ground, at.X, at.Z, clearance, MooringLook));
+                // G65: never under the record's own route height, which the lane clearance alone left 100 m and more below.
+                float y = MathF.Max(MathF.Max(level, Clear(ground, at.X, at.Z, clearance, MooringLook)), hull.Position.Y);
                 var (a, b) = net.Edges.First(e => e.A == start || e.B == start);
                 var points = net.Nodes.Select(n => n.Position with { Y = y }).ToList();
                 float length = net.Edges.Sum(e => points[e.A].DistanceTo(points[e.B]));

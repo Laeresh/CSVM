@@ -299,7 +299,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 62. ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
 63. ☐ A borrowed zeppelin shows its mission's state on every machine
 64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
-65. ☐ Zeppelins fly at their route's height
+65. ☑ Zeppelins fly at their route's height
 66. ☐ An empty ammunition line greyed on the chit
 67. ☐ A HANGAR button on the hold's page
 
@@ -1281,11 +1281,13 @@ wingmen hang still in the air on the guest's screen. As the story campaign's co-
 plays the sortie's films, flight waits for all, a skip by any seat ends the film for everyone, and
 every plane resumes where the film leaves it, none frozen in flight on any machine.
 
-## G65 ☐ Zeppelins fly at their route's height
+## G65 ☑ Zeppelins fly at their route's height
 
 **Goal.** Zeppelins fly too low: a cargo zeppelin on C5's own world, and the zeppelins of a C6 sortie.
 A sortie's zeppelin flies at the height its route and its world give it, clear of the ground and the
 buildings.
+
+**Landed.** A cargo raid's transport is a cargo hull off any berth, the highest record first (`SiteCatalogue.CargoOf`, `BerthMetres`), so C5's raid boards M03's `cargozep3` on `M3Cargo3` at 250 m instead of `cargozep1`, which the original flies at 100 m over the river (the user's choice over raising it). "C6" is the user's name for the dust bowl generated worlds (the plains biome): there a borrowed hull's route never flies under its record's height (`GeneratedSites.Hulls`), so C2's `cargozep2` crosses the plains at 475 m. `career-zeppelin-heights` (release tier, about 24 s) flies the C5 raid and two plains raids and holds every placed hull's keel clear of the ground, water and buildings under its route by the hull's own depth under its node. Whether the career owns a clearance rule for every sortie instead of borrowing heights is #483, which also lists the original routes that pass into a structure (C4's IA hull over `pod4_hi`).
 
 ## G66 ☐ An empty ammunition line greyed on the chit
 
