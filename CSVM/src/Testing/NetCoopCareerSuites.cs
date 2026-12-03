@@ -120,6 +120,22 @@ internal static class NetCoopCareerSuites
         }
     }
 
+    [Suite("net-coop-career-hulls",
+        "G63: C3's client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and one guest over a "
+        + "lossy loopback: M01's cargozep1, borrowed by both, stands posed by M01's resets on the host and on the guest, no "
+        + "destroyed-state part drawing beside its healthy twin")]
+    internal static void ECoopCareerHulls(TestContext ctx)
+    {
+        foreach (ulong seed in new ulong[] { 38, 47 })
+        {
+            FlyPair(ctx, seed, 2416, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
+            {
+                CareerSuites.BorrowedHullsWhole(ctx, hostEnd.Session, host, "the host");
+                CareerSuites.BorrowedHullsWhole(ctx, guestEnd.Session, guest, "the guest");
+            });
+        }
+    }
+
     [Suite("net-coop-legends",
         "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
         + "on either end: the guest's door hears the host's mission and seats, and flies the host's pick among the gang's spares, "

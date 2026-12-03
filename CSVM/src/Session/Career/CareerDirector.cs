@@ -251,8 +251,8 @@ public sealed class CareerDirector
     /// <c>world1</c>. Null leaves a win with no hookup ending at once.</summary>
     internal Rect2? MapArea { get; set; }
 
-    /// <summary>A mission's compiled animation archive by chapter and mission, or null. A raid's transport is
-    /// posed by its own mission's resets and boarded on C4/M03's docking film through it. Unset, neither runs.</summary>
+    /// <summary>A mission's compiled animation archive by chapter and mission, or null. A hull borrowed from another mission is
+    /// posed by that mission's resets (<see cref="Site.Pose"/>), and a raid boards on C4/M03's docking film through it. Unset, neither runs.</summary>
     internal Func<string, string, AnimArchive?>? MissionAnim { get; set; }
 
     /// <summary>The career's tunes as far as the flight reads them (<see cref="TunesOf"/>).</summary>
@@ -637,13 +637,19 @@ public sealed class CareerDirector
             }
         }
 
-        if (!Replicated && Guarding && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
+        // G63: a hull borrowed from another mission is posed here on every machine, a guest's copy too, before it is armed.
+        if (ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
-            Site.ArmClient(client);
+            Site.Pose(client, Mission.Client, world);
+            if (!Replicated && Guarding)
+            {
+                Site.ArmClient(client);
+            }
         }
 
         if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
+            Site.Pose(target, Mission.EnemyZeppelin, world);
             if (Replicated)
             {
                 Site.FindPrize(target, world);

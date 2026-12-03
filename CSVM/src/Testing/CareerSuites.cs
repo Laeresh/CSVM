@@ -626,6 +626,55 @@ internal static class CareerSuites
         }
     }
 
+    [Suite("career-borrowed-hulls",
+        "G63: every job that switches on a hull from a mission other than IA1, on every world whose catalogue borrows one (a client "
+        + "defence's and an escort's client, a cargo raid's transport), builds it posed by its own mission's resets: at spawn no "
+        + "destroyed-state part, read off that mission's definitions, draws beside its healthy twin. Each hull is photographed for the user")]
+    internal static void CareerBorrowedHulls(TestContext ctx)
+    {
+        foreach (string chapter in Worlds)
+        {
+            var catalogue = CareerSorties.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
+            foreach (var (job, site) in new[] { (JobType.ClientDefence, catalogue.Client), (JobType.Escort, catalogue.Client), (JobType.CargoRaid, catalogue.Cargo) })
+            {
+                if (site is { } hull && hull.Mission != CareerDirector.HostMission)
+                {
+                    ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+                    FlySortie(ctx, WorldSeed, (c, s, career, _) =>
+                    {
+                        BorrowedHullsWhole(c, s, career, "the host");
+                        if (s.WorldRuntime?.FindNodes(hull.Node).FirstOrDefault() is { } node)
+                        {
+                            PhotographClient(c, s, career, node.GlobalPosition, $"career-borrowed-hulls/{chapter}-{job}");
+                        }
+                    }, OnWorld(chapter, job, WorldSeed), chapter);
+                }
+            }
+        }
+    }
+
+    /// <summary>G63: each hull <paramref name="career"/> borrows from a mission other than IA1 stands whole on
+    /// <paramref name="machine"/>'s world: no part of <see cref="MixedParts"/> draws.</summary>
+    internal static void BorrowedHullsWhole(TestContext ctx, GameSession session, CareerDirector career, string machine)
+    {
+        string chapter = session.Spec.World.Chapter;
+        var borrowed = new[] { career.Mission.Client, career.Mission.EnemyZeppelin }.OfType<ZeppelinSite>()
+            .Where(s => s.Mission != CareerDirector.HostMission).ToList();
+        ctx.Check(borrowed.Count > 0, $"{machine}: {chapter}'s {career.Contract.Job} borrows a hull from another mission ({career.Mission.Client?.Node}, {career.Mission.EnemyZeppelin?.Node})");
+        foreach (var site in borrowed)
+        {
+            if (session.WorldRuntime is not { } world || world.FindNodes(site.Node).FirstOrDefault() is not { } hull || ctx.Data.LoadMissionAnim(chapter, site.Mission) is not { } own)
+            {
+                ctx.Check(false, $"{machine}: {chapter}'s {site.Node} and {site.Mission}'s animation archive are built");
+                continue;
+            }
+
+            var mixed = MixedParts(hull, own);
+            ctx.Check(hull.IsVisibleInTree() && mixed.Count == 0,
+                $"{machine}: {chapter}'s {career.Contract.Job} shows {site.Node} from {site.Mission} whole at spawn, destroyed-state parts drawing beside their twins: {(mixed.Count == 0 ? "none" : string.Join(", ", mixed))}");
+        }
+    }
+
     [Suite("career-escort",
         "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): M01's cargozep1, deactivated in its record, is woken, "
         + "shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
@@ -3361,6 +3410,27 @@ internal static class CareerSuites
             $"every raider down wins the escort before its time ({career.Ending})");
     }
 
+
+    // The destroyed-state parts of hull drawing beside a healthy twin, read off its own mission's definitions (Site.DestroyedStates).
+    private static List<string> MixedParts(Node3D hull, AnimArchive own)
+    {
+        var shown = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        void Walk(Node3D n)
+        {
+            string name = AnimRuntime.NameOf(n);
+            shown[name] = shown.GetValueOrDefault(name) || n.IsVisibleInTree();
+            foreach (var child in n.GetChildren().OfType<Node3D>())
+            {
+                Walk(child);
+            }
+        }
+
+        Walk(hull);
+        return Site.DestroyedStates(own.Defs).Where(s => shown.GetValueOrDefault(s.Part) && shown.GetValueOrDefault(s.Twin))
+            .GroupBy(s => s.Part, StringComparer.OrdinalIgnoreCase).Select(g => $"{g.Key} beside {g.First().Twin}")
+            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     private static void PhotographClient(TestContext ctx, GameSession session, CareerDirector career, Vector3 hull, string suite = "career-client-defence")
     {
         var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
@@ -3372,7 +3442,7 @@ internal static class CareerSuites
         {
             string png = System.IO.Path.Combine(dir, "client.png");
             shot.SavePng(png);
-            ctx.Note($"the client's {career.ClientHull?.Node} and a raider: {png}");
+            ctx.Note($"{career.ClientHull?.Node ?? career.EnemyHull?.Node} and a raider: {png}");
         }
         else
         {

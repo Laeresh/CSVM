@@ -713,10 +713,11 @@ Docking Hook", "Dock". Flying the approach hooks the plane on: C4/M03's docking 
 that world's crane as a letterboxed cutscene with no skip, on the film's own camera under the hull,
 the plane's hook out (the plane hauled in on the hook, then let go along its nose with the hook
 retracted), and the boarding counts once the crane lets go. A sortie that ends during the
-film still counts it. A transport from a mission other than the world's Instant Action one is posed
-by that mission's quiet-stage resets, so it shows no burnt panel or broken crane. C2's cargozep2
-also hides the cargo pods its story mission hangs under it, flying as a plain cargo zeppelin
-(provisional, the user's call).
+film still counts it. A transport or a client's hull from a mission other than the world's Instant
+Action one is posed by that mission's quiet-stage resets on every machine, a co-op guest's too, and
+any part that mission's definitions only switch on in place of a healthy twin starts hidden, so it
+shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pods its story mission
+hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
 ## Standing, heat and the law
 

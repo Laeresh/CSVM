@@ -57,6 +57,7 @@
     "career-hangar-shots": "photographs the gang's Pandora at the launch and the hookup for the user's montage, which headless renders nothing of, so it writes no image there and every check passes",
     "career-relaunch": "photographs the downed captain's open relaunch list over the crash camera for the user, which headless renders nothing of, so it writes no image there and every relaunch check passes",
     "career-defence": "photographs the gang's broadside engaging a raider for the user, which headless renders nothing of, so it writes no image there and every defence check passes",
+    "career-borrowed-hulls": "photographs each borrowed hull for the user, which headless renders nothing of, so it writes no image there and every hull check passes",
     "career-bounty-duel": "photographs the duel's and the bounty's ace for the user, which headless renders nothing of, so it writes no image there and every bounty and duel check passes",
     "career-client-defence": "photographs the client's hull and a raider for the user, which headless renders nothing of, so it writes no image there and every client defence check passes",
     "career-cargo-raid": "photographs the raid's transport and an escort for the user, which headless renders nothing of, so it writes no image there and every raid check passes",

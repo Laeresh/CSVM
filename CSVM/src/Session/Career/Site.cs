@@ -172,6 +172,29 @@ internal sealed class Site
     internal static string KeyOf(CareerTarget t) =>
         t.Copy.GetParent()?.Name.ToString() is { } holder && holder.StartsWith(TargetHolder, StringComparison.Ordinal) ? holder : t.Copy.Name.ToString();
 
+    /// <summary>The destroyed-state parts <paramref name="defs"/> author, each with its healthy twin. Such a part is a node a
+    /// definition's sequences switch on where they switch the twin off. No RESET_STATE among them holds it on.</summary>
+    internal static IEnumerable<(string Part, string Twin)> DestroyedStates(IReadOnlyList<AnimDefinition> defs)
+    {
+        static string Name(AnimEvent e) => e.Data.Str("node") ?? e.Data.Str("name") ?? "";
+        static IEnumerable<AnimEvent> States(IEnumerable<AnimEvent> events) => events.Where(e => e.Kind == "ObjectActiveState");
+        var held = States(defs.SelectMany(d => d.ResetState?.Events ?? Enumerable.Empty<AnimEvent>())).Where(e => e.Data.Bool("state"))
+            .Select(Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var def in defs)
+        {
+            var events = States(def.Sequences.SelectMany(s => s.Events)).ToList();
+            var on = events.Where(e => e.Data.Bool("state")).Select(Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var off = events.Where(e => !e.Data.Bool("state")).Select(Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string part in on.Except(off, StringComparer.OrdinalIgnoreCase).Where(n => n.Length > 0 && !held.Contains(n)))
+            {
+                foreach (string twin in off.Except(on, StringComparer.OrdinalIgnoreCase))
+                {
+                    yield return (part, twin);
+                }
+            }
+        }
+    }
+
     /// <summary>Stands the spec's targets in the built world as copies of world models, placed over
     /// the world's ground. The flak on them is adopted and woken. Called once the world emplacements
     /// stand. It also keeps the ground probe each enemy down reads. Returns the build-summary suffix.</summary>
@@ -356,28 +379,42 @@ internal sealed class Site
         _engines = parts.Count(p => p.Kind == HullPartKind.Engine);
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
 
-        // A hull from another mission is posed by that mission's resets, as the gang's is stowed. The host
-        // world shows its burnt panels and broken crane beside the healthy ones. The wake comes after.
-        if (_world != null && _director.Mission.EnemyZeppelin is { } site && site.Mission != CareerDirector.HostMission
-            && _director.MissionAnim?.Invoke(_session.World.Chapter, site.Mission) is { } own)
-        {
-            Log.Info("core", $"career: the {job}'s {_director.EnemyHull.Node} posed by {site.Mission}'s resets ({_world.ApplyResetsWithin(hull, own.Defs)} definition(s))");
-        }
-
-        // ponytail: C2/M05 hangs its story's pods (a fighter among them) under cargozep2's brokenzep cranes.
-        // A raid flies the plain hull, the pods hidden; a provisional call the user may reverse.
-        if (_director.CargoRaid && _world != null)
-        {
-            foreach (var pods in _world.FindNodes(StoryPods, hull))
-            {
-                _world.SetTargetActive(pods, false);
-            }
-        }
-
         // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.EnemyHull.Node);
         int guns = Zeppelins.WakeTurrets(_director.EnemyHull.Node, "the " + job);
         Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(_engines * CareerTunes.Default.SurrenderEngineShare)} of its {_engines} pooled engines");
+    }
+
+    /// <summary>Poses <paramref name="hull"/>, borrowed from <paramref name="site"/>'s mission, which IA1 never loads, on every
+    /// machine before it is armed (G63). That mission's RESET_STATEs pose it as the mission starts it. Then each of its
+    /// <see cref="DestroyedStates"/> is hidden, since no reset hides a torpedo hit's <c>burnpanels</c>.
+    /// A hull of the host mission is left as its own bootstrap posed it.</summary>
+    internal void Pose(Node3D hull, ZeppelinSite? site, AnimRuntime world)
+    {
+        if (site is not { } own || own.Mission == CareerDirector.HostMission || _director.MissionAnim?.Invoke(_session.World.Chapter, own.Mission) is not { } anim)
+        {
+            return;
+        }
+
+        int resets = world.ApplyResetsWithin(hull, anim.Defs);
+        var hidden = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string part in DestroyedStates(anim.Defs).Select(s => s.Part).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var node in world.FindNodes(part, hull).Where(n => n.Visible))
+            {
+                world.SetTargetActive(node, false);
+                hidden.Add(part);
+            }
+        }
+
+        // ponytail: C2/M05 hangs its story's pods (a fighter among them) under cargozep2's brokenzep cranes. No definition
+        // of M05 switches them, so no rule of the data reaches them. The hull flies plain; the user may reverse it.
+        foreach (var pods in world.FindNodes(StoryPods, hull))
+        {
+            world.SetTargetActive(pods, false);
+        }
+
+        Log.Info("core", $"career: {hull.Name} from {own.Mission} posed by its resets ({resets} definition(s)), destroyed-state parts hidden: {(hidden.Count == 0 ? "none" : string.Join(", ", hidden))}");
     }
 
     /// <summary>The prize's hull, its runtime and its dock, which every machine marks. A co-op guest finds them here alone,

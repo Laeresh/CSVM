@@ -297,7 +297,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 60. ☑ The guest flies on after the goal is reached, with no black screen
 61. ☑ The guest sees the way out
 62. ◐ The guest spawns in its wingman slot, clear of the captain and the enemies
-63. ☐ A borrowed zeppelin shows its mission's state on every machine
+63. ☑ A borrowed zeppelin shows its mission's state on every machine
 64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
 65. ☑ Zeppelins fly at their route's height
 66. ☑ An empty ammunition line greyed on the chit
@@ -1273,12 +1273,14 @@ the guest in its wingman slot from its first frame.
 
 **Still open.** The user: "my friend spawned besides the enemies while I was far out. Happened in bounty and patrol." On a near sortie the captain hangs on the gang zeppelin's trapeze and the AI wingmen drop from its cargo bay, but a guest starts in its slot off the sortie's start point, which lies by the enemies: in the host's log the Patrol's start (-8472,300,-1999) is about 7.7 km from the trapeze (-2506,374,-6932), and the Bounty's (-13120,391,-7802) about 7.5 km from its trapeze. On a near sortie a guest launches from the gang zeppelin with the wingmen whose seat it takes, on every machine, and a loopback test checks it on a near Patrol and Bounty.
 
-## G63 ☐ A borrowed zeppelin shows its mission's state on every machine
+## G63 ☑ A borrowed zeppelin shows its mission's state on every machine
 
 **Goal.** The guest sees the cargo zeppelin in the wrong animation state, and on the host a client
 defence over C4 shows a borrowed hull's destroyed and healthy meshes at once (#469). Every zeppelin a
 sortie borrows from another mission is posed by that mission's resets, the client's and the enemy's
 alike, on the host and on every guest.
+
+**Landed.** A hull a sortie borrows from a mission other than IA1, a client defence's or an escort's client and a raid's transport, is posed in `CareerDirector.Begin` on every machine, a co-op guest's included (`Site.Pose`). That mission's RESET_STATEs pose it, then each part `Site.DestroyedStates` reads off its definitions is hidden: a node a definition switches on in place of a healthy twin, which no reset holds on, such as a torpedo hit's `burnpanels`. C4's client cargozep2 and C5's workersvoyagezep stand whole. C2/M05's `brokenzep` pods are switched by no definition, so they stay the one named case, hidden on every machine. `career-borrowed-hulls` (release tier, about 40 s) flies every job with a borrowed hull on C2, C3, C4 and C5, and `net-coop-career-hulls` (release tier) flies the C3 client defence and raid in co-op; both check that no destroyed part draws beside its twin, on the host and the guest, and `career-borrowed-hulls` photographs each hull (#469).
 
 ## G64 ☐ The guest sees the cutscenes, and no plane hangs in the air through them
 
