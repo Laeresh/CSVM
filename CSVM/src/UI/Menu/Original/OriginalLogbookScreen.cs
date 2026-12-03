@@ -349,6 +349,27 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
+        // The hangar aid turned to the hold. It holds every ammunition kind and a spare gun for each calibre the gang
+        // flies, rockets and an engine.
+        if (aid == CareerPoseAid.Aid + ":hold" && _aid.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            var hold = _career.Current!.Hold;
+            foreach (var calibre in _career.Current.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+            {
+                foreach (var kind in Enum.GetValues<AmmoKind>())
+                {
+                    hold.AddRounds(new AmmoLine(calibre, kind), 500 * ((int)kind + 1));
+                }
+
+                hold.AddGuns(new GunStock(calibre), 1);
+            }
+
+            hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 16);
+            hold.AddEngines(EngineStock.Of(_career.Current.Planes[0].Build.Airframe, _career.Current.Planes[0].Build.Engine), 1);
+            Hangar.TurnHold(true);
+            return true;
+        }
+
         // The hangar aid's fourth plane picked (its engine damaged, its repair past the cash), or its second stripped.
         // The tickets aid strips the first too, so its repair and refit share a ticket, and picks it.
         bool stripped = aid == CareerPoseAid.Aid + ":hangar-stripped", tickets = aid == CareerPoseAid.Aid + ":hangar-tickets";
@@ -814,10 +835,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
-        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would.
+        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would. Its plate on the hold turns back.
         if (Tab == 2 && tab != 2)
         {
             Hangar.LeaveRefit();
+        }
+        else if (Tab == 2)
+        {
+            Hangar.TurnHold(false);
         }
 
         _host.Open(Tabs[tab].Screen);
@@ -826,6 +851,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             AskEvent();
         }
+    }
+
+    /// <summary>Turns a leaf over the spread showing, as moving between tabs does: a page turning inside its tab, such as
+    /// the hangar deck's hold.</summary>
+    internal void TurnLeaf(bool backward)
+    {
+        Motion.Arrive(LogbookArrival.Turn, backward);
+        _leaving = _shown;
     }
 
     // The rail index of tab `screen`, -1 off the tabs.

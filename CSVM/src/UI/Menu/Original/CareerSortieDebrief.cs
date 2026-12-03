@@ -388,7 +388,6 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     }
 
     // The salvage sheet: its heading with the picks left, each item's name over why it cannot be taken, its two cells.
-    // The employer's share stands at the foot.
     private void ComposeSalvage(BoardLayers layers, IReadOnlyList<OriginalRow> rows)
     {
         if (Career.Current is not { } state)
@@ -415,8 +414,6 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             bool sell = row.Key.StartsWith(CareerSortieDebrief.SalvageSellPrefix, StringComparison.Ordinal);
             Write(layers, sell ? "SELL " + row.Label : row.Label, row.X + 4f, row.Y + 7f, row.Width - 8f, RowSize, bold: true, row.Enabled ? Ink : Faded);
         }
-
-        Write(layers, "The employer takes the rest.", x, CareerClipboard<DebriefSheet>.ListFoot + 6f, CareerClipboard<DebriefSheet>.WritingWidth, DetailSize, bold: false, Faded);
     }
 
     // CONTINUE: the salvage sheet while a pool waits, else the debrief's way on to the Chart.

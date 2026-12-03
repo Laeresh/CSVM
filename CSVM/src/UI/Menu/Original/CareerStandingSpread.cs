@@ -108,11 +108,6 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         _gangs.ComposeCount(layers, gangs.Count, GangPitch(state));
         _factions.ComposeBar(layers, factions.Count, FactionPitch);
         _gangs.ComposeBar(layers, gangs.Count, GangPitch(state));
-        if (gauged.Count == 0)
-        {
-            Write(layers, "No faction has dealt with the gang yet.", left, BodyTop, TextWidth, DetailSize, bold: false, Faded);
-        }
-
         foreach (var row in rows)
         {
             if (OriginalWidgets.Indexed(row.Key, CareerStandingSpread.StandingRowPrefix) is not { } at || at >= gauged.Count)

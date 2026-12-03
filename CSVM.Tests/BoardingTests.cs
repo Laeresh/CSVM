@@ -61,6 +61,15 @@ public class BoardingTests
         Assert.False(Boarding.Boards(true, Dock, Astern, Dock.Basis, 99f));
     }
 
+    // The band's top shows only as a refusal: on the approach over it is too fast, under it or off the approach is not.
+    [Fact]
+    public void APlane_OnTheApproachOverTheBandsTop_IsTooFast()
+    {
+        Assert.True(Boarding.TooFast(Dock, Astern, Dock.Basis, 99f));
+        Assert.False(Boarding.TooFast(Dock, Astern, Dock.Basis, 98f));
+        Assert.False(Boarding.TooFast(Dock, Dock * new Vector3(0f, 8f, 20f), Dock.Basis, 99f));
+    }
+
     // The half cone: under the dock only, its mouth 64 m astern, closing to nothing 32 m ahead.
     [Fact]
     public void TheApproach_IsTheLowerHalfOfACone_OpeningAstern()

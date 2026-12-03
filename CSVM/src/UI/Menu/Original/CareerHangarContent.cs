@@ -10,14 +10,11 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// What the career's hangar shows, pure over the career's state. That is each plane's lines, which of its
-/// queue rows are live, the mechanics' hours and the hold's stock. The hangar page, <see cref="CareerHangarPage"/>,
+/// queue rows are live, the mechanics' hours and the hold's stock, which its own page lists. The hangar page, <see cref="CareerHangarPage"/>,
 /// lays them out and acts on them.
 /// </summary>
 internal static class CareerHangarContent
 {
-    // The hold's lines the right page lists under the mechanics' line.
-    private const int ListedStock = 13;
-
     /// <summary>Whether QUEUE ALL is live: a plane <see cref="Workshop.CanQueueRepair"/> takes.</summary>
     public static bool CanQueueAll(CareerState state) => Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair);
 
@@ -191,19 +188,20 @@ internal static class CareerHangarContent
             : "No gun";
     }
 
-    /// <summary>The hold's contents, one line a stock, or "Empty".</summary>
-    public static List<string> HoldLines(CareerFeature career, CareerState state)
+    /// <summary>The hold's stock by kind, each kind's heading over its names and counts. The four kinds always come in
+    /// order: the rounds, the rockets, the guns and the engines.</summary>
+    public static List<(string Heading, List<(string Name, int Count)> Stock)> HoldStock(CareerFeature career, CareerState state)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(state);
-        return state.Hold.Rounds
-            .Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, RoundsName(career, p.Key)))
-            .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, career.RocketLabel(p.Key))))
-            .Concat(state.Hold.Guns.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, GunName(p.Key))))
-            .Concat(state.Hold.Engines.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, EngineName(p.Key))))
-            .DefaultIfEmpty("Empty")
-            .Take(ListedStock)
-            .ToList();
+        var hold = state.Hold;
+        return new List<(string Heading, List<(string Name, int Count)> Stock)>
+        {
+            ("ROUNDS", hold.Rounds.Select(p => (RoundsName(career, p.Key), p.Value)).ToList()),
+            ("ROCKETS", hold.Rockets.Select(p => (career.RocketLabel(p.Key), p.Value)).ToList()),
+            ("GUNS", hold.Guns.Select(p => (GunName(p.Key), p.Value)).ToList()),
+            ("ENGINES", hold.Engines.Select(p => (EngineName(p.Key), p.Value)).ToList()),
+        };
     }
 
     // Each zone that lost armour and each damaged part, by name.

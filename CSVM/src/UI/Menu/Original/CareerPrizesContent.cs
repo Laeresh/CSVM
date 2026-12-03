@@ -53,8 +53,8 @@ internal static class CareerPrizesContent
             {
                 plane.Build.Name + ", found aboard a prize",
                 career.AirframeLabel(plane.Build.Airframe) + " in its stock fit",
-                state.HangarFull ? "The deck is full: KEEP IT sells a plane." : "There is room for it on the deck.",
             };
+            tag = state.HangarFull ? tag.Append("The deck is full: KEEP IT sells a plane.").ToArray() : tag;
             lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.Spoils.FoundPlaneSalePrice(i)), null, () => career.SellFoundPlane(index), tag));
             lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(index), tag));
         }
@@ -159,7 +159,7 @@ internal static class CareerPrizesContent
     // A row with no count and no price, only its name.
     private static string Blank(string name) => string.Join('\t', string.Empty, name, string.Empty);
 
-    // A captive's tag: what it was, and what recruiting and releasing it do, which its rows do not say.
+    // A captive's tag: what it was and whom it flew for, and what recruiting and releasing it do, which its rows do not say.
     private static string[] CaptiveTip(CareerState state, Captive captive, string name, string? flew)
     {
         var t = state.Tunes;
@@ -167,7 +167,7 @@ internal static class CareerPrizesContent
         var lines = new List<string>
         {
             name,
-            ace ? "A rival's named ace" : captive.Rank == CaptiveRank.Pilot ? "A prize's captain" : "One of a prize's crew",
+            (ace ? "A rival's named ace" : captive.Rank == CaptiveRank.Pilot ? "A prize's captain" : "One of a prize's crew") + (flew == null ? string.Empty : ", " + flew),
             string.Format(CultureInfo.InvariantCulture, "Recruit: a {0} at morale {1}", captive.Rank == CaptiveRank.Pilot ? "pilot" : "ground hand", t.CaptiveRecruitMorale),
             flew == null
                 ? string.Format(CultureInfo.InvariantCulture, "Release: +{0} fame", t.CaptiveReleaseFame)

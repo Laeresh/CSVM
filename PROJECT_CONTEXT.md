@@ -88,6 +88,9 @@ previews, debug dumps, golden-test captures, etc., always write them into
   `--debug-*` flag is used, so an ordinary run and the pinned golden sweep never see it.
 - **Every formatted number uses `CultureInfo.InvariantCulture`.** A German-locale machine
   otherwise renders `0,5` and corrupts logs, reports and parsed round-trips.
+- **UI text is labels, figures, and refusals.** A refusal stands only where the player would otherwise try
+  and fail. No sentence explains a feature, a rule, a side effect or what is missing; the
+  [`stop-describing-ui`](.claude/skills/stop-describing-ui/SKILL.md) skill applies this rule to a screen.
 - **Log through `Log`, never `GD.Print`, `GD.PushWarning` or `GD.PushError`.** Only `Log` reaches
   the file sink and the `--log=` filter, so a line printed or pushed past it is invisible to every
   scripted run and suite. Report a failure with `Log.Warn` or `Log.Error`.

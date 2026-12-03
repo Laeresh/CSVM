@@ -35,7 +35,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
     private const float NameX = CountWidth + 10f;
     private const float PriceWidth = 76f;
 
-    // The sheet: the type line, the picture's box, the fit, the condition, then the price and its sum.
+    // The sheet: the type line, the picture's box, the fit, the condition, then the price.
     private const float PictureTop = BodyTop + 20f;
     private const float PictureHeight = 72f;
     private const float FitTop = PictureTop + PictureHeight + 10f;
@@ -181,11 +181,6 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         _table.ComposeCount(layers, lines.Count, RowPitch);
         _table.ComposeBar(layers, lines.Count, RowPitch);
         ComposeCells(layers, new[] { _sell ? string.Empty : "Shelf", "Plane", "Price" }, left, BodyTop, Faded, bold: true);
-        if (lines.Count == 0)
-        {
-            Write(layers, "No aircraft on the shelf this week.", left, ListTop, TextWidth, DetailSize, bold: false, Faded);
-        }
-
         if (_port.Keeping is { } keeping)
         {
             ComposeQuestion(layers, state, keeping, right);
@@ -217,15 +212,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         }
 
         Block(layers, new[] { CareerHangarContent.ConditionLine(state, plane) }, right, ConditionTop, TextWidth, 13f);
-        int whole = plane.WholeValue;
         Write(layers, (_sell ? "The port pays " : "Price ") + Cells(line.Text)[2], right, PriceTop, TextWidth, RowSize, bold: true);
-        var sum = _sell
-            ? $"Sold whole: its value {Money(whole)} fetches {Money(state.Market.SellPrice(whole))} here, less the repair quote of {Money(state.Workshop.ShopQuote(plane).Cost)}."
-            : line.Used
-            ? $"Its value as fitted, {Money(whole)}, at the port's buy price, less the repair quote of {Money(state.Workshop.ShopQuote(plane).Cost)}; "
-                + $"never under {Money(state.Market.UsedPlaneFloor(plane.Build.Airframe, Career.StockFit(plane.Build.Airframe)))}."
-            : $"Its value as fitted, {Money(whole)}, at the port's buy price.";
-        Block(layers, new[] { sum }, right, PriceTop + 22f, TextWidth, 14f);
         if (line.Why is { } why)
         {
             Write(layers, why + ".", right, RefusalY, TextWidth, DetailSize, bold: false, Alarm);

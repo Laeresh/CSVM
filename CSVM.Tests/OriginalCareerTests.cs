@@ -156,7 +156,7 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheHold_ReadsEmptyWhenItHoldsNothing()
+    public void TheHold_ListsNoKindWhenItHoldsNothing()
     {
         var shell = Bridge(out var career);
         var hold = career.Current!.Hold;
@@ -166,9 +166,14 @@ public class OriginalCareerTests
         Assert.Empty(hold.Engines);
 
         Press(shell, OriginalLogbookScreen.TabKey(2));
+        Press(shell, CareerHangarSpread.HoldKey);
 
-        Assert.Contains("Empty", Lines(shell));
-        Assert.DoesNotContain(Lines(shell), l => l.Contains("slug", StringComparison.OrdinalIgnoreCase));
+        var lines = Lines(shell);
+        Assert.Contains("THE HOLD", lines);
+        Assert.Contains("PARTS", lines);
+        Assert.DoesNotContain("ROUNDS", lines);
+        Assert.DoesNotContain("ENGINES", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("slug", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

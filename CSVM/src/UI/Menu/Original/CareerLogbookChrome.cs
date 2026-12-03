@@ -92,8 +92,8 @@ internal sealed class CareerLogbookChrome
     private const float HandReach = 11f;
 
     // A string tag's frame round its body, its text's inset and its title's room. The title shrinks to fit a box of
-    // TitleBox lines. Then the block's pitch, the foot under it and the least body height. A Note glyph's mean width
-    // feeds the wrap's estimate.
+    // TitleBox lines. Then the block's pitch, the foot under it and the least body height. A glyph's mean width, a
+    // share of its type's size, feeds the wrap's estimate (WrapRows).
     private const float TagMargin = 20f;
     private const float TagPad = 6f;
     private const float TagInset = 10f;
@@ -476,10 +476,14 @@ internal sealed class CareerLogbookChrome
     internal static float TagHeightFor(IReadOnlyList<string> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        float perLine = (TagWidth - (2f * TagInset)) / (TagGlyph * ChromeType.Size(ChromeSize.Note));
-        int rows = lines.Skip(1).Sum(l => Math.Max(1, (int)Math.Ceiling(l.Length / perLine)));
+        int rows = lines.Skip(1).Sum(l => WrapRows(l, TagWidth - (2f * TagInset), ChromeType.Size(ChromeSize.Note)));
         return Math.Max(TagMinHeight, TagPad + TagTitleRoom + (rows * TagPitch) + TagFoot);
     }
+
+    /// <summary>The lines <paramref name="text"/> wraps to at <paramref name="width"/> in type of <paramref name="size"/>,
+    /// estimated from a mean glyph's width. A block given that many lines' height shrinks if the real wrap runs over.</summary>
+    internal static int WrapRows(string text, float width, float size) =>
+        Math.Max(1, (int)Math.Ceiling(text.Length * TagGlyph * size / width));
 
     /// <summary>Where the corner pin's needle stands on a tag <paramref name="height"/> tall at (x, y). It is just
     /// inside the corner nearest <paramref name="anchor"/>, clear of the text.</summary>

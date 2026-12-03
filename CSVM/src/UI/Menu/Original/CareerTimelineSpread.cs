@@ -19,7 +19,7 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
     // The day's word column, a fact's line, the room between days and the rule's ink under each day.
     private const float DayColumn = 56f;
     private const float Pitch = 17f;
-    private const float DayGap = 6f;
+    private const float DayGap = 10f;
     private const float RuleInk = 0.35f;
 
     /// <summary>The Timeline spread of <paramref name="router"/>'s.</summary>
@@ -62,16 +62,18 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
         ComposeWeek(layers, state, entries, next, right: true, later, PageFoot - FootPlaqueHeight - FootPlaqueGap);
     }
 
-    // A page's days, each as tall as its facts, then the lines after them. A crowded page closes its pitch to end above foot.
+    // A page's days, each as tall as its facts, then the lines after them. A fact too long for its line wraps onto more.
+    // A crowded page closes its pitch to end above foot.
     private static void ComposeWeek(BoardLayers layers, CareerState state, List<(int Day, string Text)> entries, CareerTimelineContent.Week week,
         bool right, IReadOnlyList<string> after, float foot)
     {
         ComposeHeading(layers, week.Heading, right);
+        float x = TextX(right), factX = x + DayColumn, factWidth = TextWidth - DayColumn;
         var days = Enumerable.Range(week.First, week.Last - week.First + 1)
-            .Select(d => (Day: d, Facts: entries.Where(e => e.Day == d).Select(e => e.Text).ToList())).ToList();
-        int lines = days.Sum(d => Math.Max(1, d.Facts.Count)) + after.Count;
+            .Select(d => (Day: d, Facts: entries.Where(e => e.Day == d).Select(e => (Text: e.Text, Rows: WrapRows(e.Text, factWidth, DetailSize))).ToList())).ToList();
+        int lines = days.Sum(d => Math.Max(1, d.Facts.Sum(f => f.Rows))) + after.Sum(a => WrapRows(a, TextWidth, DetailSize));
         float pitch = Math.Min(Pitch, (foot - BodyTop - (days.Count * DayGap)) / lines);
-        float x = TextX(right), y = BodyTop, factX = x + DayColumn, factWidth = TextWidth - DayColumn;
+        float y = BodyTop;
         foreach (var (day, facts) in days)
         {
             bool today = day == state.Day;
@@ -81,19 +83,26 @@ internal sealed class CareerTimelineSpread : CareerLogbookPage
                 Write(layers, "Moored at " + state.Voyage.Moored.Name, factX, y + 1f, factWidth, DetailSize, bold: false, Faded);
             }
 
-            for (int i = 0; i < facts.Count; i++)
+            float fact = y + 1f;
+            foreach (var (text, rows) in facts)
             {
-                Write(layers, facts[i], factX, y + 1f + (i * pitch), factWidth, DetailSize, bold: false);
+                Wrapped(layers, text, factX, fact, factWidth, rows, pitch);
+                fact += rows * pitch;
             }
 
-            y += (Math.Max(1, facts.Count) * pitch) + DayGap;
+            y += Math.Max(pitch, fact - y - 1f) + DayGap;
             layers.Fills.Add(new BoardFill(x, y - (DayGap / 2f), TextWidth, 1f, Faded.R, Faded.G, Faded.B, RuleInk));
         }
 
         foreach (string line in after)
         {
-            Write(layers, line, x, y, TextWidth, DetailSize, bold: false);
-            y += pitch;
+            int rows = WrapRows(line, TextWidth, DetailSize);
+            Wrapped(layers, line, x, y, TextWidth, rows, pitch);
+            y += rows * pitch;
         }
     }
+
+    // One fact wrapped over the rows the estimate gave it, shrinking rather than running into the next.
+    private static void Wrapped(BoardLayers layers, string text, float x, float y, float width, int rows, float pitch) =>
+        layers.Lines.Add(new BoardLine(text, x, y, width, DetailSize, BoardInk.Row, Leading: pitch, Colour: Ink) { Height = rows * pitch });
 }

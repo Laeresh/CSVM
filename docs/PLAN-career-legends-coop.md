@@ -269,10 +269,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, the playtest notes
 
-41. ☐ The hold on its own logbook page, behind a bookmark on the right
-42. ☐ A captive's faction on the crew page
-43. ☐ Timeline days that wrap instead of scrolling
-44. ☐ The UI copy rule, its sweep, and the four named texts
+41. ◐ The hold on its own logbook page, behind a bookmark on the right
+42. ◐ A captive's faction on the crew page
+43. ◐ Timeline days that wrap instead of scrolling
+44. ◐ The UI copy rule, its sweep, and the four named texts
 45. ☐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
 46. ☐ The zeppelin gliding along its route on the chart
 47. ☐ The page flip showing the real pages
@@ -1047,20 +1047,34 @@ lobby) and how the result reaches the guest.>
 The user's playtest notes on the career, settled in a grilling. Each item lands after the user's look or at-the-controls
 check; D31 follows the wave.
 
-## E41 ☐ The hold on its own logbook page, behind a bookmark on the right
+## E41 ◐ The hold on its own logbook page, behind a bookmark on the right
 
 **Goal.** The hold (rounds, rockets, guns, engines) is a full logbook page reached by a bookmark on the logbook's right
 edge, beside the hangar. The hangar's hold textbox over the logbook goes.
 
-## E42 ☐ A captive's faction on the crew page
+**Landed.** A HOLD bookmark, the rail's tab plate standing out of the log's right edge level with the headings, turns a
+leaf on the Hangar tab to the hold's spread (`CareerHangarSpread.TurnHold`, the leaf through
+`OriginalLogbookScreen.TurnLeaf`): THE HOLD's rounds and rockets on the left page, PARTS' guns and engines on the right,
+each kind under its heading with a count per line, each page scrolling (`CareerHangarContent.HoldStock`). The bookmark,
+the HANGAR plate or Back turn back to the deck. THE HOLD under the deck's planes is gone. `career:hold` poses it.
+
+## E42 ◐ A captive's faction on the crew page
 
 **Goal.** Each captive on the crew page shows the faction it was taken from.
 
-## E43 ☐ Timeline days that wrap instead of scrolling
+**Landed.** A brig row reads the captive's faction beside its ransom, the figures under a Ransom column head, and the
+captive's file names the faction after what it was ("A rival's named ace, Black Hat"). A captive taken before
+factions shows none.
+
+## E43 ◐ Timeline days that wrap instead of scrolling
 
 **Goal.** The timeline gives each day more room, and a long day wraps onto a second line instead of scrolling.
 
-## E44 ☐ The UI copy rule, its sweep, and the four named texts
+**Landed.** The gap between days grows from 6 to 10, and a fact or a "Later" line too long for its line wraps onto the
+next. `CareerLogbookChrome.WrapRows` estimates its lines from a mean glyph width, as a tag's height is, and the block
+shrinks if the real wrap runs over.
+
+## E44 ◐ The UI copy rule, its sweep, and the four named texts
 
 **Goal.** UI text is labels, figures, and refusals only where the player would otherwise try and fail. The rule goes into
 PROJECT_CONTEXT.md's conventions; the stop-describing-ui skill points at it, without its ban on colons and its icon-led
@@ -1068,6 +1082,14 @@ lines, which do not fit the original's labels. Removed by name: the aircraft's "
 hangar deck's "A full deck refuses a bought or salvaged airframe", the hardpoints' "(empty)" (the grey 0 stays), and the
 docking hook's "slower than 220mph" (the prompt names the control and the action; the speed is a refusal when too fast).
 The sweep removes the plainly explanatory sentences on the career pages and lists the doubtful ones for the user.
+
+**Landed.** The rule is PROJECT_CONTEXT.md's "UI text is labels, figures, and refusals"; the skill moved into the repo
+pointing at it, its colon ban and icon-led lines dropped. The four named texts are gone. The boarding prompt reads "THE
+ZEPPELIN STRIKES ITS COLOURS: BOARD UNDER ITS CRANE HOOK", and a plane on the approach above 220 mph gets "TOO FAST TO
+BOARD" once a pass (`Boarding.TooFast`). The sweep also removed the Aircraft sheet's sell sum, the gas cells' repair
+tags, "Repair one in the hangar.", the salvage's "The employer takes the rest.", "The shop is idle.", "There is room
+for it on the deck.", the empty shelf's, recruits' and standing's lines, "this plane stays home" and "its pages stay to
+be read". The doubtful lines wait on the user.
 
 ## E45 ☐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
 

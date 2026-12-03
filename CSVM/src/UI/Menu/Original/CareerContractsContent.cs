@@ -85,7 +85,7 @@ internal static class CareerContractsContent
 
         if (state.Jobs.ActiveContract != null && !state.AnyPlaneCanFly)
         {
-            lines.Add("No plane is fit to fly. Repair one in the hangar.");
+            lines.Add("No plane is fit to fly.");
         }
         else if (state.Jobs.ActiveContract != null && state.Hands.CaptainDaysToFit > 0)
         {

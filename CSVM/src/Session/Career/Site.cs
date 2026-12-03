@@ -83,6 +83,9 @@ internal sealed class Site
     private bool _surrendered;
     private CapturedPrize? _capture;
 
+    // Whether a plane was on the boarding approach too fast last step, so its refusal posts once a pass.
+    private bool _tooFast;
+
     // B11: the transport's crane hook a raid boards on, null where the hull has none, and the docking
     // film the boarding plays, null outside it. The capture counts only once the film lets the plane go.
     // #433: a hull without the crane is boarded at its cargo bay.
@@ -388,7 +391,7 @@ internal sealed class Site
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);
                 string dock = _hookpoint != null ? "ITS CRANE HOOK" : _bay != null ? "ITS CARGO BAY" : "IT";
-                _post($"THE ZEPPELIN STRIKES ITS COLOURS: BOARD UNDER {dock} FROM ASTERN, BELOW 220 MPH");
+                _post($"THE ZEPPELIN STRIKES ITS COLOURS: BOARD UNDER {dock}");
                 Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern under {dock.ToLowerInvariant()} on {Boarding.Approach.Anim}'s approach");
             }
 
@@ -401,6 +404,14 @@ internal sealed class Site
             _boardingMarked = true;
         }
 
+        // The speed band shows only as a refusal, once each time a plane comes onto the approach too fast.
+        bool fast = rigs.Any(r => r.Controller is { InPlay: true } p && Boarding.TooFast(ApproachFrame!.Value, p.WorldPosition, p.Attitude, p.WorldVelocity.Length()));
+        if (fast && !_tooFast)
+        {
+            _post("TOO FAST TO BOARD");
+        }
+
+        _tooFast = fast;
         foreach (var rig in rigs)
         {
             if (rig.Controller is { InPlay: true } plane

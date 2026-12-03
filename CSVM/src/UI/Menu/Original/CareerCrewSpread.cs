@@ -49,6 +49,9 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private const float BrigHead = 20f;
     private const float BrigPitch = 20f;
 
+    // A captive's ransom column at its row's end; its faction stands right-justified to its left.
+    private const float RansomColumn = 64f;
+
     // The recruits under the right page's heading: the name with the fee and HIRE at its end, two lines under it. The
     // pool holds four.
     private const float RecruitPitch = 58f;
@@ -314,17 +317,23 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             Write(layers, ListLine(state, crew[i]), left, y + LineDrop, TextWidth, DetailSize, bold: false, crew[i].IsFit ? Faded : Alarm);
         }
 
-        // The brig against its cells, each captive's ransom at its row's end; an empty brig is left off.
+        // The brig against its cells, each captive's faction and ransom at its row's end under the ransom's column head; an
+        // empty brig is left off.
         var captives = state.Spoils.Captives;
         if (captives.Count > 0)
         {
             Write(layers, string.Format(CultureInfo.InvariantCulture, "THE BRIG, {0} OF {1}", captives.Count, state.Zeppelin.BrigCap), left, brig, TextWidth, DetailSize, bold: true);
+            layers.Lines.Add(new BoardLine("Ransom", left, brig, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
         }
 
         for (int i = 0; i < captives.Count; i++)
         {
-            layers.Lines.Add(new BoardLine("ransom " + CareerWords.Money(captives[i].Ransom), left, brig + BrigHead + (i * BrigPitch) + 2f, TextWidth, DetailSize, BoardInk.Row,
-                Justify: BoardJustify.Right, Colour: Faded));
+            float y = brig + BrigHead + (i * BrigPitch) + 2f;
+            layers.Lines.Add(new BoardLine(CareerWords.Money(captives[i].Ransom), left, y, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+            if ((Factions.Shipped.Of(captives[i].Faction)?.Name ?? captives[i].Faction) is { } faction)
+            {
+                layers.Lines.Add(new BoardLine(faction, left, y, TextWidth - RansomColumn, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+            }
         }
 
         Write(layers, "THE ARTICLES", left, ArticlesTop, TextWidth, DetailSize, bold: true);
@@ -392,11 +401,6 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     {
         ComposeHeading(layers, "RECRUITS", right: true);
         var recruits = state.Voyage.Recruits.Candidates.Take(ShownRecruits).ToList();
-        if (recruits.Count == 0)
-        {
-            Write(layers, "No one left to hire until payday.", x, BodyTop, TextWidth, DetailSize, bold: false, Faded);
-        }
-
         for (int i = 0; i < recruits.Count; i++)
         {
             float y = BodyTop + (i * RecruitPitch);

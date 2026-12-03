@@ -42,7 +42,7 @@ internal static class CareerZeppelinContent
         string? yard = state.Zeppelin.GasCellsRepairRefusal();
         rows.Add((null, false, string.Join('\t', string.Empty, "Repair at yard", tunes.GasCellsRepairDays.ToString(CultureInfo.InvariantCulture),
             Money(tunes.GasCellsRepairCost)), yard, career.RepairGasCells,
-            new[] { "Repair at yard", "The shipyard mends the wrecked cells.", "The yard takes no other work meanwhile." }));
+            new[] { "Repair at yard" }));
 
         // QueueGasCells names no refusal, so the row reads its three here.
         string? queue = state.Workshop.Shop.Any(j => j.Plane == Workshop.GasCellsJob) ? QueuedCells
@@ -52,7 +52,7 @@ internal static class CareerZeppelinContent
         int shopCost = (int)Math.Round(tunes.GasCellsRepairCost * tunes.InHouseRepairShare, MidpointRounding.AwayFromZero);
         rows.Add((null, true, string.Join('\t', string.Empty, "Repair in shop",
             string.Format(CultureInfo.InvariantCulture, "{0} h", tunes.GasCellsShopHours), Money(shopCost)), queue, career.QueueGasCells,
-            new[] { "Repair in shop", "A mechanic mends the wrecked cells in", "the work queue, at in-house prices.", "It needs a mechanic aboard." }));
+            new[] { "Repair in shop" }));
         return rows;
     }
 
@@ -93,8 +93,7 @@ internal static class CareerZeppelinContent
         string Reveal(int n) => n >= CareerTunes.RevealAll ? "every hidden item" : string.Format(CultureInfo.InvariantCulture, "{0} hidden item{1}", n, n == 1 ? string.Empty : "s");
         var (about, change) = module switch
         {
-            ZeppelinModule.HangarDeck => (new[] { "Berths the gang's planes. A full deck", "refuses a bought or salvaged airframe." },
-                Count(t.HangarDeckCaps, "plane")),
+            ZeppelinModule.HangarDeck => (Array.Empty<string>(), Count(t.HangarDeckCaps, "plane")),
             ZeppelinModule.MachineShop => (new[] { "Multiplies the mechanics' work hours", "a day. It needs a mechanic aboard." },
                 "Mechanics' hours " + Factor(t.MachineShopFactors)),
             ZeppelinModule.CrewQuarters => (new[] { "Crew bunks, the captain's included.", "Each level past 1 lifts payday morale." },

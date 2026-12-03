@@ -690,7 +690,6 @@ public sealed class CareerAmmoPage
     private const int Groups = CustomPlaneDef.GunSlots;
     private const int Cells = CustomPlaneDef.MaxHardpointsPerWing * 2;
     private const int Fields = Groups + Cells;
-    private const string EmptyRack = " (empty)";
 
     private readonly CampaignCombo[] _fields = new CampaignCombo[Fields];
 
@@ -823,10 +822,8 @@ public sealed class CareerAmmoPage
             ids.AddRange(held.Append(pick.Pylons[c]).OfType<string>().Distinct());
             _rockets[c] = ids;
 
-            // The kept rocket the hold cannot fill stays picked, worded as flying empty, never set to None.
-            bool empty = pick.Pylons[c] != null && !Draft.Loaded(Draft.AmmoSeat, c);
-            _fields[Groups + c].Load(ids.Select(id => id == null ? "None"
-                : Draft.Career.RocketLabel(id) + (empty && id == pick.Pylons[c] ? EmptyRack : string.Empty)).ToList(), ids.IndexOf(pick.Pylons[c]));
+            // The kept rocket the hold cannot fill stays picked, never set to None; its greyed count of 0 says it flies empty.
+            _fields[Groups + c].Load(ids.Select(id => id == null ? "None" : Draft.Career.RocketLabel(id)).ToList(), ids.IndexOf(pick.Pylons[c]));
             _fields[Groups + c].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(null, null, (cell, _rockets[cell][entry])), cell);
         }
 

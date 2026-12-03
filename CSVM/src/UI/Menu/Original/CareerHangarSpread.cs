@@ -10,10 +10,11 @@ using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page over the hold, the
+/// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page, the
 /// picked one washed. The right page shows the pick's armour and fit, then the shop queue's numbered tickets in
 /// work order, the pick's with UP, FIRST and DROP. QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL stand at its foot,
 /// on <see cref="CareerHangarPage"/>'s keys and actions. REFIT lays a refit visit (<see cref="CareerRefitPage"/>) in the spread's place.
+/// The HOLD bookmark out of the log's right edge turns a leaf to the hold's spread, its stock by kind down both pages.
 /// </summary>
 internal sealed class CareerHangarSpread : CareerLogbookPage
 {
@@ -23,18 +24,28 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     /// <summary>A job ticket's row ahead of its place in the queue; a press picks its plane.</summary>
     public const string TicketRowPrefix = "LH_TICKET_";
 
-    // A plane's block: its name row, then its state line under it, all above the hold.
+    /// <summary>The hold's bookmark, which turns to the hold's spread and back.</summary>
+    public const string HoldKey = "LH_HOLD";
+
+    // A plane's block: its name row, then its state line under it. A block of wrapped lines takes BlockPitch.
     private const float PlanePitch = 46f;
     private const float StateDrop = 20f;
-    private const float HoldTop = PageFoot - 52f;
-    private const float HoldPitch = 13f;
+    private const float BlockPitch = 13f;
+
+    // The bookmark: a tab plate standing out of the log's right edge, tucked under it, level with the headings.
+    private const float MarkX = LogX + (2f * LogHalf) - 8f;
+    private const float MarkY = HeadingTop;
+
+    // A line of the hold's lists, a kind's heading or one stock, and the counts' column at its end.
+    private const float StockPitch = 18f;
+    private const float CountWidth = 80f;
 
     // The pick's fit lines under its name, then its damage and work. The queue stands on the foot's plaques as the
     // prototype's does. The planes left out are lowest, the tickets over them in work order, four a window, growing up.
     private const float FitPitch = 15f;
     private const float DamageY = BodyTop + 82f;
     private const float UpperFoot = FootPlaqueHeight + FootPlaqueGap;
-    private const float NotQueuedY = PageFoot - FootPlaqueHeight - UpperFoot - 8f - (2f * HoldPitch);
+    private const float NotQueuedY = PageFoot - FootPlaqueHeight - UpperFoot - 8f - (2f * BlockPitch);
     private const float TicketPitch = 38f;
     private const float TicketHeight = 34f;
     private const float TicketsFoot = NotQueuedY - 6f + (TicketPitch - TicketHeight);
@@ -64,7 +75,14 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
 
     private readonly CareerHangarPage _hangar;
     private readonly Scroll _tickets = new(CareerLogbookChrome.ListKey, right: true, TicketsTop, TicketsFoot);
+
+    // The hold's spread: the rounds and rockets down the left page, the guns and engines down the right.
+    private readonly Scroll _ammunition = new("LH_HOLD_AMMUNITION", right: false, BodyTop, PageFoot);
+    private readonly Scroll _parts = new("LH_HOLD_PARTS", right: true, BodyTop, PageFoot);
     private int _pick;
+
+    // Whether the hold's spread shows in the deck's place.
+    private bool _hold;
 
     // The pick last scrolled into view, so a new pick shows its ticket without undoing the reader's own scroll.
     private int? _revealed;
@@ -88,9 +106,19 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     /// <summary>Whether typed characters feed the refit's name box.</summary>
     internal bool CapturingText => _refit?.CapturingText ?? false;
 
-    /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up.</summary>
+    /// <summary>Whether the hold's spread shows in the deck's place.</summary>
+    internal bool ShowsHold => _hold;
+
+    /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up. On the hold it
+    /// turns back to the deck.</summary>
     public override bool Back()
     {
+        if (_hold)
+        {
+            TurnHold(false);
+            return true;
+        }
+
         if (_refit == null)
         {
             return false;
@@ -124,6 +152,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         }
 
         if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        rows.Add(new OriginalRow(HoldKey, "HOLD", OriginalRowKind.TextButton, MarkX, MarkY, TabWidth, TabHeight, true, 0, null));
+        if (_hold)
         {
             return;
         }
@@ -183,9 +217,15 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         {
             _refit.Lists(lists);
         }
-        else if (Career.Current is { } state)
+        else if (Career.Current is { } state && _hold)
         {
-            lists.Add(_tickets.List(state.Workshop.Shop.Count, TicketPitch));
+            var (ammunition, parts) = Stock(Career, state);
+            lists.Add(_ammunition.List(ammunition.Count, StockPitch));
+            lists.Add(_parts.List(parts.Count, StockPitch));
+        }
+        else if (Career.Current is { } deck)
+        {
+            lists.Add(_tickets.List(deck.Workshop.Shop.Count, TicketPitch));
         }
     }
 
@@ -200,6 +240,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
                 CloseRefit(_refit.Plane);
             }
 
+            return;
+        }
+
+        if (row.Key == HoldKey)
+        {
+            TurnHold(!_hold);
             return;
         }
 
@@ -225,8 +271,8 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         _hangar.Activate(row);
     }
 
-    /// <summary>The deck with each plane's state line and the hold, and the pick's fit over the queue's tickets and the
-    /// planes left out of it.</summary>
+    /// <summary>The deck with each plane's state line, and the pick's fit over the queue's tickets and the planes left out
+    /// of it. On the hold, its stock by kind instead.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(layers);
@@ -241,6 +287,14 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
+        if (_hold)
+        {
+            var (ammunition, parts) = Stock(Career, state);
+            ComposeStock(layers, "THE HOLD", ammunition, _ammunition, right: false);
+            ComposeStock(layers, "PARTS", parts, _parts, right: true);
+            return;
+        }
+
         float left = TextX(right: false), right = TextX(right: true), pitch = Pitch(state);
         ComposeHeading(layers, DeckHeading(state), right: false);
         for (int i = 0; i < state.Planes.Count; i++)
@@ -248,8 +302,6 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             Write(layers, PlaneText(state, i).State, left, BodyTop + (i * pitch) + StateDrop, TextWidth, DetailSize, bold: false, Faded);
         }
 
-        Write(layers, "THE HOLD", left, HoldTop, TextWidth, DetailSize, bold: true);
-        Block(layers, new[] { string.Join(", ", HoldLines(Career, state)) }, left, HoldTop + 16f, TextWidth, HoldPitch);
         if (Pick(state) is not { } pick)
         {
             return;
@@ -262,18 +314,13 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             Write(layers, fit[i], right, BodyTop + (i * FitPitch), TextWidth, DetailSize, bold: false);
         }
 
-        Block(layers, new[] { DamageLine(state, pick) }, right, DamageY, TextWidth, HoldPitch);
+        Block(layers, new[] { DamageLine(state, pick) }, right, DamageY, TextWidth, BlockPitch);
 
         // The heading stands over the first ticket showing, or over the idle shop's one line.
         var tickets = Tickets(state);
         float head = (tickets.Count == 0 ? TicketsFoot - TicketPitch : TicketY(_tickets.Top, tickets.Count)) - QueueHeadDrop;
         Write(layers, "SHOP QUEUE", right, head, TextWidth, DetailSize, bold: true);
         layers.Lines.Add(new BoardLine(RateLine(state), right, head, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
-        if (tickets.Count == 0)
-        {
-            Write(layers, "The shop is idle.", right, head + QueueHeadDrop, TextWidth, DetailSize, bold: false, Faded);
-        }
-
         _tickets.ComposeBar(layers, tickets.Count, TicketPitch);
         foreach (int n in _tickets.Shown(tickets.Count, TicketPitch))
         {
@@ -282,7 +329,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
 
         if (NotQueued(state) is { } idle)
         {
-            Block(layers, new[] { idle }, right, NotQueuedY, TextWidth, HoldPitch);
+            Block(layers, new[] { idle }, right, NotQueuedY, TextWidth, BlockPitch);
         }
     }
 
@@ -295,6 +342,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         if (_refit != null)
         {
             // The refit draws its rows over its clipboard (CareerRefitPage.Compose).
+            return;
+        }
+
+        if (row.Key == HoldKey)
+        {
+            Chrome.ComposeTab(row, _hold, focused, layers);
             return;
         }
 
@@ -326,11 +379,56 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         Chrome.Host.FocusKey(CareerRefitPage.SlotKey(CareerRefitBlueprint.EngineSlot));
     }
 
-    /// <summary>Takes a refit off the table, as leaving the Hangar tab does, putting the career back as the visit found it.</summary>
+    /// <summary>Takes a refit off the table, as leaving the Hangar tab does, putting the career back as the visit found it.
+    /// The tab opens on the deck again.</summary>
     internal void LeaveRefit()
     {
         _refit?.Scrap();
         _refit = null;
+        _hold = false;
+    }
+
+    /// <summary>Turns a leaf to the hold's spread, or back from it to the deck; nothing when it already shows.</summary>
+    internal void TurnHold(bool hold)
+    {
+        if (hold == _hold)
+        {
+            return;
+        }
+
+        Router.TurnLeaf(backward: !hold);
+        _hold = hold;
+    }
+
+    // The hold's stock as the two pages list it: each kind with any stock, its heading (no count) over its lines. A blank
+    // line stands between kinds.
+    private static (List<(string Text, int? Count)> Ammunition, List<(string Text, int? Count)> Parts) Stock(CareerFeature career, CareerState state)
+    {
+        var kinds = HoldStock(career, state);
+        List<(string Text, int? Count)> Lines(IEnumerable<(string Heading, List<(string Name, int Count)> Stock)> some) =>
+            some.Where(k => k.Stock.Count > 0)
+                .SelectMany((k, i) => k.Stock.Select(s => (s.Name, (int?)s.Count)).Prepend((k.Heading, null)).Prepend((string.Empty, null)).Skip(i == 0 ? 1 : 0))
+                .ToList();
+        return (Lines(kinds.Take(2)), Lines(kinds.Skip(2)));
+    }
+
+    // One page of the hold under its heading: each kind's heading in bold, each stock's name with its count at the line's end.
+    private static void ComposeStock(BoardLayers layers, string heading, List<(string Text, int? Count)> lines, Scroll list, bool right)
+    {
+        float x = TextX(right);
+        ComposeHeading(layers, heading, right);
+        list.ComposeBar(layers, lines.Count, StockPitch);
+        foreach (int n in list.Shown(lines.Count, StockPitch))
+        {
+            var (text, count) = lines[n];
+            float y = list.Y(n, StockPitch);
+            Write(layers, text, x, y, TextWidth - (count == null ? 0f : CountWidth), count == null ? DetailSize : RowSize, bold: count == null);
+            if (count is { } c)
+            {
+                layers.Lines.Add(new BoardLine(c.ToString("N0", CultureInfo.InvariantCulture), x, y, TextWidth, RowSize, BoardInk.Row,
+                    Justify: BoardJustify.Right, Colour: Ink));
+            }
+        }
     }
 
 
@@ -352,9 +450,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         Write(layers, ticket.Job + ", " + ticket.Hours, x + WordsX, y + JobDrop, TextWidth - WordsX - 4f, DetailSize, bold: false, Faded);
     }
 
-    // The planes' pitch, closer on a full deck, so every block stays above the hold.
+    // The planes' pitch, closer on a full deck, so every block stays above the page's foot.
     private static float Pitch(CareerState state) =>
-        Math.Min(PlanePitch, (HoldTop - 8f - BodyTop) / Math.Max(1, state.Planes.Count));
+        Math.Min(PlanePitch, (PageFoot - BodyTop) / Math.Max(1, state.Planes.Count));
 
     // Takes the finished visit off the table, the spread back with its plane picked and the cursor on its REFIT.
     private void CloseRefit(int plane)

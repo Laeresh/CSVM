@@ -56,6 +56,10 @@ public static class Boarding
         && LandingApproaches.AngleBetween(dock.Basis.Orthonormalized(), attitude.Orthonormalized()) <= Approach.AngleRad
         && Approach.Contains(dock.AffineInverse() * plane);
 
+    /// <summary>Whether a plane is on <see cref="Approach"/> but for its speed, over the band's top: a boarding refused as too fast.</summary>
+    public static bool TooFast(Transform3D dock, Vector3 plane, Basis attitude, float speed) =>
+        speed > Approach.MaxSpeedMps && InApproach(dock, plane, attitude, Approach.MaxSpeedMps);
+
     /// <summary>Whether the plane boards the prize: it has surrendered, and the plane is on its approach.</summary>
     public static bool Boards(bool surrendered, Transform3D dock, Vector3 plane, Basis attitude, float speed) =>
         surrendered && InApproach(dock, plane, attitude, speed);

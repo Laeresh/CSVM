@@ -470,7 +470,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             // The player flies the captain, so the cell states the seat's rule rather than skills. A co-op guest takes the
             // seat's pilot over: the cell names the guest, then the pilot and the guest's Ready mark.
             var human = seat > 0 ? Router.Sortie.GuestState(seat) : null;
-            string who = seat == 0 ? "The captain flies seat 1." : member == null ? "No pilot: this plane stays home."
+            string who = seat == 0 ? "The captain flies seat 1." : member == null ? "No pilot"
                 : human is { } g ? member.Name + "\n" + (g.Ready ? "Ready" : "Not ready") : Skills(member) + ".";
             Cell(layers, Flier(seat) ?? PilotName(draft, seat), who, pilot.X, y, pilot.Width, SeatPitch - 6f, member != null);
             if (human is { Refusal: { } refused })

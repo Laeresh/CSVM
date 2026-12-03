@@ -2161,13 +2161,42 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheHoldBookmark_TurnsToTheHoldsStock_AndTheHangarPlateTurnsBack()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var hold = career.Current!.Hold;
+        hold.AddRounds(new AmmoLine(2, AmmoKind.ArmourPiercing), 1500);
+        hold.AddEngines(EngineStock.Of(career.Current.Planes[0].Build.Airframe, career.Current.Planes[0].Build.Engine), 1);
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+
+        // The bookmark stands out of the log's right edge; a press turns to the hold, its stock by kind with counts.
+        var mark = Row(shell, CareerHangarSpread.HoldKey);
+        Assert.True(mark.X + mark.Width > CareerLogbookChrome.LogX + (2f * CareerLogbookChrome.LogHalf), $"the bookmark ends at {mark.X + mark.Width}");
+        Press(shell, CareerHangarSpread.HoldKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
+        var lines = Lines(shell);
+        Assert.Contains("ROUNDS", lines);
+        Assert.Contains("ENGINES", lines);
+        Assert.DoesNotContain("ROCKETS", lines);
+        Assert.Contains("1,500", lines);
+
+        // The HANGAR plate turns back to the deck, and the bookmark again to the hold; Back then turns to the deck.
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
+        Press(shell, CareerHangarSpread.HoldKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheHangarSpread_ListsTheDeck_AndReportsOnThePickedPlane()
     {
         var shell = Bridge(out var career, hangar: true);
         var state = career.Current!;
         Press(shell, OriginalLogbookScreen.TabKey(2));
 
-        // The planes down the left page by name over the hold; the first is shown until another is picked. Under its fit
+        // The planes down the left page by name; the first is shown until another is picked. Under its fit
         // stand the empty queue and the planes whose repair waits, and the four plaques at the right page's foot.
         var planes = shell.Rows.Where(r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(state.Planes.Select(p => p.Build.Name), planes.Select(r => r.Label));
@@ -2181,7 +2210,7 @@ public class OriginalLogbookTests
         Assert.All(CareerHangarContent.FitLines(state, 0), l => Assert.Contains(l, Lines(shell)));
         Assert.Contains(CareerHangarContent.DamageLine(state, 0), Lines(shell));
         Assert.Contains("SHOP QUEUE", Lines(shell));
-        Assert.Contains("The shop is idle.", Lines(shell));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.TicketRowPrefix, StringComparison.Ordinal));
         Assert.Contains(CareerHangarContent.NotQueued(state)!, Lines(shell));
         Assert.All(state.Planes, p => Assert.Contains(p.Build.Name + ", repair ", CareerHangarContent.NotQueued(state)!, StringComparison.Ordinal));
 
@@ -2593,7 +2622,7 @@ public class OriginalLogbookTests
         Assert.True(career.Open(state.Name));
         Assert.Equal(names, career.Current!.Workshop.Shop.Select(j => j.Plane));
 
-        // DROP takes the picked ticket out and names its plane under the tickets; both out, the shop is idle.
+        // DROP takes the picked ticket out and names its plane under the tickets; both out, no ticket stands.
         state = career.Current;
         Press(shell, CareerHangarPage.DropRowPrefix + "0");
         Assert.Equal(new[] { names[1] }, state.Workshop.Shop.Select(j => j.Plane));
@@ -2601,7 +2630,7 @@ public class OriginalLogbookTests
         Press(shell, CareerHangarSpread.TicketRowPrefix + "0");
         Press(shell, CareerHangarPage.DropRowPrefix + "1");
         Assert.Empty(state.Workshop.Shop);
-        Assert.Contains("The shop is idle.", Lines(shell));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.TicketRowPrefix, StringComparison.Ordinal));
         Press(shell, CareerHangarPage.QueueAllKey);
         Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
     }
@@ -2682,7 +2711,8 @@ public class OriginalLogbookTests
         // BOOK THE WORK lands back on the spread with the gun in the hold, saved, and the taking-off queued as refit work.
         Press(shell, CareerRefitPage.BookKey);
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
-        Assert.Contains(Lines(shell), l => l.Contains(held + " x " + CareerWords.GunName(stock), StringComparison.Ordinal));
+        Press(shell, CareerHangarSpread.HoldKey);
+        Assert.Equal(held, HeldCount(shell, CareerWords.GunName(stock)));
         Assert.True(career.Open(state.Name));
         Assert.Equal(held, career.Current!.Hold.GunsOf(stock));
         Assert.True(career.Current.Planes[0].Build.Guns[slot].IsEmpty);
@@ -2712,7 +2742,8 @@ public class OriginalLogbookTests
 
         // The damaged twin lands as two damaged barrels, the rest whole; armour and hardpoints stay; the work is queued.
         Assert.False(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
-        Assert.Contains(Lines(shell), l => l.Contains(held.Item1 + " x " + CareerWords.GunName(damaged), StringComparison.Ordinal));
+        Press(shell, CareerHangarSpread.HoldKey);
+        Assert.Equal(held.Item1, HeldCount(shell, CareerWords.GunName(damaged)));
         Assert.True(career.Open(state.Name));
         var saved = career.Current!;
         Assert.All(saved.Planes[0].Build.Guns, g => Assert.True(g.IsEmpty));
@@ -3332,13 +3363,15 @@ public class OriginalLogbookTests
         var captives = state.Spoils.Captives.ToList();
         Assert.Equal(state.Zeppelin.BrigCap, captives.Count);
 
-        // The brig between the crew list and the Articles, a captive a row by name with its ransom. A full brig leaves the
+        // The brig between the crew list and the Articles, a captive a row by name with its faction and ransom. A full brig leaves the
         // list its scroll, and no row lies over another.
         var held = CaptiveRows(shell);
         Assert.Equal(captives.Select(c => c.Name(career.Names)), held.Select(r => r.Label));
         Assert.All(held, r => Assert.True(OnPage(r, right: false), r.Key));
         Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "THE BRIG, {0} OF {0}", captives.Count), Lines(shell));
-        Assert.Contains("ransom " + CareerWords.Money(captives[0].Ransom), Lines(shell));
+        var ransom = Lines(shell, page: false).First(l => l.Text == CareerWords.Money(captives[0].Ransom));
+        Assert.InRange(ransom.Y, held[0].Y, held[0].Y + held[0].Height);
+        Assert.Contains(Lines(shell, page: false), l => l.Y == ransom.Y && l.Text.Length > 0 && l != ransom);
         var members = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.True(members.Max(r => r.Y + r.Height) <= held.Min(r => r.Y), "the list runs into the brig");
         var articles = Lines(shell, page: false).Single(l => l.Text == "THE ARTICLES");
@@ -4086,6 +4119,15 @@ public class OriginalLogbookTests
     {
         float x = page ? CareerLogbookChrome.RightPageX : CareerLogbookChrome.LeftPageX;
         return shell.Compose().Overlays.SkipWhile(o => !o.Pictures.Any(p => p.Art.Name.EndsWith("page_left.png.bin", StringComparison.Ordinal))).SelectMany(o => o.Lines).Where(l => l.X >= x && l.X < x + CareerLogbookChrome.PageWidth && l.Y > CareerLogbookChrome.PageY);
+    }
+
+    // The count the hold's page writes at the end of a stock's line.
+    private static int HeldCount(OriginalShell shell, string name)
+    {
+        var lines = Lines(shell, page: true).ToList();
+        lines = lines.Any(l => l.Text == name) ? lines : Lines(shell, page: false).ToList();
+        var line = lines.Single(l => l.Text == name);
+        return int.Parse(lines.Single(l => l.Y == line.Y && l.Text != name).Text, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // A taken contract flown from the Contracts spread onto its briefing, `setup` run on the career before FLY.
