@@ -267,6 +267,20 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 22. ☑ Legends on the bridge and the map, the act's mission page and its debrief
 23. ☑ Co-op on the career pages: the host's guest seats and the guests' result
 
+### Wave E, the playtest notes
+
+41. ☐ The hold on its own logbook page, behind a bookmark on the right
+42. ☐ A captive's faction on the crew page
+43. ☐ Timeline days that wrap instead of scrolling
+44. ☐ The UI copy rule, its sweep, and the four named texts
+45. ☐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
+46. ☐ The zeppelin gliding along its route on the chart
+47. ☐ The page flip showing the real pages
+48. ☐ The way out after the primary: a map-edge waypoint where no zeppelin is near
+49. ☐ Ground defence that can be won
+50. ☐ The enemy factions a career meets
+51. ☐ Wingmen that shoot enemies down and stay airborne
+
 ### Wave D, the controls
 
 31. ☐ The at-the-controls batch
@@ -1027,6 +1041,69 @@ lobby) and how the result reaches the guest.>
 **Verify.** Page tests; a capture of the host's seat rows and the guest's result.
 
 **⚠ Traps.** Guest access to the hangar, market and crew is out of scope (decision 13).
+
+# Wave E, the playtest notes
+
+The user's playtest notes on the career, settled in a grilling. Each item lands after the user's look or at-the-controls
+check; D31 follows the wave.
+
+## E41 ☐ The hold on its own logbook page, behind a bookmark on the right
+
+**Goal.** The hold (rounds, rockets, guns, engines) is a full logbook page reached by a bookmark on the logbook's right
+edge, beside the hangar. The hangar's hold textbox over the logbook goes.
+
+## E42 ☐ A captive's faction on the crew page
+
+**Goal.** Each captive on the crew page shows the faction it was taken from.
+
+## E43 ☐ Timeline days that wrap instead of scrolling
+
+**Goal.** The timeline gives each day more room, and a long day wraps onto a second line instead of scrolling.
+
+## E44 ☐ The UI copy rule, its sweep, and the four named texts
+
+**Goal.** UI text is labels, figures, and refusals only where the player would otherwise try and fail. The rule goes into
+PROJECT_CONTEXT.md's conventions; the stop-describing-ui skill points at it, without its ban on colons and its icon-led
+lines, which do not fit the original's labels. Removed by name: the aircraft's "its value as fitted ... never under", the
+hangar deck's "A full deck refuses a bought or salvaged airframe", the hardpoints' "(empty)" (the grey 0 stays), and the
+docking hook's "slower than 220mph" (the prompt names the control and the action; the speed is a refusal when too fast).
+The sweep removes the plainly explanatory sentences on the career pages and lists the doubtful ones for the user.
+
+## E45 ☐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
+
+**Goal.** Hover only highlights a hardpoint; a click opens its list, and moving down the list never switches the
+hardpoint. On a controller, up and down move between hardpoints, left and right cycle the rocket, A opens the list, and
+button glyphs show beside the focused field.
+
+## E46 ☐ The zeppelin gliding along its route on the chart
+
+**Goal.** A voyage moves the zeppelin's marker along its route to the new port over a few seconds while the days tick on
+the timeline; a click skips to the end.
+
+## E47 ☐ The page flip showing the real pages
+
+**Goal.** The logbook's page flip shows the pages it turns, rendered to a texture, instead of empty pages.
+
+## E48 ☐ The way out after the primary: a map-edge waypoint where no zeppelin is near
+
+**Goal.** After the primary, with no zeppelin near enough to dock, the mission goes on and a waypoint marks the map's
+edge; reaching it ends the mission as completed. Docking still ends it where a zeppelin is near.
+
+## E49 ☐ Ground defence that can be won
+
+**Goal.** The attackers spawn farther out so the player meets them before the targets, the targets spread over the site,
+and each takes more hits; bounty hunters stay. Today the attackers kill the targets in one or two strafing runs. The user
+judges the tune at the controls.
+
+## E50 ☐ The enemy factions a career meets
+
+**Goal.** Count the factions and planes a career's missions spawn (the user met mostly Furies, perhaps only Black Swan).
+Where one faction is picked too often by a fault, contracts draw from the region's factions and their own plane mixes.
+
+## E51 ☐ Wingmen that shoot enemies down and stay airborne
+
+**Goal.** The gang's AI wingmen down enemies and crash less. The user's career game logs (`.scratch/logs/` in the career
+worktree) are the evidence of today's behaviour.
 
 # Wave D, the controls
 
