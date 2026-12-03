@@ -84,7 +84,8 @@ internal sealed class CareerSortieHost
     /// <summary>Whether this machine is a co-op guest on its host's sortie screens: the career is the host's, followed.</summary>
     internal bool Following => _career.Following && HostDraft != null;
 
-    /// <summary>The draft seat this co-op guest flies, as its host settled it; null off a guest or with no seat.</summary>
+    /// <summary>The draft seat this co-op guest flies, as its host settled it; <see cref="CareerDraftGuest.Spare"/> in an
+    /// act's spare, null off a guest or with no seat.</summary>
     internal int? OwnSeat => _net()?.CoopFlow is { } flow && HostDraft?.Guests.FirstOrDefault(g => g.Slot == flow.Slot) is { } own ? own.Seat : null;
 
 
@@ -209,14 +210,15 @@ internal sealed class CareerSortieHost
         var seated = new List<CareerDraftGuest>();
         foreach (var guest in door.CoopGuests)
         {
-            int seat = SeatOf(guest.Slot);
+            // An act's guest flies a spare the launch settles, so it is listed with no draft seat and picks nothing.
+            int seat = _sortie.Story != null ? CareerDraftGuest.Spare : SeatOf(guest.Slot);
             var was = _settled.GetValueOrDefault(guest.Slot);
             if (seat > 0 && door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json) is { } pick && pick.Count != was.Count)
             {
                 _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick));
             }
 
-            if (seat > 0)
+            if (seat is > 0 or CareerDraftGuest.Spare)
             {
                 seated.Add(new CareerDraftGuest(guest.Slot, seat, GuestName(guest), guest.Ready, was.Count, was.Refusal));
             }
@@ -237,7 +239,9 @@ internal sealed class CareerSortieHost
             _packed = (_career.Saves, CareerCoop.Pack(snapshot));
         }
 
-        return _sortie != null && _packed is { } packed ? CareerCoop.WriteDraft(new CareerDraftWord(packed.Packed, _sortie.Picks.ToList(), host, guests)) : null;
+        return _sortie != null && _packed is { } packed
+            ? CareerCoop.WriteDraft(new CareerDraftWord(packed.Packed, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
+            : null;
     }
 
     /// <summary>One frame of a co-op guest whose host shows its sortie screens. The host's career opens unsaved, and its
@@ -273,9 +277,10 @@ internal sealed class CareerSortieHost
         }
 
         HostDraft = word;
-        if (_sortie == null || _sortie.Contract?.Id != _career.Current?.Jobs.ActiveContract?.Id)
+        if (word.Legends is { } seq ? _sortie?.Story?.Mission.Seq != seq : _sortie == null || _sortie.Contract?.Id != _career.Current?.Jobs.ActiveContract?.Id)
         {
-            _sortie = CareerSortieDraft.Open(_career, _host.Data);
+            // An act's draft is the story mission's, as the host opened it; the followed career may hold a contract too.
+            _sortie = word.Legends is { } act ? CareerSortieDraft.OpenLegends(_career, _host.Data, _host.MenuStrings, act) : CareerSortieDraft.Open(_career, _host.Data);
             _ammo = new CareerAmmoPage(_sortie, _layout);
         }
 

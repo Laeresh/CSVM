@@ -1982,16 +1982,19 @@ public class OriginalLogbookTests
         Assert.NotNull(career.Current!.Legends.Running ?? (running ? null : career.Current.Legends.Warned));
     }
 
-    // C22 over C23's seams: a co-op host's act launches its guest in a spare with the wire and the page's order. The act's
-    // debrief tells the guest the Legends fee.
+    // C22 over C23's seams: a co-op host's act launches its guest in a spare with the wire and the page's order. The guest
+    // follows the act's draft onto its own flight check and readies there, though it flies a spare and no draft seat (G59).
+    // The act's debrief tells the guest the Legends fee.
     [Fact]
     public void ACoopHostsAct_LaunchesItsGuestInASpare_AndTellsTheLegendsFee()
     {
         var shell = Shell(out var career);
+        var guestShell = Shell(out var followed);
         var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
         var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
         var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
         shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
         try
         {
             Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-flight-check"));
@@ -2009,13 +2012,30 @@ public class OriginalLogbookTests
 
             int slot = Assert.Single(shell.Logbook.Sortie.Guests).Slot;
 
-            // LAUNCH waits for the guest's Ready, as the campaign's FLY MISSION does.
-            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
-            guest.Pick.Set(guest.Pick.Airframe, true);
+            // The guest follows the act's draft onto its briefing and flight check, where READY is live.
+            Assert.True(guestShell.Logbook!.OpenGuest());
             for (int i = 0; i < 10; i++)
             {
                 shell.StepNet(0.0);
-                guest.Step(0.0);
+                guestShell.StepNet(0.0);
+            }
+
+            Assert.Equal(OriginalScreen.CareerBriefing, guestShell.Screen);
+            Assert.True(followed.Following);
+            Assert.NotNull(guestShell.Logbook.Draft!.Story);
+            Press(guestShell, CareerSortieBriefing.FlightCheckKey);
+            Assert.Equal(OriginalScreen.CareerFlightCheck, guestShell.Screen);
+            Assert.DoesNotContain(guestShell.Rows, r => r.Key.StartsWith(CareerSortieFlightCheck.PilotKeyPrefix, StringComparison.Ordinal) && r.Enabled);
+
+            // LAUNCH waits for the guest's Ready, as the campaign's FLY MISSION does.
+            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            Assert.True(Row(guestShell, CareerSortieFlightCheck.ReadyKey).Enabled);
+            Press(guestShell, CareerSortieFlightCheck.ReadyKey);
+            Assert.True(guest.CoopReady);
+            for (int i = 0; i < 10; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
             }
 
             Assert.Equal("LAUNCH", Row(shell, CareerSortieFlightCheck.LaunchKey).Label);

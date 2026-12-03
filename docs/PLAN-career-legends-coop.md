@@ -293,7 +293,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave G, the co-op playtest notes
 
-59. ☐ A Legends act starts in co-op: the guest can ready
+59. ☑ A Legends act starts in co-op: the guest can ready
 60. ☐ The guest flies on after the goal is reached, with no black screen
 61. ☐ The guest sees the way out
 62. ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
@@ -1234,11 +1234,13 @@ item starts from a loopback co-op reproduction. The user's wishes from the same 
 issues: a downed co-op player's free camera, the guest's full debrief, and the guest's own pick of
 an AI wingman's plane or pilot.
 
-## G59 ☐ A Legends act starts in co-op: the guest can ready
+## G59 ☑ A Legends act starts in co-op: the guest can ready
 
 **Goal.** D31 step 10 failed: with a guest joined, the act's mission could not launch because the
 guest could not select ready. A guest readies and the host launches the act's mission, the guest in
 the hangar spare the host picked (decision 10, 11).
+
+**Landed.** The host's draft word listed a guest only on a wingman's seat, and a Legends order refuses every seat to a guest because the guest flies a spare (`CareerSorties.GuestRefusal`), so the guest heard no seat of its own and its READY stayed greyed. The guest also opened every draft as a contract's (`CareerSortieDraft.Open`), which throws when no contract is taken. `CareerDraftWord.Legends` names the act's `cm_sequence` position, and a guest opens that draft with `CareerSortieDraft.OpenLegends`. On an act's draft `CareerSortieHost.StepHost` lists every joined guest with no draft seat (`CareerDraftGuest.Spare`) and settles no pick; the guest edits no seat, READY is its only live plaque, and LAUNCH waits on it as for a contract. The launch settles the guest's spare through `CareerSorties.LegendsSpares` as before. `OriginalLogbookTests.ACoopHostsAct_LaunchesItsGuestInASpare_AndTellsTheLegendsFee` drives a loopback guest shell onto the act's briefing and flight check and presses its READY. The host's flight check shows no Ready mark for an act's guest, since no draft seat names it.
 
 ## G60 ☐ The guest flies on after the goal is reached, with no black screen
 

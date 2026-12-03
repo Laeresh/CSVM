@@ -17,12 +17,17 @@ namespace CSVM.Session.Career;
 public sealed record CareerCoopWord(string Chapter, ulong? CareerSeed, CareerSortieSpec Sortie, int? Legends = null);
 
 /// <summary>A co-op host's sortie draft as its guests' flight checks show it (phase 6 C23). It holds the career's packed
-/// save text (<see cref="CareerCoop.Pack"/>), each seat's settled pick, the host's name and each seated guest.</summary>
-public sealed record CareerDraftWord(string Career, IReadOnlyList<SeatPick> Picks, string Host, IReadOnlyList<CareerDraftGuest> Guests);
+/// save text (<see cref="CareerCoop.Pack"/>), each seat's settled pick, the host's name and each seated guest. A Legends
+/// act's draft names its story mission's <c>cm_sequence</c> position in <paramref name="Legends"/> (G59).</summary>
+public sealed record CareerDraftWord(string Career, IReadOnlyList<SeatPick> Picks, string Host, IReadOnlyList<CareerDraftGuest> Guests, int? Legends = null);
 
 /// <summary>One guest on a host's sortie draft: its network seat, the draft seat it flies, its name and Ready mark. It also
 /// counts the guest's picks the host has settled, with the last one's refusal, null when it was taken.</summary>
-public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Ready, int Settled, string? Refusal);
+public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Ready, int Settled, string? Refusal)
+{
+    /// <summary>The <see cref="Seat"/> of a Legends guest, which flies a hangar spare and no draft seat (decision 11).</summary>
+    public const int Spare = -1;
+}
 
 /// <summary>
 /// A career sortie carried to co-op guests, engine-free. The host's launch spec is the whole input of a sortie. The
@@ -214,6 +219,7 @@ public static class CareerCoop
             w.WriteStartObject();
             w.WriteString("career", word.Career);
             w.WriteString("host", word.Host);
+            WriteInt(w, "legends", word.Legends);
             w.WriteStartArray("picks");
             foreach (var pick in word.Picks)
             {
@@ -246,7 +252,7 @@ public static class CareerCoop
         o.GetProperty("host").GetString() ?? string.Empty,
         o.GetProperty("guests").EnumerateArray().Select(g => new CareerDraftGuest(g.GetProperty("slot").GetInt32(), g.GetProperty("seat").GetInt32(),
             g.GetProperty("name").GetString() ?? string.Empty, g.GetProperty("ready").GetBoolean(), g.GetProperty("settled").GetInt32(),
-            g.GetProperty("refusal").GetString())).ToList()));
+            g.GetProperty("refusal").GetString())).ToList(), Int(o, "legends")));
 
     /// <summary>A co-op guest's pick for its seat as one line of JSON, its <paramref name="count"/> telling the host a new
     /// one from a repeat (phase 6 C23).</summary>
