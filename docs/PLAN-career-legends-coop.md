@@ -302,6 +302,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 65. ☑ Zeppelins fly at their route's height
 66. ☑ An empty ammunition line greyed on the chit
 67. ☑ A HANGAR button on the hold's page
+68. ☐ A co-op guest browses the host's career, read-only
+69. ☐ A co-op guest's debrief, its own plane first
 
 ### Wave D, the controls
 
@@ -1305,6 +1307,24 @@ the hold is open a HANGAR button sits on the left and turns back to the hangar, 
 is hidden.
 
 **Landed.** On the hold's spread the HOLD bookmark gives way to a HANGAR bookmark (`CareerHangarSpread.HangarKey`), a tab plate out of the log's left edge level with the headings. A press turns the leaf back to the deck, as the rail's HANGAR plate and Back do, and the cursor on one bookmark goes to the other as the leaf turns. `OriginalLogbookTests.TheHold_HidesItsBookmark_AndAHangarBookmarkOnTheLeftTurnsBackToTheDeck` holds it, and `career:hold` poses it.
+
+## G68 ☐ A co-op guest browses the host's career, read-only
+
+**Goal.** Between sorties a guest sees only its one CO-OP page. The user: "have a look in bringing the
+coop partner into the career ui, (debriefings, chart, hangar, etc)". The host's career reaches each
+guest whenever it is saved, not only on the sortie screens, and the guest's logbook opens it with all
+ten tabs ("all so we can talk about the contracts without me reading everything out loud"). The
+guest turns the tabs freely, not following the host's page, and acts on nothing: every action is
+refused on a guest ("read only for now"). The host granting a guest actions (decision 13) stays out
+of scope. A loopback test opens each tab on a guest and checks it shows the host's career and that no
+action changes it.
+
+## G69 ☐ A co-op guest's debrief, its own plane first
+
+**Goal.** A guest sees a short result after a sortie (#481). The host sends its settled debrief, and
+each guest opens the same debrief the host sees, its own plane, kills and share first ("theirs
+first"), then the rest of the flight. The guest cannot act on it. A loopback test checks the guest's
+debrief lines against the host's.
 
 # Wave D, the controls
 
