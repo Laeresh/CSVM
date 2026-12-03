@@ -55,6 +55,43 @@ public class WavFileTests
     }
 
     [Fact]
+    public void CloseLoopSeamCrossfadesASteadyLoopsTailIntoItsStart()
+    {
+        // One second at one level: +8000 then -8000, so the wrap steps 16000.
+        var samples = new short[Rate];
+        for (int i = 0; i < Rate; i++)
+            samples[i] = (short)(i < Rate / 2 ? 8000 : -8000);
+        var wav = new WavFile { Channels = 1, SampleRate = Rate, Samples = samples };
+
+        wav.CloseLoopSeam();
+
+        // The last 50 ms (1102 frames) are folded into the start, which opens where the kept part
+        // ends. It climbs to the file's level in steps under 8000 * sqrt(2) * pi/2 / 1102.
+        Assert.Equal(Rate - 1102, wav.Frames);
+        Assert.Equal(-8000, wav.Samples[0]);
+        Assert.Equal(-8000, wav.Samples[^1]);
+        Assert.Equal(8000, wav.Samples[1102]);
+        for (int i = 1; i <= 1102; i++)
+            Assert.InRange(wav.Samples[i] - wav.Samples[i - 1], 0, 17);
+    }
+
+    [Fact]
+    public void CloseLoopSeamKeepsAShapedLoopsLength()
+    {
+        // A beeper: a quarter second of tone, then silence. Not steady, and already seamless.
+        var samples = new short[Rate];
+        for (int i = 0; i < Rate / 4; i++)
+            samples[i] = (short)(i % 2 == 0 ? 8000 : -8000);
+        samples[0] = 0;
+        var wav = new WavFile { Channels = 1, SampleRate = Rate, Samples = (short[])samples.Clone() };
+
+        Assert.False(wav.IsSteady());
+        wav.CloseLoopSeam();
+
+        Assert.Equal(samples, wav.Samples);
+    }
+
+    [Fact]
     public void Pcm8IsRecentredAndScaledToPcm16()
     {
         // unsigned 8-bit: (byte - 128) << 8.
