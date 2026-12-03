@@ -11,7 +11,8 @@ PNG bytes as written). --sheet <path> also writes a contact sheet for review.
 
 A recipe module provides:
   BIOME    its name, which finds its profile.
-  FILES    optional: {kind: files} for kinds drawn before the profile names them, as its `grounds` would.
+  FILES    optional: {kind: files} for kinds drawn before the profile names them, as its `grounds` would; a
+           biome with no profile yet names every kind here.
            A kind the profile names but GROUPS leaves out borrows files another kind or biome draws.
   SEED     the first noise generator's seed.
   GROUNDS  {kind: function(rng) -> (rgb, height)}, keyed by the profile's ground kinds: the picture,
@@ -143,8 +144,12 @@ def fade_rows(stem, period, keeps):
 
 
 def main(recipe, argv):
-    with open(os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json"), encoding="utf-8") as f:
-        grounds = json.load(f)["grounds"]
+    profile = os.path.join(HERE, "..", "generated_tiles", recipe.BIOME + "_profile.json")
+    grounds = {}
+    # A biome drawn before its profile is written takes every file name from its FILES.
+    if os.path.exists(profile):
+        with open(profile, encoding="utf-8") as f:
+            grounds = json.load(f)["grounds"]
     # Kinds drawn before the world lays them name their files in the recipe, as the profile would.
     grounds = getattr(recipe, "FILES", {}) | grounds
     kinds = [kind for group in recipe.GROUPS for kind in group]

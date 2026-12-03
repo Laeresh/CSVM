@@ -184,7 +184,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the reference
 
 1. ☑ The look brief, signed off
-2. ☐ Ground pictures and palette contact sheet
+2. ☑ Ground pictures and palette contact sheet
 
 ### Wave B, the land and its lines
 
@@ -306,7 +306,34 @@ per landform; every picture names its source and licence.
 into the repo or the brief's kept set. Numbers frame the land; they settled no look question on the
 Plains. A window that straddles the Great Valley measures a plain, not the ridges.
 
-## A2 ☐ Ground pictures and palette contact sheet
+## A2 ☑ Ground pictures and palette contact sheet
+
+**Landed.** `CSVM/data/generated_ground/appalachia_ground.py` writes fourteen kinds, 84 files at 256 px
+and 1,024 px. Five take the code's roles: meadow (sand), leaf litter (scrub, the forest floor),
+bedded sandstone (rock), river gravel (beach) and cinder (paved). Nine wait as world-layer grounds for
+later items: needle duff, hay, corn, talus, bank mud, coal waste, red ash, cut-over ground and packed
+dirt. Every file name sits in the recipe's `FILES` until B3 writes the profile; `ground_textures.py`
+now treats a missing profile as empty `grounds`. Hay and corn carry rows (`ROWS` 2 and 1 m,
+`ROW_FADE` 0, 0) that are gone from the first mip level on.
+
+**Verified.** The user passed the palette and the soft grounds on the first contact sheet, asked for
+the rock again ("Pass, rework the rock") and warned that the striped kinds "tend to have moire
+patterns"; the second sheet's sandstone, talus, hay and corn passed ("Pass, build the land on them").
+The recipe reruns to identical bytes, and the desert's, the islands' and the Plains' 114 pictures keep
+their bytes after rerunning their recipes. Sheets and the moire figures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\a2\`. Nothing was seen in the game.
+
+**Owed to later items.**
+- B3: the rock picture maps top-down with its beds running along world x and is never rotated
+  (`GeneratedWorld.cs`, the rock UV near line 1045), so on an east or west flank the beds run down the
+  slope. Rotating the rock's UV by the world's strike needs a profile key that is 0 in the other
+  biomes. The sandstone's beds repeat every 190 m in a flat tiling; judge it on a long cliff.
+- B3 and F15: the fields' moire was measured in a numpy model of the filtering, not in the engine.
+  Show hay and corn at low grazing angles in the game. The rows are faint by choice; the row weight in
+  the recipe's `field` trades visibility against moire.
+- C8: the litter's colour has no brief picture behind it; judge it under the canopy.
+
+**Original approach (kept for reference).**
 
 **Goal.** `appalachia_ground.py` writes the biome's ground pictures, and the user has passed their
 contact sheet.
