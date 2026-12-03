@@ -605,10 +605,14 @@ public sealed class CareerSortieDraft
         return at;
     }
 
-    // A rocket's dropdown word as the load cell writes it: the two-word ones as their initials, AP and HE.
-    private static string RocketShort(string label) => label.Contains(' ', StringComparison.Ordinal) || label.Contains('-', StringComparison.Ordinal)
-        ? string.Concat(label.Split(' ', '-').Select(w => char.ToUpperInvariant(w[0])))
-        : label;
+    // A rocket's dropdown word as the load cell writes it: AP and HE as initials; "Rear flash" overruns the column, so R-Flash.
+    private static string RocketShort(string label) => label switch
+    {
+        "Rear flash" => "R-Flash",
+        _ when label.Contains(' ', StringComparison.Ordinal) || label.Contains('-', StringComparison.Ordinal) =>
+            string.Concat(label.Split(' ', '-').Select(w => char.ToUpperInvariant(w[0]))),
+        _ => label,
+    };
 
     // The name of the port that flies chapter world `world`, the title card's for a chapter's chart.
     // A story mission's chapter folder is lower case ("c3"), the ports' worlds upper.
