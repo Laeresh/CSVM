@@ -283,11 +283,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, the second playtest notes
 
-52. ☐ Wingmen on Engage leave the side's own ground targets alone
-53. ☐ Gun ammunition kept between sorties
-54. ☐ The salvage page scrolls
-55. ☐ The briefing as the employer's prose, with only revealed bonus objectives and the terms bought
-56. ☐ The market's focus after BUY ALL, SELL ALL and Back
+52. ◐ Wingmen on Engage leave the side's own ground targets alone
+53. ◐ Gun ammunition kept between sorties
+54. ◐ The salvage page scrolls
+55. ◐ The briefing as the employer's prose, with only revealed bonus objectives and the terms bought
+56. ◐ The market's focus after BUY ALL, SELL ALL and Back
+57. ◐ The Devastator's .30 silenced by a nose hit
 
 ### Wave D, the controls
 
@@ -1164,29 +1165,45 @@ worktree) are the evidence of today's behaviour.
 
 The user's notes after wave E's checks at the controls. D31 follows the wave.
 
-## F52 ☐ Wingmen on Engage leave the side's own ground targets alone
+## F52 ◐ Wingmen on Engage leave the side's own ground targets alone
 
 **Goal.** On a ground defence, Engage sent the wingmen onto the ground targets and the town the gang defends. A wingman
 attacks only the enemy side, whatever the order.
 
-## F53 ☐ Gun ammunition kept between sorties
+**Landed.** `GangFlight.Orderable` hands Attack my target to the wingmen only for a selection hostile to the captain's team; a defended dump sits on the Enemy/Objective cycle on the gang's own team, and an ordered target bypasses the gunners' team gate, which Engage did not clear. `career-ground-defence` orders onto a defended dump and checks no wingman holds it.
+
+## F53 ◐ Gun ammunition kept between sorties
 
 **Goal.** A plane's gun loads (Slug, DD, AP, EX) stay as picked on the next sortie, as its hardpoints' rockets already do.
 
-## F54 ☐ The salvage page scrolls
+**Landed.** A plane keeps its gun loads (`PlaneInstance.GunAmmo`), saved as an optional `gunAmmo` array; an older save reads Slug. A kept load the hold no longer covers flies Slug and the plane keeps its choice.
+
+## F54 ◐ The salvage page scrolls
 
 **Goal.** A salvage list longer than its page scrolls with the wheel, the keys and the pad.
 
-## F55 ☐ The briefing as the employer's prose
+**Landed.** The salvage sheet lists the whole pool through the clipboard's scrolled list. Every `CareerLogbookChrome.Scroll` opens at its top on a new visit or new content (`Visit`, `Turn`), keeps its place within one, and scrolls a page's pick into view (`Follow`).
+
+## F55 ◐ The briefing as the employer's prose
 
 **Goal.** The briefing's prose carries the mission; the contract-type, thread, faction, target-count, reserve and defender
 lines go, so nothing overlaps the objectives. OBJECTIVES lists only the bonus objectives the radio room revealed, and
 TERMS only the terms the player put points in.
 
-## F56 ☐ The market's focus after BUY ALL, SELL ALL and Back
+**Landed.** With a story in the prose pool the briefing is the story alone; OBJECTIVES lists the radio room's revealed bonuses and TERMS the terms with points, each left out when empty. The board's Negotiated line names only the bought terms. Pose `career:briefing-prose`.
+
+## F56 ◐ The market's focus after BUY ALL, SELL ALL and Back
 
 **Goal.** After BUY ALL or SELL ALL the focus returns to the item. On a controller, B on the buy field returns the focus to
 the item instead of closing the logbook.
+
+**Landed.** BUY ALL and SELL ALL from a key or the pad return the focus to the item's row; Back on a buy or sell button returns to the item and keeps the logbook open.
+
+## F57 ◐ The Devastator's .30 silenced by a nose hit
+
+**Goal.** On some sorties the stock Devastator's gun select cycled only the .50 and the .40.
+
+**Landed.** The .30 pair (Upper Inner Wing Guns) stands 0.998 m off the centreline, inside the 1 m `CareerTunes.FuselageHalfWidth`, so a nose breach silenced it and the selector skipped the empty group. The band is 0.9 m (TUNE), between every stock rig's innermost wing pair and outermost fuselage pair. `GangFlight` logs each gang plane's guns, rounds and zones at spawn. Repairs were already right.
 
 # Wave D, the controls
 
