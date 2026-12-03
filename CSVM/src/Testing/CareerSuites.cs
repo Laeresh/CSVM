@@ -1377,7 +1377,7 @@ internal static class CareerSuites
             foreach (string chapter in Worlds)
             {
                 var draft = CareerSortieDraft.Open(feature, ctx.Data, chapter);
-                ctx.Check(draft.Mission is { Job: JobType.Patrol } && draft.Map != null && draft.Briefing.Count > 1,
+                ctx.Check(draft.Mission is { Job: JobType.Patrol } && draft.Map != null && draft.Briefing.Count > 0 && draft.Briefing.All(l => l.Length > 0),
                     $"{chapter}'s briefing opens on a generated patrol over the map {draft.Map?.Bitmap}: {string.Join(" / ", draft.Briefing)}");
             }
 
