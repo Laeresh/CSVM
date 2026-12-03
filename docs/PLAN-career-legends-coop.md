@@ -792,7 +792,7 @@ wingman block in the gang's second plane; the guest's nose loss and burst reach 
 as a row for the spare with no pilot, the guest raising no ending, and the career lands the spare's
 new nose wear and the fee. Agent runs on lc-b14: -Filter career passed (units 9922 passed, 6 skipped;
 engine 33; goldens 14 hash-identical); -Filter net-coop -SkipGoldens passed (16 suites, the new one
-included). The complete battery follows on the merged career branch.
+included). The complete battery at 63015ebfd passed (units 9947, engine 621, goldens 14 hash-identical), and on it -Filter career-worlds (all eight worlds) and -Filter net-coop (16 co-op suites) passed.
 
 **Original approach (kept for reference).**
 
@@ -897,7 +897,7 @@ flown mission's chart and name), and `ACoopHostsAct_LaunchesItsGuestInASpare_And
 (C23's seams). Agent runs on lc-c22 with the tune on, career merged in: -Filter career
 passed (units 9942, 6 skipped; engine 33; goldens 14 hash-identical); -Filter menu-original passed
 (engine 36, goldens 14 hash-identical); -Filter net-coop -SkipGoldens passed (engine 16). No capture yet: the probe launch for the poses was refused in the agent's
-session. The complete battery follows on the merged career branch.
+session. The complete battery at 63015ebfd passed (units 9947, engine 621, goldens 14 hash-identical), and on it -Filter career-worlds (all eight worlds) and -Filter net-coop (16 co-op suites) passed.
 
 **Original approach (kept for reference).**
 
