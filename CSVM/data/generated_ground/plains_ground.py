@@ -1,4 +1,4 @@
-"""The generated Plains' ground recipe for ground_textures.py (PLAN-plains-biome A2, decision 4): short-grass
+"""The generated Plains' ground recipe for ground_textures.py: short-grass
 prairie, red-brown breaks earth, ripe and young wheat, ploughed fallow, stubble, and the drought's scoured earth
 and drift sand, the settlements' gravel yard, with edge overlays that fade the breaks and the drift onto their neighbours, and a dirt-track edge overlay that
 section roads and farm lanes draw along quad sides. No chapter shows the
