@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CSVM.Mech3;
@@ -30,6 +31,27 @@ public class WavFileTests
         Assert.Equal(Rate, wav.SampleRate);
         Assert.Equal(samples, wav.Samples);
         Assert.Equal(4, wav.Frames);
+    }
+
+    [Fact]
+    public void CloseLoopSeamJoinsTheEndToTheStartAndLeavesTheMiddleAlone()
+    {
+        // Stereo, 1000 frames: left steps 20000 across the wrap, right is already seamless.
+        var samples = new short[2000];
+        for (int i = 0; i < 1000; i++)
+            samples[i * 2] = (short)(i < 500 ? -10000 : 10000);
+        var wav = new WavFile { Channels = 2, SampleRate = Rate, Samples = samples };
+
+        wav.CloseLoopSeam();
+
+        // Both ends meet at the midpoint; the ramp is 10 ms (220 frames), so frame 500 is untouched.
+        Assert.Equal(0, wav.Samples[0]);
+        Assert.Equal(0, wav.Samples[999 * 2]);
+        Assert.Equal(-10000, wav.Samples[250 * 2]);
+        Assert.Equal(10000, wav.Samples[500 * 2]);
+        for (int i = 1; i < 1000; i++)
+            Assert.InRange(Math.Abs(wav.Samples[i * 2] - wav.Samples[(i - 1) * 2]), 0, i == 500 ? 20000 : 50);
+        Assert.All(Enumerable.Range(0, 1000), i => Assert.Equal(0, wav.Samples[(i * 2) + 1]));
     }
 
     [Fact]

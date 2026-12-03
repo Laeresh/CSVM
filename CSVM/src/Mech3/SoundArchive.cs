@@ -138,6 +138,8 @@ public sealed class SoundArchive : IDisposable
     /// <paramref name="looped"/>. The menu's cue sounds build theirs here too.</summary>
     internal static AudioStreamWav WavStream(WavFile wav, bool looped)
     {
+        if (looped)
+            wav.CloseLoopSeam();
         var data = new byte[wav.Samples.Length * 2];
         Buffer.BlockCopy(wav.Samples, 0, data, 0, data.Length);
         return new AudioStreamWav

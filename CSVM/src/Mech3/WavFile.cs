@@ -129,6 +129,31 @@ public sealed class WavFile
         return wav;
     }
 
+    /// <summary>Makes the last frame land on the first, so a whole-length loop wraps without a
+    /// pop. Half the end-to-start jump is ramped out of the tail and half into the head, over
+    /// 10 ms each. The shipped external engine loops need it, and the original plays their
+    /// pop.</summary>
+    public void CloseLoopSeam()
+    {
+        int frames = Frames;
+        int ramp = Math.Min(SampleRate / 100, frames / 4);
+        if (ramp < 1)
+            return;
+        for (int c = 0; c < Channels; c++)
+        {
+            float half = (Samples[c] - Samples[((frames - 1) * Channels) + c]) / 2f;
+            for (int i = 0; i < ramp; i++)
+            {
+                float gain = half * (ramp - i) / ramp; // full at the seam, zero one ramp away
+                Nudge((i * Channels) + c, -gain);
+                Nudge(((frames - 1 - i) * Channels) + c, gain);
+            }
+        }
+
+        void Nudge(int index, float by) =>
+            Samples[index] = (short)Math.Clamp(MathF.Round(Samples[index] + by), short.MinValue, short.MaxValue);
+    }
+
     private static short[] DecodeMsAdpcm(byte[] d, int offset, int length, int channels,
         int blockAlign, int samplesPerBlock, short[] coef1, short[] coef2, int factSamples)
     {
