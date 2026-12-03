@@ -255,7 +255,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     {
         float width = (Slip.Width - FootPlaqueGap) / 2f, y = Slip.Y + Slip.Height + 10f;
         rows.Add(new OriginalRow(FlightCheckKey, "FLIGHT CHECK", OriginalRowKind.TextButton, Slip.X, y, width, FootPlaqueHeight, true, 0, null));
-        rows.Add(new OriginalRow(LogKey, "BACK TO THE LOG", OriginalRowKind.TextButton, Slip.X + width + FootPlaqueGap, y, width, FootPlaqueHeight, true, 0, null));
+        rows.Add(new OriginalRow(LogKey, Router.Sortie.Following ? "LEAVE" : "BACK TO THE LOG", OriginalRowKind.TextButton, Slip.X + width + FootPlaqueGap, y, width, FootPlaqueHeight, true, 0, null));
     }
 
     /// <summary>FLIGHT CHECK steps on; BACK TO THE LOG goes back.</summary>

@@ -42,6 +42,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     /// <summary>HOST CO-OP or CLOSE NETWORK under the board, the career's co-op door (phase 6 C23).</summary>
     public const string CoopKey = "LB_HOST_COOP";
 
+    /// <summary>A co-op guest's READY in LAUNCH's place, which marks it Ready for its host's launch (phase 6 C23).</summary>
+    public const string ReadyKey = "LB_READY";
+
     // The roster's seat bands: the first one's top, their pitch, and the columns of the seat's number and three cells.
     private const float SeatTop = 54f;
     private const float SeatPitch = 80f;
@@ -101,6 +104,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
     // A pilot pick list's entries: no pilot, then the crew's pilots in enlistment order, as the original pilot field's.
     private List<CrewMember?> Pilots => Router.Draft!.State.Hands.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
+
+    // Whether this machine is a co-op guest on its host's flight check, which READY ends rather than LAUNCH.
+    private bool Following => Router.Sortie.Following;
 
     // Whether the gang has another fit plane to change to, where the original board stands CHANGE PLANE.
     private bool Spare => Router.Draft!.State.Planes.Count(SortieOrder.Offered) > 1;
@@ -186,7 +192,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
 
             rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 0, 2, true));
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 1, 2, Launch(draft).Live));
+            rows.Add(Following ? ReadyPlaque(1) : CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 1, 2, Launch(draft).Live));
             return;
         }
 
@@ -194,11 +200,18 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         {
             float y = SeatY(seat);
             var (pilot, plane, load) = Cells();
-            rows.Add(new OriginalRow(PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture), Router.Sortie.GuestAt(seat) is { } flier ? GuestName(flier) : PilotName(draft, seat), OriginalRowKind.ListRow,
-                pilot.X, y, pilot.Width, SeatPitch - 6f, seat > 0, 0, null));
+            rows.Add(new OriginalRow(PilotKeyPrefix + seat.ToString(CultureInfo.InvariantCulture), Flier(seat) ?? PilotName(draft, seat), OriginalRowKind.ListRow,
+                pilot.X, y, pilot.Width, SeatPitch - 6f, PilotLive(seat), 0, null));
             rows.Add(new OriginalRow(PlaneKey(seat), draft.State.Planes[draft.Picks[seat].Plane].Build.Name, OriginalRowKind.ListRow, plane.X, y, plane.Width,
-                SeatPitch - 6f, Spare, 0, null));
-            rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, true, 0, null));
+                SeatPitch - 6f, Spare && Router.Sortie.Edits(seat), 0, null));
+            rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, Router.Sortie.Edits(seat), 0, null));
+        }
+
+        if (Following)
+        {
+            rows.Add(ReadyPlaque(0));
+            rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, 2, true));
+            return;
         }
 
         int plaques = Router.Door != null ? 3 : 2;
@@ -223,7 +236,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
         if (row.Key == LaunchKey)
         {
-            return Router.Launch();
+            return Following ? null : Router.Launch();
+        }
+
+        if (row.Key == ReadyKey)
+        {
+            Router.Sortie.ToggleReady();
+            return null;
         }
 
         if (Chit() is { } ammo)
@@ -252,20 +271,21 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                     Drop();
                 }
             }
-            else if (_clip.Showing == FlightSheet.Pilots ? PickPilot(draft, seat, Pilots[entry]?.Id) : draft.SeatPlane(seat, entry))
+            else if (EntryLive(draft, entry) && (_clip.Showing == FlightSheet.Pilots ? PickPilot(draft, seat, Pilots[entry]?.Id) : draft.SeatPlane(seat, entry)))
             {
+                Router.Sortie.Picked();
                 Drop();
             }
         }
-        else if (OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is { } pilotSeat && pilotSeat > 0 && pilotSeat < draft.Picks.Count)
+        else if (OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is { } pilotSeat && pilotSeat < draft.Picks.Count && PilotLive(pilotSeat))
         {
             Lift(FlightSheet.Pilots, pilotSeat, Math.Max(0, Pilots.FindIndex(p => p?.Id == draft.Picks[pilotSeat].Pilot)));
         }
-        else if (Seat(row.Key, BoardButton.ChangePlane) is { } planeSeat && Spare)
+        else if (Seat(row.Key, BoardButton.ChangePlane) is { } planeSeat && Spare && Router.Sortie.Edits(planeSeat))
         {
             Lift(FlightSheet.Planes, planeSeat, draft.Picks[planeSeat].Plane);
         }
-        else if (Seat(row.Key, BoardButton.ChangeAmmo) is { } loadSeat)
+        else if (Seat(row.Key, BoardButton.ChangeAmmo) is { } loadSeat && Router.Sortie.Edits(loadSeat))
         {
             OpenLoad(loadSeat);
         }
@@ -391,8 +411,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         string.Join(", ", CareerCrewContent.Skills.Select((s, i) => CareerCrewContent.SkillWord(i) + " " + pilot[s].ToString(CultureInfo.InvariantCulture)))
         + (pilot.Traits == PilotTraits.None ? string.Empty : ". " + pilot.Traits);
 
-    // A guest's callsign, else its player tag.
-    private static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : NetSeats.PlayerTag(guest.Slot);
 
     private static string PilotName(CareerSortieDraft draft, int seat) =>
         seat == 0 ? draft.State.Hands.Captain.Name : draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name ?? "No pilot";
@@ -412,11 +430,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     }
 
     // A chit pick is written into the seat at once through the ammo board's ACCEPT, so its rules and refusals stay the board's.
-    private static void Live(CareerAmmoPage ammo, bool taken)
+    // A co-op guest's goes to its host at once.
+    private void Live(CareerAmmoPage ammo, bool taken)
     {
         if (taken)
         {
             ammo.Commit();
+            Router.Sortie.Picked();
         }
     }
 
@@ -450,11 +470,17 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
             var pick = draft.Picks[seat];
             var member = seat == 0 ? draft.State.Hands.Captain : draft.State.Hands.Crew.FirstOrDefault(c => c.Id == pick.Pilot);
-            // The player flies the captain, so the cell states the seat's rule rather than skills.
-            var guest = seat > 0 ? Router.Sortie.GuestAt(seat) : null;
+            // The player flies the captain, so the cell states the seat's rule rather than skills. A co-op guest takes the
+            // seat's pilot over: the cell names the guest, then the pilot and the guest's Ready mark.
+            var human = seat > 0 ? Router.Sortie.GuestState(seat) : null;
             string who = seat == 0 ? "The captain flies seat 1." : member == null ? "No pilot: this plane stays home."
-                : guest != null ? "Co-op guest. " + member.Name + " stays home." : Skills(member) + ".";
-            Cell(layers, guest is { } flier ? GuestName(flier) : PilotName(draft, seat), who, pilot.X, y, pilot.Width, SeatPitch - 6f, member != null);
+                : human is { } g ? member.Name + "\n" + (g.Ready ? "Ready" : "Not ready") : Skills(member) + ".";
+            Cell(layers, Flier(seat) ?? PilotName(draft, seat), who, pilot.X, y, pilot.Width, SeatPitch - 6f, member != null);
+            if (human is { Refusal: { } refused })
+            {
+                Write(layers, refused, pilot.X + 2f, y + SeatPitch - 6f - DetailSize - 4f, pilot.Width - 4f, DetailSize, bold: false, Faded);
+            }
+
             var p = draft.State.Planes[pick.Plane];
             string state = CareerPlanePickContent.State(draft.State, pick.Plane);
             Cell(layers, p.Build.Name, Career.AirframeLabel(p.Build.Airframe) + "\n" + state, plane.X, y, plane.Width, SeatPitch - 6f, true,
@@ -497,6 +523,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
 
             var (facts, state) = pilots ? PilotEntry(draft, seat, i) : PlaneEntry(draft, seat, i);
+            state = Held(draft, seat, i) ?? state;
             Cell(layers, EntryName(draft, i), facts, x, y, StateX - 4f, Pitch, live);
             Write(layers, state, x + StateX, y + 2f, width - StateX, DetailSize, bold: false, live ? Ink : Alarm);
         }
@@ -532,15 +559,37 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         return (cells[1], cells[2]);
     }
 
-    private string EntryName(CareerSortieDraft draft, int entry) => GuestEntry(entry) is { } guest ? GuestName(guest)
+    private string EntryName(CareerSortieDraft draft, int entry) => GuestEntry(entry) is { } guest ? CareerSortieHost.GuestName(guest)
         : _clip.Showing == FlightSheet.Pilots
         ? Pilots[entry]?.Name ?? "No pilot"
         : draft.State.Planes[entry].Build.Name;
 
     private bool EntryLive(CareerSortieDraft draft, int entry) => GuestEntry(entry) != null ? Router.Sortie.GuestRefusal(_clip.Subject) == null
-        : _clip.Showing == FlightSheet.Pilots
-        ? draft.CanSwapPilot(_clip.Subject, Pilots[entry]?.Id)
-        : draft.CanSeatPlane(entry);
+        : Held(draft, _clip.Subject, entry) == null && (_clip.Showing == FlightSheet.Pilots
+            ? draft.CanSwapPilot(_clip.Subject, Pilots[entry]?.Id) && (Pilots[entry] != null || !Following)
+            : draft.CanSeatPlane(entry));
+
+    // Who else holds a list entry for `seat`: the player flying the other seat that has the plane or names the pilot. Null
+    // when nobody does, so the pick may take or swap it.
+    private string? Held(CareerSortieDraft draft, int seat, int entry)
+    {
+        int holder = _clip.Showing == FlightSheet.Pilots
+            ? (GuestEntry(entry) != null || Pilots[entry] is not { } pilot ? -1 : draft.PilotHolder(seat, pilot.Id))
+            : draft.PlaneHolder(seat, entry);
+        return holder >= 0 ? Router.Sortie.Holder(holder) : null;
+    }
+
+    // The human flying `seat`, by name: a co-op guest. Null for the gang's own fliers.
+    private string? Flier(int seat) => seat == 0 ? null
+        : Router.Sortie.HostDraft is { } word ? word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name
+        : Router.Sortie.GuestAt(seat) is { } guest ? CareerSortieHost.GuestName(guest) : null;
+
+    // A wingman's pilot cell lifts its list on a host, and on a guest only its own seat's.
+    private bool PilotLive(int seat) => seat > 0 && (!Following || seat == Router.Sortie.OwnSeat);
+
+    // A co-op guest's READY in place of LAUNCH, CANCEL READY once it is Ready; live while the guest has a seat.
+    private OriginalRow ReadyPlaque(int index) => CareerClipboard<FlightSheet>.Plaque(ReadyKey,
+        Router.Door?.CoopReady == true ? "CANCEL READY" : "READY", index, 2, Router.Sortie.OwnSeat != null);
 
     // The sortie being readied; a new one starts on the roster.
     private CareerSortieDraft? Current()
@@ -748,8 +797,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         _hold.ComposeBar(layers, field.Entries.Count, LinePitch);
     }
 
-    // LAUNCH, greyed while the picks make no order. A Legends launch whose co-op guests lack a spare greys too, worded as its
+    // LAUNCH, greyed while the picks make no order or a co-op guest is not Ready (as the campaign's FLY MISSION). A Legends launch whose co-op guests lack a spare greys too, worded as its
     // refusal (C23's "No spare plane for every guest").
     private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
-        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false) : ("LAUNCH", true);
+        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false) : ("LAUNCH", Router.Sortie.GuestsReady);
 }

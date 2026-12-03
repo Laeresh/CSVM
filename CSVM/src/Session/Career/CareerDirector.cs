@@ -1007,7 +1007,8 @@ public sealed class CareerDirector
     {
         bool free = Ending == null && Relaunch.Offered == null && Relaunch.IsFree(spare) && !_guestsRelaunched.Contains(guest)
             && Seats.Any(s => s.Guest == guest);
-        var seat = free ? Relaunch.Spares[spare] with { Pilot = null, Guest = guest } : null;
+        // The spare carries the pilot the guest took over, so its kills credit them too.
+        var seat = free ? Relaunch.Spares[spare] with { Pilot = Seats.First(s => s.Guest == guest).Pilot, Guest = guest } : null;
         if (seat == null || SwapSeat?.Invoke(guest, seat) is not { } copy)
         {
             Log.Info("core", $"career: guest seat {guest}'s relaunch in spare {spare} refused");

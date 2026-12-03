@@ -20,7 +20,7 @@ public class CareerCoopTests
     private const ulong PatrolSeed = 14136;
 
     [Fact]
-    public void SeatGuest_SendsTheWingmanHomeAndKeepsThePlane()
+    public void SeatGuest_TakesTheWingmanOverAndKeepsThePlaneAndPilot()
     {
         var sortie = Sortie(wingmen: 1);
         var wingman = sortie.Seats![1];
@@ -30,7 +30,7 @@ public class CareerCoopTests
         var seat = seated.Seats![1];
         Assert.Equal((wingman.Plane, wingman.Build, wingman.ZoneDamage, wingman.DamagedParts, wingman.Fit), (seat.Plane, seat.Build, seat.ZoneDamage, seat.DamagedParts, seat.Fit));
         Assert.NotNull(wingman.Pilot);
-        Assert.Null(seat.Pilot);
+        Assert.Equal(wingman.Pilot, seat.Pilot);
         Assert.Equal(1, seat.Guest);
         Assert.Same(sortie.Seats[0], seated.Seats[0]);
         Assert.Null(sortie.Seats[1].Guest);
@@ -149,7 +149,7 @@ public class CareerCoopTests
     }
 
     [Fact]
-    public void GuestReport_FoldsTheGuestsWordsAsAPlaneWithNoPilotOrInjury()
+    public void GuestReport_FoldsTheGuestsWordsAsAPlaneFlownForItsPilotWithNoInjury()
     {
         var seat = CareerSorties.SeatGuest(Sortie(wingmen: 1), 1, 1).Seats![1];
         var words = new Dictionary<int, float>
@@ -164,7 +164,7 @@ public class CareerCoopTests
 
         var report = GangFlight.GuestReport(seat, words, kills: 2, downed: true, new[] { "wep_51", "wep_50" }, new[] { "none", "none", "wep_06" });
 
-        Assert.Equal((seat.Plane, (int?)null, (InjuryOutcome?)null, true, 2), (report.Plane, report.Pilot, report.Injury, report.Crashed, report.Kills));
+        Assert.Equal((seat.Plane, seat.Pilot!.Id, (InjuryOutcome?)null, true, 2), (report.Plane, report.Pilot, report.Injury, report.Crashed, report.Kills));
         Assert.Equal(new[] { 12, 0, 3, 0 }, report.ZoneDamage);
         Assert.Equal(PlaneParts.Engine, report.PartsHit);
         Assert.Equal(40, report.RoundsFired[new AmmoLine(2, AmmoKind.DumDum)]);
@@ -173,7 +173,7 @@ public class CareerCoopTests
     }
 
     [Fact]
-    public void TheCareer_TakesAGuestsRowAsAPlaneFlownByNobody()
+    public void TheCareer_CreditsAGuestsRowToThePilotItTookOver_WithNoInjury()
     {
         var state = CareerState.New("Guest Gang", 7711, Enumerable.Range(0, 2).Select(i => new CustomPlaneDef
         {
@@ -188,18 +188,18 @@ public class CareerCoopTests
         var line = new AmmoLine(2, AmmoKind.DumDum);
         state.Hold.AddRounds(line, 100);
         var wingman = state.Hands.Crew[1];
-        int sorties = wingman.Sorties;
+        var (sorties, kills) = (wingman.Sorties, wingman.Kills);
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = true };
         result.Planes.Add(new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id });
-        result.Planes.Add(new PlaneReport { Plane = 1, ZoneDamage = new[] { 9, 0, 0, 0 }, Crashed = true, RoundsFired = new() { [line] = 30 } });
+        result.Planes.Add(new PlaneReport { Plane = 1, Pilot = wingman.Id, Guest = 1, Kills = 1, ZoneDamage = new[] { 9, 0, 0, 0 }, Crashed = true, RoundsFired = new() { [line] = 30 } });
 
         var outcome = state.CompleteSortie(result);
 
-        // Certain death for any flier who rode a plane down, so a roll for the guest's plane would show.
+        // Certain death for any flier who rode a plane down, so a roll for the guest's pilot would show.
         Assert.Empty(outcome.Injuries);
         Assert.Contains(wingman, state.Hands.Crew);
-        Assert.Equal(sorties, wingman.Sorties);
+        Assert.Equal((sorties + 1, kills + 1), (wingman.Sorties, wingman.Kills));
         Assert.Equal(70, state.Hold.RoundsOf(line));
         Assert.Contains(1, outcome.Wrecked);
         Assert.Equal(state.Planes[1].ZoneCapacity(ArmourZone.Nose), state.Planes[1].ZoneDamage(ArmourZone.Nose));

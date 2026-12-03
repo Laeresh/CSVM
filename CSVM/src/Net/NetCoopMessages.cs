@@ -436,17 +436,18 @@ public readonly record struct CoopWingmanMessage(byte Airframe, CoopFit Fit)
 }
 
 /// <summary>
-/// A co-op host's career sortie, the launch spec whole as the career's own JSON, under the round of the flight it
-/// launches. Sent to every guest before the session's opener, since each guest generates the sortie from it. Kept in
-/// the lobby, its width following its text up to <see cref="MaxSize"/>. Nothing here reads the text.
+/// A co-op career's text under a round, as the career's own JSON. The host's launch spec goes to every guest before the
+/// session's opener, since each guest generates the sortie from it. The host's sortie draft and a guest's pick go on
+/// each change while the flight check is open (<see cref="CoopCareerKind"/>). Kept in the lobby, its width following its
+/// text up to <see cref="MaxSize"/>. Nothing here reads the text.
 /// </summary>
-public readonly record struct CoopCareerMessage(byte Epoch, string Json) : INetMessage<CoopCareerMessage>
+public readonly record struct CoopCareerMessage(byte Epoch, string Json, CoopCareerKind Kind = CoopCareerKind.Launch) : INetMessage<CoopCareerMessage>
 {
     /// <summary>The widest message, header included, which the header's 16-bit length bounds.</summary>
     public const int MaxSize = ushort.MaxValue;
 
-    // The header, the round and the text's count.
-    private const int FixedBytes = NetMessage.HeaderBytes + 1 + 2;
+    // The header, the round, the kind and the text's count.
+    private const int FixedBytes = NetMessage.HeaderBytes + 1 + 1 + 2;
 
     /// <inheritdoc/>
     public static NetMessageType Type => NetMessageType.CoopCareer;
@@ -469,11 +470,12 @@ public readonly record struct CoopCareerMessage(byte Epoch, string Json) : INetM
             return false;
 
         byte epoch = reader.ReadByte();
+        byte kind = reader.ReadByte();
         string json = reader.ReadString();
-        if (!reader.Valid || reader.Position != reader.Length)
+        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Pick)
             return false;
 
-        message = new CoopCareerMessage(epoch, json);
+        message = new CoopCareerMessage(epoch, json, (CoopCareerKind)kind);
         return true;
     }
 
@@ -488,6 +490,7 @@ public readonly record struct CoopCareerMessage(byte Epoch, string Json) : INetM
 
         var writer = new NetMessageWriter(into, Type);
         writer.WriteByte(Epoch);
+        writer.WriteByte((byte)Kind);
         writer.WriteString(Json ?? "");
         return writer.Close();
     }

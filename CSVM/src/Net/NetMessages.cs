@@ -248,6 +248,19 @@ public enum NetCoopScreen : byte
     Debrief = 5,
 }
 
+/// <summary>What a <see cref="CoopCareerMessage"/>'s text is.</summary>
+public enum CoopCareerKind : byte
+{
+    /// <summary>The host's launch spec, sent before the session's opener.</summary>
+    Launch = 0,
+
+    /// <summary>The host's sortie draft while its flight check is open, sent on each change (phase 6 C23).</summary>
+    Draft = 1,
+
+    /// <summary>A guest's pick for its seat, sent to the host on each change.</summary>
+    Pick = 2,
+}
+
 /// <summary>Where a session a host advertises stands, the games list's Status column.</summary>
 public enum NetSessionStatus : byte
 {

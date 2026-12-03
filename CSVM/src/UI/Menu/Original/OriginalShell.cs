@@ -892,13 +892,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // It goes back to the list when the link ends, and the list then says why.
     private bool FollowCoopGuest(NetPlayFeature net)
     {
-        if (Campaign.IsGuest || Logbook?.IsGuest == true)
+        if (Campaign.IsGuest || Logbook?.FollowsHost == true)
         {
             if (net.IsCoopGuest)
             {
                 return false;
             }
 
+            Logbook?.DropGuest();
             ReturnToConnection();
             return true;
         }

@@ -16,6 +16,14 @@ namespace CSVM.Session.Career;
 /// A Legends act's story mission names its <c>cm_sequence</c> position in <paramref name="Legends"/> (B14).</summary>
 public sealed record CareerCoopWord(string Chapter, ulong? CareerSeed, CareerSortieSpec Sortie, int? Legends = null);
 
+/// <summary>A co-op host's sortie draft as its guests' flight checks show it (phase 6 C23). It holds the career's packed
+/// save text (<see cref="CareerCoop.Pack"/>), each seat's settled pick, the host's name and each seated guest.</summary>
+public sealed record CareerDraftWord(string Career, IReadOnlyList<SeatPick> Picks, string Host, IReadOnlyList<CareerDraftGuest> Guests);
+
+/// <summary>One guest on a host's sortie draft: its network seat, the draft seat it flies, its name and Ready mark. It also
+/// counts the guest's picks the host has settled, with the last one's refusal, null when it was taken.</summary>
+public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Ready, int Settled, string? Refusal);
+
 /// <summary>
 /// A career sortie carried to co-op guests, engine-free. The host's launch spec is the whole input of a sortie. The
 /// director (<see cref="CareerDirector.TryCreate"/>) builds the same mission, placement and spawn order from it anywhere.
@@ -167,6 +175,134 @@ public static class CareerCoop
             return null;
         }
     }
+
+    /// <summary>A career's save text packed for the wire as gzip in base64. A long career's ledger alone would pass the
+    /// career message's 64 KB.</summary>
+    public static string Pack(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        using var packed = new MemoryStream();
+        using (var zip = new System.IO.Compression.GZipStream(packed, System.IO.Compression.CompressionLevel.Optimal))
+        {
+            zip.Write(Encoding.UTF8.GetBytes(text));
+        }
+
+        return Convert.ToBase64String(packed.ToArray());
+    }
+
+    /// <summary>The text <see cref="Pack"/> packed, or null for one that does not unpack.</summary>
+    public static string? Unpack(string packed)
+    {
+        try
+        {
+            using var zip = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(packed)), System.IO.Compression.CompressionMode.Decompress);
+            using var text = new StreamReader(zip, Encoding.UTF8);
+            return text.ReadToEnd();
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException or ArgumentNullException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary><paramref name="word"/> as one line of JSON.</summary>
+    public static string WriteDraft(CareerDraftWord word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("career", word.Career);
+            w.WriteString("host", word.Host);
+            w.WriteStartArray("picks");
+            foreach (var pick in word.Picks)
+            {
+                WritePick(w, pick);
+            }
+
+            w.WriteEndArray();
+            w.WriteStartArray("guests");
+            foreach (var g in word.Guests)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("slot", g.Slot);
+                w.WriteNumber("seat", g.Seat);
+                w.WriteString("name", g.Name);
+                w.WriteBoolean("ready", g.Ready);
+                w.WriteNumber("settled", g.Settled);
+                w.WriteString("refusal", g.Refusal);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        });
+    }
+
+    /// <summary>The word <see cref="WriteDraft"/> wrote, or null for text that is not one.</summary>
+    public static CareerDraftWord? ReadDraft(string json) => Parse(json, o => new CareerDraftWord(
+        o.GetProperty("career").GetString() ?? string.Empty,
+        o.GetProperty("picks").EnumerateArray().Select(ReadPick).ToList(),
+        o.GetProperty("host").GetString() ?? string.Empty,
+        o.GetProperty("guests").EnumerateArray().Select(g => new CareerDraftGuest(g.GetProperty("slot").GetInt32(), g.GetProperty("seat").GetInt32(),
+            g.GetProperty("name").GetString() ?? string.Empty, g.GetProperty("ready").GetBoolean(), g.GetProperty("settled").GetInt32(),
+            g.GetProperty("refusal").GetString())).ToList()));
+
+    /// <summary>A co-op guest's pick for its seat as one line of JSON, its <paramref name="count"/> telling the host a new
+    /// one from a repeat (phase 6 C23).</summary>
+    public static string WriteGuestPick(int count, SeatPick pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        return Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteNumber("count", count);
+            w.WritePropertyName("pick");
+            WritePick(w, pick);
+            w.WriteEndObject();
+        });
+    }
+
+    /// <summary>The pick <see cref="WriteGuestPick"/> wrote, or null for text that is not one.</summary>
+    public static (int Count, SeatPick Pick)? ReadGuestPick(string json) =>
+        Parse(json, o => (o.GetProperty("count").GetInt32(), ReadPick(o.GetProperty("pick"))));
+
+    private static string Json(Action<Utf8JsonWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            write(w);
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static T? Parse<T>(string json, Func<JsonElement, T> read)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return read(doc.RootElement);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return default;
+        }
+    }
+
+    private static void WritePick(Utf8JsonWriter w, SeatPick pick)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("plane", pick.Plane);
+        WriteInt(w, "pilot", pick.Pilot);
+        WriteInts(w, "guns", pick.Guns.Select(g => (int)g));
+        WriteStrings(w, "pylons", pick.Pylons);
+        w.WriteEndObject();
+    }
+
+    private static SeatPick ReadPick(JsonElement p) => new(p.GetProperty("plane").GetInt32(),
+        p.GetProperty("guns").EnumerateArray().Select(v => (AmmoKind)v.GetInt32()).ToArray(), NullableStrings(p.GetProperty("pylons")).ToArray(), Int(p, "pilot"));
 
     private static void WriteSeats(Utf8JsonWriter w, string name, IReadOnlyList<CareerSeatSpec>? seats)
     {

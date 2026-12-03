@@ -543,6 +543,43 @@ public sealed class CareerSortieDraft
         return true;
     }
 
+    /// <summary>The flying seat other than <paramref name="seat"/> that holds plane <paramref name="plane"/>, or -1. A seat
+    /// with no pilot stays home, so its plane is a spare any seat may take.</summary>
+    public int PlaneHolder(int seat, int plane) =>
+        Enumerable.Range(0, Picks.Count).FirstOrDefault(s => s != seat && Picks[s].Plane == plane && (s == 0 || Picks[s].Pilot != null), -1);
+
+    /// <summary>The seat other than <paramref name="seat"/> that names <paramref name="pilot"/>, or -1.</summary>
+    public int PilotHolder(int seat, int? pilot) =>
+        pilot == null ? -1 : Enumerable.Range(0, Picks.Count).FirstOrDefault(s => s != seat && Picks[s].Pilot == pilot, -1);
+
+    /// <summary>A co-op guest's pick for seat <paramref name="seat"/>, settled as it arrives (phase 6 C23). It names the plane,
+    /// the pilot the guest takes over (null keeps the seat's) and the loads. A plane or pilot another seat holds is refused,
+    /// so the first pick holds it. Null when taken whole; else the refusal, with the seat unchanged.</summary>
+    public string? SettleGuestPick(int seat, SeatPick pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        var before = Picks.ToList();
+        string? refusal = pick.Plane != Picks[seat].Plane && !CanSeatPlane(pick.Plane) ? "That plane cannot fly"
+            : pick.Plane != Picks[seat].Plane && PlaneHolder(seat, pick.Plane) >= 0 ? "Another seat flies that plane"
+            : PilotHolder(seat, pick.Pilot) >= 0 ? "Another seat's pilot"
+            : pick.Pilot != null && !CanSwapPilot(seat, pick.Pilot) ? "That pilot cannot fly"
+            : null;
+        if (refusal == null)
+        {
+            SeatPlane(seat, pick.Plane);
+            Picks[seat] = Picks[seat] with { Pilot = pick.Pilot ?? Picks[seat].Pilot, Guns = pick.Guns.ToArray(), Pylons = pick.Pylons.ToArray() };
+            refusal = Allows(seat, Picks[seat]) ? null : "The hold cannot load that";
+        }
+
+        if (refusal != null)
+        {
+            Picks.Clear();
+            Picks.AddRange(before);
+        }
+
+        return refusal;
+    }
+
     /// <summary>A gun group's full load in <paramref name="kind"/> on seat <paramref name="seat"/>'s plane.</summary>
     public int FullLoad(int seat, int group, AmmoKind kind) =>
         SortieOrder.FullLoad(State.Planes[Picks[seat].Plane].Build.Guns[group], kind, _cluster);

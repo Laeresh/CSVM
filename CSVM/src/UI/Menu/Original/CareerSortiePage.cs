@@ -9,8 +9,8 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// One step of a sortie on the logbook's table, the sortie page base beside <see cref="CareerLogbookPage"/>.
 /// A sortie chart lies unrolled at the left over the strategic chart, dimmed. Its title card, naming where the chart is,
-/// and the heat and fame stopwatches lie thrown on it, clear of its grid. The rail shows the steps (Chart, Briefing,
-/// Flight check); LAUNCH is the flight check's plaque alone. A step's page puts its document in <see cref="Document"/>
+/// lies thrown on it, clear of its grid; the heat and fame stopwatches stay on the Chart. The rail shows the steps
+/// (Chart, Briefing, Flight check); LAUNCH is the flight check's plaque alone. A step's page puts its document in <see cref="Document"/>
 /// and its map in the sheet's window (<see cref="Map"/>); the base leaves both empty. Placement is the prototype's sortie
 /// screens at 1/1.2.
 /// </summary>
@@ -81,11 +81,6 @@ internal class CareerSortiePage
 
     /// <summary>The step's document column right of the roll, plaques included: the clipboard's body at the top.</summary>
     internal static (float X, float Y, float Width, float Height) Document { get; } = (637f, 58f, 403f, 534f);
-
-    /// <summary>The stopwatches' cases, heat then fame, side by side under the sheet's lower left. Their faces lie
-    /// on the table and their bows on the sheet's foot margin, clear of its grid and its letters. The sheet stands
-    /// just under the rail to make the room.</summary>
-    internal static IReadOnlyList<(float X, float Y)> Watches { get; } = new[] { (19f, 472f), (119f, 472f) };
 
     /// <summary>The logbook's router, holding the doors and the sortie's draft.</summary>
     protected OriginalLogbookScreen Router { get; }
@@ -164,6 +159,12 @@ internal class CareerSortiePage
     /// A Legends mission's briefing goes back to the Chart it was flown from.</summary>
     public virtual bool Back()
     {
+        if (Current <= 1 && Router.Sortie.Following)
+        {
+            // A co-op guest has no log to go back to; it is asked whether to leave the session.
+            return Router.AskLeave();
+        }
+
         if (Current <= 1)
         {
             Router.OpenTab(Router.Draft?.Story != null ? 0 : 1);
@@ -257,12 +258,6 @@ internal class CareerSortiePage
         }
 
         sheet.AddPage(title, 0f);
-        if (state != null)
-        {
-            // The stopwatches weigh the sheet down after its pins, as the prototype's weights.
-            CareerChartPage.ComposeWatches(sheet, state, Watches, (i, card) => motion.Drop(card, LogbookArrival.Unroll,
-                LogbookMotion.UnrollTime + ((LogbookMotion.WeightIndex + i) * LogbookMotion.PinStagger), LogbookMotion.PinTime));
-        }
 
         // The document and its rows drop as one: after the unroll, or as a step changes it.
         var document = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
@@ -339,8 +334,8 @@ internal class CareerSortiePage
     {
     }
 
-    /// <summary>Whether rail step <paramref name="step"/> is live; every step by default.</summary>
-    protected virtual bool StepLive(int step) => true;
+    /// <summary>Whether rail step <paramref name="step"/> is live; every step by default, but the Chart on a co-op guest.</summary>
+    protected virtual bool StepLive(int step) => step > 0 || !Router.Sortie.Following;
 
     /// <summary>Step <paramref name="step"/>: the Chart opens the hub, a page step its screen with the cursor on its plate.</summary>
     protected void Go(int step)

@@ -109,8 +109,8 @@ internal sealed class GangFlight
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
-    /// <summary>A co-op guest's report as the host folds it into the gang's: its seat's plane and no pilot, so no wage,
-    /// injury or skill. The armour, parts, crash and stock are the guest's own <paramref name="words"/>, each gun
+    /// <summary>A co-op guest's report as the host folds it into the gang's, on its seat's plane. The pilot the guest took
+    /// over earns the experience, and <see cref="PlaneReport.Guest"/> spares them the crash's injury. The armour, parts, crash and stock are the guest's own <paramref name="words"/>, each gun
     /// group and pylon named by its weapon in the plane's loadout order. The kills are the host's count.</summary>
     internal static PlaneReport GuestReport(CareerSeatSpec seat, IReadOnlyDictionary<int, float> words, int kills, bool downed,
         IReadOnlyList<string> guns, IReadOnlyList<string> pylons)
@@ -137,6 +137,7 @@ internal sealed class GangFlight
         return new PlaneReport
         {
             Plane = seat.Plane,
+            Pilot = seat.Pilot?.Id,
             Guest = seat.Guest,
             ZoneDamage = Enumerable.Range(0, ZoneNames.Length).Select(Word).ToArray(),
             PartsHit = (PlaneParts)Word(PartsKey),

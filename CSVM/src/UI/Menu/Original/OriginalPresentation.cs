@@ -238,6 +238,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// <summary>The aid value that shows a co-op guest's page while its host flies a career, after a met sortie.</summary>
     public const string CareerCoopGuestAid = "career:coop-guest";
 
+    /// <summary>The aid value that shows a co-op guest on its career host's flight check, flying seat 2 beside a Ready
+    /// guest on seat 3. Its colon argument briefing shows the briefing, planes the guest's plane list.</summary>
+    public const string CareerCoopGuestSortieAid = "career:coop-guest-sortie";
+
     /// <summary>The aid value that opens the Multiplayer Games list over the session's own door.</summary>
     public const string ConnectionAid = "connection";
 
@@ -638,6 +642,11 @@ public sealed class OriginalPresentation : IMenuPresentation
         else if (aid is CareerCoopAid or CareerCoopGuestAid && _shell.Logbook is { } book && PoseCareerCoop(book, aid == CareerCoopGuestAid))
         {
             // A career co-op aid over the aids' loopback door.
+        }
+        else if (aid.StartsWith(CareerCoopGuestSortieAid, StringComparison.Ordinal) && _shell.Logbook is { } guestBook
+                 && PoseCareerGuestSortie(guestBook, aid[CareerCoopGuestSortieAid.Length..].TrimStart(':')))
+        {
+            // A guest on its career host's sortie screens, the host's draft sent over the aids' loopback door.
         }
         else if (aid.Length > 0 && (_shell.Logbook?.Pose(aid) ?? false))
         {
@@ -1785,6 +1794,41 @@ public sealed class OriginalPresentation : IMenuPresentation
         _shell.StepNet(0.0);
         NetDoorAid.NameGuests(door, named);
         _shell.StepNet(0.0);
+        return true;
+    }
+
+    private bool PoseCareerGuestSortie(OriginalLogbookScreen book, string page)
+    {
+        // The host's career and draft are posed here first, then sent to a guest door as its host's word.
+        if (!book.Pose(CareerPoseAid.Aid + ":flight-check")
+            || book.Sortie.DraftWord(NetDoorAid.HostName, new[]
+            {
+                new Session.Career.CareerDraftGuest(1, 1, NetDoorAid.GuestNames[0], false, 0, null),
+                new Session.Career.CareerDraftGuest(2, 2, NetDoorAid.GuestNames[1], true, 0, null),
+            }) is not { } draft)
+        {
+            return false;
+        }
+
+        var flow = CareerGuestPage.SampleFlow(result: false) with { Screen = page == "briefing" ? NetCoopScreen.Briefing : NetCoopScreen.FlightCheck };
+        _shell!.StandInNetDoor(NetDoorAid.CoopGuest(flow, ready: false, careerDraft: draft));
+        if (!book.OpenGuest())
+        {
+            return false;
+        }
+
+        _shell.StepNet(0.0);
+        if (page != "briefing")
+        {
+            _shell.Open(OriginalScreen.CareerFlightCheck);
+        }
+
+        if (page == "planes")
+        {
+            ((IOriginalScreenHost)_shell).FocusKey(CareerSortieFlightCheck.PlaneKey(1));
+            _shell.Step(new MenuCommands { Accept = true });
+        }
+
         return true;
     }
 

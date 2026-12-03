@@ -291,8 +291,10 @@ public static class CareerSorties
         : null;
 
     /// <summary><paramref name="sortie"/> with the guest at network seat <paramref name="guest"/> flying wingman seat
-    /// <paramref name="seat"/>. The plane, build, damage and loads stay. The pilot goes home, so no wage, injury or
-    /// skill is the guest's. A traitor in that seat turns no more. Throws on a seat <see cref="GuestRefusal"/> refuses.</summary>
+    /// <paramref name="seat"/>. The plane, build, damage, loads and pilot stay. The guest takes the pilot over, who earns
+    /// the sortie's experience and rolls no injury (phase 6 C23). The pilot's skills ride on the
+    /// seat for a later use on the guest's flying. A traitor in that seat turns no more. Throws on a seat
+    /// <see cref="GuestRefusal"/> refuses.</summary>
     public static CareerSortieSpec SeatGuest(CareerSortieSpec sortie, int seat, int guest)
     {
         if (GuestRefusal(sortie, seat) is { } refusal)
@@ -302,7 +304,7 @@ public static class CareerSorties
 
         var seats = sortie.Seats!.ToList();
         int? pilot = seats[seat].Pilot?.Id;
-        seats[seat] = seats[seat] with { Pilot = null, Guest = guest };
+        seats[seat] = seats[seat] with { Guest = guest };
         return sortie with { Seats = seats, Traitor = sortie.Traitor == pilot ? null : sortie.Traitor };
     }
 

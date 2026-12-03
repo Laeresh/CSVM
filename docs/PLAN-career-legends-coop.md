@@ -932,14 +932,15 @@ Over a network door the flight check carries a third plaque, HOST CO-OP, which a
 Information and opens the career's co-op door for three guests (CLOSE NETWORK shuts it; leaving the
 career shuts it too), with the campaign's host band at the table's foot. Each joined guest follows
 the crew's pilots in a wingman's pilot list; picking it seats the guest there, and the seat's pilot
-cell names the guest with its pilot staying home. A guest nobody placed takes the first free wingman's
+cell names the guest over the pilot it takes over and the guest's Ready mark. A guest nobody placed takes the first free wingman's
 seat. A seat that takes no guest fades the entry with `CareerSorties.GuestRefusal`'s reason (a duel,
 the captain's seat, no wingman's seat, or a seat with no pilot, since the guest flies in a pilot's
 place). LAUNCH then carries the door's wire and the seats as `CareerSortieExit.GuestSeats`. The
 career host names its boards to its guests every frame (`OriginalLogbookScreen.StepCoop`): no
 mission and the gang's name. A guest whose host names no mission (`NetPlayFeature.FollowsCareer`)
-leaves the games list for the new `CareerGuestPage` instead of a campaign cabin, launches from it on
-the host's word (`CareerGuestExit`), and lands back on it after the flight. The result reaches the
+leaves the games list for the new `CareerGuestPage` instead of a campaign cabin, follows the host onto
+its briefing and flight check, launches on the host's word (`CareerGuestExit`), and lands back on the
+page after the flight. The result reaches the
 guest on the host's debrief flow: `CoopHostFlow.ShowCareerResult` sends the primary and the fee to
 everyone and each guest's own kills in its flow's objectives field, counted from the result's rows
 by the new `PlaneReport.Guest` (filled by `GangFlight` from the seat). The guest page shows the host,
@@ -949,18 +950,49 @@ for C22's mission page: `OriginalLogbookScreen.LegendsLaunch(seq, sortie, seats,
 builds the `LegendsMissionExit` with the door's wire and `CareerSorties.LegendsSpares`' spares, and
 `LegendsGuestRefusal(sortie, picks)` is the refusal ("No spare plane for every guest") a page shows
 as its greyed LAUNCH's label; `TellGuests(ending, fee)` is the Legends debrief's call.
-`CareerSorties.LegendsSpares` is unchanged. Poses: `career:flight-coop`, `career:coop-guest`.
+`CareerSorties.LegendsSpares` is unchanged. Poses: `career:flight-coop`, `career:coop-guest`,
+`career:coop-guest-sortie` (`:briefing`, `:planes`).
 
-**Verified.** `OriginalLogbookTests` (two new: a career host's HOST CO-OP opens the door through the network
-boxes, the loopback guest takes the first wingman's seat and moves to the third, LAUNCH carries the
-wire and `GuestSeats` [3], and after the debrief the guest's own flow reads completed, its 2 kills and
-the fee; the guest page shows the session and the result, and LEAVE asks), and the coverage walk's new
-`career-guest` journey reaching `CareerGuest`. The release-tier suite `net-coop-career` now checks
-that both of the guest's rows in the host's result name the guest. Agent runs on lc-c23: -Filter career
-passed (units 9927, 6 skipped; engine 33; goldens 14 hash-identical); -Filter menu-original passed
-(engine 36, goldens 14 hash-identical); -Filter net-coop -SkipGoldens passed (engine 16). Captures for
-the user in lc-c23's `.scratch/c23/` (`flight-coop.png`, `coop-guest.png`). The Legends seam is not
-driven by a test until C22's page calls it. The complete battery follows on the merged career branch.
+A guest takes its seat's pilot over: `CareerSorties.SeatGuest` keeps the pilot on the seat,
+`GangFlight.GuestReport` names it on the guest's row, and `CareerState.CreditFliers` credits it the
+sortie's experience, kills and sortie count and rolls it no injury, since it was not aboard. Wages are
+the weekly crew bill (`Hands.WageBill`) and do not depend on who flew. A Legends act seats guests in
+spares with no pilot, so nobody is credited there; a relaunched guest keeps its pilot on the spare
+(`CareerDirector.GrantRelaunch`). The heat and fame watches stay on the Chart; the briefing, flight
+check and debrief carry the title card alone. While the host shows its briefing or flight check it
+sends a draft word (`0x6F` kind 1): its career packed, the settled picks, and each guest's seat,
+name, Ready mark and refusal. The guest opens that career unsaved (`CareerFeature.Follow`; `Save`
+writes nothing while following) on the same `CareerSortiePage`s, read only but for its own seat's
+plane, ammunition and pilot, with LEAVE in BACK TO THE LOG's place and READY (CANCEL READY) in
+LAUNCH's. Each change goes to the host at once as a pick (kind 2) and clears Ready; the host settles
+it as it arrives (`CareerSortieDraft.SettleGuestPick`), the first seat holding a plane or pilot, and
+names a refused pick on the guest's pilot cell. Every machine greys a plane or pilot another seat
+holds with the holder's name. READY is the campaign pick's Ready bit, and LAUNCH waits for every
+guest to be Ready, as the campaign's FLY MISSION does. `CareerGuestPage` remains for the wait while
+the host shows no sortie and for LAST SORTIE. A guest's picked pilot rides on
+`CareerSeatSpec.Pilot` for a later use of pilot skills on a player's flying:
+`GangFlight.BuildWingmen` reads it for an AI seat, and `SessionSpec.FromCareerGuest` and
+`CareerDirector.OwnSeat` are where a guest's flight would read it.
+
+**Verified.** `OriginalLogbookTests`: a career host's HOST CO-OP opens the door through the network
+boxes, the loopback guest takes the first wingman's seat and moves to the third, the guest hears the
+host's draft, LAUNCH stays greyed with the guest Not ready and goes live once it is Ready, then carries
+the wire and `GuestSeats` [3], and after the debrief the guest's own flow reads completed, its 2 kills
+and the fee; a guest given the host's draft follows it onto the briefing (LEAVE) and the flight check,
+where only its own seat's cells are live, READY stands in LAUNCH's place and turns CANCEL READY, and
+another guest's name and refusal show; two guests picking one plane in turn, the first holding it, the
+second refused unchanged until the first moves back, and a pilot another seat names refused; the
+guest page shows the session and the result, and LEAVE asks; the sortie frame carries the title card
+alone. `CareerCoopTests`: the seated guest keeps the seat's pilot, the guest's report names it, and
+the career credits that pilot the sortie and the kill with no injury on a certain-death crash. The
+release-tier suite `net-coop-career` checks both of the guest's rows name the pilot it took over.
+Agent runs on lc-c23b: all units passed (10002, 6 skipped); -Filter career passed (units 9933, 6
+skipped; engine 33; goldens 14 hash-identical); -Filter menu-original passed (engine 36, goldens 14
+hash-identical); -Filter net-coop -SkipGoldens passed (engine 16). Captures in lc-c23b's
+`.scratch/c23b/` (`flight-coop.png`, `coop-guest.png`, `coop-guest-sortie.png`,
+`coop-guest-sortie-briefing.png`, `coop-guest-sortie-planes.png`, `flight-check.png`). The Legends
+seam is not driven by a test until C22's page calls it. The complete battery follows on the merged
+career branch.
 
 **Original approach (kept for reference).**
 

@@ -1052,7 +1052,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheSortieFrame_LaysTheSheetOverTheChart_WithTheHubsWatches_ClearOfTheDocument()
+    public void TheSortieFrame_LaysTheSheetOverTheChart_WithItsTitleCard_ClearOfTheDocument()
     {
         var shell = Briefed(out var career);
         Press(shell, CareerSortiePage.StepKey(2));
@@ -1064,28 +1064,23 @@ public class OriginalLogbookTests
         Assert.Equal(2, LitStep(shell));
         Assert.Equal(CareerSortiePage.StepKey(2), shell.FocusedKey);
 
-        // The chart's map on the table, the sheet and the watches laid over it as one page, no writing on it.
+        // The chart's map on the table, the sheet laid over it as one page, no writing on it.
         var board = shell.Compose();
         Assert.Equal(BoardFit.WideWidth, board.AuthoredWidth);
         Assert.Contains(board.Backdrop, p => p.Art.Name.Contains("career_map_chart", StringComparison.Ordinal));
         var page = Assert.Single(board.Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
         Assert.Empty(page.Lines);
 
-        // The title card and the two watches lie on it as cards, each tilted its own way. The card names the chart's place,
-        // the port flying the chapter's world. The watches' faces and bows stay below the grid's neat line, 12 px inside
-        // the sheet's foot.
+        // The title card lies on it tilted, naming the chart's place, the port flying the chapter's world. The heat and
+        // fame watches stay on the Chart.
         var cards = board.Overlays.SkipWhile(o => o != page).Skip(1).Where(o => o.Revs != 0f).ToList();
-        Assert.Equal(3, cards.Count);
-        Assert.Equal(3, cards.Select(c => c.Revs).Distinct().Count());
-        Assert.Contains(cards[0].Pictures, p => p.Art.Name.EndsWith("sortie_title.png.bin", StringComparison.Ordinal));
-        var watches = cards.SelectMany(c => c.Pictures).Where(p => p.Art.Name.EndsWith("watch_case.png.bin", StringComparison.Ordinal)).Select(p => (p.X, p.Y));
-        Assert.Equal(CareerSortiePage.Watches, watches);
-        Assert.All(CareerSortiePage.Watches, w => Assert.True(w.Y + 2f >= CareerSortiePage.Sheet.Y + CareerSortiePage.Sheet.Height - 12f));
+        var card = Assert.Single(cards);
+        Assert.Contains(card.Pictures, p => p.Art.Name.EndsWith("sortie_title.png.bin", StringComparison.Ordinal));
+        Assert.DoesNotContain(cards.SelectMany(c => c.Pictures), p => p.Art.Name.EndsWith("watch_case.png.bin", StringComparison.Ordinal));
         var state = career.Current!;
         string place = CareerPorts.All.Single(p => p.Biome == null && p.World == state.Jobs.ActiveContract!.Chapter).Name;
         Assert.Equal(place, shell.Logbook!.Draft!.ChartName);
-        Assert.Equal(new[] { place.ToUpperInvariant(), "HEAT", state.Notoriety.Heat.ToString(System.Globalization.CultureInfo.InvariantCulture), "FAME",
-            state.Notoriety.Fame.ToString(System.Globalization.CultureInfo.InvariantCulture) }, cards.SelectMany(c => c.Lines).Select(l => l.Text));
+        Assert.Equal(new[] { place.ToUpperInvariant() }, card.Lines.Select(l => l.Text));
         var doc = CareerSortiePage.Document;
         Assert.DoesNotContain(cards.Prepend(page).SelectMany(c => c.Pictures), p => p.X + p.Width > doc.X && p.X < doc.X + doc.Width);
         Assert.True(doc.Y >= CareerLogbookChrome.RailHeight && doc.X + doc.Width <= BoardFit.WideWidth && doc.Y + doc.Height <= BoardFit.AuthoredHeight);
@@ -1349,6 +1344,19 @@ public class OriginalLogbookTests
             Assert.Equal("the captain's seat", sortie.GuestRefusal(0));
             Assert.True(sortie.SeatGuest(3, slot));
             Assert.Null(sortie.GuestAt(1));
+
+            // The guest hears the host's draft, and LAUNCH waits for it to be Ready, as the campaign's FLY MISSION does.
+            Assert.NotNull(guest.CoopCareerDraft);
+            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            Assert.Contains(Lines(shell), l => l.Contains("Not ready", StringComparison.Ordinal));
+            guest.Pick.Set(guest.Pick.Airframe, true);
+            for (int i = 0; i < 10; i++)
+            {
+                guest.Step(0.0);
+                shell.StepNet(0.0);
+            }
+
+            Assert.True(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
             var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
             Assert.NotNull(exit.Net);
             Assert.Equal(new[] { 3 }, exit.GuestSeats);
@@ -1361,6 +1369,9 @@ public class OriginalLogbookTests
                 Planes = { new PlaneReport { Plane = 0, Kills = 5 }, new PlaneReport { Plane = 3, Guest = slot, Kills = 2 } },
             };
             shell.Logbook.TellGuests(new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 0f, result), 4_000);
+
+            // The host's flight check names its board to the guests; the result goes once it shows another.
+            Press(shell, CareerSortiePage.StepKey(0));
             for (int i = 0; i < 10; i++)
             {
                 shell.StepNet(0.0);
@@ -1374,6 +1385,68 @@ public class OriginalLogbookTests
             guest.Discard();
             host.Discard();
         }
+    }
+
+    [Fact]
+    public void TwoGuestsPickingTheSamePlaneInTurn_TheFirstHoldsIt_AndTheSecondTakesItOnceFreed()
+    {
+        var shell = Checked(out _);
+        var draft = shell.Logbook!.Draft!;
+        Assert.True(draft.SwapPilot(3, null));
+        int spare = draft.Picks[3].Plane;
+        var mine = draft.Picks[1];
+        var pick = draft.Picks[3] with { Pilot = null };
+
+        Assert.Null(draft.SettleGuestPick(1, pick));
+        Assert.Equal(spare, draft.Picks[1].Plane);
+        var second = draft.Picks[2];
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(2, pick));
+        Assert.Equal(second, draft.Picks[2]);
+        Assert.Equal(1, draft.PlaneHolder(2, spare));
+
+        // The first guest goes back to its own plane, which frees the spare for the second.
+        Assert.Null(draft.SettleGuestPick(1, mine));
+        Assert.Null(draft.SettleGuestPick(2, pick));
+        Assert.Equal(spare, draft.Picks[2].Plane);
+        Assert.Equal("Another seat's pilot", draft.SettleGuestPick(1, draft.Picks[1] with { Pilot = draft.Picks[2].Pilot }));
+    }
+
+    [Fact]
+    public void ACareerHostsGuest_FollowsTheHostsDraftOntoItsBriefing_AndReadiesItsOwnSeatAlone()
+    {
+        var shell = Checked(out var career);
+        string draft = shell.Logbook!.Sortie.DraftWord(NetDoorAid.HostName, new[]
+        {
+            new CareerDraftGuest(1, 1, NetDoorAid.GuestNames[0], false, 0, null),
+            new CareerDraftGuest(2, 2, NetDoorAid.GuestNames[1], true, 0, "Another seat flies that plane"),
+        })!;
+        var flow = CareerGuestPage.SampleFlow(result: false) with { Screen = CSVM.Net.NetCoopScreen.FlightCheck };
+        var door = NetDoorAid.CoopGuest(flow, ready: false, careerDraft: draft);
+        shell.StandInNetDoor(door);
+        Assert.True(shell.Logbook.OpenGuest());
+        Assert.Null(career.Current);
+
+        // The host's draft opens its career unsaved and its briefing, LEAVE in BACK TO THE LOG's place.
+        shell.StepNet(0.0);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.True(career.Following);
+        Assert.Equal(1, shell.Logbook.Sortie.OwnSeat);
+        Assert.Contains(shell.Rows, r => r.Label == "LEAVE");
+
+        // The flight check edits only the guest's own seat, and READY stands in LAUNCH's place.
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.LaunchKey);
+        Assert.True(Row(shell, CareerSortieFlightCheck.LoadKey(1)).Enabled);
+        Assert.False(Row(shell, CareerSortieFlightCheck.LoadKey(2)).Enabled);
+        Assert.False(Row(shell, CareerSortieFlightCheck.LoadKey(0)).Enabled);
+        Assert.Equal("READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
+        var lines = Lines(shell);
+        Assert.Contains(NetDoorAid.GuestNames[1], lines);
+        Assert.Contains("Another seat flies that plane", lines);
+        Press(shell, CareerSortieFlightCheck.ReadyKey);
+        Assert.True(door.CoopReady);
+        Assert.Equal("CANCEL READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
     }
 
     [Fact]
@@ -1805,6 +1878,16 @@ public class OriginalLogbookTests
             }
 
             int slot = Assert.Single(shell.Logbook.Sortie.Guests).Slot;
+
+            // LAUNCH waits for the guest's Ready, as the campaign's FLY MISSION does.
+            Assert.False(Row(shell, CareerSortieFlightCheck.LaunchKey).Enabled);
+            guest.Pick.Set(guest.Pick.Airframe, true);
+            for (int i = 0; i < 10; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
             Assert.Equal("LAUNCH", Row(shell, CareerSortieFlightCheck.LaunchKey).Label);
             var exit = Assert.IsType<LegendsMissionExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
             Assert.NotNull(exit.Net);

@@ -125,6 +125,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Whether the co-op guest's page shows.</summary>
     public bool IsGuest => _host.Screen == OriginalScreen.CareerGuest;
 
+    /// <summary>Whether this co-op guest follows a career host: on its page or on the host's sortie screens.</summary>
+    public bool FollowsHost => IsGuest || _sortie.Following;
+
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
 
@@ -672,12 +675,18 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>A co-op guest's launch once its career host has launched (<see cref="NetPlayFeature.CareerGuestExit"/>),
     /// or null.</summary>
-    public MenuExit? GuestLaunch() => IsGuest && _net() is { IsCoopGuest: true } door ? door.CareerGuestExit() : null;
+    public MenuExit? GuestLaunch() => FollowsHost && _net() is { IsCoopGuest: true } door ? door.CareerGuestExit() : null;
 
-    /// <summary>One frame of a career host's word to its guests: the gang's name in the advert and no mission. The
-    /// last sortie's result goes too while one stands. A launched host's flight names the board instead. Returns false.</summary>
+    /// <summary>One frame of a career's co-op. A host names the gang in its advert, no mission, and the board it shows. On the
+    /// flight check it settles the guests' picks and sends its draft; after a sortie it names the result. A guest moves
+    /// between its page and its host's sortie screens as the host does. Returns whether the picture changed.</summary>
     public bool StepCoop()
     {
+        if (_net() is { IsCoopGuest: true, FollowsCareer: true } guest && FollowsHost)
+        {
+            return StepGuest(guest);
+        }
+
         if (_net() is not { IsCoopHost: true, Released: false } door || _career.Current is not { } state)
         {
             return false;
@@ -689,9 +698,32 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             door.HostFlow.ShowCareerResult(result.Met, result.Fee, result.Kills);
         }
 
-        door.ShowCoop(_sortie.GuestResult != null ? NetCoopScreen.Debrief : NetCoopScreen.Cabin, SessionAdvertMessage.NoMission, 0, 0);
+        var board = _host.Screen switch
+        {
+            OriginalScreen.CareerBriefing => NetCoopScreen.Briefing,
+            OriginalScreen.CareerFlightCheck => NetCoopScreen.FlightCheck,
+            _ => _sortie.GuestResult != null ? NetCoopScreen.Debrief : NetCoopScreen.Cabin,
+        };
+        door.ShowCoop(board, SessionAdvertMessage.NoMission, 0, 0);
+        if (board is NetCoopScreen.Briefing or NetCoopScreen.FlightCheck)
+        {
+            _sortie.StepHost(door);
+        }
+
         return false;
     }
+
+    /// <summary>A co-op guest's career leaves with its link: the host's career it followed closes unsaved.</summary>
+    public void DropGuest()
+    {
+        if (_career.Following)
+        {
+            _career.Close();
+        }
+    }
+
+    /// <summary>A co-op guest on its host's sortie screens asks before leaving the session, as its page's LEAVE does.</summary>
+    internal bool AskLeave() => _guest.Back();
 
     /// <summary>The flight check's HOST CO-OP: asks Game and Player Information, then opens the career's co-op door for
     /// up to three guests. CLOSE NETWORK shuts it. A door the games list opened is left alone.</summary>
@@ -1187,5 +1219,27 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         return true;
+    }
+
+    // The guest's page while its host shows no sortie, the host's briefing once it shows one.
+    private bool StepGuest(NetPlayFeature door)
+    {
+        string? heard = _sortie.Heard;
+        bool sortie = _sortie.StepGuest(door);
+        if (sortie && IsGuest)
+        {
+            _host.Open(OriginalScreen.CareerBriefing);
+            _host.FocusKey(CareerSortiePage.StepKey(1));
+            return true;
+        }
+
+        if (!sortie && SortiePage != null)
+        {
+            _host.Open(OriginalScreen.CareerGuest);
+            _host.FocusKey(CareerGuestPage.LeaveKey);
+            return true;
+        }
+
+        return !ReferenceEquals(heard, _sortie.Heard);
     }
 }

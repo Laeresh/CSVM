@@ -263,8 +263,8 @@ internal static class NetCoopCareerSuites
 
             var exit = guest.CareerGuestExit();
             var guestSpec = exit == null ? null : CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), exit.Word, exit.Seat);
-            ctx.Check(exit is { Seat: 1 } && guestSpec != null && sortie.Seats[1].Pilot != null && seated.Seats![1] is { Guest: 1, Pilot: null },
-                $"the guest's door hears the host's opener and sortie, which seats it in the wingman's seat with the wingman at home (seat {exit?.Seat})");
+            ctx.Check(exit is { Seat: 1 } && guestSpec != null && sortie.Seats[1].Pilot != null && seated.Seats![1] is { Guest: 1 } && seated.Seats[1].Pilot == sortie.Seats[1].Pilot,
+                $"the guest's door hears the host's opener and sortie, which seats it in the wingman's seat, taking the wingman over (seat {exit?.Seat})");
             if (exit == null || guestSpec == null)
             {
                 return;
@@ -429,11 +429,12 @@ internal static class NetCoopCareerSuites
         int rounds = Enumerable.Range(0, 4).Sum(i => (int)told.GetValueOrDefault(GangFlight.GunKey + i));
         ctx.Check(host.Ending is { CaptainDown: true } && guest.Ending is { CaptainDown: true } && host.Relaunch.Offered == null,
             $"the captain's down, its spare flown by the guest, ends the host's sortie, and the ending reaches the guest ({host.Ending}, {guest.Ending})");
-        ctx.Check(first is { Pilot: null, Injury: null, Crashed: true, Kills: 0 } && first.ZoneDamage.SequenceEqual(zones) && zones.Sum() > 0,
-            $"the host's result carries the guest's first plane with no pilot and no injury, crashed, with the guest's damage ([{string.Join(",", first?.ZoneDamage ?? Array.Empty<int>())}] of [{string.Join(",", zones)}])");
+        int? pilot = seated.Seats[1].Pilot?.Id;
+        ctx.Check(first is { Injury: null, Crashed: true, Kills: 0 } && pilot != null && first.Pilot == pilot && first.ZoneDamage.SequenceEqual(zones) && zones.Sum() > 0,
+            $"the host's result carries the guest's first plane for the pilot it took over, no injury, crashed, with the guest's damage ([{string.Join(",", first?.ZoneDamage ?? Array.Empty<int>())}] of [{string.Join(",", zones)}])");
         ctx.Check(first != null && rounds > 0 && first.RoundsFired.Values.Sum() == rounds,
             $"and its spent rounds, {first?.RoundsFired.Values.Sum()} of the {rounds} the guest's own machine counted");
-        ctx.Check(second is { Pilot: null, Injury: null, Crashed: true, Kills: 1, Guest: 1 } && first is { Guest: 1 } && result!.Planes.Count == 3
+        ctx.Check(second is { Injury: null, Crashed: true, Kills: 1, Guest: 1 } && second.Pilot == pilot && first is { Guest: 1 } && result!.Planes.Count == 3
                   && result.Planes[0] is { Plane: 0, Crashed: true } && result.Planes[0].Pilot == seated.Seats[0].Pilot?.Id,
             $"and the guest's spare with its kill and no injury, both rows naming the guest (C23), beside the captain's own row ({result?.Planes.Count} row(s))");
         ctx.Note($"guest fold: zones [{string.Join(",", zones)}], rounds {rounds}, spare kills {second?.Kills}");

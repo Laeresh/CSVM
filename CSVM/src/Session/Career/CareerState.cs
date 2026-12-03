@@ -664,8 +664,8 @@ public sealed class CareerState
         // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
         var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
         Hands.AwardExperience(result, pilotByPlane);
-        // A relaunched captain crashed twice keeps the worse of the rolls made at the downs.
-        var injuries = result.Planes.Where(r => r.Crashed && (r.Pilot == null || r.Pilot != result.Turned))
+        // A relaunched captain crashed twice keeps the worse of the rolls made at the downs. A co-op guest's pilot was not aboard.
+        var injuries = result.Planes.Where(r => r.Crashed && r.Guest == null && (r.Pilot == null || r.Pilot != result.Turned))
             .GroupBy(r => r.Pilot)
             .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
             .Select(Hands.RollInjury).OfType<CrewInjury>().ToList();

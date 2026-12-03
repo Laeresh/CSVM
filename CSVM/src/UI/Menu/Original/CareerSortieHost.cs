@@ -26,12 +26,22 @@ internal sealed class CareerSortieHost
     // The sortie seat each co-op guest the host placed flies, by network seat; an unplaced guest takes the next free one.
     private readonly Dictionary<int, int> _pinned = new();
 
+    // On a co-op host: each guest's last settled pick by network seat, its count and refusal.
+    private readonly Dictionary<int, (int Count, string? Refusal)> _settled = new();
+
     // The sortie FLY opened and the ammo board's content over it, null outside it.
     private CareerSortieDraft? _sortie;
     private CareerAmmoPage? _ammo;
 
     // The flown sortie's debrief, null until a sortie lands on it.
     private CareerDebriefPage? _debrief;
+
+    // On a co-op host: the career packed for the draft word, at the save count it was packed on.
+    private (int Saves, string Packed)? _packed;
+
+    // On a guest: the host's draft word's text as last read, and how many picks this guest has sent.
+    private string? _heard;
+    private int _picks;
 
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
     /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
@@ -65,11 +75,30 @@ internal sealed class CareerSortieHost
     /// guest's kills by network seat. Null from a launch until the next debrief.</summary>
     internal (bool Met, int Fee, IReadOnlyDictionary<int, int> Kills)? GuestResult { get; private set; }
 
+    /// <summary>The host's sortie draft as this co-op guest last heard it, null off a guest's sortie (phase 6 C23).</summary>
+    internal CareerDraftWord? HostDraft { get; private set; }
+
+    /// <summary>The text of the host's draft word this co-op guest last read, which changes as the host's draft does.</summary>
+    internal string? Heard => _heard;
+
+    /// <summary>Whether this machine is a co-op guest on its host's sortie screens: the career is the host's, followed.</summary>
+    internal bool Following => _career.Following && HostDraft != null;
+
+    /// <summary>The draft seat this co-op guest flies, as its host settled it; null off a guest or with no seat.</summary>
+    internal int? OwnSeat => _net()?.CoopFlow is { } flow && HostDraft?.Guests.FirstOrDefault(g => g.Slot == flow.Slot) is { } own ? own.Seat : null;
+
+
+    /// <summary>Whether every guest is Ready, as the campaign's FLY MISSION waits on (<see cref="NetPlayFeature.CoopAllReady"/>);
+    /// true off a co-op host's door.</summary>
+    internal bool GuestsReady => _net() is not { IsCoopHost: true, Released: false } door || door.CoopAllReady;
+
     /// <summary>Opens the briefing over a fresh draft.</summary>
     public void Open(CareerSortieDraft draft)
     {
         _sortie = draft;
         _pinned.Clear();
+        _settled.Clear();
+        _packed = null;
         _ammo = new CareerAmmoPage(draft, _layout);
         _host.Open(OriginalScreen.CareerBriefing);
     }
@@ -111,13 +140,155 @@ internal sealed class CareerSortieHost
         _router.OpenBridgeOrSalvage();
     }
 
+    /// <summary>A guest's callsign, else its player tag.</summary>
+    internal static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : Net.NetSeats.PlayerTag(guest.Slot);
+
+    /// <summary>Who other than this machine's player holds the draft's seat <paramref name="seat"/>, by name, null for none.
+    /// On a host that is the guest flying it; on a guest, another guest flying it or else the host.</summary>
+    internal string? Holder(int seat)
+    {
+        if (HostDraft is not { } word)
+        {
+            return GuestAt(seat) is { } guest ? GuestName(guest) : null;
+        }
+
+        return seat == OwnSeat ? null : word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name ?? word.Host;
+    }
+
+    /// <summary>Whether this machine picks the draft seat <paramref name="seat"/>'s plane and loads: a host every seat no guest
+    /// flies, a guest its own seat alone.</summary>
+    internal bool Edits(int seat) => HostDraft != null ? seat == OwnSeat : GuestAt(seat) == null;
+
+    /// <summary>The Ready mark and last refusal of the guest flying the draft seat <paramref name="seat"/>, null for none.</summary>
+    internal (bool Ready, string? Refusal)? GuestState(int seat)
+    {
+        if (HostDraft is { } word)
+        {
+            return word.Guests.FirstOrDefault(g => g.Seat == seat) is { } heard
+                ? (heard.Slot == _net()?.CoopFlow?.Slot ? _net()!.CoopReady : heard.Ready, heard.Refusal)
+                : null;
+        }
+
+        return GuestAt(seat) is { } guest ? (guest.Ready, _settled.GetValueOrDefault(guest.Slot).Refusal) : null;
+    }
+
+    /// <summary>After this co-op guest changed its own seat: the pick goes to the host at once, and the Ready mark clears.</summary>
+    internal void Picked()
+    {
+        if (_net() is not { IsCoopGuest: true } door || _sortie == null || OwnSeat is not { } seat)
+        {
+            return;
+        }
+
+        door.TellCareerPick(CareerCoop.WriteGuestPick(++_picks, _sortie.Picks[seat]));
+        door.Pick.Set(door.Pick.Airframe, ready: false, door.Pick.Fit);
+    }
+
+    /// <summary>This co-op guest's READY: marks it Ready, or clears the mark.</summary>
+    internal void ToggleReady()
+    {
+        if (_net() is { IsCoopGuest: true } door)
+        {
+            door.Pick.Set(door.Pick.Airframe, !door.Pick.Ready, door.Pick.Fit);
+        }
+    }
+
+    /// <summary>One frame of a co-op host's sortie screens. Each guest's new pick is settled as it arrives, so the first
+    /// holds a plane or pilot. The draft with the settled picks then goes to every guest.</summary>
+    internal void StepHost(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (_sortie == null)
+        {
+            return;
+        }
+
+        var seated = new List<CareerDraftGuest>();
+        foreach (var guest in door.CoopGuests)
+        {
+            int seat = SeatOf(guest.Slot);
+            var was = _settled.GetValueOrDefault(guest.Slot);
+            if (seat > 0 && door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json) is { } pick && pick.Count != was.Count)
+            {
+                _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick));
+            }
+
+            if (seat > 0)
+            {
+                seated.Add(new CareerDraftGuest(guest.Slot, seat, GuestName(guest), guest.Ready, was.Count, was.Refusal));
+            }
+        }
+
+        if (DraftWord(door.Identity.PlayerName, seated) is { } word)
+        {
+            door.TellCareerDraft(word);
+        }
+    }
+
+    /// <summary>The open sortie as a draft word's text, sent by <paramref name="host"/> with <paramref name="guests"/> seated;
+    /// null off a sortie. The career packs again only after a save.</summary>
+    internal string? DraftWord(string host, IReadOnlyList<CareerDraftGuest> guests)
+    {
+        if (_packed?.Saves != _career.Saves && _career.Snapshot() is { } snapshot)
+        {
+            _packed = (_career.Saves, CareerCoop.Pack(snapshot));
+        }
+
+        return _sortie != null && _packed is { } packed ? CareerCoop.WriteDraft(new CareerDraftWord(packed.Packed, _sortie.Picks.ToList(), host, guests)) : null;
+    }
+
+    /// <summary>One frame of a co-op guest whose host shows its sortie screens. The host's career opens unsaved, and its
+    /// settled picks replace this machine's. False, dropping the sortie, while the host shows none.</summary>
+    internal bool StepGuest(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (door.CoopFlow is not { Screen: Net.NetCoopScreen.Briefing or Net.NetCoopScreen.FlightCheck } || door.CoopCareerDraft is not { } json)
+        {
+            if (HostDraft != null)
+            {
+                (_sortie, _ammo, HostDraft, _heard) = (null, null, null, null);
+                _career.Close();
+            }
+
+            return false;
+        }
+
+        if (json == _heard)
+        {
+            return HostDraft != null;
+        }
+
+        _heard = json;
+        if (CareerCoop.ReadDraft(json) is not { } word)
+        {
+            return HostDraft != null;
+        }
+
+        if (HostDraft?.Career != word.Career && !(CareerCoop.Unpack(word.Career) is { } text && _career.Follow(text)))
+        {
+            return HostDraft != null;
+        }
+
+        HostDraft = word;
+        if (_sortie == null || _sortie.Contract?.Id != _career.Current?.Jobs.ActiveContract?.Id)
+        {
+            _sortie = CareerSortieDraft.Open(_career, _host.Data);
+            _ammo = new CareerAmmoPage(_sortie, _layout);
+        }
+
+        // The host's settled picks stand over whatever this machine last tried.
+        _sortie.Picks.Clear();
+        _sortie.Picks.AddRange(word.Picks);
+        return true;
+    }
+
     /// <summary>The sortie's launch, the flight check's LAUNCH: null while the picks make no order. The
     /// captain's seat flies its gang plane's build; the order carries every seat's loads. An open co-op door's launch
     /// carries its wire and the wingman seat each joined guest takes (phase 6 C23). A Legends draft leaves for its story
     /// mission through <see cref="LegendsLaunch"/> (C22), its guests in spares.</summary>
     internal MenuExit? Launch()
     {
-        if (_sortie?.Order(out _) is not { } order)
+        if (_sortie?.Order(out _) is not { } order || !GuestsReady)
         {
             return null;
         }
@@ -247,6 +418,10 @@ internal sealed class CareerSortieHost
         spares = CareerSorties.LegendsSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), out string? refusal);
         return refusal;
     }
+
+    // The draft seat guest `slot` flies, 0 for none.
+    private int SeatOf(int slot) =>
+        _sortie == null ? 0 : Enumerable.Range(1, Math.Max(0, _sortie.Picks.Count - 1)).FirstOrDefault(s => GuestAt(s)?.Slot == slot);
 
     // The order's seat of the draft's seat `seat`: a seat with no pilot stays out of the order (wingmen-market decision 27).
     private int? OrderSeat(int seat) =>

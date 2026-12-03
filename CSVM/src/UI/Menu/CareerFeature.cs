@@ -53,6 +53,12 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The career open, or null.</summary>
     public CareerState? Current { get; private set; }
 
+    /// <summary>Whether the open career is a co-op host's, followed on a guest (phase 6 C23): it is never saved here.</summary>
+    public bool Following { get; private set; }
+
+    /// <summary>How many saves the open career has had, so a reader can tell a change without comparing the career.</summary>
+    public int Saves { get; private set; }
+
     /// <summary>The strategic map's nation polygons.</summary>
     public CareerNations Nations => _nations.Value;
 
@@ -117,6 +123,7 @@ public sealed class CareerFeature : IMenuFeature
         var starters = tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, StockFit(airframe)));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
+        Following = false;
         Save();
         return true;
     }
@@ -126,6 +133,7 @@ public sealed class CareerFeature : IMenuFeature
     public bool Open(string name)
     {
         Current = _store().Load(name);
+        Following = false;
         if (Current?.Jobs.Launch != null)
         {
             Current.Jobs.SettleLaunch();
@@ -148,7 +156,20 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Closes the open career, which is already saved.</summary>
-    public void Close() => Current = null;
+    public void Close() => (Current, Following) = (null, false);
+
+    /// <summary>Opens a co-op host's career from its <paramref name="snapshot"/> on a guest, which keeps no career, so
+    /// nothing saves it. False, opening nothing, for text that does not read.</summary>
+    public bool Follow(string snapshot)
+    {
+        if (CareerStore.Deserialize(snapshot) is not { } state)
+        {
+            return false;
+        }
+
+        (Current, Following) = (state, true);
+        return true;
+    }
 
     /// <summary>Lets one day pass, for a gang with nothing better to do. Refused while raiders close
     /// in or an event waits: the base defence is flown, and the event answered, before any day passes.</summary>
@@ -420,7 +441,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Writes the open career to its save.</summary>
     public void Save()
     {
-        if (Current != null)
+        Saves++;
+        // A guest's copy of its host's career never reaches this machine's careers.
+        if (Current != null && !Following)
         {
             _store().Save(Current);
             _finished.Remove(Current.Name);
