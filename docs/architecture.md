@@ -1079,7 +1079,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Mooring.cs`, a near career sortie's mooring on the gang's zeppelin: the hull's stow, the cargo-bay drop, the trapeze launch and its film, and the hookup's arming, opening and marker.
 - `src/Session/Career/Opposition.cs`, a career sortie's opposition: the enemies, rebels and third parties spawned and counted down, the waves, the double-cross and the raiders' picks.
 - `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried and breached damage, stock and kills, the captain's orders and the traitor.
-- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover me.
+- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.

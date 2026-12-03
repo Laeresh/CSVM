@@ -150,8 +150,8 @@ public sealed class ContractBoard
     /// employer's terms by <paramref name="standing"/>. The gang's <paramref name="fame"/> lifts some new
     /// offers' threat (<see cref="Heat.ReachesHigh"/>). <paramref name="held"/> slots stay empty: the
     /// unexpired offers rivals took, so no later offer moves. A neighbour offer takes no slot, id or draw of the board's own,
-    /// and stands after them, so no own offer moves or changes place.</summary>
-    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0)
+    /// and stands after them, so no own offer moves or changes place. The targets favour <paramref name="rivals"/> homed in the region.</summary>
+    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0, Rivals? rivals = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         _offers.RemoveAll(c => c.ExpiresOn < day);
@@ -160,11 +160,11 @@ public sealed class ContractBoard
         while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.BoardSize)
         {
             int id = NextId++;
-            _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing));
+            _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
             if (neighbour != null && _offers.Count(c => c.Id < 0) < MaxNeighbourOffers
                 && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
             {
-                _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes), neighbour, day, tunes, standing));
+                _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes), neighbour, day, tunes, standing, rivals));
             }
         }
     }
@@ -213,7 +213,7 @@ public sealed class ContractBoard
     // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    private static Contract Roll(CareerDice dice, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing)
+    private static Contract Roll(CareerDice dice, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
     {
         int floor = tunes.ThreatFloorOf(port.Region);
         int low = dice.Range(0, floor, 5);
@@ -230,7 +230,7 @@ public sealed class ContractBoard
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         ulong seed = dice.Next(6);
-        var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: port.StageFor(seed, tunes)), tunes);
+        var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: port.StageFor(seed, tunes)), tunes, rivals);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };
         if (tier == Standing.Neutral)

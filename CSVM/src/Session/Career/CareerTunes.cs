@@ -256,7 +256,7 @@ public sealed record CareerTunes
     /// (wingmen-market decision 22). A loner takes seconds, a team player all but none.</summary>
     public (float AtZero, float AtNine) OrderDelaySeconds { get; init; } = (4f, 0.25f);
 
-    /// <summary>Metres a Cover me wingman strays from the captain to fight an attacker, at Teamwork 0
+    /// <summary>Metres a Cover wingman strays from the captain to fight an attacker, at Teamwork 0
     /// and at 9, linear between. The first is the decoded escort's own break-off.</summary>
     public (float AtZero, float AtNine) CoverLeashMetres { get; init; } = (1200f, 400f);
 
@@ -611,6 +611,10 @@ public sealed record CareerTunes
     /// <summary>How many times as likely the port's own nation is as the employer of a contract as any
     /// other faction it could be (<see cref="Factions.Assign"/>). Provisional, the user to confirm.</summary>
     public int HomeNationWeight { get; init; } = 4;
+
+    /// <summary>How many times as likely a rival homed in the port's region is as a contract's target as any other enemy
+    /// (<see cref="Factions.Assign"/>). A region's own gangs are met most there. Provisional.</summary>
+    public int HomeGangWeight { get; init; } = 3;
 
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
     public int StandingGain { get; init; } = 10;
@@ -1243,7 +1247,7 @@ public sealed record CareerTunes
     /// <summary>The seconds a wingman of <paramref name="teamwork"/> (clamped to 0 to 9) takes to obey.</summary>
     public float OrderDelay(int teamwork) => ByTeamwork(OrderDelaySeconds, teamwork);
 
-    /// <summary>The Cover me break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
+    /// <summary>The Cover break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
     public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
 
     /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).

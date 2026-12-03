@@ -1089,7 +1089,8 @@ UNDER ITS CRANE HOOK", and a plane on the approach above 220 mph gets "TOO FAST 
 BOARD" once a pass (`Boarding.TooFast`). The sweep also removed the Aircraft sheet's sell sum, the gas cells' repair
 tags, "Repair one in the hangar.", the salvage's "The employer takes the rest.", "The shop is idle.", "There is room
 for it on the deck.", the empty shelf's, recruits' and standing's lines, "this plane stays home" and "its pages stay to
-be read". The doubtful lines wait on the user.
+be read". The doubtful lines took the user's choices: the zeppelin modules' about lines in the gang's voice, and
+short port, prize, briefing, debrief and seat lines.
 
 ## E45 ◐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
 
@@ -1127,7 +1128,7 @@ poses `leaf_turn`, so the writing bends and foreshortens with the paper.
 **Goal.** After the primary, with no zeppelin near enough to dock, the mission goes on and a waypoint marks the map's
 edge; reaching it ends the mission as completed. Docking still ends it where a zeppelin is near.
 
-**Landed.** With no hookup armed, the objectives met no longer end the sortie: `CareerDirector.Step` opens `WayOut`, the point `ExitInsetM` (500 m, TUNE) inside the map's edge nearest the captain, posts FLY OUT AT THE MAP'S EDGE and selects the `career_exit` site, and crossing that inset line ends it won with the kills and wingmen counted as before. The session sets `MapArea` from `world1`'s area. Checked by `CareerWayOutTests` and `career-mooring`'s far win; the other far wins in `CareerSuites` clear `MapArea` and end at their objectives. Owed: the user flies one far win out at the controls.
+**Landed.** With no hookup armed, the objectives met no longer end the sortie: `CareerDirector.Step` opens `WayOut`, the point `ExitInsetM` (500 m, TUNE) inside the nearest map edge whose line is still ahead of the captain, posts LEAVE THE AREA TO THE NORTH (or SOUTH, EAST, WEST; north is world -Z) and selects the `career_exit` site, and crossing that edge's inset line (`ExitEdge`) ends it won with the kills and wingmen counted as before. The session sets `MapArea` from `world1`'s area. Checked by `CareerWayOutTests` and `career-mooring`'s far win; the other far wins in `CareerSuites` clear `MapArea` and end at their objectives. Owed: the user flies one far win out at the controls.
 
 ## E49 ◐ Ground defence that can be won
 
@@ -1142,14 +1143,14 @@ judges the tune at the controls.
 **Goal.** Count the factions and planes a career's missions spawn (the user met mostly Furies, perhaps only Black Swan).
 Where one faction is picked too often by a fault, contracts draw from the region's factions and their own plane mixes.
 
-**Landed.** No fault found, nothing changed in the draw. Over every port's board and 400 seeds the four pirate gangs are drawn about equally (Broadway Bomber 4992, Medusa 4802, Black Swan 4713, Black Hat 4655 offers), and no region shifts the split, since `Factions.Assign` draws the target evenly from the employer's enemies. The Furies come from the plane mixes: Black Swan flies only the Fury, Hughes and Studio Security fly it too, and a target with no livery draws from every airframe its threat unlocks. Weighted planes: Peacemaker 5691, Fury 5263, Brigand 4211, Kestrel 2921, Warhawk 1742, Autogyro 1709, the rest under 650. `CareerFactionsTests` pins each gang's share between 20 and 30 %. Open for the user: whether a region should favour its own gangs, and whether Black Swan's mix should widen.
+**Landed.** No fault found, nothing changed in the draw. Over every port's board and 400 seeds the four pirate gangs are drawn about equally (Broadway Bomber 4992, Medusa 4802, Black Swan 4713, Black Hat 4655 offers), and no region shifts the split, since `Factions.Assign` draws the target evenly from the employer's enemies. The Furies come from the plane mixes: Black Swan flies only the Fury, Hughes and Studio Security fly it too, and a target with no livery draws from every airframe its threat unlocks. Weighted planes: Peacemaker 5691, Fury 5263, Brigand 4211, Kestrel 2921, Warhawk 1742, Autogyro 1709, the rest under 650. `CareerFactionsTests` pins each gang's share between 20 and 30 %. At the user's call a contract's target now favours the rival gangs homed in the port's region, `CareerTunes.HomeGangWeight` (3, TUNE) against 1 for every other enemy; Black Swan's mix is unchanged.
 
 ## E51 ◐ Wingmen that shoot enemies down and stay airborne
 
 **Goal.** The gang's AI wingmen down enemies and crash less. The user's career game logs (`.scratch/logs/` in the career
 worktree) are the evidence of today's behaviour.
 
-**Landed.** Two causes in `GangFlight`. Cover me, the starting order, freed a wingman only onto an enemy whose gunner held the captain, so on a client defence, an escort or a ground defence, where the raiders go for the hull or the site, the wingmen held station: measured headless on seed 38's client defence with three wingmen, they were released onto their target 18 of 32400 wingman-steps. Cover me now frees onto any hostile attacking the gang's side (a gang plane, or a hull, pool or gun), and the same run reads 32400 of 32400. The wingmen also flew the airframe's 1200 m return range, where Instant Action's wingmen and every career enemy fly `ApplyActorVolumes`' 10 km, so a freed wingman broke off live chases; they fly the actor volumes now. Not fixed: wingmen ramming each other on one shared quarry and the terrain crashes in the logs. Owed: the user flies a defence job with wingmen at the controls.
+**Landed.** Two causes in `GangFlight`. Cover, the starting order, freed a wingman only onto an enemy whose gunner held the captain, so on a client defence, an escort or a ground defence, where the raiders go for the hull or the site, the wingmen held station: measured headless on seed 38's client defence with three wingmen, they were released onto their target 18 of 32400 wingman-steps. Cover now frees onto any hostile attacking the gang's side (a gang plane, or a hull, pool or gun), and the same run reads 32400 of 32400. The wingmen also flew the airframe's 1200 m return range, where Instant Action's wingmen and every career enemy fly `ApplyActorVolumes`' 10 km, so a freed wingman broke off live chases; they fly the actor volumes now. Not fixed: wingmen ramming each other on one shared quarry and the terrain crashes in the logs. Owed: the user flies a defence job with wingmen at the controls.
 
 # Wave D, the controls
 

@@ -88,7 +88,7 @@ public class CareerPortsTests
         var shelf = new PortShelf();
         shelf.Restock(Seed, 0, state.Tunes);
         var board = new ContractBoard();
-        board.Refresh(Seed, 0, state.Tunes);
+        board.Refresh(Seed, 0, state.Tunes, rivals: state.Rivals);
         Assert.Equal(shelf.SpecialistStock, state.Voyage.Shelf.SpecialistStock);
         Assert.Equal(shelf.Airframes, state.Voyage.Shelf.Airframes);
         Assert.Equal(board.Offers, state.Voyage.Board.Offers);

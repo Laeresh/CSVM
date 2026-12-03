@@ -198,6 +198,11 @@ public class CareerBrigTests
     }
 
     [Fact]
+    public void ARivalAcesTraits_ReadAsWords_OnItsFile() =>
+        Assert.Equal("Pilot, $500 a week, Greedy, Rival ace",
+            CSVM.UI.Menu.Original.CareerCrewContent.RecruitLines(new CrewMember("Ida Quill", CrewRole.Pilot) { Wage = 500, Traits = PilotTraits.Greedy | PilotTraits.RivalAce })[0]);
+
+    [Fact]
     public void ACapturedAce_ReleasedOrRansomed_GoesBackToItsGang()
     {
         var state = Gang();

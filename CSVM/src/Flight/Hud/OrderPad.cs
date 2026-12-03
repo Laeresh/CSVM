@@ -4,8 +4,8 @@ using CSVM.Bindings;
 namespace CSVM.Flight.Hud;
 
 /// <summary>What the captain's order d-pad shows (docs/career-mode.md, "Wingman orders"): whether it
-/// is up, which order labels glow and which flash. Attack my target, Cover me and Engage at will are
-/// exclusive standing orders, Cover me from the start, since the wingmen start on it. Use rockets
+/// is up, which order labels glow and which flash. Attack my target, Cover and Engage at will are
+/// exclusive standing orders, Cover from the start, since the wingmen start on it. Use rockets
 /// glows beside the standing one once given. The pad is up while the order layer is held, and for
 /// <see cref="KeyShowSeconds"/> after an order given without it. Engine-free;
 /// <see cref="OrderPadHud"/> draws it.</summary>

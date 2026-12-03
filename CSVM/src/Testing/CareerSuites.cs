@@ -365,10 +365,10 @@ internal static class CareerSuites
 
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
-        + "on Cover me, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
+        + "on Cover, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
         + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
-        + "Cover me holds the Teamwork leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
-        + "ignores Cover me and obeys Attack my target")]
+        + "Cover holds the Teamwork leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
+        + "ignores Cover and obeys Attack my target")]
     internal static void CareerOrders(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -404,7 +404,7 @@ internal static class CareerSuites
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
         + "plane aboard the captain's down ends it at once with no relaunch offered and the HUD saying why; its win with no hookup opens a way out on the line inside "
-        + "the map's nearest edge, marked for the captain, and crossing that line ends it won with the captain's kill counted; every other career "
+        + "the nearest map edge still ahead, named by its compass side and marked for the captain, and crossing that line ends it won with the captain's kill counted; every other career "
         + "flight checks its sortie's zeppelin, and a near one (seed 14136, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
@@ -4063,8 +4063,8 @@ internal static class CareerSuites
         }
 
         var marker = captain.Targeting.Selection?.Current;
-        ctx.Check(career.Ending == null && career.WayOut is { } way && CareerDirector.PastEdge(area, way, CareerDirector.ExitInsetM)
-                && marker?.Source is ObjectiveSite { Node: CareerDirector.ExitSite } && HudLines(captain).Contains("FLY OUT AT THE MAP'S EDGE", StringComparison.Ordinal),
+        ctx.Check(career.Ending == null && career.WayOut is { } way && CareerDirector.PastEdge(area, way, CareerDirector.ExitInsetM, career.ExitEdge)
+                && marker?.Source is ObjectiveSite { Node: CareerDirector.ExitSite } && HudLines(captain).Contains(CareerDirector.LeaveLine(career.ExitEdge), StringComparison.Ordinal),
             $"every enemy down opens the way out on the inset line, selected for the captain, and ends nothing yet (way out {career.WayOut}, selected {TargetPool.TargetLabel(marker?.Source)}, ending {career.Ending}; {HudLines(captain)})");
         career.Step(1f);
         ctx.Check(career.Ending == null, $"ABLE-TO-FAIL CONTROL: a second on, short of the line, the sortie still flies ({career.Ending})");
@@ -4114,7 +4114,7 @@ internal static class CareerSuites
         var gunner = pilot.Gunner!;
         career.Step(1f / 60f);
         ctx.Check(orders.Order(0) == FlightOrder.CoverMe && !escort.FreeToEngage && escort.LeashM == leash && pilot.Rocketeer?.RefireScale == 1f,
-            $"the wingman starts on Cover me: held on station ({escort.FreeToEngage}), leash {escort.LeashM:0} m ({leash:0} wanted), rocket wait x{pilot.Rocketeer?.RefireScale}");
+            $"the wingman starts on Cover: held on station ({escort.FreeToEngage}), leash {escort.LeashM:0} m ({leash:0} wanted), rocket wait x{pilot.Rocketeer?.RefireScale}");
 
         var pad = captain.PilotHud.AttachOrderPad()?.Pad;
         ctx.Check(pad is { Visible: false, Standing: FlightOrder.CoverMe, Rockets: false },
@@ -4161,12 +4161,12 @@ internal static class CareerSuites
         career.GangFlight.Order(FlightOrder.CoverMe, null);
         career.Step(delay + 0.1f);
         ctx.Check(orders.Order(0) == FlightOrder.CoverMe && escort.LeashM == leash && !escort.FreeToEngage,
-            $"Cover me holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the gang's side (free {escort.FreeToEngage})");
+            $"Cover holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the gang's side (free {escort.FreeToEngage})");
         var attacker = enemies.First(e => !ReferenceEquals(e, mark));
         attacker.Pilot!.Gunner!.Target = captain;
         career.Step(1f / 60f);
         ctx.Check(ReferenceEquals(gunner.Target, attacker) && escort.FreeToEngage,
-            $"Cover me turns on {attacker.Name}, the enemy attacking the captain (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
+            $"Cover turns on {attacker.Name}, the enemy attacking the captain (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
         attacker.Pilot!.Gunner!.Target = null;
         var raider = enemies.First(e => !ReferenceEquals(e, attacker));
         raider.Pilot!.Gunner!.Target = career.GangFlight.Gang[1].Aircraft;
@@ -4175,7 +4175,7 @@ internal static class CareerSuites
             $"…and on {raider.Name} attacking the wingman itself once the captain's attacker lets go (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
     }
 
-    // wingmen-market decision 22's Hothead: no Cover me, from the start or when ordered; every other order stands.
+    // wingmen-market decision 22's Hothead: no Cover, from the start or when ordered; every other order stands.
     private static void HotheadIgnoresCoverMe(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, _))
@@ -4189,7 +4189,7 @@ internal static class CareerSuites
         career.GangFlight.Order(FlightOrder.CoverMe, null);
         career.Step(CareerTunes.Default.OrderDelay(0) + 0.1f);
         ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage && escort.LeashM == null,
-            $"the Hothead ignores Cover me past every delay ({orders.Order(0)}, leash {escort.LeashM})");
+            $"the Hothead ignores Cover past every delay ({orders.Order(0)}, leash {escort.LeashM})");
 
         var mark = career.Opposition.Enemies.Select(e => e.Aircraft).FirstOrDefault(a => a.InPlay && !ReferenceEquals(a, pilot.Gunner!.Target));
         career.GangFlight.Order(FlightOrder.AttackMyTarget, mark);

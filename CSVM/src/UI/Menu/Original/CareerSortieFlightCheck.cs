@@ -429,7 +429,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // A pilot's skills in the crew page's words, then their traits.
     private static string Skills(CrewMember pilot) =>
         string.Join(", ", CareerCrewContent.Skills.Select((s, i) => CareerCrewContent.SkillWord(i) + " " + pilot[s].ToString(CultureInfo.InvariantCulture)))
-        + (pilot.Traits == PilotTraits.None ? string.Empty : ". " + pilot.Traits);
+        + (pilot.Traits == PilotTraits.None ? string.Empty : ". " + CareerWords.TraitWords(pilot.Traits));
 
 
     private static string PilotName(CareerSortieDraft draft, int seat) =>

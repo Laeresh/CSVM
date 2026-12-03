@@ -32,6 +32,10 @@ internal static class CareerWords
     internal static string Words(Enum category) => string.Concat((category ?? throw new ArgumentNullException(nameof(category))).ToString()
         .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
 
+    /// <summary>A pilot's traits as words, comma-separated: RivalAce reads "Rival ace". Empty for none.</summary>
+    internal static string TraitWords(PilotTraits traits) =>
+        string.Join(", ", Enum.GetValues<PilotTraits>().Where(t => t != PilotTraits.None && traits.HasFlag(t)).Select(t => Words(t)));
+
     /// <summary>A buy's refusal when cash does not cover price.</summary>
     internal static string? Short(CareerState state, int price) => state.Ledger.CanAfford(price) ? null : NoCash;
 

@@ -190,6 +190,9 @@ public sealed class Rivals
     /// <summary>The active rival that is faction <paramref name="faction"/>, or null.</summary>
     public Rival? Of(string? faction) => _gangs.Find(r => r.Faction == faction);
 
+    /// <summary>The active rivals' faction ids homed in <paramref name="region"/>.</summary>
+    public IReadOnlyList<string> HomeTo(CareerRegion region) => _gangs.Where(r => r.Home == region).Select(r => r.Faction).ToList();
+
     /// <summary>The ace with roster id <paramref name="id"/>, or null.</summary>
     public RosterAce? Ace(int id) => _aces.Find(a => a.Id == id);
 

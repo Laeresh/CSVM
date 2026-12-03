@@ -79,7 +79,7 @@ when Y goes down gives no order ([controls.md](controls.md)).
 
 While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right of the left dial
 column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
-flashes for a second when given, then glows while it stands. Attack my target, Cover me and Engage
+flashes for a second when given, then glows while it stands. Attack my target, Cover and Engage
 at will replace one another, and COVER glows from the start; ROCKETS glows beside them for the rest
 of the sortie once given. While a direction is held with Y, its arm lights brighter than the
 standing order's glow. A keyboard order shows the glyph for two seconds. Holding Y shows which
@@ -88,14 +88,14 @@ order stands. The orders post no HUD message.
 | Order | AI wingmen |
 |---|---|
 | Attack my target | Switch to the captain's current target, held while it lives; then the normal ranking |
-| Cover me | Fly escort on the captain and engage whatever attacks them, straying no further than their Teamwork allows |
+| Cover | Fly escort on the captain and engage whatever attacks them, straying no further than their Teamwork allows |
 | Engage at will | Pick targets by the normal target ranking and leave the formation to chase them |
 | Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands |
 
 Every AI wingman obeys every order after a reaction delay that shrinks with Teamwork, from
-several seconds at 0 to a fraction of one at 9. Teamwork also sets how far a Cover me wingman
-strays from the captain to fight. A Hothead ignores Cover me and stays on its current order. A
-wingman starts a sortie on Cover me, the formation escort; a Hothead starts on Engage at will.
+several seconds at 0 to a fraction of one at 9. Teamwork also sets how far a Cover wingman
+strays from the captain to fight. A Hothead ignores Cover and stays on its current order. A
+wingman starts a sortie on Cover, the formation escort; a Hothead starts on Engage at will.
 
 A freed wingman's only leash is its distance from the captain: the AI's own return range from
 where a chase began does not apply to it, so a far target is chased through rather than broken off
@@ -391,7 +391,7 @@ point at a time, each point dearer the higher the skill. Ground crew keep the sk
 at. Each pilot also rolls one or two
 **traits**: *Gunslinger* (DeadEye and QuickDraw two points higher, up to 9: better aim, more ammunition spent), *Careful* (repairs on their plane
 cost less), *Greedy* (wants a bigger share), *Loyal* (never joins a mutiny), *Hothead* (ignores
-"Cover me"), *Ace of another gang* (comes with a rival's grudge attached).
+"Cover"), *Ace of another gang* (comes with a rival's grudge attached).
 
 **Injury and death.** A pilot whose plane crashes rolls against the plane's state and whether they
 bailed out. Outcomes are unhurt, wounded (out for days), badly hurt (out for weeks, possibly a
@@ -1252,7 +1252,7 @@ says so.
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
-| 22 | How Teamwork weights an order | **Always obeyed, after a delay** shrinking with Teamwork; Teamwork also sets how tight a Cover me escort holds; a Hothead ignores Cover me |
+| 22 | How Teamwork weights an order | **Always obeyed, after a delay** shrinking with Teamwork; Teamwork also sets how tight a Cover escort holds; a Hothead ignores Cover |
 | 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
 | 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
 | 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |

@@ -67,7 +67,7 @@ internal static class CareerCrewContent
                 lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week; {1}", Money(wage), Record(member)));
                 var costs = Skills.Select(s => RaiseCost(state, member, s)?.ToString(CultureInfo.InvariantCulture) ?? "-");
                 lines.Add(string.Format(CultureInfo.InvariantCulture, "Exp {0}; a point costs {1}", member.Experience, string.Join(", ", costs)));
-                lines.Add(member.Traits == PilotTraits.None ? "No traits" : member.Traits.ToString());
+                lines.Add(member.Traits == PilotTraits.None ? "No traits" : TraitWords(member.Traits));
                 break;
             default:
                 lines.Add(GroundLine(member, wage));
@@ -92,7 +92,7 @@ internal static class CareerCrewContent
             return new List<string> { GroundLine(recruit, recruit.Wage) };
         }
 
-        string traits = recruit.Traits == PilotTraits.None ? string.Empty : ", " + recruit.Traits;
+        string traits = recruit.Traits == PilotTraits.None ? string.Empty : ", " + TraitWords(recruit.Traits);
         return new List<string>
         {
             string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week{1}", Money(recruit.Wage), traits),

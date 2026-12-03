@@ -125,8 +125,9 @@ public sealed class Factions
     /// <summary><paramref name="contract"/> with its employer and target faction. The employer is of its
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs
     /// <see cref="CareerTunes.HomeNationWeight"/>: the port flying the contract's generated biome, else its chapter's. The target is one of the employer's enemies, a pirate
-    /// gang on a defence job where it has one. A base defence names none.</summary>
-    public Contract Assign(Contract contract, CareerTunes tunes)
+    /// gang on a defence job where it has one. A gang of <paramref name="rivals"/> homed in that port's region
+    /// weighs <see cref="CareerTunes.HomeGangWeight"/>. A base defence names none.</summary>
+    public Contract Assign(Contract contract, CareerTunes tunes, Rivals? rivals = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
@@ -141,17 +142,11 @@ public sealed class Factions
         var pool = ofKind.Where(f => f.Jobs.Contains(contract.Job)).ToList() is { Count: > 0 } offering ? offering
             : ofKind.Count > 0 ? ofKind : _all.ToList();
         // A generated world belongs to the port flying its biome, not to the chapter it borrows.
-        string? owner = ((contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
-            ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter))?.Nation;
-        var weights = pool.Select(f => f.Id == owner ? Math.Max(1, tunes.HomeNationWeight) : 1).ToList();
-        int pick = dice.Range(EmployerDraw, 0, weights.Sum() - 1);
-        int at = 0;
-        while (pick >= weights[at])
-        {
-            pick -= weights[at++];
-        }
-
-        var employer = pool[at];
+        var port = (contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
+            ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter);
+        string? owner = port?.Nation;
+        var homeGangs = port == null ? null : rivals?.HomeTo(port.Region);
+        var employer = pool[Weighted(dice, EmployerDraw, pool.Select(f => f.Id == owner ? Math.Max(1, tunes.HomeNationWeight) : 1).ToList())];
         var enemies = employer.Enemies.Where(id => id != employer.Id).Select(Of).OfType<Faction>().ToList();
         if (contract.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence
             && enemies.Where(f => f.Kind == FactionKind.PirateGang).ToList() is { Count: > 0 } raiders)
@@ -159,8 +154,23 @@ public sealed class Factions
             enemies = raiders;
         }
 
-        var target = enemies.Count == 0 ? null : enemies[dice.Range(TargetDraw, 0, enemies.Count - 1)];
+        // With no home gang among them every weight is 1, which draws exactly the even pick pinned seeds keep.
+        var target = enemies.Count == 0 ? null
+            : enemies[Weighted(dice, TargetDraw, enemies.Select(f => homeGangs?.Contains(f.Id) == true ? Math.Max(1, tunes.HomeGangWeight) : 1).ToList())];
         return contract with { EmployerFaction = employer.Id, TargetFaction = target?.Id };
+    }
+
+    // Index into weights drawn on dice draw: each index as likely as its weight.
+    private static int Weighted(CareerDice dice, int draw, List<int> weights)
+    {
+        int pick = dice.Range(draw, 0, weights.Sum() - 1);
+        int at = 0;
+        while (pick >= weights[at])
+        {
+            pick -= weights[at++];
+        }
+
+        return at;
     }
 
     private sealed class Doc

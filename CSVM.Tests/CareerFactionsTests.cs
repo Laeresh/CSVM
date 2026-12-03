@@ -202,6 +202,32 @@ public class CareerFactionsTests
         Assert.All(gangs, g => Assert.InRange((double)g.Value / total, 0.2, 0.3));
     }
 
+    [Fact]
+    public void ARegionsOwnGangs_AreItsLikeliestTargets_AndTheOthersStillAppear()
+    {
+        var state = Gang();
+        var region = state.Rivals.All[0].Home;
+        var home = state.Rivals.HomeTo(region);
+        var gangs = new Dictionary<string, int>();
+        foreach (var port in CareerPorts.All.Where(p => p.Region == region))
+        {
+            for (ulong s = 1; s <= 200; s++)
+            {
+                var board = new ContractBoard(port);
+                board.Refresh(s * 7919, 1, CareerTunes.Default, rivals: state.Rivals);
+                foreach (var c in board.Offers.Where(o => Table.Of(o.TargetFaction ?? "")?.Kind == FactionKind.PirateGang))
+                {
+                    gangs[c.TargetFaction!] = gangs.GetValueOrDefault(c.TargetFaction!) + 1;
+                }
+            }
+        }
+
+        var others = gangs.Where(g => !home.Contains(g.Key)).ToList();
+        Assert.Equal(Table.All.Count(f => f.Kind == FactionKind.PirateGang), gangs.Count);
+        Assert.NotEmpty(others);
+        Assert.All(home, h => Assert.True(gangs[h] > 2 * others.Max(o => o.Value), $"{h} {gangs[h]} against {string.Join(", ", others)}"));
+    }
+
     /// <summary>Binds <see cref="Factions.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() =>

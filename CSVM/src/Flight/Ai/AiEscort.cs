@@ -124,7 +124,7 @@ public sealed class AiEscort
     public bool FreeToEngage;
 
     /// <summary>The break-off distance from a player leader, metres, in place of
-    /// <see cref="BreakOffPlayerM"/>; a career Cover me order tightens it. Null keeps the decoded one.
+    /// <see cref="BreakOffPlayerM"/>; a career Cover order tightens it. Null keeps the decoded one.
     /// </summary>
     public float? LeashM;
 

@@ -628,7 +628,7 @@ internal sealed class GangFlight
     }
 
     // One wingman's standing order on its aircraft, every step. Engage at will and Attack my target
-    // free the escort to chase. Cover me hands the gunner the nearest attacker of the gang's side and
+    // free the escort to chase. Cover hands the gunner the nearest attacker of the gang's side and
     // frees the escort only onto one, inside the Teamwork leash. Use rockets shortens the rocket wait.
     private void Stand(int wingman)
     {
@@ -659,7 +659,7 @@ internal sealed class GangFlight
 
     // An attacker is a hostile aircraft whose gunner holds a gang plane, or a hull, pool or gun. A hostile gunner
     // holds only what is hostile to it, so that thing is the client's, the site's or the mooring's. Captain-only
-    // attackers kept Cover me wingmen on station through a client defence.
+    // attackers kept Cover wingmen on station through a client defence.
     // ponytail: a third party on enemy flak counts too.
     private bool Attacks(object? target) =>
         target is FlightController { InPlay: true } enemy && enemy.Team != AimAssist.PlayerTeam

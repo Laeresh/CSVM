@@ -377,15 +377,23 @@ public sealed class CareerStore
                 return null;
             }
 
-            Contract? active = root.TryGetProperty("activeContract", out var a) ? ReadContract(a) : null;
+            // The rivals are optional: a file without them rolls the career's from its seed. Read first, since a contract
+            // saved before the factions rolls its target with the rivals' home regions, as the board would.
+            ulong seed = root.GetProperty("seed").GetUInt64();
+            var careerOptions = root.TryGetProperty("options", out var options) ? ReadOptions(options) : CareerOptions.Default;
+            var rivals = root.TryGetProperty("rivals", out var rivalsJson)
+                ? ReadRivals(rivalsJson, seed)
+                : Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, CareerTunes.Default.For(careerOptions));
+            Contract? active = root.TryGetProperty("activeContract", out var a) ? ReadContract(a, rivals) : null;
             var state = CareerState.Restore(
                 root.GetProperty("name").GetString() ?? string.Empty,
-                root.GetProperty("seed").GetUInt64(),
+                seed,
                 root.GetProperty("day").GetInt32(),
                 ledger,
                 planes!,
                 active,
-                root.TryGetProperty("options", out var options) ? ReadOptions(options) : CareerOptions.Default);
+                careerOptions);
+            state.Rivals = rivals;
             if (version == CrewlessVersion)
             {
                 state.Hands.EnlistStartingCrew();
@@ -486,7 +494,7 @@ public sealed class CareerStore
                 else
                 {
                     port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
-                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals);
                 }
             }
 
@@ -556,11 +564,6 @@ public sealed class CareerStore
                     c.TryGetProperty("aceName", out var aceName) ? aceName.GetString() : null,
                     c.TryGetProperty("faction", out var faction) ? faction.GetString() : null)).ToList());
             }
-
-            // The rivals are optional: a file without them rolls the career's from its seed.
-            state.Rivals = root.TryGetProperty("rivals", out var rivals)
-                ? ReadRivals(rivals, state.Seed)
-                : Rivals.Roll(state.Seed, Factions.Shipped, AceNames.Shipped, state.Tunes);
 
             // The Legends calendar is optional: a file without it keeps the default one Restore laid, its passed acts skipped.
             if (root.TryGetProperty("legends", out var legends))
@@ -1285,7 +1288,7 @@ public sealed class CareerStore
         var board = owner.GetProperty("board");
         port.Board.Restore(
             board.GetProperty("nextId").GetInt32(),
-            board.GetProperty("offers").EnumerateArray().Select(ReadContract).ToList());
+            board.GetProperty("offers").EnumerateArray().Select(c => ReadContract(c, state.Rivals)).ToList());
     }
 
     private static void WriteContract(Utf8JsonWriter w, Contract c)
@@ -1375,7 +1378,7 @@ public sealed class CareerStore
     // A contract saved without factions rolls them from its seed, as its board would have. One
     // without support has none, as every offer of an older save's neutral standing, and one without a cross none.
     // One without a generated world flies its chapter, and a generated one without a grid solves from its seed.
-    private static Contract ReadContract(JsonElement c)
+    private static Contract ReadContract(JsonElement c, Rivals rivals)
     {
         var contract = ReadContractTerms(c) with
         {
@@ -1397,7 +1400,7 @@ public sealed class CareerStore
                 EmployerFaction = employer.ValueKind == JsonValueKind.String ? employer.GetString() : null,
                 TargetFaction = c.TryGetProperty("targetFaction", out var target) ? target.GetString() : null,
             }
-            : Factions.Shipped.Assign(contract, CareerTunes.Default);
+            : Factions.Shipped.Assign(contract, CareerTunes.Default, rivals);
     }
 
     // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had. The

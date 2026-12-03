@@ -182,15 +182,17 @@ public sealed class CareerState
         }
 
         state.Hands.EnlistStartingCrew();
+
+        // Rolled before the boards, whose targets favour the rivals homed in each port's region.
+        state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
         foreach (var port in state.Voyage.Ports)
         {
             port.Shelf.Restock(port.Seed, 0, tunes);
             port.Recruits.Restock(port.Seed, 0, tunes);
-            port.Board.Refresh(port.Seed, 0, tunes, state.Standing);
+            port.Board.Refresh(port.Seed, 0, tunes, state.Standing, rivals: state.Rivals);
         }
 
         state.Market.RollBrokers();
-        state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
         return state;
     }
 
@@ -575,7 +577,7 @@ public sealed class CareerState
 
             foreach (var port in Voyage.Ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day));
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals);
             }
 
             Hands.Heal();

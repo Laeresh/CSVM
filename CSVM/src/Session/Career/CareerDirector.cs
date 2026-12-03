@@ -21,6 +21,15 @@ using Godot;
 
 namespace CSVM.Session.Career;
 
+/// <summary>A side of the map a win with no hookup leaves by (<see cref="CareerDirector.WayOut"/>). North is world -Z.</summary>
+public enum MapEdge
+{
+    North,
+    South,
+    East,
+    West,
+}
+
 /// <summary>One zeppelin a career sortie builds: its record, its team and the seat it holds at. A null
 /// seat flies its record's net, found by name in <paramref name="Route"/> before the chapter's nets.</summary>
 public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null);
@@ -220,9 +229,12 @@ public sealed class CareerDirector
     /// <summary>Whether the fade was lifted after the fly-out, where no menu takes over on black.</summary>
     public bool FadeLifted { get; set; }
 
-    /// <summary>A win's way out with no hookup armed: the point <see cref="ExitInsetM"/> inside the map's edge nearest the
-    /// captain as the objectives are met. Crossing that inset line ends the sortie. Null until then, and on a sortie that can hook up.</summary>
+    /// <summary>A win's way out with no hookup armed: the point <see cref="ExitInsetM"/> inside a map edge, picked as the
+    /// objectives are met (<see cref="EdgePoint"/>). Crossing that edge's line ends the sortie. Null until then, and on a sortie that can hook up.</summary>
     public Vector3? WayOut { get; private set; }
+
+    /// <summary>The edge <see cref="WayOut"/> stands inside, whose line alone ends the sortie.</summary>
+    internal MapEdge ExitEdge { get; private set; }
 
     /// <summary>The world's area on the ground plane, X and Z in world space, which the session sets from
     /// <c>world1</c>. Null leaves a win with no hookup ending at once.</summary>
@@ -451,26 +463,40 @@ public sealed class CareerDirector
             ? new CareerHull(def with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
             : new CareerHull(def, team, seat);
 
-    /// <summary>The point <paramref name="inset"/> inside <paramref name="area"/>'s nearest edge from <paramref name="from"/>,
-    /// at its height.</summary>
-    internal static Vector3 EdgePoint(Rect2 area, Vector3 from, float inset)
+    /// <summary>The nearest of <paramref name="area"/>'s edges whose line <paramref name="inset"/> inside it lies ahead of
+    /// <paramref name="from"/>, and the point on that line, at its height. North is world -Z, the compass tape's.</summary>
+    internal static (Vector3 At, MapEdge Edge) EdgePoint(Rect2 area, Vector3 from, float inset)
     {
         var inner = area.Grow(-inset);
         float x = Mathf.Clamp(from.X, inner.Position.X, inner.End.X);
         float z = Mathf.Clamp(from.Z, inner.Position.Y, inner.End.Y);
-        float west = x - inner.Position.X, east = inner.End.X - x, north = z - inner.Position.Y, south = inner.End.Y - z;
-        float nearest = Math.Min(Math.Min(west, east), Math.Min(north, south));
-        return nearest == west ? new Vector3(inner.Position.X, from.Y, z)
-            : nearest == east ? new Vector3(inner.End.X, from.Y, z)
-            : nearest == north ? new Vector3(x, from.Y, inner.Position.Y)
-            : new Vector3(x, from.Y, inner.End.Y);
+
+        // An edge already crossed is no flight at all, so only a line still ahead is a way out.
+        var ahead = new[]
+        {
+            (Gap: from.X - inner.Position.X, Edge: MapEdge.West, At: new Vector3(inner.Position.X, from.Y, z)),
+            (Gap: inner.End.X - from.X, Edge: MapEdge.East, At: new Vector3(inner.End.X, from.Y, z)),
+            (Gap: from.Z - inner.Position.Y, Edge: MapEdge.North, At: new Vector3(x, from.Y, inner.Position.Y)),
+            (Gap: inner.End.Y - from.Z, Edge: MapEdge.South, At: new Vector3(x, from.Y, inner.End.Y)),
+        }.OrderBy(e => e.Gap <= 0f).ThenBy(e => e.Gap).First();
+        return (ahead.At, ahead.Edge);
     }
 
-    /// <summary>Whether <paramref name="at"/> stands on or past the line <paramref name="inset"/> inside <paramref name="area"/>'s edge.</summary>
-    internal static bool PastEdge(Rect2 area, Vector3 at, float inset)
+    /// <summary>The HUD line naming the way out's <paramref name="edge"/>: "LEAVE THE AREA TO THE NORTH".</summary>
+    internal static string LeaveLine(MapEdge edge) => "LEAVE THE AREA TO THE " + edge.ToString().ToUpperInvariant();
+
+    /// <summary>Whether <paramref name="at"/> stands on or past the line <paramref name="inset"/> inside <paramref name="area"/>'s
+    /// <paramref name="edge"/>.</summary>
+    internal static bool PastEdge(Rect2 area, Vector3 at, float inset, MapEdge edge)
     {
         var inner = area.Grow(-inset);
-        return at.X <= inner.Position.X || at.X >= inner.End.X || at.Z <= inner.Position.Y || at.Z >= inner.End.Y;
+        return edge switch
+        {
+            MapEdge.West => at.X <= inner.Position.X,
+            MapEdge.East => at.X >= inner.End.X,
+            MapEdge.North => at.Z <= inner.Position.Y,
+            _ => at.Z >= inner.End.Y,
+        };
     }
 
     /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
@@ -803,14 +829,15 @@ public sealed class CareerDirector
     {
         if (WayOut == null)
         {
-            WayOut = EdgePoint(area, captain.WorldPosition, ExitInsetM);
-            Post("FLY OUT AT THE MAP'S EDGE");
+            (var at, ExitEdge) = EdgePoint(area, captain.WorldPosition, ExitInsetM);
+            WayOut = at;
+            Post(LeaveLine(ExitEdge));
             Log.Info("core", $"career: objectives done after {_elapsed:0.0} s, no hookup armed; the way out stands at ({WayOut.Value.X:0},{WayOut.Value.Z:0}), {captain.WorldPosition.DistanceTo(WayOut.Value):0} m off, on the map {area}");
         }
 
         // The site shows only once the target cycle has rebuilt, so the selection is retried until it takes.
         _exitMarked = _exitMarked || captain.Targeting.Selection?.Select(ExitSite) == true;
-        if (PastEdge(area, captain.WorldPosition, ExitInsetM))
+        if (PastEdge(area, captain.WorldPosition, ExitInsetM, ExitEdge))
         {
             Log.Info("core", $"career: the captain flies out at ({captain.WorldPosition.X:0},{captain.WorldPosition.Z:0}) after {_elapsed:0.0} s");
             Finish(captainDown: false);

@@ -9,7 +9,7 @@ public readonly record struct ObeyedOrder(int Wingman, FlightOrder Order, object
 
 /// <summary>The captain's orders to a sortie's AI wingmen and each wingman's standing order, engine-free.
 /// Every wingman obeys every order after its Teamwork delay (wingmen-market decision 22), in the order given, except
-/// that a Hothead ignores Cover me. Use rockets stands beside the targeting order rather than
+/// that a Hothead ignores Cover. Use rockets stands beside the targeting order rather than
 /// replacing it. <see cref="CareerDirector"/> applies what comes due to the aircraft.</summary>
 public sealed class FlightOrders
 {
@@ -21,7 +21,7 @@ public sealed class FlightOrders
     /// <summary>How many wingmen take orders.</summary>
     public int Count => _wingmen.Count;
 
-    /// <summary>The order a wingman starts on: Cover me, the decoded wingman's formation escort. A
+    /// <summary>The order a wingman starts on: Cover, the decoded wingman's formation escort. A
     /// Hothead, who never covers, starts on Engage at will.</summary>
     public static FlightOrder StartingOrder(bool hothead) => hothead ? FlightOrder.EngageAtWill : FlightOrder.CoverMe;
 
@@ -41,11 +41,11 @@ public sealed class FlightOrders
     /// <summary>Whether a wingman has obeyed Use rockets.</summary>
     public bool Rockets(int wingman) => _wingmen[wingman].Rockets;
 
-    /// <summary>The wingman's Teamwork, which also sets its Cover me break-off.</summary>
+    /// <summary>The wingman's Teamwork, which also sets its Cover break-off.</summary>
     public int Teamwork(int wingman) => _wingmen[wingman].Teamwork;
 
     /// <summary>Gives <paramref name="order"/> at sim second <paramref name="now"/>; each wingman obeys
-    /// after its delay, a Hothead dropping Cover me. Returns how many will obey.</summary>
+    /// after its delay, a Hothead dropping Cover. Returns how many will obey.</summary>
     public int Give(FlightOrder order, float now, object? target = null)
     {
         int obeying = 0;
