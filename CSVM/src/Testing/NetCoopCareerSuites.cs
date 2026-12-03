@@ -10,6 +10,7 @@ using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
+using CSVM.Session.InstantAction;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Menu;
@@ -66,6 +67,12 @@ internal static class NetCoopCareerSuites
     // How far a guest's marker may stand off its host's: a hull's copy trails by the link's delay and its smoothing.
     private const float MarkSlackM = 30f;
 
+    // The start's first seconds, in which no plane may touch another (G62).
+    private const int SpawnSteps = 120;
+
+    // How far a plane may stand off its slot at the release: two steps of flight at the start's speed.
+    private const float SlotSlackM = 5f;
+
     [Suite("net-coop-career",
         "the --career-seed=14136 C3 patrol flown as a co-op career by a host and one guest over a lossy loopback: the "
         + "guest's door hears the host's sortie and builds the same mission, AI spawn order and zeppelin from it with no "
@@ -109,7 +116,7 @@ internal static class NetCoopCareerSuites
         foreach (ulong seed in new ulong[] { PatrolSeed, StrikeSeed, 598, 38, 32, 47, 9, 623 })
         {
             FlyPair(ctx, seed, 2415, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
-                MarksFollow(ctx, host, guest, hostEnd, guestEnd, ends, doors), apart: true);
+                MarksFollow(ctx, host, guest, hostEnd, guestEnd, ends, doors));
         }
     }
 
@@ -230,7 +237,7 @@ internal static class NetCoopCareerSuites
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
-        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool apart = false)
+        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -276,14 +283,6 @@ internal static class NetCoopCareerSuites
             host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec)!));
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
                 seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
-
-            // ponytail: G62 (#479) stands the host's copy of the guest on a far start's captain until the guest flies; out of play until then.
-            var waiting = apart ? hostEnd.Session.SeatRigs.ElementAtOrDefault(1)?.Controller : null;
-            if (waiting != null)
-            {
-                waiting.Inert = true;
-            }
-
             for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)
             {
                 hostEnd.Session._PhysicsProcess(GameClock.FixedDt);
@@ -316,12 +315,7 @@ internal static class NetCoopCareerSuites
                 hostEnd.Session._Process(GameClock.FixedDt);
             }
 
-            Fly(SettleSteps, ends, doors);
-            if (waiting != null)
-            {
-                waiting.Inert = false;
-            }
-
+            SpawnClear(ctx, seated, hostCareer, hostEnd, guestEnd, ends, doors);
             leg(seated, hostCareer, guestCareer, hostEnd, guestEnd, ends, doors);
         }
         finally
@@ -332,6 +326,62 @@ internal static class NetCoopCareerSuites
             guest.Discard();
             host.Discard();
         }
+    }
+
+    // G62: at each machine's release of the start, the guest's plane and its host's copy stand in the guest's wingman slot,
+    // clear of the captain. Nothing touches in the first seconds.
+    private static void SpawnClear(TestContext ctx, CareerSortieSpec seated, CareerDirector host, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        int wing = seated.Seats!.ToList().FindIndex(s => s.Guest == 1);
+        var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
+        var at = host.Start.Position + (host.Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
+        var captain = hostEnd.Session.Rigs[0].Controller!;
+        var own = guestEnd.Session.Rigs[0].Controller!;
+        var copy = hostEnd.Session.SeatRigs[1].Controller!;
+        Vector3? copyAt = null;
+        Vector3? ownAt = null;
+        float apart = 0f;
+        var touches = new List<string>();
+        using (Log.PushConsoleSink(line =>
+        {
+            if (line.Contains("graze", StringComparison.Ordinal) || line.Contains("CRASH", StringComparison.Ordinal))
+            {
+                touches.Add(line);
+            }
+        }))
+        {
+            for (int i = 0; i < OpenerSteps && (copyAt == null || ownAt == null); i++)
+            {
+                FlyOnce(ends, doors);
+                if (copyAt == null && !hostEnd.Session.StartHeld)
+                {
+                    copyAt = Farther(copy, at);
+                    apart = copyAt.Value.DistanceTo(captain.WorldPosition);
+                }
+
+                if (ownAt == null && !guestEnd.Session.StartHeld)
+                {
+                    ownAt = Farther(own, at);
+                }
+            }
+
+            Fly(SpawnSteps, ends, doors);
+        }
+
+        static string Show(Vector3? v) => v is { } p ? Log.Format($"({p.X:0},{p.Y:0},{p.Z:0})") : "held";
+        ctx.Check(ownAt?.DistanceTo(at) < SlotSlackM && copyAt?.DistanceTo(at) < SlotSlackM && apart >= slot.MetresOut - SlotSlackM,
+            $"{host.Contract.Job}: at the release the guest's plane and the host's copy, poses and airframe bodies, stand in wingman seat {wing}'s slot {Show(at)}, {apart:0} m off the captain (guest {Show(ownAt)}, host's copy {Show(copyAt)})");
+        ctx.Check(touches.Count == 0 && !captain.Crashed && !own.Crashed && !copy.Crashed,
+            $"{host.Contract.Job}: nothing touches in the first {SpawnSteps / 60} s ({string.Join(" | ", touches)})");
+    }
+
+    // Of a plane's pose and its airframe body's place in the physics space, the one farther from the slot.
+    private static Vector3 Farther(FlightController plane, Vector3 slot)
+    {
+        var body = plane.Body is { } airframe
+            ? PhysicsServer3D.BodyGetState(airframe.GetRid(), PhysicsServer3D.BodyState.Transform).AsTransform3D().Origin
+            : plane.WorldPosition;
+        return body.DistanceTo(slot) > plane.WorldPosition.DistanceTo(slot) ? body : plane.WorldPosition;
     }
 
     // The measurement: the guest builds the host's mission, spawns the same AI in the same order and stands the same hulls.

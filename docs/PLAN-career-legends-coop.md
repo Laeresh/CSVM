@@ -296,7 +296,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 59. ☑ A Legends act starts in co-op: the guest can ready
 60. ☑ The guest flies on after the goal is reached, with no black screen
 61. ☑ The guest sees the way out
-62. ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
+62. ☑ The guest spawns in its wingman slot, clear of the captain and the enemies
 63. ☐ A borrowed zeppelin shows its mission's state on every machine
 64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
 65. ☑ Zeppelins fly at their route's height
@@ -1261,11 +1261,13 @@ job kind and checks the guest's markers against the host's (the user's call).
 
 **Landed.** Every marker built from the career director's state lived on the host alone: the way out and its LEAVE THE AREA line, the open hookup, and the prize struck or boarded. A guest never found the prize hull or its dock, since only the host's `ArmAssault` did. The host sends its markers as one word whenever they change (`NetWorldEvent.CareerMarks`: struck, boarded, hookup open, the way out with its edge, height and place along the edge). A guest's `FollowMarks` sets the same `Site`, `HookOpen` and `WayOut` with the host's lines, `SelectMarks` selects them for its own plane, and `Site.FindPrize` finds the prize and its dock on every machine. Every other marker reads the replicated world, so `Site.Sites` marks the same sites on every machine with no per-job code. `net-coop-career-marks` flies all eight board jobs on C3 (a duel seats no guest, a base defence is no board job) and compares the guest's markers with the host's at the start, at the strike and past the goal. A guest still cannot board a struck prize itself (`StepPrize` reads the host's planes only), and lines such as PRIMARY COMPLETE stay host-only. The suite keeps the host's copy of a far-start guest out of play until it flies, a workaround for G62 that goes when G62 lands.
 
-## G62 ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
+## G62 ☑ The guest spawns in its wingman slot, clear of the captain and the enemies
 
 **Goal.** The guest spawns directly next to enemies, and on the host its copy can stand on the
 captain's start point and collide with the captain on the first frame (#479). Every machine spawns
 the guest in its wingman slot from its first frame.
+
+**Landed.** Both human seats were built on the captain's start, and `SeatGuests` then warped the guest's plane to its wingman slot. The warp moves the plane at once, but its airframe's kinematic body reaches the physics space only at the next physics step, so a host that releases the start on its first tick has the captain's first sweep strike the copy's airframe still on the start, and a far sortie is lost at 0.0 s. The career's spawn list is one entry per network seat (`CareerDirector.SeatStarts`), each guest's in its slot off the start, the spawn draw kept so no later roll moves. Every plane is built where it starts on every machine, and nothing warps. A guest's copies of the AI wingmen form on the captain's copy. Every co-op career loopback pair checks, at each machine's release, that the guest's plane and the host's copy stand in the guest's slot by pose and by airframe body, clear of the captain, and that nothing touches in the first two seconds; `net-coop-career-marks` flies without its old workaround. Why the guest saw enemies beside it is not reproduced in the loopback.
 
 ## G63 ☐ A borrowed zeppelin shows its mission's state on every machine
 

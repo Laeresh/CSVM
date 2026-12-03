@@ -198,7 +198,7 @@ public sealed class CareerDirector
     /// through the fade.</summary>
     public bool LeavingOnHook { get; private set; }
 
-    /// <summary>The flight's start, the one entry of the session's spawn list.</summary>
+    /// <summary>The flight's start, the captain's entry of the session's spawn list.</summary>
     public SpawnPoint Start => new(Mission.PlayerStart, Mission.PlayerHeadingDeg);
 
     /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
@@ -437,6 +437,18 @@ public sealed class CareerDirector
             HookMission = catalogue.Mooring?.Mission,
         };
     }
+
+    /// <summary>The session's spawn list, one entry per network seat: a guest's wingman slot off <see cref="Start"/>,
+    /// every other seat on it. Each plane is built where it starts, on every machine.</summary>
+    // ⚠ Never warp a guest off the captain's start. A moved airframe body reaches the physics space a step late.
+    // The captain's first sweep strikes it there (G62).
+    public List<SpawnPoint> SeatStarts(int seats) => Enumerable.Range(0, Math.Max(1, seats)).Select(seat =>
+    {
+        int wing = Enumerable.Range(1, Math.Max(0, Math.Min(Seats.Count - 1, Mission.WingmanSeats))).FirstOrDefault(i => seat > 0 && Seats[i].Guest == seat);
+        var slot = InstantActionRuntime.WingmanSlotFor(Math.Max(0, wing - 1));
+        return wing == 0 ? Start
+            : new SpawnPoint(Start.Position + (Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut), Start.HeadingDeg);
+    }).ToList();
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
     /// so far. Without the primary it is a failure. The damage taken and the stock fired count.
@@ -1124,8 +1136,8 @@ public sealed class CareerDirector
         }
     }
 
-    // Each guest's seat in the formation slot its AI wingman would have taken, on every machine. A host
-    // also seats each guest's copy as a gang plane, which the guest's report words fill.
+    // Each guest's plane, spawned in its seat's formation slot (SeatStarts). A host seats each guest's copy
+    // as a gang plane, which the guest's report words fill.
     private void SeatGuests()
     {
         for (int i = 1; i < Seats.Count && i <= Mission.WingmanSeats; i++)
@@ -1135,9 +1147,6 @@ public sealed class CareerDirector
                 continue;
             }
 
-            var slot = InstantActionRuntime.WingmanSlotFor(i - 1);
-            var at = Start.Position + (Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
-            plane.WarpTo(at, Start.HeadingDeg, plane.WorldVelocity.Length());
             if (!Replicated)
             {
                 GangFlight.SeatGuest(Seats[i], plane);

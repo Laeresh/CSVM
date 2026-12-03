@@ -2320,14 +2320,20 @@ public partial class GameSession : Node3D
         // A team Dogfight walks its teams' blocks of the whole table instead of the free-for-all's.
         _spawnPicker.SeatTeams = VersusDirector.SpawnTeams(_spec, _wire.Seats);
         // A course flies from its start point alone. The spawn, every rerun and every respawn land
-        // there through the list walk, on the Instant Action start state. A career sortie likewise. A generated world
+        // there through the list walk, on the Instant Action start state. A career sortie likewise, a guest in its slot. A generated world
         // starts over its middle at the biome's altitude: the chapter's own spawns stand on ground the biome may bury.
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
-            : _career is { } careerStart ? new List<SpawnPoint> { careerStart.Start }
+            : _career is { } careerStart ? careerStart.SeatStarts(_seatRigs.Count)
             : _spec.World.GeneratedBiome is { } startBiome && BiomeProfile.Named(startBiome) is { } over
                 ? new List<SpawnPoint> { new(new Vector3(GeneratedWorld.CentreOf(over).X, over.SpawnAltitude, GeneratedWorld.CentreOf(over).Y), 0f) }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
+
+        // A career seat takes its own entry. The draw above stays, so no later roll moves.
+        if (_career != null)
+        {
+            spawnBase = 0;
+        }
         _spawnPicker.PlanTeams(spawnList, spawnBase);
 
         // The weapons catalogue and stock loadouts, loaded once, and ONE shared projectile pool

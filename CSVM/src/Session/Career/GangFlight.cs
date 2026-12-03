@@ -316,7 +316,8 @@ internal sealed class GangFlight
     /// <summary>Spawns the AI wingmen on their seats in the captain's formation, each with its standing order; answers how many.</summary>
     internal int BuildWingmen(InstantActionDirector.ActorBuildInputs inputs)
     {
-        if (_director.Mission.WingmanSeats == 0 || Rigs.Count == 0 || Rigs[0].Controller is not { } lead)
+        // The captain leads, on a guest its copy: the guest's own plane stands in its slot.
+        if (_director.Mission.WingmanSeats == 0 || (_director.SeatAircraft?.Invoke(0) ?? Rigs.FirstOrDefault()?.Controller) is not { } lead)
         {
             return 0;
         }
