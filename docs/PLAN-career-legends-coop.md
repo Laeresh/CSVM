@@ -1220,9 +1220,35 @@ with no structure left breaks everything it holds (career-loop decision 44).
 
 **Goal.** The user flies each part once and judges it.
 
-**Approach.** <TODO: the ordered steps, written when wave C lands: a new career with each position;
-an act from its warning to its end, with a failure and a retry; each plane kept; Ironman quit and a
-captain's death; the restart dialog; a co-op contract and a co-op act with a second machine or the
-Deck.>
+**Approach.** One pass in this order, each step judged before the next. A step that fails is filed or
+fixed and the batch goes on; tuning notes go to the issues for after the landing.
+
+1. **The new-career page.** Start three careers, one per position (Debt-ridden, Privateer, Notorious),
+   each in a different starting region and economy. Each starts where it says, with the cash, debt,
+   heat and standing its position names, and its roster slot shows its options.
+2. **A Debt-ridden career in Hawaii, second chances on.** Fly two contracts with wingmen. The wingmen
+   are called by their crew names on the HUD and the radio, kept gun loads and hardpoints fly as
+   picked, and the debrief, salvage and market read right.
+3. **The restart dialog.** Fail a contract (crash or let the client die). The dialog offers to fly it
+   again from launch; take it once, then decline it once and see the failure stand.
+4. **The act's warning.** WAIT to week 2: the bridge and the map warn of the Hawaii act two weeks
+   ahead. Moored in Hawaii in week 4, the act starts; travel is locked to Hawaii and events wait.
+5. **The act's missions.** Fly CM01 with the gang's wingman in the authored seat and CM02 solo. Each met
+   mission pays its fee and fame, moves standing, and CM02 puts Jumping Jane in the hangar.
+6. **A failed act mission.** Fail one on purpose: no pay, repair days pass, and the act waits on it.
+   Retry and meet it. Then give up on a later act and see the rest of that act skipped.
+7. **A missed act.** In the Privateer career, be away from the act's region on its date: the act is
+   skipped and the next one still comes on its own date.
+8. **Ironman.** A new Ironman career with pilot death on. Quit a sortie mid-flight: it counts as failed
+   (no fee, contract lost, ammunition spent, launch damage kept) and no restart is offered. Get the
+   captain killed: the final debrief shows and the career ends.
+9. **A co-op contract**, with a second machine or the Deck as the guest. The guest takes a wingman's
+   seat and plane from the flight orders, relaunches after going down, and sees the short result
+   after the sortie; the host's debrief counts the guest's kills and damage.
+10. **A co-op act.** The host picks a hangar spare for the guest, the guest flies beside the authored
+    wingman, and a downed guest spectates.
+11. **A base defence and a ground defence**, the events and the defences each once more as a last
+    look before main. Known open: the base defence briefing (#468) and the borrowed zeppelin's
+    destroyed meshes (#469).
 
 **Verify.** The user's verdicts, quoted in the run log.
