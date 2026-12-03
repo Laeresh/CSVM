@@ -56,8 +56,11 @@ public static class GeneratedWorld
     // How far the gravel outline's box reads round a point: half a quad, so it reads the quads next door alone.
     internal const float YardReach = 32f;
 
-    // How far a lot's clearing box reads round a point: a whole quad, so drought scour runs well into the lot.
-    internal const float ClearReach = 64f;
+    // How far from the gravel a lot's run-in field reads: past the margin's widest reach, so the cap makes no step.
+    internal const float RunReach = 104f;
+
+    // A lot's prairie margin round its gravel before the noise warps it.
+    internal const float RunMargin = 32f;
     internal const float CliffMetresPerRepeat = 190f;
     internal const float ShadeFloor = 0.25f;
     internal const string TextureFolder = "res://data/generated_ground";
@@ -1010,9 +1013,10 @@ public static class GeneratedWorld
                     }
                     pieces = pieces.SelectMany(p => p.Ground == Ground.Beach ? new[] { p } : Natural(mesh, t, p.Piece, bare, palette)).Where(p => p.Piece.Length >= 3);
                 }
-                // A lot's prairie beside drought fields lets their scour run in to its noisy clearing.
-                bool clearing = palette.Scoured >= 0 && t.Clearing(qx, qz) != null;
-                if (outline || clearing)
+                // A lot's cleared field runs back in, rows and scour as the field's, up to the settlement's noisy margin.
+                bool runIn = palette.Fields != null && t.RunIn(qx, qz) != null;
+                var lotField = runIn ? t.LotFieldAt(qx, qz) : Field.None;
+                if (outline || runIn)
                 {
                     // Cut along the cells, on whose triangles the outline and clearing fields are exact. Then cut at the
                     // outline and the overlay's reach (gravel inside), and at the clearing and the quad's scour.
@@ -1020,17 +1024,22 @@ public static class GeneratedWorld
                     var lines = Enumerable.Range(1, 3).SelectMany(k => new Func<Vector3, float>[] { v => v.X - low.X - (k * YardCell), v => v.Z - low.Z - (k * YardCell) })
                         .Concat(Enumerable.Range(-3, 7).Select(k => (Func<Vector3, float>)(v => v.X - v.Z - (low.X - low.Z) - (k * YardCell))));
                     lines = outline ? lines.Append(v => t.YardField(v.X, v.Z, qx, qz)).Append(v => t.YardField(v.X, v.Z, qx, qz) + YardEdgeMetres) : lines;
-                    lines = clearing ? lines.Append(v => t.ClearingField(v.X, v.Z, qx, qz)).Append(v => t.QuadScour(v.X, v.Z, qx, qz)) : lines;
+                    lines = runIn ? lines.Append(v => t.RunInField(v.X, v.Z, qx, qz)).Append(v => t.YardField(v.X, v.Z, qx, qz) + YardEdgeMetres) : lines;
+                    lines = runIn && t.Drought ? lines.Append(v => t.QuadScour(v.X, v.Z, qx, qz)) : lines;
                     var cut = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                     foreach (var line in lines)
                     {
                         cut = cut.SelectMany(p => CutBy(mesh, p.Piece, line).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                     }
-                    pieces = cut.Select(p => (p.Piece, Material: Middle(mesh, p.Piece) is var m && t.YardField(m.X, m.Z, qx, qz) > 0f ? palette.Yard
-                        : clearing && t.ScouredAt(m.X, m.Z, qx, qz) ? palette.Scoured : p.Material, p.Ground)).ToList();
+                    pieces = cut.Select(p => Middle(mesh, p.Piece) is var m && t.YardField(m.X, m.Z, qx, qz) > 0f ? (p.Piece, palette.Yard, p.Ground)
+                        : runIn && t.RunsIn(m.X, m.Z, qx, qz) ? (p.Piece, t.Drought && t.QuadScour(m.X, m.Z, qx, qz) >= 0f ? palette.Scoured : palette.Fields![(int)lotField], ground)
+                        : (p.Piece, p.Material, p.Ground)).ToList();
                 }
                 foreach (var (piece, pieceMaterial, pieceGround) in pieces)
                 {
+                    // A run-in piece maps as its field does, with no natural edges over it.
+                    bool ranIn = runIn && (pieceMaterial == palette.Scoured || palette.Fields!.Contains(pieceMaterial));
+                    bool pieceTurned = ranIn ? t.LotTurnedAt(qx, qz) : turned;
                     // A piece of rock in a fielded quad maps as rock does.
                     bool rocky = pieceGround == Ground.Rock;
                     float pieceRepeat = rocky ? CliffMetresPerRepeat : MetresPerRepeat;
@@ -1053,7 +1062,7 @@ public static class GeneratedWorld
                         // A crater mirrors its texture four ways round the vent, (1, 1) there and (0, 0) at the lip's
                         // corners, as C3's volcano1 lays crateredge.
                         poly.UvCoords.Add(vent is { } at ? new Vector2(1f - (MathF.Abs(v.X - at.X) / t.CraterLip), 1f - (MathF.Abs(v.Z - at.Y) / t.CraterLip))
-                            : painted?.Invoke(v.X, v.Z) ?? (turned ? new Vector2(plain.Y, plain.X) : plain));
+                            : painted?.Invoke(v.X, v.Z) ?? (pieceTurned ? new Vector2(plain.Y, plain.X) : plain));
                         float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                         float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                         // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
@@ -1082,7 +1091,7 @@ public static class GeneratedWorld
                         // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
                         AddFade(poly, mesh, palette.BeachEdge, c => (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]), t.Profile.BeachBlend);
                     }
-                    if (edges && vent == null && field == Field.None && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
+                    if (edges && vent == null && field == Field.None && !ranIn && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
                     {
                         float fade = t.Profile.GroundEdges.Fade;
                         AddFade(poly, mesh, palette.RockEdge, c => FieldMetres(t, mesh.Vertices[c], true), fade);
@@ -1517,7 +1526,7 @@ public static class GeneratedWorld
         foreach (var (dx, dz) in Sides)
         {
             // A fence line: the next quad lies in another field, or in none.
-            bool fence = field != Field.None && (t.FieldAt(qx + dx, qz + dz) == Field.None || t.SurveyLineAt(qx, qz, dx, dz));
+            bool fence = field != Field.None && (t.ShownFieldAt(qx + dx, qz + dz) == Field.None || t.SurveyLineAt(qx, qz, dx, dz));
             if (fence && t.Scour(origin.X + (0.5f * MeshMetres), origin.Z + (0.5f * MeshMetres)) >= -drift)
             {
                 AddStrip(poly, mesh, origin, palette.BeachEdge, dx, dz);
@@ -1832,8 +1841,8 @@ public static class GeneratedWorld
         // Each quad's gravel outline field (Outline), made on first read; the mesh and the cover read it from several threads.
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _outlines = new();
 
-        // Each lot quad's clearing field (Clearing), made on first read like the outlines.
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _clearings = new();
+        // Each lot quad's run-in field (RunIn), made on first read like the outlines.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _runIns = new();
 
         // The breaks' draw: a point on its line in folded metres, its direction and its depth. Null on a seed with none.
         private readonly (Vector2 At, Vector2 Along, float Depth)? _breaks;
@@ -1861,6 +1870,9 @@ public static class GeneratedWorld
         // Each quad's Field, 0x80 set where its rows turn; each quad side's track (TrackSide); null on a seed with no grid.
         private byte[]? _fields;
         private bool[]? _tracks;
+
+        // The field each lot quad cleared, which runs back in up to the settlement's margin.
+        private byte[]? _lotFields;
 
         // Each quad a settlement's yard clears to bare prairie; null where none is laid.
         private bool[]? _yards;
@@ -2616,7 +2628,7 @@ public static class GeneratedWorld
             {
                 _tracks![k] = true;
                 _outlines.Clear();
-                _clearings.Clear();
+                _runIns.Clear();
             }
         }
 
@@ -2748,51 +2760,89 @@ public static class GeneratedWorld
             return b >= a ? f0 + (b * (f1 - f0)) + (a * (f2 - f1)) : f0 + (a * (f3 - f0)) + (b * (f2 - f3));
         }
 
-        /// <summary>A lot's clearing field in metres as quad (qx, qz) reads it. Above 0 is the cleared prairie; below it the
-        /// drought scour may run in from the fields beside. A quad with no clearing reads <see cref="ClearReach"/>.</summary>
-        internal float ClearingField(float x, float z, int qx, int qz) =>
-            Clearing(qx, qz) is { } f ? CellRead(f, (int)(MeshMetres / YardCell), YardCell, x, z, qx, qz) : ClearReach;
+        /// <summary>The field a lot quad cleared, which runs back in up to the settlement's margin; None elsewhere.</summary>
+        internal Field LotFieldAt(int qx, int qz) =>
+            _lotFields == null || qx < 0 || qz < 0 || qx >= _quads || qz >= _quads || GravelAt(qx, qz) ? Field.None : (Field)(_lotFields[(qz * _quads) + qx] & 0x7F);
 
-        /// <summary>The clearing field on a lot quad's cell corners, as <see cref="Outline"/> holds the gravel's. Null off a
-        /// drought world's prairie lot quads, and where no scourable field is near.</summary>
-        internal float[]? Clearing(int qx, int qz)
+        /// <summary>Whether a lot quad's run-in field has its rows turned, as <see cref="TurnedAt"/> reads a field's.</summary>
+        internal bool LotTurnedAt(int qx, int qz) => LotFieldAt(qx, qz) != Field.None && (_lotFields![(qz * _quads) + qx] & 0x80) != 0;
+
+        /// <summary>The field drawn on quad (qx, qz): its own, or a lot quad's run-in field where one reaches.</summary>
+        internal Field ShownFieldAt(int qx, int qz) => FieldAt(qx, qz) != Field.None ? FieldAt(qx, qz) : RunIn(qx, qz) != null ? LotFieldAt(qx, qz) : Field.None;
+
+        /// <summary>A lot's run-in field in metres as quad (qx, qz) reads it: above 0 the field comes back, below it the
+        /// settlement's prairie margin. A quad with no run-in reads -<see cref="RunReach"/>.</summary>
+        internal float RunInField(float x, float z, int qx, int qz) =>
+            RunIn(qx, qz) is { } f ? CellRead(f, (int)(MeshMetres / YardCell), YardCell, x, z, qx, qz) : -RunReach;
+
+        /// <summary>Whether a point of quad (qx, qz) draws its lot's run-in field: past the margin and the gravel's overlay.</summary>
+        internal bool RunsIn(float x, float z, int qx, int qz) => RunInField(x, z, qx, qz) > 0f && YardField(x, z, qx, qz) <= -YardEdgeMetres;
+
+        /// <summary>The run-in field on a lot quad's cell corners, as <see cref="Outline"/> holds the gravel's. Null off the
+        /// lot quads that cleared a field, and where the margin covers the whole quad.</summary>
+        internal float[]? RunIn(int qx, int qz)
         {
-            if (!Drought || !YardAt(qx, qz) || GravelAt(qx, qz))
+            if (LotFieldAt(qx, qz) == Field.None)
             {
                 return null;
             }
-            return _clearings.GetOrAdd((qz * _quads) + qx, _ =>
+            return _runIns.GetOrAdd((qz * _quads) + qx, _ =>
             {
                 const int N = (int)(MeshMetres / YardCell);
                 float x0 = Centre.X - HalfExtent + (qx * MeshMetres), z0 = Centre.Y - HalfExtent + (qz * MeshMetres);
-                var f = Enumerable.Range(0, (N + 1) * (N + 1)).Select(k => ClearingAt(x0 + (k % (N + 1) * YardCell), z0 + (k / (N + 1) * YardCell), qx, qz)).ToArray();
-                return f.Min() < 0f ? f : null;
+                var f = Enumerable.Range(0, (N + 1) * (N + 1)).Select(k => RunInAt(x0 + (k % (N + 1) * YardCell), z0 + (k / (N + 1) * YardCell), qx, qz)).ToArray();
+                return f.Max() > 0f ? f : null;
             });
         }
 
-        // The clearing at a point of lot quad (qx, qz): its distance to the nearest field, up to ClearReach. Less the wobble's
-        // reach and a metre, it is below 0 within a metre of a fielded side, so the scour carries straight on. A field whose side facing the
-        // lot is tracked is hard, as for the gravel. The wobble keeps the scour inside the lot's outer quads.
-        internal float ClearingAt(float x, float z, int qx, int qz)
+        // The run-in at a point of lot quad (qx, qz): the distance from the gravel quads less RunMargin, wobbled up to 24 m.
+        // The wobble is single-octave noise, gentler than the distance, so the run-in only grows away from the gravel: no islands.
+        // Within 8 m of a field beside the lot the field always runs on, so it never ends on the lot's side.
+        // Gravel and fields across a track are hard: there the track makes the cut.
+        internal float RunInAt(float x, float z, int qx, int qz)
         {
-            const float Low = 22f, High = 8f;
-            float near = ClearReach;
-            for (int dz = -1; dz <= 1; dz++)
+            const float Low = 18f, High = 6f;
+            float Wobble(float metres, int channel) =>
+                (2f * Fbm(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing), metres, channel, 1)) - 1f;
+            float gravel = RunReach, field = RunReach;
+            for (int dz = -2; dz <= 2; dz++)
             {
-                for (int dx = -1; dx <= 1; dx++)
+                for (int dx = -2; dx <= 2; dx++)
                 {
                     int ox = qx + dx, oz = qz + dz;
-                    if (FieldAt(ox, oz) == Field.None || YardAt(ox, oz) || (dx != 0 && TrackAt(ox, oz, -dx, 0)) || (dz != 0 && TrackAt(ox, oz, 0, -dz)))
+                    bool isGravel = GravelAt(ox, oz), isField = Math.Abs(dx) <= 1 && Math.Abs(dz) <= 1 && FieldAt(ox, oz) != Field.None && !YardAt(ox, oz);
+                    if ((!isGravel && !isField) || Across(qx, qz, dx, dz))
                     {
                         continue;
                     }
                     float lx = Centre.X - HalfExtent + (ox * MeshMetres), lz = Centre.Y - HalfExtent + (oz * MeshMetres);
-                    float ex = Math.Max(0f, Math.Max(lx - x, x - lx - MeshMetres)), ez = Math.Max(0f, Math.Max(lz - z, z - lz - MeshMetres));
-                    near = Math.Min(near, MathF.Sqrt((ex * ex) + (ez * ez)));
+                    float Distance(float px, float pz) => MathF.Sqrt(MathF.Pow(Math.Max(0f, Math.Max(lx - px, px - lx - MeshMetres)), 2f) + MathF.Pow(Math.Max(0f, Math.Max(lz - pz, pz - lz - MeshMetres)), 2f));
+                    gravel = isGravel ? Math.Min(gravel, Distance(x, z)) : gravel;
+                    field = isField ? Math.Min(field, Distance(x, z)) : field;
                 }
             }
-            float Wobble(float metres, int channel) => Math.Clamp((Noise(x, z, metres, channel) - 0.5f) / 0.15f, -1f, 1f);
-            return near - 1f - Low - High + (Low * Wobble(128f, 43)) + (High * Wobble(40f, 44));
+            return Math.Max(gravel - RunMargin + (Low * Wobble(160f, 43)) + (High * Wobble(56f, 44)), 8f - field);
+        }
+
+        // Whether a track runs between quad (qx, qz) and the one (dx, dz) from it, on either's row or column.
+        internal bool Across(int qx, int qz, int dx, int dz)
+        {
+            int sx = Math.Sign(dx), sz = Math.Sign(dz);
+            for (int i = 0; i != dx; i += sx)
+            {
+                if (TrackAt(qx + i, qz, sx, 0) || TrackAt(qx + i, qz + dz, sx, 0))
+                {
+                    return true;
+                }
+            }
+            for (int j = 0; j != dz; j += sz)
+            {
+                if (TrackAt(qx, qz + j, 0, sz) || TrackAt(qx + dx, qz + j, 0, sz))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>The drought scour as quad (qx, qz)'s mesh reads it: its corners' values over the quad's two triangles.
@@ -2804,17 +2854,19 @@ public static class GeneratedWorld
             return CellRead(f, 1, MeshMetres, x, z, qx, qz);
         }
 
-        /// <summary>Whether a point draws the drought's scoured earth. That is a field where the scour reaches, or a lot's
-        /// prairie outside its clearing and the gravel's overlay.</summary>
+        /// <summary>The field drawn at a point, a lot's run-in included, or None.</summary>
+        internal Field FieldUnder(float x, float z)
+        {
+            int qx = (int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), qz = (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres);
+            return FieldAt(qx, qz) != Field.None ? FieldAt(qx, qz) : RunsIn(x, z, qx, qz) ? LotFieldAt(qx, qz) : Field.None;
+        }
+
+        /// <summary>Whether a point draws the drought's scoured earth: a field, a lot's run-in one included, where the scour reaches.</summary>
         internal bool ScouredAt(float x, float z)
         {
             int qx = (int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), qz = (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres);
-            return FieldAt(qx, qz) != Field.None ? Scour(x, z) >= 0f : ScouredAt(x, z, qx, qz);
+            return FieldAt(qx, qz) != Field.None ? Scour(x, z) >= 0f : RunsIn(x, z, qx, qz) && QuadScour(x, z, qx, qz) >= 0f;
         }
-
-        /// <summary>Whether a point of lot quad (qx, qz) draws scoured earth, as its mesh reads the fields.</summary>
-        internal bool ScouredAt(float x, float z, int qx, int qz) =>
-            Clearing(qx, qz) != null && QuadScour(x, z, qx, qz) >= 0f && ClearingField(x, z, qx, qz) < 0f && YardField(x, z, qx, qz) <= -YardEdgeMetres;
 
         /// <summary>The outline field on a quad's cell corners, row by row, where the gravel's outline or its overlay
         /// crosses the quad. Null on a field, a whole gravel quad and ground no gravel reaches.</summary>
@@ -2886,10 +2938,15 @@ public static class GeneratedWorld
         {
             _yards ??= new bool[_quads * _quads];
             _gravel ??= new bool[_quads * _quads];
+            if (_fields != null && _fields[(qz * _quads) + qx] != 0)
+            {
+                _lotFields ??= new byte[_quads * _quads];
+                _lotFields[(qz * _quads) + qx] = _fields[(qz * _quads) + qx];
+            }
             _yards[(qz * _quads) + qx] = true;
             _gravel[(qz * _quads) + qx] = gravel;
             _outlines.Clear();
-            _clearings.Clear();
+            _runIns.Clear();
             if (_fields != null)
             {
                 _fields[(qz * _quads) + qx] = 0;

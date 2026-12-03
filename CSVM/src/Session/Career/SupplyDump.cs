@@ -153,7 +153,7 @@ internal static class SupplyDump
         (int, int, bool, bool) Key(Vector2 p)
         {
             int qx = (int)MathF.Floor((p.X - low.X) / GeneratedWorld.MeshMetres), qz = (int)MathF.Floor((p.Y - low.Y) / GeneratedWorld.MeshMetres);
-            var field = g.FieldAt(qx, qz);
+            var field = g.FieldUnder(p.X, p.Y);
             return ((int)g.GroundAt(qx, qz), (int)field, g.GravelAt(qx, qz), g.ScouredAt(p.X, p.Y));
         }
         var key = Key(at);
