@@ -300,8 +300,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 63. ☐ A borrowed zeppelin shows its mission's state on every machine
 64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
 65. ☑ Zeppelins fly at their route's height
-66. ☐ An empty ammunition line greyed on the chit
-67. ☐ A HANGAR button on the hold's page
+66. ☑ An empty ammunition line greyed on the chit
+67. ☑ A HANGAR button on the hold's page
 
 ### Wave D, the controls
 
@@ -1289,16 +1289,20 @@ buildings.
 
 **Landed.** A cargo raid's transport is a cargo hull off any berth, the highest record first (`SiteCatalogue.CargoOf`, `BerthMetres`), so C5's raid boards M03's `cargozep3` on `M3Cargo3` at 250 m instead of `cargozep1`, which the original flies at 100 m over the river (the user's choice over raising it). "C6" is the user's name for the dust bowl generated worlds (the plains biome): there a borrowed hull's route never flies under its record's height (`GeneratedSites.Hulls`), so C2's `cargozep2` crosses the plains at 475 m. `career-zeppelin-heights` (release tier, about 24 s) flies the C5 raid and two plains raids and holds every placed hull's keel clear of the ground, water and buildings under its route by the hull's own depth under its node. Whether the career owns a clearance rule for every sortie instead of borrowing heights is #483, which also lists the original routes that pass into a structure (C4's IA hull over `pod4_hi`).
 
-## G66 ☐ An empty ammunition line greyed on the chit
+## G66 ☑ An empty ammunition line greyed on the chit
 
 **Goal.** On the armourer's chit it is hard to see which ammunition is empty. A load the hold has none
 of is greyed and the left/right cycle skips it; a kept load that ran dry shows Slug.
 
-## G67 ☐ A HANGAR button on the hold's page
+**Landed.** A load the hold cannot fill is greyed on the armourer's chit and the left/right step skips it, on every seat. A seat that stays home is outside the order, so a gun's round there also needs a full load in the hold alone (`CareerAmmoPage.Covers`), as a home seat's rack already does (`CareerSortieDraft.Loads`). A mount whose load its field greys, such as a kept rack the hold cannot fill, writes its chit line in the faded ink its list line uses. A kept round that ran dry flies Slug (`CareerSortieDraft.Kept`); a kept rack stays picked and flies empty, its count 0. `OriginalLogbookTests` `TheChitOfASeatThatStaysHome_GreysARoundTheHoldHasNoneOf_AndTheStepSkipsIt` and `TheChit_GreysAMountsLine_WhoseKeptRackTheHoldCannotFill` hold it. The faded ink's contrast is unchanged.
+
+## G67 ☑ A HANGAR button on the hold's page
 
 **Goal.** With the hold open there is no way back to the hangar, and the hold button still shows. While
 the hold is open a HANGAR button sits on the left and turns back to the hangar, and the hold button
 is hidden.
+
+**Landed.** On the hold's spread the HOLD bookmark gives way to a HANGAR bookmark (`CareerHangarSpread.HangarKey`), a tab plate out of the log's left edge level with the headings. A press turns the leaf back to the deck, as the rail's HANGAR plate and Back do, and the cursor on one bookmark goes to the other as the leaf turns. `OriginalLogbookTests.TheHold_HidesItsBookmark_AndAHangarBookmarkOnTheLeftTurnsBackToTheDeck` holds it, and `career:hold` poses it.
 
 # Wave D, the controls
 

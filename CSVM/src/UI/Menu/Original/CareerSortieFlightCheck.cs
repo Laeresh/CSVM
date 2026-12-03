@@ -778,13 +778,15 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 layers.Fills.Add(new BoardFill(x, MountY(i) - 1f, width, LinePitch, 255, 255, 255, 0.35f));
             }
 
+            // A load the hold cannot fill, a kept rack flying empty, greys as its line in the list does.
             var (count, _) = draft.Mount(seat, pick, mounts[i]);
             bool buttons = pad && mounts[i] == _mount;
-            TableLine(layers, MountColumns, 2, MountY(i), new[] { ammo.Mount(mounts[i]), buttons ? string.Empty : ammo.Combo(mounts[i])!.Text,
-                count.ToString(CultureInfo.InvariantCulture) }, Ink, bold: mounts[i] == _mount);
+            var load = ammo.Combo(mounts[i])!;
+            TableLine(layers, MountColumns, 2, MountY(i), new[] { ammo.Mount(mounts[i]), buttons ? string.Empty : load.Text,
+                count.ToString(CultureInfo.InvariantCulture) }, load.IsAllowed(load.Selected) ? Ink : Faded, bold: mounts[i] == _mount);
             if (buttons)
             {
-                PadButtons(layers, ammo.Combo(mounts[i])!.Text, MountY(i));
+                PadButtons(layers, load.Text, MountY(i));
             }
         }
 

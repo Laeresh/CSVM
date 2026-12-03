@@ -1796,6 +1796,45 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheChitOfASeatThatStaysHome_GreysARoundTheHoldHasNoneOf_AndTheStepSkipsIt()
+    {
+        var shell = Armed(out var career, s =>
+        {
+            foreach (int bore in s.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+            {
+                s.Hold.AddRounds(new AmmoLine(bore, AmmoKind.Magnesium), 5000);
+            }
+        });
+        var draft = shell.Logbook!.Draft!;
+        const int seat = 1;
+        Assert.True(draft.SwapPilot(seat, null));
+        Press(shell, CareerSortieFlightCheck.LoadKey(seat));
+        int gun = Enumerable.Range(0, CustomPlaneDef.GunSlots).First(g => career.Current!.Planes[draft.Picks[seat].Plane].Build.Guns[g].Calibre != null);
+
+        // Dum-dum and armour-piercing, none in the hold, grey though the seat flies no order; right steps over both.
+        ((IOriginalScreenHost)shell).FocusKey(Field(gun));
+        Assert.Equal(new[] { true, false, false, true }, Entries(shell).Select(r => r.Enabled));
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Assert.Equal(AmmoKind.Magnesium, draft.Picks[seat].Guns[gun]);
+    }
+
+    [Fact]
+    public void TheChit_GreysAMountsLine_WhoseKeptRackTheHoldCannotFill()
+    {
+        var shell = Armed(out var career, s =>
+        {
+            foreach (var plane in s.Planes)
+            {
+                plane.Rockets[0] = ChitRocket;
+            }
+        });
+        Press(shell, CareerSortieFlightCheck.LoadKey(1));
+        var lines = shell.Compose().Overlays.SelectMany(o => o.Lines).ToList();
+        Assert.Equal(CareerLogbookChrome.Faded, Assert.Single(lines, l => l.Text == career.RocketLabel(ChitRocket)).Colour);
+        Assert.Equal(CareerLogbookChrome.Ink, Assert.Single(lines, l => l.Text == "Right wing 1").Colour);
+    }
+
+    [Fact]
     public void TheChit_HoverOnlyHighlightsAMount_AClickOpensItsList_AndThePadStepsMountsWithItsButtonsBeside()
     {
         var shell = Armed(out var career, s => s.Hold.AddRockets(ChitRocket, 12));
@@ -2417,6 +2456,24 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheHold_HidesItsBookmark_AndAHangarBookmarkOnTheLeftTurnsBackToTheDeck()
+    {
+        var shell = Bridge(out _, hangar: true);
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        Press(shell, CareerHangarSpread.HoldKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerHangarSpread.HoldKey);
+        var mark = Row(shell, CareerHangarSpread.HangarKey);
+        Assert.Equal("HANGAR", mark.Label);
+        Assert.True(mark.X < CareerLogbookChrome.LogX, $"the bookmark starts at {mark.X}");
+        Assert.Equal(CareerHangarSpread.HangarKey, shell.FocusedKey);
+
+        Press(shell, CareerHangarSpread.HangarKey);
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerHangarSpread.HangarKey);
+        Assert.Equal(CareerHangarSpread.HoldKey, shell.FocusedKey);
     }
 
     [Fact]

@@ -14,7 +14,7 @@ namespace CSVM.UI.Menu.Original;
 /// picked one washed. The right page shows the pick's armour and fit, then the shop queue's numbered tickets in
 /// work order, the pick's with UP, FIRST and DROP. QUEUE REPAIR, QUEUE ALL, REFIT and STRIP ALL stand at its foot,
 /// on <see cref="CareerHangarPage"/>'s keys and actions. REFIT lays a refit visit (<see cref="CareerRefitPage"/>) in the spread's place.
-/// The HOLD bookmark out of the log's right edge turns a leaf to the hold's spread, its stock by kind down both pages.
+/// The HOLD bookmark out of the log's right edge turns a leaf to the hold's stock, a HANGAR bookmark out of the left turning back.
 /// </summary>
 internal sealed class CareerHangarSpread : CareerLogbookPage
 {
@@ -24,8 +24,11 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     /// <summary>A job ticket's row ahead of its place in the queue; a press picks its plane.</summary>
     public const string TicketRowPrefix = "LH_TICKET_";
 
-    /// <summary>The hold's bookmark, which turns to the hold's spread and back.</summary>
+    /// <summary>The hold's bookmark, which turns to the hold's spread.</summary>
     public const string HoldKey = "LH_HOLD";
+
+    /// <summary>The hold's HANGAR bookmark, in the HOLD bookmark's place while the hold shows, which turns back to the deck.</summary>
+    public const string HangarKey = "LH_HANGAR";
 
     // A plane's block: its name row, then its state line under it. A block of wrapped lines takes BlockPitch.
     private const float PlanePitch = 46f;
@@ -33,7 +36,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     private const float BlockPitch = 13f;
 
     // The bookmark: a tab plate standing out of the log's right edge, tucked under it, level with the headings.
+    // The hold's HANGAR bookmark stands out of the left edge, the way its leaf turns back.
     private const float MarkX = LogX + (2f * LogHalf) - 8f;
+    private const float BackMarkX = LogX + 8f - TabWidth;
     private const float MarkY = HeadingTop;
 
     // A line of the hold's lists, a kind's heading or one stock, and the counts' column at its end.
@@ -156,11 +161,13 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        rows.Add(new OriginalRow(HoldKey, "HOLD", OriginalRowKind.TextButton, MarkX, MarkY, TabWidth, TabHeight, true, 0, null));
         if (_hold)
         {
+            rows.Add(new OriginalRow(HangarKey, "HANGAR", OriginalRowKind.TextButton, BackMarkX, MarkY, TabWidth, TabHeight, true, 0, null));
             return;
         }
+
+        rows.Add(new OriginalRow(HoldKey, "HOLD", OriginalRowKind.TextButton, MarkX, MarkY, TabWidth, TabHeight, true, 0, null));
 
         float x = TextX(right: false), pitch = Pitch(state);
         for (int i = 0; i < state.Planes.Count; i++)
@@ -238,9 +245,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (row.Key == HoldKey)
+        if (row.Key is HoldKey or HangarKey)
         {
-            TurnHold(!_hold);
+            TurnHold(row.Key == HoldKey);
             return;
         }
 
@@ -340,9 +347,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return;
         }
 
-        if (row.Key == HoldKey)
+        if (row.Key is HoldKey or HangarKey)
         {
-            Chrome.ComposeTab(row, _hold, focused, layers);
+            Chrome.ComposeTab(row, false, focused, layers);
             return;
         }
 
@@ -393,6 +400,12 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
 
         Router.TurnLeaf(backward: !hold);
         _hold = hold;
+
+        // One bookmark stands at a time, so the cursor on one goes to the other.
+        if (Chrome.Host.FocusedKey is HoldKey or HangarKey)
+        {
+            Chrome.Host.FocusKey(hold ? HangarKey : HoldKey);
+        }
     }
 
     // The hold's stock as the two pages list it: each kind with any stock, its heading (no count) over its lines. A blank

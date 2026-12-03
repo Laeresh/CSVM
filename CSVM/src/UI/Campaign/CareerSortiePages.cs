@@ -886,7 +886,7 @@ public sealed class CareerAmmoPage
         {
             int group = g;
             _fields[g].Load(Enum.GetValues<AmmoKind>().Select(Draft.Career.AmmoLabel).ToList(), (int)pick.Guns[g]);
-            _fields[g].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(group, (AmmoKind)entry, null));
+            _fields[g].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(group, (AmmoKind)entry, null)) && Covers(group, (AmmoKind)entry);
         }
 
         for (int c = 0; c < Cells; c++)
@@ -902,6 +902,14 @@ public sealed class CareerAmmoPage
         }
 
         return pick;
+    }
+
+    // Whether the hold alone holds a full load of `kind` for the group, slug always. A seat that stays home is outside the
+    // order, so this greys its rounds the hold lacks, as Loads judges its rack.
+    private bool Covers(int group, AmmoKind kind)
+    {
+        int full = Draft.FullLoad(Draft.AmmoSeat, group, kind);
+        return kind == AmmoKind.Slug || (full > 0 && Draft.State.Hold.RoundsOf(new AmmoLine(Build.Guns[group].Calibre ?? 0, kind)) >= full);
     }
 
     // The working copy with one group's kind or one cell's rocket changed.
