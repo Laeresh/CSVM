@@ -168,8 +168,8 @@ public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyLi
 /// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
 /// <c>Skills</c> holds Gunnery, Airmanship, Nerve and Teamwork in <c>Session.Career.PilotSkill</c>
 /// order, each 0 to 9; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
-/// bits.</summary>
-public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits);
+/// bits. <c>Name</c> is what the targeting readout and the radio call the wingman.</summary>
+public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits, string? Name = null);
 
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,

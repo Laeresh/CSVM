@@ -203,7 +203,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
     {
         ArgumentNullException.ThrowIfNull(member);
         int low = Articles.SkillPenalty(member, tunes ?? CareerTunes.Default);
-        return new CareerPilotSpec(member.Id, Enum.GetValues<PilotSkill>().Select(s => Math.Max(0, member[s] - low)).ToArray(), (int)member.Traits);
+        return new CareerPilotSpec(member.Id, Enum.GetValues<PilotSkill>().Select(s => Math.Max(0, member[s] - low)).ToArray(), (int)member.Traits, member.Name);
     }
 
     /// <summary>The fit planes the flight check seats, at most <paramref name="seats"/>. The last sortie's

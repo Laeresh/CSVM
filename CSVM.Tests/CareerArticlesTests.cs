@@ -186,6 +186,7 @@ public class CareerArticlesTests
         // A fresh crew starts above the line, so a pinned suite's wingmen fly their own skills.
         Assert.True(tunes.StartingMorale >= tunes.LowMoraleLine);
         Assert.Equal(skills, SortieOrder.PilotOf(pilot, tunes).Skills);
+        Assert.Equal(pilot.Name, SortieOrder.PilotOf(pilot, tunes).Name);
 
         pilot.Morale = tunes.LowMoraleLine - 1;
         Assert.Equal(skills.Select(s => s - tunes.LowMoraleSkillStep), SortieOrder.PilotOf(pilot, tunes).Skills);

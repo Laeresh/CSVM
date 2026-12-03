@@ -87,6 +87,7 @@ public class CareerCoopTests
             Ironman = true,
             SecondChances = false,
         };
+        sortie = sortie with { Seats = sortie.Seats!.Select((s, i) => i == 1 ? s with { Pilot = s.Pilot! with { Name = "'Preacher' Quarles" } } : s).ToList() };
         var fit = sortie.Seats![1].Fit!;
         fit.SetGunAmmo(2, "magnesium");
         fit.SetPylon(3, "wep_06");
@@ -101,7 +102,7 @@ public class CareerCoopTests
         Assert.Equal((sortie.Ace!.Name, sortie.Ace.Airframe), (got.Ace!.Name, got.Ace.Airframe));
         Assert.Equal(sortie.Ace.Skills, got.Ace.Skills);
         Assert.Equal(sortie.Generated, got.Generated);
-        Assert.Equal(sortie.Seats.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id)), got.Seats!.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id)));
+        Assert.Equal(sortie.Seats.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)), got.Seats!.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)));
         Assert.Equal(sortie.Seats[1].ZoneDamage, got.Seats![1].ZoneDamage);
         Assert.Equal(("magnesium", "wep_06"), (got.Seats[1].Fit!.GunAmmoFor(2), got.Seats[1].Fit!.PylonFor(3)));
         Assert.Equal(sortie.Seats[0].Pilot!.Skills, got.Seats[0].Pilot!.Skills);
