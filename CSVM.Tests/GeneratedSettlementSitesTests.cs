@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Mech3;
@@ -96,14 +97,27 @@ public class GeneratedSettlementSitesTests
         foreach (int seed in new[] { 3, 13 })
         {
             int camps = 0, towns = 0;
+            // One solve per set of pins: a ground defence pins nothing, so its contracts share one world.
+            var worlds = new Dictionary<string, (GeneratedWorld.Grid Grid, SiteCatalogue Sites)>();
             foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
             {
+                // Two of each kind per job, so a ground defence flies to a town though the strikes already have two.
+                var held = new Dictionary<string, int>();
                 foreach (var c in Enumerable.Range(1, 60).Select(s => Strike with { Job = job, Seed = (ulong)s }))
                 {
-                    var grid = GeneratedWorld.Solve(Plains, seed, GeneratedSites.PinsFor(c, Plains, false, seed))!;
-                    var sites = GeneratedSites.From(grid);
-                    if (MissionGenerator.SettlementFor(c, sites) is not { } site || (site.Kind == GeneratedSettlements.Base ? camps : towns) >= 2)
+                    if (held.GetValueOrDefault(GeneratedSettlements.Base) >= 2 && held.GetValueOrDefault(GeneratedSettlements.Town) >= 2)
+                        break;
+                    var pins = GeneratedSites.PinsFor(c, Plains, false, seed);
+                    string key = string.Join(";", pins);
+                    if (!worlds.TryGetValue(key, out var world))
+                    {
+                        var solved = GeneratedWorld.Solve(Plains, seed, pins)!;
+                        worlds[key] = world = (solved, GeneratedSites.From(solved));
+                    }
+                    var (grid, sites) = world;
+                    if (MissionGenerator.SettlementFor(c, sites) is not { } site || held.GetValueOrDefault(site.Kind) >= 2)
                         continue;
+                    held[site.Kind] = held.GetValueOrDefault(site.Kind) + 1;
                     var spec = CareerSorties.Generate(Plains.Profile!.Chapter, c, sites, 1)!;
                     Assert.Equal(site, spec.Settlement);
                     var dumps = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();

@@ -128,10 +128,18 @@ public class GeneratedWorldTests
     /// <summary>The gravel's edge overlay lies only on ground beside the gravel, fading across each piece.
     /// A piece read at one row of the strip draws its colours as stripes.</summary>
     [Fact]
-    public void TheGravelEdgeOverlayFadesAcrossItsPieces()
+    public void TheGravelEdgeOverlayFadesAcrossItsPieces() => GravelEdgeFades(1);
+
+    /// <summary><see cref="TheGravelEdgeOverlayFadesAcrossItsPieces"/> on seeds 1 to 5. Release tier: a world build costs
+    /// about 1.5 s, and every seed asserts the same rule on its own yards.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TheGravelEdgeOverlayFadesAcrossItsPiecesOverManySeeds() => GravelEdgeFades(1, 2, 3, 4, 5);
+
+    private static void GravelEdgeFades(params int[] seeds)
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
-        foreach (int seed in new[] { 1, 2, 3, 4, 5 })
+        foreach (int seed in seeds)
         {
             var gz = HandBuiltWorld(out _, out _, out _);
             GeneratedWorld.Apply(gz, seed, plains);
@@ -154,11 +162,19 @@ public class GeneratedWorldTests
 
     /// <summary>A lot's mesh draws its run-in field, or its scour, just where the grid runs it in.</summary>
     [Fact]
-    public void ALotsRunInMeshFollowsItsField()
+    public void ALotsRunInMeshFollowsItsField() => RunInMeshFollows(1);
+
+    /// <summary><see cref="ALotsRunInMeshFollowsItsField"/> on seeds 1 to 8. Release tier: a world build costs about 1.5 s,
+    /// and seed 1 alone draws run-in fields and scour.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void ALotsRunInMeshFollowsItsFieldOverManySeeds() => RunInMeshFollows(Enumerable.Range(1, 8).ToArray());
+
+    private static void RunInMeshFollows(params int[] seeds)
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
         int lot = 0;
-        foreach (int seed in Enumerable.Range(1, 8))
+        foreach (int seed in seeds)
         {
             var gz = HandBuiltWorld(out _, out _, out _);
             GeneratedWorld.Apply(gz, seed, plains);
@@ -180,7 +196,7 @@ public class GeneratedWorldTests
                 }
             }
         }
-        Assert.True(lot > 0, "no run-in field on seeds 1 to 8");
+        Assert.True(lot > 0, $"no run-in field on seeds {string.Join(", ", seeds)}");
     }
 
     /// <summary>The cover keeps off the painted tracks out to their edge, their junctions' rounded corners and the yards' gravel, and
@@ -867,9 +883,12 @@ public class GeneratedWorldTests
         var perQuad = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "islands.json")),
             islands.Profile.With("beach_blend", 0).With("ground_edges.metres", 0));
         var grounds = new[] { new[] { g.Beach.Texture }, new[] { g.Rock.Replaces! }, new[] { g.Scrub.Replaces!, g.Scrub.Bare! } };
+        // Each world built once: seed 1 serves both halves.
+        var built = new Dictionary<int, GameZ>();
+        GameZ Built(int seed) => built.TryGetValue(seed, out var gz) ? gz : built[seed] = IslandWorld(islands, seed);
         foreach (int seed in new[] { 1, 7 })
         {
-            GameZ now = IslandWorld(islands, seed), was = IslandWorld(perQuad, seed);
+            GameZ now = Built(seed), was = IslandWorld(perQuad, seed);
             foreach (var names in grounds)
             {
                 float a = OnQuadLines(now, names), b = OnQuadLines(was, names);
@@ -878,7 +897,7 @@ public class GeneratedWorldTests
         }
         foreach (var (seed, reef) in new[] { (24, true), (1, false) })
         {
-            var gz = IslandWorld(islands, seed);
+            var gz = Built(seed);
             int shallows = gz.Materials.FindIndex(m => m.TextureName == "shore2.tif"), surf = gz.Materials.FindIndex(m => m.TextureName == "shore1.tif");
             int water = gz.Materials.FindIndex(m => m.TextureName == "water1.tif");
             var polys = gz.Meshes.SelectMany(m => m.Polygons).ToList();
