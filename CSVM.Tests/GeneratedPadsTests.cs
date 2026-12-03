@@ -80,13 +80,21 @@ public class GeneratedPadsTests
     /// building by the placer's rule, stands on dry ground and keeps its spacing. Counts stay in the profile's ranges.
     /// A large pad is the flat base, its four cells all land.</summary>
     [Fact]
-    public void EveryPadIsLevelDryAndSpaced()
+    public void EveryPadIsLevelDryAndSpaced() => PadsHold(1, 4);
+
+    /// <summary><see cref="EveryPadIsLevelDryAndSpaced"/> on worlds 1 to 10. Release tier: the default tier's worlds 1 and 4
+    /// lay all three sizes on both biomes, world 1 without a large pad.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void EveryPadIsLevelDryAndSpacedOverManySeeds() => PadsHold(Enumerable.Range(1, 10).ToArray());
+
+    private static void PadsHold(params int[] seeds)
     {
         foreach (var tiles in new[] { TileSolverTests.Desert, TileSolverTests.Islands })
         {
             var t = tiles.Profile!.Pads;
             var sizes = new HashSet<GeneratedWorld.PadSize>();
-            for (int seed = 1; seed <= 10; seed++)
+            foreach (int seed in seeds)
             {
                 var g = GeneratedWorld.Solve(tiles, seed)!;
                 var probe = new Probe(g);
@@ -155,12 +163,20 @@ public class GeneratedPadsTests
     /// <summary>An island world's dormant cones are offered as small pads at their level tops, a caldera's floor among them though
     /// it is crater rock. A strike sent there stands its buildings on the floor, within the pad's radius, none dropped.</summary>
     [Fact]
-    public void ACalderaFloorHoldsABase()
+    public void ACalderaFloorHoldsABase() => CalderasHold(1, 2);
+
+    /// <summary><see cref="ACalderaFloorHoldsABase"/> on island worlds 1 to 8. Release tier: the default tier's world 1 has a
+    /// plain cone and world 2 a caldera beside two cones.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void ACalderaFloorHoldsABaseOverManySeeds() => CalderasHold(Enumerable.Range(1, 8).ToArray());
+
+    private static void CalderasHold(params int[] worlds)
     {
         var tiles = TileSolverTests.Islands;
         var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, 1);
         int calderas = 0;
-        for (int world = 1; world <= 8; world++)
+        foreach (int world in worlds)
         {
             var grid = GeneratedWorld.Solve(tiles, world)!;
             var sites = GeneratedSites.From(grid, hulls: Borrowed);
@@ -179,7 +195,7 @@ public class GeneratedPadsTests
                         && MathF.Abs(t.Position.Y - pad.Position.Y) < 2f, $"world {world}: a building at {t.Position} off the {(caldera ? "caldera" : "cone")}'s pad"));
             }
         }
-        Assert.True(calderas > 0, "no caldera over eight island worlds");
+        Assert.True(calderas > 0, $"no caldera over island worlds {string.Join(", ", worlds)}");
     }
 
     // The grid as the placer reads the built world: its height, its sea quads as water, its paving and objects as occupied.

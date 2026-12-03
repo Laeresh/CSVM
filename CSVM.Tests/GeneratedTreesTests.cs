@@ -25,7 +25,8 @@ public class GeneratedTreesTests
             var g = GeneratedWorld.Solve(plains, seed)!;
             var t = g.Profile.Trees;
             var trees = GeneratedTrees.Place(g);
-            Assert.Equal(trees, GeneratedTrees.Place(g));
+            // SequenceEqual, not Assert.Equal: xunit's collection compare took seconds over the thousands of trees.
+            Assert.True(trees.SequenceEqual(GeneratedTrees.Place(g)), $"seed {seed}: a second placing differs");
             Assert.Contains(trees, x => x.Species == GeneratedTrees.Species.Cedar);
             Assert.Contains(trees, x => x.Species == GeneratedTrees.Species.Dead);
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
@@ -33,7 +34,9 @@ public class GeneratedTreesTests
             var sectionsZ = g.SurveyZ.Where(l => l.Level == 2).Select(l => low.Y + (l.Edge * Q)).ToList();
             var farms = g.Settlements.Where(s => s.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base).ToList();
             var others = g.Settlements.Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Barn).ToList();
-            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind).ToList();
+            // Each model's half-width read once, not once per tree.
+            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind)
+                .Select(o => (At: new Vector2(o.Position.X, o.Position.Z), Half: GeneratedSettlements.HalfOf(o.Name).X)).ToList();
             float reach = t.OffsetMetres + (t.RowsMax * t.RowMetres) + 1f;
             foreach (var tree in trees)
             {
@@ -41,7 +44,7 @@ public class GeneratedTreesTests
                 Assert.False(GeneratedSettlements.TrackNear(g, p, 5.9f), $"seed {seed}: a tree on a track at {p}");
                 Assert.False(g.PadAt(p.X, p.Y), $"seed {seed}: a tree on a pad at {p}");
                 Assert.DoesNotContain(others, s => s.Area.HasPoint(p));
-                Assert.DoesNotContain(models, o => p.DistanceTo(new Vector2(o.Position.X, o.Position.Z)) < GeneratedSettlements.HalfOf(o.Name).X);
+                Assert.DoesNotContain(models, o => p.DistanceTo(o.At) < o.Half);
                 var yard = farms.Where(f => f.Area.HasPoint(p)).ToList();
                 if (yard.Count > 0)
                 {

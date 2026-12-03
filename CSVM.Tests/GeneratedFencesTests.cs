@@ -14,16 +14,39 @@ public class GeneratedFencesTests
     /// <summary>Every farmstead's fence opens at its lane on the front, the side its track runs. No fence or pen span
     /// crosses a model's footprint, a track or a tree. Some living farms keep a pen with its tank, rack and cattle.</summary>
     [Fact]
-    public void FarmFencesOpenAtTheLaneAndKeepClear()
+    public void FarmFencesOpenAtTheLaneAndKeepClear() => FencesHold(1);
+
+    /// <summary><see cref="FarmFencesOpenAtTheLaneAndKeepClear"/> on seeds 1 to 3. Release tier: laying the fences costs
+    /// about 3 s a world. Seed 1 alone has penned and unpenned living farms and derelict yards.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void FarmFencesOpenAtTheLaneAndKeepClearOverManySeeds() => FencesHold(1, 2, 3);
+
+    private static void FencesHold(params int[] seeds)
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
         Assert.Null(GeneratedFences.Create(new GameZ()));
         int pens = 0, fenced = 0;
-        foreach (int seed in new[] { 1, 2, 3 })
+        foreach (int seed in seeds)
         {
             var g = GeneratedWorld.Solve(plains, seed)!;
             var trees = GeneratedTrees.Place(g);
             var steads = GeneratedFences.Lay(g, trees);
+            // Trees by 2 m cell: a scan of every tree per fence point was most of the test.
+            var cells = trees.ToLookup(t => Cell(t.At.X, t.At.Z));
+            bool TreeNear(Vector2 p)
+            {
+                var (cx, cz) = Cell(p.X, p.Y);
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (cells[(cx + dx, cz + dz)].Any(t => new Vector2(t.At.X, t.At.Z).DistanceTo(p) < 1f))
+                            return true;
+                    }
+                }
+                return false;
+            }
             Assert.Equal(g.Settlements.Count(s => s.Kind is GeneratedSettlements.Farm or GeneratedSettlements.Derelict or GeneratedSettlements.Base), steads.Count);
             var boxes = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind).Select(GeneratedFences.Footprint).ToList();
             foreach (var s in steads)
@@ -39,7 +62,7 @@ public class GeneratedFencesTests
                         var p = a.Lerp(b, k / 6f);
                         Assert.False(GeneratedSettlements.TrackNear(g, p, 3.8f), $"seed {seed}: a fence on a track at {p}");
                         Assert.DoesNotContain(boxes, box => box.HasPoint(p));
-                        Assert.DoesNotContain(trees, t => new Vector2(t.At.X, t.At.Z).DistanceTo(p) < 1f);
+                        Assert.False(TreeNear(p), $"seed {seed}: a fence on a tree at {p}");
                     }
                 }
                 if (!s.Derelict)
@@ -59,6 +82,8 @@ public class GeneratedFencesTests
         }
         Assert.True(pens > 0 && pens < fenced, $"{pens} pens at {fenced} living farms");
     }
+
+    private static (int, int) Cell(float x, float z) => ((int)MathF.Floor(x / 2f), (int)MathF.Floor(z / 2f));
 
     // How far along the front line a span's middle lies from the gate.
     private static float Across((Vector2 A, Vector2 B) sp, Vector2 gate, Vector2 front) =>

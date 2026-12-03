@@ -100,9 +100,25 @@ public class GeneratedSettlementsTests
             }
         }
         var bare = g.Bare(0.5f, 0f);
+        // Each bare triangle filed under every quad its box touches, so a point tests only its own quad's.
+        var byQuad = new Dictionary<(int, int), List<int>>();
+        for (int k = 0; k + 2 < bare.Length; k += 3)
+        {
+            float lx = MathF.Min(bare[k].X, MathF.Min(bare[k + 1].X, bare[k + 2].X)), hx = MathF.Max(bare[k].X, MathF.Max(bare[k + 1].X, bare[k + 2].X));
+            float lz = MathF.Min(bare[k].Z, MathF.Min(bare[k + 1].Z, bare[k + 2].Z)), hz = MathF.Max(bare[k].Z, MathF.Max(bare[k + 1].Z, bare[k + 2].Z));
+            for (int qz = (int)MathF.Floor((lz - z0) / Q); qz <= (int)MathF.Floor((hz - z0) / Q); qz++)
+            {
+                for (int qx = (int)MathF.Floor((lx - x0) / Q); qx <= (int)MathF.Floor((hx - x0) / Q); qx++)
+                {
+                    (byQuad.TryGetValue((qx, qz), out var list) ? list : byQuad[(qx, qz)] = new List<int>()).Add(k);
+                }
+            }
+        }
         bool Covered(Vector2 p)
         {
-            for (int k = 0; k + 2 < bare.Length; k += 3)
+            if (!byQuad.TryGetValue(((int)MathF.Floor((p.X - x0) / Q), (int)MathF.Floor((p.Y - z0) / Q)), out var near))
+                return false;
+            foreach (int k in near)
             {
                 Vector2 a = new(bare[k].X, bare[k].Z), b = new(bare[k + 1].X, bare[k + 1].Z), c = new(bare[k + 2].X, bare[k + 2].Z);
                 float d1 = (b - a).Cross(p - a), d2 = (c - b).Cross(p - b), d3 = (a - c).Cross(p - c);
