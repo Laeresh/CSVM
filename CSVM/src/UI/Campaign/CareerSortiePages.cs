@@ -24,8 +24,8 @@ public sealed class CareerSortieDraft
     private const int StoryWidth = 800;
     private const int StoryHeight = 600;
 
-    // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365) with slug shortened to the user's "Sl".
-    private static readonly string[] GunShort = { "Sl", "DD", "AP", "EX" };
+    // Each AmmoKind's abbreviation, the game's IDS_AMMOABBRNAME (langui 3365).
+    private static readonly string[] GunShort = { "Slug", "DD", "AP", "EX" };
 
     // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
     // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.

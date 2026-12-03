@@ -1539,7 +1539,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         var draft = shell.Logbook!.Draft!;
         Assert.Equal(3, draft.Picks.Count);
-        Assert.Contains("Empty: no other plane can fly.", Lines(shell));
+        Assert.Contains("No seat", Lines(shell));
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.PlaneKey(3));
         state.Planes[^1].DamagedParts = PlaneParts.None;
         int spare = state.Planes.Count - 1;

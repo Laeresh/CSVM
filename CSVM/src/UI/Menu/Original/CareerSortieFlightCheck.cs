@@ -461,11 +461,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             Write(layers, (seat + 1).ToString(CultureInfo.InvariantCulture), left, y + 2f, NumberWidth, RowSize, bold: true);
             if (seat >= draft.Picks.Count)
             {
-                // The draft seats no more: a story mission authors no more seats, a duel flies the captain alone, else no
-                // other plane can fly.
-                string empty = seat >= draft.Seats && draft.Story != null ? "No seat"
-                    : draft.State.Jobs.ActiveContract?.Job == JobType.Duel ? "Empty: a duel flies the captain alone." : "Empty: no other plane can fly.";
-                Write(layers, empty, pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
+                Write(layers, "No seat", pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
                 continue;
             }
 

@@ -981,7 +981,7 @@ the host shows no sortie and for LAST SORTIE. A guest's picked pilot rides on
 `CareerDirector.OwnSeat` are where a guest's flight would read it.
 
 **The user's look, applied.** The roster's load cell is two columns, a row per gun and hardpoint: the gun's round by the
-game's abbreviation (`IDS_AMMOABBRNAME`, slug written "Sl") and the hardpoint's rocket by its dropdown word, the
+game's abbreviation (`IDS_AMMOABBRNAME`: Slug, DD, AP, EX) and the hardpoint's rocket by its dropdown word, the
 two-word ones as AP and HE; an empty rack or a missing mount is blank. The cell and the chit's foot no longer show a
 cost, since the hold's stock is paid for (`LoadCost` is gone; the chit's COST column stays). A seat the mission does
 not author reads "No seat". On a guest, the plane and pilot lists name an AI wingman's seat by its pilot; the host
