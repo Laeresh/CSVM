@@ -118,8 +118,12 @@ public sealed class Jobs
             Generated: port.StageFor(seed, Tunes))
         : null;
 
-    /// <summary>Whether the active contract can be flown now: a plane can fly and the captain is fit.</summary>
-    public bool CanFlyContract => ActiveContract != null && _career.AnyPlaneCanFly && _career.Hands.Captain.IsFit;
+    /// <summary>Whether the active contract can be flown now: a plane can fly and <see cref="CaptainMayFly"/>.</summary>
+    public bool CanFlyContract => ActiveContract != null && _career.AnyPlaneCanFly && CaptainMayFly;
+
+    /// <summary>Whether the captain may fly the active contract: fit, or hurt on a base defence. An attack on the zeppelin
+    /// holds the days the captain heals in, so it cannot wait for a fit captain.</summary>
+    public bool CaptainMayFly => _career.Hands.Captain.IsFit || ActiveContract?.Job == JobType.Defence;
 
     /// <summary>The most hidden items the board may reveal, <see cref="CareerTunes.RevealAll"/> or
     /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>

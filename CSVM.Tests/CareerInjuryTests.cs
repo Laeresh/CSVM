@@ -100,6 +100,19 @@ public class CareerInjuryTests
     }
 
     [Fact]
+    public void AHurtCaptain_FliesABaseDefence_SinceTheRaidHoldsTheDaysTheyHealIn()
+    {
+        var state = Career(new CareerTunes());
+        (state.Hands.Captain.Injury, state.Hands.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 5);
+        state.Jobs.PendingDefence = state.Voyage.Moored;
+
+        Assert.NotNull(state.Jobs.TakeDefence());
+        Assert.True(state.Jobs.CanFlyContract);
+        SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 1, out string? refusal);
+        Assert.Null(refusal);
+    }
+
+    [Fact]
     public void AKilledWingman_LeavesTheCrewAndTheWageBill()
     {
         var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });

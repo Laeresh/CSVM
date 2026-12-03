@@ -261,7 +261,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
             return "No contract taken";
         }
 
-        if (career.Hands.CaptainDaysToFit > 0)
+        if (career.Hands.CaptainDaysToFit > 0 && (legends || !career.Jobs.CaptainMayFly))
         {
             return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.Hands.CaptainDaysToFit} day(s)");
         }

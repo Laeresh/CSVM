@@ -97,7 +97,7 @@ internal static class CareerContractsContent
         {
             lines.Add("No plane is fit to fly.");
         }
-        else if (state.Jobs.ActiveContract != null && state.Hands.CaptainDaysToFit > 0)
+        else if (state.Jobs.ActiveContract != null && !state.Jobs.CaptainMayFly)
         {
             lines.Add(string.Format(CultureInfo.InvariantCulture, "The captain is hurt, fit in {0} day(s).", state.Hands.CaptainDaysToFit));
         }
