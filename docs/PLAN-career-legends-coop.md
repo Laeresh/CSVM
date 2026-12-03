@@ -1251,6 +1251,9 @@ sortie for every machine (the user's call), and the ending reaches all of them t
 **Goal.** The guest gets no mission end point, and on a cargo raid no marker on the transport's dock.
 The way out after the primary (E48), its HUD line and its marker, and the boarding point's objective
 marker show on every machine. The first human to cross the way out ends the sortie on every machine.
+Markers are one mechanism, not a fix per job: every objective marker a sortie raises (targets, the
+client, the boarding point, the way out) reaches every guest, and a loopback co-op test runs every
+job kind and checks the guest's markers against the host's (the user's call).
 
 ## G62 ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
 
