@@ -267,6 +267,9 @@ public sealed class WorldSession
         s.Trees = GeneratedTrees.Create(gamez);
         if (s.Trees != null)
             root.AddChild(s.Trees.Root);
+        // A generated world's farm fences and cattle pens, scenery built once.
+        if (GeneratedFences.Create(gamez) is { } fences)
+            root.AddChild(fences);
         // The transparency census a draw-order question is read against. It says which classes this
         // chapter carries, and which of them an isolation run left out.
         string hidden = o.HiddenAlpha == SceneBuilder.TransparencyClass.None

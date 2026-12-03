@@ -187,14 +187,9 @@ internal static class SupplyDump
                 // The opening: two spans in the middle of one side, with no post between them.
                 bool gap = side == open && (i == (spans / 2) - 1 || i == spans / 2);
                 if (!(side == open && i == spans / 2))
-                    Box(st, pa + new Vector3(0f, PostHeight / 2f, 0f), new Vector3(0.07f, 0f, 0f), new Vector3(0f, PostHeight / 2f, 0f), new Vector3(0f, 0f, 0.07f));
-                if (gap)
-                    continue;
-                var along = (pb - pa) / 2f;
-                var across = along.Cross(Vector3.Up).Normalized();
-                var up = across.Cross(along).Normalized();
-                foreach (float h in new[] { 0.55f, 1.05f })
-                    Box(st, ((pa + pb) / 2f) + new Vector3(0f, h, 0f) + (across * 0.1f), across * 0.035f, up * 0.07f, along);
+                    GeneratedFences.Box(st, pa + new Vector3(0f, PostHeight / 2f, 0f), new Vector3(0.07f, 0f, 0f), new Vector3(0f, PostHeight / 2f, 0f), new Vector3(0f, 0f, 0.07f));
+                if (!gap)
+                    GeneratedFences.Rails(st, pa, pb);
             }
         }
         var material = new StandardMaterial3D
@@ -210,26 +205,6 @@ internal static class SupplyDump
             material.AlbedoColor = new Color(0.44f, 0.41f, 0.37f);
         st.SetMaterial(material);
         return new MeshInstance3D { Name = "dump_fence", Mesh = st.Commit() };
-    }
-
-    // A box round centre c with half-axes ex, ey, ez, its bottom left out; uvs in metres.
-    private static void Box(SurfaceTool st, Vector3 c, Vector3 ex, Vector3 ey, Vector3 ez)
-    {
-        foreach (var (n, a, b) in new[] { (ex, ey, ez), (-ex, ey, ez), (ez, ex, ey), (-ez, ex, ey), (ey, ex, ez) })
-        {
-            var f = c + n;
-            Vector3[] p = { f - a - b, f + a - b, f + a + b, f - a + b };
-            Vector2[] uv = { Vector2.Zero, new(2f * a.Length(), 0f), new(2f * a.Length(), 2f * b.Length()), new(0f, 2f * b.Length()) };
-            // The world draws unlit with its light in the vertex colours, so the faces take a fixed sun's shade.
-            float shade = 0.55f + (0.45f * Math.Clamp(n.Normalized().Dot(new Vector3(0.4f, 0.8f, 0.45f).Normalized()), 0f, 1f));
-            foreach (int i in new[] { 0, 1, 2, 0, 2, 3 })
-            {
-                st.SetColor(new Color(shade, shade, shade));
-                st.SetNormal(n.Normalized());
-                st.SetUV(uv[i]);
-                st.AddVertex(p[i]);
-            }
-        }
     }
 
     private static float Near((string Model, float X, float Z, float Heading) p, float x, float z) => MathF.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z)));

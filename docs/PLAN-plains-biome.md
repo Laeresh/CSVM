@@ -520,7 +520,7 @@ overlay `plains_yard_edge` fraying it a further 16 m; at a field or across a tra
 The crop and grass cards keep off the gravel and the overlay where it is half opaque. A settlement's yard quads clear their
 fields (`Grid.Yard`), and each cleared field runs back in, rows, mapping and scour as the field's, up to a noisy
 prairie margin round the gravel (`Grid.RunInField`: the distance from the gravel quads less 32 m, wobbled up to 24 m by
-a 160 m and a 56 m noise), so a field ends in a ragged unploughed margin and no prairie square shows. Only the quads a
+a 160 m and a 56 m noise), so a field ends in a ragged unploughed margin and no prairie square shows. A farmstead's yard is fenced, open at its lane, and three living farms in four keep a cattle pen by the barn (`GeneratedFences`). Only the quads a
 town model's footprint reaches take the gravel (`Site.Gravel`), so a town is a gravel strip or L along its street: no field,
 stone or Rich plant there (the density mask is 0), which also keeps the fields under buildings whole-quad and consistent.
 Models keep off pads, held boxes, paving, carved ground (breaks walls, butte and mesa slopes) and steep quads through
