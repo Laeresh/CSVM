@@ -1,5 +1,5 @@
-"""The Plains biome's generated models (PLAN-plains-biome C5): farmstead, fly-through barn, grain
-town and pirate props, each with a wreck, and a derelict variant where the plan asks for one.
+"""The Plains biome's generated models: farmstead, fly-through barn, grain
+town and pirate props, each with a wreck, and a derelict variant of the farm models.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder plains_models -Species plains. Writes
 models/<model>.glb.bin (and <model>_derelict.glb.bin) and one tiling texture per material,

@@ -4,7 +4,7 @@ tile_core's docstring holds the tile format and what a landform module provides.
 The land is one corner class, the plain (P), whose edges carry one of the plain seams (PLAIN_SEAMS) at PLAIN metres
 under a faint relief. The seams differ in the relief they carry, so the 1 km lattice does not repeat one edge. The
 ground is prairie (the sand role) everywhere; the profile's rock rule (rock_slope, breaks earth) finds no quad this
-flat. Every Plains landform is a world-space field in the game (plains_profile.json, PLAN-plains-biome B3): the swell,
+flat. Every Plains landform is a world-space field in the game (plains_profile.json): the swell,
 the dry draws (the channels group), the breaks and the butte. So the tiles carry no corner class or seam for them, and
 the guaranteed-solve set stays the plain's. The Plains lay no sea, so no tile holds a sea corner.
 

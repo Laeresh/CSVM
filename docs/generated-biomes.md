@@ -135,3 +135,89 @@ too, so a new group never changes an older biome.
   and `cheap` are `GoodsKind` names for its real trade, a new kind appended to the enum, and each of its `cheap`
   kinds is some other port's `dear`. Every job the borrowed chapter flies flies over the biome; a probe of
   each from the port's board, and a base defence at the port, is the check of step 5.
+
+## A biome from a look brief
+
+A briefed biome has no chapter to measure against, so the user's eyes settle every look, and most of the work is
+rounds of montage and verdict after each step's first version lands. Plan for those rounds.
+
+### Lessons
+
+- **Numbers frame the land, the user judges the look.** Real elevation data sets the relief targets and keeps the
+  landforms honest (the Plains measured ten times flatter than C2). Nothing measured settled a single look question.
+- **Show every montage at the framing the user flies.** Include low obliques at 30 to 150 m, a wide view, and Rich on
+  and off. Name each shot's pose so the user can fly to it with `--fly`/`--freecam` and `--pos`.
+- **The 64 m quad shows wherever a natural edge follows it.** Gravel yards, the prairie round a settlement and
+  partial patches all read as squares until their outline was a noise field. A box-filtered share of the quads,
+  wobbled by two noises at different wavelengths, with an edge overlay fraying it further, removes the squares. Only
+  worked edges cut clean (a field's side, a track).
+- **Run the land into a clearing, never cut one.** A cleared area round a settlement showed as a square of
+  another ground, however its edge was noised. Fields running in up to a noisy margin round the yard removed it.
+- **A man-made boundary reads better as a built thing.** A farm's yard edge held square at a field reads right once
+  a fence stands on it, open at the lane. A ragged gravel edge looked wrong there.
+- **Regular patterns shimmer.** Painted rows with a fixed period beat against the screen and the mips, worst on
+  bare ploughed ground. Lay rows by eye: let them wander, jitter in spacing and break, average them across a period
+  in the lower mips, and fade a card layer card by card across a band. A layer faded at one distance shows as a
+  stripe.
+- **Vary anything repeated, without drawing more.** Farm plans, painted elevator names and dump layouts are picked
+  from a hash of position and seed, so the settlement stream draws no more numbers and no other world moves.
+- **A placed thing stands on one ground.** A dump or yard whose footprint straddles gravel and prairie, or a
+  field's edge, looks misplaced. Nudge it onto one ground after the placer runs.
+- **Size a set piece for the largest plane that uses it.** The fly-through barn was first sized for small planes,
+  and a larger plane crashed in it.
+- **Check what the borrowed chapter brings.** C2's palms came with its vegetation and had to be dropped
+  (`plants.drop_models`), and a borrowed mission can bring its own movers (#466).
+- **Rule out the rig before calling a regression.** A one-frame suite capture drew an elevator as a blob that a
+  freecam launch drew correctly. "The crops are gone" turned out to be the user's Ground Cover option set to `shells`,
+  which draws no wheat. Read the user's options and confirm in a live launch first.
+- **Measure the Deck per change, at named poses.** After a layout change the same pose frames different content, so
+  report a delta as what the spot costs now, not as one object's cost.
+- **New noise gets its own generator.** A ground recipe's or placer's added draws run on their own seeded streams,
+  so the other biomes' pictures and hashes keep their bytes.
+
+### The Plains, the worked example
+
+- **Brief.** Thirty-two public-domain FSA photographs and aerial views of the survey grid, and 12 km windows of
+  USGS 3DEP elevation over rolling Kansas and the Panhandle breaks. Both are kept in `.scratchKeep\plains-brief\`,
+  outside the repo. The user's verdicts doubled the swell and kept the butte small.
+- **Ground.** Eight pictures with row variants, judged on a contact sheet first. Young wheat was muted toward the
+  prairie's olive. The rows were later laid by eye to end the shimmer.
+- **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks, a rare butte and mesas.
+  The survey grid snaps to the 64 m quads at the true mile, and its tracks are an edge overlay.
+- **Models.** A Blender generator for the farm, town, barn and pirate-camp models, each with a wreck and a far
+  stand-in. Their destructible definition is built in code.
+- **Settlement.** Settlements are placed on the grid by their own seeded stream. Yards got organic gravel
+  outlines, fields run in, farm fences, cattle pens and varied dumps. Shelterbelts and yard trees are render-side
+  models.
+- **Cover.** Wheat cards on a texture-space lattice that turns with the field's rows, thinned card by card over 40
+  to 120 m.
+- **Missions.** Elevators are landmarks, and towns and pirate bases are sites. Amarillo's port trades grain,
+  cattle and helium, and every career job was flown over the biome.
+- **Verdict rounds.** The yard edges took five rounds. The shimmer took three. Every model and mission site
+  passed in one or two.
+
+### Brief template
+
+```markdown
+# <Biome> look brief
+
+## The land in the user's words
+<one paragraph: era, region, what a pilot sees from 300 m>
+
+## Decisions
+| # | Question | Decision |
+<palette, relief, water, buildings, plants, density, borrowed chapter, port and goods, what is out of scope>
+
+## Target numbers
+Source: <dataset, licence>, <windows and spacing>, the definitions the desert and island tables use.
+| Reference | Slope p50/p90/p99 | Relief 512 m p10/p50/p90 | Peaks p50/p90 | Highest over lowest |
+Targets per landform: <amplitude and wavelength, depths, widths, seed shares, highest point>
+Ground shares: <per ground, measured or decided>
+
+## Pictures
+<numbered list with source and licence; kept outside the repo; struck by the user before sign-off>
+Shapes with no picture are judged against the descriptions here: <list>
+
+## Sign-off
+<the user's verdicts on the brief's open questions>
+```
