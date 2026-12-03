@@ -703,6 +703,17 @@ public sealed class CareerStore
             w.WriteEndArray();
         }
 
+        if (plane.GunAmmo.Any(a => a != AmmoKind.Slug))
+        {
+            w.WriteStartArray("gunAmmo");
+            foreach (var kind in plane.GunAmmo)
+            {
+                w.WriteNumberValue((int)kind);
+            }
+
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
     }
 
@@ -736,6 +747,16 @@ public sealed class CareerStore
         {
             var cells = rockets.EnumerateArray().Select(r => r.GetString()).Take(plane.Rockets.Length).ToArray();
             cells.CopyTo(plane.Rockets, 0);
+        }
+
+        // A plane saved before gun loads were kept has none and flies slug.
+        if (p.TryGetProperty("gunAmmo", out var ammo))
+        {
+            var kinds = ammo.EnumerateArray().Select(a => a.GetInt32()).Take(plane.GunAmmo.Length).ToArray();
+            for (int g = 0; g < kinds.Length; g++)
+            {
+                plane.GunAmmo[g] = Enum.IsDefined((AmmoKind)kinds[g]) ? (AmmoKind)kinds[g] : AmmoKind.Slug;
+            }
         }
 
         return plane;

@@ -52,7 +52,11 @@ public sealed class CareerSortieDraft
         Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats;
         var planes = SortieOrder.DefaultPlanes(State, Seats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
-        Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
+        Picks = new List<SeatPick>();
+        for (int seat = 0; seat < planes.Count; seat++)
+        {
+            Picks.Add(Kept(planes[seat], Picks) with { Pilot = fliers[seat] });
+        }
     }
 
     public CareerFeature Career { get; }
@@ -503,14 +507,14 @@ public sealed class CareerSortieDraft
         int other = Picks.FindIndex(p => p.Plane == plane);
         if (other >= 0)
         {
-            Picks[other] = Kept(Picks[seat].Plane) with { Pilot = Picks[other].Pilot };
+            Picks[other] = Kept(Picks[seat].Plane, Picks.Where((_, s) => s != other && s != seat)) with { Pilot = Picks[other].Pilot };
         }
 
-        Picks[seat] = Kept(plane) with { Pilot = Picks[seat].Pilot };
+        Picks[seat] = Kept(plane, Picks.Where((_, s) => s != seat)) with { Pilot = Picks[seat].Pilot };
         return true;
     }
 
-    /// <summary>Writes seat <paramref name="seat"/>'s pick and keeps its rockets on its plane, saved,
+    /// <summary>Writes seat <paramref name="seat"/>'s pick and keeps its rounds and rockets on its plane, saved,
     /// so they stay through seat changes and later sorties.</summary>
     public void Commit(int seat, SeatPick pick)
     {
@@ -520,6 +524,12 @@ public sealed class CareerSortieDraft
         for (int c = 0; c < kept.Length; c++)
         {
             kept[c] = c < pick.Pylons.Count ? pick.Pylons[c] : null;
+        }
+
+        var ammo = State.Planes[pick.Plane].GunAmmo;
+        for (int g = 0; g < ammo.Length; g++)
+        {
+            ammo[g] = g < pick.Guns.Count ? pick.Guns[g] : AmmoKind.Slug;
         }
 
         Career.Save();
@@ -632,8 +642,53 @@ public sealed class CareerSortieDraft
     // The seats that fly: the captain's, and each wingman seat with a pilot.
     private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
 
-    // A seat on the plane in slug with the rockets the plane keeps.
-    private SeatPick Kept(int plane) => SeatPick.Slug(plane) with { Pylons = State.Planes[plane].Rockets.ToArray() };
+    // A seat on the plane with the rounds and rockets it keeps. A kept round the hold no longer covers past the other
+    // seats' loads flies slug and the plane keeps its choice. An uncovered rack flies empty the same way.
+    private SeatPick Kept(int plane, IEnumerable<SeatPick> others)
+    {
+        var claimed = new Dictionary<AmmoLine, int>();
+        foreach (var (line, rounds) in others.SelectMany(GunClaims))
+        {
+            claimed[line] = claimed.GetValueOrDefault(line) + rounds;
+        }
+
+        var guns = State.Planes[plane].GunAmmo.ToArray();
+        var build = State.Planes[plane].Build;
+        for (int g = 0; g < guns.Length; g++)
+        {
+            if (guns[g] == AmmoKind.Slug || build.Guns[g].Calibre is not { } calibre)
+            {
+                continue;
+            }
+
+            var line = new AmmoLine(calibre, guns[g]);
+            int full = FullLoad(build, g, guns[g]);
+            if (full <= 0 || State.Hold.RoundsOf(line) - claimed.GetValueOrDefault(line) < full)
+            {
+                guns[g] = AmmoKind.Slug;
+                continue;
+            }
+
+            claimed[line] = claimed.GetValueOrDefault(line) + full;
+        }
+
+        return SeatPick.Slug(plane) with { Guns = guns, Pylons = State.Planes[plane].Rockets.ToArray() };
+    }
+
+    // The hold's rounds a pick's specialist loads take, slug drawing none.
+    private IEnumerable<(AmmoLine Line, int Rounds)> GunClaims(SeatPick pick)
+    {
+        var build = State.Planes[pick.Plane].Build;
+        for (int g = 0; g < pick.Guns.Count && g < CustomPlaneDef.GunSlots; g++)
+        {
+            if (pick.Guns[g] != AmmoKind.Slug && build.Guns[g].Calibre is { } calibre)
+            {
+                yield return (new AmmoLine(calibre, pick.Guns[g]), FullLoad(build, g, pick.Guns[g]));
+            }
+        }
+    }
+
+    private int FullLoad(CustomPlaneDef build, int group, AmmoKind kind) => SortieOrder.FullLoad(build.Guns[group], kind, _cluster);
 
     // Whether the pick's rocket on the cell loads. A seat that flies reads the order; one that stays
     // home asks whether the hold alone covers a rack.

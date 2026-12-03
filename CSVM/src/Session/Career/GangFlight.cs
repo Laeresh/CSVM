@@ -148,6 +148,12 @@ internal sealed class GangFlight
         };
     }
 
+    /// <summary>Whether Attack my target may hand the captain's selection <paramref name="current"/> to the wingmen: an
+    /// Enemy-cycle target hostile to <paramref name="ownTeam"/>. That cycle is the Enemy/Objective one. A ground defence's
+    /// own dumps and a defended hull stand on it on the gang's team; no order sets the wingmen on them.</summary>
+    internal static bool Orderable(in TargetRef current, int ownTeam) =>
+        current.Class == TargetClass.Enemy && AimAssist.Hostile(ownTeam, current.Team);
+
     /// <summary>Seats the captain in <paramref name="captain"/> on <paramref name="seat"/>, the gang's first plane.</summary>
     internal void SeatCaptain(CareerSeatSpec seat, FlightController captain)
     {
@@ -602,7 +608,7 @@ internal sealed class GangFlight
     // The captain's enemy selection as a gunner can hold it: a supply dump's site is its damage pool.
     private object? TargetOf(FlightController captain)
     {
-        if (captain.Targeting.Selection?.Current is not { Class: TargetClass.Enemy } current)
+        if (captain.Targeting.Selection?.Current is not { } current || !Orderable(current, captain.Team))
         {
             return null;
         }

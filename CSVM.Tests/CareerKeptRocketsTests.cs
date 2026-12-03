@@ -11,7 +11,8 @@ namespace CSVM.Tests;
 
 /// <summary>A plane keeps its rocket choice per pylon: through seat changes on the flight check,
 /// across a sortie and a save. The next sortie refills a rack the hold covers in full. Otherwise
-/// the pylon keeps its choice and flies empty, never set to None.</summary>
+/// the pylon keeps its choice and flies empty, never set to None. Gun loads are kept the same way,
+/// an uncovered one flying slug.</summary>
 public class CareerKeptRocketsTests
 {
     private const string Rocket = "wep_06";
@@ -114,6 +115,56 @@ public class CareerKeptRocketsTests
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
         Assert.Equal(Cells(null, null, null, null, Rocket), loaded.Planes[1].Rockets);
         Assert.All(loaded.Planes[0].Rockets, r => Assert.Null(r));
+    }
+
+    // F53: a gun load stays on the plane as its rockets do, and falls back to slug when the hold runs short.
+    [Fact]
+    public void AGunLoadStaysOnThePlaneAcrossASortieAndASave_ElseItFliesSlugAndKeepsTheChoice()
+    {
+        var career = Career();
+        var state = career.Current!;
+        const int group = 1;
+        state.Planes[0].Build.Guns[group] = new GunChoice(2, true);
+        var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
+        int full = SortieOrder.FullLoad(state.Planes[0].Build.Guns[group], AmmoKind.ArmourPiercing, _ => 200);
+        state.Hold.AddRounds(line, full);
+        var draft = Draft(career);
+        var guns = draft.Picks[0].Guns.ToArray();
+        guns[group] = AmmoKind.ArmourPiercing;
+        draft.Commit(0, draft.Picks[0] with { Guns = guns });
+        Assert.Equal(AmmoKind.ArmourPiercing, state.Planes[0].GunAmmo[group]);
+
+        // The next sortie's draft loads it, and so does the reopened save's.
+        Assert.Equal(AmmoKind.ArmourPiercing, Draft(career).Picks[0].Guns[group]);
+        Assert.Equal(new GunLoad(line, full), Draft(career).Order(out _)!.Seats[0].Guns[group]);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(AmmoKind.ArmourPiercing, career.Current!.Planes[0].GunAmmo[group]);
+        Assert.Equal(AmmoKind.ArmourPiercing, Draft(career).Picks[0].Guns[group]);
+
+        // The hold spent: the draft flies slug and the plane keeps its choice.
+        career.Current!.Hold.TakeRounds(line, career.Current!.Hold.RoundsOf(line));
+        var shortDraft = Draft(career);
+        Assert.Equal(AmmoKind.Slug, shortDraft.Picks[0].Guns[group]);
+        Assert.NotNull(shortDraft.Order(out _));
+        Assert.Equal(AmmoKind.ArmourPiercing, career.Current!.Planes[0].GunAmmo[group]);
+    }
+
+    [Fact]
+    public void APlaneSavedWithoutGunLoadsFliesSlug_AndOneWithThemRoundTrips()
+    {
+        var state = Career().Current!;
+        string bare = CareerStore.Serialize(state);
+        using (var json = System.Text.Json.JsonDocument.Parse(bare))
+        {
+            Assert.All(json.RootElement.GetProperty("planes").EnumerateArray(), p => Assert.False(p.TryGetProperty("gunAmmo", out _)));
+        }
+
+        Assert.All(CareerStore.Deserialize(bare)!.Planes, p => Assert.All(p.GunAmmo, a => Assert.Equal(AmmoKind.Slug, a)));
+
+        state.Planes[1].GunAmmo[1] = AmmoKind.Magnesium;
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(new[] { AmmoKind.Slug, AmmoKind.Magnesium, AmmoKind.Slug, AmmoKind.Slug }, loaded.Planes[1].GunAmmo);
+        Assert.All(loaded.Planes[0].GunAmmo, a => Assert.Equal(AmmoKind.Slug, a));
     }
 
     // Eight pylon cells, the first ones as given.

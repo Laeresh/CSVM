@@ -75,6 +75,10 @@ public sealed class PlaneInstance
     /// hold covers; an uncovered pylon flies empty and keeps the choice.</summary>
     public string?[] Rockets { get; } = new string?[CustomPlaneDef.MaxHardpointsPerWing * 2];
 
+    /// <summary>The ammunition the player chose per gun group, kept as <see cref="Rockets"/> is. A sortie loads it only
+    /// as a full load the hold covers; an uncovered group flies slug and keeps the choice.</summary>
+    public AmmoKind[] GunAmmo { get; } = new AmmoKind[CustomPlaneDef.GunSlots];
+
     /// <summary>Whether any zone or part needs the machine shop.</summary>
     public bool NeedsRepair => DamagedParts != PlaneParts.None || TotalZoneDamage > 0;
 

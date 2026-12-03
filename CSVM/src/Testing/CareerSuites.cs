@@ -624,7 +624,8 @@ internal static class CareerSuites
         "a --career-seed= ground defence on C3 (B19, seed 623, far from the mooring): the client's site, three supply dumps and four flak "
         + "batteries, stands on the player's team, every dump in the AI's structure list and every flak gun awake on that team; the "
         + "captain's rounds are refused on every pool of the site and a raider's pass. Every raider flies its stock fit with no gas bag "
-        + "round, ranks its own targets and opts out of the aircraft-first preference, which no wingman does; a raider within reach of "
+        + "round, ranks its own targets and opts out of the aircraft-first preference, which no wingman does; the captain's Attack my target "
+        + "on a defended dump, then Engage at will, sets no wingman on a dump (F52); a raider within reach of "
         + "the site holds one of its dumps within 5 live seconds while the captain is held 400 m beyond it. The second wave holds until "
         + "half the first is down and every raider down wins it; a second flight loses one dump with the sortie flying on and the reserve "
         + "held, and the second lost loses it unpaid. The site is photographed for the user")]
@@ -3402,6 +3403,8 @@ internal static class CareerSuites
             return;
         }
 
+        OrderOntoTheSite(ctx, session, career, captain, dumps);
+
         // The captain inside the raider's 2,000 m attack range: under the preference it would drop every structure.
         var site = dumps[0].Pool!.Centre;
         var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
@@ -3450,6 +3453,28 @@ internal static class CareerSuites
         career.Step(GameClock.FixedDt);
         ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Met.Count == 2 && HudLines(captain).Contains("MISSION COMPLETED", StringComparison.Ordinal),
             $"every raider down wins the ground defence ({career.Ending}): {HudLines(captain)}");
+    }
+
+    // F52: the captain's selection on a defended dump, then Attack my target and Engage at will, sets no wingman on the site.
+    private static void OrderOntoTheSite(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, List<CareerTarget> dumps)
+    {
+        // The frame's targeting pass, which a suite's session step does not reach.
+        captain._Process(GameClock.FixedDt);
+        bool selected = captain.Targeting.Selection?.Select(Site.KeyOf(dumps[0])) == true;
+        captain.Seat.FlightOrdered?.Invoke(FlightOrder.AttackMyTarget);
+        captain.Seat.FlightOrdered?.Invoke(FlightOrder.EngageAtWill);
+        var wingmen = career.GangFlight.Wingmen;
+        var pools = dumps.Select(d => (object?)d.Pool).ToHashSet();
+        string? held = null;
+        for (float flown = 0f; flown < CareerTunes.Default.OrderDelaySeconds.AtZero + 0.5f; flown += GameClock.FixedDt)
+        {
+            StepLive(session);
+            held ??= wingmen.FirstOrDefault(w => pools.Contains(w.Pilot?.Gunner?.Target)) is { } on
+                ? FormattableString.Invariant($"{on.Name} on {TargetPool.TargetLabel(on.Pilot!.Gunner!.Target)} at {flown:0.0} s") : null;
+        }
+
+        ctx.Check(selected && wingmen.Count > 0 && held == null,
+            $"the captain's selection on the defended {Site.KeyOf(dumps[0])} (selected {selected}) ordered and engaged sets none of {wingmen.Count} wingmen on a dump ({held ?? "none held"})");
     }
 
     // B19: one dump down flies on and releases nothing; the loss share passed loses it unpaid.

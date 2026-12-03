@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Ai;
+using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
+using CSVM.Session.InstantAction;
 using Godot;
 using Xunit;
 
@@ -163,6 +165,20 @@ public class FlightOrdersTests
         Assert.False(escort.Releases(underneath, leader));
         Assert.True(escort.Releases(underneath, leader, aircraftQuarry: false));
         Assert.False(escort.Releases(new Vector3(AiEscort.BreakOffPlayerM + 1f, -600f, 0f), leader, aircraftQuarry: false));
+    }
+
+    // F52: a ground defence's own dump stands on the Enemy/Objective cycle on the gang's team.
+    [Fact]
+    public void AttackMyTarget_HandsOnOnlyATargetHostileToTheGang()
+    {
+        static TargetRef Objective(int team, TargetClass cls = TargetClass.Enemy) => TargetRef.ForStructure(
+            new AimCandidate { Team = team, Live = true, Source = new object() }, cls, "dump", "Supply Dump", "Destroy", objective: true);
+
+        Assert.True(GangFlight.Orderable(Objective(InstantActionRuntime.EnemyTeam), AimAssist.PlayerTeam));
+        Assert.True(GangFlight.Orderable(Objective(MissionGenerator.ThirdTeam), AimAssist.PlayerTeam));
+        Assert.False(GangFlight.Orderable(Objective(AimAssist.PlayerTeam), AimAssist.PlayerTeam));
+        Assert.False(GangFlight.Orderable(Objective(AimAssist.NeutralTeam), AimAssist.PlayerTeam));
+        Assert.False(GangFlight.Orderable(Objective(InstantActionRuntime.EnemyTeam, TargetClass.Ally), AimAssist.PlayerTeam));
     }
 
     private sealed class FakeDevices : IDeviceState
