@@ -264,8 +264,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the pages
 
 21. ☑ The new-career page's options and the roster slot
-22. ☐ Legends on the bridge and the map, the act's mission page and its debrief
-23. ◐ Co-op on the career pages: the host's guest seats and the guests' result
+22. ☑ Legends on the bridge and the map, the act's mission page and its debrief
+23. ☑ Co-op on the career pages: the host's guest seats and the guests' result
 
 ### Wave D, the controls
 
@@ -856,9 +856,9 @@ them, BACK lower right outside the book.
 
 **⚠ Traps.** Career UI is temporary: no look polish.
 
-## C22 ◐ Legends on the bridge and the map, the act's mission page and its debrief
+## C22 ☑ Legends on the bridge and the map, the act's mission page and its debrief
 
-**Landed, awaiting the user's look.** `CareerTunes.LegendsOn` is now on by default, so every career
+**Landed; the user approved the look.** `CareerTunes.LegendsOn` is now on by default, so every career
 lays the acts; with the tune off nothing here shows. The Chart
 (the bridge and the map in one hub) lists "Legends: Hawaii act, day 21" under the coming events from
 the warning, and a port in the act's region carries the same line in its tag. START is the skip row,
@@ -930,9 +930,9 @@ the debrief's rows from A4's result. Built on the logbook's pages, which land be
 
 **⚠ Traps.** The mission's own briefing is the original's; the page adds no story text.
 
-## C23 ◐ Co-op on the career pages: the host's guest seats and the guests' result
+## C23 ☑ Co-op on the career pages: the host's guest seats and the guests' result
 
-**Landed, awaiting the user's look.** The host's seat assignment lives on the flight check, not in a
+**Landed; the user approved the look.** The host's seat assignment lives on the flight check, not in a
 lobby: the career has no co-op lobby page, and the flight check is where a wingman's seat is picked.
 Over a network door the flight check carries a third plaque, HOST CO-OP, which asks Game and Player
 Information and opens the career's co-op door for three guests (CLOSE NETWORK shuts it; leaving the
