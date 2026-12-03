@@ -196,9 +196,10 @@ Linux release check gives.
 
 **The complete run is the landing gate, and `-Release` is the whole catalog.** The gate passes the
 harness the `lane:gate` term, which leaves out `SuiteCatalog.ReleaseTier` (long scenarios and the
-longer suites of seldom-used features) and runs the `headlessShaders` suites headless, or
-synthetic when the ci tier holds them, so its windowed shard holds only the suites that need a
-renderer. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
+longer suites of seldom-used features) and runs the `headlessShaders` and `headlessPhotos` suites
+headless, or synthetic when the ci tier holds them, so its windowed shard holds only the suites that
+need a renderer. A `headlessPhotos` suite passes every check headless and takes its photographs for
+the user only in a windowed run: a selection or `-Release`. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
 joins the release tier when it costs the gate more than about 8 seconds and it is not the one
 suite a core path (campaign, combat) depends on. Every network suite (`net-`, `enet-`,
@@ -209,7 +210,7 @@ selection runs what it names, release tier included.
 
 **The engine stage runs its catalog in concurrent Godot processes of three kinds**, which the
 harness's `render:<kind>` term selects (`SuiteRender`). **Windowed** runs every suite the
-`headlessOnly`, `headlessDiffers` and `headlessShaders` maps of `analysis/headless-limits.json` name:
+`headlessOnly`, `headlessDiffers`, `headlessShaders` and `headlessPhotos` maps of `analysis/headless-limits.json` name:
 the suites that need a renderer, every suite that switches graphics modes (a switch makes texts for
 every shader key its process holds, so what it makes depends on the shard), and the ones whose
 shader texts no other windowed suite makes, so a windowed process still compiles every text the
