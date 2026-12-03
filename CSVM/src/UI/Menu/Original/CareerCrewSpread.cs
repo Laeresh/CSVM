@@ -100,7 +100,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private static readonly BoardTint Paper = new(250, 246, 232);
     private static readonly string[] CaptiveControls = { "RANSOM", "RECRUIT", "RELEASE" };
 
-    private readonly Scroll _members = new(CareerLogbookChrome.ListKey, right: false, BodyTop, ListFoot);
+    private readonly Scroll _members;
     private readonly CareerPortPage _port;
     private readonly CareerCrewPage _crew;
 
@@ -109,9 +109,6 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
 
     // The picked captive, whose file lies open instead; one that leaves the brig closes it.
     private Captive? _captive;
-
-    // The pick last scrolled into view, so a new pick shows without undoing the reader's own scroll.
-    private int? _revealed;
 
     // Whether CHANGE has opened the Articles' three choices.
     private bool _choosing;
@@ -123,6 +120,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     {
         _crew = crew ?? throw new ArgumentNullException(nameof(crew));
         _port = port ?? throw new ArgumentNullException(nameof(port));
+        _members = new(chrome, CareerLogbookChrome.ListKey, right: false, BodyTop, ListFoot);
     }
 
     /// <inheritdoc/>
@@ -137,12 +135,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         var crew = state.Hands.Crew;
         float brig = BrigTop(state);
         int? pick = Pick(state);
-        if (pick is { } shown && shown != _revealed)
-        {
-            _members.Reveal(shown, crew.Count, MemberPitch);
-        }
-
-        _revealed = pick;
+        _members.Follow(pick, pick ?? -1, crew.Count, MemberPitch);
         float left = TextX(right: false), right = TextX(right: true);
         foreach (int i in _members.Shown(crew.Count, MemberPitch))
         {

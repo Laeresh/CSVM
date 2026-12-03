@@ -35,7 +35,7 @@ internal sealed class CareerGuestPage
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _chrome = chrome ?? throw new ArgumentNullException(nameof(chrome));
         _net = net ?? throw new ArgumentNullException(nameof(net));
-        _clip = new("LB_GUEST_LIST", chrome.Motion);
+        _clip = new("LB_GUEST_LIST", chrome);
     }
 
     // The clipboard shows its top sheet alone.

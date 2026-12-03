@@ -130,6 +130,10 @@ internal sealed class CareerLogbookChrome
     private static readonly BoardTint ThreadInk = new(110, 74, 37);
     private static readonly BoardTint NeedleInk = new(64, 66, 72);
 
+    // The screen last seen and the visits counted, which every Scroll reads to open at its top (Visit).
+    private OriginalScreen _visited;
+    private int _visits;
+
     /// <summary>The chrome over <paramref name="host"/>.</summary>
     public CareerLogbookChrome(IOriginalScreenHost host) => Host = host ?? throw new ArgumentNullException(nameof(host));
 
@@ -551,6 +555,22 @@ internal sealed class CareerLogbookChrome
         return part;
     }
 
+    /// <summary>The visits so far, counting one when the screen showing is not the one last seen. A <see cref="Scroll"/>
+    /// that finds the count moved since it last looked opens at its top. The router looks every frame, so a screen left
+    /// and come back to counts even where none of its lists was read in between.</summary>
+    internal int Visit()
+    {
+        if (Host.Screen != _visited)
+        {
+            (_visited, _visits) = (Host.Screen, _visits + 1);
+        }
+
+        return _visits;
+    }
+
+    /// <summary>Counts a visit on the screen showing whose writing is new: a leaf turned inside a tab, a new debrief.</summary>
+    internal void Turn() => _visits++;
+
     // Where a laid page stands: its pivot moved by its shift, or its first shape's top left.
     private static (float X, float Y)? Anchor(BoardPanel page)
     {
@@ -621,7 +641,8 @@ internal sealed class CareerLogbookChrome
     /// A list down one page at a fixed pitch from <c>from</c> to <c>foot</c>. As many entries as fit show. The rest
     /// scroll a row at a time, by the wheel and by a walk off either end.
     /// The walk (<see cref="OriginalFocus.Move"/>) lands on the entry now where the focus stood, which needs the one
-    /// pitch. The page keeps one per list and draws only <see cref="Shown"/>'s entries.
+    /// pitch. The page keeps one per list and draws only <see cref="Shown"/>'s entries. Each visit the chrome counts
+    /// (<see cref="Visit"/>) opens the list at its top; within one visit it keeps where the reader left it.
     /// </summary>
     internal sealed class Scroll
     {
@@ -633,6 +654,7 @@ internal sealed class CareerLogbookChrome
         private const float ThumbFloor = 14f;
         private const float BarBed = 0.2f;
 
+        private readonly CareerLogbookChrome _chrome;
         private readonly string _key;
         private readonly float _x;
         private readonly float _width;
@@ -640,18 +662,23 @@ internal sealed class CareerLogbookChrome
         private float _foot;
         private int _top;
 
+        // The chrome's visit the list last saw, and the pick Follow last scrolled into view in it.
+        private int _visit;
+        private int? _followed;
+
         /// <summary>A list keyed <paramref name="key"/> down the right page or the left, from <paramref name="from"/> to <paramref name="foot"/>.</summary>
-        public Scroll(string key, bool right, float from, float foot)
-            : this(key, TextX(right), TextWidth, from, foot)
+        public Scroll(CareerLogbookChrome chrome, string key, bool right, float from, float foot)
+            : this(chrome, key, TextX(right), TextWidth, from, foot)
         {
         }
 
         /// <summary>A list keyed <paramref name="key"/> whose writing starts at <paramref name="x"/>, <paramref name="width"/>
         /// wide, as on a clipboard's sheet.</summary>
-        public Scroll(string key, float x, float width, float from, float foot) => (_key, _x, _width, _from, _foot) = (key, x, width, from, foot);
+        public Scroll(CareerLogbookChrome chrome, string key, float x, float width, float from, float foot) =>
+            (_chrome, _key, _x, _width, _from, _foot) = (chrome ?? throw new ArgumentNullException(nameof(chrome)), key, x, width, from, foot);
 
         /// <summary>The first entry showing.</summary>
-        public int Top => _top;
+        public int Top => Seen()._top;
 
         /// <summary>Moves the list's foot to <paramref name="foot"/>, for a block under it that grows and shrinks.</summary>
         public void Cut(float foot) => _foot = foot;
@@ -663,12 +690,12 @@ internal sealed class CareerLogbookChrome
         public IEnumerable<int> Shown(int count, float pitch)
         {
             int window = Fits(pitch);
-            _top = Math.Clamp(_top, 0, Math.Max(0, count - window));
+            _top = Math.Clamp(Seen()._top, 0, Math.Max(0, count - window));
             return Enumerable.Range(_top, Math.Min(window, count - _top));
         }
 
         /// <summary>The top of entry <paramref name="index"/>'s block, where a showing one stands.</summary>
-        public float Y(int index, float pitch) => _from + ((index - _top) * pitch);
+        public float Y(int index, float pitch) => _from + ((index - Seen()._top) * pitch);
 
         /// <summary>The list for the shell's wheel, walk and thumb drag, its window the rows' span over the entries that
         /// show. A list that runs past its window has a bar in the paper's margin beside the writing.</summary>
@@ -694,7 +721,20 @@ internal sealed class CareerLogbookChrome
         public void Reveal(int index, int count, float pitch)
         {
             int rows = Fits(pitch);
-            _top = Math.Clamp(Math.Clamp(_top, index - rows + 1, index), 0, Math.Max(0, count - rows));
+            _top = Math.Clamp(Math.Clamp(Seen()._top, index - rows + 1, index), 0, Math.Max(0, count - rows));
+        }
+
+        /// <summary>Scrolls entry <paramref name="index"/> into view when <paramref name="pick"/> is not the one it last
+        /// followed this visit. So a new pick, or the page come back to, shows it without undoing the reader's scroll. A
+        /// negative index scrolls nothing.</summary>
+        public void Follow(int? pick, int index, int count, float pitch)
+        {
+            if (pick != Seen()._followed && index >= 0)
+            {
+                Reveal(index, count, pitch);
+            }
+
+            _followed = pick;
         }
 
         /// <summary>"1 to 5 of 7" against the right end of the page's heading line, while entries lie past the window.</summary>
@@ -704,7 +744,7 @@ internal sealed class CareerLogbookChrome
             int rows = Fits(pitch);
             if (count > rows)
             {
-                _top = Math.Clamp(_top, 0, count - rows);
+                _top = Math.Clamp(Seen()._top, 0, count - rows);
                 layers.Lines.Add(new BoardLine(string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}", _top + 1, _top + rows, count),
                     _x, HeadingTop + 6f, _width, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
             }
@@ -715,10 +755,21 @@ internal sealed class CareerLogbookChrome
         {
             int rows = Math.Min(count, Fits(pitch));
             float x = _x - 4f, width = _width + 8f, height = rows * pitch, top = _from - 2f;
-            _top = Math.Clamp(_top, 0, Math.Max(0, count - rows));
+            _top = Math.Clamp(Seen()._top, 0, Math.Max(0, count - rows));
             float thumb = ListWindow.ThumbHeightFor(height, rows, count, ThumbFloor);
             return new ListWindow(x, top, width, height, _x + _width + BarGap, ListWindow.ThumbYFor(top, height, thumb, _top, count - rows),
                 count > rows ? BarHit : 0f, thumb, top, height, count, rows, _top);
+        }
+
+        // The list at its top, nothing followed, on a visit it has not seen yet.
+        private Scroll Seen()
+        {
+            if (_chrome.Visit() is var visit && visit != _visit)
+            {
+                (_visit, _top, _followed) = (visit, 0, null);
+            }
+
+            return this;
         }
     }
 }

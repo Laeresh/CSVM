@@ -503,6 +503,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+
+        // Every screen shown counts, so one left and come back to opens its lists at their tops.
+        _ = _chrome.Visit();
         if (IsGuest)
         {
             _guest.BuildRows(rows);
@@ -718,7 +721,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>Opens the debrief of a flown sortie whose result the open career already holds.
     /// False, opening nothing, when no career is open.</summary>
-    public bool ShowDebrief(CareerDebriefReturn debrief) => _sortie.ShowDebrief(debrief);
+    public bool ShowDebrief(CareerDebriefReturn debrief)
+    {
+        // A new debrief may land on the one showing, FLY AGAIN's, so it counts as a visit of its own.
+        _chrome.Turn();
+        return _sortie.ShowDebrief(debrief);
+    }
 
     /// <summary>Opens the guest's page on a door joined to a career host (<see cref="NetPlayFeature.FollowsCareer"/>).
     /// False, opening nothing, off such a door.</summary>
@@ -900,6 +908,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     internal void TurnLeaf(bool backward)
     {
         Motion.Arrive(LogbookArrival.Turn, backward);
+        _chrome.Turn();
         (_leaving, LeafFaces) = (_shown, null);
     }
 

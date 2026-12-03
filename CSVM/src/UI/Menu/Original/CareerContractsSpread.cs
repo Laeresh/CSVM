@@ -45,16 +45,14 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private readonly CareerContractsPage _board;
 
     // The offers down the whole left page; the reveals tag hangs over them.
-    private readonly Scroll _offers = new(CareerLogbookChrome.ListKey, right: false, BodyTop, PageFoot);
-
-    // The pick last scrolled into view, so a new pick shows without undoing the reader's own scroll.
-    private int? _revealed;
+    private readonly Scroll _offers;
 
     /// <summary>The Contracts spread of <paramref name="router"/>'s, drawing <paramref name="board"/>'s pick.</summary>
     public CareerContractsSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerContractsPage board)
         : base(router, career, chrome, OriginalScreen.CareerContracts)
     {
         _board = board ?? throw new ArgumentNullException(nameof(board));
+        _offers = new(chrome, CareerLogbookChrome.ListKey, right: false, BodyTop, PageFoot);
     }
 
     /// <inheritdoc/>
@@ -68,12 +66,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
 
         var offers = state.Voyage.Board.Offers;
         var (pick, terms) = _board.Bargain;
-        if (pick != _revealed && offers.ToList().FindIndex(o => o.Id == pick) is var at and >= 0)
-        {
-            _offers.Reveal(at, offers.Count, OfferPitch);
-        }
-
-        _revealed = pick;
+        _offers.Follow(pick, offers.ToList().FindIndex(o => o.Id == pick), offers.Count, OfferPitch);
         float x = TextX(right: false);
         foreach (int i in _offers.Shown(offers.Count, OfferPitch))
         {

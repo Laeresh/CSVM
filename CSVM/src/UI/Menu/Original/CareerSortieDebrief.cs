@@ -57,14 +57,15 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     };
 
     private readonly CareerClipboard<DebriefSheet> _clip;
-    private readonly Scroll _report = new("LB_REPORT_LIST", CareerClipboard<DebriefSheet>.WritingX, CareerClipboard<DebriefSheet>.WritingWidth,
-        CareerClipboard<DebriefSheet>.ListTop, CareerClipboard<DebriefSheet>.ListFoot);
+    private readonly Scroll _report;
 
     /// <summary>The debrief step of <paramref name="router"/>'s.</summary>
     public CareerSortieDebrief(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
         : base(router, career, chrome, OriginalScreen.CareerDebrief)
     {
-        _clip = new("LB_SALVAGE_LIST", chrome.Motion);
+        _clip = new("LB_SALVAGE_LIST", chrome);
+        _report = new(chrome, "LB_REPORT_LIST", CareerClipboard<DebriefSheet>.WritingX, CareerClipboard<DebriefSheet>.WritingWidth,
+            CareerClipboard<DebriefSheet>.ListTop, CareerClipboard<DebriefSheet>.ListFoot);
     }
 
     /// <summary>The clipboard's sheets: the report on top, the salvage under it.</summary>

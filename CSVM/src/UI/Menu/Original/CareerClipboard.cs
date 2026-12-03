@@ -43,6 +43,7 @@ internal sealed class CareerClipboard<TSheet>
     private const int FlatFrames = 2;
 
     private readonly string _listKey;
+    private readonly CareerLogbookChrome _chrome;
     private readonly LogbookMotion _motion;
 
     // The art of the sheet last lifted to, which a sheet laid back turns down over.
@@ -52,11 +53,12 @@ internal sealed class CareerClipboard<TSheet>
     private BoardLayers? _writing;
     private BoardLayers? _leaving;
 
-    /// <summary>A clipboard whose lifted sheets' lists are keyed <paramref name="listKey"/>, its sheets flipping on <paramref name="motion"/>.</summary>
-    public CareerClipboard(string listKey, LogbookMotion motion)
+    /// <summary>A clipboard whose lifted sheets' lists are keyed <paramref name="listKey"/>, its sheets flipping on <paramref name="chrome"/>'s motion.</summary>
+    public CareerClipboard(string listKey, CareerLogbookChrome chrome)
     {
         _listKey = listKey ?? throw new ArgumentNullException(nameof(listKey));
-        _motion = motion ?? throw new ArgumentNullException(nameof(motion));
+        _chrome = chrome ?? throw new ArgumentNullException(nameof(chrome));
+        _motion = chrome.Motion;
         List = NewList();
     }
 
@@ -215,5 +217,5 @@ internal sealed class CareerClipboard<TSheet>
         return Picture("clipboard_clip", doc.X - BoardMargin + ClipOnBoardX - ClipMargin, doc.Y - BoardMargin + ClipOnBoardY - ClipMargin, 120f, 50f);
     }
 
-    private CareerLogbookChrome.Scroll NewList() => new(_listKey, WritingX, WritingWidth, ListTop, ListFoot);
+    private CareerLogbookChrome.Scroll NewList() => new(_chrome, _listKey, WritingX, WritingWidth, ListTop, ListFoot);
 }

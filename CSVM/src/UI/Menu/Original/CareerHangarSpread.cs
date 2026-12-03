@@ -74,18 +74,15 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     private static readonly BoardTint BadgeBlue = new(36, 80, 122);
 
     private readonly CareerHangarPage _hangar;
-    private readonly Scroll _tickets = new(CareerLogbookChrome.ListKey, right: true, TicketsTop, TicketsFoot);
+    private readonly Scroll _tickets;
 
     // The hold's spread: the rounds and rockets down the left page, the guns and engines down the right.
-    private readonly Scroll _ammunition = new("LH_HOLD_AMMUNITION", right: false, BodyTop, PageFoot);
-    private readonly Scroll _parts = new("LH_HOLD_PARTS", right: true, BodyTop, PageFoot);
+    private readonly Scroll _ammunition;
+    private readonly Scroll _parts;
     private int _pick;
 
     // Whether the hold's spread shows in the deck's place.
     private bool _hold;
-
-    // The pick last scrolled into view, so a new pick shows its ticket without undoing the reader's own scroll.
-    private int? _revealed;
 
     // The refit visit whose blueprint and work order lie on the table in place of the spread, or none.
     private CareerRefitPage? _refit;
@@ -95,6 +92,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         : base(router, career, chrome, OriginalScreen.CareerHangar)
     {
         _hangar = hangar ?? throw new ArgumentNullException(nameof(hangar));
+        _tickets = new(chrome, CareerLogbookChrome.ListKey, right: true, TicketsTop, TicketsFoot);
+        _ammunition = new(chrome, "LH_HOLD_AMMUNITION", right: false, BodyTop, PageFoot);
+        _parts = new(chrome, "LH_HOLD_PARTS", right: true, BodyTop, PageFoot);
     }
 
     /// <summary>The log lies open but while a refit's blueprint lies on the table.</summary>
@@ -175,12 +175,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         }
 
         var tickets = Tickets(state);
-        if (pick != _revealed && tickets.FindIndex(t => t.Plane == pick) is var at and >= 0)
-        {
-            _tickets.Reveal(at, tickets.Count, TicketPitch);
-        }
-
-        _revealed = pick;
+        _tickets.Follow(pick, tickets.FindIndex(t => t.Plane == pick), tickets.Count, TicketPitch);
         string of = pick.ToString(CultureInfo.InvariantCulture);
         float right = TextX(right: true);
         foreach (int n in _tickets.Shown(tickets.Count, TicketPitch))

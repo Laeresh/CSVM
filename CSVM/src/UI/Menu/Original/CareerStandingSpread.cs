@@ -41,13 +41,15 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
     // The paper under a gauge's fill, the faded ink thinned.
     private const float GaugeBed = 0.2f;
 
-    private readonly Scroll _factions = new(CareerLogbookChrome.ListKey, right: false, BodyTop, PageFoot);
-    private readonly Scroll _gangs = new(CareerStandingSpread.RivalListKey, right: true, BodyTop, PageFoot);
+    private readonly Scroll _factions;
+    private readonly Scroll _gangs;
 
     /// <summary>The Standing spread of <paramref name="router"/>'s.</summary>
     public CareerStandingSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
         : base(router, career, chrome, OriginalScreen.CareerReputation)
     {
+        _factions = new(chrome, CareerLogbookChrome.ListKey, right: false, BodyTop, PageFoot);
+        _gangs = new(chrome, RivalListKey, right: true, BodyTop, PageFoot);
     }
 
     /// <inheritdoc/>

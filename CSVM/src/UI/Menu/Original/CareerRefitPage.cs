@@ -124,14 +124,15 @@ internal sealed class CareerRefitPage
     private bool _ganged;
 
     // The parts sheet's list, which stops above the description strip.
-    private CareerLogbookChrome.Scroll _parts = PartsList();
+    private CareerLogbookChrome.Scroll _parts;
 
     /// <summary>A visit to gang plane <paramref name="plane"/> of <paramref name="career"/>'s open career, as it stands now.</summary>
     public CareerRefitPage(CareerFeature career, CareerLogbookChrome chrome, int plane)
     {
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _chrome = chrome ?? throw new ArgumentNullException(nameof(chrome));
-        _clip = new("LB_REFIT_LIST", chrome.Motion);
+        _clip = new("LB_REFIT_LIST", chrome);
+        _parts = PartsList();
         _entry = career.Snapshot() ?? throw new InvalidOperationException("A refit needs an open career.");
         _before = CareerStore.Deserialize(_entry)!.Planes[plane];
         Plane = plane;
@@ -405,9 +406,6 @@ internal sealed class CareerRefitPage
 
     private static float RowY(int slot) => Sheet.Y + RowTop + (slot * RowPitch);
 
-    private static CareerLogbookChrome.Scroll PartsList() =>
-        new("LB_REFIT_LIST", WritingX, WritingWidth, CareerClipboard<RefitSheet>.ListTop, Sheet.Y + DescTop - 4f);
-
     private static float StepY(int row) => CareerClipboard<RefitSheet>.ListTop + StepTop + (row * StepPitch);
 
     private static int Wrap(int i, int n) => ((i % n) + n) % n;
@@ -510,6 +508,9 @@ internal sealed class CareerRefitPage
         layers.Fills.Add(new BoardFill(x, y, ValueWidth, ButtonHeight, colour.R, colour.G, colour.B));
         layers.Fills.Add(new BoardFill(x, y, ValueWidth, ButtonHeight, Ink.R, Ink.G, Ink.B, Border: true));
     }
+
+    private CareerLogbookChrome.Scroll PartsList() =>
+        new(_chrome, "LB_REFIT_LIST", WritingX, WritingWidth, CareerClipboard<RefitSheet>.ListTop, Sheet.Y + DescTop - 4f);
 
     // A slot's words as the work order writes them: the part, the armour of each zone, the hardpoints or the paint.
     private string SlotWords(PlaneInstance plane, int slot) => slot switch

@@ -23,13 +23,12 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
     private const float Gap = 10f;
     private const float ListTop = BodyTop + (2f * LinePitch) + Gap;
 
-    private readonly Scroll _entries = new(CareerLogbookChrome.ListKey, right: true, ListTop, PageFoot);
+    private readonly Scroll _entries;
 
     /// <summary>The Ledger spread of <paramref name="router"/>'s.</summary>
     public CareerLedgerSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
-        : base(router, career, chrome, OriginalScreen.CareerLedger)
-    {
-    }
+        : base(router, career, chrome, OriginalScreen.CareerLedger) =>
+        _entries = new(chrome, CareerLogbookChrome.ListKey, right: true, ListTop, PageFoot);
 
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)

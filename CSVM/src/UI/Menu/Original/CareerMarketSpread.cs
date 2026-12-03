@@ -71,8 +71,8 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     private static readonly BoardTint Paper = new(250, 246, 232);
     private static readonly BoardTint Shade = new(206, 192, 160);
 
-    private readonly Scroll _table = new(ListKey, right: false, ListTop, PageFoot);
-    private readonly Scroll _prose = new(ProseKey, right: true, BodyTop, ProseFoot);
+    private readonly Scroll _table;
+    private readonly Scroll _prose;
     private readonly Lazy<Func<string, WeaponDef?>> _weapons;
     private MarketFilter _filter;
     private int _pick;
@@ -88,6 +88,8 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         : base(router, career, chrome, OriginalScreen.CareerPort)
     {
         _weapons = new Lazy<Func<string, WeaponDef?>>(() => Weapons(chrome));
+        _table = new(chrome, ListKey, right: false, ListTop, PageFoot);
+        _prose = new(chrome, ProseKey, right: true, BodyTop, ProseFoot);
     }
 
     /// <summary>The filter showing.</summary>

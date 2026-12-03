@@ -2279,6 +2279,61 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheSalvageList_OpensAtItsTop_ForANewDebrief()
+    {
+        var shell = Shell(out _);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":salvage-long"));
+        int Top() => Assert.Single(shell.Lists).Window.Top;
+        for (int i = 0; i < 40; i++)
+        {
+            shell.Step(new MenuCommands { ScrollY = 1 });
+        }
+
+        Assert.True(Top() > 0);
+
+        // Another sortie's pool, posed straight over the scrolled one.
+        Assert.True(shell.Logbook.Pose(CareerPoseAid.Aid + ":salvage-long"));
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        Assert.Equal(0, Top());
+    }
+
+    [Fact]
+    public void ACareerPagesList_KeepsItsScrollWhileOpen_AndOpensAtItsTopWhenComeBackTo()
+    {
+        var shell = Shell(out _);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":crew-scrolled"));
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        OriginalList Members() => shell.Lists.Single(l => l.Key == CareerLogbookChrome.ListKey);
+        Assert.True(Members().Window.LastTop > 0, "the crew fits its page");
+
+        void Away()
+        {
+            Press(shell, OriginalLogbookScreen.TabKey(1));
+            Press(shell, OriginalLogbookScreen.TabKey(3));
+            Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        }
+
+        // The last member's file lies open: come back to, the list scrolls that pick into view.
+        ((IOriginalScreenHost)shell).FocusKey(OriginalLogbookScreen.TabKey(1));
+        Members().ScrollTo(0);
+        Away();
+        Assert.Equal(Members().Window.LastTop, Members().Window.Top);
+
+        // With no file open, the focus moving on the open page, off the list, keeps the reader's scroll.
+        shell.Step(new MenuCommands { Back = true });
+        ((IOriginalScreenHost)shell).FocusKey(OriginalLogbookScreen.TabKey(1));
+        Members().ScrollTo(1);
+        shell.Step(new MenuCommands());
+        ((IOriginalScreenHost)shell).FocusKey(OriginalLogbookScreen.TabKey(2));
+        shell.Step(new MenuCommands());
+        Assert.Equal(1, Members().Window.Top);
+
+        // Another tab and back: the list stands at its top.
+        Away();
+        Assert.Equal(0, Members().Window.Top);
+    }
+
+    [Fact]
     public void TheChartsCards_LieTilted_AndTravelTurnsWithItsTag()
     {
         var shell = Bridge(out _);

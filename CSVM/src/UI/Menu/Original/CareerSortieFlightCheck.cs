@@ -73,7 +73,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private readonly CareerClipboard<FlightSheet> _clip;
 
     // The chit's list of what the hold has for the focused mount, laid under that plane's mounts on each lift.
-    private Scroll _hold = new("LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, 0f, 1f);
+    private Scroll _hold;
 
     // The chit's focused mount, an ammo board row, kept while the cursor is on the list under the mounts.
     private int _mount;
@@ -85,7 +85,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     public CareerSortieFlightCheck(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
         : base(router, career, chrome, OriginalScreen.CareerFlightCheck)
     {
-        _clip = new("LB_FLIGHT_LIST", chrome.Motion);
+        _clip = new("LB_FLIGHT_LIST", chrome);
+        _hold = new(chrome, "LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, 0f, 1f);
     }
 
     /// <summary>The clipboard's sheets: the roster on top, then a seat's pilot or plane list or its armourer's chit.</summary>
@@ -680,7 +681,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         var mounts = Mounts(ammo);
         _mount = mounts.FirstOrDefault();
         float top = MountY(mounts.Count) + HoldGap + HoldHeads;
-        _hold = new Scroll("LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, top, FootY - 4f);
+        _hold = new Scroll(Chrome, "LB_HOLD_LIST", CareerClipboard<FlightSheet>.WritingX, CareerClipboard<FlightSheet>.WritingWidth, top, FootY - 4f);
         Chrome.Host.FocusKey(FieldKey(_mount));
     }
 

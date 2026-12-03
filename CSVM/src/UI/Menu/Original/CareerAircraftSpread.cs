@@ -52,7 +52,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
     private static readonly BoardTint Shade = new(206, 192, 160);
 
     private readonly CareerPortPage _port;
-    private readonly Scroll _table = new(CareerLogbookChrome.ListKey, right: false, ListTop, PageFoot);
+    private readonly Scroll _table;
     private bool _sell;
     private int _pick;
 
@@ -61,6 +61,7 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         : base(router, career, chrome, OriginalScreen.CareerAircraft)
     {
         _port = port ?? throw new ArgumentNullException(nameof(port));
+        _table = new(chrome, CareerLogbookChrome.ListKey, right: false, ListTop, PageFoot);
     }
 
     /// <inheritdoc/>
