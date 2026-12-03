@@ -76,7 +76,7 @@ internal static class CareerContractsContent
         CareerProse.Shipped.Story(state, c, Modifiers(state, c, weather).Fee(c.Fee, state.Tunes));
 
     /// <summary>THE JOB's lines under its head and story: the standing terms and what is revealed. A taken contract has left
-    /// the board, so it adds its terms line, its negotiated terms and why it cannot fly yet. A pick's terms stand on the left page.</summary>
+    /// the board, so it adds its terms line, the terms its points bought and why it cannot fly yet. A pick's terms stand on the left page.</summary>
     public static List<string> JobLines(CareerState state, Contract job, CareerWeather weather)
     {
         var lines = new List<string>();
@@ -89,7 +89,8 @@ internal static class CareerContractsContent
         lines.AddRange(Revealed(state, job, weather));
         if (state.Jobs.ActiveContract != null && job.Terms.Points > 0)
         {
-            lines.Add("Negotiated: " + string.Join(", ", TermWords.Select((w, t) => w + " " + Term(job.Terms, t))));
+            lines.Add("Negotiated: " + string.Join(", ", TermWords.Select((w, t) => (Word: w, Points: Term(job.Terms, t)))
+                .Where(p => p.Points > 0).Select(p => p.Word + " " + p.Points.ToString(CultureInfo.InvariantCulture))));
         }
 
         if (state.Jobs.ActiveContract != null && !state.AnyPlaneCanFly)

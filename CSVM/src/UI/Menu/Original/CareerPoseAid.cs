@@ -173,6 +173,18 @@ internal sealed class CareerPoseAid
                 _host.Open(OriginalScreen.CareerReputation);
                 _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
                 break;
+            case "briefing-prose":
+                // At La Push a full radio room reveals the bonuses. The offer with a revealed bonus and the longest story is
+                // taken with a fee and a salvage point.
+                state.Voyage.MoorAt("la-push");
+                state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+                state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+                var told = state.Voyage.Board.Offers.Where(o => o.Job != JobType.Duel)
+                    .OrderByDescending(o => CareerContractsContent.Revealed(state, o, _career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)))
+                    .ThenByDescending(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0).First();
+                state.Jobs.Accept(told.Id, new Negotiation(1, 1, 0));
+                _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                break;
             case "briefing":
             case DesertBriefing:
             case CoastBriefing:
@@ -271,7 +283,9 @@ internal sealed class CareerPoseAid
 
                 break;
             case "salvage":
-                PoseDebrief(state);
+            case "salvage-long":
+                // The long pool's wrecks fall four times over, so the list runs past its page.
+                PoseDebrief(state, page == "salvage-long" ? 4 : 1);
                 _sorties.LeaveDebrief();
                 break;
             case "prizes":
@@ -501,8 +515,8 @@ internal sealed class CareerPoseAid
 
     // The debrief aid: a strike won with one secondary by a gang grown to every seat. The first plane
     // is hit in a gun and the rest are wrecks, the longest plane lines. Each plane is flown by the crew
-    // in seating order. It is applied to the gang as a flown sortie's result is.
-    private void PoseDebrief(CareerState state)
+    // in seating order. It is applied to the gang as a flown sortie's result is. The wrecks fall `downs` times over.
+    private void PoseDebrief(CareerState state, int downs = 1)
     {
         FillSeats(state);
         var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id)!;
@@ -524,7 +538,15 @@ internal sealed class CareerPoseAid
                 .ToDictionary(r => r.Item1, r => r.Item2),
             RocketsFired = i == 0 ? new Dictionary<string, int> { ["wep_07"] = 2 } : new Dictionary<string, int>(),
         }).ToList();
-        var result = new SortieResult { PrimaryMet = true, SecondariesMet = 1, Planes = planes, GunShots = 240, GunHits = 57, EnemyDowns = PoseDowns() };
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            SecondariesMet = 1,
+            Planes = planes,
+            GunShots = 240,
+            GunHits = 57,
+            EnemyDowns = Enumerable.Repeat(0, downs).SelectMany(_ => PoseDowns()).ToList(),
+        };
         var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)

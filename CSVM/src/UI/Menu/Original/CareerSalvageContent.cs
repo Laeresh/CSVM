@@ -1,25 +1,17 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using CSVM.Session.Career;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// What the career's salvage page shows, pure over the career's state. That is the pool's first items by
+/// What the career's salvage page shows, pure over the career's state. That is an item's
 /// name, why one cannot be taken, its sale price, and the picks left. The salvage page,
-/// <see cref="CareerSortieDebrief"/>, lays them out and acts on them.
+/// <see cref="CareerSortieDebrief"/>, lays the pool out as a scrolled list and acts on it.
 /// </summary>
 internal static class CareerSalvageContent
 {
-    /// <summary>Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.</summary>
-    internal const int ListedSalvage = 10;
-
-    /// <summary>The pool's items the page lists.</summary>
-    public static IEnumerable<SalvageItem> Listed(CareerState state) => state.Spoils.Salvage.Take(ListedSalvage);
-
     /// <summary>Why item <paramref name="item"/> cannot be taken into the hold, or null: an airframe with the deck full.</summary>
     public static string? TakeRefusal(CareerState state, SalvageItem item) => item.Kind == SalvageKind.Airframe && state.HangarFull ? DeckFull : null;
 

@@ -1046,7 +1046,7 @@ public class OriginalLogbookTests
         Assert.Equal(new Negotiation(1, 0, 0), state.Jobs.ActiveContract.Terms);
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
         Assert.True(Row(shell, CareerContractsPage.FlyKey).Enabled);
-        Assert.Contains("Negotiated: Fee 1, Salvage 0, Expenses 0, No questions 0", Lines(shell));
+        Assert.Contains("Negotiated: Fee 1", Lines(shell));
         Assert.True(career.Open(state.Name));
         Assert.Equal(offer.Id, career.Current!.Jobs.ActiveContract!.Id);
 
@@ -1166,8 +1166,8 @@ public class OriginalLogbookTests
         Assert.Equal("SORTIE ORDERS", lines[0]);
         Assert.Equal(CareerContractsContent.BoardHead(state, job, career.Weather), lines[1]);
         Assert.Contains(shell.Logbook!.Draft!.Briefing[0], lines);
-        Assert.Equal(new[] { "OBJECTIVES", "BONUS", "KNOWN THREATS", "TERMS" }, lines.Where(l => l is "OBJECTIVES" or "BONUS" or "KNOWN THREATS" or "TERMS"));
-        Assert.Contains(CareerContractsContent.TermText(state, job, job.Terms, 0), lines);
+        // Nothing revealed and no point bought, so the threats stand alone under the text.
+        Assert.Equal(new[] { "KNOWN THREATS" }, lines.Where(l => l is "OBJECTIVES" or "KNOWN THREATS" or "TERMS"));
         Assert.All(shell.Rows.Skip(3), r => Assert.True(r.Y >= CareerSortieBriefing.Slip.Y + CareerSortieBriefing.Slip.Height && r.Y + r.Height <= BoardFit.AuthoredHeight));
 
         Press(shell, CareerSortieBriefing.FlightCheckKey);
@@ -1231,14 +1231,39 @@ public class OriginalLogbookTests
 
         // The window keeps the sheet's scale: as wide as the chart frame, its height the window's shape.
         Assert.Equal(CareerSortiePage.MapWindow.Width / CareerSortiePage.MapWindow.Height, chart.Crop!.Value.Width / chart.Crop.Value.Height, 3);
-        var lines = Lines(shell);
-        Assert.Contains("Primary: destroy every ground target.", lines);
-        Assert.Contains("Secondary: shoot down the reserve fighters.", lines);
+    }
 
-        // On the slip the two pinned objectives' rows carry their numbers, the reserve's a grey pin with none.
+    [Fact]
+    public void TheBriefing_ListsOnlyTheRevealedBonusesAndTheBoughtTerms_UnderTheStory()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Voyage.MoorAt("la-push");
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        var offers = state.Voyage.Board.Offers.ToList();
+        int at = offers.FindIndex(o => o.Job != JobType.Duel && CareerContractsContent.Revealed(state, o, career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)));
+        Assert.True(at >= 0, "no offer at La Push reveals a bonus");
+        Press(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Press(shell, CareerContractsPage.MoreRowPrefix + "1");
+        Press(shell, CareerContractsPage.AcceptKey);
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, Sortie(JobType.Strike), null, _ => 0));
+
         var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
-        Assert.Equal(new bool[] { false, false, true }, slip.Pictures.Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).Select(p => p.Tint != null));
-        Assert.Contains(slip.Lines, l => l.Text == "2");
+        var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
+        var job = state.Jobs.ActiveContract!;
+        var bonuses = CareerContractsContent.Revealed(state, job, career.Weather).Where(l => l.StartsWith("Bonus: ", StringComparison.Ordinal))
+            .Select(l => char.ToUpperInvariant(l["Bonus: ".Length]) + l[("Bonus: ".Length + 1)..]).ToList();
+
+        // The story is the briefing's one line; the bonuses follow OBJECTIVES, and TERMS holds the salvage point alone.
+        var story = Assert.Single(shell.Logbook!.Draft!.Briefing);
+        Assert.StartsWith(CareerContractsContent.Story(state, job, career.Weather)!, story, StringComparison.Ordinal);
+        int objectives = lines.IndexOf("OBJECTIVES");
+        Assert.Equal(bonuses, lines.Skip(objectives + 1).Take(bonuses.Count));
+        Assert.Equal(new[] { CareerContractsContent.TermText(state, job, job.Terms, 1) }, lines.SkipWhile(l => l != "TERMS").Skip(1));
     }
 
     [Fact]
@@ -2201,7 +2226,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 1);
         Assert.True(state.HangarFull);
-        var items = CareerSalvageContent.Listed(state).ToList();
+        var items = state.Spoils.Salvage.ToList();
         int airframe = items.FindIndex(i => i.Kind == SalvageKind.Airframe);
         Assert.True(airframe >= 0);
 
@@ -2223,6 +2248,34 @@ public class OriginalLogbookTests
 
         Assert.Equal(0, shell.Logbook.Tab);
         Assert.Empty(state.Spoils.Salvage);
+    }
+
+    [Fact]
+    public void TheDebriefsSalvageSheet_ScrollsALongPool_ByTheWheelAndTheWalk()
+    {
+        var shell = Shell(out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":salvage-long"));
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        var pool = career.Current!.Spoils.Salvage;
+        var list = Assert.Single(shell.Lists);
+        Assert.True(list.Window.LastTop > 0, "the long pool fits its page");
+        string Sell(int i) => CareerSortieDebrief.SalvageSellPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == Sell(pool.Count - 1));
+
+        // A walk down off the last showing item scrolls a row and lands on the next item.
+        int last = shell.Rows.Select(r => OriginalWidgets.Indexed(r.Key, CareerSortieDebrief.SalvageSellPrefix)).OfType<int>().Max();
+        ((IOriginalScreenHost)shell).FocusKey(Sell(last));
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(1, Assert.Single(shell.Lists).Window.Top);
+        Assert.Equal(Sell(last + 1), shell.FocusedKey);
+
+        // The stick scrolls on to the pool's end, its last item a row.
+        for (int i = 0; i < pool.Count; i++)
+        {
+            shell.Step(new MenuCommands { ScrollY = 1 });
+        }
+
+        Assert.Contains(shell.Rows, r => r.Key == Sell(pool.Count - 1));
     }
 
     [Fact]
@@ -3729,6 +3782,50 @@ public class OriginalLogbookTests
         Assert.Equal(CareerMarketSpread.SellAllKey, shell.FocusedKey);
         shell.Step(new MenuCommands { MoveX = -1 });
         Assert.Equal(CareerMarketSpread.SellKey, shell.FocusedKey);
+    }
+
+    [Fact]
+    public void TheMarketSpread_BuyAllFromThePad_ReturnsTheFocusToTheItem()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        var line = Mount(state);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        string item = CareerMarketSpread.ItemRowPrefix + PickMarket(shell, career, i => i.Rounds == line).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        shell.Step(new MenuCommands { Accept = true });
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Assert.Equal(CareerMarketSpread.BuyAllKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.True(state.Hold.RoundsOf(line) > 0);
+        Assert.Equal(item, shell.FocusedKey);
+
+        // The shelf bought out, a press goes on to SELL; SELL ALL comes back to the line as well.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerMarketSpread.SellKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Assert.Equal(CareerMarketSpread.SellAllKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(0, state.Hold.RoundsOf(line));
+        Assert.Equal(item, shell.FocusedKey);
+    }
+
+    [Fact]
+    public void TheMarketSpread_BackOnABuyButton_ReturnsToTheItem_AndKeepsTheLogOpen()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        var line = Mount(state);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        string item = CareerMarketSpread.ItemRowPrefix + PickMarket(shell, career, i => i.Rounds == line).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerMarketSpread.BuyKey, shell.FocusedKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerPort, shell.Screen);
+        Assert.Equal(item, shell.FocusedKey);
     }
 
     [Fact]

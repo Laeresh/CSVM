@@ -39,23 +39,19 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     private const float SlipMargin = 8f;
     private const float SlipTilt = 0.7f;
 
-    // The typing's inset from the slip's edges, a line's pitch, the room above a section's heading and an objective's
-    // pitch, which holds its small pin.
+    // The typing's inset from the slip's edges, a line's pitch and the room above a section's heading.
     private const float Inset = 16f;
     private const float Pitch = 15f;
     private const float Gap = 6f;
-    private const float ObjectivePitch = 19f;
 
-    // A pin's frame and its head about the frame's middle (slots.json), and the small pin beside an objective's row.
+    // A pin's frame and its head about the frame's middle (slots.json).
     private const float PinFrame = 38f;
     private const float PinHead = 22f;
-    private const float RowPin = 28f;
 
     // What an empty section reads.
     private const string None = "None.";
 
     private static readonly BoardTint PinInk = new(255, 255, 255);
-    private static readonly BoardTint Unpinned = new(150, 150, 150);
     private static readonly BoardTint Graphite = new(58, 52, 46);
 
     private static readonly (int X, int Y)[] Aside =
@@ -273,8 +269,8 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         return null;
     }
 
-    /// <summary>The orders slip: its head, the job and the briefing's text. The objectives, the bonus, the known threats
-    /// and the terms stack up from its foot. The text takes the room left and shrinks to fit it.</summary>
+    /// <summary>The orders slip: its head, the job and the briefing's text. The revealed bonuses, the known threats and the
+    /// bought terms stack up from its foot. The text takes the room left and shrinks to fit it.</summary>
     protected override void ComposeDocument(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         if (Router.Draft is { Story: { } story } legends)
@@ -295,10 +291,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         Write(slip, CareerContractsContent.BoardHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, bold: true);
 
         var sections = Sections(draft, job);
-        float top = Slip.Y + Slip.Height - 12f - sections.Sum(s => Gap + Pitch + (s.Lines.Count * (s.Heading == "OBJECTIVES" ? ObjectivePitch : Pitch)));
+        float top = Slip.Y + Slip.Height - 12f - sections.Sum(s => Gap + Pitch + (s.Lines.Count * Pitch));
         float text = Slip.Y + 54f;
         // ponytail: a briefing longer than the room shrinks; phase 6's original briefings may want the slip's further sheets.
-        slip.Lines.Add(new BoardLine(string.Join("\n", draft.Briefing.Where(l => !Objective(l))), x, text, width, DetailSize, BoardInk.Row, Colour: Ink)
+        slip.Lines.Add(new BoardLine(string.Join("\n", draft.Briefing), x, text, width, DetailSize, BoardInk.Row, Colour: Ink)
         {
             Height = top - Gap - text,
         });
@@ -307,17 +303,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             top += Gap;
             Write(slip, heading, x, top, width, DetailSize, bold: true);
             top += Pitch;
-            bool objectives = heading == "OBJECTIVES";
-            foreach (var (line, pin) in lines)
+            foreach (string line in lines)
             {
-                float indent = objectives ? 20f : 0f;
-                if (objectives && line != None)
-                {
-                    Pin(slip, "pin_objective", x + 8f, top + 8f, RowPin, pin);
-                }
-
-                Write(slip, line, x + indent, top, width - indent, DetailSize, bold: false);
-                top += objectives ? ObjectivePitch : Pitch;
+                Write(slip, line, x, top, width, DetailSize, bold: false);
+                top += Pitch;
             }
         }
 
@@ -327,17 +316,14 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// <summary>The two plaques.</summary>
     protected override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) => Chrome.ComposePlaque(row, focused, layers);
 
-    // A pin whose head stands on (x, y), drawn `size` square, with its number on the head. An objective's row pin with
-    // no number is greyed: the objective has no pin on the chart.
+    // A pin whose head stands on (x, y), drawn `size` square, with its number on the head.
     private static void Pin(BoardLayers layers, string slot, float x, float y, float size, string? number, int count = 1)
     {
-        bool blank = number == null && slot == "pin_objective";
         float head = size * PinHead / PinFrame;
-        layers.Pictures.Add(Picture(slot, x - (size / 2f), y - (size / 2f), PinFrame, PinFrame, drawnWidth: size, drawnHeight: size) with
-        { Tint = blank ? Unpinned : null });
+        layers.Pictures.Add(Picture(slot, x - (size / 2f), y - (size / 2f), PinFrame, PinFrame, drawnWidth: size, drawnHeight: size));
         if (number != null)
         {
-            float type = ChromeType.Size(size < PinFrame ? ChromeSize.Readout : ChromeSize.Note);
+            float type = ChromeType.Size(ChromeSize.Note);
             layers.Lines.Add(new BoardLine(number, x - (head / 2f), BoardLine.InkCentredTop(y - (head / 2f), head, type), head, type, BoardInk.Row,
                 Justify: BoardJustify.Center, Bold: true, Colour: PinInk));
         }
@@ -420,10 +406,6 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     private static string Number(int objective) => (objective + 1).ToString(CultureInfo.InvariantCulture);
 
-    // The briefing's objective lines, which the slip lists under its own heading.
-    private static bool Objective(string line) =>
-        line.StartsWith("Primary: ", StringComparison.Ordinal) || line.StartsWith("Secondary: ", StringComparison.Ordinal);
-
     // The story's slip: its head and the mission's long name, then the original's objectives note and the career's terms.
     private void ComposeStorySlip(CareerSortieDraft draft, LegendsBriefing story, BoardLayers layers)
     {
@@ -448,46 +430,43 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         layers.AddPage(slip, 0f);
     }
 
-    // The slip's sections. An objective carries its pin's number while its pin lands in the window; one without
-    // gets a grey pin with none. The bonus names what the radio revealed and counts what it cannot read. The threats are the revealed
-    // ambush or double-cross, the weather and the night.
-    private List<(string Heading, List<(string Line, string? Pin)> Lines)> Sections(CareerSortieDraft draft, Contract job)
+    // The slip's sections. The objectives are the bonuses the radio revealed, as the briefing's text holds the primary. The
+    // threats are the revealed ambush or double-cross, the weather and the night. The terms are those bought with points.
+    // An empty objectives or terms section is left out, the threats read None.
+    private List<(string Heading, List<string> Lines)> Sections(CareerSortieDraft draft, Contract job)
     {
         var state = draft.State;
         var weather = Career.Weather;
-        var objectives = new List<(string, string?)>();
-        var window = Map is { } map ? Window(map.World) : null;
-        for (int i = 0; draft.Mission is { } mission && i < mission.Objectives.Count; i++)
-        {
-            var o = mission.Objectives[i];
-            bool pinned = window != null && CareerSortieDraft.PinGroups(mission, CareerSortieDraft.Sites(mission, o)).Any(g => window.TryProject(g.X, g.Z, out _));
-            string line = (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o);
-            objectives.Add((line + ".", pinned ? Number(i) : null));
-        }
-
         var revealed = CareerContractsContent.Revealed(state, job, weather);
-        var bonus = revealed.Where(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)).Select(l => (l["Bonus: ".Length..], (string?)null)).ToList();
+        const string Bonus = "Bonus: ";
+        var bonus = revealed.Where(l => l.StartsWith(Bonus, StringComparison.Ordinal)).Select(l => char.ToUpperInvariant(l[Bonus.Length]) + l[(Bonus.Length + 1)..]).ToList();
         var m = CareerContractsContent.Modifiers(state, job, weather);
-        int unread = m.Hidden - state.Jobs.Reveals(m.Hidden);
-        if (unread > 0)
-        {
-            bonus.Add((string.Format(CultureInfo.InvariantCulture, "{0} more item{1} the radio room cannot read yet.", unread, unread == 1 ? string.Empty : "s"), null));
-        }
-
-        var threats = revealed.Where(l => !l.StartsWith("Bonus: ", StringComparison.Ordinal)).Select(l => (l, (string?)null)).ToList();
+        var threats = revealed.Where(l => !l.StartsWith(Bonus, StringComparison.Ordinal)).ToList();
         if (m.Weather is { } w)
         {
-            threats.Add(("Weather: " + w.Label, null));
+            threats.Add("Weather: " + w.Label);
         }
 
         if (m.Night)
         {
-            threats.Add(("Night", null));
+            threats.Add("Night");
         }
 
         var terms = Enumerable.Range(0, CareerContractsContent.TermWords.Length)
-            .Select(t => (CareerContractsContent.TermText(state, job, job.Terms, t), (string?)null)).ToList();
-        return new[] { ("OBJECTIVES", objectives), ("BONUS", bonus), ("KNOWN THREATS", threats), ("TERMS", terms) }
-            .Select(s => (s.Item1, s.Item2.Count > 0 ? s.Item2 : new List<(string, string?)> { (None, null) })).ToList();
+            .Where(t => CareerContractsContent.Term(job.Terms, t) > 0)
+            .Select(t => CareerContractsContent.TermText(state, job, job.Terms, t)).ToList();
+        var sections = new List<(string, List<string>)>();
+        if (bonus.Count > 0)
+        {
+            sections.Add(("OBJECTIVES", bonus));
+        }
+
+        sections.Add(("KNOWN THREATS", threats.Count > 0 ? threats : new List<string> { None }));
+        if (terms.Count > 0)
+        {
+            sections.Add(("TERMS", terms));
+        }
+
+        return sections;
     }
 }

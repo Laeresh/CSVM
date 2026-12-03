@@ -91,9 +91,9 @@ public sealed class CareerSortieDraft
         : Contract is not { } c ? null
         : CareerPorts.PlaceOf(c.Generated) ?? Port(CareerSorties.ChapterOf(c));
 
-    /// <summary>The briefing's lines, the generated text in the campaign's manner, the employer and the target
-    /// under the first (C23). Over a generated world, the place comes second. The last says whether the gang's zeppelin is
-    /// on the map, near the mooring.</summary>
+    /// <summary>The briefing's lines: the employer's story alone where the prose pool has one. Else the generated text in
+    /// the campaign's manner, the employer and the target under the first (C23). Over a generated world, the place comes
+    /// second. The last says whether the gang's zeppelin is on the map, near the mooring.</summary>
     public IReadOnlyList<string> Briefing
     {
         get
@@ -108,17 +108,16 @@ public sealed class CareerSortieDraft
                 return new[] { "No sortie could be generated from this chapter's data." };
             }
 
-            // The employer's story leads, its briefing words added; it says where to go, so the area's bearing goes.
-            string? pitch = Contract is { } c ? Pitch(c) : null;
-            var lines = CareerBriefing.Lines(Mission, area: pitch == null).ToList();
+            // The employer's story says the job, its sides and where to go, so it stands alone.
+            if (Contract is { } c && Pitch(c) is { } pitch)
+            {
+                return new[] { pitch };
+            }
+
+            var lines = CareerBriefing.Lines(Mission).ToList();
             if (Sides() is { } sides)
             {
                 lines.Insert(1, sides);
-            }
-
-            if (pitch != null)
-            {
-                lines.Insert(0, pitch);
             }
 
             if (CareerPorts.PlaceOf(State.Jobs.ActiveContract?.Generated) is { } place)

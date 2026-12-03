@@ -125,11 +125,15 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     /// <inheritdoc/>
     public override bool Shows(OriginalScreen screen) => screen is OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage;
 
-    /// <summary>The report's lines for the shell's wheel and thumb drag.</summary>
+    /// <summary>The report's lines, or the salvage's items, for the shell's wheel, walk and thumb drag.</summary>
     public override void Lists(List<OriginalList> lists)
     {
         ArgumentNullException.ThrowIfNull(lists);
-        if (!Salvage && Router.Debrief is { } debrief)
+        if (Salvage && Career.Current is { } state)
+        {
+            lists.Add(_clip.List.List(state.Spoils.Salvage.Count, ItemPitch));
+        }
+        else if (!Salvage && Router.Debrief is { } debrief)
         {
             lists.Add(_report.List(Report(debrief).Count, LinePitch));
         }
@@ -336,9 +340,6 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         layers.AddPage(card, 0f);
     }
 
-    // A salvage item's band top.
-    private static float ItemY(int item) => CareerClipboard<DebriefSheet>.ListTop + (item * ItemPitch);
-
     // The draft the flown contract was briefed on, which the router's sortie host keeps; null for another contract's. A
     // Legends debrief takes the story mission's draft.
     private CareerSortieDraft? Chart() => Router.Debrief switch
@@ -368,18 +369,19 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         _report.ComposeBar(layers, report.Count, LinePitch);
     }
 
-    // Each listed item's TAKE and SELL cells, then DONE.
+    // Each showing item's TAKE and SELL cells, then DONE.
     private void SalvageRows(List<OriginalRow> rows)
     {
         if (Career.Current is { } state)
         {
-            var items = CareerSalvageContent.Listed(state).ToList();
-            for (int i = 0; i < items.Count; i++)
+            var items = state.Spoils.Salvage;
+            foreach (int i in _clip.List.Shown(items.Count, ItemPitch))
             {
                 string at = i.ToString(CultureInfo.InvariantCulture);
-                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageTakePrefix + at, "TAKE", OriginalRowKind.ListRow, TakeX, ItemY(i), TakeWidth, ItemPitch - 6f,
+                float y = _clip.List.Y(i, ItemPitch);
+                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageTakePrefix + at, "TAKE", OriginalRowKind.ListRow, TakeX, y, TakeWidth, ItemPitch - 6f,
                     CareerSalvageContent.TakeRefusal(state, items[i]) == null, 0, null));
-                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageSellPrefix + at, CareerSalvageContent.SellText(state, items[i]), OriginalRowKind.ListRow, SellX, ItemY(i),
+                rows.Add(new OriginalRow(CareerSortieDebrief.SalvageSellPrefix + at, CareerSalvageContent.SellText(state, items[i]), OriginalRowKind.ListRow, SellX, y,
                     SellWidth, ItemPitch - 6f, true, 0, null));
             }
         }
@@ -397,10 +399,11 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
 
         CareerClipboard<DebriefSheet>.Heading(layers, "SALVAGE", CareerSalvageContent.PicksLine(state));
         float x = CareerClipboard<DebriefSheet>.WritingX;
-        var items = CareerSalvageContent.Listed(state).ToList();
-        for (int i = 0; i < items.Count; i++)
+        var items = state.Spoils.Salvage;
+        _clip.List.ComposeBar(layers, items.Count, ItemPitch);
+        foreach (int i in _clip.List.Shown(items.Count, ItemPitch))
         {
-            float y = ItemY(i);
+            float y = _clip.List.Y(i, ItemPitch);
             string? refusal = CareerSalvageContent.TakeRefusal(state, items[i]);
             Write(layers, CareerSalvageContent.Name(Career, items[i]), x, y + 2f, TakeX - x - 4f, RowSize, bold: true);
             if (refusal != null)

@@ -203,15 +203,32 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
                 Trade(state, items[pick], buy: true, ten);
                 break;
             case BuyAllKey:
-                Trade(state, items[pick], buy: true, int.MaxValue);
+            case SellAllKey:
+                Trade(state, items[pick], buy: row.Key == BuyAllKey, int.MaxValue);
+
+                // The button greys once all is traded, so a key or a pad goes back to the line.
+                if (!press.Pointer)
+                {
+                    FocusPick(state);
+                }
+
                 break;
             case SellKey:
                 Trade(state, items[pick], buy: false, ten);
                 break;
-            case SellAllKey:
-                Trade(state, items[pick], buy: false, int.MaxValue);
-                break;
         }
+    }
+
+    /// <summary>Back on a button returns to the picked line; elsewhere it is the router's, which closes the log.</summary>
+    public override bool Back()
+    {
+        if (Career.Current is not { } state || Chrome.Host.FocusedKey is not (BuyKey or BuyAllKey or SellKey or SellAllKey))
+        {
+            return false;
+        }
+
+        FocusPick(state);
+        return true;
     }
 
     /// <summary>The filter tabs, THE MARKET's table under its column heads; the pick's name, text, figures, facts and the
@@ -431,6 +448,17 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     {
         _ = buy ? CareerMarketContent.Buy(Career, state, item, count) : CareerMarketContent.Sell(Career, item, count);
         _built = null;
+    }
+
+    // The picked line's row, scrolled into view, takes the focus.
+    private void FocusPick(CareerState state)
+    {
+        var items = Items(state);
+        if (Pick(items) is { } pick)
+        {
+            _table.Reveal(pick, items.Count, RowPitch);
+            Chrome.Host.FocusKey(ItemRowPrefix + pick.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     private void PickItem(List<MarketItem> items, int index)
