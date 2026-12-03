@@ -291,6 +291,17 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 57. ☑ The Devastator's .30 silenced by a nose hit
 58. ☑ Part damage as a chance that rises with the zone's lost structure
 
+### Wave G, the co-op playtest notes
+
+59. ☐ A Legends act starts in co-op: the guest can ready
+60. ☐ The guest flies on after the goal is reached, with no black screen
+61. ☐ The guest sees the way out
+62. ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
+63. ☐ A borrowed zeppelin shows its mission's state on every machine
+64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
+65. ☐ Zeppelins fly at their route's height
+66. ☐ An empty ammunition line greyed on the chit
+
 ### Wave D, the controls
 
 31. ◐ The at-the-controls batch
@@ -1214,6 +1225,60 @@ with no structure left breaks everything it holds (career-loop decision 44).
 
 **Landed.** `GangFlight.BreakHitParts` keeps each zone's structure at its last roll (`HpSeen`) and rolls once per drop: each of the zone's muzzles and its engine at `BreakChance`, `1 - Hp / MaxHp`. A broken muzzle leaves the zone's list, so it breaks once; it drops out of its gun or silences a gun's last, and marks the gun damaged. The dice are one `System.Random` per plane seeded from `Rng.PartDamage` and the plane, rolled only on the machine that owns the plane, so a co-op guest's breaks reach the host in its report words as before. The log line carries the roll's chance. `career-sortie` grazes a wing with nothing broken, then empties it and every zone.
 
+# Wave G, the co-op playtest notes
+
+The user's notes from D31's co-op steps, flown with a friend as the guest over the master server.
+The host's logs are in the career worktree's `.scratch/logs/`; the guest's are not available, so each
+item starts from a loopback co-op reproduction. The user's wishes from the same run are parked
+issues: a downed co-op player's free camera, the guest's full debrief, and the guest's own pick of
+an AI wingman's plane or pilot.
+
+## G59 ☐ A Legends act starts in co-op: the guest can ready
+
+**Goal.** D31 step 10 failed: with a guest joined, the act's mission could not launch because the
+guest could not select ready. A guest readies and the host launches the act's mission, the guest in
+the hangar spare the host picked (decision 10, 11).
+
+## G60 ☐ The guest flies on after the goal is reached, with no black screen
+
+**Goal.** When the sortie's goal is reached the guest's screen goes black instead of flying on. The
+guest keeps flying to the way out as the host does, and the ending reaches both machines together.
+
+## G61 ☐ The guest sees the way out
+
+**Goal.** The guest gets no mission end point. The way out after the primary (E48), its HUD line and its
+marker, shows on every machine.
+
+## G62 ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
+
+**Goal.** The guest spawns directly next to enemies, and on the host its copy can stand on the
+captain's start point and collide with the captain on the first frame (#479). Every machine spawns
+the guest in its wingman slot from its first frame.
+
+## G63 ☐ A borrowed zeppelin shows its mission's state on every machine
+
+**Goal.** The guest sees the cargo zeppelin in the wrong animation state, and on the host a client
+defence over C4 shows a borrowed hull's destroyed and healthy meshes at once (#469). Every zeppelin a
+sortie borrows from another mission is posed by that mission's resets, the client's and the enemy's
+alike, on the host and on every guest.
+
+## G64 ☐ The guest sees the cutscenes, and no plane hangs in the air through them
+
+**Goal.** The guest does not see the cutscenes (the boarding film among them) while the host's plane and the AI
+wingmen hang still in the air on the guest's screen. Every machine plays the sortie's cutscenes, and no
+plane is left frozen in flight on any machine.
+
+## G65 ☐ Zeppelins fly at their route's height
+
+**Goal.** Zeppelins fly too low: a cargo zeppelin on C5's own world, and the zeppelins of a C6 sortie.
+A sortie's zeppelin flies at the height its route and its world give it, clear of the ground and the
+buildings.
+
+## G66 ☐ An empty ammunition line greyed on the chit
+
+**Goal.** On the armourer's chit it is hard to see which ammunition is empty. A load the hold has none
+of is greyed like any other unavailable line.
+
 # Wave D, the controls
 
 ## D31 ◐ The at-the-controls batch
@@ -1256,4 +1321,5 @@ fixed and the batch goes on; tuning notes go to the issues for after the landing
 **Verdicts.** Steps 1 to 8 pass. Step 5 passes, CM01 and CM02 with Jumping Jane in the hangar, and asks
 for the Legends briefing with its narration and animation (#474). Notes beside them: the refit
 blueprint flickers on a colour change (#475); a generated islands world's airfield is overgrown
-(#476). Steps 9 to 11 wait for a second machine.
+(#476). Step 9 passes. Step 10 fails: the act could not launch, the guest could not ready (G59).
+Wave G holds the co-op run's notes; step 11 waits.
