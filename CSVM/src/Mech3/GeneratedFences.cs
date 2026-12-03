@@ -26,6 +26,9 @@ public static class GeneratedFences
     // A pen's sides, its gate's half width and the ground it keeps from the models, the trees and the lane.
     private const float PenLong = 22f, PenShort = 16f, PenGateHalf = 2f, PenModelClear = 3f, PenTreeClear = 2.5f, PenTrackClear = 8f;
 
+    // The side of a tree cell; every clearance is under it.
+    private const float CellMetres = 4f;
+
     // TUNE. How far the meshes draw.
     private const float DrawMetres = 1800f;
 
@@ -103,14 +106,16 @@ public static class GeneratedFences
     {
         var steads = new List<Farmstead>();
         var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+        var trackNear = GeneratedSettlements.TrackNearCached(g);
         foreach (var farm in g.Settlements.Where(Fenced))
         {
             var yard = farm.Area;
             var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && yard.Grow(10f).HasPoint(new Vector2(o.Position.X, o.Position.Z)))
                 .Select(o => (o.Name, Box: Footprint(o))).ToList();
-            var near = trees.Select(t => new Vector2(t.At.X, t.At.Z)).Where(t => yard.Grow(10f).HasPoint(t)).ToList();
+            var near = Cells(trees.Select(t => new Vector2(t.At.X, t.At.Z)).Where(t => yard.Grow(10f).HasPoint(t)));
+            // Cheapest test first; each is pure, so the order moves no answer.
             bool Blocked(Vector2 p, float track, float tree, float model) =>
-                GeneratedSettlements.TrackNear(g, p, track) || near.Any(t => t.DistanceTo(p) < tree) || models.Any(m => m.Box.Grow(model).HasPoint(p));
+                models.Exists(m => m.Box.Grow(model).HasPoint(p)) || TreeNear(near, p, tree) || trackNear(p, track);
             int hash = Hash(g.Seed, farm.Centre);
             bool derelict = farm.Kind != GeneratedSettlements.Farm;
 
@@ -281,13 +286,44 @@ public static class GeneratedFences
         return (spans, posts, props);
     }
 
+    // Trees filed by CellMetres square, so a clearance check reads only the cells round its point, not every tree by
+    // the yard. The pen search checks many thousands of points a farm.
+    private static Dictionary<(int, int), List<Vector2>> Cells(IEnumerable<Vector2> trees)
+    {
+        var cells = new Dictionary<(int, int), List<Vector2>>();
+        foreach (var t in trees)
+        {
+            var key = ((int)MathF.Floor(t.X / CellMetres), (int)MathF.Floor(t.Y / CellMetres));
+            if (!cells.TryGetValue(key, out var list))
+                cells[key] = list = new List<Vector2>();
+            list.Add(t);
+        }
+        return cells;
+    }
+
+    // Whether a tree stands within clear of p. Every clearance is under CellMetres, so the eight cells round p's hold them all.
+    private static bool TreeNear(Dictionary<(int, int), List<Vector2>> cells, Vector2 p, float clear)
+    {
+        int cx = (int)MathF.Floor(p.X / CellMetres), cz = (int)MathF.Floor(p.Y / CellMetres);
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (cells.TryGetValue((cx + dx, cz + dz), out var list) && list.Exists(t => t.DistanceTo(p) < clear))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     // A point a fraction t of the way round a rectangle's sides.
     private static Vector2 Around(Rect2 r, float t)
     {
-        var c = new[] { r.Position, new Vector2(r.End.X, r.Position.Y), r.End, new Vector2(r.Position.X, r.End.Y) };
+        // No corner array: the pen search calls this for every point it tries.
+        Vector2 Corner(int k) => k switch { 0 => r.Position, 1 => new Vector2(r.End.X, r.Position.Y), 2 => r.End, _ => new Vector2(r.Position.X, r.End.Y) };
         float s = t * 4f;
         int side = Math.Min(3, (int)s);
-        return c[side].Lerp(c[(side + 1) % 4], s - side);
+        return Corner(side).Lerp(Corner((side + 1) % 4), s - side);
     }
 
     private static StandardMaterial3D Material(string texture, Color fallback)

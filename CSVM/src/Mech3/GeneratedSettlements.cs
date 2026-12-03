@@ -209,6 +209,39 @@ public static class GeneratedSettlements
         return false;
     }
 
+    // TrackNear for many points on one grid: each quad's window of tracked sides is read from the grid once, then
+    // only those sides are measured. Same sides, same sums, so the same answer.
+    internal static Func<Vector2, float, bool> TrackNearCached(GeneratedWorld.Grid g)
+    {
+        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+        var windows = new Dictionary<(int, int, int), List<(Vector2 A, Vector2 B)>>();
+        return (p, metres) =>
+        {
+            int cx = (int)MathF.Floor((p.X - low.X) / Q), cz = (int)MathF.Floor((p.Y - low.Y) / Q);
+            int reach = (int)MathF.Ceiling(metres / Q) + 1;
+            if (!windows.TryGetValue((cx, cz, reach), out var sides))
+            {
+                windows[(cx, cz, reach)] = sides = new List<(Vector2, Vector2)>();
+                for (int qz = cz - reach; qz <= cz + reach; qz++)
+                {
+                    for (int qx = cx - reach; qx <= cx + reach; qx++)
+                    {
+                        if (g.TrackAt(qx, qz, 1, 0))
+                            sides.Add((low + (new Vector2(qx + 1, qz) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)));
+                        if (g.TrackAt(qx, qz, 0, 1))
+                            sides.Add((low + (new Vector2(qx, qz + 1) * Q), low + (new Vector2(qx + 1, qz + 1) * Q)));
+                    }
+                }
+            }
+            foreach (var (a, b) in sides)
+            {
+                if (Distance(p, a, b) < metres)
+                    return true;
+            }
+            return false;
+        };
+    }
+
     // The quarter-quarter lines strictly between two section lines, each a farm spot on the section line.
     private static IEnumerable<Frame> Spots(IReadOnlyList<(int Edge, int Level)> lines, int lo, int hi, Func<int, Frame> at) =>
         lines.Where(l => l.Level < 2 && l.Edge > lo + 1 && l.Edge < hi - 1).Select(l => at(l.Edge));

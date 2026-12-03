@@ -19,6 +19,9 @@ public class GeneratedSettlementSitesTests
 
     private static readonly Contract Strike = new(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, 1);
 
+    // Worlds solved once by biome, seed and pins, for this class's tests, which xunit runs one at a time.
+    private static readonly Dictionary<(string?, int, string), (GeneratedWorld.Grid Grid, SiteCatalogue Sites)> Worlds = new();
+
     /// <summary>A Plains catalogue offers every town and pirate base the grid laid. It names each town's elevator as a landmark
     /// circled by a route of its own, which a patrol flies. The desert and the islands offer none and keep their landmarks.</summary>
     [Fact]
@@ -26,8 +29,7 @@ public class GeneratedSettlementSitesTests
     {
         foreach (int seed in new[] { 1, 3 })
         {
-            var grid = GeneratedWorld.Solve(Plains, seed)!;
-            var sites = GeneratedSites.From(grid);
+            var (grid, sites) = World(Plains, seed);
             var laid = grid.Settlements.Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base).ToList();
             Assert.Equal(laid.Select(s => (s.Kind, s.Centre.X, s.Centre.Y)), sites.Settlements.Select(s => (s.Kind, s.Position.X, s.Position.Z)));
             Assert.Contains(sites.Settlements, s => s.Kind == GeneratedSettlements.Base);
@@ -52,8 +54,7 @@ public class GeneratedSettlementSitesTests
         {
             for (int seed = 1; seed <= 3; seed++)
             {
-                var grid = GeneratedWorld.Solve(tiles, seed)!;
-                var sites = GeneratedSites.From(grid);
+                var (grid, sites) = World(tiles, seed);
                 Assert.Empty(sites.Settlements);
                 Assert.Equal(grid.Landmarks.Select(l => l.Kind), sites.Landmarks.Select(l => l.Kind));
             }
@@ -65,8 +66,7 @@ public class GeneratedSettlementSitesTests
     [Fact]
     public void SettlementsAreDrawnOnTheirOwnStream()
     {
-        var grid = GeneratedWorld.Solve(Plains, 3, GeneratedSites.PinsFor(Strike, Plains, false, 3))!;
-        var sites = GeneratedSites.From(grid);
+        var (_, sites) = World(Plains, 3, GeneratedSites.PinsFor(Strike, Plains, false, 3));
         var none = sites.WithSettlements(Array.Empty<SettlementSite>());
         var seeds = Enumerable.Range(1, 120).Select(s => Strike with { Seed = (ulong)s }).ToList();
         var strikes = seeds.Select(c => MissionGenerator.SettlementFor(c, sites)?.Kind).ToList();
@@ -92,13 +92,19 @@ public class GeneratedSettlementSitesTests
     /// Every model within its radius is that base's, tents and crates among them. A strike on a town and a ground defence
     /// at one stand the sortie's buildings inside the town's square, the placer dropping none.</summary>
     [Fact]
-    public void BasesAndTownsHoldTheirSorties()
+    public void BasesAndTownsHoldTheirSorties() => SortiesHold(3);
+
+    /// <summary><see cref="BasesAndTownsHoldTheirSorties"/> on worlds 3 and 13. Release tier. World 3 alone flies two base
+    /// and two town strikes and two town ground defences.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void BasesAndTownsHoldTheirSortiesOverManySeeds() => SortiesHold(3, 13);
+
+    private static void SortiesHold(params int[] seeds)
     {
-        foreach (int seed in new[] { 3, 13 })
+        foreach (int seed in seeds)
         {
             int camps = 0, towns = 0;
-            // One solve per set of pins: a ground defence pins nothing, so its contracts share one world.
-            var worlds = new Dictionary<string, (GeneratedWorld.Grid Grid, SiteCatalogue Sites)>();
             foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
             {
                 // Two of each kind per job, so a ground defence flies to a town though the strikes already have two.
@@ -107,14 +113,8 @@ public class GeneratedSettlementSitesTests
                 {
                     if (held.GetValueOrDefault(GeneratedSettlements.Base) >= 2 && held.GetValueOrDefault(GeneratedSettlements.Town) >= 2)
                         break;
-                    var pins = GeneratedSites.PinsFor(c, Plains, false, seed);
-                    string key = string.Join(";", pins);
-                    if (!worlds.TryGetValue(key, out var world))
-                    {
-                        var solved = GeneratedWorld.Solve(Plains, seed, pins)!;
-                        worlds[key] = world = (solved, GeneratedSites.From(solved));
-                    }
-                    var (grid, sites) = world;
+                    // A ground defence pins nothing, so its contracts share one world.
+                    var (grid, sites) = World(Plains, seed, GeneratedSites.PinsFor(c, Plains, false, seed));
                     if (MissionGenerator.SettlementFor(c, sites) is not { } site || held.GetValueOrDefault(site.Kind) >= 2)
                         continue;
                     held[site.Kind] = held.GetValueOrDefault(site.Kind) + 1;
@@ -148,6 +148,17 @@ public class GeneratedSettlementSitesTests
             }
             Assert.True(camps > 0 && towns > 0, $"seed {seed}: {camps} base and {towns} town sorties");
         }
+    }
+
+    private static (GeneratedWorld.Grid Grid, SiteCatalogue Sites) World(SeamTiles tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null)
+    {
+        var key = (tiles.Profile?.Biome, seed, string.Join(";", pins ?? Array.Empty<TileSolver.Pin>()));
+        if (!Worlds.TryGetValue(key, out var world))
+        {
+            var grid = GeneratedWorld.Solve(tiles, seed, pins)!;
+            Worlds[key] = world = (grid, GeneratedSites.From(grid));
+        }
+        return world;
     }
 
     // The grid as the placer reads the built world: its height, its sea quads as water, its paving and objects as occupied.
