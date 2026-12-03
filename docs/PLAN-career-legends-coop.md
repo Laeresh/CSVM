@@ -301,6 +301,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
 65. ☐ Zeppelins fly at their route's height
 66. ☐ An empty ammunition line greyed on the chit
+67. ☐ A HANGAR button on the hold's page
 
 ### Wave D, the controls
 
@@ -1242,12 +1243,14 @@ the hangar spare the host picked (decision 10, 11).
 ## G60 ☐ The guest flies on after the goal is reached, with no black screen
 
 **Goal.** When the sortie's goal is reached the guest's screen goes black instead of flying on. The
-guest keeps flying to the way out as the host does, and the ending reaches both machines together.
+guest keeps flying to the way out as the host does. The first human to cross the way out ends the
+sortie for every machine (the user's call), and the ending reaches all of them together.
 
 ## G61 ☐ The guest sees the way out
 
-**Goal.** The guest gets no mission end point. The way out after the primary (E48), its HUD line and its
-marker, shows on every machine.
+**Goal.** The guest gets no mission end point, and on a cargo raid no marker on the transport's dock.
+The way out after the primary (E48), its HUD line and its marker, and the boarding point's objective
+marker show on every machine. The first human to cross the way out ends the sortie on every machine.
 
 ## G62 ☐ The guest spawns in its wingman slot, clear of the captain and the enemies
 
@@ -1265,8 +1268,9 @@ alike, on the host and on every guest.
 ## G64 ☐ The guest sees the cutscenes, and no plane hangs in the air through them
 
 **Goal.** The guest does not see the cutscenes (the boarding film among them) while the host's plane and the AI
-wingmen hang still in the air on the guest's screen. Every machine plays the sortie's cutscenes, and no
-plane is left frozen in flight on any machine.
+wingmen hang still in the air on the guest's screen. As the story campaign's co-op does, every machine
+plays the sortie's films, flight waits for all, a skip by any seat ends the film for everyone, and
+every plane resumes where the film leaves it, none frozen in flight on any machine.
 
 ## G65 ☐ Zeppelins fly at their route's height
 
@@ -1277,7 +1281,13 @@ buildings.
 ## G66 ☐ An empty ammunition line greyed on the chit
 
 **Goal.** On the armourer's chit it is hard to see which ammunition is empty. A load the hold has none
-of is greyed like any other unavailable line.
+of is greyed and the left/right cycle skips it; a kept load that ran dry shows Slug.
+
+## G67 ☐ A HANGAR button on the hold's page
+
+**Goal.** With the hold open there is no way back to the hangar, and the hold button still shows. While
+the hold is open a HANGAR button sits on the left and turns back to the hangar, and the hold button
+is hidden.
 
 # Wave D, the controls
 
