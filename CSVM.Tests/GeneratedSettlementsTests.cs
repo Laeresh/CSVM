@@ -119,47 +119,93 @@ public class GeneratedSettlementsTests
         Assert.All(beside.Where(c => g.YardField(c.P.X, c.P.Y) <= -GeneratedWorld.YardEdgeMetres), c => Assert.False(Covered(c.P), $"no cover past the overlay at {c.P}"));
     }
 
-    /// <summary>On a drought world the scour runs from the fields into a lot's prairie up to its noisy clearing. It carries
-    /// on across a fielded side and never reaches the gravel or its overlay.</summary>
+    /// <summary>A lot's cleared fields run back in up to its noisy margin round the gravel. The run-in field has no step at a
+    /// cell or quad bound, carries on across an untracked side from a field, and forms no island. Nothing runs in under a model.</summary>
     [Fact]
-    public void DroughtScourRunsIntoALotToItsClearing()
+    public void FieldsRunIntoALotToItsMargin()
     {
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
-        int scoured = 0, cleared = 0, sides = 0;
-        foreach (int seed in Enumerable.Range(1, 8))
+        int ran = 0, margin = 0, sides = 0;
+        foreach (int seed in Enumerable.Range(1, 5))
         {
             var g = GeneratedWorld.Solve(plains, seed)!;
-            if (!g.Drought)
-                continue;
             int n = (int)MathF.Round(2f * g.HalfExtent / Q);
             float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
-            foreach (var (qx, qz) in Enumerable.Range(0, n * n).Select(k => (k % n, k / n)).Where(q => g.Clearing(q.Item1, q.Item2) != null))
+            var lots = Enumerable.Range(0, n * n).Select(k => (X: k % n, Z: k / n)).Where(q => g.RunIn(q.X, q.Z) != null).ToHashSet();
+            foreach (var (qx, qz) in lots)
             {
-                for (int k = 0; k < 32 * 32; k++)
+                // No step: across each inner cell line, and against a run-in neighbour on the shared side.
+                for (float s = 1f; s < Q; s += 2f)
                 {
-                    float x = x0 + (qx * Q) + ((k % 32) + 0.5f) * 2f, z = z0 + (qz * Q) + ((k / 32) + 0.5f) * 2f;
-                    bool scour = g.ScouredAt(x, z);
-                    scoured += scour ? 1 : 0;
-                    cleared += !scour && g.QuadScour(x, z, qx, qz) >= 0f && g.YardField(x, z) <= -GeneratedWorld.YardEdgeMetres ? 1 : 0;
-                    Assert.False(scour && g.YardField(x, z) > -GeneratedWorld.YardEdgeMetres, $"seed {seed}: scour on the gravel at {x},{z}");
+                    for (float c = GeneratedWorld.YardCell; c < Q; c += GeneratedWorld.YardCell)
+                    {
+                        float lx = x0 + (qx * Q), lz = z0 + (qz * Q);
+                        Assert.InRange(g.RunInField(lx + c - 0.01f, lz + s, qx, qz) - g.RunInField(lx + c + 0.01f, lz + s, qx, qz), -0.5f, 0.5f);
+                        Assert.InRange(g.RunInField(lx + s, lz + c - 0.01f, qx, qz) - g.RunInField(lx + s, lz + c + 0.01f, qx, qz), -0.5f, 0.5f);
+                    }
                 }
-                // Across a fielded side with no track and no gravel near, the scour carries straight on.
                 foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
                 {
-                    if (g.FieldAt(qx + dx, qz + dz) == GeneratedWorld.Field.None || g.YardAt(qx + dx, qz + dz) || g.TrackAt(qx, qz, dx, dz))
+                    if (g.TrackAt(qx, qz, dx, dz))
                         continue;
-                    for (float s = 4f; s < Q; s += 8f)
+                    bool lot = lots.Contains((qx + dx, qz + dz)), field = g.FieldAt(qx + dx, qz + dz) != GeneratedWorld.Field.None && !g.YardAt(qx + dx, qz + dz);
+                    for (float s = 2f; s < Q; s += 4f)
                     {
-                        float x = x0 + (qx * Q) + (dx != 0 ? (dx > 0 ? Q - 0.5f : 0.5f) : s), z = z0 + (qz * Q) + (dz != 0 ? (dz > 0 ? Q - 0.5f : 0.5f) : s);
-                        if (g.YardField(x, z) > -GeneratedWorld.YardEdgeMetres || MathF.Abs(g.QuadScour(x + (1f * dx), z + (1f * dz), qx + dx, qz + dz)) < 0.002f)
-                            continue;
-                        sides++;
-                        Assert.True(g.QuadScour(x + (1f * dx), z + (1f * dz), qx + dx, qz + dz) >= 0f == g.ScouredAt(x, z), $"seed {seed}: the scour stops at the lot side at {x},{z}");
+                        float x = x0 + (qx * Q) + (dx != 0 ? (dx > 0 ? Q : 0f) : s), z = z0 + (qz * Q) + (dz != 0 ? (dz > 0 ? Q : 0f) : s);
+                        if (lot && g.LotFieldAt(qx + dx, qz + dz) == g.LotFieldAt(qx, qz))
+                            Assert.InRange(g.RunInField(x, z, qx, qz) - g.RunInField(x, z, qx + dx, qz + dz), -0.5f, 0.5f);
+                        if (field && g.YardField(x - (0.5f * dx), z - (0.5f * dz), qx, qz) <= -GeneratedWorld.YardEdgeMetres)
+                        {
+                            sides++;
+                            Assert.True(g.RunsIn(x - (0.5f * dx), z - (0.5f * dz), qx, qz), $"seed {seed}: the field stops at the lot side at {x},{z}");
+                        }
                     }
                 }
             }
+
+            // Islands: a run-in patch reaches a side of its lot quads where the next quad runs none in.
+            var cells = new Dictionary<(int I, int J), bool>();
+            foreach (var (qx, qz) in lots)
+            {
+                for (int k = 0; k < 32 * 32; k++)
+                {
+                    int i = (qx * 32) + (k % 32), j = (qz * 32) + (k / 32);
+                    bool r = g.RunsIn(x0 + ((i + 0.5f) * 2f), z0 + ((j + 0.5f) * 2f), qx, qz);
+                    cells[(i, j)] = r;
+                    ran += r ? 1 : 0;
+                    margin += r ? 0 : 1;
+                }
+            }
+            var seen = new HashSet<(int, int)>();
+            foreach (var start in cells.Where(c => c.Value).Select(c => c.Key))
+            {
+                if (!seen.Add(start))
+                    continue;
+                bool open = false; int size = 0;
+                var stack = new Stack<(int I, int J)>(new[] { start });
+                while (stack.Count > 0)
+                {
+                    var (i, j) = stack.Pop(); size++;
+                    foreach (var (di, dj) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        // A tracked side is a lot's side too: the field ends at the track.
+                        bool track = (i + di) >> 5 != i >> 5 || (j + dj) >> 5 != j >> 5 ? g.TrackAt(i >> 5, j >> 5, di, dj) : false;
+                        if (track || !cells.TryGetValue((i + di, j + dj), out bool r))
+                            open = true;
+                        else if (r && seen.Add((i + di, j + dj)))
+                            stack.Push((i + di, j + dj));
+                    }
+                }
+                Assert.True(open, $"seed {seed}: a run-in island at {x0 + (start.I * 2f)},{z0 + (start.J * 2f)} quad {start.I >> 5},{start.J >> 5} size {size}");
+            }
+
+            foreach (var o in g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind))
+            {
+                var box = Box(o);
+                Assert.DoesNotContain(Corners(box).Append(box.GetCenter()), c => g.FieldUnder(c.X, c.Y) != GeneratedWorld.Field.None);
+            }
         }
-        Assert.True(scoured > 0 && cleared > 0 && sides > 0, $"lot scour {scoured}, cleared {cleared}, fielded sides {sides}");
+        Assert.True(ran > 0 && margin > 0 && sides > 0, $"run in {ran}, margin {margin}, fielded sides {sides}");
     }
 
     /// <summary>A concrete elevator's painted-name variant is still the elevator: its footprint, hit points and wreck.</summary>
