@@ -18,6 +18,8 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed class SoundArchive : IDisposable
 {
+    private const int LoopGuardFrames = 8;
+
     private readonly SoundZbd? _zbd;
     private readonly string? _zipPath;
     private readonly string? _dir;
@@ -140,8 +142,17 @@ public sealed class SoundArchive : IDisposable
     {
         if (looped)
             wav.CloseLoopSeam();
-        var data = new byte[wav.Samples.Length * 2];
-        Buffer.BlockCopy(wav.Samples, 0, data, 0, data.Length);
+
+        // The engine's resampler reads a frame or two outside the loop at each wrap, and plays what
+        // it finds as a click. So a loop carries its own end before its start and its start after
+        // its end, and the loop points sit inside that.
+        int body = wav.Samples.Length * 2;
+        int guard = looped ? Math.Min(LoopGuardFrames, wav.Frames) * wav.Channels * 2 : 0;
+        var data = new byte[guard + body + guard];
+        Buffer.BlockCopy(wav.Samples, 0, data, guard, body);
+        Buffer.BlockCopy(data, body, data, 0, guard);
+        Buffer.BlockCopy(data, guard, data, guard + body, guard);
+        int guardFrames = guard / (wav.Channels * 2);
         return new AudioStreamWav
         {
             Data = data,
@@ -149,7 +160,8 @@ public sealed class SoundArchive : IDisposable
             MixRate = wav.SampleRate,
             Stereo = wav.Channels == 2,
             LoopMode = looped ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
-            LoopEnd = wav.Frames,
+            LoopBegin = guardFrames,
+            LoopEnd = guardFrames + wav.Frames,
         };
     }
 
