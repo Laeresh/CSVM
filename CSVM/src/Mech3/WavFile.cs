@@ -129,6 +129,66 @@ public sealed class WavFile
         return wav;
     }
 
+    /// <summary>Whether the sound holds one level throughout: half a second to ten seconds long,
+    /// no 50 ms stretch more than 12 dB under the loudest. An engine or wind loop is; a gun's
+    /// shot and decay, a beeper's tone and silence and a music track are not.</summary>
+    public bool IsSteady()
+    {
+        int window = SampleRate / 20;
+        if (window < 1 || Frames < window * 10 || Frames > SampleRate * 10)
+            return false;
+        double quietest = double.MaxValue, loudest = 0;
+        for (int start = 0; start + window <= Frames; start += window)
+        {
+            double power = 0;
+            for (int i = start * Channels; i < (start + window) * Channels; i++)
+                power += (double)Samples[i] * Samples[i];
+            quietest = Math.Min(quietest, power);
+            loudest = Math.Max(loudest, power);
+        }
+        return quietest * 16 >= loudest;
+    }
+
+    /// <summary>Makes a whole-length loop wrap without a pop. The shipped external engine loops
+    /// and the wind loop need it, and the original plays their pop. A steady sound
+    /// (<see cref="IsSteady"/>) loses its last 50 ms, crossfaded at equal power into its start.
+    /// Any other keeps its shape: half the end-to-start jump is ramped out of the tail and half
+    /// into the head, over 10 ms each.</summary>
+    public void CloseLoopSeam()
+    {
+        if (IsSteady())
+        {
+            int fade = SampleRate / 20, kept = Frames - fade;
+            for (int i = 0; i < fade * Channels; i++)
+            {
+                // Frame 0 becomes the frame after the last one kept, so the wrap continues the file.
+                var (sin, cos) = MathF.SinCos(MathF.PI / 2 * (i / Channels) / fade);
+                float mixed = (Samples[i] * sin) + (Samples[(kept * Channels) + i] * cos);
+                Samples[i] = (short)Math.Clamp(MathF.Round(mixed), short.MinValue, short.MaxValue);
+            }
+            Array.Resize(ref Samples, kept * Channels);
+            return;
+        }
+
+        int frames = Frames;
+        int ramp = Math.Min(SampleRate / 100, frames / 4);
+        if (ramp < 1)
+            return;
+        for (int c = 0; c < Channels; c++)
+        {
+            float half = (Samples[c] - Samples[((frames - 1) * Channels) + c]) / 2f;
+            for (int i = 0; i < ramp; i++)
+            {
+                float gain = half * (ramp - i) / ramp; // full at the seam, zero one ramp away
+                Nudge((i * Channels) + c, -gain);
+                Nudge(((frames - 1 - i) * Channels) + c, gain);
+            }
+        }
+
+        void Nudge(int index, float by) =>
+            Samples[index] = (short)Math.Clamp(MathF.Round(Samples[index] + by), short.MinValue, short.MaxValue);
+    }
+
     private static short[] DecodeMsAdpcm(byte[] d, int offset, int length, int channels,
         int blockAlign, int samplesPerBlock, short[] coef1, short[] coef2, int factSamples)
     {
