@@ -63,8 +63,10 @@ internal static class SoundPackSuites
         string overridePath = Path.Combine(folder, HdSounds.OverrideName);
         File.WriteAllText(overridePath, FormattableString.Invariant(
             $"{{ \"_about\": \"a generated pack\", \"enginePitchFull\": {OverridePitchFull}, \"hitConfirmPitch\": {OverrideConfirmPitch}, \"volume\": {{ \"{engineDef.Name}\": {OverrideVolume} }}, \"range\": {{ \"{engineDef.WavName.ToUpperInvariant()}\": {OverrideRange} }} }}"));
-        byte[] packData = new byte[samples.Length * 2];
-        Buffer.BlockCopy(samples, 0, packData, 0, packData.Length);
+        // A looped stream holds the file with its seam closed and guard frames around it.
+        byte[] PackData(bool looped) => SoundArchive.WavStream(
+            new WavFile { Channels = 1, SampleRate = PackRate, Samples = (short[])samples.Clone() }, looped).Data;
+        byte[] packData = PackData(false), packLoop = PackData(true);
 
         var packWas = HdSounds.Current;
         bool wasEnhanced = SoundModeSetting.EnhancedOn, wasConfirm = SoundModeSetting.HitConfirmOn;
@@ -73,7 +75,8 @@ internal static class SoundPackSuites
         using var pack = HdSounds.Open(root, "HDSounds");
         try
         {
-            bool IsPack(AudioStream? s) => s is AudioStreamWav w && w.MixRate == PackRate && w.Data.SequenceEqual(packData);
+            bool IsPack(AudioStream? s) => s is AudioStreamWav w && w.MixRate == PackRate
+                && (w.Data.SequenceEqual(packData) || w.Data.SequenceEqual(packLoop));
 
             SoundModeSetting.EnhancedOn = true;
             ctx.Check(archive.Find(engineDef.WavName, engineDef.Looped) is { } plain && !IsPack(plain),
