@@ -149,6 +149,9 @@ internal sealed class CareerLogbookChrome
     /// <summary>The paler ink of a row that is off and of the lines under a row.</summary>
     internal static BoardTint Faded { get; } = new(104, 86, 64);
 
+    /// <summary>The palest ink, of a chit's load the hold cannot fill. It drops back from the <see cref="Faded"/> column heads (G66).</summary>
+    internal static BoardTint Spent { get; } = new(168, 152, 126);
+
     /// <summary>The red ink of a refusal.</summary>
     internal static BoardTint Alarm { get; } = new(150, 32, 22);
 

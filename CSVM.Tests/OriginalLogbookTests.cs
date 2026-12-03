@@ -1830,7 +1830,7 @@ public class OriginalLogbookTests
         });
         Press(shell, CareerSortieFlightCheck.LoadKey(1));
         var lines = shell.Compose().Overlays.SelectMany(o => o.Lines).ToList();
-        Assert.Equal(CareerLogbookChrome.Faded, Assert.Single(lines, l => l.Text == career.RocketLabel(ChitRocket)).Colour);
+        Assert.Equal(CareerLogbookChrome.Spent, Assert.Single(lines, l => l.Text == career.RocketLabel(ChitRocket)).Colour);
         Assert.Equal(CareerLogbookChrome.Ink, Assert.Single(lines, l => l.Text == "Right wing 1").Colour);
     }
 

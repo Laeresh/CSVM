@@ -783,7 +783,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             bool buttons = pad && mounts[i] == _mount;
             var load = ammo.Combo(mounts[i])!;
             TableLine(layers, MountColumns, 2, MountY(i), new[] { ammo.Mount(mounts[i]), buttons ? string.Empty : load.Text,
-                count.ToString(CultureInfo.InvariantCulture) }, load.IsAllowed(load.Selected) ? Ink : Faded, bold: mounts[i] == _mount);
+                count.ToString(CultureInfo.InvariantCulture) }, load.IsAllowed(load.Selected) ? Ink : Spent, bold: mounts[i] == _mount);
             if (buttons)
             {
                 PadButtons(layers, load.Text, MountY(i));
@@ -825,7 +825,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             string price = line is { } bought ? (bought.Kind == AmmoKind.Slug ? "free" : CareerWords.Money(PortShelf.LotPrice(bought, tunes)) + "/100")
                 : rocket != null ? CareerWords.Money(tunes.RocketPrice(rocket)) : string.Empty;
             TableLine(layers, HoldColumns, 1, y, new[] { field.Entries[e], Figure(data?.ArmorDamage), Figure(data?.HealthDamage),
-                guns ? Figure(data?.FireRate, "/s") : Figure(data?.ImpactProximity, " m"), left, price }, field.IsAllowed(e) ? Ink : Faded, bold: e == field.Selected);
+                guns ? Figure(data?.FireRate, "/s") : Figure(data?.ImpactProximity, " m"), left, price }, field.IsAllowed(e) ? Ink : Spent, bold: e == field.Selected);
         }
 
         _hold.ComposeBar(layers, field.Entries.Count, LinePitch);
