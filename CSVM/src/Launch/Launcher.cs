@@ -2272,7 +2272,7 @@ public partial class Launcher : Node3D
             ? _net.TakeCareerCoopLaunch(legends.Net, planes, fits, customs, legends.Sortie, null, legends.Spares ?? System.Array.Empty<CareerSeatSpec>())
             : legends.Sortie;
         // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
-        OpenCareer()?.MarkLaunch(legends.MissionSeq, sortie);
+        _ = legends.Order is { } order ? OpenCareer()?.MarkLaunch(order, legends.MissionSeq) : OpenCareer()?.MarkLaunch(legends.MissionSeq, sortie);
         _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, sortie, planes, fits, customs);
         _net.TellCareer(_spec);
         StepSortieSeed();
@@ -2315,11 +2315,17 @@ public partial class Launcher : Node3D
         _careerFlown = null;
         if (_legendsFlown)
         {
-            // The act's mission page and debrief are C22's; the flight lands where it launched from.
             _legendsFlown = false;
             // An Ironman quit is the saved launch's failure, as a contract's is.
             ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
             var legends = OpenCareer()?.CompleteLegends(ending.Result);
+            if (legends is { Flown: { } spent })
+            {
+                // The act's debrief (C22), FLY AGAIN offered on a failure as a contract's is.
+                bool retry = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
+                _exitDestination = new CareerDebriefReturn(null, ending, spent, retry, legends);
+            }
+
             Log.Info("core", $"legends: {(legends == null ? "no running act took the result" : $"result applied and saved, fee {legends.Fee + legends.Bonus}, {legends.Flown?.Wrecked.Count ?? 0} wreck(s)")}");
             _pendingCareerEnding = ending;
             return;

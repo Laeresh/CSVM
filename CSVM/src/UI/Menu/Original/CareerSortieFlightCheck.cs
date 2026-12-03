@@ -186,7 +186,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
 
             rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 0, 2, true));
-            rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, "LAUNCH", 1, 2, draft.Order(out _) != null));
+            rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 1, 2, Launch(draft).Live));
             return;
         }
 
@@ -202,7 +202,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
 
         int plaques = Router.Door != null ? 3 : 2;
-        rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, "LAUNCH", 0, plaques, draft.Order(out _) != null));
+        rows.Add(CareerClipboard<FlightSheet>.Plaque(LaunchKey, Launch(draft).Label, 0, plaques, Launch(draft).Live));
         rows.Add(CareerClipboard<FlightSheet>.Plaque(BriefingKey, "BRIEFING", 1, plaques, true));
         if (Router.Door is { } door)
         {
@@ -323,7 +323,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     /// <summary>The briefing's pins on the same chart.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
-        if (Router.Draft?.Mission is { } mission)
+        if (Router.Draft?.Story is { } story)
+        {
+            CareerSortieBriefing.ComposeStory(window, layers, story);
+        }
+        else if (Router.Draft?.Mission is { } mission)
         {
             CareerSortieBriefing.ComposePins(window, layers, mission, Chrome.Motion);
         }
@@ -436,9 +440,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             Write(layers, (seat + 1).ToString(CultureInfo.InvariantCulture), left, y + 2f, NumberWidth, RowSize, bold: true);
             if (seat >= draft.Picks.Count)
             {
-                // The draft seats no more: a duel flies the captain alone, else no other plane can fly.
-                bool duel = draft.State.Jobs.ActiveContract?.Job == JobType.Duel;
-                Write(layers, duel ? "Empty: a duel flies the captain alone." : "Empty: no other plane can fly.", pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
+                // The draft seats no more: a story mission authors no more seats, a duel flies the captain alone, else no
+                // other plane can fly.
+                string empty = seat >= draft.Seats && draft.Story != null ? "Empty: the mission has no seat for it."
+                    : draft.State.Jobs.ActiveContract?.Job == JobType.Duel ? "Empty: a duel flies the captain alone." : "Empty: no other plane can fly.";
+                Write(layers, empty, pilot.X + 2f, y + 2f, right - pilot.X, DetailSize, bold: false, Faded);
                 continue;
             }
 
@@ -741,4 +747,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
         _hold.ComposeBar(layers, field.Entries.Count, LinePitch);
     }
+
+    // LAUNCH, greyed while the picks make no order. A Legends launch whose co-op guests lack a spare greys too, worded as its
+    // refusal (C23's "No spare plane for every guest").
+    private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
+        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false) : ("LAUNCH", true);
 }

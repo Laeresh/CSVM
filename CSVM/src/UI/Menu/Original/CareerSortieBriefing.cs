@@ -183,10 +183,68 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         }
     }
 
-    /// <summary>The sortie's pins (<see cref="ComposePins"/>).</summary>
+    /// <summary>A Legends mission's original briefing on the window (C22): the reveal's pictures and lines at its end. Each
+    /// goes through <paramref name="window"/>, whose world is the band of the briefing board shown. One whose anchor
+    /// falls off the band is left out, so none hangs over the sheet's frame.</summary>
+    internal static void ComposeStory(EscapeMap window, BoardLayers layers, LegendsBriefing story)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(story);
+        float scale = (window.ScreenX1 - window.ScreenX0) / window.World.Width;
+        foreach (var picture in story.Pictures)
+        {
+            if (window.TryProject(picture.X, -picture.Y, out var at))
+            {
+                // A corner-placed picture grows from its corner, so it keeps its place on the scaled map.
+                layers.Pictures.Add(picture with { X = at.X, Y = at.Y, Scale = picture.Scale * scale, FromCorner = !picture.Centered });
+            }
+        }
+
+        foreach (var line in story.Strokes)
+        {
+            if (window.TryProject(line.X1, -line.Y1, out var from) && window.TryProject(line.X2, -line.Y2, out var to))
+            {
+                layers.Strokes.Add(line with { X1 = from.X, Y1 = from.Y, X2 = to.X, Y2 = to.Y });
+            }
+        }
+    }
+
+    /// <summary>A Legends mission's terms (C22): its fee and fame, the act's bonus on its last mission, the story's sides.
+    /// Last comes the plane the original awards on it.</summary>
+    internal static IReadOnlyList<string> StoryTerms(CareerState state, int seq)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var terms = new List<string>();
+        if (state.Legends.Running is not { } act || act.Act.Missions.FirstOrDefault(m => m.Seq == seq) is not { } mission)
+        {
+            return terms;
+        }
+
+        string Name(string? id) => id == null ? "the gang itself" : Factions.Shipped.Of(id)?.Name ?? id;
+        terms.Add(string.Format(CultureInfo.InvariantCulture, "Fee {0}, fame +{1}", CareerWords.Money(state.Legends.Scaled(mission.Fee)), mission.Fame));
+        if (act.Act.Missions[^1] == mission)
+        {
+            terms.Add("Act bonus " + CareerWords.Money(state.Legends.Scaled(act.Act.Bonus)));
+        }
+
+        terms.Add("For " + Name(mission.Employer) + ", against " + Name(mission.Target));
+        foreach (var reward in Session.Campaign.CampaignProgression.MissionRewards.Where(r => r.Ordinal == seq + 1 && r.AwardsAircraft))
+        {
+            terms.Add("Plane: " + reward.Name);
+        }
+
+        return terms;
+    }
+
+    /// <summary>The sortie's pins (<see cref="ComposePins"/>), or a Legends mission's original briefing.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
-        if (Router.Draft?.Mission is { } mission)
+        if (Router.Draft?.Story is { } story)
+        {
+            ComposeStory(window, layers, story);
+        }
+        else if (Router.Draft?.Mission is { } mission)
         {
             ComposePins(window, layers, mission, Chrome.Motion);
         }
@@ -219,6 +277,12 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// and the terms stack up from its foot. The text takes the room left and shrinks to fit it.</summary>
     protected override void ComposeDocument(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
+        if (Router.Draft is { Story: { } story } legends)
+        {
+            ComposeStorySlip(legends, story, layers);
+            return;
+        }
+
         if (Router.Draft is not { } draft || draft.State.Jobs.ActiveContract is not { } job)
         {
             return;
@@ -359,6 +423,30 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     // The briefing's objective lines, which the slip lists under its own heading.
     private static bool Objective(string line) =>
         line.StartsWith("Primary: ", StringComparison.Ordinal) || line.StartsWith("Secondary: ", StringComparison.Ordinal);
+
+    // The story's slip: its head and the mission's long name, then the original's objectives note and the career's terms.
+    private void ComposeStorySlip(CareerSortieDraft draft, LegendsBriefing story, BoardLayers layers)
+    {
+        var slip = Card(SlipTilt, Slip.X + (Slip.Width / 2f), Slip.Y + (Slip.Height / 2f));
+        slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
+        float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
+        Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
+        Write(slip, story.Name, x, Slip.Y + 34f, width, DetailSize, bold: true);
+        var terms = StoryTerms(draft.State, story.Mission.Seq);
+        float foot = Slip.Y + Slip.Height - 12f - Pitch - (Math.Max(1, terms.Count) * Pitch), top = Slip.Y + 54f;
+        Write(slip, "OBJECTIVES", x, top, width, DetailSize, bold: true);
+        slip.Lines.Add(new BoardLine(story.Objectives.Count > 0 ? string.Join("\n", story.Objectives) : None, x, top + Pitch, width, DetailSize, BoardInk.Row, Colour: Ink)
+        {
+            Height = foot - Gap - top - Pitch,
+        });
+        Write(slip, "TERMS", x, foot, width, DetailSize, bold: true);
+        for (int i = 0; i < terms.Count; i++)
+        {
+            Write(slip, terms[i], x, foot + Pitch + (i * Pitch), width, DetailSize, bold: false);
+        }
+
+        layers.AddPage(slip, 0f);
+    }
 
     // The slip's sections. An objective carries its pin's number while its pin lands in the window; one without
     // gets a grey pin with none. The bonus names what the radio revealed and counts what it cannot read. The threats are the revealed

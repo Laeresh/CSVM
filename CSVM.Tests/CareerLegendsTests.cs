@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -11,6 +12,9 @@ using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Spec;
+using CSVM.UI.Boards;
+using CSVM.UI.Campaign;
+using CSVM.UI.Menu.Original;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -170,13 +174,13 @@ public class CareerLegendsTests
         Assert.Null(gang.Legends.Warned);
     }
 
-    // Off by default until an act can be flown and given up in the game: a default career passes every act day unchanged.
+    // On by default since C22; the tune off keeps every act shut, a career passing every act day unchanged.
     [Fact]
-    public void ByDefault_TheActsStayShut_PastDay21ContractsStayOpen()
+    public void WithTheTuneOff_TheActsStayShut_PastDay21ContractsStayOpen()
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
-        var gang = CareerState.New("Default Gang", Seed, new[] { warhawk }, CareerTunes.Quiet);
-        Assert.False(CareerTunes.Default.LegendsOn);
+        var gang = CareerState.New("Default Gang", Seed, new[] { warhawk }, CareerTunes.Quiet with { LegendsOn = false });
+        Assert.True(CareerTunes.Default.LegendsOn);
         gang.AdvanceDays(22);
         Assert.Null(gang.Legends.Running);
         Assert.All(gang.Legends.Acts, a => Assert.Equal(ActOutcome.Ahead, a.Outcome));
@@ -479,6 +483,70 @@ public class CareerLegendsTests
         Assert.False(gang.Jobs.Counted(quit).Result.PrimaryMet);
         gang.CompleteLegendsMission(met: false);
         Assert.Null(gang.Jobs.Launch);
+    }
+
+    // C22: the Chart names the act only with the calendar on. The warning shows in the coming events and on its region's
+    // ports. Once it runs, the telegram and FLY THE ACT name it, and the event sortie's row stands down.
+    [Fact]
+    public void TheHub_NamesTheAct_OnlyWithTheCalendarOn()
+    {
+        var gang = Gang(CareerTunes.Quiet);
+        var off = CareerState.New("Off Gang", Seed, new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1 } }, CareerTunes.Quiet with { LegendsOn = false });
+        var kapuai = CareerPorts.All.First(p => p.Region == CareerRegion.Hawaii);
+        int warned = 21 - CareerTunes.Quiet.LegendsWarningDays;
+        gang.AdvanceDays(warned);
+        off.AdvanceDays(warned);
+        Assert.Contains("Legends: Hawaii act, day 21", CareerChartContent.Coming(gang));
+        Assert.Contains("Legends: Hawaii act, day 21", CareerMapContent.PortTag(gang, kapuai));
+        Assert.Null(CareerBridgeContent.FlyAct(gang));
+
+        gang.AdvanceDays(21 - gang.Day);
+        off.AdvanceDays(21 - off.Day);
+        int count = Legends.Shipped[0].Missions.Count;
+        Assert.Equal(new[] { $"Legends: Hawaii act, mission 1 of {count}", "seq 0" }, CareerChartContent.Orders(gang, seq => "seq " + seq).Take(2));
+        Assert.Equal("FLY THE ACT", CareerBridgeContent.FlyAct(gang)?.Label);
+        Assert.Null(CareerBridgeContent.EventSortie(gang));
+
+        Assert.Null(CareerBridgeContent.FlyAct(off));
+        Assert.DoesNotContain(CareerChartContent.Orders(off).Concat(CareerChartContent.Coming(off)).Concat(CareerMapContent.PortTag(off, kapuai)),
+            line => line.StartsWith("Legends", StringComparison.Ordinal));
+    }
+
+    // C22: the act's mission page orders no contract, its seats' loads reach the launch, and Ironman saves them.
+    [Fact]
+    public void ALegendsOrder_FliesNoContract_AndCarriesItsLoads()
+    {
+        Assert.Null(SortieOrder.Create(Gang(CareerTunes.Quiet), new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal, legends: true));
+        Assert.Equal("No act running", refusal);
+
+        var gang = Gang(CareerTunes.Quiet, new CareerOptions(Ironman: true));
+        gang.AdvanceDays(21);
+        var order = SortieOrder.Create(gang, new[] { SeatPick.Slug(0) }, _ => 0, out refusal, legends: true);
+        Assert.True(order != null, refusal);
+        Assert.Null(order!.Contract);
+        var spec = CareerSorties.LegendsOf(gang, order, out refusal);
+        Assert.True(spec != null, refusal);
+        Assert.Equivalent(order.Seats[0].Fit(), spec!.Value.Seats![0].Fit);
+
+        Assert.True(gang.Jobs.MarkLaunch(order, 0));
+        Assert.Equal(0, gang.Jobs.LaunchLegends);
+    }
+
+    // C22: the act's debrief bills the Legends fee and the plane kept in the contract's place, and names the mission.
+    [Fact]
+    public void TheActsDebrief_BillsItsFeeAndPlane_InTheContractsPlace()
+    {
+        var gang = Running(CareerTunes.Quiet);
+        gang.CompleteLegendsMission(met: true);
+        var flown = new SortieResult { PrimaryMet = true, Objectives = 0b11, Planes = { new PlaneReport { Plane = 0, Pilot = gang.Hands.Captain.Id, ZoneDamage = new[] { 0, 0, 0, 0 } } } };
+        var legends = gang.CompleteLegendsMission(true, 0b11, flown)!;
+        var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, flown);
+        var page = new CareerDebriefPage(gang, null, ending, legends.Flown!, CampaignLayout.Fallback, _ => "rounds", id => id) { Legends = legends, MissionName = "Hawaii Mission" };
+
+        Assert.Equal(new[] { "Legends, Hawaii act: Hawaii Mission.", "Mission met." }, page.ObjectiveLines.Take(2));
+        Assert.Contains(("Legends fee", string.Create(CultureInfo.InvariantCulture, $"${Legends.Shipped[0].Missions[1].Fee:N0}")), page.BillRows);
+        Assert.Contains(("Plane kept", "Jumping Jane"), page.BillRows);
+        Assert.DoesNotContain(page.BillRows, row => row.Title == "Contract fee");
     }
 
     /// <summary>Binds <see cref="Legends.Shipped"/> to the repository's file before any test runs.</summary>

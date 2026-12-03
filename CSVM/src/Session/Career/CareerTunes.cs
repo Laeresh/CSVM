@@ -1132,10 +1132,9 @@ public sealed record CareerTunes
     public bool CaptainMortal { get; init; }
 
     // PLAN-career-legends-coop A3: the Legends calendar (decision 2). Provisional, the user to confirm.
-    // ponytail: off until the act's launch and page land (PLAN-career-legends-coop B11, C22). Before them nothing flies or gives up an act.
 
     /// <summary>Whether Legends acts open: off, no act starts and the skip never stops for one, though the calendar is saved.</summary>
-    public bool LegendsOn { get; init; }
+    public bool LegendsOn { get; init; } = true;
 
     /// <summary>The week the first Legends act opens on, counted from 1 as the timeline heads it: its first day.</summary>
     public int LegendsFirstWeek { get; init; } = 4;

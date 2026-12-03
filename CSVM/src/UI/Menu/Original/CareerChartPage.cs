@@ -154,6 +154,12 @@ internal sealed class CareerChartPage : CareerLogbookPage
             plaques.Add((CareerBridgePage.EventSortieKey, sortie.Label, sortie.Live));
         }
 
+        if (CareerBridgeContent.FlyAct(state) is { } act)
+        {
+            plaques.Add((CareerBridgePage.ActKey, act.Label, act.Live));
+            plaques.Add((CareerBridgePage.GiveUpKey, "GIVE UP THE ACT", !state.Finished));
+        }
+
         for (int i = 0; i < plaques.Count; i++)
         {
             rows.Add(new OriginalRow(plaques[i].Key, plaques[i].Label, OriginalRowKind.TextButton,
@@ -350,7 +356,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
     {
         float caption = ChromeType.Size(ChromeSize.Caption), note = ChromeType.Size(ChromeSize.Note);
         var motion = Chrome.Motion;
-        Paper(motion, layers, 0, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
+        Paper(motion, layers, 0, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption,
+            CareerChartContent.Orders(state, seq => Campaign.LegendsBriefing.NameOf(Chrome.Host.MenuStrings, seq)), fit: false);
         Paper(motion, layers, 1, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
         var figures = CareerChartContent.Figures(state);
         Paper(motion, layers, 2, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);

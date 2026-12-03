@@ -231,7 +231,7 @@ public class CareerPortsTests
         warhawk.Guns[0] = new GunChoice(2, false);
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2, ArmourTail = 2 };
         brigand.Guns[0] = new GunChoice(3, false);
-        return CareerState.New("Port Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = cash });
+        return CareerState.New("Port Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = cash, LegendsOn = false });
     }
 
     // The generated world's port in the region of a board offering neighbour contracts.

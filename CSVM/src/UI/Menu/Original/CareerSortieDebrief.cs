@@ -276,6 +276,13 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     /// objective's stamped met or missed.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
+        // A Legends mission's chart is its briefing's, which the career cannot stamp: the story's objectives are the original's.
+        if (Chart()?.Story is { } story)
+        {
+            CareerSortieBriefing.ComposeStory(window, layers, story);
+            return;
+        }
+
         if (Chart()?.Mission is not { } mission || Router.Debrief is not { } debrief)
         {
             return;
@@ -332,10 +339,14 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     // A salvage item's band top.
     private static float ItemY(int item) => CareerClipboard<DebriefSheet>.ListTop + (item * ItemPitch);
 
-    // The draft the flown contract was briefed on, which the router's sortie host keeps; null for another contract's.
-    private CareerSortieDraft? Chart() =>
-        Router.Debrief is { } debrief && Router.Draft is { Contract: { } flown } draft && flown.Id == debrief.Contract.Id && flown.Seed == debrief.Contract.Seed
-            ? draft : null;
+    // The draft the flown contract was briefed on, which the router's sortie host keeps; null for another contract's. A
+    // Legends debrief takes the story mission's draft.
+    private CareerSortieDraft? Chart() => Router.Debrief switch
+    {
+        { Contract: null } when Router.Draft is { Story: not null } legends => legends,
+        { Contract: { } c } when Router.Draft is { Contract: { } flown } draft && flown.Id == c.Id && flown.Seed == c.Seed => draft,
+        _ => null,
+    };
 
     // The report: its heading with the outcome, each line that shows with its value against the right, and the bar.
     private void ComposeReport(CareerDebriefPage debrief, BoardLayers layers)

@@ -147,7 +147,7 @@ public class CareerThirdPartyTests
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
         Assert.True(order != null, refusal);
         string target = state.Rivals.All.First(r => r != home).Faction;
-        var bounty = order! with { Contract = order!.Contract with { Job = JobType.Bounty, TargetFaction = target } };
+        var bounty = order! with { Contract = order!.Contract! with { Job = JobType.Bounty, TargetFaction = target } };
 
         var sortie = CareerSorties.SortieOf(bounty, state);
 

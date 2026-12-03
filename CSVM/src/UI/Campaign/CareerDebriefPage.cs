@@ -15,7 +15,7 @@ namespace CSVM.UI.Campaign;
 public sealed class CareerDebriefPage
 {
     private readonly CareerState _state;
-    private readonly Contract _contract;
+    private readonly Contract? _contract;
     private readonly SortieEnding _ending;
     private readonly SortieOutcome _outcome;
     private readonly Func<AmmoLine, string> _roundsName;
@@ -24,13 +24,14 @@ public sealed class CareerDebriefPage
 
     /// <summary>The debrief of <paramref name="ending"/>, flown for <paramref name="contract"/> and
     /// applied to <paramref name="state"/> as <paramref name="outcome"/>. The two namers word a
-    /// stock line as the port does; <paramref name="layout"/> words the results block.</summary>
-    public CareerDebriefPage(CareerState state, Contract contract, SortieEnding ending, SortieOutcome outcome, CampaignLayout layout,
+    /// stock line as the port does; <paramref name="layout"/> words the results block. A Legends mission's has no contract
+    /// and sets <see cref="Legends"/>.</summary>
+    public CareerDebriefPage(CareerState state, Contract? contract, SortieEnding ending, SortieOutcome outcome, CampaignLayout layout,
         Func<AmmoLine, string> roundsName, Func<string, string> rocketName)
     {
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));
         _state = state ?? throw new ArgumentNullException(nameof(state));
-        _contract = contract ?? throw new ArgumentNullException(nameof(contract));
+        _contract = contract;
         _ending = ending ?? throw new ArgumentNullException(nameof(ending));
         _outcome = outcome ?? throw new ArgumentNullException(nameof(outcome));
         _roundsName = roundsName ?? throw new ArgumentNullException(nameof(roundsName));
@@ -40,8 +41,14 @@ public sealed class CareerDebriefPage
     /// <summary>The names a captive's seed picks from; with none each is a prisoner.</summary>
     public AceNames Names { get; init; } = AceNames.None;
 
-    /// <summary>The contract flown and how the sortie ended, which the logbook's chart stamps (C36).</summary>
-    public Contract Contract => _contract;
+    /// <summary>What a flown Legends mission brought (phase 6 C22), null for a contract's debrief.</summary>
+    public LegendsResult? Legends { get; init; }
+
+    /// <summary>The mission's long name for a Legends debrief's first line, null for none.</summary>
+    public string? MissionName { get; init; }
+
+    /// <summary>The contract flown and how the sortie ended, which the logbook's chart stamps (C36). Null for a Legends mission.</summary>
+    public Contract? Contract => _contract;
 
     public SortieEnding Ending => _ending;
 
@@ -67,16 +74,18 @@ public sealed class CareerDebriefPage
                 .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
             // A base defence pays no fee; what the raiders took and the cells' state stand under it.
-            var defence = _contract.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
+            var defence = _contract?.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
             {
                 ("Plundered", Money(_outcome.Plunder)),
                 ("Gas cells", _outcome.CellsWrecked ? "wrecked" : "sound"),
             };
-            return new (string Title, string Value)[]
-            {
-                ("Contract fee", Money(_outcome.Fee)),
-                ("Secondary bonus", Money(_outcome.Bonus)),
-            }.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
+
+            // A Legends mission pays its fee and, on the act's last, the bonus; its story plane follows the pay.
+            var pay = Legends is { } legends
+                ? new[] { ("Legends fee", Money(legends.Fee)), ("Act bonus", Money(legends.Bonus)) }
+                    .Concat(legends.Plane is { } plane ? new[] { ("Plane kept", plane.Build.Name) } : Array.Empty<(string, string)>())
+                : new[] { ("Contract fee", Money(_outcome.Fee)), ("Secondary bonus", Money(_outcome.Bonus)) };
+            return pay.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
         }
     }
 
@@ -87,8 +96,9 @@ public sealed class CareerDebriefPage
         get
         {
             var result = _ending.Result;
+            int paid = Legends is { } legends ? legends.Fee + legends.Bonus : _outcome.Paid;
             var lines = CampaignScrapbookResults.Rows(_ending.PrimaryMet, (int)(_ending.Elapsed * 1000f), result.GunShots, result.GunHits,
-                _outcome.Paid, result.Planes.Sum(p => p.Kills), _layout);
+                paid, result.Planes.Sum(p => p.Kills), _layout);
             return (lines[0].Text, lines.Skip(2).Chunk(2).Select(p => (p[0].Text, p[1].Text)).ToList());
         }
     }
@@ -122,8 +132,18 @@ public sealed class CareerDebriefPage
     // objectives ride the ending, so an unmet secondary is counted by the result alone.
     private IEnumerable<string> Objectives()
     {
-        yield return string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(_contract.Job)} contract, threat {_contract.Threat} of 5.");
-        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job)) + ".";
+        if (_contract == null)
+        {
+            // A Legends mission: its act and name, then met or not; the story's own objectives are the campaign's.
+            yield return "Legends, " + (Legends?.Act.Act.Region.ToString() ?? "the story") + " act" + (MissionName is { } name ? ": " + name : string.Empty) + ".";
+            yield return _ending.PrimaryMet ? "Mission met." : "Mission not met.";
+        }
+        else
+        {
+            yield return string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(_contract.Job)} contract, threat {_contract.Threat} of 5.");
+            yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job)) + ".";
+        }
+
         foreach (var met in _ending.Met.Where(o => !o.Primary))
         {
             yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";
@@ -161,7 +181,7 @@ public sealed class CareerDebriefPage
     // Last, the career's end: the collectors took the zeppelin (A8), or the captain was killed under Ironman.
     private IEnumerable<string> Events()
     {
-        if (_ending.PrimaryMet && ContractModifiers.Roll(_contract, CareerWeather.None, _state.Tunes).DoubleCross)
+        if (_ending.PrimaryMet && _contract != null && ContractModifiers.Roll(_contract, CareerWeather.None, _state.Tunes).DoubleCross)
         {
             yield return "Double-cross: " + FactionName(_contract.EmployerFaction) + "'s own flight turned on the gang.";
         }
@@ -205,8 +225,9 @@ public sealed class CareerDebriefPage
     // signed as the Reputation page shows standing. A sortie moves no third faction's standing.
     private IEnumerable<(string Title, string Value)> StandingRows()
     {
-        var moved = _outcome.Standing;
-        var sides = new[] { _contract.EmployerFaction, _contract.TargetFaction }.OfType<string>().Where(moved.ContainsKey).ToList();
+        // A Legends mission moves its story sides' standing and its fame on the act's result, not the flown outcome.
+        var moved = Legends?.Standing ?? _outcome.Standing;
+        var sides = new[] { _contract?.EmployerFaction, _contract?.TargetFaction }.OfType<string>().Where(moved.ContainsKey).ToList();
         if (moved.Count > 0)
         {
             yield return ("Standing", string.Empty);
@@ -227,9 +248,9 @@ public sealed class CareerDebriefPage
             yield return ("Heat", Signed(_outcome.Heat));
         }
 
-        if (_outcome.Fame != 0)
+        if ((Legends?.Fame ?? 0) + _outcome.Fame is not 0 and var fame)
         {
-            yield return ("Fame", Signed(_outcome.Fame));
+            yield return ("Fame", Signed(fame));
         }
     }
 

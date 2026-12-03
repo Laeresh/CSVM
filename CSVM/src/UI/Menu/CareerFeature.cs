@@ -434,9 +434,12 @@ public sealed class CareerFeature : IMenuFeature
     /// open or under options with no second chances, Ironman among them (phase 6 decision 21).</summary>
     public string? RestartSnapshot() => Current is { Options.SecondChances: true } ? Snapshot() : null;
 
-    /// <summary>Saves the launch of <paramref name="order"/> under Ironman, before its world loads, as <see cref="Jobs.MarkLaunch"/>
-    /// rules. A quit or a crash from here on loads as a failed sortie.</summary>
-    public bool MarkLaunch(SortieOrder order) => Change(c => c.Jobs.MarkLaunch(order));
+    /// <summary>Saves the launch of <paramref name="order"/>, Legends mission <paramref name="legends"/>'s when given, under
+    /// Ironman, before its world loads, as <see cref="Jobs.MarkLaunch(SortieOrder, int?)"/> rules. A quit or a crash from here on loads as a failed sortie.</summary>
+    public bool MarkLaunch(SortieOrder order, int? legends = null) => Change(c => c.Jobs.MarkLaunch(order, legends));
+
+    /// <summary>Gives up the running Legends act, as <see cref="Legends.GiveUp"/> rules.</summary>
+    public bool GiveUpAct() => Change(c => c.Legends.GiveUp());
 
     /// <summary>Saves a Legends mission's launch under Ironman before its world loads (B11), as the contract's overload does.</summary>
     public bool MarkLaunch(int seq, Spec.CareerSortieSpec seats) => Change(c => c.Jobs.MarkLaunch(seq, seats));

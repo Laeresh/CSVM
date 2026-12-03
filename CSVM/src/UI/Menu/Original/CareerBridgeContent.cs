@@ -18,15 +18,42 @@ internal static class CareerBridgeContent
     public static string SkipLabel(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent());
+        return state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent(), state.Legends.Next?.Act.Region);
     }
 
-    /// <summary>The pending event sortie's row, live while nothing else waits. Null with none, and for the
-    /// camera plane, which rides a contract.</summary>
+    /// <summary>The running Legends act (phase 6 C22), null with none or the calendar off.</summary>
+    public static ActState? Act(CareerState state) => state.Tunes.LegendsOn ? state.Legends.Running : null;
+
+    /// <summary>The next Legends act once its warning is due and none runs, null otherwise or with the calendar off.</summary>
+    public static ActState? Warned(CareerState state) => state.Tunes.LegendsOn && state.Legends.Running == null ? state.Legends.Warned : null;
+
+    /// <summary>The running act's line: its region and how far along it is, "Legends: Hawaii act, mission 2 of 5".</summary>
+    public static string ActLine(ActState act)
+    {
+        ArgumentNullException.ThrowIfNull(act);
+        return string.Format(CultureInfo.InvariantCulture, "Legends: {0} act, mission {1} of {2}", Words(act.Act.Region), act.Next + 1, act.Act.Missions.Count);
+    }
+
+    /// <summary>The warned act's line: its region and day, "Legends: Hawaii act, day 21".</summary>
+    public static string WarnedLine(ActState act)
+    {
+        ArgumentNullException.ThrowIfNull(act);
+        return string.Format(CultureInfo.InvariantCulture, "Legends: {0} act, day {1}", Words(act.Act.Region), act.Day);
+    }
+
+    /// <summary>FLY THE ACT's row, live while nothing else waits and the career runs; null with no act running.</summary>
+    public static (string Label, bool Live)? FlyAct(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return Act(state) == null ? null : ("FLY THE ACT", CanWait(state));
+    }
+
+    /// <summary>The pending event sortie's row, live while nothing else waits. Null with none, for the
+    /// camera plane, which rides a contract, and while a Legends act runs, which refuses it.</summary>
     public static (string Label, bool Live)? EventSortie(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.Jobs.PendingEventSortie is not { } sortie || sortie == EventSortieKind.CameraPlane)
+        if (state.Jobs.PendingEventSortie is not { } sortie || sortie == EventSortieKind.CameraPlane || Act(state) != null)
         {
             return null;
         }
@@ -70,9 +97,9 @@ internal static class CareerBridgeContent
         : p.InShop ? ", in the shop"
         : ", grounded");
 
-    // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)".
-    // Raiders closing in turn it into the base defence's flight check, a waiting event into its box.
-    private static string SkipLabel(CareerEvent next)
+    // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)". The next Legends act's
+    // warning and day name its region. Raiders closing in turn it into the base defence's flight check, an event into its box.
+    private static string SkipLabel(CareerEvent next, CareerRegion? act)
     {
         if (next.Kind == CareerEventKind.BaseDefence)
         {
@@ -90,6 +117,8 @@ internal static class CareerBridgeContent
             CareerEventKind.CaptainFit => "CAPTAIN FIT",
             CareerEventKind.UpgradeDone => "SHIPYARD DONE",
             CareerEventKind.BaseDefence => "RAIDERS",
+            CareerEventKind.LegendsWarning => "LEGENDS WARNING",
+            CareerEventKind.LegendsAct when act is { } region => Words(region).ToUpperInvariant() + " ACT",
             _ => "PAYDAY",
         };
         return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");

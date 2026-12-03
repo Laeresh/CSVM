@@ -239,6 +239,14 @@ internal sealed class CareerPoseAid
                 state.Zeppelin.WreckGasCells();
                 _host.Open(OriginalScreen.CareerZeppelin);
                 break;
+            case "legends-warning":
+            case "legends-act":
+            case "legends-briefing":
+            case "legends-flight-check":
+            case "legends-debrief":
+            case "legends-failed":
+                PoseLegends(state, page["legends-".Length..]);
+                break;
             case "debrief":
                 PoseDebrief(state);
                 break;
@@ -417,6 +425,73 @@ internal sealed class CareerPoseAid
         (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
         return state.Voyage.Board.Offers.FirstOrDefault(wanted);
     }
+
+    // The Legends aids (phase 6 C22), the calendar turned on. The Chart shows the Hawaii act's warning, then the act running
+    // with FLY THE ACT focused. Its CM01 briefing and flight check fill every seat. The debrief has CM02 met with Jumping
+    // Jane kept, and CM01 failed with FLY AGAIN.
+    private void PoseLegends(CareerState state, string page)
+    {
+        // Days pass one at a time, each event or defence they raise dropped, as the aid poses the calendar alone.
+        void Quietly(int days)
+        {
+            for (int day = 0; day < days; day++)
+            {
+                state.AdvanceDays(1);
+                (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+            }
+        }
+
+        var first = state.Legends.Acts[0];
+        Quietly(first.Day - state.Tunes.LegendsWarningDays - state.Day);
+        if (page == "warning")
+        {
+            _host.Open(OriginalScreen.CareerBridge);
+            return;
+        }
+
+        Quietly(first.Day - state.Day);
+        if (page == "act")
+        {
+            _host.Open(OriginalScreen.CareerBridge);
+            _host.FocusKey(CareerBridgePage.ActKey);
+            return;
+        }
+
+        FillSeats(state);
+        if (page == "debrief")
+        {
+            state.CompleteLegendsMission(met: true);
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        }
+
+        _router.OpenSortie(CareerSortieDraft.OpenLegends(_career, _host.Data, _host.MenuStrings));
+        if (page == "flight-check")
+        {
+            _host.Open(OriginalScreen.CareerFlightCheck);
+        }
+
+        if (page is not ("debrief" or "failed"))
+        {
+            return;
+        }
+
+        // Every objective bit set, so CM02's reward gate passes and the debrief names the plane kept.
+        bool met = page == "debrief";
+        var result = new SortieResult
+        {
+            PrimaryMet = met,
+            Objectives = met ? int.MaxValue : 0,
+            GunShots = 310,
+            GunHits = 64,
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = met ? 3 : 1, ZoneDamage = new[] { 2, 0, 3, 1 } } },
+        };
+        if (_career.CompleteLegends(result) is { Flown: { } flown } legends)
+        {
+            _router.ShowDebrief(new CareerDebriefReturn(null, new SortieEnding(met, Array.Empty<MissionObjective>(), false, false, met ? 512f : 287f, result),
+                flown, FlyAgain: !met, Legends: legends));
+        }
+    }
+
 
     // The debrief aid: a strike won with one secondary by a gang grown to every seat. The first plane
     // is hit in a gun and the rest are wrecks, the longest plane lines. Each plane is flown by the crew

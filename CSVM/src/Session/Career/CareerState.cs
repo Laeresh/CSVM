@@ -494,7 +494,7 @@ public sealed class CareerState
             return null;
         }
 
-        var result = met ? Legends.Pay(act, objectives) : new LegendsResult(act);
+        var result = (met ? Legends.Pay(act, objectives) : new LegendsResult(act)) with { Seq = act.NextMission ?? 0 };
         if (flown != null)
         {
             var wrecked = new List<int>();

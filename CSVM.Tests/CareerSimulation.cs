@@ -27,7 +27,8 @@ public static class CareerSimulation
     public static List<SimulatedWeek> Run(ulong seed, int weeks, CareerTunes? tunes = null)
     {
         tunes ??= CareerTunes.Default;
-        var state = CareerState.New("Sim", seed, tunes.StartingAirframes.Select(Starter), tunes);
+        // The contract economy alone: a running Legends act would refuse the board for weeks.
+        var state = CareerState.New("Sim", seed, tunes.StartingAirframes.Select(Starter), tunes with { LegendsOn = false });
         var history = new List<SimulatedWeek>();
         int flown = 0;
         int won = 0;

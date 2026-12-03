@@ -20,6 +20,10 @@ namespace CSVM.UI.Campaign;
 /// </summary>
 public sealed class CareerSortieDraft
 {
+    // The campaign briefing board's authored size, which a story mission's map and reveal are placed on.
+    private const int StoryWidth = 640;
+    private const int StoryHeight = 480;
+
     // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
     // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.
     private static readonly EscapeRect ChartFrame = new(213, 19, 780, 580);
@@ -29,18 +33,21 @@ public sealed class CareerSortieDraft
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
     /// answers a weapon id's cluster size, 0 for an unknown one, and <paramref name="weapon"/> its data. A duel seats the
-    /// captain alone, so its wingmen's planes stay aboard. The draft is of <paramref name="contract"/>, else the active one.</summary>
+    /// captain alone, so its wingmen's planes stay aboard. The draft is of <paramref name="contract"/>, else the active one.
+    /// With <paramref name="story"/> it is the running Legends act's next mission instead (C22), with no contract.</summary>
     public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null,
-        Contract? contract = null, Func<string, WeaponDef?>? weapon = null)
+        Contract? contract = null, Func<string, WeaponDef?>? weapon = null, LegendsBriefing? story = null)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
         Mission = mission;
         Map = map;
         Chart = chart;
+        Story = story;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         _weapon = weapon;
-        Contract = contract ?? State.Jobs.ActiveContract;
-        var planes = SortieOrder.DefaultPlanes(State, Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
+        Contract = story != null ? null : contract ?? State.Jobs.ActiveContract;
+        Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats;
+        var planes = SortieOrder.DefaultPlanes(State, Seats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -49,8 +56,15 @@ public sealed class CareerSortieDraft
 
     public CareerState State => Career.Current ?? throw new InvalidOperationException("no career is open");
 
-    /// <summary>The contract the sortie flies, which its debrief matches (C36); null with none taken.</summary>
+    /// <summary>The contract the sortie flies, which its debrief matches (C36); null with none taken or for a Legends mission.</summary>
     public Contract? Contract { get; }
+
+    /// <summary>The Legends mission the draft flies and its original briefing (C22), null for a contract's.</summary>
+    public LegendsBriefing? Story { get; }
+
+    /// <summary>The most seats the draft offers: the captain and, where the story mission authors one, a wingman; a duel
+    /// the captain alone; else <see cref="SortieOrder.MaxSeats"/>.</summary>
+    public int Seats { get; }
 
     /// <summary>The generated sortie, or null where the chapter's sites could not be read.</summary>
     public MissionSpec? Mission { get; }
@@ -70,8 +84,9 @@ public sealed class CareerSortieDraft
 
     /// <summary>Where the sortie's chart is, its title card's name: a generated world's place, else the name of the port
     /// that flies the chapter's world. Null with no contract or no such port.</summary>
-    public string? ChartName => Contract is not { } c ? null
-        : CareerPorts.PlaceOf(c.Generated) ?? CareerPorts.All.FirstOrDefault(p => p.Biome == null && p.World == CareerSorties.ChapterOf(c))?.Name;
+    public string? ChartName => Story is { } story ? Port(story.Mission.ChapterFolder)
+        : Contract is not { } c ? null
+        : CareerPorts.PlaceOf(c.Generated) ?? Port(CareerSorties.ChapterOf(c));
 
     /// <summary>The briefing's lines, the generated text in the campaign's manner, the employer and the target
     /// under the first (C23). Over a generated world, the place comes second. The last says whether the gang's zeppelin is
@@ -80,6 +95,11 @@ public sealed class CareerSortieDraft
     {
         get
         {
+            if (Story is { } story)
+            {
+                return story.Objectives;
+            }
+
             if (Mission == null)
             {
                 return new[] { "No sortie could be generated from this chapter's data." };
@@ -163,6 +183,60 @@ public sealed class CareerSortieDraft
         }
 
         return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon);
+    }
+
+    /// <summary>The draft for the running Legends act's next mission (C22): its <c>cm_sequence</c> entry and its long name
+    /// off <paramref name="strings"/>. Its original briefing comes too: the map, the reveal run to its end, the objectives
+    /// note. A briefing the data lacks leaves the bare paper and the captain alone. A debrief passes the
+    /// <paramref name="flown"/> mission's seq, as the act has moved on.</summary>
+    public static CareerSortieDraft OpenLegends(CareerFeature career, Spec.GameData data, UiStrings? strings = null, int? flown = null)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(data);
+        int seq = flown ?? career.Current?.Legends.Running?.NextMission ?? throw new InvalidOperationException("no act running");
+        var story = new LegendsBriefing(new CampaignMission(seq, string.Empty, 0, 0, string.Empty, false), LegendsBriefing.NameOf(strings, seq), string.Empty, Array.Empty<string>(),
+            Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>());
+        Func<string, int> cluster = _ => 0;
+        Func<string, WeaponDef?>? weapon = null;
+        try
+        {
+            if (CampaignSequence.Load(data.Zrdr).Where(m => m.Seq == seq).Select(m => (CampaignMission?)m).FirstOrDefault() is { } entry)
+            {
+                story = story with { Mission = entry };
+            }
+
+            if (CampaignBriefing.Load(data, data.Messages, null, seq) is { State: { } state } briefing)
+            {
+                // No narration plays on the chart, so no marker holds the reveal: run to its end, it is the authored composition.
+                var reveal = new BriefingReveal(state.Steps, Array.Empty<double>());
+                for (int i = 0; i < 4000 && !reveal.Complete; i++)
+                {
+                    reveal.Advance(0.25);
+                }
+
+                var pictures = new List<BoardPicture>();
+                MissionMap.Elements(pictures, reveal, back: true);
+                MissionMap.Elements(pictures, reveal, back: false);
+                story = story with
+                {
+                    Background = state.Background,
+                    Objectives = briefing.Objectives.Select(o => o.Text).ToList(),
+                    Pictures = pictures,
+                    Strokes = MissionMap.Strokes(reveal),
+                };
+            }
+
+            var weapons = WeaponDefs.Load(data.Zrdr);
+            cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
+            weapon = weapons.Get;
+        }
+        catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException
+            or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            Utils.Log.Warn("ui", $"career: no briefing for Legends mission {seq} ({e.Message})");
+        }
+
+        return new CareerSortieDraft(career, null, null, cluster, weapon: weapon, story: story);
     }
 
     /// <summary>A generated world's chart inside the frame of chapter <paramref name="sheet"/>, whose bitmap the briefing
@@ -286,6 +360,18 @@ public sealed class CareerSortieDraft
     /// band is as wide as the frame, slid up or down to centre the pins. Null with no map.</summary>
     public (BoardPicture Picture, EscapeRect World)? Window(float aspect)
     {
+        if (Story is { Background.Length: > 0 } story)
+        {
+            // A story map is the briefing board's: a full-width band of it, slid to centre the reveal's pictures. Its
+            // "world" is the band in board pixels, so the pages place the pictures through the window (negated, as Z is).
+            int high = (int)MathF.Round(StoryWidth / aspect);
+            var ys = story.Pictures.Select(p => p.Y).ToList();
+            float mid = ys.Count > 0 ? (ys.Min() + ys.Max()) / 2f : StoryHeight / 2f;
+            int band = (int)Math.Clamp(MathF.Round(mid - (high / 2f)), 0, Math.Max(0, StoryHeight - high));
+            return (new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, story.Background), 0, band, Crop: new BoardCrop(0, band, StoryWidth, high)),
+                new EscapeRect(0, band, StoryWidth, band + high));
+        }
+
         if (Map is not { } map)
         {
             return null;
@@ -315,7 +401,7 @@ public sealed class CareerSortieDraft
 
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
     /// stays out of it, so its plane does not fly (wingmen-market decision 27).</summary>
-    public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal);
+    public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal, Story != null);
 
     /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
     /// other seats' picks: the order would still stand and, for pylon <paramref name="cell"/>, load
@@ -332,7 +418,7 @@ public sealed class CareerSortieDraft
     {
         var picks = Picks.ToList();
         picks[seat] = pick;
-        return SortieOrder.Create(State, Flying(picks), _cluster, out _);
+        return SortieOrder.Create(State, Flying(picks), _cluster, out _, Story != null);
     }
 
     /// <summary>What mount <paramref name="mount"/> of seat <paramref name="seat"/> carries as <paramref name="pick"/> loads
@@ -482,6 +568,9 @@ public sealed class CareerSortieDraft
         return at;
     }
 
+    // The name of the port that flies chapter world `world`, the title card's for a chapter's chart.
+    private static string? Port(string world) => CareerPorts.All.FirstOrDefault(p => p.Biome == null && p.World == world)?.Name;
+
     // The seats that fly: the captain's, and each wingman seat with a pilot.
     private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
 
@@ -526,6 +615,21 @@ public sealed class CareerSortieDraft
             _ => null,
         };
     }
+}
+
+/// <summary>A Legends mission's original briefing on the logbook's sortie chart (phase 6 C22). It holds the <c>cm_sequence</c>
+/// entry, the long name, the map's bitmap and the objectives note's lines. The reveal's pictures and strokes come
+/// at its end, in the 640x480 briefing board's pixels. The page adds no story text (the plan's trap).</summary>
+public sealed record LegendsBriefing(CampaignMission Mission, string Name, string Background, IReadOnlyList<string> Objectives,
+    IReadOnlyList<BoardPicture> Pictures, IReadOnlyList<BoardStroke> Strokes)
+{
+    /// <summary>Whether the mission authors a wingman's seat, which the gang's wingman takes.</summary>
+    public bool Wingman => Mission.Wingman;
+
+    /// <summary>Story mission <paramref name="seq"/>'s long name, langui <c>3450 + seq</c> as the campaign's screens read it,
+    /// else "Mission N".</summary>
+    public static string NameOf(UiStrings? strings, int seq) =>
+        strings?.Text(3450 + seq, string.Empty) is { Length: > 0 } text ? text : string.Create(CultureInfo.InvariantCulture, $"Mission {seq + 1}");
 }
 
 /// <summary>The career sortie's ammo selection for the seat <see cref="CareerSortieDraft.AmmoSeat"/> names, which the

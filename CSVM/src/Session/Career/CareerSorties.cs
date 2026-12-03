@@ -155,13 +155,14 @@ public static class CareerSorties
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(career);
+        var contract = order.Contract ?? throw new ArgumentException("a Legends order flies no contract", nameof(order));
         // B11: the rival of the moored port's region bearing the deepest grudge, from the line up.
         var rival = career.Rivals.All.Where(r => r.Home == career.Voyage.Moored.Region && r.Grudge >= career.Tunes.RivalGrudgeLine)
             .OrderByDescending(r => r.Grudge).FirstOrDefault();
-        var sortie = SortieOf(order.Contract, order.Wingmen);
-        var kind = order.Contract.Job == JobType.Defence ? career.Jobs.PendingDefenceKind : DefenceKind.Ambush;
+        var sortie = SortieOf(contract, order.Wingmen);
+        var kind = contract.Job == JobType.Defence ? career.Jobs.PendingDefenceKind : DefenceKind.Ambush;
         // B15: the collectors' firm or the hunt's law flies the defence, in its livery; the career's contract names neither.
-        if (DefenceFaction(kind, career.Jobs.PendingDefence ?? career.Voyage.Moored, career.Notoriety.HeatRegion, order.Contract.Seed) is { } party)
+        if (DefenceFaction(kind, career.Jobs.PendingDefence ?? career.Voyage.Moored, career.Notoriety.HeatRegion, contract.Seed) is { } party)
         {
             sortie = sortie with { Target = party, Livery = Factions.Shipped.Of(party)?.Livery };
         }
@@ -176,15 +177,15 @@ public static class CareerSorties
             // B12: the roster ace a bounty or duel hunts, and the one leading the rival's flight should it come.
             // B15: the hunt's law ace, minted for its nation when it has none.
             Ace = kind == DefenceKind.Hunt && sortie.Target is { } law ? career.Rivals.LawAce(law, career.Week, career.Tunes)?.Spec
-                : career.Rivals.Target(order.Contract, career.Week)?.Spec,
-            RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, order.Contract.Seed)?.Spec,
+                : career.Rivals.Target(contract, career.Week)?.Spec,
+            RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, contract.Seed)?.Spec,
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
-            Defence = order.Contract.Job == JobType.Defence
+            Defence = contract.Job == JobType.Defence
                 ? new CareerDefenceSpec(career.Hands.GunnerSkill, career.Zeppelin.GunDeckFactor, career.Zeppelin.GasCellsHullFactor, career.Zeppelin.GasCellsSealRate, (int)kind)
                 : null,
             // The hidden count reads no weather, so no table is loaded here.
-            Shown = career.Jobs.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
+            Shown = career.Jobs.Reveals(ContractModifiers.Roll(contract, CareerWeather.None, career.Tunes).Hidden),
             Traitor = career.Hands.Turncoat(order),
             // B16: a pilot duel's opponent and a mutiny's deserters, each in the gang plane it takes, at its wear.
             Rebels = career.Jobs.EventRebels.Select(r => SeatOf(career.Planes[r.Plane], r.Plane, null) with { Pilot = SortieOrder.PilotOf(r.Member, career.Tunes) }).ToList(),
@@ -223,6 +224,17 @@ public static class CareerSorties
 
         return new CareerSortieSpec(0, 0, 0, seats.Count - 1, seats, PilotDeath: career.Options.PilotDeath,
             SecondChances: career.Options.SecondChances, Ironman: career.Options.Ironman);
+    }
+
+    /// <summary>The seats of a Legends <paramref name="order"/> (<see cref="SortieOrder.Create"/> with legends), each with
+    /// the loads its act's mission page picked (C22). Null with <paramref name="refusal"/>, as the planes' overload refuses.</summary>
+    public static CareerSortieSpec? LegendsOf(CareerState career, SortieOrder order, out string? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        var wingman = order.Seats.Count > 1 ? order.Seats[1] : null;
+        return LegendsOf(career, order.Seats[0].Plane, wingman?.Plane, wingman?.Pilot.Id, out refusal) is { } spec
+            ? spec with { Seats = spec.Seats!.Select((s, i) => s with { Fit = order.Seats[i].Fit() }).ToList() }
+            : null;
     }
 
     /// <summary>The gang planes a Legends mission's co-op guests fly (phase 6 decision 11), one per guest in join order.
@@ -266,7 +278,9 @@ public static class CareerSorties
     public static string? GuestRefusal(SortieOrder order, int seat)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return GuestRefusal((int)order.Contract.Job, (int?)order.Contract.Event, Math.Min(order.Wingmen, order.Seats.Count - 1), seat);
+        // A Legends order flies no contract; its guests take spares (LegendsSpares), never its seats.
+        return order.Contract is not { } contract ? "a Legends guest flies a spare"
+            : GuestRefusal((int)contract.Job, (int?)contract.Event, Math.Min(order.Wingmen, order.Seats.Count - 1), seat);
     }
 
     /// <summary>The refusal of both overloads by the sortie's job, event and wingman seats, before any guest is seated.</summary>

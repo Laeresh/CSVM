@@ -856,7 +856,50 @@ them, BACK lower right outside the book.
 
 **⚠ Traps.** Career UI is temporary: no look polish.
 
-## C22 ☐ Legends on the bridge and the map, the act's mission page and its debrief
+## C22 ◐ Legends on the bridge and the map, the act's mission page and its debrief
+
+**Landed, awaiting the user's look.** `CareerTunes.LegendsOn` is now on by default, so every career
+lays the acts; with the tune off nothing here shows. The Chart
+(the bridge and the map in one hub) lists "Legends: Hawaii act, day 21" under the coming events from
+the warning, and a port in the act's region carries the same line in its tag. START is the skip row,
+which now names the warning and the act ("SKIP TO HAWAII ACT (14 DAYS)"); an act starts by A3's rule,
+moored in its region on its day, so no new start rule. While the act runs, the telegram heads
+"Legends: Hawaii act, mission 1 of 5" and the mission's long name (langui `3450 + seq`), and the hub
+offers FLY THE ACT and GIVE UP THE ACT (a Yes/No box, then `Legends.GiveUp`); the event sortie's
+plaque stands down, as the act refuses it. FLY THE ACT opens the logbook's sortie screens over a
+Legends draft (`CareerSortieDraft.OpenLegends`): no contract, the captain's seat and a wingman's only
+where `cm_sequence` authors one, the loads picked on the flight check's chit. The briefing's window
+shows the original briefing board's map as a full-width band, slid to centre the briefing reveal's
+pictures, and draws the reveal at its end (pictures and lines); the slip shows the mission's name,
+the original objectives note's lines and the career's terms (fee, the act's bonus on its last
+mission, the sides, the story plane). No narration plays and the reveal does not animate. Back goes
+to the Chart. LAUNCH raises `LegendsMissionExit` with the order, so the seats fly their picked loads
+(`CareerSorties.LegendsOf(career, order)`, the Ironman launch saved with them); B11's slug-only
+launch stays for a caller without an order. LAUNCH goes through C23's `LegendsLaunch`, so an open
+co-op door's guests fly hangar spares with the wire, and LAUNCH greys worded as `LegendsRefusal`'s
+refusal ("No spare plane for every guest"). The act's debrief tells the guests the Legends fee and
+bonus through `TellGuests`. The debrief bills "Legends fee", "Act bonus" and "Plane
+kept" in the contract's rows, heads the objectives "Legends, Hawaii act: <name>." and met or not,
+counts the act's fame and standing, and stamps no pins. The menu is built afresh after a flight, so
+the debrief does not rely on the briefing's draft: `LegendsResult.Seq` names the flown mission, and
+the debrief rebuilds its name and chart from the data (`OpenLegends` with that seq, as the act has
+moved on). A failure offers FLY AGAIN under B12's conditions. Two unit tests that model the contract
+economy past day 21 now turn the tune off, since the Hawaii act would refuse the board and the trip
+out: `CareerSimulation.Run` and `CareerPortsTests.Gang`. Poses `career:legends-warning`, `legends-act`, `legends-briefing`,
+`legends-flight-check`, `legends-debrief` (CM02 met, Jumping Jane kept) and `legends-failed`.
+
+**Verified.** `CareerLegendsTests` (the hub lines and FLY THE ACT on and nothing off, a Legends
+order's refusal, its loads into the launch spec and the Ironman launch, the debrief's bill) and
+`OriginalLogbookTests.TheLegendsAids_PoseTheActsPages` (each pose's screen, LAUNCH's exit, the
+debrief's fee and FLY AGAIN only on the failure), and
+`TheActsDebrief_FromAFreshReturn_RebuildsTheFlownMissionsChart` (a logbook with no draft rebuilds the
+flown mission's chart and name), and `ACoopHostsAct_LaunchesItsGuestInASpare_AndTellsTheLegendsFee`
+(C23's seams). Agent runs on lc-c22 with the tune on, career merged in: -Filter career
+passed (units 9942, 6 skipped; engine 33; goldens 14 hash-identical); -Filter menu-original passed
+(engine 36, goldens 14 hash-identical); -Filter net-coop -SkipGoldens passed (engine 16). No capture yet: the probe launch for the poses was refused in the agent's
+session. The complete battery follows on the merged career branch.
+
+**Original approach (kept for reference).**
 
 **Goal.** The bridge and the map show the next act's region and date from its warning, the running
 act and its next mission, and offer START, FLY and GIVE UP. The act's mission page picks the captain's

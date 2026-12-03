@@ -1747,6 +1747,115 @@ public class OriginalLogbookTests
         }
     }
 
+    // C22: the Legends aids pose the act's pages. FLY THE ACT stands on the Chart while the act runs. LAUNCH leaves for the
+    // story mission, and the debrief bills the act's pay, FLY AGAIN on a failure.
+    [Theory]
+    [InlineData("legends-warning", OriginalScreen.CareerBridge)]
+    [InlineData("legends-act", OriginalScreen.CareerBridge)]
+    [InlineData("legends-briefing", OriginalScreen.CareerBriefing)]
+    [InlineData("legends-flight-check", OriginalScreen.CareerFlightCheck)]
+    [InlineData("legends-debrief", OriginalScreen.CareerDebrief)]
+    [InlineData("legends-failed", OriginalScreen.CareerDebrief)]
+    public void TheLegendsAids_PoseTheActsPages(string aid, OriginalScreen screen)
+    {
+        var shell = Shell(out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":" + aid));
+        Assert.Equal(screen, shell.Screen);
+        bool running = aid != "legends-warning";
+        Assert.True(screen != OriginalScreen.CareerBridge || running == shell.Rows.Any(r => r.Key == CareerBridgePage.ActKey));
+        if (aid == "legends-flight-check")
+        {
+            var exit = Assert.IsType<LegendsMissionExit>(shell.Logbook.Launch());
+            Assert.Equal((0, (Contract?)null), (exit.MissionSeq, exit.Order!.Contract));
+        }
+
+        if (shell.Logbook.Debrief is { } debrief)
+        {
+            Assert.Contains(debrief.BillRows, r => r.Title == "Legends fee");
+            Assert.Equal(aid == "legends-failed", shell.Logbook.FlyAgain);
+            Assert.Equal(aid == "legends-failed", shell.Rows.Any(r => r.Key == CareerSortieDebrief.FlyAgainKey));
+        }
+
+        Assert.NotNull(career.Current!.Legends.Running ?? (running ? null : career.Current.Legends.Warned));
+    }
+
+    // C22 over C23's seams: a co-op host's act launches its guest in a spare with the wire and the page's order. The act's
+    // debrief tells the guest the Legends fee.
+    [Fact]
+    public void ACoopHostsAct_LaunchesItsGuestInASpare_AndTellsTheLegendsFee()
+    {
+        var shell = Shell(out var career);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        try
+        {
+            Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-flight-check"));
+            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            for (int i = 0; i < 40; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            int slot = Assert.Single(shell.Logbook.Sortie.Guests).Slot;
+            Assert.Equal("LAUNCH", Row(shell, CareerSortieFlightCheck.LaunchKey).Label);
+            var exit = Assert.IsType<LegendsMissionExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.NotNull(exit.Net);
+            Assert.NotNull(exit.Order);
+            var spare = Assert.Single(exit.Spares!);
+
+            Assert.True(host.Reclaim());
+            var result = new SortieResult
+            {
+                PrimaryMet = true,
+                Planes = { new PlaneReport { Plane = 0, Pilot = career.Current!.Hands.Captain.Id, Kills = 3 }, new PlaneReport { Plane = spare.Plane, Guest = slot, Kills = 1 } },
+            };
+            var legends = career.CompleteLegends(result)!;
+            var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, result);
+            Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(null, ending, legends.Flown!, Legends: legends)));
+            for (int i = 0; i < 10; i++)
+            {
+                shell.StepNet(0.0);
+                guest.Step(0.0);
+            }
+
+            Assert.Equal(new[] { "Mission completed", "Kills: 1", "Fee: " + CareerWords.Money(legends.Fee + legends.Bonus) },
+                CareerGuestPage.ResultLines(guest.CoopFlow!.Value));
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // C22: after a flight the menu is built afresh with no draft. The act's debrief rebuilds the flown mission's chart and
+    // name from the result's seq, since the act has moved on.
+    [Fact]
+    public void TheActsDebrief_FromAFreshReturn_RebuildsTheFlownMissionsChart()
+    {
+        var shell = Shell(out var career);
+        Assert.True(shell.Logbook!.Pose(CareerPoseAid.Aid + ":legends-act"));
+        Assert.Null(shell.Logbook.Draft);
+        var state = career.Current!;
+        var result = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, ZoneDamage = new[] { 0, 0, 0, 0 } } } };
+        var legends = career.CompleteLegends(result)!;
+        Assert.Equal((0, 1), (legends.Seq, legends.Act.Next));
+
+        var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, result);
+        Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(null, ending, legends.Flown!, Legends: legends)));
+        Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
+        Assert.Equal(0, shell.Logbook.Draft?.Story?.Mission.Seq);
+        Assert.Equal("Legends, Hawaii act: " + shell.Logbook.Draft!.Story!.Name + ".", shell.Logbook.Debrief!.ObjectiveLines[0]);
+    }
+
     [Fact]
     public void TheContractsAid_RefusesAnUnknownPort_AsAnUnknownPage()
     {

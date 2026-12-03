@@ -17,8 +17,9 @@ namespace CSVM.UI.Menu.Original;
 internal static class CareerChartContent
 {
     /// <summary>The telegram: the contract taken in the bridge's two lines, else that none is, then
-    /// the camera plane while it waits for a contract. A finished career says so instead.</summary>
-    public static List<string> Orders(CareerState state)
+    /// the camera plane while it waits for a contract. A running Legends act stands first, its next mission named by
+    /// <paramref name="mission"/>. A finished career says so instead.</summary>
+    public static List<string> Orders(CareerState state, Func<int, string>? mission = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.Finished)
@@ -26,9 +27,17 @@ internal static class CareerChartContent
             return new List<string> { state.CaptainKilled ? "The captain was killed." : "The collectors took the zeppelin.", "The career is over; its pages stay to be read." };
         }
 
+        var act = CareerBridgeContent.Act(state) is { NextMission: { } seq } running
+            ? new List<string> { CareerBridgeContent.ActLine(running), mission?.Invoke(seq) ?? string.Format(CultureInfo.InvariantCulture, "Mission {0}", seq + 1) }
+            : null;
         var lines = state.Jobs.ActiveContract is { } active
             ? new List<string> { "Contract: " + CareerBridgeContent.OfferHead(active), CareerBridgeContent.OfferTerms(active) }
-            : new List<string> { "No contract taken" };
+            : act ?? new List<string> { "No contract taken" };
+        if (act != null && lines != act)
+        {
+            lines.InsertRange(0, act);
+        }
+
         if (state.Jobs.PendingEventSortie == EventSortieKind.CameraPlane)
         {
             lines.Add("The studio's camera plane flies with the next contract");
@@ -63,6 +72,11 @@ internal static class CareerChartContent
         if (state.Notoriety.HuntedRegion is { } region)
         {
             lines.Add("Hunted region: " + CareerWords.Words(region));
+        }
+
+        if (CareerBridgeContent.Warned(state) is { } next)
+        {
+            lines.Add(CareerBridgeContent.WarnedLine(next));
         }
 
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday));

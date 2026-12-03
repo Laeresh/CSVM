@@ -160,13 +160,13 @@ internal class CareerSortiePage
         return null;
     }
 
-    /// <summary>Back: the briefing's onto the Contracts spread, as today's briefing board's; a later step's onto
-    /// the briefing.</summary>
+    /// <summary>Back: the briefing's onto the Contracts spread, as today's briefing board's; a later step's onto the briefing.
+    /// A Legends mission's briefing goes back to the Chart it was flown from.</summary>
     public virtual bool Back()
     {
         if (Current <= 1)
         {
-            Router.OpenTab(1);
+            Router.OpenTab(Router.Draft?.Story != null ? 0 : 1);
         }
         else
         {

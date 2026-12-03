@@ -206,15 +206,18 @@ public sealed class Jobs
         ActiveContract = null;
     }
 
-    /// <summary>Saves <paramref name="order"/>'s seats as <see cref="Launch"/>, the order being the active contract's. False,
-    /// changing nothing, outside Ironman or with no contract taken.</summary>
-    public bool MarkLaunch(SortieOrder order)
+    /// <summary>Saves <paramref name="order"/>'s seats as <see cref="Launch"/>, the order being the active contract's, or
+    /// Legends mission <paramref name="legends"/>'s with its loads (C22). False, changing nothing, outside Ironman or with
+    /// neither.</summary>
+    public bool MarkLaunch(SortieOrder order, int? legends = null)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (!_career.Options.Ironman || ActiveContract == null)
+        if (!_career.Options.Ironman || (legends == null && ActiveContract == null))
         {
             return false;
         }
+
+        LaunchLegends = legends;
 
         Launch = order.Seats.Select(s => new PlaneReport
         {
@@ -236,7 +239,7 @@ public sealed class Jobs
             return false;
         }
 
-        // ponytail: no loads counted, since a Legends seat flies slug (no price) and no rockets until C22 picks its loads.
+        // No loads counted: these seats fly slug (no price) and no rockets; the act's mission page saves its order's instead.
         Launch = (seats.Seats ?? Array.Empty<Spec.CareerSeatSpec>()).Select(s => new PlaneReport { Plane = s.Plane, Pilot = s.Pilot?.Id }).ToList();
         LaunchLegends = seq;
         return true;

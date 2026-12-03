@@ -87,9 +87,18 @@ internal sealed class CareerSortieHost
         _debrief = new CareerDebriefPage(state, debrief.Contract, debrief.Ending, debrief.Outcome, _layout, line => CareerWords.RoundsName(_career, line), _career.RocketLabel)
         {
             Names = _career.Names,
+            Legends = debrief.Legends,
+            MissionName = debrief.Legends is { } flown ? LegendsBriefing.NameOf(_host.MenuStrings, flown.Seq) : null,
         };
+
+        // The menu is built afresh after a flight, so the act's debrief rebuilds its mission's chart from the data.
+        if (debrief.Legends is { } legends && _sortie?.Story?.Mission.Seq != legends.Seq)
+        {
+            _sortie = CareerSortieDraft.OpenLegends(_career, _host.Data, _host.MenuStrings, legends.Seq);
+        }
+
         FlyAgain = debrief.FlyAgain;
-        TellGuests(debrief.Ending, debrief.Outcome.Paid);
+        TellGuests(debrief.Ending, debrief.Legends is { } act ? act.Fee + act.Bonus : debrief.Outcome.Paid);
         _host.Open(OriginalScreen.CareerDebrief);
         return true;
     }
@@ -104,8 +113,9 @@ internal sealed class CareerSortieHost
 
     /// <summary>The sortie's launch, the flight check's LAUNCH: null while the picks make no order. The
     /// captain's seat flies its gang plane's build; the order carries every seat's loads. An open co-op door's launch
-    /// carries its wire and the wingman seat each joined guest takes (phase 6 C23).</summary>
-    internal CareerSortieExit? Launch()
+    /// carries its wire and the wingman seat each joined guest takes (phase 6 C23). A Legends draft leaves for its story
+    /// mission through <see cref="LegendsLaunch"/> (C22), its guests in spares.</summary>
+    internal MenuExit? Launch()
     {
         if (_sortie?.Order(out _) is not { } order)
         {
@@ -114,11 +124,34 @@ internal sealed class CareerSortieHost
 
         var captain = _sortie.State.Planes[order.Seats[0].Plane].FlownBuild();
         var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
+        if (_sortie.Story is { } story)
+        {
+            return CareerSorties.LegendsOf(_sortie.State, order, out _) is { } sortie
+                && LegendsLaunch(story.Mission.Seq, sortie, new[] { seat }, null, out _) is { } legends
+                ? legends with { Order = order }
+                : null;
+        }
+
         var seats = GuestSeats(order);
         GuestResult = null;
         return _net() is { IsCoopHost: true, Released: false } door
-            ? new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats)
-            : new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
+            ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats)
+            : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order);
+    }
+
+    /// <summary>Why a Legends draft's LAUNCH is greyed: no order, or the joined guests left without a spare (<see
+    /// cref="LegendsRefusal"/>). The words are the refusal's, "No spare plane for every guest". Null when it launches.</summary>
+    internal string? LegendsLaunchRefusal()
+    {
+        if (_sortie is not { Story: not null } draft)
+        {
+            return null;
+        }
+
+        string? refusal = null;
+        return draft.Order(out refusal) is { } order && CareerSorties.LegendsOf(draft.State, order, out refusal) is { } sortie
+            ? LegendsRefusal(sortie, null, out _)
+            : refusal ?? "No order";
     }
 
     /// <summary>The guest flying the sortie's seat <paramref name="seat"/> as the launch would seat it, null for none.</summary>

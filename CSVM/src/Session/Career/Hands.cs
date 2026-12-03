@@ -159,13 +159,13 @@ public sealed class Hands
 
     /// <summary>The crew id of the wingman who turns on the captain in <paramref name="order"/>'s sortie, or null. It is the
     /// first traitor among its wingmen passing <see cref="CareerTunes.TraitorTurnChance"/> on the <c>"traitor-turn"</c> stream.
-    /// The roll is keyed by the contract's seed and the member.</summary>
+    /// The roll is keyed by the contract's seed and the member; a Legends order, with no contract, turns none.</summary>
     public int? Turncoat(SortieOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return order.Seats.Skip(1).Select(s => _crew.Find(c => c.Id == s.Pilot.Id))
+        return order.Contract is not { } contract ? null : order.Seats.Skip(1).Select(s => _crew.Find(c => c.Id == s.Pilot.Id))
             .FirstOrDefault(c => c is { Traitor: true }
-                && CareerDice.For(_career.Seed, "traitor-turn", unchecked((long)order.Contract.Seed), c.Id).Unit(0) < Tunes.TraitorTurnChance)?.Id;
+                && CareerDice.For(_career.Seed, "traitor-turn", unchecked((long)contract.Seed), c.Id).Unit(0) < Tunes.TraitorTurnChance)?.Id;
     }
 
     /// <summary>

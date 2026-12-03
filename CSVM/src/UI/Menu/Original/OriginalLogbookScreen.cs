@@ -1092,7 +1092,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return false;
         }
 
-        if (Debrief is not { } debrief)
+        if (Debrief is not { Contract: not null } debrief)
         {
             return true;
         }

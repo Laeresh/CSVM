@@ -53,13 +53,13 @@ public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnl
 }
 
 /// <summary>
-/// What the career's last FLY hands the launch: the contract and, per seat, the gang plane and its
+/// What the career's last FLY hands the launch: the contract (a Legends mission's none) and each seat's gang plane and
 /// loads, seat 0 the captain's. It is engine-free plain data that a later step turns into the
 /// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes (career-loop decision
 /// 19) and fit pilots (wingmen-market decision 27). Slug is unlimited and never in the hold (career-loop decision 42). A specialist round or rocket loads only as a full
 /// load the hold covers (career-loop decision 36), an uncovered rocket leaving its pylon empty. Making an order draws nothing from the hold; the debrief takes what was fired.
 /// </summary>
-public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Seats)
+public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Seats)
 {
     /// <summary>The captain plus the most wingmen a sortie flies.</summary>
     public const int MaxSeats = 1 + MissionGenerator.MaxWingmen;
@@ -103,13 +103,14 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
     /// <summary>The order for <paramref name="career"/>'s active contract over
     /// <paramref name="seats"/>, or null with <paramref name="refusal"/> saying why. Seats draw on
     /// one hold in seat order, so two seats cannot both claim the same stock. A weapon id's
-    /// cluster size comes from <paramref name="cluster"/>, 0 for an unknown id.</summary>
-    public static SortieOrder? Create(CareerState career, IReadOnlyList<SeatPick> seats, Func<string, int> cluster, out string? refusal)
+    /// cluster size comes from <paramref name="cluster"/>, 0 for an unknown id. With <paramref name="legends"/> it is
+    /// the running act's next mission instead (phase 6 C22): no contract and no spares, since an act has no relaunch.</summary>
+    public static SortieOrder? Create(CareerState career, IReadOnlyList<SeatPick> seats, Func<string, int> cluster, out string? refusal, bool legends = false)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(seats);
         ArgumentNullException.ThrowIfNull(cluster);
-        refusal = Refusal(career, seats);
+        refusal = legends && career.Legends.Running?.NextMission == null ? "No act running" : Refusal(career, seats, legends);
         if (refusal != null)
         {
             return null;
@@ -128,6 +129,11 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             }
 
             orders.Add(loaded);
+        }
+
+        if (legends)
+        {
+            return new SortieOrder(null, orders);
         }
 
         // zeppelin-travel decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept
@@ -246,11 +252,11 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         return seated;
     }
 
-    // The checks that need no stock: a contract and a fit captain, one to four seats of distinct fit
-    // planes, and distinct fit wingman pilots.
-    private static string? Refusal(CareerState career, IReadOnlyList<SeatPick> seats)
+    // The checks that need no stock: a contract and a fit captain, one to four seats of distinct fit planes, and distinct
+    // fit wingman pilots. A Legends mission needs no contract.
+    private static string? Refusal(CareerState career, IReadOnlyList<SeatPick> seats, bool legends)
     {
-        if (career.Jobs.ActiveContract == null)
+        if (!legends && career.Jobs.ActiveContract == null)
         {
             return "No contract taken";
         }

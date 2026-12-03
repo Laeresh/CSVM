@@ -18,6 +18,10 @@ internal sealed class CareerBridgePage : CareerActionPage
     /// <summary>The bridge's row that flies the pending event sortie, under the skip row.</summary>
     public const string EventSortieKey = "CB_EVENT_SORTIE";
 
+    /// <summary>The running Legends act's FLY THE ACT, onto its next mission's briefing, and its GIVE UP THE ACT (C22).</summary>
+    public const string ActKey = "CB_ACT";
+    public const string GiveUpKey = "CB_GIVE_UP";
+
     // An event's message box buttons for its three choices; two take the outer pair.
     private static readonly (string Key, string Layout)[] EventSlots =
     {
@@ -54,7 +58,28 @@ internal sealed class CareerBridgePage : CareerActionPage
                 // As the base defence: a gang that cannot fly it lands on CONTRACTS, where ABANDON declines it.
                 FlyOrContracts();
                 break;
+            case ActKey when row.Enabled && Career.Current is { } state && CareerBridgeContent.Act(state) != null:
+                Router.OpenSortie(CareerSortieDraft.OpenLegends(Career, Host.Data, Host.MenuStrings));
+                break;
+            case GiveUpKey when row.Enabled:
+                AskGiveUp();
+                break;
         }
+    }
+
+    /// <summary>GIVE UP THE ACT asks first: the act's missions left are not flown.</summary>
+    public void AskGiveUp()
+    {
+        if (Career.Current is not { } state || CareerBridgeContent.Act(state) is not { } act)
+        {
+            return;
+        }
+
+        Host.RaiseDialog(
+            "Give up the " + CareerWords.Words(act.Act.Region) + " act? Its missions left are not flown.",
+            DialogIcon.Query,
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Give up", () => Career.GiveUpAct()),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Fly on", null));
     }
 
     /// <summary>Raises a pending event as the message box, one button a choice, unless a box already stands.

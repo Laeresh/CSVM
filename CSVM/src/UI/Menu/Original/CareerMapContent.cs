@@ -33,6 +33,12 @@ internal static class CareerMapContent
 
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Threat floor {0}, shipyard {1}",
             state.Tunes.ThreatFloorOf(port.Region), port.Shipyard ? "yes" : "no"));
+
+        // The map's mark of the Legends act: a port in the running or warned act's region names it (C22).
+        if ((CareerBridgeContent.Act(state) ?? CareerBridgeContent.Warned(state)) is { } act && act.Act.Region == port.Region)
+        {
+            lines.Add(act.Outcome == ActOutcome.Running ? CareerBridgeContent.ActLine(act) : CareerBridgeContent.WarnedLine(act));
+        }
         if (quote.Refusal != null && state.Jobs.PendingDefence == null)
         {
             lines.Add(quote.Refusal);

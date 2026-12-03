@@ -42,6 +42,9 @@ public sealed record LegendsResult(ActState Act, int Fee = 0, int Bonus = 0, int
 {
     public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();
 
+    /// <summary>The flown mission's <c>cm_sequence</c> seq, which a debrief rebuilt after the flight names it by (C22).</summary>
+    public int Seq { get; init; }
+
     /// <summary>What the flown planes cost (B11): the stock drawn, the wrecks and the injuries. Null when no result was flown.</summary>
     public SortieOutcome? Flown { get; init; }
 }
@@ -156,6 +159,10 @@ public sealed class Legends
         }
     }
 
+    /// <summary><paramref name="dollars"/> of a fee or bonus as the career pays it: through its economy's fee scale,
+    /// rounded to the hundred as the board does. The act's mission page shows what <see cref="Pay"/> will pay.</summary>
+    public int Scaled(int dollars) => (int)Math.Round(dollars / 100.0 * _career.Tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+
     /// <summary>Gives up the running act: its missions left are not flown, later acts stay, and what it held comes due.
     /// False, changing nothing, with no act running or the career <see cref="CareerState.Finished"/>.</summary>
     public bool GiveUp()
@@ -261,7 +268,6 @@ public sealed class Legends
     {
         var mission = act.Act.Missions[act.Next];
         var tunes = _career.Tunes;
-        int Scaled(int dollars) => (int)Math.Round(dollars / 100.0 * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
         int fee = Scaled(mission.Fee);
         int bonus = act.Next == act.Act.Missions.Count - 1 ? Scaled(act.Act.Bonus) : 0;
         string cm = FormattableString.Invariant($"Legends CM{mission.Seq + 1:D2}");

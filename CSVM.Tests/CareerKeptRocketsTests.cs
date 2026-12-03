@@ -39,7 +39,7 @@ public class CareerKeptRocketsTests
         var order = draft.Order(out _)!;
         Assert.Equal(new RocketLoad(Rocket, 4), order.Seats[0].Pylons[0]);
         var report = new PlaneReport { Plane = 0, RocketsFired = new Dictionary<string, int> { [Rocket] = 4 } };
-        career.CompleteSortie(order.Contract, new SortieResult { PrimaryMet = true, Planes = { report } });
+        career.CompleteSortie(order.Contract!, new SortieResult { PrimaryMet = true, Planes = { report } });
         Assert.Equal(0, state.Hold.RocketsOf(Rocket));
         Assert.True(career.Open(state.Name));
         Assert.Equal(Rocket, career.Current!.Planes[0].Rockets[0]);
