@@ -17,8 +17,9 @@ public static class CareerBriefing
     private static readonly string[] CompassPoints =
         { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
 
-    /// <summary>The briefing, one sentence a line.</summary>
-    public static IReadOnlyList<string> Lines(MissionSpec spec)
+    /// <summary>The briefing, one sentence a line. Without <paramref name="area"/> it leaves out where the area lies,
+    /// which the employer's story says in words.</summary>
+    public static IReadOnlyList<string> Lines(MissionSpec spec, bool area = true)
     {
         var to = spec.Centre - spec.PlayerStart;
         float bearing = Bearing(to);
@@ -55,6 +56,11 @@ public static class CareerBriefing
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
+        if (!area && spec.Job != JobType.Duel)
+        {
+            lines.RemoveAt(1);
+        }
+
         if (reserve > 0)
         {
             lines.Add(spec.ReserveTrigger switch

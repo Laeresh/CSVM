@@ -108,10 +108,17 @@ public sealed class CareerSortieDraft
                 return new[] { "No sortie could be generated from this chapter's data." };
             }
 
-            var lines = CareerBriefing.Lines(Mission).ToList();
+            // The employer's story leads, its briefing words added; it says where to go, so the area's bearing goes.
+            string? pitch = Contract is { } c ? Pitch(c) : null;
+            var lines = CareerBriefing.Lines(Mission, area: pitch == null).ToList();
             if (Sides() is { } sides)
             {
                 lines.Insert(1, sides);
+            }
+
+            if (pitch != null)
+            {
+                lines.Insert(0, pitch);
             }
 
             if (CareerPorts.PlaceOf(State.Jobs.ActiveContract?.Generated) is { } place)
@@ -641,6 +648,15 @@ public sealed class CareerSortieDraft
 
         int rack = _cluster(id);
         return rack > 0 && State.Hold.RocketsOf(id) >= rack && SortieOrder.HasPylon(State.Planes[pick.Plane].Build, cell);
+    }
+
+    // The board's story of the contract with what its employer adds at the briefing, the fee as the board showed it.
+    private string? Pitch(Contract c)
+    {
+        int fee = ContractModifiers.Roll(c, Career.Weather, State.Tunes).Fee(c.Fee, State.Tunes);
+        return CareerProse.Shipped.Story(State, c, fee) is not { } story ? null
+            : Mission != null && CareerProse.Shipped.Tail(c, Mission) is { } tail ? story + " " + tail
+            : story;
     }
 
     // C23: who the sortie is flown for and against, by name. A base defence names whoever the launch sends (B15).

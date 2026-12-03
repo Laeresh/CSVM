@@ -209,7 +209,7 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheBriefing_NamesTheEmployerAndTheTargetUnderItsFirstLine()
+    public void TheBriefing_LeadsWithTheStory_ThenNamesTheEmployerAndTheTargetUnderTheJob()
     {
         Bridge(out var career);
         var offer = career.Current!.Voyage.Board.Offers[0];
@@ -234,8 +234,11 @@ public class OriginalCareerTests
 
         var briefing = new CareerSortieDraft(career, mission, null, _ => 0).Briefing;
 
-        Assert.Equal(CareerBriefing.Lines(mission)[0], briefing[0]);
-        Assert.Equal("For " + Name(offer.EmployerFaction) + ", against " + Name(offer.TargetFaction) + ".", briefing[1]);
+        // The employer's story leads and says where to go, so the area's bearing is left out.
+        Assert.Contains("north", briefing[0], StringComparison.Ordinal);
+        Assert.Equal(CareerBriefing.Lines(mission)[0], briefing[1]);
+        Assert.Equal("For " + Name(offer.EmployerFaction) + ", against " + Name(offer.TargetFaction) + ".", briefing[2]);
+        Assert.DoesNotContain(briefing, l => l.StartsWith("The area lies", StringComparison.Ordinal));
     }
 
     [Fact]

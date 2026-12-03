@@ -343,6 +343,28 @@
   },
   "jobs": {
     "Bounty": {
+      "Corporation": {
+        "story": [
+          "Let me lay out the books for you, Captain. {target} has been bleeding our freight lanes dry, and their top gun is the reason our insurers have quit writing policies. Until that ace is down {place}, we cannot sell a single hull to anyone. We are paying {fee} to close the account.",
+          "Our board does not forgive a slight, and {target_epithet} made one personal. Their best pilot humiliated our demonstration team in front of every buyer we had courted for a year. We lost a contract that day, and we mean to win it back by putting that ace into the ground {place}. Do it and {fee} is yours.",
+          "You know how competition works, Captain. {target} has been undercutting us with stolen designs, and their ace is the living advertisement for those copies. Every time that flier wins a dogfight {place}, our market share shrinks. We want the advertisement gone.",
+          "This is a matter of a debt, plain and simple. {target} shot down one of our test pilots and kept the prototype, and their ace flew the kill. We want the account settled {place}. Settle it and we will have a fair accounting with you too.",
+          "Rumor has it that {target_epithet} intends to lean on our shareholders next. Their ace flies out ahead of the pack, and so long as that pilot lives, nobody will back us. We need a clean kill {place}, in view of everyone who matters. The fee is {fee}, and we do not haggle on a job like this.",
+          "Let me be frank about our losses. {target} hit a convoy of ours and left a stack of cancelled orders behind. Their ace led the strike, and the survivors still talk about it. We cannot let that stand, so we want the ace hunted down {place}.",
+          "Our chairman has taken this one to heart, Captain. {target_epithet} painted its insignia on the wreck of our flagship demonstrator, and the ace behind it is now a hero to our rivals. We want that hero fallen {place}. Our checks clear, and {fee} will be waiting.",
+          "Our competitors are using {target} as a bludgeon, and that ace is the sharpest edge it has. Every victory {place} is quoted in their sales brochures. We would like the brochure to end with a crash. The contract is yours if you want it.",
+          "I will not dress it up. {target} cost us a fortune in lost cargo, and the ace who leads their raids has become a legend {place}. Legends are bad for our business, since customers fear to fly where they roam. Remove this one, and our routes reopen.",
+          "Our lawyers say there is no recourse against {target_epithet}, so we have turned to you. Their ace broke our supply lines and gloated about it on the open wireless. We want that voice silenced {place}, and we will pay {fee} for the silence."
+        ],
+        "tail": [
+          "Fly to the {direction} and look for {ace}, who will not be alone. {target} never lets its ace fly without cover.",
+          "Head {direction}, Captain. {ace} is the one we want, and the escort is only in your way.",
+          "Your hunting ground lies due {direction}. Bring down {ace} {place} and the rest will scatter.",
+          "Go to the {direction} and find {ace}. Expect {target} to guard that ace closely.",
+          "Take your gang {direction} and mark {ace} early. Clear the escort if you must, but {ace} is the contract.",
+          "Due {direction} is where you will find {ace}. Drop that ace {place} and our business is concluded."
+        ]
+      },
       "Militia": {
         "story": [
           "We buried good people last season because {target} sent its best flier hunting over our rooftops, and we have not forgotten a single name. Our council voted to scrape together {fee}, which is every cent we can spare. You take that ace out of the sky {place}, escort and all, and we will call the debt square.",
@@ -455,6 +477,27 @@
           "Make for the {direction}, where {target} thinks it is safe, and prove it wrong."
         ]
       },
+      "Militia": {
+        "story": [
+          "{target} has been bleeding our trade dry, and we are done paying for the privilege of being robbed. Its cargo ship rides {place} like it owns the sky, and we mean to teach {target_epithet} otherwise. Force that zeppelin to strike its colours, board her, and every crate in her hold is yours to haul down to {port}.",
+          "We buried good people last winter because of {target}, and {port} has not forgotten a single name. Now one of its cargo zeppelins is drifting {place}, fat and proud. Put it down, make it strike its colours, and take what is in the crates for {fee}.",
+          "They call us a sleepy town, and {target_epithet} took that for weakness. They lifted our shipment right off the dock and flew it away laughing. Now one of their cargo zeppelins sails {place}, and you are going to make it surrender and board it for its crates.",
+          "We owe {target} a debt, and in {port} we always pay what we owe, with interest. One of its cargo zeppelins is working {place}, and the hold is full of crates it never earned. Force her to strike her colours and board her, and {fee} is yours.",
+          "I will be plain with you, captain: we are short on coin and long on pride. {target} has made a fool of our militia in front of every rival nation, and I want that stain scrubbed clean. Bring down its cargo zeppelin {place}, make it surrender, and the crates are your wages.",
+          "{target_epithet} has been boasting in every tavern that {port} is too soft to fight back. Their cargo zeppelin is gliding {place}, as smug as a banker. Shoot it into striking its colours, board it, and we will see who is laughing then.",
+          "That zeppelin {place} belongs to {target}, and everything in its hold was bought with our stolen goods. We know it, and the whole city knows it. Make her strike her colours, take the crates, and we will pay you {fee} for the trouble.",
+          "There is an old rivalry between {port} and {target}, and it just got personal. They have sent a cargo zeppelin {place} to flaunt their wealth in our faces. You and your gang will force it to surrender and strip its crates, and send a message we can all read.",
+          "{target} swore it would starve {port} out, and it has come close. Its cargo zeppelin now hangs {place}, loaded with crates that keep that threat alive. Put a stop to it: make the ship strike its colours, board her, and carry off the cargo.",
+          "We have swallowed our pride long enough, and {target_epithet} has choked us on it. Our people want a victory, and a captured zeppelin {place} would give them one. Take her down, board her, and keep the crates; {fee} from our poor coffers is yours too."
+        ],
+        "tail": [
+          "Fly to the {direction} and you will find them; we have watched that sky long enough.",
+          "Head {direction} until you raise {place}, and do not let {target} slip away.",
+          "Their ship runs to the {direction} of here, and it is slow and fat, so make it count.",
+          "Take your wings due {direction} and strike hard; {target} will not see you coming.",
+          "Due {direction} is where we last saw it, so start your hunt there and bring back the crates."
+        ]
+      },
       "Nation": {
         "story": [
           "Our ministry's medical stores were diverted, to use the polite word, by {target}, and the crates now ride in the hold of a cargo zeppelin {place}. We hold this to be an affront to sovereignty, not mere larceny. You will force that airship to strike her colours and board her, and the crates will come home. The fee is {fee}.",
@@ -497,6 +540,26 @@
           "The target's to the {direction}. Hit it hard, hit it fast, and don't let {target} wriggle away.",
           "Point your noses {direction} and let's go get rich. {place} is where the fun starts.",
           "Set a course to the {direction} and don't come back until the crates are ours."
+        ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "{target} has been running contraband past our inspectors for a long while, and we are tired of being embarrassed by it. One of its cargo zeppelins is working {place}. You force it to strike its colours, you board it, and you bring us the crates. Do it clean and the fee of {fee} is yours.",
+          "We had a shipment go missing, and the paperwork says {target} took it. That cargo was insured, which means my employers are now liable for every crate of it. A zeppelin of theirs is hauling it {place}. Make it surrender and board it, and we get our goods back.",
+          "{target_epithet} made a fool of our firm in front of a client. That is a reputational loss, and we do not forgive those. Their cargo zeppelin passes {place}, and you will bring it down to a surrender, not a wreck. Board it, take the crates, and we settle the account.",
+          "Here is the situation. {target} owes us, and we have stopped asking politely. Their zeppelin is carrying cargo {place}, and the crates aboard are what we will accept in payment. Force the colours down, board, and collect. The fee is {fee}, paid on delivery.",
+          "We have no quarrel with the zeppelin crew. Our quarrel is with {target}, whose cargo has been feeding the raiders who hit our convoys. Cut off the supply and the raiding thins out. You will find the zeppelin {place}. Make it strike its colours and take the crates.",
+          "{target_epithet} has been boasting that nobody can touch its airships. We would like to correct that impression, professionally and without a lot of paperwork. A cargo zeppelin is moving {place}. You put it on notice, force a surrender, and board for the crates. Keep the crew alive; dead crews generate lawsuits.",
+          "Our principal wants what {target} is carrying and is willing to pay {fee} to get it. The zeppelin will be {place}, loaded with crates and lightly armed by our estimate. Your task is to compel surrender and board. We want the cargo intact, so no shooting at the gas cells.",
+          "{target} hit one of our depots last season and walked off with everything on the shelves. We never forgot it, and neither did the board. Now its zeppelin is flying {place}, heavy with crates. Take it by force of surrender, board it, and carry the crates away."
+        ],
+        "tail": [
+          "Make your approach to the {direction}. Keep your guns off the envelope until it answers.",
+          "Head {direction} and you will find it {place}. Do not fire until you have shown it what you are.",
+          "Fly due {direction} of here. {target} will have escorts, so I expect you to handle that.",
+          "The zeppelin lies to the {direction}. Make it strike its colours before your boarding party goes anywhere near it.",
+          "Go {direction}, and keep it quiet. We would rather {target} learned of this after the fact.",
+          "Take the {direction} route out. Once the crates are in your hands, the job is finished and so are we."
         ]
       }
     },
@@ -564,6 +627,28 @@
           "Fly {direction} until you raise the hull. After that, Captain, she is in your keeping."
         ]
       },
+      "PirateGang": {
+        "story": [
+          "Listen up, because {target} has been poking at our business for months, and now that bunch of {target_epithet} wants the cargo riding in a zeppelin hauled {place}. We aren't letting a single crate get cracked open on our watch. Keep that hull in the sky and the fee of {fee} is yours, but lose it and you're flying for free.",
+          "Here's the sweet part, friend: someone with deep pockets and a long memory wants {target} sent home bleeding. Their zeppelin floats {place}, packed with goods that {target_epithet} would kill to grab. You sit on that hull like a hen on an egg, and we all eat well.",
+          "Pride is what this is about, and mine got scuffed when {target} laughed at us in a card room in {port}. Now that gasbag of a zeppelin sails {place}, and {target_epithet} is sure to come sniffing around it. We make them regret it, and you get paid for the pleasure.",
+          "I owe a debt, and I hate owing, so I'm hiring you to settle it by guarding a zeppelin {place}. The people who hold my marker carry something precious aboard, and {target} has been after it for a long while. Keep the hull aloft and my debt is wiped clean, and you walk off richer.",
+          "Word on the street says {target} has been planning to hit a certain zeppelin {place}, and it makes my blood boil. That ship carries a shipment that was stolen from us once already, and I won't see it snatched twice by {target_epithet}. Hold the hull for us and the whole thing is square.",
+          "You and I both know {target} has been the cockroach in our kitchen for far too long. Now they're circling a zeppelin {place}, and I smell an opening to hurt them where it counts. Protect that hull for a fat {fee}, and we'll gloat about it in {port} for a year.",
+          "This one's simple, pal: a rich client has a zeppelin full of valuables {place}, and {target_epithet} is gunning for it. They've robbed half the honest crooks I know, and I won't let them add this to the pile. Guard the hull, collect {fee}, and drink to it after.",
+          "Between you and me, {target} made a fool of me once, and I'm still sore about it. Now my chance has come, because the zeppelin I'm hired to keep afloat {place} is just the bait I need. Keep the hull in one piece and {target_epithet} will bleed trying.",
+          "Some skunk on the wrong side of the law tipped me off that {target} means to cripple a cargo zeppelin {place}. My buyer in {port} has paid in advance for a guard, and I mean to deliver one in you. Hold that hull and the {fee} is as good as in your pocket.",
+          "There's an old rivalry here, and I'd love to win it without getting my hands dirty. {target} wants the zeppelin hanging {place} down in flames, and {target_epithet} thinks nobody will stop it. You will, and you'll make some good money doing it."
+        ],
+        "tail": [
+          "Fly to the {direction} and meet that hull {place}. Keep your eyes open, because {target} won't announce itself.",
+          "Take the old route and head {direction}. {place} is where the zeppelin waits, so don't dawdle.",
+          "Point your noses due {direction} and don't stop until you spot that gasbag. {target} is sure to be sniffing around.",
+          "It's to the {direction} from here, and you can't miss a zeppelin that size. Get there before {target} does.",
+          "Head {direction} and make a show of it. I want {target} to see you coming.",
+          "Set your course {direction}, and stay sharp {place}. That's where the trouble will find you."
+        ]
+      },
       "SecurityCompany": {
         "story": [
           "Our client's zeppelin carries a cargo that {target} has wanted for a long time, and {target_epithet} has stopped asking politely. We expect raiders to hit the hull {place}. You keep the envelope in the air, and {fee} is yours. If the hull goes down, so does the fee.",
@@ -588,6 +673,28 @@
       }
     },
     "Duel": {
+      "Corporation": {
+        "story": [
+          "Let me lay out the books for you, Captain. {target} has been bleeding our freight routes dry, and the worst of it happens {place}, where {target_epithet} thumbs its nose at every insurer we have. Our shareholders want the bleeding stopped, and a clean duel is the cheapest way to do it. Win it and we pay {fee}.",
+          "We have a grudge here, Captain, and grudges are bad for business. {target} shot down our best test pilot and then paraded the wreckage for the newsreels, and the whole market saw it. We want the account settled {place}, one plane against one plane, guns only. That is the whole contract.",
+          "Our market share in the region has slipped, and the cause is plain. {target_epithet} has been boasting that no pilot we hire dares meet its champion in a fair fight. We mean to answer that {place}, and you are the captain we want to do it. The fee is {fee}, and I think you will find it fair.",
+          "Here is the situation, Captain. {target} owes us for a stolen engine consignment, and its lawyers laugh when we send the invoice. Since they will not pay in money, we will collect in pride. Meet their champion {place}, alone and on even terms, and we consider the debt closed.",
+          "I will be frank with you. Our chairman is a proud man, and {target_epithet} has humiliated him in front of every board in the business. He wants a duel, one plane each and guns only, flown {place}. We do not need the cargo recovered or the hull protected. We need a certain reputation broken, and we pay {fee} for it.",
+          "Rivalry is the engine of commerce, Captain, and ours with {target} has run hot for years. Their ads claim the best pilots fly under their colors, and our contracts are drying up because buyers believe it. We propose to disprove it {place}, in front of anyone who cares to watch. You fly alone, and the better pilot wins the market.",
+          "{target} has made a threat, and we take threats seriously when they come with a reputation like theirs. {target_epithet} says it will hunt down every pilot we hire until we quit the skies. We would rather settle the matter in one engagement {place}, before they can make good on it. You answer for us, one plane, guns only.",
+          "You will have heard about our lost shipment, Captain. {target} took it, sold it, and bragged about it in every port that would listen. The cargo is gone and we have written it off, but the insult stays on the ledger. We want their best pilot met {place}, with no escorts and no tricks, and we offer {fee} for it.",
+          "Wounded pride is a poor line item, yet we carry plenty of it. {target_epithet} beat us once {place}, and the story has followed our sales staff into every office. We want a rematch with you flying in our name, a single plane and guns only. Do this and the story ends the way we want it told.",
+          "Consider this a matter of correcting the record, Captain. {target} claims a victory over one of our pilots that never happened as they tell it, and the claim has cost us customers. The only proof the market respects is a fresh result {place}. You meet their champion alone, we cover the fee of {fee}, and the market can draw its own conclusions."
+        ],
+        "tail": [
+          "Fly to the {direction} and look for {ace}. The challenge has been made, so expect {ace} to be waiting.",
+          "Head {direction}, Captain. {ace} is the one you want, and {target} will not send anyone else.",
+          "Your course is due {direction}, and {ace} will find you once you are {place}. Keep it to one plane and guns only.",
+          "Make for the {direction} and ask for {ace} by name. Everyone in {target} knows what that name is worth.",
+          "Set a course to the {direction}. {ace} is the pilot who has been shaming us, so do not underestimate {ace}.",
+          "Go {direction} until you reach the ground {place}, then wait for {ace}. Keep the duel clean and keep it short."
+        ]
+      },
       "Militia": {
         "story": [
           "We've buried too many of our boys because of {target}, and the flyers of {target_epithet} have stopped even pretending to fear us. Our pride won't take another insult, so we want one clean duel {place}, one plane each and guns only. Win it and you'll have our thanks and {fee}.",
@@ -606,6 +713,28 @@
           "Head {direction} until you see {place}, and {ace} will find you. {ace} always does.",
           "Go to the {direction}; {ace} will be waiting {place}. Let {target} see what a real fight looks like.",
           "Set your course due {direction}, and keep your eyes open for {ace}. The sky {place} is wide, but {ace} won't be hard to spot."
+        ]
+      },
+      "Nation": {
+        "story": [
+          "{target} has tested our patience for years, captain, and its ace has taken to boasting of our losses in every tavern on the coast. Our government cannot answer such talk with a formal protest. We would like you to meet that ace {place}, alone and with guns only, and settle the matter in the old manner. The fee for this delicate errand is {fee}.",
+          "Allow me to speak plainly, captain: we owe a debt of honor. A pilot of ours was shot down in cold blood by the champion of {target}, and no widow's pension can repay it. Our uniforms are barred from this sort of reckoning, but yours are not. Meet that champion {place}, guns only and without escort, and our ledger will be balanced.",
+          "{target_epithet} has been making free with our sovereign airspace, and the ministry's notes of concern have gone unanswered. Its ace flies as if the sky were a private estate. We would regard it as a courtesy if you were to correct that impression {place}, in single combat with guns only. Our gratitude comes to {fee}.",
+          "There is a rivalry between our best airmen and the finest flyer of {target}, captain, and it has become the talk of every cabinet room. Neither side can be seen to back down, and neither can afford open war. A private contest {place}, guns only and nobody else aloft, would let both flags keep their dignity. We would like you to be our champion.",
+          "Cargo that belonged to us was seized by {target}, and the ministry has been told, with much smiling, that it is regrettably unrecoverable. We hold that the seizure was led by their ace and that the ace should answer for it personally. Find that ace {place} and fight alone with guns only. The matter of the cargo can then be considered closed, and we shall pay {fee} for your trouble.",
+          "Our pride has been wounded, captain, and a nation's pride is a matter of state. {target_epithet} dropped leaflets mocking our flag, and {target} has done nothing to disown the insult. Its ace flew the mission and signed it with a flourish. We ask that you answer in kind {place}, in a duel of guns alone.",
+          "We have intelligence, which I will not elaborate upon, that {target} intends to humble us before the neighboring powers by parading its ace as the master of our skies. That cannot be allowed to stand. A fighter without markings of ours must challenge that ace {place}, alone and with guns only. We find your reputation suitable for the work.",
+          "A treaty has kept the peace between us and {target}, captain, and we mean to keep it. But its ace has been picking off our couriers and calling it sport. Our hands are tied by diplomacy; yours are not. Meet that ace {place} and end the sport, guns only and without any wingmen. Your fee will be {fee}.",
+          "Some years ago, {target} wronged a family dear to this ministry, and a quiet vow was made that the matter would be answered. The vow now falls to us, and the ace of {target} is the proper person to answer it. We want you to find that ace {place} and fight alone, guns only. We make no demand beyond the duel itself.",
+          "Our high command has grown weary of hearing that the ace of {target} cannot be beaten. {target_epithet} has built a legend on it, and legends of that sort invite more aggression. We would see the legend tested {place}, in single combat with guns only. Win, captain, and you will have done our nation a great service, for {fee}."
+        ],
+        "tail": [
+          "Fly to the {direction} and seek out {ace}. Remember that this is a duel, and conduct yourself accordingly.",
+          "Head {direction} and put yourself in the path of {ace}. We would prefer the matter be settled quickly and discreetly.",
+          "{ace} is known to range to the {direction}, so begin your search there. Guns only, captain, as agreed.",
+          "Due {direction} lies your quarry, {ace}. Do not let {target} learn that you were sent by us.",
+          "Make your way {direction} until you find {ace}. Whatever follows {place} will be between the two of you.",
+          "Steer {direction}, captain, and make {ace} regret ever flying under the colors of {target}."
         ]
       },
       "PirateGang": {
@@ -676,6 +805,28 @@
           "Go to the {direction} and do not let {target} anywhere near our cargo."
         ]
       },
+      "Militia": {
+        "story": [
+          "Our zeppelin carries the winter stores for every family in this town, and {target} knows it. {target_epithet} has been circling the route like a vulture {place}, waiting for us to slip. You keep that hull in the air along its whole run, and we'll see to it that no child here goes hungry.",
+          "I'll be straight with you, captain: we owe a debt we can't pay in anything but gratitude and {fee}. The hull overhead holds the medicine bought with every last coin in {port}, and {target} wants it for itself. Fly escort and keep it flying {place}, and this town will never forget you.",
+          "They shot down our last airship, and we buried good people for it. Now we've built another, and {target} has promised to finish the job, bragging about it in every tavern. You put your guns around our new hull {place} and make that bluster choke {target_epithet}.",
+          "{port} has never bowed to anyone, and we're not starting now for {target}. That zeppelin is our pride, our lifeline and the only flag we've got left in the sky. Keep it alive {place}, and we'll make it worth your while with {fee}.",
+          "Call it wounded pride if you like. {target_epithet} sneered that our militia couldn't hold a single hull together across the sky {place}. We can't afford to prove them wrong, so we're hiring the best guns around to prove them a liar.",
+          "Here's the trouble, captain: our airship hauls the grain that keeps {port} on its feet, and {target} has been starving us out. Raiders keep coming at it {place}, wave after wave. We can't match them in the air alone, so we want you flying shotgun on that hull.",
+          "We've got an old score with {target}, and it's about to come due. They stole a cargo from us once, and the zeppelin now carrying its replacement is going to sail {place} whether they like it or not. You make sure it does, and {fee} is yours.",
+          "I won't dress it up: we're a poor town with a proud militia and one good zeppelin. {target_epithet} has marked that hull as easy pickings {place}, and we mean to prove it wrong. Guard it and you earn {fee} and a lot of friends in {port}.",
+          "Every soul in {port} watched {target} burn one of our freighters out of the sky. We swore then that the next one would get through, and it will, with you riding herd on it. Keep that hull flying {place} and let {target_epithet} choke on its own smoke.",
+          "This zeppelin is the only thing standing between {port} and ruin, and {target} knows it. Their raiders are going to hit it again and again {place}, and our boys can't fly enough guns to turn them back. That's where you come in, captain, for {fee} and our eternal thanks."
+        ],
+        "tail": [
+          "Meet the hull to the {direction} and stay with her all the way.",
+          "Raiders will come out of the {direction} first, so keep your eyes there.",
+          "Head {direction} and pick up the airship's course, then don't let her out of your sight.",
+          "Expect {target} to hit us {place}, so stay sharp when you swing {direction}.",
+          "Take the lead due {direction} and clear the sky ahead of her.",
+          "The trouble usually starts to the {direction}, so fly your patrol that way and keep {target} off her back."
+        ]
+      },
       "Nation": {
         "story": [
           "Captain, our ministry has a delicate matter to put before you. {target}, which some prefer to call {target_epithet}, has made a habit of preying on our cargo airship {place}, and we have lost patience with the arrangement. The hull carries medicine and grain that our people cannot do without, and we will not let it fall. We ask you to keep it alive along its route, for {fee}.",
@@ -696,6 +847,28 @@
           "The route lies due {direction}, Captain. Keep your guns ready, for {target} is not known for its manners.",
           "Fly to the {direction} and take up your station beside the hull. We would regard it as a courtesy if no raider got near it.",
           "Due {direction} is where you will find our airship. Once you are in the air {place}, the matter is in your hands."
+        ]
+      },
+      "PirateGang": {
+        "story": [
+          "Listen up, because {target} has made this personal. Its goons gutted a hauler of ours last season, and now that same pack of {target_epithet} is circling the zeppelin we're hired to guard. You keep that hull in the sky {place}, and we get paid {fee} and our pride back.",
+          "We owe a debt, you and me, and this job squares it. The airship we're riding shotgun on is carrying the cargo that keeps our creditors off our necks, and {target} wants it for itself. Stop {target_epithet} from chewing through the escort {place}, and the ledger comes out clean.",
+          "Word is {target} has been bragging in every dive bar from here to the coast that no zeppelin gets through {place}. Nobody makes me look soft, and nobody calls {target_epithet} a threat without hearing from us. We babysit that gasbag along its whole route, and we make that big mouth eat its words.",
+          "Here's the sweet deal, captain: a fat airship, a long run, and {target} circling like gulls round a fish cart. {target_epithet} wants what's in that hold, and it'll throw wave after wave at it {place}. You keep the hull aloft and the raiders off its back, and {fee} lands in our pockets.",
+          "I don't love bodyguard work, but this one's got teeth. {target} hit the owners' last ship and left it a burning wreck, so they came to us, wallets open. We shield their new zeppelin from {target_epithet} all the way {place}, and that crew gets to see another sunrise.",
+          "A rival of mine, {target}, has been undercutting us on every score, and now it's after the cargo ship we signed to defend. Win this and we show the whole sky who the real muscle is. Keep that zeppelin flying {place}, and {target_epithet} goes home with its tail between its wings.",
+          "Somebody stole from our employer once, and it's not happening twice. {target} swiped a shipment off them last time, and now {target_epithet} is gunning for the follow-up. We fly cover on that zeppelin {place}, and for {fee} I'd say that's the easiest money going.",
+          "This job's about what's in that belly, captain, and I don't ask what. All I know is {target} wants it bad enough to send raiders after it, and the owners want it delivered bad enough to pay us {fee}. Keep {target_epithet} off the hull {place}, and we get rich on somebody else's nerves.",
+          "{target} humiliated a pal of mine in a dogfight, and I've been itching for a rematch ever since. Now that bunch of {target_epithet} is chasing the zeppelin we're hired to protect, so we get to hit them and get paid. Stay glued to that airship {place}, and don't let one raider touch it.",
+          "The airship's owners are scared, and scared people pay well. {target} has been picking off their cargo carriers one by one, and {target_epithet} will come for this one too. We ride herd on the zeppelin {place} and keep it in one piece, and everyone gets what's coming to them."
+        ],
+        "tail": [
+          "Fly the route to the {direction} and stay tight on the zeppelin's flanks. If {target} shows, you'll see it coming from that way.",
+          "Raiders will likely come in from the {direction}, so set your best guns that way and don't wander off.",
+          "Head {direction} and meet the airship, then stick to it like glue. Nobody leaves the hull alone {place}.",
+          "Keep one eye on the sky to the {direction}, because {target} loves to slip in from there. Stay sharp, and don't let them near the gondola.",
+          "The zeppelin's course bends due {direction}, so shadow it the whole way. If {target} takes a swing, make it regret it.",
+          "Point your noses {direction} and don't let that gasbag out of your sight. {place} is where the fight will be, so be ready."
         ]
       },
       "SecurityCompany": {
@@ -786,6 +959,28 @@
           "The site lies to the {direction} of your present position. We expect your discretion in all matters.",
           "Bear {direction}, Captain, and keep your guns ready; {target} has little regard for diplomatic protocol.",
           "Our ground is to the {direction}, {place}. Do not keep our people waiting."
+        ]
+      },
+      "PirateGang": {
+        "story": [
+          "Listen up, Captain: {target} has been squeezing our client for months, and now its raiders are hitting the site {place} wave after wave. We need somebody to stand over that ground and make every one of those buzzards regret it, and that somebody is you. The client pays {fee}, and I'm taking my cut off the top, so fly like it's your own money.",
+          "Here's the sweet part: our client sits on a cache worth more than every bank in {port}, and {target_epithet} knows it. They keep sending raiders at the site {place}, and the client keeps writing us checks. You hold the line, we keep the cash coming.",
+          "I've got a grudge older than your plane, Captain. {target} once burned one of our hangars, and now it's hammering the very folks who hired us, {place}. Sit over their ground, shoot down every raider, and let's send {target_epithet} home with its tail between its legs.",
+          "The client is nervous, and nervous clients pay well. {target} has promised to come sweeping in {place} and strip the site bare, and nobody wants to see that happen. You guard that ground, Captain, and we collect {fee} for doing what we do best.",
+          "Word on the street in {port} is that {target_epithet} thinks it can push around anybody with a fence and a warehouse. The site {place} has both, and its owners hired us instead of begging. We show them what a real wing of fighters looks like, and we get paid for the lesson.",
+          "Pride's on the line, Captain. {target} bragged that no mercenary crew could keep its raiders off the client's ground {place}, and word got back to us. I can't stand a loudmouth, so you're going to fly cover over that site and shut the whole outfit up.",
+          "The client owes us nothing, but I owe {target} plenty, and this job lets me collect. Its raiders keep swarming the site {place}, and every one we knock down is a debt paid in full. Plus there's {fee} in it, so everybody walks away happy except {target_epithet}.",
+          "Here's the deal, Captain: the client's stores are fat, the raiders are hungry, and {target} is the one sending them. The site {place} needs a wall of fighters, and we're the wall. Hold it for us and you'll drink free in {port} for a long while.",
+          "Our client got a nasty letter from {target_epithet} demanding they hand over the whole site or watch it burn. They told the sender where to stick it, then called us. You'll be flying over that ground {place}, and for {fee} you'll make sure that letter stays just words.",
+          "I smell an easy payday, Captain, and a fun one. {target} has been hitting the client's ground {place} in waves, and it's too stubborn to quit. We park ourselves overhead, swat down every raider that comes sniffing, and bank {fee} while we do it."
+        ],
+        "tail": [
+          "Take off and head {direction}, and don't stop until you see the site {place}.",
+          "The client's ground lies to the {direction} of here, so point your nose that way and be ready for {target}.",
+          "Fly due {direction} and keep your eyes open, because {target} loves coming in out of nowhere.",
+          "Set course to the {direction} and stay low over the site {place} so you spot raiders early.",
+          "Head {direction}, Captain, and make sure {target} sees you coming.",
+          "The raiders will come from the {direction}, so face that way and keep your guns hot."
         ]
       },
       "SecurityCompany": {
@@ -1009,9 +1204,53 @@
           "Swing around to the {direction} and come in from the side they're not watching. Make it count {place}.",
           "It's due {direction} of here, so don't go sightseeing. Burn it down and come home."
         ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "{target} hit one of our convoys last season, and our clients have not forgotten it. We want its ground site torn apart: depots, hangars, guns, all of it. You will take your gang in {place} and burn out whatever {target_epithet} keeps on the ground. The fee is {fee}, and we expect it earned.",
+          "Our principal lent {target} a great deal of credit, and {target_epithet} has decided the debt does not exist. Lawyers are no use against an outfit with flak guns. So we are collecting in fire: you hit its depots and hangars {place} and leave nothing worth repossessing. Payment to you is {fee}.",
+          "{target} has been bragging that no one can reach its airfield. Our clients take that personally, and so do we. You fly {place}, punch through its fighters and flak, and wreck the hangars and fuel stores until the boast is ash.",
+          "Understand the liability here: someone put a shipment in the wrong hands, and those hands belong to {target}. We believe {target_epithet} is sitting on our stolen cargo in a ground depot. We cannot recover it, so we want it destroyed, along with the guns guarding it. You operate {place}, and we pay {fee}.",
+          "Our client's airship has been stalked for months by {target}. Every run, {target_epithet} shadows the route and probes for a weakness. We want the threat ended at its source: its hangars, its fuel, its gun pits {place}. Cut the base out and the stalking stops.",
+          "{target} humiliated one of our principals in public, and he has not slept well since. We do not deal in feelings, but we do deal in contracts. Yours is to strike its ground site {place}, past whatever fighters and flak it throws up. The fee is {fee}.",
+          "There is an old rivalry between our client and {target}, and it has outlived better men than either of us. Lately {target_epithet} has been getting the better of it. We mean to even the account by smashing its depots and hangars {place}. You do the flying, we do the paperwork.",
+          "{target} raided a supply hulk of ours and walked off with everything aboard. We are done writing letters. You will go {place}, silence its anti-aircraft guns, and put its storage and hangars to the torch. We pay {fee} for that, and we expect results.",
+          "Our client wants {target} ended as a power in the air. It cannot fly if it cannot fuel, rearm or shelter its machines, so we go after the ground. {target_epithet} has dug in {place}, and you will dig it out. Fee is {fee}.",
+          "{target} has been taking contracts from under our noses and underbidding on blood. Our clients call that wounded pride, and I call it a business problem. You solve it {place} by destroying its depots, hangars and guns. Do it cleanly and leave no paper trail."
+        ],
+        "tail": [
+          "Fly to the {direction} and you will find the site. Expect {target} to meet you with fighters before you see a single hangar.",
+          "Head {direction}. We have no map for you beyond that, so trust your eyes.",
+          "Your approach is due {direction}. Keep clear of the guns where you can, and do not expect {target} to be polite about it.",
+          "The target lies to the {direction}. Hit it {place} and do not linger.",
+          "Go {direction} once you are in the air. Whatever {target} has waiting, it will not be expecting you.",
+          "Set your course for the {direction}. We will not be on the radio, so do not ask us to hold your hand."
+        ]
       }
     },
     "ZeppelinAssault": {
+      "Corporation": {
+        "story": [
+          "Let me lay out the books for you, Captain: {target} has been bleeding our freight lines dry, and our insurers have stopped returning our calls. Their zeppelin and its escort fly a route {place}, and every hull they carry is a contract we lose. Bring it down and we recover our market share, and {fee} lands in your pocket.",
+          "We had a handshake deal with {target}, and they broke it by selling our rivals the very engines we designed. We don't sue in this country, Captain, we send pilots. Their zeppelin makes its run {place}, escorted, and a burning hull will teach the whole market what a broken contract costs.",
+          "I'll be plain with you. {target_epithet} humiliated us at the last trade fair by undercutting our bid, then crowed about it in every newspaper. Their airship flies its route {place}, and wounded pride is bad for business. Put that hull on the ground and we'll call the account settled.",
+          "{target} owes us a debt that has gone unpaid for far too long, and our lawyers have run out of patience. The zeppelin they fly {place} is their most valuable asset, and its escort is how they protect it. Take the airship down, Captain, and we'll consider the ledger balanced, plus {fee} for your trouble.",
+          "A shipment of ours went missing, Captain: crates of precision instruments bound for a good customer in {port}. Our sources say {target} took it, and now the loot rides in a zeppelin {place}. Bring the hull down and what's left of the cargo is ours to collect.",
+          "There is a rumor that {target} intends to start hauling freight along our own routes, and that would finish us. Their airship is the first of what will become a fleet, and it flies {place} with an escort at its wing. Stop it before it becomes a precedent, Captain. We'll pay {fee} to keep this market ours.",
+          "Every corporation has a rival, and ours is {target}. They have spent a year poaching our best mechanics and spreading lies to our customers, and this zeppelin is the crown of their operation. It flies {place} under escort. Take it out of the sky and watch their shareholders panic.",
+          "{target_epithet} has been boasting that no one can touch their airship, and our clients in {port} have started to believe it. That kind of talk costs us contracts. The zeppelin runs its route {place}, and an escort is all that protects it. Prove them wrong, Captain, and {fee} is yours.",
+          "Two seasons ago {target} bought out a supplier we depended on, and our factories have been starving ever since. Their zeppelin carries the goods that should be ours, flying {place} with an escort around it. Bring it down and we win back what they stole. That's all the motive you need.",
+          "Our board has voted, and the verdict is that {target} has become a threat to the whole business. Their zeppelin is a flying warehouse, a base, and a statement, all moving {place}. Deny them that hull, Captain, and the {fee} we pay will be the cheapest money we ever spent."
+        ],
+        "tail": [
+          "Fly to the {direction} and you'll find them {place}. Don't waste time on the way.",
+          "Their route lies to the {direction}, so head {direction} and keep your eyes open for the escort.",
+          "Point your noses due {direction}, Captain. {target} won't be expecting visitors.",
+          "Make for the {direction}, and remember: the zeppelin is the prize, not the escort.",
+          "Head {direction} until you reach {place}. After that, the rest is your trade, not mine.",
+          "You'll find {target} to the {direction}. Go carefully, and bring me a clean result."
+        ]
+      },
       "Militia": {
         "story": [
           "We've buried too many good people because {target} treats our skies like a toll road. Now its zeppelin comes sailing {place} with a fat escort, bold as brass. You put that gasbag on the ground in flames and our streets will sing your name for a generation.",
@@ -1075,6 +1314,28 @@
           "Your target's off to the {direction}, so don't dawdle and don't miss.",
           "Strike out {direction} and make {target} regret ever filling the sky.",
           "It's to the {direction} {place}, so get moving and make it count."
+        ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "Let's keep this clean, Captain. {target} has been running cargo {place} for months, and last season one of its escorts put a round through our hull and a hole in our reputation. We lost a client over it. We want that zeppelin on the ground, and we pay {fee} for the privilege.",
+          "Our insurers have stopped returning calls, and the reason is {target}. Its airship flies {place} on a fixed route, and its escort has made a habit of shooting down our contracted freight. We can't absorb another loss. Bring that hull down and the problem goes away.",
+          "You've heard the name {target_epithet}, so I won't dress it up. That outfit hired us, stiffed us, and then used our own route data to hit our convoy. We have a debt to collect, and its zeppelin is the only asset worth taking. It flies {place}, escort and all.",
+          "Here's the situation. {target} has a zeppelin carrying a shipment that belongs to our client, and it was taken from us with no paperwork and no apology. The hull flies {place} with an escort. Put it down, and we'll handle the recovery and the legal side. Your fee is {fee}.",
+          "Business is business, Captain, but this one is personal for the people above me. {target} humiliated our firm in front of every competitor on the continent, and word travels fast. Its zeppelin is the symbol of that outfit. Bring it down {place} and we restore our standing.",
+          "I'll be blunt about liability. {target} has threatened our clients, and we've documented every threat. Its airship and escort patrol {place}, and as long as that hull flies, our people aren't safe. We need it grounded, and we need it done by professionals.",
+          "We tracked {target_epithet} to a regular route {place}. That crowd has bled our contracts dry, undercutting us with stolen fuel and forged manifests. We aren't asking you to negotiate. We're asking you to bring down its zeppelin and break its escort.",
+          "Our client wants a message sent to {target}. Its leadership boasted that nobody would dare touch its zeppelin, and the boast got back to us. The hull flies {place} with an escort, and we'd like it proven wrong. {fee} is on the table.",
+          "There's a rivalry here, Captain, and I'll admit it. {target} has outbid and outflown us on every contract this year, and its zeppelin is the heart of that operation. Take it down {place} and its advantage collapses. Our name stays off the paperwork.",
+          "Cargo went missing, and we know who took it. {target} grabbed our client's goods and loaded them aboard its zeppelin, which flies {place} under escort. We want that ship down and the cargo scattered or recovered. Do that and {fee} is yours."
+        ],
+        "tail": [
+          "Your target flies to the {direction} of here, so head {direction} and keep your eyes open. Its escort will be looking for you too.",
+          "Make your approach from the {direction}. That's the way {target} won't expect, and it keeps you clear of {place} until you're ready.",
+          "Fly due {direction} and you'll find the route. Don't linger, and don't leave anything that points back to us.",
+          "Head {direction}. {target} keeps its patrol tight, so you'll want to hit the zeppelin before the escort can organize.",
+          "The route lies to the {direction}. Hit it {place} and keep our name out of your radio chatter.",
+          "Take your gang {direction} and make it quick. {target} will be watching the sky, so stay professional out there."
         ]
       }
     }

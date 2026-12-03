@@ -80,13 +80,10 @@ def load(name):
 
 def cells(factions, ports):
     """Every cell the pool should hold: (key, prompt, schema, allowed slots or None)."""
-    kinds = {}
-    for f in factions:
-        for job in f["jobs"]:
-            if job in JOBS:
-                kinds.setdefault((job, f["kind"]), True)
+    # Every pair, not only the jobs a faction lists: a broker's contract hires any faction for any job.
+    kinds = sorted({f["kind"] for f in factions})
     out = []
-    for job, kind in sorted(kinds):
+    for job, kind in ((j, k) for j in sorted(JOBS) for k in kinds):
         ace = job in ("Bounty", "Duel")
         out.append((
             f"jobs.{job}.{kind}",
