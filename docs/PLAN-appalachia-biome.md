@@ -82,6 +82,12 @@ sky in this plan.
 | 19 | Host chapter and effects | **C2 underneath with nothing of it seen, and our own effects too** (#455): explosions, fire, smoke and debris are built for this biome. Sounds, the zeppelins and the mission scripts stay the original game's |
 | 20 | The remaining points | **Signed as proposed**: the name `appalachia`; a ridge heading per world from the seed; asymmetric ridges, the steep side the same way round on a world; crests 130 to 320 m broad; a water gap 180 to 300 m wide at the river and 600 to 900 m at half height; up to two saddles a ridge, 150 to 250 m deep; pines on dry crests and hemlock in hollows; static destructible hoppers, boxcars and a locomotive at the sidings; ground about 60 % forest, 15 % meadow, 12 % fields, the rest rock, water and built |
 
+## Later verdicts
+
+| # | Question | Decision |
+|---|---|---|
+| 21 | Which effects E22 replaces | **Only the effects of the biome's own models.** The user: "only the effects for the models now. Planes i would do globally for enhanced graphics later". A shot-down plane's explosion and the weapon effects stay the original game's over this biome |
+
 ## ⚠ Read this before implementing anything
 
 No claim here has been disproven yet. The evidence is uneven:
@@ -715,10 +721,10 @@ definition names in place of a chapter's `large_fireball` or `large_black_smokeb
 beyond the chapters' set (debris from wreck pieces the generator exports, collapses, blast damage passed
 to neighbours), and one place per model that names its effects, which the Plains' destructible
 definitions already have with the borrowed names.
-<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), what the
-Plains' definitions name today, and which of plane, weapon and zeppelin effects over this biome are in
-scope: the decision covers what the biome's own models do, and a shot-down plane's explosion is the
-original game's until the user says otherwise>
+Decision 21 limits this to the biome's own models: plane, weapon and zeppelin effects stay the
+original game's.
+<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), and what
+the Plains' definitions name today>
 
 **Approach.** Start with a prototype of one fireball, one smoke column and one debris throw on a coal
 house, shown beside the original effect at the same framing for the user's verdict. Then build the set
