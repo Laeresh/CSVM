@@ -1078,7 +1078,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Site.cs`, a career sortie's targets, hulls and prize: the placed copies, each hull's arming, the broadside, the surrender, boarding and docking, and each objective's test.
 - `src/Session/Career/Mooring.cs`, a near career sortie's mooring on the gang's zeppelin: the hull's stow, the cargo-bay drop, the trapeze launch and its film, and the hookup's arming, opening and marker.
 - `src/Session/Career/Opposition.cs`, a career sortie's opposition: the enemies, rebels and third parties spawned and counted down, the waves, the double-cross and the raiders' picks.
-- `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried and breached damage, stock and kills, the captain's orders and the traitor.
+- `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried damage and the part rolls of each hit, stock and kills, the captain's orders and the traitor.
 - `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerProse.cs`, a contract's story from the committed prose pool: the employer's pitch for the board and its briefing words, drawn on the contract's seed.

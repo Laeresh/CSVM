@@ -269,8 +269,8 @@ internal static class CareerSuites
         + "settled, and its last half second fades to black; the patrol's first wave down releases the reserve before its timer, "
         + "the captain then down ends it paying that primary with the captain crashed, and a pause-menu quit ends it unmet while Restart "
         + "stays offered; a carried damaged gun and engine leave guns that cannot fire and an engine with a lower top speed, "
-        + "one wing breached mid-sortie silences only that wing's muzzles so a pair fires on from its other side, and every "
-        + "zone breached leaves no gun able to fire, on gang planes only")]
+        + "a graze of a wing's structure breaks nothing, that wing with no structure breaks only its muzzles so a pair fires on "
+        + "from its other side, and every zone with no structure leaves no gun able to fire, on gang planes only")]
     internal static void CareerSortie(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -2932,7 +2932,7 @@ internal static class CareerSuites
         }
     }
 
-    // career-loop decision 14: the wingman's carried parts, then every zone of the captain's breached. A
+    // career-loop decision 14: the wingman's carried parts, then every zone of the captain's emptied of structure. A
     // pause-menu quit then fails the sortie and still reports what was damaged.
     private static void BreakAndQuit(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
@@ -2953,30 +2953,41 @@ internal static class CareerSuites
         float whole = FlightModel.LevelTopSpeed(stats, aiForcePath: false);
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, 1f), $"the captain's whole engine runs at full thrust");
 
-        // career-loop decision 43: the left wing alone breached silences only its muzzles; a pair fires on from the right.
+        // career-loop decision 44: a graze of 0.1 % of the structure gives each part a 0.1 % chance. A part rolls once
+        // per hit, never per step.
         var before = (captain.Weapons.Loadout?.FirableGuns ?? Array.Empty<GunGroup>()).ToDictionary(g => g, g => g.MuzzleCount);
         if (damage.Parts.TryGetValue("leftwing", out var left))
         {
             damage.Apply("leftwing", 0f, left.Armor);
-            damage.Apply("leftwing", 1f, 0f);
+            damage.Apply("leftwing", left.Def.MaxHp * 0.001f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        career.Step(1f / 60f);
+        ctx.Check(before.All(p => p.Key.MuzzleCount == p.Value) && Mathf.IsEqualApprox(captain.ThrustScale, 1f),
+            $"a graze of the left wing's structure leaves every muzzle firing: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Value}->{p.Key.MuzzleCount}"))}");
+
+        // career-loop decision 43: the left wing's structure gone breaks each of its muzzles; a pair fires on from the right.
+        if (left != null)
+        {
+            damage.Apply("leftwing", left.Hp, 0f);
         }
 
         career.Step(1f / 60f);
         var halved = before.Where(p => p.Key.MuzzleCount < p.Value).Select(p => p.Key).ToList();
         ctx.Check(halved.Count > 0 && halved.All(g => g.Armed(captain.Weapons.InfiniteAmmo)),
-            $"a left wing breach leaves each of its pairs firing from the right: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Value}->{p.Key.MuzzleCount} muzzle(s), {p.Key.Ammo} rounds"))}");
+            $"a left wing with no structure leaves each of its pairs firing from the right: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Value}->{p.Key.MuzzleCount} muzzle(s), {p.Key.Ammo} rounds"))}");
 
-        foreach (var zone in damage.Zones.ToList())
+        for (int z = 0; z < damage.Zones.Count; z++)
         {
-            // Strip the armour, then one point of structure: a breach that kills nothing.
-            damage.Apply(zone.Def.Name, 0f, zone.Armor);
-            damage.Apply(zone.Def.Name, 1f, 0f);
+            // Every zone's structure gone breaks every part for certain. A mirror write spares the whole pool, so the plane flies on.
+            damage.MirrorZone(z, 0f, 0f);
         }
 
         career.Step(1f / 60f);
         var captainGuns = captain.Weapons.Loadout?.FirableGuns.ToList() ?? new();
         ctx.Check(captainGuns.Count > 0 && captainGuns.All(g => !g.Armed(captain.Weapons.InfiniteAmmo)),
-            $"every breached zone's guns are damaged and none of the captain's {captainGuns.Count} guns can fire");
+            $"every zone with no structure has its guns damaged and none of the captain's {captainGuns.Count} guns can fire");
         float slowed = FlightModel.LevelTopSpeed(stats, aiForcePath: false, captain.ThrustScale);
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
             $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");

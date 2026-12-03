@@ -95,6 +95,8 @@ public static class Rng
     // The bail-out roll at every aircraft's down (FlightController.BailedOut). Its own stream, not the
     // voice's: the fact must not depend on whether a session built a voice to cry it.
     public const string Bail = "bail";
+    // A career gang plane's part-break rolls (GangFlight), read through IntSeedFor, one System.Random per plane.
+    public const string PartDamage = "partdamage";
 
     private static readonly Dictionary<string, RandomNumberGenerator> Streams = new(StringComparer.Ordinal);
 

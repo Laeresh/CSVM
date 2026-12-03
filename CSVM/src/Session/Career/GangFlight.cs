@@ -158,6 +158,13 @@ internal sealed class GangFlight
     internal static string ZoneOfMuzzle(float x) =>
         x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
 
+    /// <summary>career-loop decision 44: a part's chance to break on a hit that reaches its zone's structure. It is the
+    /// share of that structure lost, certain at none left.</summary>
+    internal static float BreakChance(float hp, float maxHp) => maxHp > 0f ? Math.Clamp(1f - (hp / maxHp), 0f, 1f) : 1f;
+
+    /// <summary>One part's roll on <paramref name="dice"/> at <paramref name="chance"/>: one draw per part, every time.</summary>
+    internal static bool Breaks(Random dice, float chance) => dice.NextDouble() < chance;
+
     /// <summary>Seats the captain in <paramref name="captain"/> on <paramref name="seat"/>, the gang's first plane.</summary>
     internal void SeatCaptain(CareerSeatSpec seat, FlightController captain)
     {
@@ -545,14 +552,14 @@ internal sealed class GangFlight
         }
 
         Break(plane, plane.Carried);
-        // Each group's load and the zones whose breach silences it, so a gun that drops out of the selector is traceable.
+        // Each group's load and the zones whose hits can break its muzzles, so a gun that drops out of the selector is traceable.
         var guns = (aircraft.Weapons.Loadout?.Guns ?? Array.Empty<GunGroup>()).Where(g => !g.IsTurret).Select(g =>
             $"slot {g.Slot} {g.Weapon.Id} x{g.Ammo} in {string.Join("/", plane.ZoneMuzzles.Where(z => z.Value.Any(m => m.Gun == g)).Select(z => z.Key))}"
             + (g.Slot is >= 1 and <= CustomPlaneDef.GunSlots && plane.Broken.HasFlag(PlaneInstance.GunPart(g.Slot - 1)) ? " damaged" : string.Empty));
         Log.Info("core", $"career: plane {plane.Seat.Plane} ({aircraft.Name}) guns {string.Join(", ", guns)}");
     }
 
-    // career-loop decision 14 for a hit taken now: a zone whose structure a hit reached damages what it holds.
+    // career-loop decision 44 for a hit taken now: each part of a zone whose structure fell since the last step rolls.
     private void BreakHitParts(GangPlane plane)
     {
         if (plane.Crashed || plane.Aircraft.RemoteOwned || plane.Aircraft.Damage is not { } damage)
@@ -560,32 +567,50 @@ internal sealed class GangFlight
             return;
         }
 
+        // Keyed on the sortie's master and the plane, so a pinned sortie rolls the same breaks.
+        plane.Dice ??= new Random(Rng.IntSeedFor(Rng.PartDamage) ^ plane.Seat.Plane);
         foreach (var (zone, parts) in plane.ZoneParts)
         {
-            if (damage.Parts.TryGetValue(zone, out var state) && state.Hp < state.Def.MaxHp && plane.Breached.Add(zone))
+            if (!damage.Parts.TryGetValue(zone, out var state) || state.Hp >= plane.HpSeen.GetValueOrDefault(zone, state.Def.MaxHp))
             {
-                // career-loop decision 43: a breach silences only this zone's muzzles, so a pair fires on from its
-                // other side. A gun's last muzzle stays bound, since the reticle reads their midpoint.
-                foreach (var (gun, muzzle) in plane.MuzzlesIn(zone))
+                continue;
+            }
+
+            plane.HpSeen[zone] = state.Hp;
+            float chance = BreakChance(state.Hp, state.Def.MaxHp);
+            // career-loop decision 43: a broken muzzle drops out alone, so a pair fires on from its other side. A gun's
+            // last muzzle stays bound, since the reticle reads their midpoint. A muzzle breaks once: it leaves the zone.
+            var muzzles = plane.MuzzlesIn(zone);
+            foreach (var (gun, muzzle) in muzzles.ToList())
+            {
+                if (!Breaks(plane.Dice, chance))
                 {
-                    if (gun.MuzzleCount > 1)
-                    {
-                        gun.Muzzles = gun.Muzzles.Where(m => m != muzzle).ToArray();
-                    }
-                    else
-                    {
-                        Silence(plane, gun);
-                    }
+                    continue;
                 }
 
-                Break(plane, parts, wholeGuns: false);
+                muzzles.Remove((gun, muzzle));
+                if (gun.MuzzleCount > 1)
+                {
+                    gun.Muzzles = gun.Muzzles.Where(m => m != muzzle).ToArray();
+                }
+                else
+                {
+                    Silence(plane, gun);
+                }
+
+                Break(plane, PlaneInstance.GunPart(gun.Slot - 1), chance, wholeGuns: false);
+            }
+
+            if (parts.HasFlag(PlaneParts.Engine) && !plane.Broken.HasFlag(PlaneParts.Engine) && Breaks(plane.Dice, chance))
+            {
+                Break(plane, PlaneParts.Engine, chance);
             }
         }
     }
 
     // career-loop decision 14: a damaged gun cannot fire and a damaged engine loses thrust, in a career sortie only.
-    // A carried damaged gun is silent whole; a breach mid-sortie silences its muzzles first.
-    private void Break(GangPlane plane, PlaneParts parts, bool wholeGuns = true)
+    // A carried damaged gun is silent whole; a hit mid-sortie silences its muzzles one by one.
+    private void Break(GangPlane plane, PlaneParts parts, float? chance = null, bool wholeGuns = true)
     {
         var fresh = parts & ~plane.Broken;
         if (fresh == PlaneParts.None)
@@ -607,7 +632,7 @@ internal sealed class GangFlight
             plane.Aircraft.ThrustScale = CareerTunes.Default.DamagedEngineThrust;
         }
 
-        Log.Info("core", $"career: plane {plane.Seat.Plane} ({plane.Aircraft.Name}) {fresh} damaged{(plane.Carried.HasFlag(fresh) ? " before the sortie" : "")}");
+        Log.Info("core", $"career: plane {plane.Seat.Plane} ({plane.Aircraft.Name}) {fresh} damaged{(plane.Carried.HasFlag(fresh) ? " before the sortie" : "")}{(chance is { } p ? $" (p {p:0.00})" : "")}");
     }
 
     // The captain's enemy selection as a gunner can hold it: a supply dump's site is its damage pool.
@@ -718,8 +743,10 @@ internal sealed class GangFlight
 
         public Dictionary<string, PlaneParts> ZoneParts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        // The zones breached so far, and the gun muzzles each zone holds.
-        public HashSet<string> Breached { get; } = new(StringComparer.OrdinalIgnoreCase);
+        // Each zone's structure at the last roll, its part rolls' dice, and the unbroken gun muzzles each zone holds.
+        public Dictionary<string, float> HpSeen { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Random? Dice { get; set; }
 
         public Dictionary<string, List<(GunGroup Gun, Node3D Muzzle)>> ZoneMuzzles { get; } = new(StringComparer.OrdinalIgnoreCase);
 

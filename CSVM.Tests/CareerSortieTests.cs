@@ -188,6 +188,34 @@ public class CareerSortieTests
     [InlineData(1.1650f, "rightwing")]
     public void AGunMuzzle_SitsInTheZoneOfItsOffset(float x, string zone) => Assert.Equal(zone, GangFlight.ZoneOfMuzzle(x));
 
+    // F58: a part's chance is the zone's structure lost, none at full and certain at none left.
+    [Theory]
+    [InlineData(100f, 100f, 0f)]
+    [InlineData(0f, 100f, 1f)]
+    [InlineData(25f, 100f, 0.75f)]
+    [InlineData(-5f, 100f, 1f)]
+    public void APartsBreakChance_IsTheShareOfStructureLost(float hp, float maxHp, float chance) =>
+        Assert.Equal(chance, GangFlight.BreakChance(hp, maxHp), 5);
+
+    [Fact]
+    public void APartRoll_NeverBreaksAtFullStructure_AlwaysAtNone_AndAtItsShareBetween()
+    {
+        var dice = new Random(58);
+        Assert.DoesNotContain(true, Enumerable.Range(0, 1000).Select(_ => GangFlight.Breaks(dice, 0f)));
+        Assert.DoesNotContain(false, Enumerable.Range(0, 1000).Select(_ => GangFlight.Breaks(dice, 1f)));
+        int broken = Enumerable.Range(0, 10000).Count(_ => GangFlight.Breaks(dice, 0.3f));
+        Assert.InRange(broken, 2800, 3200);
+    }
+
+    // Each muzzle and the engine roll on their own: at an even chance a zone's four parts split rather than break together.
+    [Fact]
+    public void AZonesParts_EachRollOnTheirOwn()
+    {
+        var dice = new Random(58);
+        var splits = Enumerable.Range(0, 200).Select(_ => Enumerable.Range(0, 4).Count(part => GangFlight.Breaks(dice, 0.5f))).ToList();
+        Assert.Contains(splits, n => n is > 0 and < 4);
+    }
+
     [Theory]
     [InlineData("wep_30", 0, AmmoKind.Slug)]
     [InlineData("wep_51", 2, AmmoKind.DumDum)]

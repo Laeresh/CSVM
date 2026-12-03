@@ -1225,7 +1225,8 @@ says so.
 | 40 | The debrief's fired stock | **One line per kind**, the rounds by calibre and kind and the rockets by type, in the port's words |
 | 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`CareerTunes.StartingAirframes`) |
 | 42 | Slug ammunition | **Unlimited and never bought**: every gun loads a full load of slug at the flight check; the port does not sell it and the hold does not count it |
-| 43 | A breach of one zone holding a gun pair's muzzle | **Silences that side only**: the pair fires on from its other zone at half rate; the gun comes home damaged either way, and falls silent once every zone holding its muzzles is breached |
+| 43 | A gun pair's muzzle broken in one zone | **Silences that side only**: the pair fires on from its other zone at half rate; the gun comes home damaged either way, and falls silent once every one of its muzzles is broken |
+| 44 | How a hit damages a part | **A chance that rises with the zone's lost structure**: every hit that reaches a zone's structure rolls each unbroken part there on its own (each gun muzzle and the engine), breaking it at the share of that zone's structure lost, `1 - health / max health`, so a zone with no structure left breaks every part it holds. The rolls are the owning machine's, seeded from the sortie's master per plane; damage carried into a sortie still silences whole guns |
 
 ### wingmen-market (phase 2)
 
