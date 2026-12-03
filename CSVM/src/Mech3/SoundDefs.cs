@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Mech3;
 
@@ -63,6 +64,24 @@ public static class SoundDefs
                     }
                     defs[name] = def;
                 }
+        }
+
+        // The pack's enhanced_sound.json volume/range blocks (Enhanced Sound only, like the pack's
+        // files), then config.json's sound block, both multiplying. Every play site reads them here.
+        var pack = Extraction.HdSounds.Current;
+        if (CSVM.Utils.SoundModeSetting.EnhancedOn && pack.OverrideBytes() is { } bytes)
+        {
+            foreach (var (block, name, value) in PackScales(bytes, pack.OverrideSource!))
+            {
+                Scale(defs, block, name, value, pack.OverrideSource!);
+            }
+        }
+        foreach (string block in new[] { "volume", "range" })
+        {
+            foreach (var (name, value) in CSVM.Utils.Config.FloatsUnder($"sound.{block}."))
+            {
+                Scale(defs, block, name, value, "config.json sound");
+            }
         }
         return defs;
     }
@@ -143,6 +162,70 @@ public static class SoundDefs
             }
         }
         return groups;
+    }
+
+    // "volume" multiplies VOLUME, "range" both RANGE radii. The name is a definition, or a WAV as a
+    // pack file names it (HdSounds.KeyFor), which reaches every definition playing that WAV.
+    private static void Scale(Dictionary<string, SoundDef> defs, string block, string name, float value, string origin)
+    {
+        var hits = defs.TryGetValue(name, out var named)
+            ? new List<SoundDef> { named }
+            : defs.Values.Where(d => Extraction.HdSounds.KeyFor(d.WavName) == Extraction.HdSounds.KeyFor(name)).ToList();
+        if (hits.Count == 0)
+        {
+            CSVM.Utils.Log.Warn("sound", $"{origin} {block} names no sound definition or WAV: {name}");
+        }
+        foreach (var def in hits)
+        {
+            if (block == "volume")
+            {
+                def.Volume *= value;
+                continue;
+            }
+            def.RangeMin *= value;
+            def.RangeMax *= value;
+        }
+    }
+
+    // An enhanced_sound.json's "volume" and "range" blocks ({ "snd_x": factor }) as (block, sound,
+    // factor). A malformed file or entry warns and is skipped, never thrown.
+    private static List<(string Block, string Name, float Value)> PackScales(byte[] bytes, string source)
+    {
+        var found = new List<(string, string, float)>();
+        try
+        {
+            int bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(bom), new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+            foreach (string block in new[] { "volume", "range" })
+            {
+                if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty(block, out var map)
+                    || map.ValueKind != System.Text.Json.JsonValueKind.Object)
+                {
+                    continue;
+                }
+                foreach (var entry in map.EnumerateObject())
+                {
+                    if (entry.Value.ValueKind == System.Text.Json.JsonValueKind.Number && entry.Value.TryGetSingle(out float v))
+                    {
+                        found.Add((block, entry.Name, v));
+                    }
+                    else
+                    {
+                        CSVM.Utils.Log.Warn("sound", $"{source} {block}.{entry.Name} is not a number, ignored");
+                    }
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            CSVM.Utils.Log.Warn("sound", $"{source} is not valid JSON, ignored: {e.Message}");
+        }
+        return found;
     }
 }
 

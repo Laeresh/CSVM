@@ -117,7 +117,7 @@ if ($SelfTest) {
         function Start-GamingChild {
             param([string]$Script)
             $psi = New-Object System.Diagnostics.ProcessStartInfo
-            $psi.FileName = "powershell.exe"
+            $psi.FileName = (Get-Process -Id $PID).Path
             $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -Command `". '$self'; $Script`""
             $psi.UseShellExecute = $false
             $psi.CreateNoWindow = $true

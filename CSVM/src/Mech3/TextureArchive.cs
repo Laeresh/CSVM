@@ -1041,7 +1041,9 @@ public sealed class TextureArchive : IDisposable
         }
 
         var img = Build(baseName, out bool resolved, out _);
-        ImageTexture? tex = img != null ? TextureUpload.Create(img) : null;
+        // A soft-alpha texture is the one the builders edge-fill, so it keeps its picture for that copy.
+        ImageTexture? tex = img == null ? null
+            : LastHadAlpha && LastAlphaIsSoft ? TextureUpload.CreateReadable(img) : TextureUpload.Create(img);
         if (tex != null && _hdSizes.TryGetValue(baseName, out var authored))
         {
             tex.SetSizeOverride(authored);
@@ -1088,7 +1090,7 @@ public sealed class TextureArchive : IDisposable
         foreach (var material in materialTextureNames)
         {
             string baseName = Path.GetFileNameWithoutExtension(material);
-            if (Read(baseName) is not { } texture || _hdAhead.ContainsKey(texture.Key))
+            if (_cache.ContainsKey(baseName) || Read(baseName) is not { } texture || _hdAhead.ContainsKey(texture.Key))
             {
                 continue;
             }

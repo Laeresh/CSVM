@@ -156,14 +156,14 @@
     {
       "name": "c1-lake-enhanced",
       "frame": 120,
-      "hash": "646e138951728884b2d5cfde5e8b3690",
+      "hash": "5ce4a45b5ecfb51d880c4ac0b192b491",
       "exercises": "Enhanced graphics over C1's waterfall lake: the wave ocean with surf and swash to the painted cliff foot and spray puffs there, blurred SSR, Rich swaying conifers handing over to canopy clumps past 1 km, SSAO, settled TAA; frame-sensitive 48.93 %.",
       "args": ["--freecam", "--chapter=C1", "--pos=-7620,140,-3240", "--lookat=-7868,40,-3449", "--det", "--mute", "--graphics=enhanced"]
     },
     {
       "name": "c5-city-night-enhanced",
       "frame": 120,
-      "hash": "df6bb128372dfa013a33875cdf4e6910",
+      "hash": "d344e7c12cc239d22d5f4b862cf4f59c",
       "exercises": "Enhanced night city from 178 m: pooled omni lights, sunlit facades, clutter blocks on paved and green block floors lit out to their own fade, far towers darkening into the black fog from 1,400 m, street and highway traffic, TAA, outside the whiteout.",
       "release": true,
       "args": ["--freecam", "--chapter=C5", "--pos=-9256,178,-3155", "--direction=-0.588,-0.1,-0.809", "--det", "--mute", "--graphics=enhanced"]
@@ -171,14 +171,14 @@
     {
       "name": "c5-city-towers-enhanced",
       "frame": 120,
-      "hash": "84f65cdafedf2cd35708413a95c848cd",
+      "hash": "e224ea5ef5a52699a8ebf46731613726",
       "exercises": "Enhanced night city from 165 m over the dense towers: script-built hulls, near variants and far boxes, facade colours, seeded windows on the shader clock, the block floors, their dressing and the street traffic, outside the whiteout.",
       "args": ["--freecam", "--chapter=C5", "--pos=-7124,165,-11732", "--lookat=-7424,5,-12032", "--det", "--mute", "--graphics=enhanced"]
     },
     {
       "name": "c1-cloud-deck-enhanced",
       "frame": 120,
-      "hash": "d4bd9a704adc0d83e42eb0f132a93d30",
+      "hash": "81f7770888691ceb92ffb8dbfd4c3aec",
       "exercises": "Enhanced graphics along C1's 1,208 m deck: the rendered puff sprites on the fvol lattice with sun tint, rim and shadowed cores over the deck sheet in the zone fog, TAA; frame-sensitive 5.77 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C1", "--pos=-6144,1208,-6144", "--direction=0,0,-1", "--det", "--mute", "--graphics=enhanced"]
@@ -186,7 +186,7 @@
     {
       "name": "c1-rocket-hit-enhanced",
       "frame": 90,
-      "hash": "c838dfeb0a65328fbc5f4516b0496cef",
+      "hash": "151317660a2e6e606ee511b954246e18",
       "exercises": "Enhanced chase flight as HE rockets hit the dirt by C1's airfield: a rocket's red light in flight, the burst omni, blooming fire frames, sun-shaded smoke, heat shimmer and scorch pools, wind streaks, the wave ocean, TAA; frame-sensitive 89.72 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6104,300,-4420", "--direction=0,-0.33,0.94", "--fire-rockets", "--hold=0,0,0,0.3", "--det", "--mute", "--graphics=enhanced"]
@@ -194,7 +194,7 @@
     {
       "name": "c1-cockpit-enhanced",
       "frame": 120,
-      "hash": "40b58388fb72d868fa3327616ab63a88",
+      "hash": "1c1f93c5dbc99d5ff4755351935abe72",
       "exercises": "Enhanced graphics from the pilot's seat in held pitch-and-roll flight: the shaded cockpit1 interior in its transparent pass with MSAA and no TAA, over the enhanced C1 world with TAA; frame-sensitive 41.10 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute", "--graphics=enhanced"]
@@ -210,7 +210,7 @@
     {
       "name": "c1-cockpit-xr-sim-enhanced",
       "frame": 120,
-      "hash": "5cc63a443b17333489c037ad6dc22b68",
+      "hash": "85eba7e85e2a642089cace8902039945",
       "exercises": "Enhanced through the stand-in headset on the VR quality profile: no temporal anti-aliasing over the project's MSAA, the sun's hard-edged low shadow on the stereo interior, SSAO, SSR and glow per eye; frame-sensitive 27.16 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6350,300,-4144", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute", "--graphics=enhanced"]
@@ -306,7 +306,7 @@
     {
       "name": "c1b-ocean-enhanced",
       "frame": 120,
-      "hash": "c0eb07e0da59f4c741f14216bebc3fa9",
+      "hash": "ebf5d37a85d5178b42bcca2c09ea5024",
       "exercises": "Enhanced wave ocean (water quality waves) over C1B's night islands from 120 m: bent swell, noise detail, foam, the waves calming to the land edge, the surf's churning lace and breaking lines over the hidden ring, SSR, TAA, in the shipped C1B sea.",
       "release": true,
       "args": ["--freecam", "--chapter=C1B", "--pos=-5900,120,-8350", "--direction=0,-0.3,1", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
@@ -314,7 +314,7 @@
     {
       "name": "c1-coast-enhanced",
       "frame": 120,
-      "hash": "3f35c3ac17d32e4534c150e12213d85f",
+      "hash": "eed5634df8e1968536ccaa27c695ff11",
       "exercises": "Enhanced wave ocean in C1's waterfall cove: the sea tiles stepping aside, breakers and swash on the rock overlay at the cliff foot, the splasher spray puffs on the breaker phase; frame-sensitive 22.45 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C1", "--pos=-7926,150,-3173", "--lookat=-7846,0,-3323", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
@@ -330,7 +330,7 @@
     {
       "name": "c3-coast-enhanced",
       "frame": 120,
-      "hash": "bd46e8820475de8987499ea73beea044",
+      "hash": "8bf75502b7177b6fd84fb72fbe422931",
       "exercises": "Enhanced wave ocean at a C3 shore strip and cliff tile from 52 m: the shore train, the cliff tile's 25 m alpha blend by distance from the waterline, the procedural surf and the swash fading past the line; frame-sensitive 24.26 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C3", "--pos=-4652,52,-3426", "--direction=0.38,-0.7,-0.93", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using CSVM.Mech3;
 using Godot;
@@ -40,6 +41,10 @@ internal static class WorldSoundSuites
         var groups = SoundDefs.LoadGroups(ctx.Zrdr);
         using var archive = new SoundArchive(ctx.Sounds);
         var report = new StringBuilder();
+
+        // SoundFalloff.VolumeDb boosts above 1 for config.json's sound.volume, so stock data must stay at or below it.
+        var loud = defs.Values.Where(d => d.Volume > 1f).Select(d => $"{d.Name}={d.Volume}").ToList();
+        ctx.Check(loud.Count == 0, $"no stock definition carries VOLUME above 1 ({string.Join(", ", loud)})");
 
         WorldSounds? sounds = null;
         Node3D? host = null;

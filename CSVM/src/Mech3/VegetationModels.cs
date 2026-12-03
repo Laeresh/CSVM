@@ -51,6 +51,10 @@ public static class VegetationModels
     /// Every other material's text lacks it.</summary>
     public const string GainParam = "model_gain";
 
+    /// <summary>True on a <c>far</c> material: the model draws the card's side of the band. A uniform, not text, so the
+    /// near and far model share one shader and the first Enhanced frame builds its variants once.</summary>
+    public const string FarSideParam = "far_side";
+
     /// <summary>The canopy material's parameter for how far, in model metres, the painted surface stands over
     /// a crown's sunk origin. The crown reads the terrain and cloud shadows there.</summary>
     public const string SunLiftParam = "sun_lift";
@@ -74,7 +78,7 @@ public static class VegetationModels
     private const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
         + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
 
-    private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Far, bool Gain, bool Scaled), Shader> Shaders = new();
+    private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Gain, bool Scaled), Shader> Shaders = new();
 
     // ponytail: the map edge's model copies cast none, and no option or live switch reaches it.
 
@@ -155,15 +159,15 @@ public static class VegetationModels
     public static ShaderMaterial Material(Model model, bool lit, bool fogged, float cardWidth, bool canopy = false, bool far = false, bool gain = false,
         bool scaled = false)
     {
-        if (!Shaders.TryGetValue((lit, fogged, canopy, far, gain, scaled), out var shader))
+        if (!Shaders.TryGetValue((lit, fogged, canopy, gain, scaled), out var shader))
         {
             // A shadow pass draws from the light, so a casting model's vertex stage fades by the pane's own
             // eye. The fragment stage has no such built-in, and its colour draws in no shadow pass.
-            string code = ShaderCode(lit, fogged, canopy, far, gain, scaled);
+            string code = ShaderCode(lit, fogged, canopy, gain, scaled);
             int fragment = code.IndexOf("void fragment()", StringComparison.Ordinal);
             if (CastShadows)
                 code = code[..fragment].Replace("CAMERA_POSITION_WORLD", "MAIN_CAM_INV_VIEW_MATRIX[3].xyz", StringComparison.Ordinal) + code[fragment..];
-            Shaders[(lit, fogged, canopy, far, gain, scaled)] = shader = new Shader { Code = code };
+            Shaders[(lit, fogged, canopy, gain, scaled)] = shader = new Shader { Code = code };
         }
         // A coverage cutout sorting with the blends paints over a truss in front of it (SceneBuilder.CutoutRenderPriority).
         var material = new ShaderMaterial { Shader = shader, RenderPriority = SceneBuilder.CutoutRenderPriority };
@@ -173,6 +177,8 @@ public static class VegetationModels
         material.SetShaderParameter(BandParam, Band);
         if (!canopy)
             material.SetShaderParameter(ReachParam, ReachSq);
+        if (far)
+            material.SetShaderParameter(FarSideParam, true);
         return material;
     }
 
@@ -283,19 +289,48 @@ public static class VegetationModels
             Log.Warn("world", $"vegetation model {source} skipped: not one textured glTF mesh");
             return null;
         }
-        var image = albedo.GetImage();
+        // ⚠ Never read the albedo back from the server: the read waits on the render thread.
+        var image = EmbeddedAlbedo(state) ?? albedo.GetImage();
         // A clear texel's black would bleed into the foliage's mips and darken the model as it recedes.
         image.ClearMipmaps();
         image.Convert(Image.Format.Rgba8);
         CanopyClumps.Bleed(image);
         image.GenerateMipmaps();
         var mesh = importer.GetMesh();
+        // ⚠ The drawn mesh's arrays, not the importer's: their sums round apart and the grade moves the goldens.
         var arrays = mesh.SurfaceGetArrays(0);
+        int[] indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
         var grade = Grade(cardMean,
             SurfaceMean(image.GetData(), image.GetWidth(), image.GetHeight(), arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array(),
-                arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(), arrays[(int)Mesh.ArrayType.Index].AsInt32Array(), CrownShare), maxChroma);
-        Log.Info("world", $"vegetation model {source}: {mesh.GetFaces().Length / 3} triangles, grade {grade.X:0.###} {grade.Y:0.###} {grade.Z:0.###}");
+                arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(), indices, CrownShare), maxChroma);
+        Log.Info("world", $"vegetation model {source}: {indices.Length / 3} triangles, grade {grade.X:0.###} {grade.Y:0.###} {grade.Z:0.###}");
         return new Model(mesh, TextureUpload.Create(image), grade, source);
+    }
+
+    // The first material's base-colour image, decoded from the file's own buffer. Null when it lives in
+    // a separate file or is not PNG or JPEG.
+    private static Image? EmbeddedAlbedo(GltfState state)
+    {
+        var json = state.Json;
+        if (json.TryGetValue("materials", out var mats) && mats.AsGodotArray() is { Count: > 0 } materials
+            && materials[0].AsGodotDictionary().TryGetValue("pbrMetallicRoughness", out var pbr)
+            && pbr.AsGodotDictionary().TryGetValue("baseColorTexture", out var bct)
+            && json.TryGetValue("textures", out var texs) && json.TryGetValue("images", out var imgs))
+        {
+            int texture = bct.AsGodotDictionary()["index"].AsInt32();
+            var textureEntry = texs.AsGodotArray()[texture].AsGodotDictionary();
+            if (!textureEntry.TryGetValue("source", out var src))
+                return null;
+            var entry = imgs.AsGodotArray()[src.AsInt32()].AsGodotDictionary();
+            if (!entry.TryGetValue("bufferView", out var view))
+                return null;
+            byte[] bytes = state.BufferViews[view.AsInt32()].LoadBufferViewData(state);
+            string mime = entry.TryGetValue("mimeType", out var m) ? m.AsString() : "";
+            var image = new Image();
+            var err = mime == "image/jpeg" ? image.LoadJpgFromBuffer(bytes) : image.LoadPngFromBuffer(bytes);
+            return err == Error.Ok ? image : null;
+        }
+        return null;
     }
 
     // The card's look on a mesh, under the card's own far fade and clump handover (neither on a canopy model). Over
@@ -304,7 +339,7 @@ public static class VegetationModels
     // ⚠ Never light a card's model with the scene's lights: the card is unlit, and a lit model shows at the band.
     // Every model takes the sun term on its normals about its mean (SunLitLines), so the graded brightness holds.
     // ⚠ Never give it an instance uniform: each model cell would take 16 slots of Godot's global buffer.
-    private static string ShaderCode(bool lit, bool fogged, bool canopy, bool far, bool gain, bool scaled) => $$"""
+    private static string ShaderCode(bool lit, bool fogged, bool canopy, bool gain, bool scaled) => $$"""
         shader_type spatial;
         render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{SceneBuilder.CoverageMode}};
 
@@ -322,6 +357,7 @@ public static class VegetationModels
         {{ClutterBuilder.TerrainShadowDecl}}
         const float csky_fog_on = 1.0;
         uniform float half_width = 1.0;{{(gain ? $"\n        uniform float {GainParam} = 1.0;" : "")}}
+        uniform bool {{FarSideParam}} = false;
 
         varying flat float v_far;
         varying flat float v_card;
@@ -334,7 +370,7 @@ public static class VegetationModels
         {{(canopy ? "" : $"    if ({CanopyClumps.HandoverParam}.y > 0.0) {{\n        v_far *= 1.0 - {ClutterBuilder.HandoverShare};\n    }}")}}
             v_card = v_far * {{ClutterBuilder.ModelShare}};
             float live = step(1e-12, dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz));
-            float keep = live * step(0.004, {{(far ? "v_card" : "v_far - v_card")}});
+            float keep = live * step(0.004, {{FarSideParam}} ? v_card : v_far - v_card);
             uint h = (floatBitsToUint(origin.x) * 0x9E3779B1u) ^ (floatBitsToUint(origin.z) * 0x85EBCA77u);
             h ^= h >> 16u;
             h *= 0x7FEB352Du;
@@ -351,7 +387,7 @@ public static class VegetationModels
         }
 
         void fragment() {
-            if ({{(far ? "!csky_clutter_dither_keep(FRAGCOORD.xy, v_card)" : "!csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)")}}) {
+            if ({{FarSideParam}} ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_card) : !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)) {
                 discard;
             }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};

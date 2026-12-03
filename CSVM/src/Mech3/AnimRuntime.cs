@@ -179,6 +179,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// as its host stays active, so the reset itself must end it.</summary>
     public Action<string>? ExternalEffectStop;
 
+    /// <summary>Called with a pooled copy this runtime is about to move to a new call site. Effects
+    /// the external runtime placed to follow that copy stay at the old site. The original's fresh
+    /// per-call copy never moves at all (#443).</summary>
+    public Action<Node3D>? CopyMoving;
+
     /// <summary>Washes the picture from one RGBA to another, driven by <c>FBFX_COLOR_FROM_TO</c>.
     /// The arguments are <c>(from, to, run_time, origin, radius²)</c>; the radius is metres SQUARED,
     /// the compiled <c>PLAYER_RANGE</c> convention, and 0 for a def that gates on nothing.
@@ -1728,6 +1733,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     public IReadOnlyList<AnimDefinition> CallClosureOf(string animName) =>
         _program.Subset(animName).Defs;
 
+    /// <summary>Stops every placed template following <paramref name="site"/> or a node under it;
+    /// each holds where it stands. The far end of another runtime's <see cref="CopyMoving"/>.</summary>
+    public void ReleaseFollowersOf(Node3D site) =>
+        _templateStage.Unfollow(s => s == site || site.IsAncestorOf(s));
+
     /// <summary>Stages the named effect at a world point: each matching template root moves onto it,
     /// then the definition starts. The basis is <paramref name="orient"/>, or <paramref name="callOrient"/>
     /// for its <see cref="OrientedCallAnimNames"/> callees. The <paramref name="inputNode"/> argument is
@@ -3248,6 +3258,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                 var placeOrient = OrientedCall(target);
                                 if (ownCopy != null)
                                 {
+                                    // ⚠ End its emitters and release what rides it before the move:
+                                    // either would trail from the old site to the new (#443). The
+                                    // restart's own PUFFER_STATE revives its emitters.
+                                    if (movedAway)
+                                    {
+                                        Emitters.EndOn(ownCopy, sparingSameInstant: false);
+                                        CopyMoving?.Invoke(ownCopy);
+                                    }
                                     // Level a repeat call's copy exactly as PlaceAt would level the
                                     // first one; the library-root pool has never levelled.
                                     bool level = libraryCopy == null && LevelsTemplate(target);

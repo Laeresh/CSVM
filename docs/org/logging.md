@@ -54,6 +54,13 @@ The console is the human's view and stays quiet by default. The file sink is the
 and always takes everything, at every level, in every category, line-flushed so a crash still
 leaves what was written.
 
+An engine run writes both sinks on one background thread (`csvm-log`), so no caller waits on
+console or disk IO. An error waits until it is written before its caller goes on, and a killed
+process loses only the lines still queued. A reader of the file inside the process calls
+`Log.Flush()` first. A managed console sink (a test host's) keeps every line on the caller's
+thread, and the launcher's teardown switches back to direct writes (`Log.WriteDirect()`) before
+the engine frees what the writer prints into.
+
 The file's first line is `INFO  [core] csvm version=<version>`, ahead of everything the prelude
 holds: a report arrives as an attached log, and which build wrote it has to be readable from the
 top. The version is `application/config/version` in `project.godot`, passed in by the launcher

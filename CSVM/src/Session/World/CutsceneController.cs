@@ -60,6 +60,11 @@ public sealed partial class CutsceneController : Node
     /// director alongside its own per-step world update (code 20 stops both).</summary>
     public Action<bool>? WorldHeld;
 
+    /// <summary>Raised whenever the out-of-flight state is applied: code 11, the handoff, an
+    /// airframe swap. The session stops the objectives update while it stands, as the original's
+    /// gate on the same flag does.</summary>
+    public Action<bool>? OutOfFlightChanged;
+
     /// <summary>Raised as an episode takes the window and again as it gives it back, so a
     /// splitscreen session can play the cutscene across the whole window rather than in N small
     /// copies of one camera path. Both exits (the definition ending and a skip) go through the
@@ -1278,6 +1283,7 @@ public sealed partial class CutsceneController : Node
     // airframe stays undrawn for the whole cutscene (BL-482).
     private void ApplyOutOfFlight(bool on)
     {
+        OutOfFlightChanged?.Invoke(on);
         foreach (var pilot in Pilots())
         {
             pilot.Held = on;

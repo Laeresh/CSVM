@@ -802,7 +802,7 @@ public sealed partial class MapEdgeExtender : Node3D
             var rich = _rich ? kind.Rich : null;
             var mmi = Copies(kind.Mesh, rich?.Material ?? kind.Material, $"clutter_{kindIndex}", bodyRid, firstSlot);
             if (kind.Solid)
-                mmi.SetInstanceShaderParameter("node_bias", kind.NodeBias);
+                ClutterInstances.SetNodeBias(mmi, kind.NodeBias);
             DrawCity(mmi, kindIndex);
             var draw = EdgeDraw.Of(mmi, kindIndex, kind.Mesh.GetAabb(), placements) with { Rich = rich != null };
             draw.ApplyRange();

@@ -406,6 +406,12 @@ from the crash animation.
   (terrain or water impact, setting `+0x91d` at `0x0048ba35` and CLEARING `+0x91f`). A healthy
   aircraft flown into a hill therefore closes the same gate as being shot down. `FUN_0048b920` also
   stops the mission clock directly (`FUN_0046c5c0`).
+- **A film closes it too.** Cutscene code 11 sets the same `+0x91d`
+  ([anim-definitions/cutscenes.md](anim-definitions/cutscenes.md)), and the handoff code 1 clears
+  it, so no objective ticks while a film has the player out of flight. C4/M01's car pickup relies on
+  it: its film destroys `train01` 10 s after its start, and `OBJECTIVE17` (`INACTIVE1 [train01,
+  healthy]`, the failure line and an `INSTANTLOSS` nap) never reads it, because the film raises 1
+  and 13 on the same frame. CSVM: `CampaignDirector.HoldForOutOfFlight`.
 - **What ends the mission.** The player's destroy-or-crash animation being RESET while `+0x91d` is
   set and `+0x91f` is clear: `Callback 12`, the last event of the top-level `reset_state` list of
   `player-player` and the three `player_crash_*` defs. It reaches `LAB_00480710`'s tail at

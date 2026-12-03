@@ -258,6 +258,8 @@
     "dogfight-splitscreen-marks": 0.467,
     "dropoff-chuteman-stage": 1.411,
     "dropoff-placement": 1.473,
+    "edge-clamp-hd-size": 1.25,
+    "effect-copy-trail-rehome": 3.93,
     "effect-pool-reset": 0.031,
     "effect-pool-spawn-pose": 0.013,
     "effect-template-mesh": 0.02,

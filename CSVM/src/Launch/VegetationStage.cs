@@ -37,10 +37,14 @@ internal sealed class VegetationStage
         Dressing = dressing;
         Stones = stones;
         Trees = trees;
+        long mark = StartupProfile.Mark();
         Dressing?.Follow();
+        StartupProfile.Record("dressing", mark);
+        mark = StartupProfile.Mark();
         Trees?.Follow();
         FollowStones();
         FollowCanopyClumps();
+        StartupProfile.Record("vegetation", mark);
     }
 
     /// <summary>The city's block dressing, null where none stands.</summary>

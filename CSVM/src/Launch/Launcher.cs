@@ -963,6 +963,7 @@ public partial class Launcher : Node3D
     // sidecar's flush-interval loss bound (HitchSidecar's own doc) covers instead.
     public override void _ExitTree()
     {
+        Log.WriteDirect();
         Mech3.ShaderTwins.StopWarm();
         SweepXrShaderCache();
         // ⚠ Do not move this below the teardown calls, nor out of here. The engine disposes the
@@ -1181,7 +1182,7 @@ public partial class Launcher : Node3D
     /// command line: Godot consumes that flag, so <c>OS.GetCmdlineArgs()</c> never returns it.</summary>
     internal static string? EngineLogFileArg()
     {
-        var args = System.Environment.GetCommandLineArgs();
+        var args = ProcessCommandLine();
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "--log-file")
@@ -1202,6 +1203,24 @@ public partial class Launcher : Node3D
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
         _careerLaunch = null;
         _legendsFlown = false;
+    }
+
+    // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
+    // there GetCommandLineArgs carries only the host's arguments, not Godot's.
+    private static string[] ProcessCommandLine()
+    {
+        if (System.OperatingSystem.IsLinux())
+        {
+            try
+            {
+                return File.ReadAllText("/proc/self/cmdline").Split('\0', System.StringSplitOptions.RemoveEmptyEntries);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        return System.Environment.GetCommandLineArgs();
     }
 
     // --synthetic-data replaces the data root, whatever it held, with a tree written into scratch.

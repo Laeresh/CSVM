@@ -287,9 +287,9 @@ function Invoke-SelfTest {
         $formatSec = [int]@($claude | Where-Object { $_.command -like '*FormatBeforeTests.ps1*' })[0].timeout
         $contentSec = [int]@($claude | Where-Object { $_.command -like '*CheckCommitContent.ps1*' })[0].timeout
         $piText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.pi/extensions/hooks.ts')
-        $pi = [regex]::Match($piText, '/FormatBeforeTests\.ps1`[\s\S]*?timeout:\s*(\d+)')
+        $pi = [regex]::Match($piText, 'FormatBeforeTests\.ps1[`"][\s\S]*?timeout:\s*(\d+)')
         Assert-Row ('timeout  .pi gives the format gate the Claude hook''s ' + $formatSec + ' s') ($formatSec -gt 0 -and $pi.Success -and [int64]$pi.Groups[1].Value -eq $formatSec * 1000)
-        $pi = [regex]::Match($piText, '/CheckCommitContent\.ps1`[\s\S]*?timeout:\s*(\d+)')
+        $pi = [regex]::Match($piText, 'CheckCommitContent\.ps1[`"][\s\S]*?timeout:\s*(\d+)')
         Assert-Row ('timeout  .pi gives the content gate the Claude hook''s ' + $contentSec + ' s') ($contentSec -gt 0 -and $pi.Success -and [int64]$pi.Groups[1].Value -eq $contentSec * 1000)
         $codexSec = [int](Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.codex/hooks.json') | ConvertFrom-Json).hooks.PreToolUse[0].hooks[0].timeout
         Assert-Row ('timeout  .codex''s one hook (' + $codexSec + ' s) covers the format and content gates') ($contentSec -gt 0 -and $codexSec -ge $formatSec + $contentSec)

@@ -151,6 +151,9 @@ suites pinning this law read at.
 ⚠ **`VOLUME` converts on the same ten-decibels-per-doubling scale, not the usual `20 log10`.**
 `FUN_00593620` returns 0 at or above 1, `-10000` at or below `2^-10`, and `1000 log2(gain)`
 between, so the `0.8` four of the gasbag explosions carry is 3.2 dB down rather than 1.9.
+`SoundFalloff.VolumeDb` keeps that scale above 1 rather than clamping, a remake-only departure that
+only a [volume override](#sound-packs) reaches: no shipped definition carries more than 1
+(`world-sound-falloff` pins it).
 
 ⚠ **An aircraft's weapon cues are in the positional class, not the cockpit one.** Every caliber's
 `LOOPED_SOUND_NAME` (`snd_30cal` through `snd_70cal`, plus `snd_turretgun` and `snd_chaingun`)
@@ -277,7 +280,10 @@ Entry shapes (all start with the group name):
   speaks them in order as one radio call, and `WorldSounds.Prewarm` decodes their lines. No chain
   group mixes chains with weighted members, and each holds exactly one chain (2–13 lines). Every
   line of every chain an objective cues is a `QUEUE` definition; not one is `3D`. A group with neither
-  members nor chains is not registered. Music `*_sg` groups parse but no `SOUND` event names them:
+  members nor chains is not registered. A `SOUND` event may name a chain as well (C4's `snd_RM1Rescue`,
+  `snd_RM3AnimDock`, `snd_RM3Drop`, `snd_RM3SwanDown`, `snd_RM4Dock`); the library routes any
+  `QUEUE` definition to the one queue whoever plays it, so a film's chain speaks on the radio, with
+  no cue delay. Music `*_sg` groups parse but no `SOUND` event names them:
   music is cued by name from the missions' `objectives.zrd` and from the menu scripts, not by an
   animation event (see [The music channel](#the-music-channel)).
 - **Combat-voice variant groups**: 466 entries named `snd_<FAMILY>-A_id<N>_random`
@@ -396,9 +402,10 @@ A remake-only folder of replacement recordings, heard under Enhanced Sound alone
 | Name | A file replaces the original WAV of its file name, as `SETS` names it (`snd_exp_hit1` plays `explosion_1.wav`, so `explosion_1.ogg` or `Explosion_1.WAV` replaces it). Case, extension and the folders inside a pack are ignored. ⚠ The menu screens' cues are not replaceable: `Launch/MenuAudioService.cs` reads them straight from the UI archive, past the pack. |
 | Formats | WAV, mono or stereo (PCM 8, 16 or 24-bit, 32-bit float, MS ADPCM, plain or extensible, though an extensible file holding 24-bit samples in 32-bit words is refused), and Ogg Vorbis, told apart by the file's first bytes. A file that is neither, has more than two channels, or fails to decode, is skipped with a warning and the original plays. |
 | Override | A pack's top-level `enhanced_sound.json`, in the shipped file's form, lies over the shipped [Enhanced Sound](#enhanced-sound) values field by field, so it carries only what it changes. The last pack's override wins whole; two are not layered. |
+| Volume and range | The override's `"volume": { "<snd name>": factor }` multiplies that definition's `VOLUME`, and `"range": { "<snd name>": factor }` both its `RANGE` radii, for example `"volume": { "snd_missile_sm": 2 }` for the rocket launch (2 is +10 dB on the [`VOLUME` scale](#the-gain-between-the-two-radii)). A key is a WAV name as a pack file names it (`explosion_1`, `Explosion_1.wav`), reaching every definition that plays it, or a `SETS` definition name, which reaches that definition alone. A factor above 1 may raise a sound past full volume. An unknown name or a non-number warns and is skipped. `config.json`'s `sound.volume` and `sound.range` blocks, same keys, multiply on top in any sound mode. |
 
-Only the stream is replaced. The definition that plays it keeps its `VOLUME`, `RANGE`, channel and
-`FREQUENCY` capability, and a group keeps its members and weights, so a replaced group member
+Only the stream is replaced. The definition that plays it keeps its `VOLUME` and `RANGE` (unless
+the override's blocks scale them), its channel and `FREQUENCY` capability, and a group keeps its members and weights, so a replaced group member
 plays at its slot's authored gain. A pitch is a multiplier on the file's own sample rate, inside
 the same 0.181 to 2.503 bounds, so the engine's throttle curve moves a 44.1 kHz recording exactly
 as it moves a 22050 Hz original. ⚠ A replacement for a definition without `FREQUENCY` still plays

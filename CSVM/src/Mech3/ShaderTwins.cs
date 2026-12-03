@@ -278,6 +278,12 @@ internal static class ShaderTwins
         return $"keys={All.Count} sharing=[{string.Join(" ", byFamily)}] e.g.=[{string.Join(" ", examples)}]";
     }
 
+    /// <summary>The labels of <paramref name="family"/>'s keys some live material follows, for an
+    /// instrument: which key bits a chapter's drawn shaders differ in.</summary>
+    public static IEnumerable<string> WornKeys(string family) =>
+        Tracked.Where(kv => kv.Value.Twins.Family == family && GodotObject.IsInstanceValid(kv.Key))
+            .Select(kv => kv.Value.Twins.Label).Distinct().OrderBy(l => l, StringComparer.Ordinal);
+
     /// <summary>Reads the warm list at <paramref name="path"/> at launch, compiling nothing yet
     /// (<see cref="StartWarm"/>). Returns how many entries it holds. A null path keeps no list.</summary>
     public static int LoadWarmList(string? path)
