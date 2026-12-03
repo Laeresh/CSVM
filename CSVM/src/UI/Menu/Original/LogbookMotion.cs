@@ -30,6 +30,9 @@ internal enum LogbookArrival
 
     /// <summary>Another sheet on one clipboard: the top sheet turns up over the clip like a page, or backward turns down over the sheet under it.</summary>
     Flip,
+
+    /// <summary>A voyage made on the Chart: the zeppelin glides along its route while the rail's day counts up.</summary>
+    Voyage,
 }
 
 /// <summary>Where the logbook stands, the family a screen belongs to for <see cref="LogbookMotion.ArrivalFor"/>.</summary>
@@ -131,6 +134,9 @@ internal sealed class LogbookMotion
 
     /// <summary>One pulse of the picked port's ring.</summary>
     public const double PulseTime = 1.8;
+
+    /// <summary>A voyage's glide on the Chart, whatever its days. TUNE.</summary>
+    public const double VoyageTime = 2.5;
 
     private double? _pin;
     private double _now;

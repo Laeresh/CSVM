@@ -44,6 +44,11 @@ public static class ControlGlyphs
     /// <summary>The Start button, likewise read raw.</summary>
     public static readonly GlyphKey PadStart = new(ControlKind.Button, (int)JoyButton.Start, 0);
 
+    /// <summary>The d-pad's left and right, a menu's sideways step.</summary>
+    public static readonly GlyphKey PadLeft = new(ControlKind.Button, (int)JoyButton.DpadLeft, 0);
+
+    public static readonly GlyphKey PadRight = new(ControlKind.Button, (int)JoyButton.DpadRight, 0);
+
     private static ControlGlyphSet _set = new PromptFontGlyphs();
 
     /// <summary>The set every control line draws through. Assigning a different one changes every

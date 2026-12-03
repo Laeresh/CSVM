@@ -160,6 +160,32 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void ATurningLeaf_CarriesBothItsFacesWriting_CapturedOncePerTurn()
+    {
+        var shell = Bridge(out _);
+        var logbook = shell.Logbook!;
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        shell.Compose();
+        Assert.Null(logbook.LeafFaces);
+
+        // Its faces are the Contracts spread's right page, which it lifts, and the Crew's left, which it lands as.
+        logbook.Motion.Pin = LogbookMotion.TurnTime / 2d;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        var board = shell.Compose();
+        var faces = logbook.LeafFaces!;
+        var written = faces.Overlays.SelectMany(o => o.Lines).Select(l => l.Text).ToList();
+        Assert.Contains("THE JOB", written);
+        Assert.Contains(written, l => l.StartsWith("THE CREW", StringComparison.Ordinal));
+        Assert.Contains(Pictures(board), p => p.Art.Name == OriginalLogbookScreen.LeafFacesName);
+
+        // Composed again mid-turn, it keeps the one capture; a settled spread drops it.
+        shell.Compose();
+        Assert.Same(faces, logbook.LeafFaces);
+        logbook.Motion.Pin = LogbookMotion.Settled;
+        Assert.DoesNotContain(Pictures(shell.Compose()), p => p.Art.Name == OriginalLogbookScreen.LeafFacesName);
+    }
+
+    [Fact]
     public void TheClipboardsTopSheet_TurnsUpOverTheClip_StaysThere_AndTurnsBackDownOverTheSheetUnderIt()
     {
         var shell = Checked(out _);
@@ -471,6 +497,32 @@ public class OriginalLogbookTests
         bool raided = career.Current.Jobs.PendingDefence != null;
         Assert.True(career.Open(career.Current.Name));
         Assert.Equal(("hollywood", 6, raided), (career.Current!.Voyage.Moored.Id, career.Current.Day, career.Current.Jobs.PendingDefence != null));
+    }
+
+    [Fact]
+    public void AVoyage_GlidesTheZeppelinWhileTheRailsDaysTick_TheCareerArrivedAtOnce_AndAPressLandsIt()
+    {
+        var shell = Bridge(out var career);
+        var motion = shell.Logbook!.Motion;
+        var from = career.Current!.Voyage.Moored;
+        var to = CareerPorts.Of("hollywood")!;
+        shell.Compose();
+        motion.Pin = LogbookMotion.VoyageTime / 2d;
+        Press(shell, CareerChartPage.PortRowPrefix + PortIndex("hollywood"));
+        Press(shell, CareerChartPage.TravelKey);
+
+        // Halfway the zeppelin flies between the two ports' moorings and the rail reads the voyage's middle day.
+        Assert.Equal(("hollywood", 6), (career.Current.Voyage.Moored.Id, career.Current.Day));
+        var zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+        Assert.InRange(zeppelin.X, Math.Min(a.X, b.X) + 1f, Math.Max(a.X, b.X) - 1f);
+        Assert.Contains("Day 3, week 1", Lines(shell));
+
+        // A press lands it: the rail reads the arrival's day and the zeppelin stands moored.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Contains("Day 6, week 1", Lines(shell));
+        zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        Assert.Equal(CareerChartPage.Sheets.Lifted(to).X, zeppelin.X);
     }
 
     [Fact]
@@ -1704,6 +1756,44 @@ public class OriginalLogbookTests
         // The roster's load cell lists the gun's round by the game's abbreviation, on the plane's first gun's row.
         Assert.Equal("EX", draft.LoadRows(seat)[0].Gun);
         Assert.Contains("EX", Lines(shell));
+    }
+
+    [Fact]
+    public void TheChit_HoverOnlyHighlightsAMount_AClickOpensItsList_AndThePadStepsMountsWithItsButtonsBeside()
+    {
+        var shell = Armed(out var career, s => s.Hold.AddRockets(ChitRocket, 12));
+        Press(shell, CareerSortieFlightCheck.LoadKey(1));
+        var guns =Enum.GetValues<AmmoKind>().Select(career.AmmoLabel).ToList();
+        var rockets = new[] { "None", career.RocketLabel(ChitRocket) };
+        Assert.Equal(guns, Entries(shell).Select(r => r.Label));
+
+        // The pointer over a pylon and off it again leaves the gun's list standing; only a click turns it.
+        var pylon = Row(shell, Field(CustomPlaneDef.GunSlots));
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(pylon.X + 4f, pylon.Y + 4f, false, false) });
+        Assert.Equal(guns, Entries(shell).Select(r => r.Label));
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(0f, 0f, false, false) });
+        Assert.Equal(guns, Entries(shell).Select(r => r.Label));
+        Press(shell, Field(CustomPlaneDef.GunSlots));
+        Assert.Equal(rockets, Entries(shell).Select(r => r.Label));
+
+        // Keys step the mounts and the list follows; A on a mount goes into its list at its load. B comes back out.
+        ((IOriginalScreenHost)shell).FocusKey(Field(0));
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(Field(1), shell.FocusedKey);
+        Assert.Equal(guns, Entries(shell).Select(r => r.Label));
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(Field(CustomPlaneDef.GunSlots), shell.FocusedKey);
+        Assert.Equal(rockets, Entries(shell).Select(r => r.Label));
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(Entry(0), shell.FocusedKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(Field(CustomPlaneDef.GunSlots), shell.FocusedKey);
+
+        // On the pad the focused mount carries A, and the d-pad's left and right either side of its load.
+        Assert.DoesNotContain(shell.Compose().Overlays.SelectMany(o => o.Lines), l => l.Glyph != null);
+        shell.Step(new MenuCommands { MoveY = -1, OnPad = true });
+        var glyphs = shell.Compose().Overlays.SelectMany(o => o.Lines).Select(l => l.Glyph).OfType<GlyphKey>().ToList();
+        Assert.Equal(new[] { ControlGlyphs.PadA, ControlGlyphs.PadLeft, ControlGlyphs.PadRight }, glyphs);
     }
 
     [Fact]

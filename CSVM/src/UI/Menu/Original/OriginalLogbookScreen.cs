@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;
+using CSVM.UI.Boards;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -29,6 +30,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The closed log on the chart, which opens the last spread shown.</summary>
     public const string ClosedLogKey = "LB_LOG_CLOSED";
 
+    /// <summary>The <see cref="BoardArtLibrary.Live"/> name of the capture of <see cref="LeafFaces"/>, which the turning leaf's
+    /// writing is cut from.</summary>
+    public const string LeafFacesName = "logbook_leaf_faces";
+
+    /// <summary>The capture's texels per authored pixel, the logbook art's own scale.</summary>
+    public const float LeafTexels = 2f;
 
     /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
     internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
@@ -54,6 +61,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private const float HingeHeight = 8.5f;
     private const float StripCamera = 3000f;
     private const float PlateWordsSlant = 0.4f;
+
+    // The leaf_turn rig (build_leaf_turn): the leaf's length, top and height, its spine end's lead and its rest height.
+    // Its writing is drawn in this many strips.
+    private const float LeafLength = 392f;
+    private const float LeafTop = 95f;
+    private const float LeafHeight = 462f;
+    private const double LeafLag = 0.42;
+    private const float LeafRest = 9f;
+    private const int LeafSteps = 400;
+    private const int LeafStrips = 48;
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerLogbookChrome _chrome;
@@ -158,11 +175,18 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The motion's clock and the arrival it plays, which every page reads.</summary>
     internal LogbookMotion Motion => _chrome.Motion;
 
+    /// <summary>The writing on the turning leaf's two faces, laid as one spread, each face over the page it lies on. Each turn
+    /// makes a new one, so the presentation captures it once a turn.</summary>
+    internal BoardLayers? LeafFaces { get; private set; }
+
     /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, or the refit's on the Hangar tab.</summary>
     internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
         || (Tab == 2 && Hangar.CapturingText);
 
     private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
+
+    // The Chart, whose voyage the rail's day follows.
+    private CareerChartPage Chart => (CareerChartPage)_pages[0];
 
     private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
 
@@ -438,6 +462,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _host.FocusKey(CareerChartPage.TravelKey);
         if (voyage)
         {
+            // Seen first, so under --menu-time the zeppelin glides rather than the hub's notes dropping.
+            ComposeOnce();
             _pages[0].Activate(new OriginalRow(CareerChartPage.TravelKey, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
         }
 
@@ -458,6 +484,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (tab < 0 || direction == 0)
         {
             return false;
+        }
+
+        if (tab == 0 && Chart.Skip())
+        {
+            return true;
         }
 
         OpenTab((tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length);
@@ -518,7 +549,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// Chart, as Back does. A click on the paper does nothing.</summary>
     public bool CloseDropdown()
     {
-        if (Shelf?.Back() ?? Page?.ClickOff() ?? false)
+        if ((Tab == 0 && Chart.Skip()) || (Shelf?.Back() ?? Page?.ClickOff() ?? false))
         {
             return true;
         }
@@ -547,6 +578,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return sortie.Activate(row);
         }
 
+        // A press while the zeppelin glides only lands it.
+        if (Tab == 0 && Chart.Skip())
+        {
+            return null;
+        }
+
         int tab = Array.FindIndex(Tabs, t => TabKeyPrefix + t.Label == row.Key);
         if (tab >= 0)
         {
@@ -568,7 +605,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return _guest.Back();
         }
 
-        if ((Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
+        if ((Tab == 0 && Chart.Skip()) || (Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
         {
             return true;
         }
@@ -614,7 +651,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return;
         }
 
-        CareerLogbookChrome.ComposeTable(_career.Current, layers);
+        CareerLogbookChrome.ComposeTable(_career.Current, layers, Tab == 0 ? Chart.Day : null);
         SortiePage?.Compose(rows, focus, layers);
         if (Page is not { } page)
         {
@@ -662,9 +699,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
     }
 
-    /// <summary>Runs the motion's clock on <paramref name="seconds"/>. True while the logbook's table shows and the clock
-    /// runs, since its loops never rest, so the screen is composed again.</summary>
-    public bool Advance(double seconds) => Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;
+    /// <summary>Runs the motion's clock on <paramref name="seconds"/>, then lets a landed voyage raise its event. True while the
+    /// logbook's table shows and the clock runs, since its loops never rest, so the screen is composed again.</summary>
+    public bool Advance(double seconds)
+    {
+        bool moved = Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;
+        Chart.Settle();
+        return moved;
+    }
 
     /// <summary>Opens the gang roster, the career's door from the main menu.</summary>
     public void Open()
@@ -858,7 +900,42 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     internal void TurnLeaf(bool backward)
     {
         Motion.Arrive(LogbookArrival.Turn, backward);
-        _leaving = _shown;
+        (_leaving, LeafFaces) = (_shown, null);
+    }
+
+    // The leaf's writing over strip frame `frame`, the leaf posed as build_leaf_turn poses it. Each strip of its length is cut
+    // from the capture and drawn where the strip camera sees it. A strip facing up shows the right page's face, one turned past
+    // upright the left's. The leaf rises along its length, so later strips draw over earlier.
+    private static void ComposeLeafWriting(BoardLayers layers, int frame)
+    {
+        double theta = Math.PI * (frame + 1) / (LogbookMotion.TurnFrames + 1), lag = LeafLag * Math.Sin(theta);
+        var line = new (double X, double Z)[LeafSteps + 1];
+        var angle = new double[LeafSteps];
+        for (int k = 0; k < LeafSteps; k++)
+        {
+            angle[k] = Math.Clamp(theta + (lag * (1d - (2d * (k + 0.5d) / LeafSteps))), 0d, Math.PI);
+            line[k + 1] = (line[k].X + (Math.Cos(angle[k]) * LeafLength / LeafSteps), line[k].Z + (Math.Sin(angle[k]) * LeafLength / LeafSteps));
+        }
+
+        float spine = CareerLogbookChrome.RightPageX, middle = PlateMiddleY;
+        float Near(double z) => StripCamera / (StripCamera - LeafRest - (float)z);
+        var art = new BoardArt(BoardArtLibrary.Live, LeafFacesName);
+        for (int s = 0; s < LeafStrips; s++)
+        {
+            int k0 = s * LeafSteps / LeafStrips, k1 = (s + 1) * LeafSteps / LeafStrips;
+            float x0 = spine + ((float)line[k0].X * Near(line[k0].Z)), x1 = spine + ((float)line[k1].X * Near(line[k1].Z));
+            float near = (Near(line[k0].Z) + Near(line[k1].Z)) / 2f, width = Math.Abs(x1 - x0);
+            if (width < 0.05f)
+            {
+                continue;
+            }
+
+            float d0 = k0 * LeafLength / LeafSteps, d1 = k1 * LeafLength / LeafSteps;
+            float source = Math.Cos(angle[(k0 + k1) / 2]) >= 0d ? spine + d0 : spine - d1;
+            // A hair wider than its run, so neighbours meet without a seam.
+            layers.Pictures.Add(new BoardPicture(art, Math.Min(x0, x1), middle + ((LeafTop - middle) * near), Width: width + 0.5f, Height: LeafHeight * near,
+                Crop: new BoardCrop(source * LeafTexels, LeafTop * LeafTexels, (d1 - d0) * LeafTexels, LeafHeight * LeafTexels)));
+        }
     }
 
     // The rail index of tab `screen`, -1 off the tabs.
@@ -889,7 +966,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
 
             Motion.Arrive(arrival, backward);
-            (_leaving, _seen) = (_shown, now);
+            (_leaving, _seen, LeafFaces) = (_shown, now, null);
         }
     }
 
@@ -921,6 +998,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         var left = (0f, 0f, CareerLogbookChrome.RightPageX, (float)BoardFit.AuthoredHeight);
         var right = (CareerLogbookChrome.RightPageX, 0f, BoardFit.WideWidth - CareerLogbookChrome.RightPageX, (float)BoardFit.AuthoredHeight);
         var moving = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        var writing = new BoardLayers { AuthoredWidth = BoardFit.WideWidth, Linear = true };
         if (opening && swing is { } s)
         {
             layers.AddPage(CareerLogbookChrome.Part(log, right), 0f);
@@ -933,10 +1011,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             bool back = Motion.Backward, lifting = back ? l >= LogbookMotion.TurnFrames : l < 0;
             var leaving = _leaving ?? new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
             layers.AddPage(lifting ? leaving : CareerLogbookChrome.Part(leaving, back ? right : left), 0f);
+            // Made while the leaf still lies, so its capture is ready before the first frame shows it.
+            if (LeafFaces == null)
+            {
+                LeafFaces = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+                LeafFaces.AddPage(CareerLogbookChrome.Part(back ? leaving : log, left), 0f);
+                LeafFaces.AddPage(CareerLogbookChrome.Part(back ? log : leaving, right), 0f);
+            }
+
             if (!lifting)
             {
                 layers.AddPage(CareerLogbookChrome.Part(log, back ? left : right), 0f);
                 moving.Pictures.Add(CareerLogbookChrome.Picture("leaf_turn", 128f, 56f, 812f, 540f, l, scale: 1f));
+                ComposeLeafWriting(writing, l);
             }
         }
         else
@@ -945,6 +1032,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         layers.AddPage(moving, 0f);
+        layers.AddPage(writing, 0f);
     }
 
     // The cover's words over the opening log's rendered plate while it faces up. The flat board turns no picture out of its
@@ -970,6 +1058,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         words.Shift = ((x * near) - PlateRun, 0f);
         layers.AddPage(words, 0f);
     }
+
     // The closed log's cover `p` of the way from its corner on the chart to the open log's right half, which the folded log
     // covers. Under it the log's veil stands at `veil` of its own opacity. The cover stays opaque, unlike the prototype's.
     private void ComposeFlight(BoardLayers layers, float p, float veil)
@@ -1082,11 +1171,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // a sheet, one of them hurt, and lifts wingman 1's pilot list. Flight-planes sends the last plane to the shop before the
     // sortie opens again, and lifts wingman 1's plane list. Flight-chit lifts the captain's armourer's chit, the hold
     // holding one full load of magnesium for its first gun and a rocket short of a rack. Ammo and planepick lift the captain's chit
-    // and plane list over their own aids.
+    // and plane list over their own aids. Flight-chit-pad is flight-chit with the pad stepped down to the second mount.
     private bool PoseFlightCheck(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "ammo" or "planepick")
+        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "flight-chit-pad" or "ammo" or "planepick")
             || !_aid.Pose(CareerPoseAid.Aid + ":" + (page is "ammo" or "planepick" ? page : "flightcheck")))
         {
             return false;
@@ -1113,7 +1202,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OpenSortie(Campaign.CareerSortieDraft.Open(_career, _host.Data));
         }
 
-        if (page == "flight-chit" && Draft is { } draft)
+        if (page is "flight-chit" or "flight-chit-pad" && Draft is { } draft)
         {
             var build = state.Planes[draft.Picks[0].Plane].Build;
             if (Enumerable.Range(0, CSVM.Flight.Hangar.CustomPlaneDef.GunSlots).FirstOrDefault(g => build.Guns[g].Calibre != null) is var gun && build.Guns[gun].Calibre is { } calibre)
@@ -1129,7 +1218,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             "flight-pilots" => CareerSortieFlightCheck.PilotKeyPrefix + "1",
             "flight-planes" => CareerSortieFlightCheck.PlaneKey(1),
-            "flight-chit" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
+            "flight-chit" or "flight-chit-pad" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
             "planepick" => CareerSortieFlightCheck.PlaneKey(0),
             _ => null,
         };
@@ -1140,6 +1229,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         else
         {
             _host.FocusKey(CareerSortiePage.StepKey(2));
+        }
+
+        if (page == "flight-chit-pad")
+        {
+            _host.Frame(new MenuCommands { MoveY = 1, OnPad = true });
         }
 
         return true;

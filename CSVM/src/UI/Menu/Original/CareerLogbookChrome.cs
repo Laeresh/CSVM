@@ -236,8 +236,9 @@ internal sealed class CareerLogbookChrome
     public static OriginalRow TabRow(string key, string label, int tab) =>
         new(key, label, OriginalRowKind.TextButton, TabX + (tab * TabPitch), TabY, TabWidth, TabHeight, true, 0, null);
 
-    /// <summary>The table under everything, then the rail with the gang, its day and its cash.</summary>
-    public static void ComposeTable(CareerState? state, BoardLayers layers)
+    /// <summary>The table under everything, then the rail with the gang, its day and its cash. A <paramref name="day"/> stands
+    /// for the career's own while a voyage counts up to it.</summary>
+    public static void ComposeTable(CareerState? state, BoardLayers layers, int? day = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
         layers.Backdrop.Add(Picture("table", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
@@ -253,7 +254,7 @@ internal sealed class CareerLogbookChrome
             Bold: true, Colour: Brass)
         { Marquee = true });
         layers.Lines.Add(new BoardLine(
-            string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}", state.Day, (state.Day / CareerTunes.DaysPerWeek) + 1),
+            string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}", day ?? state.Day, ((day ?? state.Day) / CareerTunes.DaysPerWeek) + 1),
             GangX, 27f, 142f - (2f * GangX), small, BoardInk.Row, Colour: RailText));
         float odo = ChromeType.Size(ChromeSize.Body);
         layers.Fills.Add(new BoardFill(CashRight - OdoWidth, 12f, OdoWidth, 24f, 11, 11, 11));

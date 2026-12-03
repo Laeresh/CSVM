@@ -154,8 +154,10 @@ internal sealed class MapSheets
     /// <summary>The sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
     /// <paramref name="picked"/> ringed, with the zeppelin's icon level above the moored city, <paramref name="bob"/> lower.
     /// A <paramref name="pulse"/> phase, 0 to 1, spreads a fading ring from the picked city. Given a <paramref name="march"/>,
-    /// a dashed pencil route runs from the zeppelin to the picked city, its dashes that far along it.</summary>
-    public void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, float bob = 0f, float? pulse = null, float? march = null)
+    /// a dashed pencil route runs from the zeppelin to the picked city, its dashes that far along it. A <paramref name="sailing"/>
+    /// zeppelin stands there instead, on a voyage, its route running on to the picked city.</summary>
+    public void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, float bob = 0f, float? pulse = null, float? march = null,
+        (float X, float Y)? sailing = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
@@ -192,13 +194,20 @@ internal sealed class MapSheets
             }
         }
 
-        var (zx, zy) = PinAt(moored);
-        if (march is { } run && picked != null && picked != moored)
+        var (zx, zy) = sailing ?? Lifted(moored);
+        if (march is { } run && picked != null && (sailing != null || picked != moored))
         {
-            CareerSortieBriefing.Dashes(layers, (zx, zy - MooredLift), PinAt(picked), RouteFrom, RouteTo, run);
+            CareerSortieBriefing.Dashes(layers, (zx, zy), PinAt(picked), RouteFrom, RouteTo, run);
         }
 
-        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy - MooredLift + bob, Centered: true, Revs: 0.25f, Scale: ZeppelinScale));
+        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy + bob, Centered: true, Revs: 0.25f, Scale: ZeppelinScale));
+    }
+
+    /// <summary>Where the zeppelin's icon stands moored at <paramref name="port"/>: level just above its city.</summary>
+    public (float X, float Y) Lifted(Port port)
+    {
+        var (x, y) = PinAt(port);
+        return (x, y - MooredLift);
     }
 
     // The pulse's ring round (x, y) at a phase of its spread: it grows from PulseFrom to PulseTo and fades as it goes.

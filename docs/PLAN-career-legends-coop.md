@@ -273,13 +273,13 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 42. ◐ A captive's faction on the crew page
 43. ◐ Timeline days that wrap instead of scrolling
 44. ◐ The UI copy rule, its sweep, and the four named texts
-45. ☐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
-46. ☐ The zeppelin gliding along its route on the chart
-47. ☐ The page flip showing the real pages
-48. ☐ The way out after the primary: a map-edge waypoint where no zeppelin is near
-49. ☐ Ground defence that can be won
-50. ☐ The enemy factions a career meets
-51. ☐ Wingmen that shoot enemies down and stay airborne
+45. ◐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
+46. ◐ The zeppelin gliding along its route on the chart
+47. ◐ The page flip showing the real pages
+48. ◐ The way out after the primary: a map-edge waypoint where no zeppelin is near
+49. ◐ Ground defence that can be won
+50. ◐ The enemy factions a career meets
+51. ◐ Wingmen that shoot enemies down and stay airborne
 
 ### Wave D, the controls
 
@@ -1091,20 +1091,35 @@ tags, "Repair one in the hangar.", the salvage's "The employer takes the rest.",
 for it on the deck.", the empty shelf's, recruits' and standing's lines, "this plane stays home" and "its pages stay to
 be read". The doubtful lines wait on the user.
 
-## E45 ☐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
+## E45 ◐ The loadout's hardpoint fields: click to open, hover inert, the controller's moves and glyphs
 
 **Goal.** Hover only highlights a hardpoint; a click opens its list, and moving down the list never switches the
 hardpoint. On a controller, up and down move between hardpoints, left and right cycle the rocket, A opens the list, and
 button glyphs show beside the focused field.
 
-## E46 ☐ The zeppelin gliding along its route on the chart
+**Landed.** Under the pointer only a click picks the armourer's chit's mount, so a hover crossing the mounts on its way
+to the list leaves it standing. Keys and pad step the mounts with the list following; A on a mount moves the focus into
+its list at its load, and a pick or B returns it to the mount. On the pad the focused mount draws A before its name and
+the d-pad's left and right either side of its load. The chit draws its own rows, so the campaign's Ammo Selection is
+unchanged. Pose `career:flight-chit-pad`.
+
+## E46 ◐ The zeppelin gliding along its route on the chart
 
 **Goal.** A voyage moves the zeppelin's marker along its route to the new port over a few seconds while the days tick on
 the timeline; a click skips to the end.
 
-## E47 ☐ The page flip showing the real pages
+**Landed.** TRAVEL moors the career at once; the chart's zeppelin then glides from the old mooring to the new over 2.5 s
+(`LogbookMotion.VoyageTime`, TUNE) while the rail's day counts up. Any press, Back or tab step lands it. The event the
+trip rolled waits for the landing.
+
+## E47 ◐ The page flip showing the real pages
 
 **Goal.** The logbook's page flip shows the pages it turns, rendered to a texture, instead of empty pages.
+
+**Landed.** As a turn starts, the page the leaf lifts and the page it lands as are laid side by side and rendered once
+into a 2134x1200 transparent SubViewport (about 10 MB of video memory while the logbook shows, one extra render per
+turn). Each frame of the turn cuts that texture into 48 strips along the leaf, posed and projected as the Blender rig
+poses `leaf_turn`, so the writing bends and foreshortens with the paper.
 
 ## E48 ◐ The way out after the primary: a map-edge waypoint where no zeppelin is near
 

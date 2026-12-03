@@ -63,6 +63,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private const float HoldHeads = 32f;
     private const float FootRoom = 30f;
 
+    // The room a pad's button takes beside the mount it stands on.
+    private const float GlyphRoom = 16f;
+
     // The chit's columns on the writing: each one's left and width, a figure's right-justified.
     private static readonly (float X, float Width)[] MountColumns = { (0f, 118f), (120f, 128f), (250f, 50f), (302f, 53f) };
     private static readonly (float X, float Width)[] HoldColumns = { (0f, 100f), (102f, 50f), (154f, 50f), (206f, 44f), (252f, 52f), (306f, 49f) };
@@ -132,13 +135,20 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
     }
 
-    /// <summary>Back drops a lifted sheet onto the roster, the chit's loads kept as each pick set them; else it steps back to
-    /// the briefing.</summary>
+    /// <summary>Back from the chit's list puts the cursor back on its mount. Otherwise it drops a lifted sheet onto the roster, the
+    /// chit's loads kept as each pick set them, or steps back to the briefing.</summary>
     public override bool Back()
     {
         if (!_clip.Lifted)
         {
             return base.Back();
+        }
+
+        string focused = Chrome.Host.FocusedKey;
+        if (Chit() != null && (OriginalWidgets.Entry(focused) != null || focused == AllPylonsKey))
+        {
+            Chrome.Host.FocusKey(FieldKey(_mount));
+            return true;
         }
 
         Drop();
@@ -305,7 +315,8 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         var writing = _clip.Compose(layers, _clip.Showing == FlightSheet.Chit ? "sheet_chit" : "sheet_blank");
         if (Chit() is { } ammo)
         {
-            ComposeChit(draft, ammo, writing);
+            bool pad = Chrome.Host.CopyWay == CopyWay.Pad && focus >= 0 && focus < rows.Count && rows[focus].Key == FieldKey(_mount);
+            ComposeChit(draft, ammo, writing, pad);
         }
         else if (_clip.Lifted)
         {
@@ -396,6 +407,19 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             {
                 layers.Lines.Add(new BoardLine(cells[i], x, y, columns[i].Width, size ?? DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: colour));
             }
+        }
+    }
+
+    // A pad's buttons on the line at `y` of the mount it stands on. A, which opens the mount's list, stands ahead of its name.
+    // The d-pad's left and right, which step it, stand at either edge of its load's field.
+    private static void PadButtons(BoardLayers layers, string mount, string load, float y)
+    {
+        float left = CareerClipboard<FlightSheet>.WritingX, x = left + MountColumns[1].X, width = MountColumns[1].Width;
+        Write(layers, mount, left + GlyphRoom, y, MountColumns[0].Width - GlyphRoom, DetailSize, bold: true, Ink);
+        Write(layers, load, x + GlyphRoom, y, width - (2f * GlyphRoom), DetailSize, bold: true, Ink);
+        foreach (var (glyph, at) in new[] { (ControlGlyphs.PadA, left), (ControlGlyphs.PadLeft, x), (ControlGlyphs.PadRight, x + width - GlyphRoom) })
+        {
+            layers.Lines.Add(new BoardLine(BoardLine.GlyphSlot, at, y, 0f, DetailSize, BoardInk.Row, Colour: Ink) { Glyph = glyph });
         }
     }
 
@@ -672,10 +696,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // hardpoints. BACK TO THE ROSTER comes last. The focused mount follows the cursor while it is on a mount.
     private void ChitRows(CareerAmmoPage ammo, List<OriginalRow> rows)
     {
-        // The pointer's hover moves the focus too, over the mounts on its way to the list, so only a press picks for it.
+        // The keys and the pad edit the mount they walk onto. The pointer's hover moves the focus too, over mounts on its way
+        // down to the list, so only its press picks one.
         var mounts = Mounts(ammo);
-        int focus = Chrome.Host.FocusedRow, onMount = focus - Rail.Count;
-        if (focus != Chrome.Host.HoveredRow && onMount >= 0 && onMount < mounts.Count)
+        int onMount = Chrome.Host.FocusedRow - Rail.Count;
+        if (Chrome.Host.CopyWay != CopyWay.Pointer && onMount >= 0 && onMount < mounts.Count)
         {
             _mount = mounts[onMount];
         }
@@ -716,20 +741,32 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             ammo.RocketOnEveryPylon(_mount);
             Live(ammo, true);
         }
-        else if (OriginalWidgets.Indexed(row.Key, OriginalWidgets.FieldKeyPrefix) is { } mount && ammo.Combo(mount) != null)
+        else if (OriginalWidgets.Indexed(row.Key, OriginalWidgets.FieldKeyPrefix) is { } mount && ammo.Combo(mount) is { } field)
         {
+            // A press on a key or the pad opens the mount's list: the cursor goes to its load there.
             _mount = mount;
+            if (!Chrome.Host.Press.Pointer)
+            {
+                _hold.Reveal(field.Selected, field.Entries.Count, LinePitch);
+                Chrome.Host.FocusKey(EntryKey(field.Selected));
+            }
         }
         else if (OriginalWidgets.Entry(row.Key) is { } entry)
         {
-            Live(ammo, ammo.Take(_mount, entry));
+            // A pick, the load already taken among them, closes the list for the keys and the pad: the cursor goes back to its mount.
+            bool taken = ammo.Take(_mount, entry);
+            Live(ammo, taken);
+            if (!Chrome.Host.Press.Pointer && (taken || entry == ammo.Combo(_mount)?.Selected))
+            {
+                Chrome.Host.FocusKey(FieldKey(_mount));
+            }
         }
     }
 
     // The chit: its heading, each mount's load, count and cost, then the focused mount's list of what the hold has. A line
     // gives the type's figures from the game's weapon data, the stock left once every flying plane is loaded, and the
-    // catalogue price. A type the field greys stays listed, faded.
-    private void ComposeChit(CareerSortieDraft draft, CareerAmmoPage ammo, BoardLayers layers)
+    // catalogue price. A type the field greys stays listed, faded. With the `pad` on the edited mount, its buttons stand round it.
+    private void ComposeChit(CareerSortieDraft draft, CareerAmmoPage ammo, BoardLayers layers, bool pad)
     {
         int seat = _clip.Subject;
         var pick = ammo.Loadout;
@@ -746,8 +783,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
 
             var (count, cost) = draft.Mount(seat, pick, mounts[i]);
-            TableLine(layers, MountColumns, 2, MountY(i), new[] { ammo.Mount(mounts[i]), ammo.Combo(mounts[i])!.Text, count.ToString(CultureInfo.InvariantCulture),
-                CareerWords.Money(cost) }, Ink, bold: mounts[i] == _mount);
+            bool buttons = pad && mounts[i] == _mount;
+            TableLine(layers, MountColumns, 2, MountY(i), new[] { buttons ? string.Empty : ammo.Mount(mounts[i]), buttons ? string.Empty : ammo.Combo(mounts[i])!.Text,
+                count.ToString(CultureInfo.InvariantCulture), CareerWords.Money(cost) }, Ink, bold: mounts[i] == _mount);
+            if (buttons)
+            {
+                PadButtons(layers, ammo.Mount(mounts[i]), ammo.Combo(mounts[i])!.Text, MountY(i));
+            }
         }
 
         if (ammo.Combo(_mount) is { } field)

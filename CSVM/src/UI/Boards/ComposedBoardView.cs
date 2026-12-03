@@ -147,13 +147,15 @@ public sealed partial class ComposedBoardView : Control
     public IReadOnlyList<BoardPicture> Moving => _moving;
 
     /// <summary>Builds the view over the extraction root its rof art and movies load from, and the
-    /// <c>rimage</c> art its mission pictures are.</summary>
-    public static ComposedBoardView Build(string dataRoot, TextureSet rimage)
+    /// <c>rimage</c> art its mission pictures are. One not <paramref name="grounded"/> draws its board alone, on no black and
+    /// without the hint band, as a capture into a texture wants.</summary>
+    public static ComposedBoardView Build(string dataRoot, TextureSet rimage, bool grounded = true)
     {
         var view = new ComposedBoardView
         {
             _dataRoot = dataRoot,
             _rimage = rimage,
+            _isPart = !grounded,
             MouseFilter = MouseFilterEnum.Ignore,
             TextureFilter = TextureFilterEnum.Nearest,
         };
@@ -1212,7 +1214,8 @@ public sealed partial class ComposedBoardView : Control
 
         if (art.Library == BoardArtLibrary.Live)
         {
-            return LivePictures.GetValueOrDefault(art.Name);
+            // A part draws its board's panels, so it reads its board's live pictures.
+            return (_isPart && GetParent() is ComposedBoardView board ? board.LivePictures : LivePictures).GetValueOrDefault(art.Name);
         }
 
         if (art.Library == BoardArtLibrary.Rimage)

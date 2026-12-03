@@ -340,6 +340,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     private int _debugJoin;
     private CanvasLayer? _layer;
     private ComposedBoardView? _view;
+
+    // The turning leaf's writing, rendered from the faces last captured (CaptureLeaf).
+    private SubViewport? _leafCapture;
+    private BoardLayers? _leafFaces;
     private ShotViewer? _shotViewer;
     // The Modding Folder row's dialog, built on its first ask. While it stands, and the frame it
     // closes on, the seats' commands are dropped: its own B or Y would otherwise reach the page.
@@ -1207,6 +1211,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         _layer.QueueFree();
         _layer = null;
         _view = null;
+        (_leafCapture, _leafFaces) = (null, null);
         _shotViewer = null;
     }
 
@@ -1943,9 +1948,44 @@ public sealed class OriginalPresentation : IMenuPresentation
                 : _shell.CampaignPage is { } campaign ? CampaignBoards.Palette(campaign)
                 : _palette;
             var board = DebugPageOverlay ? PageOverlayProbe.Compose(ProbePlaque(_layout)) : _shell.Compose();
+            CaptureLeaf();
             _view.Show(DebugWideBoard ? Widened(board) : board, DebugPageOverlay ? BoardPalette.Paper : palette,
                 string.Empty, string.Empty);
         }
+    }
+
+    // Renders a turning leaf's two faces into the texture its writing is cut from, once a turn. The logbook makes them while
+    // the leaf still lies, so the texture is drawn before the leaf lifts.
+    private void CaptureLeaf()
+    {
+        if (_view == null || _layer == null || _shell?.Logbook?.LeafFaces is not { } faces || ReferenceEquals(faces, _leafFaces))
+        {
+            return;
+        }
+
+        _leafFaces = faces;
+        if (_leafCapture == null)
+        {
+            float texels = OriginalLogbookScreen.LeafTexels;
+            _leafCapture = new SubViewport
+            {
+                Size = new Vector2I((int)(BoardFit.WideWidth * texels), (int)(BoardFit.AuthoredHeight * texels)),
+                TransparentBg = true,
+                Disable3D = true,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+            };
+            _leafCapture.AddChild(ComposedBoardView.Build(_dataRoot, Data.Rimage, grounded: false));
+            _layer.AddChild(_leafCapture);
+            _view.LivePictures[OriginalLogbookScreen.LeafFacesName] = _leafCapture.GetTexture();
+        }
+
+        var board = new ComposedBoard(faces.Pictures, faces.Strokes, faces.Lines, faces.Plaques, faces.Notes,
+            backdrop: faces.Backdrop, fills: faces.Fills, overlays: faces.Overlays)
+        {
+            AuthoredWidth = faces.AuthoredWidth,
+        };
+        _leafCapture.GetChild<ComposedBoardView>(0).Show(board, OriginalJoinBoard.Palette, string.Empty, string.Empty);
+        _leafCapture.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
     }
 
     // The viewer follows the wrap-up page's open photograph, which the page's own rows open and
