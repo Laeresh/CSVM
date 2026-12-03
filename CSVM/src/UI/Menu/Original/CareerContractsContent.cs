@@ -71,11 +71,20 @@ internal static class CareerContractsContent
         return lines;
     }
 
-    /// <summary>THE JOB's lines under its head: the sides and terms, the standing terms and what is revealed.
-    /// A taken contract adds its negotiated terms and why it cannot fly yet.</summary>
+    /// <summary>The employer's story of <paramref name="c"/> with the fee the board shows, null with none in the pool.</summary>
+    public static string? Story(CareerState state, Contract c, CareerWeather weather) =>
+        CareerProse.Shipped.Story(state, c, Modifiers(state, c, weather).Fee(c.Fee, state.Tunes));
+
+    /// <summary>THE JOB's lines under its head and story: the standing terms and what is revealed. A taken contract has left
+    /// the board, so it adds its terms line, its negotiated terms and why it cannot fly yet. A pick's terms stand on the left page.</summary>
     public static List<string> JobLines(CareerState state, Contract job, CareerWeather weather)
     {
-        var lines = new List<string> { OfferSides(state, job), BoardTerms(state, job, weather) };
+        var lines = new List<string>();
+        if (state.Jobs.ActiveContract == job)
+        {
+            lines.Add(BoardTerms(state, job, weather));
+        }
+
         lines.AddRange(StandingTerms(state, job));
         lines.AddRange(Revealed(state, job, weather));
         if (state.Jobs.ActiveContract != null && job.Terms.Points > 0)

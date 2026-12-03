@@ -26,6 +26,10 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     // from a fixed top, so the rows never move. Room for eight lines above the gauges; ACCEPT's refusal stands over the plaques.
     private const float JobLinesTop = BodyTop + 22f;
     private const float JobPitch = 15f;
+
+    // The employer's story over THE JOB's lines: its pitch, and the least room it keeps however many lines stand under it.
+    private const float StoryPitch = 13f;
+    private const float StoryLeast = 52f;
     private const float SidesTop = 292f;
     private const float PointsY = 372f;
     private const float TermsTop = 390f;
@@ -135,12 +139,23 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         {
             Write(layers, BoardHead(state, job, weather), right, BodyTop, TextWidth, RowSize, bold: true);
             var lines = JobLines(state, job, weather);
-            for (int i = 0; i < lines.Count; i++)
+
+            // The story takes the room the lines leave above the sides, and shrinks to fit it.
+            float linesTop = JobLinesTop;
+            if (Story(state, job, weather) is { } story)
             {
-                Write(layers, lines[i], right, JobLinesTop + (i * JobPitch), TextWidth, DetailSize, bold: false);
+                linesTop = Math.Max(JobLinesTop + StoryLeast, SidesTop - 4f - (lines.Count * JobPitch));
+                layers.Lines.Add(new BoardLine(story, right, JobLinesTop, TextWidth, ChromeType.Size(ChromeSize.Note), BoardInk.Row,
+                    Leading: StoryPitch, Colour: Ink)
+                { Height = linesTop - JobLinesTop - 4f });
             }
 
-            ComposeSides(layers, state, job, Math.Max(SidesTop, JobLinesTop + (lines.Count * JobPitch) + 4f));
+            for (int i = 0; i < lines.Count; i++)
+            {
+                Write(layers, lines[i], right, linesTop + (i * JobPitch), TextWidth, DetailSize, bold: false);
+            }
+
+            ComposeSides(layers, state, job, Math.Max(SidesTop, linesTop + (lines.Count * JobPitch) + 4f));
         }
 
         if (picked != null)

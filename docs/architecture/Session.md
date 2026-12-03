@@ -1069,9 +1069,19 @@ Cover; `Due` hands back what came due, in the order given, already on the standi
 wingman starts on Cover, the decoded wingman's formation escort, and a Hothead on Engage at will.
 `CareerDirector` applies the result to the aircraft.
 
+## src/Session/Career/CareerProse.cs
+A contract's story from `CSVM/data/career_prose.json`, which `CSVM/data/career_prose.py` writes with
+Claude. A template per job and employer faction kind is the employer's pitch, a template per event
+kind (the camera plane's excepted) the crew chief's; faction names, epithets and port areas fill its
+slots. `Story` is the board's text with the fee it shows, `Tail` the employer's briefing words, which
+name the area's compass point and a hunt's ace. Every pick is a draw on the contract's seed on the
+`prose` stream, so no other draw moves and every read is the same text. A template with a slot the
+contract cannot fill is passed over. Engine-free; the board's THE JOB page and the sortie briefing
+show it.
+
 ## src/Session/Career/CareerBriefing.cs
 A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and
-compass bearing from the start, each wave's size and what releases the reserve, the targets and
+compass bearing from the start (left out with `area: false`, where the employer's story leads), each wave's size and what releases the reserve, the targets and
 their flak, and the objectives. A bounty and a duel name the ace, its airframe and its militia's
 paint, and a duel says the ace waits ahead and the flight is guns only. A client defence names the client's hull and that losing it loses the fee; an assault names its target and that only torpedoes reach its gas bags; a cargo raid names its transport and that bringing it down loses the cargo; an escort names the client's hull on its route; a ground defence names the client's site with its flak and that losing more than half of it loses the fee. `Title` is a job's name as
 a board heads it ("Base defence", "Client defence", "Zeppelin assault", "Cargo raid", "Escort", "Ground defence"), which the board's offer head upper-cases, and `Primary` the primary a job asks, which the

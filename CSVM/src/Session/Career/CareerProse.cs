@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CSVM.Utils;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// A contract's story, read from the committed <c>CSVM/data/career_prose.json</c>, which
+/// <c>CSVM/data/career_prose.py</c> writes. A template per job and employer faction kind is the employer's pitch,
+/// a template per event kind the crew chief's. Faction names, faction epithets and port areas fill its slots. Every
+/// pick is a draw on the contract's seed on <see cref="Stream"/>, so the board, the briefing and a reload read the same text.
+/// No other stream's draws move. A template whose slot this contract cannot fill is passed over.
+/// </summary>
+public sealed partial class CareerProse
+{
+    /// <summary>The committed file, read through Godot so it reaches the pck in an exported build.</summary>
+    public const string DefaultPath = "res://data/career_prose.json";
+
+    /// <summary>The dice stream every pick is drawn on, keyed by the contract's seed.</summary>
+    public const string Stream = "prose";
+
+    private static readonly string[] CompassPoints =
+        { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
+
+    private static CareerProse? _shipped;
+
+    private readonly JsonElement _root;
+
+    private CareerProse(JsonElement root) => _root = root;
+
+    /// <summary>No prose: every story is null.</summary>
+    public static CareerProse None { get; } = Parse("{}");
+
+    /// <summary>The committed pool, read on first use. The test assembly binds it from the repository's file,
+    /// since <c>res://</c> needs the engine.</summary>
+    public static CareerProse Shipped
+    {
+        get => _shipped ??= Load();
+        internal set => _shipped = value;
+    }
+
+    public static CareerProse Parse(string json) => new(JsonDocument.Parse(json).RootElement.Clone());
+
+    /// <summary>The committed file, or <see cref="None"/> when it is missing or unreadable.</summary>
+    public static CareerProse Load(string path = DefaultPath)
+    {
+        try
+        {
+            bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
+            if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
+            {
+                Log.Warn("core", $"career: no prose at {path}, contracts carry no story");
+                return None;
+            }
+
+            return Parse(viaGodot ? Godot.FileAccess.GetFileAsString(path) : File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            Log.Warn("core", $"career: cannot read the prose at {path} ({e.Message}), contracts carry no story");
+            return None;
+        }
+    }
+
+    /// <summary>The port whose board offers <paramref name="contract"/>: its generated world's, else the one flying its chapter.</summary>
+    public static Port? PortOf(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.Generated is { } stage
+            ? CareerPorts.All.FirstOrDefault(p => p.Biome == stage.Biome)
+            : CareerPorts.All.FirstOrDefault(p => p.Biome == null && p.World == contract.Chapter);
+    }
+
+    /// <summary>The board's story of <paramref name="contract"/>, its fee shown as <paramref name="fee"/>; null with no
+    /// template for its job and employer, or an event with none. An event's story names a crew member and the top rival gang.</summary>
+    public string? Story(CareerState state, Contract contract, int fee)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(contract);
+        var slots = Slots(contract);
+        slots["fee"] = new[] { string.Format(CultureInfo.InvariantCulture, "${0:N0}", fee) };
+        if (contract.Event is { } kind and not EventSortieKind.CameraPlane)
+        {
+            Add(slots, "crew", state.Hands.Crew.Select(c => c.Name).ToArray());
+            if (state.Rivals.All.OrderByDescending(r => r.Grudge).FirstOrDefault() is { } rival)
+            {
+                Add(slots, "rival", Names(rival.Faction));
+            }
+
+            return Pick(contract.Seed, 0, Texts("events", kind.ToString(), "story"), slots);
+        }
+
+        return Pick(contract.Seed, 0, Texts("jobs", contract.Job.ToString(), KindOf(contract), "story"), slots);
+    }
+
+    /// <summary>What the employer adds at the briefing of <paramref name="mission"/>: where to go, and the ace's name on a
+    /// hunt. Null for an event and with no template.</summary>
+    public string? Tail(Contract contract, MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        return Tail(contract, mission.Centre - mission.PlayerStart, mission.Ace?.Name);
+    }
+
+    /// <summary>The briefing's words for a sortie whose area lies <paramref name="to"/> from the start, its ace
+    /// <paramref name="ace"/>, or none.</summary>
+    public string? Tail(Contract contract, Godot.Vector3 to, string? ace)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        if (contract.Event is { } and not EventSortieKind.CameraPlane)
+        {
+            return null;
+        }
+
+        var slots = Slots(contract);
+
+        // Degrees clockwise from north, which is world -Z, as the compass tape reads.
+        float bearing = ((MathF.Atan2(to.X, -to.Z) * 180f / MathF.PI) + 360f) % 360f;
+        slots["direction"] = new[] { CompassPoints[(int)MathF.Round(bearing / 45f) % CompassPoints.Length] };
+        if (ace != null)
+        {
+            slots["ace"] = new[] { ace };
+        }
+
+        return Pick(contract.Seed, 1, Texts("jobs", contract.Job.ToString(), KindOf(contract), "tail"), slots);
+    }
+
+    private static void Add(Dictionary<string, string[]> slots, string slot, string[] values)
+    {
+        if (values.Length > 0)
+        {
+            slots[slot] = values;
+        }
+    }
+
+    private static string KindOf(Contract contract) => Factions.Shipped.Of(contract.EmployerFaction)?.Kind.ToString() ?? string.Empty;
+
+    // A template whose every slot fills, then each slot's value, each a draw on the seed's own stream.
+    private static string? Pick(ulong seed, int which, string[] templates, Dictionary<string, string[]> slots)
+    {
+        var fit = templates.Where(t => SlotPattern().Matches(t).All(m => slots.ContainsKey(m.Groups[1].Value))).ToArray();
+        if (fit.Length == 0)
+        {
+            return null;
+        }
+
+        var dice = CareerDice.For(seed, Stream, which);
+        int draw = 0;
+        string text = fit[dice.Range(draw++, 0, fit.Length - 1)];
+        text = SlotPattern().Replace(text, m =>
+        {
+            var values = slots[m.Groups[1].Value];
+            return values[dice.Range(draw++, 0, values.Length - 1)];
+        });
+
+        // A slot that opens a sentence reads "the Black Hat gang"; the sentence starts in capitals.
+        return SentenceStart().Replace(text, m => m.Groups[1].Value + char.ToUpperInvariant(m.Groups[2].Value[0]));
+    }
+
+    [GeneratedRegex(@"\{(\w+)\}")]
+    private static partial Regex SlotPattern();
+
+    [GeneratedRegex(@"(^|[.!?]\s+)([a-z])")]
+    private static partial Regex SentenceStart();
+
+    // The slots a contract fills before its fee, its mission or its gang are known.
+    private Dictionary<string, string[]> Slots(Contract contract)
+    {
+        var slots = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Add(slots, "employer", Names(contract.EmployerFaction));
+        Add(slots, "target", Names(contract.TargetFaction));
+        Add(slots, "target_epithet", Texts("factions", contract.TargetFaction, "epithets"));
+        if (PortOf(contract) is { } port)
+        {
+            slots["port"] = new[] { port.Name };
+            Add(slots, "place", Texts("ports", port.Id, "areas"));
+        }
+
+        return slots;
+    }
+
+    private string[] Names(string? faction) => Texts("factions", faction, "names");
+
+    // The strings at a path of the pool, none where any step is missing.
+    private string[] Texts(params string?[] path)
+    {
+        var node = _root;
+        foreach (string? step in path)
+        {
+            if (step == null || node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(step, out node))
+            {
+                return Array.Empty<string>();
+            }
+        }
+
+        return node.ValueKind == JsonValueKind.Array ? node.EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToArray() : Array.Empty<string>();
+    }
+}
