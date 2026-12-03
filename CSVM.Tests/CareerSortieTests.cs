@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -139,6 +140,53 @@ public class CareerSortieTests
         Assert.Equal((3, plane.Build, (int)(PlaneParts.Gun2 | PlaneParts.Engine), fit), (seat.Plane, seat.Build, seat.DamagedParts, seat.Fit));
         Assert.Equal(new[] { 0, 0, 7, 0 }, seat.ZoneDamage.ToArray());
     }
+
+    // F57: the stock Devastator a career starts with flies all three gun groups, none damaged, each on slug.
+    [Fact]
+    public void AFreshStockPlane_FliesEveryGunGroupLoaded()
+    {
+        var stock = StockLoadouts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json"));
+        var seat = CareerSorties.FreshGangSeats(stock)[0];
+        var flown = seat.Fit!.ApplyTo(CustomPlaneBuild.LoadoutFor(seat.Build, stock.ForModel(StockAirframes.Node(seat.Build.Airframe))!));
+
+        Assert.Equal(0, seat.DamagedParts);
+        Assert.Equal(new[] { 1, 2, 3 }, flown.Guns.Where(g => !g.Turret).Select(g => g.Slot).ToArray());
+        Assert.All(flown.Guns, g => Assert.Equal("slug", g.Ammo, ignoreCase: true));
+        Assert.All(flown.Guns, g => Assert.Null(g.Rounds));
+    }
+
+    // F57: a wreck's every fix mended, as the shop's queue does, leaves no part for the sortie to carry.
+    [Fact]
+    public void ARepairedPlane_CarriesNoDamagedGun()
+    {
+        var stock = StockLoadouts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json"));
+        var airframe = CareerTunes.Default.StartingAirframes[0];
+        var plane = new PlaneInstance(CareerState.Starter(airframe, 0, stock.ForModel(StockAirframes.Node(airframe))));
+        plane.Wreck();
+        Assert.Contains(plane.Fixes(CareerTunes.Default), f => f.Part == PlaneParts.Gun3);
+
+        foreach (var fix in plane.Fixes(CareerTunes.Default))
+        {
+            plane.Mend(fix);
+        }
+
+        var seat = CareerSorties.SeatOf(plane, 0, null);
+        Assert.False(plane.NeedsRepair);
+        Assert.Equal(0, seat.DamagedParts);
+        Assert.All(seat.ZoneDamage, d => Assert.Equal(0, d));
+    }
+
+    // F57: a muzzle 0.9 m or less off the centreline is the nose's. The Devastator's Upper Inner Wing Guns sit
+    // 0.998 m out, a wing pair, so a nose breach leaves them firing. The Kestrel's group 3 and the Peacemaker's
+    // centre guns stay in the nose.
+    [Theory]
+    [InlineData(-0.9981f, "leftwing")]
+    [InlineData(0.9982f, "rightwing")]
+    [InlineData(-0.8459f, "nose")]
+    [InlineData(0.8513f, "nose")]
+    [InlineData(-0.6357f, "nose")]
+    [InlineData(1.1650f, "rightwing")]
+    public void AGunMuzzle_SitsInTheZoneOfItsOffset(float x, string zone) => Assert.Equal(zone, GangFlight.ZoneOfMuzzle(x));
 
     [Theory]
     [InlineData("wep_30", 0, AmmoKind.Slug)]

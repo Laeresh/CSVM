@@ -918,8 +918,9 @@ public sealed record CareerTunes
     public float DamagedEngineThrust { get; init; } = 0.85f;
 
     /// <summary>Metres from the centreline a gun muzzle still sits in the nose zone; one further
-    /// out sits in its wing's zone. A breach of either zone damages the gun.</summary>
-    public float FuselageHalfWidth { get; init; } = 1f;
+    /// out sits in its wing's zone. A breach of either zone damages the gun. The innermost stock wing
+    /// pair sits at 0.998 m (Devastator, Upper Inner Wing Guns). The outermost fuselage pair sits at 0.85 m (Kestrel, group 3).</summary>
+    public float FuselageHalfWidth { get; init; } = 0.9f;
 
     /// <summary>Days a sortie takes, travel to the area and back included.</summary>
     public int SortieDays { get; init; } = 2;

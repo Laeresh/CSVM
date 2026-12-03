@@ -154,6 +154,10 @@ internal sealed class GangFlight
     internal static bool Orderable(in TargetRef current, int ownTeam) =>
         current.Class == TargetClass.Enemy && AimAssist.Hostile(ownTeam, current.Team);
 
+    /// <summary>Which zone a muzzle sits in, off its distance from the centreline; negative x is port.</summary>
+    internal static string ZoneOfMuzzle(float x) =>
+        x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
+
     /// <summary>Seats the captain in <paramref name="captain"/> on <paramref name="seat"/>, the gang's first plane.</summary>
     internal void SeatCaptain(CareerSeatSpec seat, FlightController captain)
     {
@@ -436,10 +440,6 @@ internal sealed class GangFlight
         Log.Info("core", $"career: wingman {ai.Name} turns traitor after {_elapsed():0.0} s, on team {ai.Team} after the captain");
     }
 
-    // Which zone a muzzle sits in, off its distance from the centreline; negative x is port.
-    private static string ZoneOfMuzzle(float x) =>
-        x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
-
     // The rounds left stay unfired, so they return to the hold.
     private static void Silence(GangPlane plane, GunGroup gun)
     {
@@ -545,6 +545,11 @@ internal sealed class GangFlight
         }
 
         Break(plane, plane.Carried);
+        // Each group's load and the zones whose breach silences it, so a gun that drops out of the selector is traceable.
+        var guns = (aircraft.Weapons.Loadout?.Guns ?? Array.Empty<GunGroup>()).Where(g => !g.IsTurret).Select(g =>
+            $"slot {g.Slot} {g.Weapon.Id} x{g.Ammo} in {string.Join("/", plane.ZoneMuzzles.Where(z => z.Value.Any(m => m.Gun == g)).Select(z => z.Key))}"
+            + (g.Slot is >= 1 and <= CustomPlaneDef.GunSlots && plane.Broken.HasFlag(PlaneInstance.GunPart(g.Slot - 1)) ? " damaged" : string.Empty));
+        Log.Info("core", $"career: plane {plane.Seat.Plane} ({aircraft.Name}) guns {string.Join(", ", guns)}");
     }
 
     // career-loop decision 14 for a hit taken now: a zone whose structure a hit reached damages what it holds.
