@@ -80,14 +80,57 @@ ROW_FADE = (0.0, 0.0)
 # The desert's edge overlays. TUNE.
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
 
-# Each pixel row's v in metres (a pixel is a metre at 256 px).
+# Each pixel row's v and column's u in metres (a pixel is a metre at 256 px).
 V = np.arange(SIZE)[:, None] / SCALE
+U = np.arange(SIZE)[None, :] / SCALE
 
 
-def rows(rng, period, wobble):
-    """Rows along u, `period` metres apart (a divisor of 256), their lines bent up to about `wobble` metres."""
+def rows(rng, period, wobble, shift=0.0):
+    """Rows along u, `period` metres apart (a divisor of 256), their lines bent up to about `wobble` metres and moved
+    `shift` metres across."""
     assert BASE % period == 0, "rows that do not divide the repeat break at its edge"
-    return np.cos(2 * np.pi * (V + wobble * band(rng, 48)) / period)
+    return np.cos(2 * np.pi * (V + wobble * band(rng, 48) + shift) / period)
+
+
+def streak(rng, along, across, width=0.5):
+    """Tileable noise stretched along the rows: wavelength `along` metres along u, `across` metres along v."""
+    f = np.fft.fftfreq(SIZE) * SCALE
+    r = np.hypot(f[None, :] * along, f[:, None] * across)
+    spectrum = np.exp(-(np.log(np.maximum(r, 1e-6)) ** 2) / (2 * width ** 2))
+    spectrum[0, 0] = 0
+    n = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((SIZE, SIZE))) * spectrum))
+    return (n - n.mean()) / n.std()
+
+
+# A horse or an early tractor ploughed by eye: how far a furrow wanders, its spacing's jitter, in metres. TUNE.
+HAND = {"wander": 0.6, "jitter": 0.12}
+# Each field kind's own generators for its hand-laid rows, wheel tracks and clumps.
+HAND_SEEDS = {"wheat_ripe": 5310, "wheat_young": 5320, "fallow": 5330, "stubble": 5340}
+
+
+def hand(seed):
+    """The shift across and the strength of rows laid by eye: a slow wander along each row, a little spacing jitter,
+    furrow by furrow depth, and short broken stretches. Its own generator, so the recipe's draws keep their order."""
+    side = np.random.default_rng(seed)
+    shift = HAND["wander"] * streak(side, 128, 32) + HAND["jitter"] * streak(side, 128, 12)
+    depth = np.clip(1 + 0.35 * streak(side, 24, 4), 0.3, None)
+    broken = smooth(0.8, 1.6, streak(side, 6, 2))
+    return shift, depth * (1 - 0.6 * broken)
+
+
+def wheel_tracks(seed, count):
+    """`count` faint curved wheel tracks, two ruts 1.5 m apart, crossing the rows; each bend is one sine over the repeat,
+    so they tile. 1 in a rut."""
+    side = np.random.default_rng(seed)
+    ruts = np.zeros((SIZE, SIZE))
+    for _ in range(count):
+        v0, amp, phase = side.uniform(0, BASE), side.uniform(20, 50), side.uniform(0, 2 * np.pi)
+        centre = v0 + amp * np.sin(2 * np.pi * U / BASE + phase)
+        slope = np.hypot(1, amp * 2 * np.pi / BASE * np.cos(2 * np.pi * U / BASE + phase))
+        for side_m in (-0.75, 0.75):
+            d = np.abs((V - centre - side_m + BASE / 2) % BASE - BASE / 2) / slope
+            ruts = np.maximum(ruts, 1 - smooth(0.15, 0.35, d))
+    return ruts
 
 
 def passes(rng, width):
@@ -118,9 +161,10 @@ def breaks(rng):
 
 def wheat(kind):
     def draw(rng):
-        # Drill rows 2 m apart in 8 m drill passes, over broad patches of thicker and thinner stand.
+        # Drill rows 2 m apart in 8 m drill passes, laid by eye, over broad patches of thicker and thinner stand.
         stand = band(rng, 96) + 0.6 * band(rng, 32)
-        drill = rows(rng, 2, 0.15)
+        shift, strength = hand(HAND_SEEDS[kind])
+        drill = strength * rows(rng, 2, 0.15, shift)
         # A field is far more even than the noise: the drill rows, not the patches, set which pixels take the soil.
         field = 0.3 * stand + 0.5 * passes(rng, 8) + 0.7 * drill + 0.25 * band(rng, 1.5, 0.7)
         return relief(paint(field, PALETTES[kind]), drill, 0.02), drill + 0.2 * stand
@@ -128,19 +172,25 @@ def wheat(kind):
 
 
 def fallow(rng):
-    # Lister furrows 2 m apart, ridged, in 8 m plough passes, over damp and dry patches and a clod grain.
-    c = rows(rng, 2, 0.2)
-    furrow = np.sign(c) * np.abs(c) ** 0.6
+    # Lister furrows 2 m apart, ridged, laid by eye in 8 m plough passes, over damp and dry patches, a clod grain and
+    # clumps, crossed by two wheel tracks that pressed the ridges flat.
+    shift, strength = hand(HAND_SEEDS["fallow"])
+    ruts = wheel_tracks(HAND_SEEDS["fallow"] + 1, 2)
+    c = rows(rng, 2, 0.2, shift)
+    furrow = strength * np.sign(c) * np.abs(c) ** 0.6 * (1 - 0.8 * ruts)
     damp = band(rng, 64) + 0.5 * band(rng, 20)
     clods = band(rng, 0.75, 0.7)
-    field = furrow + 0.4 * passes(rng, 8) + 0.35 * damp + 0.25 * clods
-    return relief(paint(field, PALETTES["fallow"]), furrow, 0.03), furrow + 0.2 * clods
+    clumps = np.maximum(band(np.random.default_rng(HAND_SEEDS["fallow"] + 2), 1.5, 0.6), 0) ** 2
+    field = furrow + 0.4 * passes(rng, 8) + 0.35 * damp + 0.25 * clods + 0.15 * clumps - 1.0 * ruts
+    height = furrow + 0.2 * clods + 0.2 * clumps - 0.3 * ruts
+    return relief(paint(field, PALETTES["fallow"]), height, 0.03), height
 
 
 def stubble(rng):
-    # Cut straw rows 2 m apart in 4 m swaths, a straw windrow every 16 m, soil showing through in specks.
-    straw = rows(rng, 2, 0.15)
-    windrow = np.maximum(rows(rng, 16, 0.5), 0) ** 6
+    # Cut straw rows 2 m apart in 4 m swaths, laid by eye, a straw windrow every 16 m, soil showing through in specks.
+    shift, strength = hand(HAND_SEEDS["stubble"])
+    straw = strength * rows(rng, 2, 0.15, shift)
+    windrow = np.maximum(rows(rng, 16, 0.5, shift), 0) ** 6
     soil = np.maximum(band(rng, 4, 0.6), 0) ** 2
     field = (0.3 * band(rng, 96) + 0.4 * passes(rng, 4) + 0.35 * straw + 0.8 * windrow
              + 0.3 * band(rng, 1.5, 0.7) - 0.6 * soil)

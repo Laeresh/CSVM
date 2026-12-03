@@ -642,6 +642,11 @@ pixel-identical before and after. On the RTX 5080 at 2560x1440 the cover costs n
 The Deck check is owed.
 Montage: `Z:\CSVM\.scratchKeep\plains-brief\d11\`.
 
+The field rows are laid by eye, as a horse or an early tractor ploughed: they wander slowly, jitter in spacing, vary in
+depth and break in short stretches, and the fallow carries clumps and two curved wheel tracks (`plains_ground.hand`,
+`wheel_tracks`). The wheat cards thin card by card from 40 to 120 m (`GroundCover.WheatThin`), so their lattice never
+fades as one stripe. Montage: `Z:\CSVM\.scratchKeep\plains-brief\rows\`.
+
 **Verified.** The complete battery on the career branch at 63ddbb309, which holds D8, E9, D11 and E10, passed in 322.8 s: units 9853 passed (6 skipped), engine 620 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Goal.** Standing crops on B4's fields under Rich, near the camera: wheat rows on ripe and young wheat

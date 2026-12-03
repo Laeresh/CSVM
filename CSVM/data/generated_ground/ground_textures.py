@@ -128,8 +128,11 @@ def fade_rows(stem, period, keeps):
     `period` metres apart, and the original-resolution picture without them: at a metre a pixel they alias."""
     big = np.asarray(Image.open(os.path.join(HERE, "hd", stem + ".png.bin"))).astype(float)
     n = int(period * SCALE)
-    # A box one period long across the rows (down the image) takes them out and keeps the rest.
-    flat = sum(np.roll(big, s, 0) for s in range(-(n // 2), n - (n // 2))) / n
+    # A box one period long across the rows (down the image), run twice, takes them out and keeps the rest; the second
+    # pass also takes out what rows a little closer or wider apart leave after the first.
+    def box(pic):
+        return sum(np.roll(pic, s, 0) for s in range(-(n // 2), n - (n // 2))) / n
+    flat = box(box(big))
 
     def shrink(pic, factor):
         return Image.fromarray(np.clip(np.round(pic), 0, 255).astype(np.uint8)).resize((SIZE // factor, SIZE // factor), Image.BOX)
