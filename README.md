@@ -84,7 +84,8 @@ which keeps it for later launches and also offers an old `extracted` folder, or 
 launch with `--mod-folder=<folder>`. CSVM loads each
 archive the folder holds from there and everything else from the game files; [`docs/mods/modding.md`](docs/mods/modding.md) lists the files it reads.
 A new plane is a plane mod in `Mods/Planes/`: [`docs/mods/plane-mods.md`](docs/mods/plane-mods.md) walks through
-preparing a model for it.
+preparing a model for it. [`docs/mods/hd-textures.md`](docs/mods/hd-textures.md) covers HD texture
+packs that replace a plane decal or a cabin memento.
 
 ### Build and run
 
