@@ -3867,6 +3867,30 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheMarketSpread_BuyFromThePad_StaysOnBuy_UntilTheLastOneReturnsToTheItem()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        var line = Mount(state);
+        int packages = state.Voyage.Shelf.PackagesOf(line);
+        Assert.True(packages >= 2, "the pose needs two packages on the shelf");
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        string item = CareerMarketSpread.ItemRowPrefix + PickMarket(shell, career, i => i.Rounds == line).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        shell.Step(new MenuCommands { Accept = true });
+        for (int i = 1; i < packages; i++)
+        {
+            shell.Step(new MenuCommands { Accept = true });
+            Assert.Equal(CareerMarketSpread.BuyKey, shell.FocusedKey);
+        }
+
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(0, state.Voyage.Shelf.PackagesOf(line));
+        Assert.Equal(item, shell.FocusedKey);
+    }
+
+    [Fact]
     public void TheMarketSpread_BackOnABuyButton_ReturnsToTheItem_AndKeepsTheLogOpen()
     {
         var shell = Bridge(out var career);

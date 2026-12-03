@@ -207,17 +207,16 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
             case BuyAllKey:
             case SellAllKey:
                 Trade(state, items[pick], buy: row.Key == BuyAllKey, int.MaxValue);
-
-                // The button greys once all is traded, so a key or a pad goes back to the line.
-                if (!press.Pointer)
-                {
-                    FocusPick(state);
-                }
-
                 break;
             case SellKey:
                 Trade(state, items[pick], buy: false, ten);
                 break;
+        }
+
+        // A button greys once nothing more trades, so a key or a pad goes back to the line.
+        if (!press.Pointer && (row.Key is BuyAllKey or SellAllKey || !Live(state, row.Key == BuyKey)))
+        {
+            FocusPick(state);
         }
     }
 
@@ -450,6 +449,13 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     {
         _ = buy ? CareerMarketContent.Buy(Career, state, item, count) : CareerMarketContent.Sell(Career, item, count);
         _built = null;
+    }
+
+    // Whether the picked line can still be bought (or sold), as its buttons are drawn.
+    private bool Live(CareerState state, bool buy)
+    {
+        var items = Items(state);
+        return Pick(items) is { } pick && (buy ? CareerMarketContent.BuyCount(state, items[pick], 1) > 0 : items[pick].Held > 0);
     }
 
     // The picked line's row, scrolled into view, takes the focus.
