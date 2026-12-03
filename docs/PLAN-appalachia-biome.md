@@ -195,7 +195,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the forest
 
-7. ☐ Tree models for an early-autumn forest
+7. ☑ Tree models for an early-autumn forest
 8. ☐ The forest cover, and the cut-over slopes
 
 ### Wave D, the atmosphere
@@ -474,7 +474,39 @@ far line by distance band.
 
 # Wave C, the forest
 
-## C7 ☐ Tree models for an early-autumn forest
+## C7 ☑ Tree models for an early-autumn forest
+
+**Landed.** `CSVM/data/vegetation_models/appalachiatree.py` and `APPALACHIA/`: seven species in three
+tiers, 33 models and `palette.json`. A `_hero` near model has a branched skeleton and a crown of
+alpha-tested leaf-cluster cards (oak and maple 2,160 to 2,492 triangles, hickory and poplar 1,848 to
+2,088, pine 2,062 and 2,294, hemlock 770, snag 188 and 216); the middle model has 220 to 282 (snag 56
+and 62); the `_far` stand-in is a lumpy cap with no trunk (63, pine 174, hemlock 84, snag 18). The
+broadleaf textures are neutral grey and take their crown colour from a per-instance tint. No C# and no
+shader changed: the vegetation shader already draws cutout, two-sided cards with the model's normals.
+
+**Verified.** Three rounds on Blender renders of single trees and of a closed-canopy ridge of 135,000
+trees. The user's verdicts: "Raise the detail, calm the colour" on the first set, which was built to
+the old trees' 150 to 230 triangles and read as coloured balls on sticks; "Broadleaves pass, conifers
+once more"; then "Pass, land the trees". The palette's crown shares are green and olive 56 %, bronze
+and tan 22 %, gold to orange 11 %, dark red 6 %, grey snags 5 %. The filtered vegetation and generated-
+models unit tests pass. Nothing was seen in the game and no frame time was measured. Sheets are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c7\`.
+
+**Owed to C8.**
+- Three tiers: hero inside 150 m, middle to the end of the 3D band, far beyond; the Deck draws the
+  middle model near and no hero. A tree keeps its variant index across tiers (`hero[i]` and `mid[i]`
+  are one shape).
+- Tint per tree from `palette.json`'s stops and weights, turned colours biased to the upper slopes and
+  to groups, brightness jittered about 10 % (16 % on conifers). The shader tints the whole mesh, so the
+  wood needs one uniform-gated line, off by default, that leaves the atlas's wood quarter untinted.
+- Placement: pines mixed with oaks in clumps on dry crest knobs, never a stripe; hemlock as ragged
+  ribbons in hollows and north coves; the odd snag.
+- To judge in the game: how dark the crest pines read from afar (lightening the far tier removed a dark
+  band and most of the clumps' contrast), the snags' share and brightness (bright spikes up close), the
+  near pine's narrow shape, the cards seen from directly below, and the cost of the hero tier on both
+  machines.
+
+**Original approach (kept for reference).**
 
 **Goal.** Generated tree models for the brief's species in early-autumn colours, each with a far
 stand-in and colour variants, pass the user's contact sheet.
