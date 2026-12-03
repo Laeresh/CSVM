@@ -65,7 +65,7 @@ public class OriginalCareerTests
         Press(shell, Offer(0));
         Press(shell, CareerContractsPage.MoreRowPrefix + "0");
         Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
-        Assert.Contains("A captured prize waits: settle it on the AIRCRAFT or ZEPPELIN tab.", Lines(shell));
+        Assert.Contains("A captured prize waits", Lines(shell));
         Assert.False(career.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(1, 0, 0)));
         Assert.Null(state.Jobs.ActiveContract);
     }

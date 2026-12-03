@@ -46,7 +46,6 @@ internal static class CareerReputationContent
         bool closes = ports.Any(p => !p.Lawless);
         string kind = Factions.Shipped.Of(faction) is { } known ? CareerWords.Words(known.Kind) : "Unknown";
         var lines = new List<string> { Name(faction), kind + (ports.Count > 0 ? ": " + string.Join(", ", ports.Select(p => p.Name)) : string.Empty) };
-        int before = lines.Count;
         if (t.StandingFeeFactors[tier] != 1.0)
         {
             lines.Add(string.Format(CultureInfo.InvariantCulture, "Its offers pay x{0:0.##}", t.StandingFeeFactors[tier]));
@@ -75,11 +74,6 @@ internal static class CareerReputationContent
         if (closes && standing < t.MooringRefusedBelow)
         {
             lines.Add("Its ports refuse a mooring");
-        }
-
-        if (lines.Count == before)
-        {
-            lines.Add("Its terms and prices as offered");
         }
 
         // The next step either way that the tier's own lines do not already say.

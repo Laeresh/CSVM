@@ -63,7 +63,7 @@ internal static class CareerPortContent
 
     /// <summary>The sale page's line under its heading: what the port pays, and the broker's rate while one is in port.</summary>
     public static string SalePays(CareerState state) =>
-        string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
+        string.Format(CultureInfo.InvariantCulture, "Port pays {0:P0}", state.Tunes.SellRate)
         + (BrokerLine(state) is { } broker ? " " + broker : string.Empty);
 
     /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used

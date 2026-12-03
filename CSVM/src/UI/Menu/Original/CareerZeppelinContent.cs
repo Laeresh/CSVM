@@ -94,27 +94,28 @@ internal static class CareerZeppelinContent
         var (about, change) = module switch
         {
             ZeppelinModule.HangarDeck => (Array.Empty<string>(), Count(t.HangarDeckCaps, "plane")),
-            ZeppelinModule.MachineShop => (new[] { "Multiplies the mechanics' work hours", "a day. It needs a mechanic aboard." },
+            ZeppelinModule.MachineShop => (new[] { "Lathes and benches for the grease monkeys.", "No mechanic aboard, no work done." },
                 "Mechanics' hours " + Factor(t.MachineShopFactors)),
-            ZeppelinModule.CrewQuarters => (new[] { "Crew bunks, the captain's included.", "Each level past 1 lifts payday morale." },
+            ZeppelinModule.CrewQuarters => (new[] { "Bunks for the crew, the captain's too.", "Better berths, sweeter paydays." },
                 Count(t.CrewQuartersCaps, "bunk") + string.Format(CultureInfo.InvariantCulture, "|+{0} morale a payday", t.MoralePerQuartersLevel)),
-            ZeppelinModule.GunDeck => (new[] { "The broadside in a base defence.", "A gunner aims it; skill cuts scatter." },
+            ZeppelinModule.GunDeck => (new[] { "The broadside that greets raiders at home.", "A sharp gunner keeps it on target." },
                 "Broadside fire " + Factor(t.GunDeckFactors)),
-            ZeppelinModule.GasCells => (new[] { "Gas bag strength in a base defence.", "Wrecked cells halve the travel speed." },
+            ZeppelinModule.GasCells => (new[] { "What keeps her aloft under fire.", "Shot-up cells and she limps at half speed." },
                 CareerTunes.AtLevel(t.GasCellsSealRates, next) > CareerTunes.AtLevel(t.GasCellsSealRates, now)
                     ? string.Format(CultureInfo.InvariantCulture, "Gas bags self-seal {0:0} hp a second", CareerTunes.AtLevel(t.GasCellsSealRates, next))
                     : "Gas bags' hp " + Factor(t.GasCellsHullFactors)),
-            ZeppelinModule.Engines => (new[] { "Shorter trips, more fuel burnt a day.", "A navigator aboard cuts the days more." },
+            ZeppelinModule.Engines => (new[] { "Faster passage, thirstier engines.", "A good navigator shaves off more days." },
                 "Trip days " + Factor(t.EngineDaysFactors) + "|Fuel a day " + Factor(t.EngineFuelFactors)),
             ZeppelinModule.RadioRoom => (new[]
             {
-                "Negotiation points on every contract.",
-                string.Format(CultureInfo.InvariantCulture, "Hidden items need a skill {0}+ operator.", t.RadioOperatorFullSkill),
+                "Listening in pays: a better hand",
+                "at every bargain.",
+                string.Format(CultureInfo.InvariantCulture, "Hidden cargo needs an operator of skill {0}.", t.RadioOperatorFullSkill),
             }, Count(t.RadioRoomNegotiationPoints, "negotiation point") + "|Reveals "
                 + Reveal(CareerTunes.AtLevel(t.RadioRoomReveals, next))),
-            ZeppelinModule.CargoHold => (new[] { "Holds captured crates; crates past it", "sell at once, for less." },
+            ZeppelinModule.CargoHold => (new[] { "Room for the plunder. What won't fit", "goes to the first buyer, cheap." },
                 Count(t.CargoHoldCaps, "crate")),
-            _ => (new[] { "Holds captives for ransom; the rest", "are released." }, Count(t.BrigCaps, "captive")),
+            _ => (new[] { "Cells for prisoners worth a ransom.", "The rest are set ashore." }, Count(t.BrigCaps, "captive")),
         };
         var lines = new List<string> { Words(module) };
         lines.AddRange(about);

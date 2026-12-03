@@ -1558,7 +1558,7 @@ public class OriginalLogbookTests
         var lines = Lines(shell);
         Assert.Contains("FLIGHT ROSTER", lines);
         Assert.Contains("4 of 4 seats fly", lines);
-        Assert.Contains("The captain flies seat 1.", lines);
+        Assert.Contains("Captain", lines);
 
         // LAUNCH and BRIEFING stand under the board; the captain's pilot cell lifts nothing.
         Assert.All(new[] { CareerSortieFlightCheck.LaunchKey, CareerSortieFlightCheck.BriefingKey },
@@ -3995,7 +3995,7 @@ public class OriginalLogbookTests
         Press(shell, CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.RadioRoom).ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal((int)ZeppelinModule.RadioRoom, HighlightFrame(shell));
         Assert.Contains("Radio room", Lines(shell));
-        Assert.Contains("Negotiation points on every contract.", Lines(shell));
+        Assert.Contains("Listening in pays: a better hand", Lines(shell));
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerPortPage.ModuleRowPrefix + "0");
 
         // Wrecked cells add the yard's and the shop's rows; either picks the cells, whose foot holds both repairs.

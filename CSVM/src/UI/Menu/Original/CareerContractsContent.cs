@@ -102,7 +102,7 @@ internal static class CareerContractsContent
     /// <summary>Why ACCEPT is refused, as CareerState.Accept refuses: the career over, a waiting prize, raiders or an event.</summary>
     public static string? AcceptRefusal(CareerState state) =>
         state.Finished ? CareerFeature.Over
-        : state.Spoils.PrizePending ? "A captured prize waits: settle it on the AIRCRAFT or ZEPPELIN tab."
+        : state.Spoils.PrizePending ? "A captured prize waits"
         : state.Jobs.PendingDefence != null ? "Raiders are closing in!"
         : state.Jobs.PendingEvent != null ? "An event waits on the bridge."
         : null;

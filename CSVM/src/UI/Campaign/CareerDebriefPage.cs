@@ -169,12 +169,12 @@ public sealed class CareerDebriefPage
 
         if (_ending.Quit)
         {
-            yield return _ending.PrimaryMet ? "The sortie was cut short; what was met is paid." : "The sortie was abandoned, a failure.";
+            yield return _ending.PrimaryMet ? "The sortie was cut short" : "The sortie was abandoned, a failure.";
         }
 
         if (_state.Hands.CaptainDaysToFit > 0)
         {
-            yield return "The captain is laid up; no contract until fit.";
+            yield return "Captain laid up";
         }
 
         foreach (string line in Events())

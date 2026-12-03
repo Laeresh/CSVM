@@ -119,7 +119,11 @@ public sealed class CareerSortieDraft
                 lines.Insert(1, "Over " + place + ".");
             }
 
-            lines.Add(Mission.Zeppelin != null ? "Near the mooring: the zeppelin is on the map." : "Far from the mooring: no zeppelin on the map.");
+            if (Mission.Zeppelin != null)
+            {
+                lines.Add("Zeppelin near");
+            }
+
             return lines;
         }
     }

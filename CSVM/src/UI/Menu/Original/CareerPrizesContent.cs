@@ -54,7 +54,7 @@ internal static class CareerPrizesContent
                 plane.Build.Name + ", found aboard a prize",
                 career.AirframeLabel(plane.Build.Airframe) + " in its stock fit",
             };
-            tag = state.HangarFull ? tag.Append("The deck is full: KEEP IT sells a plane.").ToArray() : tag;
+            tag = state.HangarFull ? tag.Append("The deck is full").ToArray() : tag;
             lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.Spoils.FoundPlaneSalePrice(i)), null, () => career.SellFoundPlane(index), tag));
             lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(index), tag));
         }
