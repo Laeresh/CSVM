@@ -25,13 +25,16 @@ internal static class SoundPackSuites
     // Apart from every shipped value, so a read of the shipped file cannot pass for the override.
     private const float OverridePitchFull = 2.2f;
     private const float OverrideConfirmPitch = 1.9f;
+    private const float OverrideVolume = 2f;
+    private const float OverrideRange = 1.5f;
 
     [Suite("sound-pack",
         "sound packs: with no pack, Enhanced Sound plays the archive's own engine WAV; with a generated "
         + "pack, Enhanced Sound's archive and flown engine slot play the pack's WAV of the same name while "
         + "Original Sound plays the archive's; the pack's override lies over the shipped tuning, so the "
         + "Enhanced engine slot takes its full-throttle pitch and its hit confirm pitch while Original Sound "
-        + "keeps the decoded pitch and the shipped confirm pitch; the sound lab over the pack opens with no "
+        + "keeps the decoded pitch and the shipped confirm pitch; the override's volume block (by definition name) "
+        + "and range block (by WAV name) scale the engine definition under Enhanced Sound alone; the sound lab over the pack opens with no "
         + "unsaved changes and saves into the override alone, the shipped file unchanged, and an override "
         + "inside a zip turns Save off")]
     internal static void SoundPack(TestContext ctx)
@@ -59,7 +62,7 @@ internal static class SoundPackSuites
             WavWriter.Pcm16(samples, PackRate));
         string overridePath = Path.Combine(folder, HdSounds.OverrideName);
         File.WriteAllText(overridePath, FormattableString.Invariant(
-            $"{{ \"_about\": \"a generated pack\", \"enginePitchFull\": {OverridePitchFull}, \"hitConfirmPitch\": {OverrideConfirmPitch} }}"));
+            $"{{ \"_about\": \"a generated pack\", \"enginePitchFull\": {OverridePitchFull}, \"hitConfirmPitch\": {OverrideConfirmPitch}, \"volume\": {{ \"{engineDef.Name}\": {OverrideVolume} }}, \"range\": {{ \"{engineDef.WavName.ToUpperInvariant()}\": {OverrideRange} }} }}"));
         byte[] packData = new byte[samples.Length * 2];
         Buffer.BlockCopy(samples, 0, packData, 0, packData.Length);
 
@@ -88,6 +91,17 @@ internal static class SoundPackSuites
                 ctx.Check(replaced == enhanced,
                     $"{(enhanced ? "Enhanced" : "Original")} Sound's archive plays {(replaced ? "the pack's" : "the archive's")} {engineDef.WavName}");
             }
+
+            foreach (bool enhanced in new[] { true, false })
+            {
+                SoundModeSetting.EnhancedOn = enhanced;
+                var scaled = SoundDefs.Load(ctx.Zrdr)[engineDef.Name];
+                float wantVol = enhanced ? engineDef.Volume * OverrideVolume : engineDef.Volume;
+                float wantMax = enhanced ? engineDef.RangeMax * OverrideRange : engineDef.RangeMax;
+                ctx.Check(Mathf.IsEqualApprox(scaled.Volume, wantVol) && Mathf.IsEqualApprox(scaled.RangeMax, wantMax),
+                    $"{(enhanced ? "Enhanced" : "Original")} Sound's {engineDef.Name} takes {(enhanced ? "the pack's" : "no")} volume and range (volume {scaled.Volume:0.###} want {wantVol:0.###}, range max {scaled.RangeMax:0} want {wantMax:0})");
+            }
+            SoundModeSetting.EnhancedOn = true;
 
             ctx.Check(tuning.EnginePitchFull == OverridePitchFull && tuning.HitConfirmPitch == OverrideConfirmPitch
                       && tuning == file with { EnginePitchFull = OverridePitchFull, HitConfirmPitch = OverrideConfirmPitch }

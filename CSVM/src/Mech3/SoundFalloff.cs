@@ -50,13 +50,10 @@ public static class SoundFalloff
 
     /// <summary>A definition's linear <c>VOLUME</c> as decibels on the original's own scale. Not
     /// the usual 20 log10: the original's converter is ten decibels per doubling, so 0.5 is 10 dB down
-    /// rather than 6, and a gain at or below a thousandth is written as silence outright.</summary>
+    /// rather than 6. A gain at or below a thousandth is written as silence outright. Above 1 is
+    /// a boost, which only a config.json <c>sound.volume</c> override asks for.</summary>
     public static float VolumeDb(float volume)
     {
-        if (volume >= 1f)
-        {
-            return 0f;
-        }
         if (volume <= QuietestVolume)
         {
             return FloorDb;
