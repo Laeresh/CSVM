@@ -14,7 +14,7 @@
     "fallow": { "texture": "plains_fallow" },
     "stubble": { "texture": "plains_stubble" },
     "scoured": { "texture": "plains_scoured" },
-    "yard": { "texture": "plains_yard" }
+    "yard": { "texture": "plains_yard", "edge": "plains_yard_edge" }
   },
   "rock_slope": 0.15,
   "beach_top": 20,

@@ -24,6 +24,10 @@ public sealed partial class GeneratedModels : Node
     /// meshes hand over to their boxes between 400 and 600 m (VegetationModels.NearM, FarM); this switches in the middle.</summary>
     public const float LodMetres = 500f;
 
+    /// <summary>The concrete elevator's painted names: <c>elevator_concrete</c> is the first, <c>elevator_concrete_2</c>
+    /// on the others, each its own file with the same shape and wreck.</summary>
+    public const int ElevatorNames = 4;
+
     // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
     private const string SiteName = "pm_site";
 
@@ -87,7 +91,8 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>Every model a world can place, intact and derelict, in a stable order.</summary>
     public static IReadOnlyList<string> Names { get; } = Specs.Keys
-        .Concat(new[] { "barn", "grain_bin", "house", "windmill" }.Select(n => n + DerelictSuffix)).ToArray();
+        .Concat(new[] { "barn", "grain_bin", "house", "windmill" }.Select(n => n + DerelictSuffix))
+        .Concat(Enumerable.Range(2, ElevatorNames - 1).Select(k => $"elevator_concrete_{k}")).ToArray();
 
     /// <summary>Each model wired here, in registration order.</summary>
     public IReadOnlyList<Live> Models => _live;
@@ -98,9 +103,14 @@ public sealed partial class GeneratedModels : Node
     /// <summary>The hit points a model is registered with.</summary>
     public static float HealthOf(string model) => Specs[BaseOf(model)].Health;
 
-    /// <summary>The intact model a placed name stands for: <c>barn_derelict</c> is a <c>barn</c>.</summary>
-    public static string BaseOf(string model) =>
-        model.EndsWith(DerelictSuffix, StringComparison.Ordinal) ? model[..^DerelictSuffix.Length] : model;
+    /// <summary>The intact model a placed name stands for: <c>barn_derelict</c> is a <c>barn</c>, and a numbered
+    /// variant such as <c>elevator_concrete_2</c> is its <c>elevator_concrete</c>.</summary>
+    public static string BaseOf(string model)
+    {
+        string m = model.EndsWith(DerelictSuffix, StringComparison.Ordinal) ? model[..^DerelictSuffix.Length] : model;
+        int cut = m.LastIndexOf('_');
+        return cut > 0 && int.TryParse(m.AsSpan(cut + 1), out _) && Specs.ContainsKey(m[..cut]) ? m[..cut] : m;
+    }
 
     /// <summary>A row of <paramref name="names"/> standing side by side from <paramref name="at"/> along +x, each
     /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>.</summary>
@@ -502,7 +512,7 @@ public sealed partial class GeneratedModels : Node
         public int? Add(GeneratedWorld.PlacedObject o, int index, Func<float, float, float> ground)
         {
             string intact = BaseOf(o.Name);
-            bool derelict = intact != o.Name;
+            bool derelict = o.Name.EndsWith(DerelictSuffix, StringComparison.Ordinal);
             if (!Specs.ContainsKey(intact) || Read(o.Name) is not { } stand || Read(intact) is not { } wreck
                 || Footprint(o.Name) is not { } box)
                 return null;

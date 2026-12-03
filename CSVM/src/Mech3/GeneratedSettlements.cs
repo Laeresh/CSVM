@@ -268,8 +268,10 @@ public static class GeneratedSettlements
         void Elevators(float u)
         {
             objects.Add(Model(g, "elevator_timber", f, u, -13f, f.V));
+            // Its painted name is the town's, hashed from the crossing so the settlements' stream draws no more.
+            int name = (int)(unchecked((uint)(((int)MathF.Round(f.O.X / Q) * 73856093) ^ ((int)MathF.Round(f.O.Y / Q) * 19349663) ^ (g.Seed * 83492791))) % GeneratedModels.ElevatorNames);
             if (rng.Next(2) == 0)
-                objects.Add(Model(g, "elevator_concrete", f, u + 26f, -11f, f.V));
+                objects.Add(Model(g, name == 0 ? "elevator_concrete" : $"elevator_concrete_{name + 1}", f, u + 26f, -11f, f.V));
         }
         switch (rng.Next(3))
         {

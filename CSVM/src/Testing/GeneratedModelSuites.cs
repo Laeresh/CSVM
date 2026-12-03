@@ -130,7 +130,7 @@ internal static class GeneratedModelSuites
     // A derelict variant's wreck takes every material twin and leaves char alone; the intact variant's takes none.
     private static void Derelict(TestContext ctx, GameZ gamez, GeneratedModels.Builder builder)
     {
-        foreach (var placed in builder.Placed.Where(p => p.Model != GeneratedModels.BaseOf(p.Model)))
+        foreach (var placed in builder.Placed.Where(p => p.Model.EndsWith("_derelict", StringComparison.Ordinal)))
         {
             var mine = WreckTextures(gamez, placed.Root);
             var intact = WreckTextures(gamez, builder.Placed.First(p => p.Model == GeneratedModels.BaseOf(placed.Model)).Root);

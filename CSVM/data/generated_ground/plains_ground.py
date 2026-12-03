@@ -98,11 +98,13 @@ def passes(rng, width):
 
 
 def prairie(rng):
-    # As the islands' grass: broad sweeps, a fine blade grain, the darkest share as buffalo-grass tussocks.
+    # As the islands' grass: broad sweeps, a fine blade grain, the darkest share as small buffalo-grass tussocks,
+    # fine and sparse enough that they read as texture from the air, not as specks. The draws keep their order, so
+    # the other grounds keep their bytes.
     sweep = band(rng, 80) + 0.5 * band(rng, 24)
-    grain = band(rng, 2, 0.7)
-    tuft = np.maximum(band(rng, 5, 0.6), 0) ** 2
-    field = sweep + 0.4 * grain - 1.0 * tuft
+    grain = band(rng, 1.2, 0.7)
+    tuft = np.maximum(band(rng, 2.5, 0.6), 0) ** 3
+    field = sweep + 0.6 * grain - 0.45 * tuft
     return relief(paint(field, PALETTES["prairie"]), field, 0.02), 0.5 * sweep + grain + 2.0 * tuft
 
 
@@ -146,10 +148,11 @@ def stubble(rng):
 
 
 def scoured(rng):
-    # Hardpan blown bare: broad pale and dark blotches cut by a fine crust of cracks.
+    # Hardpan blown bare: broad pale and dark blotches cut by a fine crust of cracks, small and faint enough that
+    # they read as a grain from the air.
     blotch = band(rng, 64) + 0.6 * band(rng, 16)
-    crust = np.clip(0.8 - np.abs(band(rng, 6, 0.4)) - 0.6, 0, None) * 4
-    field = blotch + 0.2 * band(rng, 1.5, 0.7) - 0.8 * crust
+    crust = np.clip(0.8 - np.abs(band(rng, 3, 0.4)) - 0.6, 0, None) * 4
+    field = blotch + 0.35 * band(rng, 1.0, 0.7) - 0.45 * crust
     return relief(paint(field, PALETTES["scoured"]), blotch, 0.015), 0.3 * blotch - crust
 
 
@@ -169,7 +172,13 @@ def yard(rng):
     pebble = band(rng, 2, 0.6)
     weed = np.maximum(band(rng, 2.5, 0.6), 0) ** 4
     field = 0.3 * wear + 0.8 * gravel + 0.9 * pebble - 0.4 * weed
-    return relief(paint(field, PALETTES["yard"]), field, 0.015), 0.15 * wear + gravel + 0.5 * pebble
+    rgb = relief(paint(field, PALETTES["yard"]), field, 0.015)
+    # Colour variety the brightness ranking cannot give: patches of warmer and cooler, lighter and darker packed earth
+    # at a few scales, laid over the grain as a tint, so the fine detail stays.
+    warm = band(rng, 40) + 0.6 * band(rng, 10)
+    light = band(rng, 24) + 0.5 * band(rng, 6)
+    tint = np.dstack([1 + 0.025 * warm, 1 + 0.008 * warm, 1 - 0.025 * warm]) * (1 + 0.05 * light)[..., None]
+    return np.clip(rgb * tint, 0, 1), 0.15 * wear + gravel + 0.5 * pebble
 
 
 def smooth(lo, hi, x):

@@ -45,6 +45,10 @@ public static class GeneratedWorld
     public static readonly Vector2 Centre = new(-6144f, -6144f);
 
     internal const float MetresPerRepeat = 256f;
+
+    // How far a gravel yard's edge overlay reaches onto the ground beside. Its strip is a quarter as tall as wide, laid 64 m
+    // along the edge, so 16 m keeps its patches round.
+    internal const float YardEdgeMetres = 16f;
     internal const float CliffMetresPerRepeat = 190f;
     internal const float ShadeFloor = 0.25f;
     internal const string TextureFolder = "res://data/generated_ground";
@@ -174,6 +178,13 @@ public static class GeneratedWorld
             normals += normal != null ? 1 : 0;
         }
         Log.Info("world", $"generated world: {added} of {grounds.Length} ground textures, {normals} with normal maps, from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
+        // The cover reads where the yard's edge overlay shows (Grid.Bare), from the original-resolution picture either set matches.
+        if (grid.Profile.Grounds.Yard?.Edge is { } yardEdge && ReadPng($"{TextureFolder}/{yardEdge}.png.bin") is { } edge)
+        {
+            edge.Convert(Image.Format.Rgba8);
+            byte[] rgba = edge.GetData();
+            grid.YardEdge = (Enumerable.Range(0, rgba.Length / 4).Select(k => rgba[(4 * k) + 3] / 255f).ToArray(), edge.GetWidth(), edge.GetHeight());
+        }
         if (grid.ModelStems.Count > 0)
             Log.Info("world", $"generated world: {GeneratedModels.AddTextures(archive, grid.ModelStems)} of {grid.ModelStems.Count} model textures from {GeneratedModels.Folder}");
         return added;
@@ -254,6 +265,7 @@ public static class GeneratedWorld
                     AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand) },
                 Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
                 Yard = g.Yard != null ? AddMaterial(gamez, g.Yard.Texture, sand) : -1,
+                YardEdge = g.Yard?.Edge != null ? AddMaterial(gamez, g.Yard.Edge, sand) : -1,
                 TrackEdge = AddMaterial(gamez, profile.Fields.TrackEdge, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
@@ -843,7 +855,7 @@ public static class GeneratedWorld
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Yard?.Texture,
-            profile.Fields.TrackEdge, profile.Fields.TrackJunction }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
+            g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
     // The corners of one kind joined through 4-neighbours to that kind in row `from`.
@@ -950,6 +962,7 @@ public static class GeneratedWorld
                 // A settlement's yard draws whole, as a field does, so its square reads from the air.
                 bool gravel = palette.Yard >= 0 && t.GravelAt(qx, qz);
                 material = gravel ? palette.Yard : material;
+                bool spill = palette.YardEdge >= 0 && !gravel && corners.Any(c => t.YardEdgeAt(mesh.Vertices[c].X, mesh.Vertices[c].Z) > -YardEdgeMetres);
                 // Ground mirrors per column and row of repeats (MirrorsRepeat), about the repeat's low edge.
                 int cellQuads = (int)(MetresPerRepeat / MeshMetres);
                 int cellX = qx / cellQuads, cellZ = qz / cellQuads;
@@ -986,6 +999,15 @@ public static class GeneratedWorld
                         pieces = (shore ? AboveSea(mesh, corners) : Triangles(corners)).Select(p => (Piece: p, Material: material, Ground: ground));
                     }
                     pieces = pieces.SelectMany(p => p.Ground == Ground.Beach ? new[] { p } : Natural(mesh, t, p.Piece, bare, palette)).Where(p => p.Piece.Length >= 3);
+                }
+                if (spill)
+                {
+                    // Cut at the spill's outer line, from the mesh's own triangles, on which the field is exact.
+                    pieces = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).SelectMany(q => new[]
+                    {
+                        (Piece: Split(mesh, q, v => t.YardEdgeAt(v.X, v.Z) + YardEdgeMetres), p.Material, p.Ground),
+                        (Piece: Split(mesh, q, v => -(t.YardEdgeAt(v.X, v.Z) + YardEdgeMetres)), p.Material, p.Ground),
+                    })).Where(p => p.Piece.Length >= 3).ToList();
                 }
                 foreach (var (piece, pieceMaterial, pieceGround) in pieces)
                 {
@@ -1048,6 +1070,11 @@ public static class GeneratedWorld
                         {
                             AddFade(poly, mesh, palette.ScrubEdge, c => FieldMetres(t, mesh.Vertices[c], false), fade);
                         }
+                    }
+                    if (spill)
+                    {
+                        // Over the natural edges and under the tracks, which run along a yard's side.
+                        AddFade(poly, mesh, palette.YardEdge, c => t.YardEdgeAt(mesh.Vertices[c].X, mesh.Vertices[c].Z), YardEdgeMetres);
                     }
                     AddSurvey(poly, mesh, origin, t, qx, qz, palette);
                     foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
@@ -1736,6 +1763,9 @@ public static class GeneratedWorld
         /// <summary>A settlement yard's ground, -1 where the profile names none.</summary>
         public int Yard { get; init; } = -1;
 
+        /// <summary>The yard's edge overlay, which spills its gravel raggedly onto the ground beside; -1 where none.</summary>
+        public int YardEdge { get; init; } = -1;
+
         public int TrackEdge { get; init; }
 
         public int TrackJunction { get; init; }
@@ -2081,6 +2111,10 @@ public static class GeneratedWorld
 
         /// <summary>The texture stems those models draw, which <see cref="AddTextures"/> loads.</summary>
         public IReadOnlyCollection<string> ModelStems { get; internal set; } = Array.Empty<string>();
+
+        /// <summary>The yard edge overlay's alpha, row by row from its far edge to the yard, as the world loaded it.
+        /// Before the textures load it is null, and <see cref="Bare"/> keeps the cover off the yard quads alone.</summary>
+        public (float[] Alpha, int Width, int Height)? YardEdge { get; internal set; }
 
         public int Seed { get; }
 
@@ -2555,7 +2589,8 @@ public static class GeneratedWorld
             && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
 
         /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
-        /// tracked side's strip, each junction's rounded inside corner and every yard quad. The track's paint is opaque out to
+        /// tracked side's strip, each junction's rounded inside corner, every yard quad and the gravel's spill beside a yard
+        /// (where half opaque). The track's paint is opaque out to
         /// 3.5 m, so a strip stops <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
         internal Vector3[] Bare(float reach, float lift)
         {
@@ -2579,6 +2614,29 @@ public static class GeneratedWorld
                     if (YardAt(qx, qz))
                     {
                         Quad(lx, lz, hx, hz);
+                    }
+                    else if (YardEdge != null && new[] { (lx, lz), (hx, lz), (lx, hz), (hx, hz) }.Any(p => YardEdgeAt(p.Item1, p.Item2) > -YardEdgeMetres))
+                    {
+                        // The gravel's spill beside a yard, in runs of 2 m cells along x each stopping `reach` short, as a track's strip does.
+                        const float Cell = 2f;
+                        int cells = (int)(MeshMetres / Cell);
+                        for (int j = 0; j < cells; j++)
+                        {
+                            float cz = lz + ((j + 0.5f) * Cell);
+                            for (int i = 0, from = -1; i <= cells; i++)
+                            {
+                                bool on = i < cells && Spilled(lx + ((i + 0.5f) * Cell), cz);
+                                if (on && from < 0)
+                                {
+                                    from = i;
+                                }
+                                else if (!on && from >= 0)
+                                {
+                                    Quad(lx + (from * Cell) + reach, lz + (j * Cell) + reach, lx + (i * Cell) - reach, lz + ((j + 1) * Cell) - reach);
+                                    from = -1;
+                                }
+                            }
+                        }
                     }
                     foreach (var (dx, dz) in Sides)
                     {
@@ -2622,6 +2680,31 @@ public static class GeneratedWorld
 
         /// <summary>Whether a yard quad draws the profile's yard ground rather than bare prairie.</summary>
         internal bool GravelAt(int qx, int qz) => YardAt(qx, qz) && _gravel![(qz * _quads) + qx];
+
+        /// <summary>The gravel yards' spill field: 0 on a gravel quad's corners, -<see cref="MeshMetres"/> on the others.
+        /// It is read across a quad over the mesh's own two triangles (low corner to high), so a piece cut from them reads it exactly.</summary>
+        internal float YardEdgeAt(float x, float z)
+        {
+            float fx = (x - Centre.X + HalfExtent) / MeshMetres, fz = (z - Centre.Y + HalfExtent) / MeshMetres;
+            int qx = (int)MathF.Floor(fx), qz = (int)MathF.Floor(fz);
+            float a = fx - qx, b = fz - qz;
+            float C(int cx, int cz) => GravelAt(cx - 1, cz - 1) || GravelAt(cx, cz - 1) || GravelAt(cx - 1, cz) || GravelAt(cx, cz) ? 0f : -MeshMetres;
+            float f0 = C(qx, qz), f1 = C(qx, qz + 1), f2 = C(qx + 1, qz + 1), f3 = C(qx + 1, qz);
+            return b >= a ? f0 + (b * (f1 - f0)) + (a * (f2 - f1)) : f0 + (a * (f3 - f0)) + (b * (f2 - f3));
+        }
+
+        // Whether the yard edge overlay is at least half opaque at a point, read as the mesh maps it (GeneratedWorld.AddFade).
+        internal bool Spilled(float x, float z)
+        {
+            float f = YardEdgeAt(x, z);
+            if (YardEdge is not { } edge || f <= -YardEdgeMetres)
+            {
+                return false;
+            }
+            float u = (x + z) / MeshMetres, v = 1f + (f / YardEdgeMetres);
+            int px = (int)((u - MathF.Floor(u)) * edge.Width) % edge.Width, py = Math.Clamp((int)MathF.Round(v * (edge.Height - 1)), 0, edge.Height - 1);
+            return edge.Alpha[(py * edge.Width) + px] >= 0.5f;
+        }
 
         /// <summary>Clears a quad's field to a settlement's bare yard, gravelled unless <paramref name="gravel"/> is false.</summary>
         internal void Yard(int qx, int qz, bool gravel = true)

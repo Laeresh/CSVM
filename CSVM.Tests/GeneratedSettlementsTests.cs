@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -68,6 +68,48 @@ public class GeneratedSettlementsTests
                 Assert.Equal(new[] { "big_barn" }, inside);
             }
         }
+    }
+
+    /// <summary>The cover keeps off a gravel yard's spill onto the ground beside where its overlay shows, and grows past it.
+    /// The spill field falls a metre a metre from a yard's side.</summary>
+    [Fact]
+    public void CoverKeepsOffTheGravelSpill()
+    {
+        var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
+        var g = GeneratedWorld.Solve(plains, 1)!;
+        int n = (int)MathF.Round(2f * g.HalfExtent / Q);
+        var (qx, qz) = Enumerable.Range(0, n * n).Select(k => (k % n, k / n))
+            .First(q => g.GravelAt(q.Item1, q.Item2) && !Enumerable.Range(-1, 3).Any(d => g.YardAt(q.Item1 + 1, q.Item2 + d) || g.YardAt(q.Item1 + 2, q.Item2 + d)));
+        float side = g.Centre.X - g.HalfExtent + ((qx + 1) * Q), mid = g.Centre.Y - g.HalfExtent + ((qz + 0.5f) * Q) + 1f;
+        Assert.Equal(0f, g.YardEdgeAt(side, mid), 3);
+        Assert.Equal(-4f, g.YardEdgeAt(side + 4f, mid), 3);
+        bool Covered(float x, float z)
+        {
+            var t = g.Bare(0.5f, 0f);
+            for (int k = 0; k + 2 < t.Length; k += 3)
+            {
+                Vector2 a = new(t[k].X, t[k].Z), b = new(t[k + 1].X, t[k + 1].Z), c = new(t[k + 2].X, t[k + 2].Z), p = new(x, z);
+                float d1 = (b - a).Cross(p - a), d2 = (c - b).Cross(p - b), d3 = (a - c).Cross(p - c);
+                if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0))
+                    return true;
+            }
+            return false;
+        }
+        Assert.False(Covered(side + 4f, mid));
+        // Opaque within 8 m of the yard, clear beyond, as a two-row strip reads.
+        g.YardEdge = (new[] { 0f, 0f, 1f, 1f }, 2, 2);
+        Assert.True(Covered(side + 4f, mid));
+        Assert.False(Covered(side + 12f, mid));
+    }
+
+    /// <summary>A concrete elevator's painted-name variant is still the elevator: its footprint, hit points and wreck.</summary>
+    [Fact]
+    public void ElevatorNameVariantsAreTheElevator()
+    {
+        Assert.Equal("elevator_concrete", GeneratedModels.BaseOf("elevator_concrete_3"));
+        Assert.Equal("barn", GeneratedModels.BaseOf("barn_derelict"));
+        Assert.Equal("crate_stack", GeneratedModels.BaseOf("crate_stack"));
+        Assert.Contains("elevator_concrete_4", GeneratedModels.Names);
     }
 
     // The model's footprint on the ground, its heading a quarter turn.
