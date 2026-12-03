@@ -61,6 +61,12 @@ public sealed class CareerDirector
     /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
     public const float FlyOutFadeSeconds = 0.5f;
 
+    /// <summary>The way out's objective site key (<see cref="WayOut"/>).</summary>
+    internal const string ExitSite = "career_exit";
+
+    // How far inside the map's edge the way out stands, so the captain reaches it before the edge turns the plane. TUNE.
+    internal const float ExitInsetM = 500f;
+
     // How often a co-op guest sends its plane's changed report words: every half second of fixed steps. Its down sends
     // them at once. The host settles at its ending, so its fold misses this last stretch of fire and the link's delay. TUNE.
     private const int ReportSteps = 30;
@@ -82,6 +88,9 @@ public sealed class CareerDirector
     // A near win's way home: the result is fixed but not yet handed on, until the hookup or the
     // window's end (Hand).
     private bool _homeward;
+
+    // Whether the way out is selected for the captain.
+    private bool _exitMarked;
 
     // A co-op guest's spare asked for and unanswered, its report words as last sent, and the steps since.
     private int? _asked;
@@ -210,6 +219,14 @@ public sealed class CareerDirector
 
     /// <summary>Whether the fade was lifted after the fly-out, where no menu takes over on black.</summary>
     public bool FadeLifted { get; set; }
+
+    /// <summary>A win's way out with no hookup armed: the point <see cref="ExitInsetM"/> inside the map's edge nearest the
+    /// captain as the objectives are met. Crossing that inset line ends the sortie. Null until then, and on a sortie that can hook up.</summary>
+    public Vector3? WayOut { get; private set; }
+
+    /// <summary>The world's area on the ground plane, X and Z in world space, which the session sets from
+    /// <c>world1</c>. Null leaves a win with no hookup ending at once.</summary>
+    internal Rect2? MapArea { get; set; }
 
     /// <summary>A mission's compiled animation archive by chapter and mission, or null. A raid's transport is
     /// posed by its own mission's resets and boarded on C4/M03's docking film through it. Unset, neither runs.</summary>
@@ -433,6 +450,29 @@ public sealed class CareerDirector
         site is { Route: { } route } own
             ? new CareerHull(def with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
             : new CareerHull(def, team, seat);
+
+    /// <summary>The point <paramref name="inset"/> inside <paramref name="area"/>'s nearest edge from <paramref name="from"/>,
+    /// at its height.</summary>
+    internal static Vector3 EdgePoint(Rect2 area, Vector3 from, float inset)
+    {
+        var inner = area.Grow(-inset);
+        float x = Mathf.Clamp(from.X, inner.Position.X, inner.End.X);
+        float z = Mathf.Clamp(from.Z, inner.Position.Y, inner.End.Y);
+        float west = x - inner.Position.X, east = inner.End.X - x, north = z - inner.Position.Y, south = inner.End.Y - z;
+        float nearest = Math.Min(Math.Min(west, east), Math.Min(north, south));
+        return nearest == west ? new Vector3(inner.Position.X, from.Y, z)
+            : nearest == east ? new Vector3(inner.End.X, from.Y, z)
+            : nearest == north ? new Vector3(x, from.Y, inner.Position.Y)
+            : new Vector3(x, from.Y, inner.End.Y);
+    }
+
+    /// <summary>Whether <paramref name="at"/> stands on or past the line <paramref name="inset"/> inside <paramref name="area"/>'s edge.</summary>
+    internal static bool PastEdge(Rect2 area, Vector3 at, float inset)
+    {
+        var inner = area.Grow(-inset);
+        return at.X <= inner.Position.X || at.X >= inner.End.X || at.Z <= inner.Position.Y || at.Z >= inner.End.Y;
+    }
+
     /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
     internal void HookUp()
@@ -695,8 +735,16 @@ public sealed class CareerDirector
         // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone.
         if (((_met.Count == Mission.Objectives.Count && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
         {
-            // The wingmen finishing it while the captain waits on the relaunch is still a down.
-            Finish(captainDown: Relaunch.Offered != null);
+            // E48: with no zeppelin to hook up on, the captain flies out past the map's edge to end a win.
+            if (MapArea is { } area && !Mooring.HookArmed && Relaunch.Offered == null && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
+            {
+                StepWayOut(area, captain);
+            }
+            else
+            {
+                // The wingmen finishing it while the captain waits on the relaunch is still a down.
+                Finish(captainDown: Relaunch.Offered != null);
+            }
         }
 
         // B16: a mutiny's deserters still flying at the escape time get away with their planes.
@@ -748,6 +796,25 @@ public sealed class CareerDirector
         int client = ClientHull != null ? Site.Zeppelins?.SurvivorsOf(ClientHull.Node) ?? -1 : -1;
         return new BonusFacts(primary, _elapsed, hullLost || (client >= 0 && client < ClientHull!.Healthy.Count),
             Site.Capture != null, GangFlight.GunKill, GangFlight.RocketKill, gunShots, gunHits);
+    }
+
+    // The way out: opened and marked once, then the win is fixed the step the captain crosses the inset line.
+    private void StepWayOut(Rect2 area, FlightController captain)
+    {
+        if (WayOut == null)
+        {
+            WayOut = EdgePoint(area, captain.WorldPosition, ExitInsetM);
+            Post("FLY OUT AT THE MAP'S EDGE");
+            Log.Info("core", $"career: objectives done after {_elapsed:0.0} s, no hookup armed; the way out stands at ({WayOut.Value.X:0},{WayOut.Value.Z:0}), {captain.WorldPosition.DistanceTo(WayOut.Value):0} m off, on the map {area}");
+        }
+
+        // The site shows only once the target cycle has rebuilt, so the selection is retried until it takes.
+        _exitMarked = _exitMarked || captain.Targeting.Selection?.Select(ExitSite) == true;
+        if (PastEdge(area, captain.WorldPosition, ExitInsetM))
+        {
+            Log.Info("core", $"career: the captain flies out at ({captain.WorldPosition.X:0},{captain.WorldPosition.Z:0}) after {_elapsed:0.0} s");
+            Finish(captainDown: false);
+        }
     }
 
     private void Finish(bool captainDown, bool quit = false, bool hullLost = false)

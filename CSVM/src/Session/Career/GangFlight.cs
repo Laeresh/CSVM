@@ -340,6 +340,10 @@ internal sealed class GangFlight
             // The campaign's netless wingman: the formation escort on the captain, which the
             // standing order (Stand) frees to fight.
             pilot.Escort = new AiEscort { Leader = lead };
+
+            // Instant Action's wingmen and every career enemy fly these. On the airframe's 1200 m return
+            // range a freed wingman broke off a live chase.
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
             if (pilot.Gunner != null)
             {
                 pilot.Gunner.PrimaryTargetName = "player";
@@ -624,8 +628,8 @@ internal sealed class GangFlight
     }
 
     // One wingman's standing order on its aircraft, every step. Engage at will and Attack my target
-    // free the escort to chase. Cover me hands the gunner the nearest attacker of the captain and frees
-    // the escort only onto one, inside the Teamwork leash. Use rockets shortens the rocket wait.
+    // free the escort to chase. Cover me hands the gunner the nearest attacker of the gang's side and
+    // frees the escort only onto one, inside the Teamwork leash. Use rockets shortens the rocket wait.
     private void Stand(int wingman)
     {
         var plane = _wingmen[wingman];
@@ -636,14 +640,14 @@ internal sealed class GangFlight
 
         var tunes = CareerTunes.Default;
         bool cover = _orders.Order(wingman) == FlightOrder.CoverMe;
-        if (cover && pilot.Gunner is { } gunner && !AttacksCaptain(gunner.Target) && NearestAttacker(plane.Aircraft.WorldPosition) is { } attacker)
+        if (cover && pilot.Gunner is { } gunner && !Attacks(gunner.Target) && NearestAttacker(plane.Aircraft.WorldPosition) is { } attacker)
         {
             gunner.Target = attacker;
         }
 
         if (pilot.Escort is { } escort)
         {
-            escort.FreeToEngage = !cover || AttacksCaptain(pilot.Gunner?.Target);
+            escort.FreeToEngage = !cover || Attacks(pilot.Gunner?.Target);
             escort.LeashM = cover ? tunes.CoverLeash(_orders.Teamwork(wingman)) : null;
         }
 
@@ -653,13 +657,16 @@ internal sealed class GangFlight
         }
     }
 
-    // ponytail: an attacker is an enemy aircraft whose gunner holds the captain; flak aiming at the captain is not one.
-    private bool AttacksCaptain(object? target) =>
-        target is FlightController { InPlay: true } enemy && Rigs.Count > 0
-        && ReferenceEquals(enemy.Pilot?.Gunner?.Target, Rigs[0].Controller);
+    // An attacker is a hostile aircraft whose gunner holds a gang plane, or a hull, pool or gun. A hostile gunner
+    // holds only what is hostile to it, so that thing is the client's, the site's or the mooring's. Captain-only
+    // attackers kept Cover me wingmen on station through a client defence.
+    // ponytail: a third party on enemy flak counts too.
+    private bool Attacks(object? target) =>
+        target is FlightController { InPlay: true } enemy && enemy.Team != AimAssist.PlayerTeam
+        && enemy.Pilot?.Gunner?.Target is { } held && (held is not FlightController plane || plane.Team == AimAssist.PlayerTeam);
 
     private FlightController? NearestAttacker(Vector3 from) =>
-        _director.Opposition.Enemies.Concat(_director.Opposition.ThirdParties).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(AttacksCaptain)
+        _director.Opposition.Enemies.Concat(_director.Opposition.ThirdParties).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(Attacks)
             .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
 
     // One seated gang plane in the air, and what it has taken, spent and scored since Begin.

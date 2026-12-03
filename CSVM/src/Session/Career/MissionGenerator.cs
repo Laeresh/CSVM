@@ -169,7 +169,8 @@ public static class MissionGenerator
         float h = Mathf.DegToRad(headingDeg);
         var forward = new Vector3(-MathF.Sin(h), 0f, -MathF.Cos(h));
         float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
-        float lead = Flat(launch - spec.Centre).Length() + (tunes.RaidHeadStartSeconds * tunes.CruiseSpeed);
+        float head = spec.Job == JobType.GroundDefence ? tunes.GroundDefenceHeadStartSeconds : tunes.RaidHeadStartSeconds;
+        float lead = Flat(launch - spec.Centre).Length() + (head * tunes.CruiseSpeed);
         bool raid = IsRaid(spec.Job);
         return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 ? e : Clear(e)).ToList() };
 
@@ -640,7 +641,9 @@ public static class MissionGenerator
     private static MissionSpec? GroundDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
         var settlement = SettlementFor(contract, catalogue);
-        var (cluster, centre, pads) = settlement is { } town ? OnSettlement(town, tunes, draw) : OnPads(contract, catalogue, tunes, draw);
+        // E49: the buildings stand at the rim of their pad or square, so one raider pass reaches one.
+        float rim = tunes.GroundDefenceRim;
+        var (cluster, centre, pads) = settlement is { } town ? OnSettlement(town, tunes, draw, rim) : OnPads(contract, catalogue, tunes, draw, rim);
         if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
@@ -751,7 +754,7 @@ public static class MissionGenerator
     // The target points on the pads PadsFor asks of the catalogue. Each pad is of its size, else the next larger; the first
     // is drawn, the rest are the nearest to it within PadReach. A pad takes its size's PadTargets spread round a ring at 0.6 to 1 of its room,
     // so each stands clear of the others. None where the catalogue offers no pad, which draws nothing.
-    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnPads(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw)
+    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnPads(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw, float inner = 0.6f)
     {
         var cluster = new List<GroundCandidate>();
         var taken = new List<PadSite>();
@@ -776,7 +779,7 @@ public static class MissionGenerator
         float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         foreach (var pad in taken)
         {
-            Ring(cluster, pad.Position, pad.Altitude, Math.Max(0f, pad.Radius - footprint), tunes.PadTargets[(int)pad.Size], "pad", draw);
+            Ring(cluster, pad.Position, pad.Altitude, Math.Max(0f, pad.Radius - footprint), tunes.PadTargets[(int)pad.Size], "pad", draw, inner);
         }
 
         return cluster.Count == 0 ? (cluster, Vector3.Zero, new List<PadSite>())
@@ -785,26 +788,26 @@ public static class MissionGenerator
 
     // A pirate base's target points are its own models, which the site teams at the launch, so it draws none. A town takes a
     // medium pad's PadTargets in a ring inside its square, the sortie's buildings standing among its back lots.
-    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnSettlement(SettlementSite site, CareerTunes tunes, Draws draw)
+    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnSettlement(SettlementSite site, CareerTunes tunes, Draws draw, float inner = 0.6f)
     {
         var cluster = new List<GroundCandidate>();
         if (site.Kind == GeneratedSettlements.Town)
         {
             float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
-            Ring(cluster, site.Position, site.Altitude, Math.Max(0f, (site.Radius * MathF.Sqrt(0.5f)) - footprint), tunes.PadTargets[(int)GeneratedWorld.PadSize.Medium], "town", draw);
+            Ring(cluster, site.Position, site.Altitude, Math.Max(0f, (site.Radius * MathF.Sqrt(0.5f)) - footprint), tunes.PadTargets[(int)GeneratedWorld.PadSize.Medium], "town", draw, inner);
         }
 
         return (cluster, site.Position with { Y = site.Altitude }, new List<PadSite>());
     }
 
-    // Count points round middle, spread round a ring at 0.6 to 1 of room from a drawn turn, so each stands clear of the others.
-    private static void Ring(List<GroundCandidate> cluster, Vector3 middle, float altitude, float room, (int Min, int Max) count, string net, Draws draw)
+    // Count points round middle, spread round a ring at inner to 1 of room from a drawn turn, so each stands clear of the others.
+    private static void Ring(List<GroundCandidate> cluster, Vector3 middle, float altitude, float room, (int Min, int Max) count, string net, Draws draw, float inner = 0.6f)
     {
         int n = draw.Range(count.Min, count.Max);
         float turn = (float)(draw.Unit() * Math.Tau);
         for (int k = 0; k < n; k++)
         {
-            float angle = turn + (float)(Math.Tau * k / n), r = room * (0.6f + (0.4f * (float)draw.Unit()));
+            float angle = turn + (float)(Math.Tau * k / n), r = room * (inner + ((1f - inner) * (float)draw.Unit()));
             cluster.Add(new GroundCandidate(middle.X + (r * MathF.Sin(angle)), middle.Z + (r * MathF.Cos(angle)), altitude, net));
         }
     }

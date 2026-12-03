@@ -367,7 +367,7 @@ internal static class CareerSuites
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
         + "on Cover me, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
         + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
-        + "Cover me holds the Teamwork leash and turns on an enemy attacking the captain; a Hothead starts on Engage at will, "
+        + "Cover me holds the Teamwork leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
         + "ignores Cover me and obeys Attack my target")]
     internal static void CareerOrders(TestContext ctx)
     {
@@ -403,7 +403,8 @@ internal static class CareerSuites
 
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
-        + "plane aboard the captain's down ends it at once with no relaunch offered and the HUD saying why; every other career "
+        + "plane aboard the captain's down ends it at once with no relaunch offered and the HUD saying why; its win with no hookup opens a way out on the line inside "
+        + "the map's nearest edge, marked for the captain, and crossing that line ends it won with the captain's kill counted; every other career "
         + "flight checks its sortie's zeppelin, and a near one (seed 14136, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
@@ -417,6 +418,7 @@ internal static class CareerSuites
                     && HudLines(captain).Contains("NO RELAUNCH: NO ZEPPELIN ON THE MAP", StringComparison.Ordinal),
                 $"the far sortie ends at the captain's down with {career.Relaunch.Spares.Count} spare aboard and no relaunch offered, the HUD saying why ({career.Ending}; {HudLines(captain)})");
         }, SeatSpare);
+        FlySortie(ctx, FarSeed, FlyOutAtTheEdge, wayOut: true);
     }
 
     [Suite("career-hookup",
@@ -1485,8 +1487,12 @@ internal static class CareerSuites
         }
 
         int fired = ammo - (wing.Weapons.Loadout?.Guns.Sum(g => g.Ammo) ?? 0);
-        ctx.Check(farthest > machine.ReturnRange && fired > 0 && !reverts.Any(r => r.Contains("return range", StringComparison.Ordinal)),
-            $"Engage at will chases {farthest:0} m from where the chase began, past the {machine.ReturnRange:0} m return range, firing {fired} rounds, with no return-range revert (reverts: {string.Join("; ", reverts)})");
+        // The wingman flies Instant Action's actor volumes, so the airframe's own 1200 m is the distance to outrun.
+        const float airframeReturnM = 1200f;
+        ctx.Check(machine.ReturnRange == InstantActionRuntime.ActorVolumeRadiusM && machine.AttackRange == InstantActionRuntime.ActorVolumeRadiusM,
+            $"the wingman flies the actor volumes: return {machine.ReturnRange:0} m, attack {machine.AttackRange:0} m ({InstantActionRuntime.ActorVolumeRadiusM:0} wanted)");
+        ctx.Check(farthest > airframeReturnM && fired > 0 && !reverts.Any(r => r.Contains("return range", StringComparison.Ordinal)),
+            $"Engage at will chases {farthest:0} m from where the chase began, past the airframe's {airframeReturnM:0} m return range, firing {fired} rounds, with no return-range revert (reverts: {string.Join("; ", reverts)})");
         ctx.Check(own.Count > 0 && aimed == 0, $"through the chase the gunner never held a part of the gang's zeppelin ({own.Count} parts, {aimed} steps on one)");
         float drift = session.ZeppelinHulls?.HullPositionAt(0) is { } at && career.Mission.Zeppelin is { } mooring ? at.DistanceTo(mooring.Position) : float.MaxValue;
         ctx.Check(drift < 5f, $"the zeppelin holds its mooring, {drift:0.0} m off after {ChaseSeconds:0} s");
@@ -1972,7 +1978,8 @@ internal static class CareerSuites
         for (; flown < StrikeSeconds && dump.Status != DestructibleRegistry.State.Destroyed; flown += GameClock.FixedDt)
         {
             session._Process(GameClock.FixedDt);
-            ranked |= ReferenceEquals(gunner.Target, dump) && gunner.TargetRankFor != null;
+            // Inside the order's delay the wingman's actor volumes keep its own rank on the dump.
+            ranked |= flown >= obeyed && ReferenceEquals(gunner.Target, dump) && gunner.TargetRankFor != null;
             // The step that kills the dump also lets the gunner rank the next one.
             if (dropped == null && flown >= obeyed && !ReferenceEquals(gunner.Target, dump) && dump.Status != DestructibleRegistry.State.Destroyed)
             {
@@ -2507,7 +2514,7 @@ internal static class CareerSuites
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
-        Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii)
+        Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii, bool wayOut = false)
     {
         var savedClock = GameClock.Current;
         var spec = SessionSpec.Parse(new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" });
@@ -2577,6 +2584,13 @@ internal static class CareerSuites
             var mp1 = session.WorldRuntime?.FindNodes(SiteCatalogue.ClientFallbackNode) ?? Array.Empty<Node3D>();
             ctx.Check(mp1.Count > 0 && mp1.All(n => n.IsVisibleInTree() == flown),
                 $"{SiteCatalogue.ClientFallbackNode} is {(flown ? "shown" : "hidden")} on this {career.Contract.Job} ({mp1.Count} node(s), {mp1.Count(n => n.IsVisibleInTree())} shown)");
+
+            // Only the way-out flight flies to the map's edge; every other win ends the step its objectives are met.
+            if (!wayOut)
+            {
+                career.MapArea = null;
+            }
+
             ending(ctx, session, career, captain);
         }
         finally
@@ -4018,6 +4032,55 @@ internal static class CareerSuites
         }
     }
 
+    // A far win: the objectives met open the way out at the map's edge, and crossing its line ends the sortie won.
+    private static void FlyOutAtTheEdge(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        ctx.Check(career.MapArea is { Size: { X: > 0f, Y: > 0f } } && !career.Mooring.HookArmed,
+            $"the session hands the far sortie world1's area ({career.MapArea}) and arms no hookup ({career.Mooring.HookArmed})");
+        if (career.MapArea is not { } area)
+        {
+            return;
+        }
+
+        // The first wave down releases the reserve, which is downed the next round.
+        bool first = true;
+        for (int round = 0; round < 3 && career.WayOut == null && career.Ending == null; round++)
+        {
+            foreach (var (_, aircraft) in career.Opposition.Enemies.Where(e => e.Aircraft.InPlay))
+            {
+                aircraft.DebugForceCrash(first ? captain.PlayerIndex : null);
+                first = false;
+            }
+
+            career.Step(1f / 60f);
+        }
+
+        // A few frames for the target cycle to take the shown site.
+        for (int i = 0; i < 2; i++)
+        {
+            StepLive(session);
+            captain._Process(GameClock.FixedDt);
+        }
+
+        var marker = captain.Targeting.Selection?.Current;
+        ctx.Check(career.Ending == null && career.WayOut is { } way && CareerDirector.PastEdge(area, way, CareerDirector.ExitInsetM)
+                && marker?.Source is ObjectiveSite { Node: CareerDirector.ExitSite } && HudLines(captain).Contains("FLY OUT AT THE MAP'S EDGE", StringComparison.Ordinal),
+            $"every enemy down opens the way out on the inset line, selected for the captain, and ends nothing yet (way out {career.WayOut}, selected {TargetPool.TargetLabel(marker?.Source)}, ending {career.Ending}; {HudLines(captain)})");
+        career.Step(1f);
+        ctx.Check(career.Ending == null, $"ABLE-TO-FAIL CONTROL: a second on, short of the line, the sortie still flies ({career.Ending})");
+
+        if (career.WayOut is not { } exit)
+        {
+            return;
+        }
+
+        var centre = area.GetCenter();
+        captain.WarpTo(exit + (new Vector3(exit.X - centre.X, 0f, exit.Z - centre.Y).Normalized() * 50f), 0f, 80f);
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false, Quit: false } end && end.Result.Planes[0].Kills == 1 && end.Result.Ferried == false,
+            $"crossing the line ends it won, the captain's kill counted and nothing ferried (ending {career.Ending}, kills {career.Ending?.Result.Planes[0].Kills})");
+    }
+
     // The strike's wingman at every skill's top, so its dives finish the dump rather than test its aim.
     private static SessionSpec SeatTopWingman(SessionSpec spec)
     {
@@ -4089,15 +4152,27 @@ internal static class CareerSuites
         ctx.Check(ReferenceEquals(gunner.Target, mark) && orders.Order(0) == FlightOrder.AttackMyTarget,
             $"Attack my target puts the captain's target {mark.Name} on the wingman's gunner ({TargetPool.TargetLabel(gunner.Target)})");
 
+        // career.Step steps no AI, so a cleared enemy gunner stays clear: nothing attacks the gang's side.
+        foreach (var enemy in enemies)
+        {
+            enemy.Pilot!.Gunner!.Target = null;
+        }
+
         career.GangFlight.Order(FlightOrder.CoverMe, null);
         career.Step(delay + 0.1f);
         ctx.Check(orders.Order(0) == FlightOrder.CoverMe && escort.LeashM == leash && !escort.FreeToEngage,
-            $"Cover me holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the captain (free {escort.FreeToEngage})");
+            $"Cover me holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the gang's side (free {escort.FreeToEngage})");
         var attacker = enemies.First(e => !ReferenceEquals(e, mark));
         attacker.Pilot!.Gunner!.Target = captain;
         career.Step(1f / 60f);
         ctx.Check(ReferenceEquals(gunner.Target, attacker) && escort.FreeToEngage,
             $"Cover me turns on {attacker.Name}, the enemy attacking the captain (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
+        attacker.Pilot!.Gunner!.Target = null;
+        var raider = enemies.First(e => !ReferenceEquals(e, attacker));
+        raider.Pilot!.Gunner!.Target = career.GangFlight.Gang[1].Aircraft;
+        career.Step(1f / 60f);
+        ctx.Check(ReferenceEquals(gunner.Target, raider) && escort.FreeToEngage,
+            $"…and on {raider.Name} attacking the wingman itself once the captain's attacker lets go (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
     }
 
     // wingmen-market decision 22's Hothead: no Cover me, from the start or when ordered; every other order stands.

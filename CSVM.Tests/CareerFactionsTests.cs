@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -175,6 +176,30 @@ public class CareerFactionsTests
         var offer = ContractBoard.FirstOffer(careerSeed);
         Assert.Equal((job, threat, seed), (offer.Job, offer.Threat, offer.Seed));
         Assert.NotNull(offer.EmployerFaction);
+    }
+
+    [Fact]
+    public void NoPirateGang_IsDrawnFarMoreThanTheOthers()
+    {
+        // Every port's boards over many seeds. The target is drawn evenly from the employer's enemies,
+        // so each of the four gangs takes about a quarter of the gang targets.
+        var gangs = new Dictionary<string, int>();
+        foreach (var port in CareerPorts.All)
+        {
+            for (ulong s = 1; s <= 100; s++)
+            {
+                var board = new ContractBoard(port);
+                board.Refresh(s * 7919, 1, CareerTunes.Default);
+                foreach (var c in board.Offers.Where(o => Table.Of(o.TargetFaction ?? "")?.Kind == FactionKind.PirateGang))
+                {
+                    gangs[c.TargetFaction!] = gangs.GetValueOrDefault(c.TargetFaction!) + 1;
+                }
+            }
+        }
+
+        int total = gangs.Values.Sum();
+        Assert.Equal(Table.All.Count(f => f.Kind == FactionKind.PirateGang), gangs.Count);
+        Assert.All(gangs, g => Assert.InRange((double)g.Value / total, 0.2, 0.3));
     }
 
     /// <summary>Binds <see cref="Factions.Shipped"/> to the repository's file before any test runs.</summary>

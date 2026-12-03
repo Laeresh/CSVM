@@ -979,8 +979,18 @@ public sealed record CareerTunes
     public float EscortSeconds { get; init; } = 240f;
 
     /// <summary>How far, in metres, a ground defence's buildings may lie from its first (phase 4 B19). It is
-    /// tighter than <see cref="StrikeRadius"/>, so the raid has one place to strike. Provisional, the user to confirm.</summary>
-    public float GroundDefenceRadius { get; init; } = 800f;
+    /// tighter than <see cref="StrikeRadius"/>, so the raid has one place to strike. TUNE.</summary>
+    public float GroundDefenceRadius { get; init; } = 1400f;
+
+    /// <summary>A ground defence's <see cref="RaidHeadStartSeconds"/>. The gang meets the raiders before the buildings. TUNE.</summary>
+    public float GroundDefenceHeadStartSeconds { get; init; } = 60f;
+
+    /// <summary>The least share of its pad's or square's room a ground defence's building stands out from the middle.
+    /// A strike's is 0.6, and the rim keeps the buildings far apart. TUNE.</summary>
+    public float GroundDefenceRim { get; init; } = 0.9f;
+
+    /// <summary>The factor on a ground defence building's health, so it outlasts a raider's first pass. TUNE.</summary>
+    public float GroundDefenceHealthScale { get; init; } = 3f;
 
     /// <summary>The share of a ground defence's buildings, flak not counted, whose loss loses the contract
     /// once strictly passed (phase 4 B19). That is 2 of 2, 2 of 3, 3 of 4, 3 of 5. Provisional, the user to confirm.</summary>

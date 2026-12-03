@@ -1977,6 +1977,13 @@ public partial class GameSession : Node3D
         state.StagedAircraftMeshes = session.Aircraft?.MeshInstances ?? 0;
         state.Landings = session.Landings;
         state.Pickups = session.Pickups;
+        if (_career != null && state.Gamez?.FindByName("world1") is { HasArea: true } area)
+        {
+            // A win with no hookup ends at the map's edge (CareerDirector.WayOut).
+            _career.MapArea = new Rect2(Mathf.Min(area.AreaLeft, area.AreaRight), Mathf.Min(area.AreaTop, area.AreaBottom),
+                Mathf.Abs(area.AreaRight - area.AreaLeft), Mathf.Abs(area.AreaBottom - area.AreaTop));
+        }
+
         if (_cutscene != null && _landings != null)
         {
             _cutscene.HostDefinitions(session.LandingCutsceneAnims);

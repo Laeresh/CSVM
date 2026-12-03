@@ -67,6 +67,9 @@ internal sealed class Site
     private const string TransportLabel = "MSG_TRGT_CARGO_ZEP";
     private const string DisableLabel = "MSG_OBJ_DISABLEENG";
 
+    // The way out's category, the campaign's own fly-over label.
+    private const string FlyOverLabel = "MSG_OBJ_FLYOVER";
+
     private readonly CareerDirector _director;
     private readonly SessionSpec _session;
     private readonly IReadOnlySet<FlightController> _down;
@@ -196,6 +199,13 @@ internal sealed class Site
             if (PlaceCopy(placed, SiteTeam, world, parent, scene, gamez, guns) is { } target)
             {
                 _targets.Add(target);
+                if (_director.GroundDefence && target.Prefab != MissionGenerator.FlakPrefab && target.Pool is { } pool)
+                {
+                    // A defended building outlasts a raider's first pass.
+                    pool.Reseed(pool.MaxHealth * CareerTunes.Default.GroundDefenceHealthScale);
+                    Log.Info("core", $"career: the defended {placed.Prefab} stands {pool.MaxHealth:0} HP");
+                }
+
                 // Plants growing through a placed building read as a mistake. The crater cull clears them.
                 // ponytail: a live vegetation rebake mid-sortie rebuilds the canopy and its crowns return.
                 float clear = GroundPlacer.Footprint(placed.Prefab, CareerTunes.Default) + VegetationClearance;
@@ -218,7 +228,7 @@ internal sealed class Site
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
     /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
     /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
-    /// Null on a sortie with none.</summary>
+    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -237,10 +247,8 @@ internal sealed class Site
             keys.Add(BoardingSite);
         }
 
-        if (keys.Count == 0)
-        {
-            return null;
-        }
+        // A win with no hookup ends at the map's edge, marked once it opens.
+        keys.Add(CareerDirector.ExitSite);
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
         string dock = messages.Get(DockLabel);
@@ -255,7 +263,10 @@ internal sealed class Site
                         : key == prize && _target != null
                             ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", messages.Get(DisableLabel), CategoryId.None, TargetRef.CategoryOf(DisableLabel),
                                 Shown: !_surrendered && Zeppelins?.IsDead(prize) != true)
-                            : null,
+                            : key == CareerDirector.ExitSite
+                                ? new SiteSide(AimAssist.PlayerTeam, "Way Out", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
+                                    Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
+                                : null,
         };
     }
 
