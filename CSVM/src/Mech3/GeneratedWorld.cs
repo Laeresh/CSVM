@@ -915,6 +915,8 @@ public static class GeneratedWorld
         float half = t.HalfExtent;
         var density = t.Profile.Density;
         bool blend = t.Profile.BeachBlend > 0f, edges = t.Profile.GroundEdges.Metres > 0f;
+        // The rock texture's u along the turned heading.
+        var turn = t.RockTurn == 0f ? Vector2.Right : Vector2.FromAngle(Mathf.DegToRad(t.RockTurn));
 
         var mesh = new GameZMesh();
         // Each lattice vertex's twin at y = 0, made when a sea quad first needs it.
@@ -1057,7 +1059,9 @@ public static class GeneratedWorld
                         poly.VertexIndices.Add(c);
                         // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
                         // texture at every edge and the face reads as shards. Steep faces stretch instead.
-                        float su = (v.X / pieceRepeat) + UvOffset.X, sv = (v.Z / pieceRepeat) + UvOffset.Y;
+                        // A turned rock lays its beds along the strike; an unturned one keeps the plain map's bytes.
+                        var (rx, rz) = rocky && turn != Vector2.Right ? ((v.X * turn.X) + (v.Z * turn.Y), (v.Z * turn.X) - (v.X * turn.Y)) : (v.X, v.Z);
+                        float su = (rx / pieceRepeat) + UvOffset.X, sv = (rz / pieceRepeat) + UvOffset.Y;
                         var plain = new Vector2(pieceFlipU ? (2f * edgeU) - su : su, pieceFlipV ? (2f * edgeV) - sv : sv);
                         // A crater mirrors its texture four ways round the vent, (1, 1) there and (0, 0) at the lip's
                         // corners, as C3's volcano1 lays crateredge.
@@ -1850,6 +1854,9 @@ public static class GeneratedWorld
         // Each sample's metres the breaks cut and a butte raised, which the breaks-earth rule reads; null where neither lies.
         private readonly float[]? _carve;
 
+        // The parallel ridges on a seed that lays them, null elsewhere.
+        private readonly ParallelRidges? _ridged;
+
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
         // Each sample's reach inside the reef line, metres (B11), made on the first ReefDistance.
@@ -2008,7 +2015,9 @@ public static class GeneratedWorld
                 float depth = Hash(Seed, 0, 334) < breaks.DeepShare ? breaks.DeepDepth : Mathf.Lerp(breaks.DepthMin, breaks.DepthMax, Hash(Seed, 0, 335));
                 _breaks = (at, new Vector2(MathF.Cos(angle), MathF.Sin(angle)), depth);
             }
-            _carve = _breaks != null || butte || mesas ? new float[Samples * Samples] : null;
+            // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
+            _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges, RidgeHolds(pinned.Count)) : null;
+            _carve = _breaks != null || butte || mesas || _ridged != null ? new float[Samples * Samples] : null;
 
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
             System.Threading.Tasks.Parallel.For(0, Samples, j =>
@@ -2039,6 +2048,15 @@ public static class GeneratedWorld
                         }
                         _h[(j * Samples) + i] -= cut;
                         _carve![(j * Samples) + i] = cut;
+                    }
+                    if (_ridged != null)
+                    {
+                        // Held off its own holds (RidgeHolds) and faded toward the sea as the swell is. The relief alone counts
+                        // as carved, so the rock rule finds the flanks and the floor stays settleable.
+                        var (relief, fall) = _ridged.At(x, z);
+                        float keep = Mathf.SmoothStep(0f, aboveSea, tile) * _ridged.Keep(x, z);
+                        _h[(j * Samples) + i] += (relief + fall) * keep;
+                        _carve![(j * Samples) + i] += relief * keep;
                     }
                     for (int k = 0; k < level.Length; k++)
                     {
@@ -2084,7 +2102,7 @@ public static class GeneratedWorld
                     {
                         g = (byte)Ground.Rock;
                     }
-                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f || carved))
+                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f || (carved && (_ridged == null || _ridged.Rock(mx, mz)))))
                     {
                         g = (byte)Ground.Rock;
                         SteepQuads++;
@@ -2125,6 +2143,10 @@ public static class GeneratedWorld
             Paths = paths;
             Landmarks = cones.ConvertAll(c => new Landmark(c.Active ? VolcanoKind : ConeKind, new Vector3(c.X, HeightAt(c.X, c.Z), c.Z), Foot(c), c.Pad));
             Pads = pads.ConvertAll(p => p with { Position = p.Position with { Y = HeightAt(p.Position.X, p.Position.Z) } });
+            if (_ridged != null)
+            {
+                (RidgeLines, ValleyLines) = _ridged.Lines(this);
+            }
             if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
             {
                 LayFields();
@@ -2234,6 +2256,19 @@ public static class GeneratedWorld
         /// <summary>The caprock mesas the grid laid, empty on a seed with none.</summary>
         public IReadOnlyList<ButteSite> Mesas { get; }
 
+        /// <summary>The parallel ridges' field on a seed that lays them (its strike and steep side), null elsewhere.</summary>
+        public ParallelRidges? ParallelRidges => _ridged;
+
+        /// <summary>Each parallel ridge's crest line and saddles as the solved ground carries them, for the line layers and
+        /// placers to read. Empty on a seed with no ridges.</summary>
+        public IReadOnlyList<ParallelRidges.RidgeLine> RidgeLines { get; } = Array.Empty<ParallelRidges.RidgeLine>();
+
+        /// <summary>Each valley's floor line between parallel ridges, downhill, with its fall. Empty on a seed with no ridges.</summary>
+        public IReadOnlyList<ParallelRidges.ValleyLine> ValleyLines { get; } = Array.Empty<ParallelRidges.ValleyLine>();
+
+        /// <summary>The gaps cut through the parallel ridges, where a held box sat on one. Empty on a seed with no ridges.</summary>
+        public IReadOnlyList<ParallelRidges.Gap> RidgeGaps => _ridged?.Gaps ?? Array.Empty<ParallelRidges.Gap>();
+
         /// <summary>The breaks' depth on this seed, metres, 0 on a seed with none.</summary>
         public float BreaksDepth => _breaks?.Depth ?? 0f;
 
@@ -2243,6 +2278,9 @@ public static class GeneratedWorld
         /// <summary>Half the side of a crater's lip square round its vent, the crater's radius in whole mesh quads. C3's
         /// <c>crateredge</c> spans 128 m round its 112 m crater.</summary>
         internal float CraterLip => MathF.Ceiling(_profile.Volcanoes.CraterMetres / MeshMetres) * MeshMetres;
+
+        /// <summary>Degrees the rock's texture turns from world x: the profile's turn plus the strike's heading.</summary>
+        internal float RockTurn => _profile.RockTurn + (_ridged?.Heading ?? 0f);
 
         /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
@@ -2450,6 +2488,36 @@ public static class GeneratedWorld
         /// block's middle, so the block's two sides read alike and its repeats meet.</summary>
         internal float Noise(float x, float z, float metres, int channel) =>
             Fbm(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing), metres, channel);
+
+        /// <summary>Value noise of <paramref name="octaves"/> octaves at unfolded metres, about 0.5 give or take 0.15, on
+        /// layers channel * 8 and up.</summary>
+        internal float Fbm(float x, float z, float metres, int channel, int octaves = 3)
+        {
+            float sum = 0f, weight = 0.5f, total = 0f;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += ValueNoise(x / metres, z / metres, (channel * 8) + o) * weight;
+                total += weight;
+                metres *= 0.5f;
+                weight *= 0.5f;
+            }
+            return sum / total;
+        }
+
+        /// <summary>0..1 from a lattice point, the seed and the layer: integer mixing, the same on every machine.</summary>
+        internal float Hash(int x, int z, int layer)
+        {
+            unchecked
+            {
+                uint h = ((uint)Seed * 0x9E3779B1u) ^ ((uint)x * 0x85EBCA6Bu);
+                h = ((h << 13) | (h >> 19)) ^ ((uint)z * 0xC2B2AE35u);
+                h = ((h << 17) | (h >> 15)) ^ ((uint)layer * 0x27D4EB2Fu);
+                h ^= h >> 15;
+                h *= 0x2C1B3C6Du;
+                h ^= h >> 12;
+                return (h & 0xFFFFFF) / (float)0xFFFFFF;
+            }
+        }
 
         /// <summary>The hill country's height over the tile ground at a world point, before the pinned hold and
         /// <see cref="HillWeight"/>. 0 outside the hill regions.</summary>
@@ -3514,18 +3582,6 @@ public static class GeneratedWorld
                 }
             }
         }
-        private float Fbm(float x, float z, float metres, int channel, int octaves = 3)
-        {
-            float sum = 0f, weight = 0.5f, total = 0f;
-            for (int o = 0; o < octaves; o++)
-            {
-                sum += ValueNoise(x / metres, z / metres, (channel * 8) + o) * weight;
-                total += weight;
-                metres *= 0.5f;
-                weight *= 0.5f;
-            }
-            return sum / total;
-        }
 
         // The waterline's pieces in each quad: where its two triangles (split as HeightAt reads them) cross y = 0.
         private List<(Vector2 A, Vector2 B)>?[] Waterline()
@@ -3573,20 +3629,6 @@ public static class GeneratedWorld
             return a + ((b - a) * v);
         }
 
-        // 0..1 from a lattice point, the seed and the layer: integer mixing, the same on every machine.
-        private float Hash(int x, int z, int layer)
-        {
-            unchecked
-            {
-                uint h = ((uint)Seed * 0x9E3779B1u) ^ ((uint)x * 0x85EBCA6Bu);
-                h = ((h << 13) | (h >> 19)) ^ ((uint)z * 0xC2B2AE35u);
-                h = ((h << 17) | (h >> 15)) ^ ((uint)layer * 0x27D4EB2Fu);
-                h ^= h >> 15;
-                h *= 0x2C1B3C6Du;
-                h ^= h >> 12;
-                return (h & 0xFFFFFF) / (float)0xFFFFFF;
-            }
-        }
 
         private float Swell(float x, float z) => _profile.Swell.Depth * Math.Clamp((Noise(x, z, _profile.Swell.Metres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
 
@@ -3717,6 +3759,14 @@ public static class GeneratedWorld
                 high = sum;
             }
             return high;
+        }
+
+        // The boxes the parallel ridges hold off: each pin's box, and the square a large pad offers round its middle. A
+        // pad's whole tile is two cells, wider than a ridge gap should be.
+        private List<Rect2> RidgeHolds(int pins)
+        {
+            float r = _profile.Pads.LargeMetres;
+            return _held.Select((box, k) => k < pins ? box : new Rect2(box.GetCenter() - new Vector2(r, r), new Vector2(2f * r, 2f * r))).ToList();
         }
 
         // 1 within 0.7 of held box k's half-size on both axes, 0 past its box widened by `beyond` metres.

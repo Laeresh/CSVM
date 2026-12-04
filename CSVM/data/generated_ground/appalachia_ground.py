@@ -9,7 +9,7 @@ PALETTES entry names the picture it was read from.
 The kinds a role will take are keyed by that role: meadow is sand, the forest's leaf litter scrub, sandstone rock,
 the gravel bar beach (the biome is landlocked; its rivers lay the beach role) and the cinder yard paved. The others
 keep their own names for the world layers that will name them in the profile's `grounds`, as the Plains' field kinds
-do. Until the profile exists every kind's files are named in FILES.
+do. The profile names the five roles' files; the others keep theirs in FILES until a world layer names them.
 
 The field kinds' rows and the sandstone's bedding run along u (world x), as the Plains' rows do. Run it to write the
 pictures: python appalachia_ground.py; ground_textures.py says what a recipe provides.
@@ -30,11 +30,6 @@ BIOME = "appalachia"
 SEED = 71
 
 FILES = {
-    "sand": {"texture": "appalachia_meadow"},
-    "scrub": {"texture": "appalachia_litter", "edge": "appalachia_litter_edge"},
-    "rock": {"texture": "appalachia_sandstone", "edge": "appalachia_sandstone_edge"},
-    "beach": {"texture": "appalachia_gravel", "edge": "appalachia_gravel_edge"},
-    "paved": {"texture": "appalachia_cinder", "edge": "appalachia_cinder_edge"},
     "duff": {"texture": "appalachia_duff", "edge": "appalachia_duff_edge"},
     "hay": {"texture": "appalachia_hay"},
     "corn": {"texture": "appalachia_corn"},

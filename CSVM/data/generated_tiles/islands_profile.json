@@ -11,6 +11,7 @@
     "beach": { "texture": "island_beach", "edge": "island_beach_edge" }
   },
   "rock_slope": 0.7,
+  "rock_turn": 0,
   "beach_top": 20,
   "beach_blend": 16,
   "ground_edges": { "metres": 200, "noise": 0.3, "fade": 16 },
@@ -32,6 +33,17 @@
   "ridges": {
     "lift": 50, "cliff_tile": 40, "metres": 1500, "depth": 160, "warp": 150, "ridge_width": 2.4,
     "region_metres": 3000, "region_above": 0.6, "region_soft": 0.04
+  },
+  "parallel_ridges": {
+    "seed_share": 0, "spacing_min": 0, "spacing_max": 0, "meander": 0, "bend_metres": 1, "fold_round": 0,
+    "height_min": 0, "height_max": 0, "height_vary": 0, "vary_metres": 1,
+    "steep_share": 0, "steep_slope": 1, "flank_per_metre": 0, "floor_min": 0, "toe_share": 0, "smooth": 0,
+    "crest_width": 0, "crest_min": 0, "crest_max": 0, "crest_metres": 1,
+    "saddles_max": 0, "saddle_depth_min": 0, "saddle_depth_max": 0, "saddle_width": 1, "saddle_reach": 0,
+    "nose_share": 0, "nose_metres": 1, "floor_fall": 0, "bench_height": 0, "bench_above": 0, "roll_height": 0, "roll_metres": 1,
+    "ravine_metres": 1, "ravine_warp": 0, "ravine_depth": 0, "ravine_steep": 0, "spur_height": 0, "fan_height": 0,
+    "knob_height": 0, "knob_metres": 1, "ledge_share": 0, "ledge_height": 0, "ledge_width": 1, "ledge_metres": 1,
+    "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
   },
   "volcanoes": {
     "cones": 3, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,

@@ -1,9 +1,9 @@
 # Generated biomes
 
-A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Three biomes ship: `desert`
-over C2, `islands` over C3 and `plains` over C2. This page is how to add another: the files a biome is, the order to build it in, and
+A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Four biomes ship: `desert`
+over C2, `islands` over C3, `plains` over C2 and `appalachia`, the ridge-and-valley, over C2. This page is how to add another: the files a biome is, the order to build it in, and
 the rules its look and its missions are held to. The code is described in
-[`architecture/Mech3.md`](architecture/Mech3.md) (`BiomeProfile`, `GeneratedWorld`, `TileSolver`) and
+[`architecture/Mech3.md`](architecture/Mech3.md) (`BiomeProfile`, `GeneratedWorld`, `ParallelRidges`, `TileSolver`) and
 [`architecture/Session.md`](architecture/Session.md) (`GeneratedSites`, `SiteCatalogue`, `MissionGenerator`). The
 career's view of generated worlds is in [`career-mode.md`](career-mode.md).
 
@@ -13,7 +13,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
@@ -32,7 +32,7 @@ too, so a new group never changes an older biome.
    launch `--stage=generated:<biome>,1`. Cost each new shape in tiles before choosing it: a new corner class or seam
    multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
    rise, highlands, cones and pads are fields, and so are the Plains' swell, draws, breaks, butte and mesas over a
-   one-class plain). A ragged rim's noise steepens a slope across it: read it at a wavelength well past the shape's
+   one-class plain, and the ridge-and-valley's parallel ridges over a one-class valley floor). A ragged rim's noise steepens a slope across it: read it at a wavelength well past the shape's
    radius, and check the steepest slope at the 32 m samples, not only A1's 64 m.
    - The profile's `grounds` are the code's five roles (sand, scrub, rock, paved, beach), not the recipe's kinds, so
      rename the recipe's kinds to the roles they take. A kind no role takes yet keeps its file names in the recipe's
@@ -49,7 +49,10 @@ too, so a new group never changes an older biome.
      The Plains' wheat and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
      ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
-     carved the ground (hills, highlands, breaks, a butte), so flat tiles never turn.
+     carved the ground (hills, highlands, breaks, a butte, parallel ridges), so flat tiles never turn. A rule on whole
+     64 m quads draws hard polygons wherever the threshold crosses a gentle slope; the desert hides this because its rock
+     lies only on walls steep everywhere. A field that rock should mark in bands names where (`ParallelRidges.Rock`), and
+     a high `rock_slope` with ragged `ground_edges` keeps the rest off.
    - A landlocked biome still names a beach; keep the land well over `beach_top` everywhere, deepest cut included.
    - A recipe's `OVERLAYS` draw on generators seeded after its groups, so a group added after them moves their bytes.
      Borrow a picture rather than add a group to a recipe that has overlays.
