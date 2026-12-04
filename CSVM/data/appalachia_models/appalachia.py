@@ -6,6 +6,7 @@ locomotive with its tender). Each has a wreck and a far stand-in and stands as a
 GeneratedModels. The powerhouse file adds an empty node, smoke0, at the stack's mouth.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder appalachia_models -Species appalachia.
+The set pieces (viaduct, tunnel, dam and their works) are setpieces.py's, on this module's blocks.
 Writes models/<model>.glb.bin and, per model, its baked texture set: ap_<model>.jpg.bin (colour),
 ap_<model>_n.jpg.bin (the Enhanced normal map, half size) and ap_<model>_wreck.jpg.bin; with
 --render the contact-sheet cells.
@@ -1871,4 +1872,6 @@ def main():
         appalachia_render.render_all(built, os.path.join(args.render, "appalachia"), mats, MINE, TRACKS)
 
 
-main()
+# setpieces.py imports this module for its building blocks; Blender runs a --python script as __main__.
+if __name__ == "__main__":
+    main()

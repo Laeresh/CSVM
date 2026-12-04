@@ -98,6 +98,7 @@ sky in this plan.
 | 30 | Do the coal-town models pass | **Pass, keep building.** Judged on E11's game sheets on flat test ground with no town placed. They are judged again standing in a town with forest, track and smoke around them |
 | 31 | The rail tunnel's bore | **Both sizes, rolled per world, about half each.** A 40 m bore passes every plane (the Balmoral, 27.2 m of span, with 6.4 m a side); a 24 m bore passes the fighters and not the Firebrand, the Warhawk or the Balmoral. The user, asked to pick one: "Can we do both?". The portal's size tells a pilot which it is |
 | 32 | The viaduct's height | **The rail crosses 30 m over the river** on stone arches of 40 m clear span, the Balmoral with 6.3 m a side. F17 raises the rail from B6's 20 m: about 670 m more approach at each end at the 1.5 % grade |
+| 33 | Does the forest cover pass | **Pass, keep building.** Judged on C8's game frames at 5120x1440 with river, rail and rock in view, 3D Scenery on Extreme. It is judged again with towns, sky and mist, and on the Deck |
 
 ## ⚠ Read this before implementing anything
 
@@ -225,7 +226,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ The generator with photo materials, and the coal-town set
 12. ☐ Farm, lumber-camp and hideout models
-13. ☐ Set-piece models: viaduct, tunnel portals, dam
+13. ☑ Set-piece models: viaduct, tunnel portals, dam
 21. ☐ Our own flak battery and sortie dump (#470)
 22. ☐ Our own explosion, fire, smoke and debris effects (#455)
 
@@ -838,8 +839,7 @@ own menu button, so none is the forest's. Nothing was seen in a headset. Picture
 `Z:\CSVM\.scratchKeep\appalachia-brief\c8\`.
 
 **Open, for the verdict or a later item.**
-- The user's verdict on the forest with river, rail and rock in view is owed, on the desktop and on
-  the Deck.
+- The user passed the forest on the desktop (decision 33); the look on the Deck is owed.
 - Off was cut back to hold 16.6 ms on the Deck, and the cut applies on every machine: stand-ins end at
   700 m and thin from 150 m, so distant fencerows and river strips vanish and a far flank is canopy
   surface alone. One of two Deck rounds at the crest still read 16.7 ms.
@@ -1065,7 +1065,76 @@ on every map.
 
 **⚠ Traps.** A bank barn is built into a slope; give it a level variant, since yards are levelled.
 
-## E13 ☐ Set-piece models: viaduct, tunnel portals, dam
+## E13 ☑ Set-piece models: viaduct, tunnel portals, dam
+
+**Landed.** The set pieces are kits of whole pieces in files, written by
+`CSVM/data/appalachia_models/setpieces.py` on E11's pipeline, and `SetPieceKit` turns a span into the
+list of pieces and their places. The viaduct is stone, with semicircular arches of 40 m clear span on a
+45 m pitch: a bay, piers of 4 to 32 m in 4 m steps, a starling for a pier in the river, and an abutment
+with raked wing walls. The tunnel has two bores (decision 31), 40 m wide with its crown at 22 m and 24
+m wide with its crown at 15 m: a portal each (the large one with a tall parapet, pilasters and a double
+ring, the small one plain), a 48 m mouth lining behind each portal and a deep lining between. The
+lining's inside is a self-lit node with its light baked in: a soot-black crown, dark brick, daylight
+falling off over 60 to 80 m from a mouth, a lamp at a refuge niche every 12 m on alternating walls with
+a pool on wall and floor. Its outer shell casts the sun's shadow, so the bore is shaded without ground
+over it. The dam is pale weathered concrete with lift lines, joints and streaks: blocks of 10 to 50 m,
+a four-bay gated spillway with a stilling basin, an abutment with a stair, an intake tower, a crest
+road with parapet and lamps. The landmark pieces have no hit points and no wreck (decision 12). Their
+works are destructibles with a wreck and a far stand-in each: `hydro_powerhouse` (three penstocks from
+the dam's face), `transformer_yard`, `pylon`, `signal_box`, `tool_house`, `vent_house` and `tie_stack`.
+61 files, 8.1 MB; three more Poly Haven CC0 photos are listed in `MATERIALS.md`.
+
+**The two questions the item opened with.** The largest plane is the Balmoral, 27.2 m of span and 9.4 m
+tall, read from the flight models' boxes; the Warhawk is 21.9 m and the Firebrand 19.4 m. An arch
+passes it with 6.3 m a side at the rail's 30 m (decision 32), the large bore with 6.4 m; the small bore
+passes Kestrel, Peacemaker, Avenger, Brigand, Fury, Bloodhawk and the Autogyro with 3 m or more a side.
+A model cannot be built per world: the loader reads fixed files, so a set piece is assembled from
+whole pieces and the remainder of a span goes to the bank or the cutting.
+
+**What F17 reads, and must still do.**
+- `SetPieceKit.Viaduct(length, ground, water)`, `Tunnel(length, small)`, `Dam(crest, ground)`, `Toe`,
+  `Assembly` (the debug sets), each a list of `Piece(Model, Along, Across, Y, Heading)`; a piece is
+  placed by its own origin through `PlacedObject`'s `Origin` flag. `--debug-models` stands `viaduct`
+  (30 m), `viaduct20`, `viaduct40`, `tunnel`, `tunnel_small` and `dam`.
+- The rail: `GeneratedRail.ViaductAbove` 18 to 28 for a formation 30 m over the water, and
+  `GeneratedRailTests`' height range with it; the span stays straight and level, since whole bays
+  leave a 0.7 m gap at the parapet on a 300 m curve; `rail_tunnel_depth` above the bore's height plus
+  cover.
+- The ground: its triangles removed inside the bore at each portal, opened under the dam, the lake
+  flooded, the fan house stood on the ridge over the bore, the bore's size rolled per world.
+- Light: `SetPieceKit.LampsOf` and `Lamps` answer the lamp points (the files' `lampN` nodes). Real
+  lights go through `WorldLights.AddSource`, which ranks the nearest and lights planes and rolling
+  stock in both graphics modes; a start is colour (1.0, 0.80, 0.46), range 3 to 10, scalar 0.5,
+  submitted within about 150 m of a viewer. The lining ignores scene light, so its baked pools stay.
+  The sky's ambient light still reaches a plane inside, and original graphics has no sun shadow: an
+  object inside is dimmed through `SceneBuilder.TintParam` per instance.
+- Wires: the pylon's `wire0` to `wire6` nodes. Smoke: the fan house's `smoke0`.
+- Hit points, all TUNE: powerhouse 150, transformer yard 60, pylon 40, signal box 40, tool house 20,
+  `vent_house` 60, tie stack 15.
+
+**Verified.** E11's committed files are unchanged. `SetPieceKitTests` holds the kits' sums, the lamp
+rhythm through both bores and the files' lamp nodes. On the merged tree the default unit tier passes
+(10,065) with the release-tier sweeps of the neighbouring classes (16) and the engine suite
+`generated-models`, which casts rays through an arch and a bore, with no engine error. A boxcar 150 m
+inside the bore is shaded under Enhanced with no sun patch on the ballast. Triangles near and far:
+viaduct bay 2,282 / 58, portal 1,274 and 902 / 67, a lining 60 / 36 with 1,250 to 2,414 self-lit, dam
+block 460 to 766 / 60, spillway 1,109 / 78, abutment 2,187 / 33, intake 3,362 / 20, powerhouse 3,258 /
+90, transformer yard 3,210 / 70, pylon 3,424 / 44. Far meshes have no end range. The orchestrator
+reviewed two rounds of sheets and sent the first back: a dam that read as a brown earth ramp, a bore
+lit like a bright brick hall, ziggurat wing walls, a large portal with no presence. No frame time was
+measured; nothing was run on the Deck or in a headset. Pictures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\e13\` (`sheet.jpg`, `montage.jpg`, `pairs.jpg`, `reference.jpg`).
+
+**Open, for the verdict or a later item.**
+- The user's verdict on the sheets is owed, and the flight through an arch and each bore in a live
+  session (the suite has ray probes only).
+- A dam block is 460 to 766 triangles, under the detail of the works; the detail is in the spillway,
+  abutment and intake.
+- The bore's walls read reddish brown, and from 150 m a mouth shows a dim lit inside, not a black hole.
+- At 4 km the dam is a pale strip and the viaduct is faint.
+- The dam was shot on dry ground and the tunnel with no ridge over it.
+
+**Original approach (kept for reference).**
 
 **Goal.** A many-arched stone or concrete viaduct, a tunnel's two portals with its lining, and a
 concrete dam with its powerhouse, transformer yard and pylons, each built to fit the span or valley it
@@ -1078,8 +1147,6 @@ for small planes and a larger plane crashed in it.
 dam takes a crest length and a height; the tunnel takes a length. Produce a small set of sizes the
 placer picks from, or build per world if the loader allows. The landmarks have no wreck; their works
 (powerhouse, pylons, signal box, water tower, portal works) are separate destructible models.
-<TODO: the largest plane's span and the arch and bore clearances that follow; whether models can be
-built per world or must come from a fixed set of sizes>
 
 **Model recommendation.** high.
 

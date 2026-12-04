@@ -429,7 +429,7 @@ Two death-sequence shapes the registry's per-instance state has to track beyond 
 Our generated models (`data/plains_models`, and the coal town in `data/appalachia_models`) are no chapter object, so no shipped definition binds
 them. `GeneratedModels.Wire` registers a definition built in code on each placed root with
 `Destructibles.Register`, after the bootstrap, as `ZeppelinRuntime` registers a zone it has no def
-for. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
+for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModels.Stands`) has no hit points and takes none. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
 `LOCAL_NODES_ONLY` so every name resolves inside its own model:
 
 - `RESET_STATE`: `pm_healthy` ACTIVE, `pm_destroyed` INACTIVE.

@@ -18,7 +18,7 @@ internal static class GeneratedModelSuites
         + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model "
         + "and swaps the colliders; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
         + "crate stack's blast kills a crate beside it; the debris comes to rest; the fly-through barn's passage meets no "
-        + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; and every effect a model names is a bound world effect in C2's and C3's programs")]
+        + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; and every effect a model names is a bound world effect in C2's and C3's programs")]
     internal static void GeneratedModelsDie(TestContext ctx)
     {
         ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/crate.glb.bin"), $"the generated model files (a repo checkout's)");
@@ -60,9 +60,13 @@ internal static class GeneratedModelSuites
                 ctx.Check(false, $"the placed models wire");
                 return;
             }
-            ctx.Same(builder.Placed.Count, models.Models.Count, $"models registered as destructibles");
-            foreach (var live in models.Models.Take(names.Count))
+            int landmarks = builder.Placed.Count(p => GeneratedModels.Stands(p.Model));
+            ctx.Same(builder.Placed.Count - landmarks, models.Models.Count, $"models registered as destructibles, {landmarks} landmark(s) not");
+            foreach (var live in models.Models.Where(l => l.Placed.Index < names.Count))
                 Die(ctx, runtime, models, live, routed);
+            foreach (var placed in builder.Placed.Where(p => GeneratedModels.Stands(p.Model)))
+                Landmark(ctx, (Node3D)stage.FindChild(placed.Root, recursive: true, owned: false), placed.Model);
+            Openings(ctx, stage, builder);
             Derelict(ctx, gamez, builder);
             Chain(ctx, runtime, models);
             Passage(ctx, models);
@@ -150,6 +154,53 @@ internal static class GeneratedModelSuites
         models.Step(0.5f);
         ctx.Check(waits && crate.Pool.Status == DestructibleRegistry.State.Destroyed,
             $"the crate stack's blast kills the crate 8 m off after its delay (crate {crate.Pool.Status}, HP {crate.Pool.Health})");
+    }
+
+    // A landmark stands for good: its hulls solid and hidden, its near and far meshes handing over, its bore self-lit.
+    private static void Landmark(TestContext ctx, Node3D anchor, string name)
+    {
+        var healthy = (Node3D)anchor.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false);
+        var standing = Shapes(healthy);
+        var hulls = Meshes(healthy).Where(m => m.GetParent().Name.ToString().Contains("collision", StringComparison.Ordinal)).ToList();
+        var near = Meshes(anchor).Where(m => m.GetParent().Name == "pm_near").ToList();
+        var far = Meshes(anchor).Where(m => m.GetParent().Name == "pm_far").ToList();
+        var unlit = Meshes(anchor).Where(m => m.GetParent().Name == "pm_unlit").ToList();
+        ctx.Check(healthy.IsVisibleInTree() && standing.Count > 0 && standing.All(s => !s.Disabled) && hulls.All(m => !m.Visible)
+                && near.Count == 1 && far.Count == 1 && near[0].VisibilityRangeEnd == GeneratedModels.LodMetres
+                && far[0].VisibilityRangeBegin == GeneratedModels.LodMetres && unlit.All(m => m.VisibilityRangeEnd == 0f),
+            $"{name} stands as a landmark: {standing.Count} hull shape(s) solid and hidden, near and far at {GeneratedModels.LodMetres} m, {unlit.Count} self-lit mesh(es) at every distance");
+    }
+
+    // Rays through a viaduct bay's arch and down a tunnel lining's bore, in each model's frame. The openings meet no
+    // collider; the masonry over and round them does.
+    private static void Openings(TestContext ctx, Node3D stage, GeneratedModels.Builder builder)
+    {
+        List<Vector3> Faces(string model)
+        {
+            var anchor = (Node3D)stage.FindChild(builder.Placed.First(p => p.Model == model).Root, recursive: true, owned: false);
+            var faces = new List<Vector3>();
+            foreach (var shape in Shapes((Node3D)anchor.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false)))
+            {
+                if (shape.Shape is ConcavePolygonShape3D concave)
+                    faces.AddRange(concave.GetFaces());
+            }
+            return faces;
+        }
+
+        var bay = Faces("viaduct_bay");
+        var arch = new[] { (-14f, -21f), (-14f, -12f), (0f, -21f), (0f, -12f), (0f, -6f), (14f, -21f), (14f, -12f) };
+        int open = arch.Count(p => !Hits(bay, new Vector3(p.Item1, p.Item2, -12f), new Vector3(p.Item1, p.Item2, 12f)));
+        bool deck = Hits(bay, new Vector3(0f, -1.5f, -12f), new Vector3(0f, -1.5f, 12f));
+        ctx.Check(bay.Count > 0 && open == arch.Length && deck,
+            $"a viaduct bay's 40 m arch meets no collider ({open} of {arch.Length} rays clear), its spandrels over the crown do ({deck})");
+
+        var bore = Faces("tunnel_lining");
+        var inside = new[] { (-14f, 2f), (-14f, 7f), (0f, 2f), (0f, 10f), (0f, 18f), (14f, 2f), (14f, 7f) };
+        open = inside.Count(p => !Hits(bore, new Vector3(-5f, p.Item2, p.Item1), new Vector3(30f, p.Item2, p.Item1)));
+        bool crown = Hits(bore, new Vector3(12f, 10f, 0f), new Vector3(12f, 40f, 0f));
+        bool wall = Hits(bore, new Vector3(12f, 4f, 0f), new Vector3(12f, 4f, 40f));
+        ctx.Check(bore.Count > 0 && open == inside.Length && crown && wall,
+            $"the 40 m bore meets no collider down its length ({open} of {inside.Length} rays clear), its crown and wall do (crown {crown}, wall {wall})");
     }
 
     // Rays down the barn's length through its passage, in the model's own frame, against its hull faces.

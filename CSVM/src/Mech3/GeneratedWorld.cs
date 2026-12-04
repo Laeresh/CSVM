@@ -1779,8 +1779,10 @@ public static class GeneratedWorld
     public readonly record struct Borrowing(string Chapter, string Texture, bool TakesOver);
 
     /// <summary>A tile object where the solve laid it: <see cref="SeamTiles.TileObject"/>'s kind, name, heading
-    /// and radius, at <see cref="Position"/> on the ground under its middle.</summary>
-    public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius, string? Chapter = null);
+    /// and radius, at <see cref="Position"/> on the ground under its middle. A set piece's <see cref="Origin"/> stands
+    /// its model's own origin exactly at the position, for pieces that meet at set heights (<see cref="SetPieceKit"/>).</summary>
+    public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius, string? Chapter = null,
+        bool Origin = false);
 
     /// <summary>A landmark the grid lays for a mission to name: a <see cref="VolcanoKind"/> at its vent or a dormant
     /// <see cref="ConeKind"/> at its top, on the ground. The <see cref="Radius"/> is its foot's. A dormant cone's top or

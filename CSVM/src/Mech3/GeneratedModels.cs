@@ -46,6 +46,9 @@ public sealed partial class GeneratedModels : Node
     // The far meshes' node names, the standing model's and the wreck's.
     private const string FarName = "pm_far", WreckFarName = "pm_wreck_far";
 
+    // A set piece's self-lit mesh, drawn at every distance.
+    private const string UnlitName = "pm_unlit";
+
     // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
     private const float BlastDelay = 0.3f;
 
@@ -56,6 +59,9 @@ public sealed partial class GeneratedModels : Node
         new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
 
     private static readonly ModelEffects Prop = Building with { Death = new[] { "small_fireball", "large_black_smokeball" } };
+
+    // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
+    private static readonly Spec Landmark = new(0f, 0f, 0f, Building, true);
 
     // Hit points, blast and effects per model, the one place each names its effects. Hit points follow the
     // comparable chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models").
@@ -90,6 +96,41 @@ public sealed partial class GeneratedModels : Node
         ["boxcar"] = new(20f, 0f, 0f, Prop, true),
         ["caboose"] = new(20f, 0f, 0f, Prop, true),
         ["locomotive"] = new(40f, 20f, 15f, Building, true),
+        // The set pieces' works, all TUNE; the landmarks they serve stand.
+        ["hydro_powerhouse"] = new(150f, 0f, 0f, Building, true),
+        ["transformer_yard"] = new(60f, 25f, 15f, Building, true),
+        ["pylon"] = new(40f, 0f, 0f, Building, true),
+        ["signal_box"] = new(40f, 0f, 0f, Building, true),
+        ["tool_house"] = new(20f, 0f, 0f, Prop, true),
+        ["vent_house"] = new(60f, 0f, 0f, Building, true, new Vector3(-3.2f, 16f, -5.4f)),
+        ["tie_stack"] = new(15f, 0f, 0f, Prop, true),
+        ["viaduct_bay"] = Landmark,
+        ["viaduct_pier_4"] = Landmark,
+        ["viaduct_pier_8"] = Landmark,
+        ["viaduct_pier_12"] = Landmark,
+        ["viaduct_pier_16"] = Landmark,
+        ["viaduct_pier_20"] = Landmark,
+        ["viaduct_pier_24"] = Landmark,
+        ["viaduct_pier_28"] = Landmark,
+        ["viaduct_pier_32"] = Landmark,
+        ["viaduct_starling"] = Landmark,
+        ["viaduct_abutment"] = Landmark,
+        ["tunnel_portal"] = Landmark,
+        ["tunnel_portal_small"] = Landmark,
+        ["tunnel_lining"] = Landmark,
+        ["tunnel_lining_small"] = Landmark,
+        ["tunnel_lining_mouth"] = Landmark,
+        ["tunnel_lining_mouth_small"] = Landmark,
+        ["dam_block_10"] = Landmark,
+        ["dam_block_20"] = Landmark,
+        ["dam_block_30"] = Landmark,
+        ["dam_block_40"] = Landmark,
+        ["dam_block_50"] = Landmark,
+        ["dam_spillway_30"] = Landmark,
+        ["dam_spillway_40"] = Landmark,
+        ["dam_spillway_50"] = Landmark,
+        ["dam_abutment"] = Landmark,
+        ["dam_intake"] = Landmark,
     };
 
     private readonly AnimRuntime _runtime;
@@ -141,6 +182,10 @@ public sealed partial class GeneratedModels : Node
     /// <summary>The hit points a model is registered with.</summary>
     public static float HealthOf(string model) => Specs[BaseOf(model)].Health;
 
+    /// <summary>Whether <paramref name="model"/> is a set piece's landmark, which has no hit points and is never
+    /// registered as a destructible.</summary>
+    public static bool Stands(string model) => Specs[BaseOf(model)].Health <= 0f;
+
     /// <summary>The point in <paramref name="model"/>'s frame a standing smoke effect rises from (the powerhouse stack's
     /// mouth, its file's <c>smoke0</c> node), or null.</summary>
     public static Vector3? SmokeOf(string model) => Specs[BaseOf(model)].Smoke;
@@ -156,8 +201,9 @@ public sealed partial class GeneratedModels : Node
 
     /// <summary>A row of <paramref name="names"/> standing side by side from <paramref name="at"/> along +x, each
     /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>. A complex's
-    /// name stands its parts at their offsets (<see cref="Complexes"/>). <c>model@dx:dz</c> stands off the row, at the
-    /// last entry's point plus (dx, dz).</summary>
+    /// name stands its parts at their offsets (<see cref="Complexes"/>). A set piece's name stands its assembly from
+    /// <see cref="SetPieceKit.Assembly"/>, run along +x. <c>model@dx:dz</c> stands off the row, at the last entry's
+    /// point plus (dx, dz).</summary>
     public static List<GeneratedWorld.PlacedObject> Row(IEnumerable<string> names, Vector2 at, float gap,
         Func<float, float, float> ground)
     {
@@ -173,6 +219,20 @@ public sealed partial class GeneratedModels : Node
                 if (d.Length == 2 && float.TryParse(d[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float dx)
                     && float.TryParse(d[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float dz) && Specs.ContainsKey(BaseOf(name)))
                     row.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name, new Vector3(last.X + dx, ground(last.X + dx, last.Y + dz), last.Y + dz), 0f, 8f));
+                continue;
+            }
+            float start = x;
+            if (SetPieceKit.Assembly(name, s => ground(start + s, at.Y)) is { } set)
+            {
+                foreach (var p in set.Pieces.Where(p => Specs.ContainsKey(BaseOf(p.Model))))
+                {
+                    float px = x + p.Along, pz = at.Y + p.Across;
+                    row.Add(float.IsNaN(p.Y)
+                        ? new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(px, ground(px, pz), pz), p.Heading, 8f)
+                        : new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(px, set.Datum + p.Y, pz), p.Heading, 8f, Origin: true));
+                }
+                last = new Vector2(x, at.Y);
+                x += set.Length + gap;
                 continue;
             }
             var parts = (Complexes.TryGetValue(name, out var complex) ? complex : new[] { (Model: name, Offset: Vector2.Zero) })
@@ -302,6 +362,8 @@ public sealed partial class GeneratedModels : Node
             HideHulls(anchor);
             Lod(anchor);
             var spec = Specs[BaseOf(p.Model)];
+            if (spec.Health <= 0f)
+                continue;
             if (!defs.TryGetValue(p.Model, out var def))
                 defs[p.Model] = def = DefinitionFor(p.Model, spec, Footprint(p.Model)?.Size.Y ?? 4f);
             var pool = runtime.Destructibles.Register(def, anchor, spec.Health);
@@ -591,7 +653,8 @@ public sealed partial class GeneratedModels : Node
             int healthy = Group(HealthyName, true,
                 Node("pm_near", o.Name, stand, "near0", false, false),
                 Node("pm_collision", o.Name, stand, "collision", false, true),
-                Node(FarName, o.Name, stand, "far", false, false));
+                Node(FarName, o.Name, stand, "far", false, false),
+                Node(UnlitName, o.Name, stand, "unlit", false, false));
             var destroyedChildren = new List<int?>
             {
                 Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
@@ -603,7 +666,8 @@ public sealed partial class GeneratedModels : Node
             int destroyed = Group(DestroyedName, false, destroyedChildren.ToArray());
             int site = Group(SiteName, true);
             string name = $"pm_{o.Name}_{index}";
-            var root = new GameZNode { Kind = "Object3d", Name = name, Index = _gamez.Nodes.Count, Local = GeneratedWorld.Stand(box, o, ground) };
+            var local = o.Origin ? new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(o.Heading)), o.Position) : GeneratedWorld.Stand(box, o, ground);
+            var root = new GameZNode { Kind = "Object3d", Name = name, Index = _gamez.Nodes.Count, Local = local };
             root.Children.AddRange(new[] { healthy, destroyed, site });
             _gamez.Nodes.Add(root);
             Placed.Add(new Placed(o.Name, name, index));
@@ -632,7 +696,10 @@ public sealed partial class GeneratedModels : Node
                 if (picked.Count == 0)
                     return null;
                 var centre = recentre ? picked.SelectMany(p => p.Points).Aggregate(Vector3.Zero, (s, p) => s + p) / picked.Sum(p => p.Points.Length) : Vector3.Zero;
-                _gamez.Meshes.Add(MeshOf(picked, twins, centre));
+                var mesh = MeshOf(picked, twins, centre);
+                // A tunnel's bore is out of the sun: it draws self-lit at its baked shade (setpieces.py).
+                mesh.Lighting = prefix != "unlit";
+                _gamez.Meshes.Add(mesh);
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, centre);
             }
             var node = new GameZNode
