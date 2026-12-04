@@ -112,5 +112,23 @@
   "trees": {
     "belt_share": 0, "farm_belt_share": 0, "rows_min": 0, "rows_max": 0, "row_metres": 0, "tree_metres": 0, "offset_metres": 0,
     "track_clear": 0, "max_slope": 0, "yard_trees_min": 0, "yard_trees_max": 0, "dead_min": 0, "dead_max": 0
+  },
+  "forest": {
+    "models": "", "seed_share": 0, "spacing": 0, "min_spacing": 0, "gap_block": 0, "gap_share": 0,
+    "crest_pine": 0, "hollow_hemlock": 0, "pine_clump_metres": 0, "snag_gain": 0, "rock_pine": 0, "rock_wobble": 0,
+    "rock_margin": 0, "rock_keep": 0, "patch_metres": [0, 0, 0], "class_hue": [0, 0, 0, 0], "class_value": [0, 0, 0, 0],
+    "jitter": 0, "conifer_jitter": 0, "age_metres": [0, 0], "age_spread": 0, "riparian_pale": 0,
+    "floor_window": 0, "open_below": 0, "edge_soft": 0, "slope_lift": 0, "fray_metres": 0, "fray_depth": 0,
+    "woodlot_metres": 0, "woodlot_share": 0, "fencerow_share": 0, "fencerow_along": 0, "fencerow_across": 0,
+    "fencerow_width": 0, "riparian_metres": 0, "brush_share": 0, "bank_clear": 0, "rail_clear": 0, "siding_clear": 0,
+    "span_clear": 0, "pad_clear": 0, "pin_clear": 0, "cuts_min": 0, "cuts_max": 0, "cut_min": 0, "cut_max": 0,
+    "cut_slope_min": 0, "cut_slope_max": 0, "cut_near": 0, "cut_rag": 0, "cut_young": 0, "cut_stumps": 0,
+    "cut_slash": 0, "hero_metres": [0, 0, 0, 0, 0], "mid_metres": [0, 0, 0, 0, 0], "mid_fade": 0,
+    "stand_metres": [0, 0, 0, 0, 0], "crest_metres": [0, 0, 0, 0, 0],
+    "thin_metres": [0, 0, 0, 0, 0], "thin_keep": 0, "surface_metres": [0, 0, 0, 0, 0],
+    "surface_far_metres": [0, 0, 0, 0, 0], "sheet_metres": [0, 0, 0, 0, 0],
+    "grade": [0, 0, 0, 0], "light": [0, 0, 0, 0], "bark": [0, 0, 0], "facing": 0, "snag_shade": 0,
+    "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,
+    "surface_tint": [0, 0, 0], "litter_dark": 0, "cut_pale": 0
   }
 }

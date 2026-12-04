@@ -55,7 +55,11 @@ HICKORY_BARK = ((0.08, 0.075, 0.07), (0.20, 0.19, 0.175), (0.33, 0.31, 0.29))
 POPLAR_BARK = ((0.10, 0.10, 0.09), (0.25, 0.245, 0.225), (0.38, 0.37, 0.34))
 PINE_BARK = ((0.09, 0.07, 0.06), (0.23, 0.18, 0.14), (0.35, 0.28, 0.22))
 HEMLOCK_BARK = ((0.10, 0.07, 0.06), (0.23, 0.17, 0.14), (0.34, 0.26, 0.21))
-SNAG_BARK = ((0.20, 0.195, 0.18), (0.50, 0.49, 0.46), (0.68, 0.67, 0.63))
+# Old silvered chestnut wood in shade: grey-brown, darker than a pale grey, so the bark tint lifts it to a dead grey
+# tree and not a white spot on the canopy.
+SNAG_BARK = ((0.07, 0.065, 0.06), (0.33, 0.31, 0.285), (0.52, 0.505, 0.47))
+# The snag's bark cell from this v up is a step darker: its limbs and spikes sample it, the trunk the rest.
+LIMB_V = 0.72
 
 # Leaf shapes: length in texels of a 256 cell, width over length, the outline (oak lobes, maple points).
 LEAF = {
@@ -348,6 +352,25 @@ def bark(rng, cols):
     return shade(cols, v), np.ones((C, C), np.float32)
 
 
+def snag_bark(rng):
+    """Weathered dead wood: fine grain streaks and long dark cracks along the trunk (v), broad blotches of darker
+    weathering, and the band from LIMB_V up darker still for the limbs."""
+
+    def streaks(passes, n):
+        g = blob_noise(rng, C, 0)
+        for _ in range(n):
+            g = (g + np.roll(g, 1, 0) + np.roll(g, -1, 0)) / 3
+        for _ in range(passes):
+            g = (g + np.roll(g, 1, 1) + np.roll(g, -1, 1)) / 3
+        return g / g.std()
+
+    fine, crack = streaks(0, 40), streaks(1, 200)
+    v = 0.5 + 0.2 * fine + 0.12 * blob_noise(rng, C, 8)
+    v = np.where(crack < -1.5, 0.04, v)
+    v[int(LIMB_V * C):] *= 0.8
+    return shade(SNAG_BARK, v), np.ones((C, C), np.float32)
+
+
 def atlas(cells, coloured=None):
     """The 512 atlas from {cell: (rgb or value, alpha)}. A cell's clear texels take its leaves' mean, so its mips keep
     their colour; values quantised to 1/48 so the PNG stays small."""
@@ -409,8 +432,9 @@ def cell_uv(cell, u, v):
     return cell[0] + 0.004 + 0.492 * u, cell[1] + 0.004 + 0.492 * v
 
 
-def tube(m, pts, radii, sides, tip=None):
-    """A bark tube along pts, radius per point, UVs round the bark cell and up it; tip closes it to a point."""
+def tube(m, pts, radii, sides, tip=None, vr=(0.0, 1.0)):
+    """A bark tube along pts, radius per point, UVs round the bark cell and up it over vr; tip closes it to a point."""
+    cell_uv_v = lambda u, t: cell_uv(WOOD, u, vr[0] + (vr[1] - vr[0]) * t)  # noqa: E731
     total = sum((pts[i + 1] - pts[i]).length for i in range(len(pts) - 1)) or 1.0
     rings, s_prev, acc = [], None, 0.0
     for i, (p, r) in enumerate(zip(pts, radii)):
@@ -430,15 +454,15 @@ def tube(m, pts, radii, sides, tip=None):
         for k in range(sides):
             j = (k + 1) % sides
             u0, u1 = k / sides, (k + 1) / sides
-            m.face([ra[k], ra[j], rb[j], rb[k]], [cell_uv(WOOD, u0, ta), cell_uv(WOOD, u1, ta), cell_uv(WOOD, u1, tb),
-                                                  cell_uv(WOOD, u0, tb)])
+            m.face([ra[k], ra[j], rb[j], rb[k]], [cell_uv_v(u0, ta), cell_uv_v(u1, ta), cell_uv_v(u1, tb),
+                                                  cell_uv_v(u0, tb)])
     if tip is not None:
         last = rings[-1][0]
         t = m.vert(tip, (tip - pts[-1]).normalized())
         for k in range(sides):
             j = (k + 1) % sides
-            m.face([last[k], last[j], t], [cell_uv(WOOD, k / sides, 0.9), cell_uv(WOOD, (k + 1) / sides, 0.9),
-                                           cell_uv(WOOD, (k + 0.5) / sides, 1.0)])
+            m.face([last[k], last[j], t], [cell_uv_v(k / sides, 0.9), cell_uv_v((k + 1) / sides, 0.9),
+                                           cell_uv_v((k + 0.5) / sides, 1.0)])
 
 
 def curve(a, b, lift, n):
@@ -765,13 +789,15 @@ def snag(sp, mat, name, tier, crng):
     # Bark plates: the radius steps in and out up the trunk; a flared foot.
     radii = [r0 * (1 - t) + r1 * t + (0.25 * r0 if t == 0 else 0) + (0.03 * rng.uniform(-1, 1) if tier == "hero" else 0)
              for t in np.linspace(0, 1, rings)]
-    tube(m, [axis(z) for z in zs], radii, n)
+    limb_v = (LIMB_V + 0.02, 1.0)
+    tube(m, [axis(z) for z in zs], radii, n, vr=(0.0, LIMB_V - 0.02))
     if tier != "far":
         # The split top: two jagged spikes off the broken trunk.
         for k, ln in enumerate(sp["spikes"]):
             off = Vector((math.cos(k * 2.6 + 0.4), math.sin(k * 2.6 + 0.4), 0)) * r1 * 0.45
             a = axis(h) + off
-            tube(m, [a - UP * 0.4, a], [r1 * 0.5, r1 * 0.42], 4 if tier == "hero" else 3, tip=a + UP * ln + off * 0.8)
+            tube(m, [a - UP * 0.4, a], [r1 * 0.5, r1 * 0.42], 4 if tier == "hero" else 3, tip=a + UP * ln + off * 0.8,
+                 vr=limb_v)
     for i, (z, ln, rise) in enumerate(sp["limbs"]):
         if tier == "far" and i % 2:
             continue
@@ -781,12 +807,12 @@ def snag(sp, mat, name, tier, crng):
         b = a + d * ln
         lr = r1 * 0.55
         if tier == "hero":
-            tube(m, curve(a, b, 0.06, 3), [lr, lr * 0.8, lr * 0.6], 5)
+            tube(m, curve(a, b, 0.06, 3), [lr, lr * 0.8, lr * 0.6], 5, vr=limb_v)
             if ln > 2.5:
                 e = b + (d + Vector(tuple(rng.uniform(-0.6, 0.6, 3)))).normalized() * 1.1
-                tube(m, [b, e], [lr * 0.55, lr * 0.3], 4)
+                tube(m, [b, e], [lr * 0.55, lr * 0.3], 4, vr=limb_v)
         else:
-            tube(m, [a, b], [lr, lr * 0.6], 3)
+            tube(m, [a, b], [lr, lr * 0.6], 3, vr=limb_v)
     return m.obj(name, mat)
 
 
@@ -837,7 +863,7 @@ def main():
     tiers("hemlock", ["hemlock"], hemlock, {"hemlock": HEMLOCK})
 
     rng = np.random.default_rng(SNAGS["chestnut"]["seed"] + 500)
-    mats["chestnut"] = materials("chestnut", atlas({WOOD: bark(rng, SNAG_BARK)}))
+    mats["chestnut"] = materials("chestnut", atlas({WOOD: snag_bark(rng)}))
     tiers("chestnut", ["chestnut", "chestnut2"], snag, SNAGS)
 
     folder = os.path.join(args.out, args.chapter)

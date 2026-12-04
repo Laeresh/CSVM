@@ -122,9 +122,22 @@ public sealed class GeneratedRail
         _sidings.Cast<Siding?>().FirstOrDefault(s => along >= s!.Value.From && along <= s.Value.To && MathF.Sign(side) == s.Value.Side);
 
     /// <summary>Whether a world point lies on the rail's bed: the formation and its shoulder, a siding's beside it. Not over a tunnel.</summary>
-    public bool OnBed(float x, float z) =>
-        Nearest(x, z, HalfWidth + Shoulder + SidingOffset) is { } n && !_tunnels.Any(s => n.Point.Along >= s.From && n.Point.Along <= s.To)
-        && n.Distance <= HalfWidth + Shoulder + (SidingAt(n.Point.Along, n.Side) != null ? SidingOffset : 0f);
+    public bool OnBed(float x, float z)
+    {
+        if (Nearest(x, z, HalfWidth + Shoulder + SidingOffset) is not { } n)
+        {
+            return false;
+        }
+        // A loop, not Any: this is asked per tree, and a capturing lambda allocates on every call.
+        foreach (var s in _tunnels)
+        {
+            if (n.Point.Along >= s.From && n.Point.Along <= s.To)
+            {
+                return false;
+            }
+        }
+        return n.Distance <= HalfWidth + Shoulder + (SidingAt(n.Point.Along, n.Side) != null ? SidingOffset : 0f);
+    }
 
     /// <summary>Whether the rail's earthwork comes within <paramref name="margin"/> metres of a world point.</summary>
     public bool Near(float x, float z, float margin) => Nearest(x, z, Reach + margin) is { } n && n.Distance - Reach < margin;

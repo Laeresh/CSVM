@@ -828,6 +828,19 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   textures are neutral grey and take their crown colour from a per-instance tint; `palette.json`
   beside the models lists each species' share, where it grows, its models by tier, its tint stops
   with their weights, and the atlas quarter that holds the wood, which a tint must leave alone.
+  Its snags are weathered grey-brown with grain streaks and cracks, their limbs a step darker
+  (`SNAG_BARK`, `snag_bark`). A rerun wipes every `.glb.bin` in its output folder, the baked
+  stand-ins included, so to change one species run it with `--out` on a scratch folder and copy
+  that species' files across.
+- `impostors.py` bakes each species' forest stand-in, `<mid>_imp.glb.bin` beside its models, from
+  its hero model: a hexagon of side cards and a level card (14 triangles) carrying the crown's
+  neutral albedo and alpha from six sides and from above, the top view closed between leaf
+  clusters so a canopy seen from above has no holes. Run it headless as
+  `blender -b --factory-startup --python impostors.py -- [--out DIR] [--px 256] [--only SPECIES ...]`;
+  `--only` bakes the named species and leaves the other files' bytes alone.
+- `canopytile.py` renders `canopy_tile.png.bin`, the forest canopy surface's leaf picture (crowns
+  seen from above, tiling), from the middle-tier models at the palette's shares. `GeneratedForest` reads its light and shade
+  only; the crown classes give the colour.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
   exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run

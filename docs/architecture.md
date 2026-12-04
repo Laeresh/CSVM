@@ -92,6 +92,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/ParallelRidges.cs`, a ridge-and-valley world's parallel ridges: one strike a world, asymmetric round-topped crests with saddles, noses and flank hollows over level floors that fall along the valleys, and the crest and floor lines read back for the world layers.
 - `src/Mech3/GeneratedLines.cs`, a generated world's lines: a river routed along the valleys and through water gaps it cuts, its creeks, the regraded floors and carved beds, the bed ribbon drawn over the ground, a level lake behind a dam point, and the queries missions and lanes read.
 - `src/Mech3/GeneratedRail.cs`, a generated world's rail line beside its river: the route, grade and earthwork, creek bridges, sidings, and viaduct and tunnel marks.
+- `src/Mech3/ForestCover.cs`, where a generated world's forest stands: the lattice, the mask (`DensityAt`), the cut-overs and the bands per 3D Scenery word.
+- `src/Mech3/GeneratedForest.cs`, the forest drawn: tiered trees, impostor stand-ins, the canopy surface, leaf litter, the measure tour.
 - `src/Mech3/GeneratedTrack.cs`, the rail line drawn: the track ribbon and its earthwork skirts, sidings, girder bridges and their ground collider.
 - `src/Mech3/GeneratedWater.cs`, the inland water over a generated world's lines and lakes: flowing ribbons with rapids, bars and riffles, lake sheets, and their water colliders.
 - `src/Mech3/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.

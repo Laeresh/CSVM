@@ -112,5 +112,23 @@
   "trees": {
     "belt_share": 0, "farm_belt_share": 0, "rows_min": 0, "rows_max": 0, "row_metres": 0, "tree_metres": 0, "offset_metres": 0,
     "track_clear": 0, "max_slope": 0, "yard_trees_min": 0, "yard_trees_max": 0, "dead_min": 0, "dead_max": 0
+  },
+  "forest": {
+    "models": "APPALACHIA", "seed_share": 1, "spacing": 4.4, "min_spacing": 3.4, "gap_block": 250, "gap_share": 0.3,
+    "crest_pine": 1.6, "hollow_hemlock": 1.4, "pine_clump_metres": 70, "snag_gain": 1, "rock_pine": 0.45, "rock_wobble": 12,
+    "rock_margin": 18, "rock_keep": 0.45, "patch_metres": [280, 110, 60], "class_hue": [0, 0, 0, -13], "class_value": [1, 0.8, 0.9, 0.95],
+    "jitter": 0.1, "conifer_jitter": 0.16, "age_metres": [330, 120], "age_spread": 0.28, "riparian_pale": 0.35,
+    "floor_window": 768, "open_below": 25, "edge_soft": 30, "slope_lift": 60, "fray_metres": 90, "fray_depth": 14,
+    "woodlot_metres": 420, "woodlot_share": 0.18, "fencerow_share": 0.3, "fencerow_along": 520, "fencerow_across": 260,
+    "fencerow_width": 14, "riparian_metres": 85, "brush_share": 0.35, "bank_clear": 2, "rail_clear": 15, "siding_clear": 150,
+    "span_clear": 40, "pad_clear": 60, "pin_clear": 30, "cuts_min": 2, "cuts_max": 4, "cut_min": 300, "cut_max": 900,
+    "cut_slope_min": 0.08, "cut_slope_max": 0.35, "cut_near": 900, "cut_rag": 0.25, "cut_young": 0.25, "cut_stumps": 0.2,
+    "cut_slash": 0.1, "hero_metres": [0, 0, 0, 120, 120], "mid_metres": [0, 275, 350, 350, 350], "mid_fade": 0.7,
+    "stand_metres": [700, 1200, 1600, 1800, 2000], "crest_metres": [700, 2000, 2500, 2700, 3000],
+    "thin_metres": [150, 450, 500, 550, 550], "thin_keep": 0.3, "surface_metres": [500, 800, 1000, 1100, 1100],
+    "surface_far_metres": [1100, 1600, 2000, 2200, 2200], "sheet_metres": [2500, 2500, 3200, 3600, 4000],
+    "grade": [0.88, 1, 0.95, 0.8], "light": [2.8, 0.45, 0.2, 0.8], "bark": [1.35, 1.2, 1.05], "facing": 0.3, "snag_shade": 0.7,
+    "bump": 0.35, "tile_gain": 1.18, "tile_metres": 96, "crown_metres": 7.5, "sheen": 0.3, "sink": 0.35,
+    "surface_tint": [1.04, 1, 0.94], "litter_dark": 0.5, "cut_pale": 1.2
   }
 }

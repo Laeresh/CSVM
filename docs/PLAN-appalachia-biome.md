@@ -214,7 +214,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the forest
 
 7. ☑ Tree models for an early-autumn forest
-8. ☐ The forest cover, and the cut-over slopes
+8. ☑ The forest cover, and the cut-over slopes
 
 ### Wave D, the atmosphere
 
@@ -777,7 +777,82 @@ shares are decision 18; the grey chestnut snag is a dead-tree model.
 **⚠ Traps.** A garish red across a whole ridge was the stated risk of peak autumn; keep red a minority.
 Triangle counts matter more here than on the Plains because C8 draws these by the thousand.
 
-## C8 ☐ The forest cover, and the cut-over slopes
+## C8 ☑ The forest cover, and the cut-over slopes
+
+**Landed.** `ForestCover` holds the forest's mask and every tree's place without the engine, cached per
+grid; `GeneratedForest` streams and draws it. Ridges and upper valley sides are closed forest. Floors
+are meadow with woodlots, ragged fencerows in the strike frame (clumps, gaps over about a third of a
+row, one tree to a thicket wide), a river strip that crowds the outside of a bend and leaves the point
+bar bare, and lone trees; the forest's edge frays by noise. Trees keep off beds and water, the rail
+plus 15 m (tunnels exempt), a siding by 150 m, viaduct and portal clearances, pads, pins, and rock with
+a soft noise-varied margin where pines stand. Two to four cut-overs a world hold young growth, stumps
+and slash over a dull brush-and-litter ground with pale flecks, and are recorded. Trees draw in three
+bands over a canopy surface: `_hero` models to 120 m in 64 m cells, middle models to 350 m in 128 m
+cells, baked stand-ins (three upright cards and a level one, from `impostors.py`) in 256 m cells to 2
+km, 3 km on a cell holding a crest point, thinned past 550 m; the surface runs under and beyond them
+and a sheet takes over from 4 km. Cells build on workers with pooled buffers and reach the scene inside
+a 2 ms main-thread budget. The forest draws with GI off and one cloud-shadow tap a vertex. A `forest`
+group joins the profile (mask and species, floors and edge, clearances, cut-overs, bands, look), all
+zero outside appalachia. The dead chestnuts' bark is darkened (mean 0.215 to 0.079 linear) and a
+stand-in's dark trunk texels take the bark tint.
+
+**Tiers.** The bands follow the 3D Scenery option (`VegetationModelsSetting.Forest`), read each frame,
+so a change applies live. Metres:
+
+| Word | Hero | Middle | Stand-ins | On crest cells | Thinned from | Sheet from |
+|---|---|---|---|---|---|---|
+| off | 0 | 0 | 700 | 700 | 150 | 2,500 |
+| near | 0 | 275 | 1,200 | 2,000 | 450 | 2,500 |
+| far | 0 | 350 | 1,600 | 2,500 | 500 | 3,200 |
+| veryfar | 120 | 350 | 1,800 | 2,700 | 550 | 3,600 |
+| extreme | 120 | 350 | 2,000 | 3,000 | 550 | 4,000 |
+
+On a SteamOS device with the option unset the forest draws Off (rule `default_steamos_forest`,
+decision 27); the chapters keep Near. With Rich vegetation off or under original graphics the canopy
+surface draws alone, from 250 m out.
+
+**What F14, F15, F16 and G18 read.** `ForestCover.DensityAt`, `TreeAt`, `TreesIn`, `CutOverAt`,
+`CutOvers` (the lumber camps' slopes), `Survey` and `BandsFor`. A settlement keeps trees off through
+`pad_clear`, `pin_clear` and `siding_clear`; a new kind of clearing is one more test in
+`ForestCover.Clear`.
+
+**Verified.** The other biomes' 189 mesh hashes are identical on the merged tree, and Plains and C3
+frames under `--det` were pixel-identical before and after. Desktop, a quiet machine, the user's
+options at 5120x1440, median GPU ms of three rounds without forest and on Extreme: valley 9.03 and
+9.45, skyline 8.07 and 8.31, crest 7.50 and 8.68, meadow 8.85 and 9.45, straight down from 400 m 8.90
+and 6.77, banked at 300 m 9.43 and 9.52; a flight line at 100 m/s 8.02 and 8.27 with a p99 of 10.1 ms
+or less. Off and Near cost less than no forest at every pose but the banked one. A crest view on
+Extreme submits 5.0 million primitives. Managed allocation on the flight line is 8.2 MB/s with the
+forest against 4.1 without. Steam Deck at 1280x800, Enhanced with Rich vegetation, GPU ms without
+forest, Off and Near, two rounds: valley 13.1 / 14.0 / 14.7, skyline 11.3 / 12.9 / 15.9, crest 12.5 /
+14.9 and 16.7 / 20.9, meadow 13.7 / 16.4 / 20.0, straight down 10.8 / 12.9 / 14.4, banked 11.3 / 11.8 /
+11.8, flight p99 12.1 / 15.4 / 16.1. `ForestCoverTests` holds the mask's rules and a sweep of seeds 1
+to 8 with a re-solve check in the release tier. On the merged tree the default unit tier passes
+(10,057) with the release-tier sweeps of the generated-world, forest and vegetation classes (16). The
+orchestrator reviewed two rounds of sheets and
+sent the first back: a crest view at 15.9 million primitives and 10 to 18 ms, 184 MB/s of allocation
+on the Deck, fencerows in orchard rows, rectangular thin patches along rock, a bright yellow cut-over,
+black stand-in trunks. A complete battery in the item's worktree moved ten release-only golden shots;
+the same eight Enhanced shots move to the same hashes on main, and the two menu shots carry career's
+own menu button, so none is the forest's. Nothing was seen in a headset. Pictures and logs are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c8\`.
+
+**Open, for the verdict or a later item.**
+- The user's verdict on the forest with river, rail and rock in view is owed, on the desktop and on
+  the Deck.
+- Off was cut back to hold 16.6 ms on the Deck, and the cut applies on every machine: stand-ins end at
+  700 m and thin from 150 m, so distant fencerows and river strips vanish and a far flank is canopy
+  surface alone. One of two Deck rounds at the crest still read 16.7 ms.
+- Near on the Deck runs 20 to 21 ms over a crest and a meadow.
+- Under Off the sandstone patches show as blocky strips on a flank where trees no longer hide them
+  (decision 23).
+- On a machine busy with another agent's captures, Near's flight line stalled for 1.3 to 2.5 s in
+  main-thread script time with forest streaming at 3.8 ms; it did not repeat on the quiet machine and
+  its call was not found.
+- From 400 m straight down part of the view is canopy surface between crowns. A screenshot needs
+  `--det`, so look and cost come from different runs.
+
+**Original approach (kept for reference).**
 
 **Goal.** The ridges and upper valley sides carry a continuous forest: 3D trees inside the near band, a
 canopy that reads as merged crowns from afar with colour varying by height and slope, pines on crests,
@@ -796,9 +871,9 @@ forest is A2's leaf-litter picture, darkened where the canopy is dense. Cut-over
 with their own ground, stumps and brush. The reduced tier shortens the near band and thins the near
 trees.
 
-**Settled by the prototype** (uncommitted in the worktree `ap-c8p`, behind `CSVM_DEBUG_FOREST`; pictures,
-the quiet-run logs and the Deck kit are in `Z:\CSVM\.scratchKeep\appalachia-brief\c8p\`). The item is
-built from it, and decisions 26 and 27 bind it.
+**Settled by the prototype** (pictures, the quiet-run logs and the Deck kit are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c8p\`). The item was built from it, and decisions 26 and 27 bind it.
+Its figures are the prototype's; the landed ones are above.
 - **Technique.** `_hero` models to 120 m, middle models to 350 m in 256 m cells, then baked impostors
   to 2 km (3 km on cells holding a crest point), thinned to 30 % past 550 m, over a canopy surface that
   runs under and beyond them. An impostor is three upright hexagon cards and a level card baked from

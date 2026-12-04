@@ -661,7 +661,12 @@ public sealed class GeneratedLines
     {
         var q = Fold(x, z);
         Nearby? best = null;
-        foreach (var (l, k) in Candidates(q))
+        // The cell's list itself, not Candidates: this is called per tree, and an IEnumerable boxes its enumerator.
+        if (!_cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list))
+        {
+            return null;
+        }
+        foreach (var (l, k) in list)
         {
             var n = Project(_lines[l], k, q);
             best = n.Distance <= within && (best == null || n.Distance < best.Value.Distance) ? n : best;

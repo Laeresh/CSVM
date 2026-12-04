@@ -137,6 +137,8 @@ public sealed record BiomeProfile
 
     public required TreeTune Trees { get; init; }
 
+    public required ForestTune Forest { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -1002,5 +1004,88 @@ public sealed record BiomeProfile
         public required int YardTreesMax { get; init; }
         public required int DeadMin { get; init; }
         public required int DeadMax { get; init; }
+    }
+
+    /// <summary>The forest cover (<see cref="ForestCover"/>, drawn by <see cref="GeneratedForest"/>): where the trees of the
+    /// <see cref="Models"/> folder stand, and how far each 3D Scenery word draws them. A <see cref="SeedShare"/> of 0 lays none. The keys are read in docs/generated-biomes.md.</summary>
+    public sealed record ForestTune
+    {
+        public required string Models { get; init; }
+        public required float SeedShare { get; init; }
+        public required float Spacing { get; init; }
+        public required float MinSpacing { get; init; }
+        public required float GapBlock { get; init; }
+        public required float GapShare { get; init; }
+        public required float CrestPine { get; init; }
+        public required float HollowHemlock { get; init; }
+        public required float PineClumpMetres { get; init; }
+        public required float SnagGain { get; init; }
+        public required float RockPine { get; init; }
+        public required float RockWobble { get; init; }
+        public required float RockMargin { get; init; }
+        public required float RockKeep { get; init; }
+        public required IReadOnlyList<float> PatchMetres { get; init; }
+        public required IReadOnlyList<float> ClassHue { get; init; }
+        public required IReadOnlyList<float> ClassValue { get; init; }
+        public required float Jitter { get; init; }
+        public required float ConiferJitter { get; init; }
+        public required IReadOnlyList<float> AgeMetres { get; init; }
+        public required float AgeSpread { get; init; }
+        public required float RiparianPale { get; init; }
+        public required float FloorWindow { get; init; }
+        public required float OpenBelow { get; init; }
+        public required float EdgeSoft { get; init; }
+        public required float SlopeLift { get; init; }
+        public required float FrayMetres { get; init; }
+        public required float FrayDepth { get; init; }
+        public required float WoodlotMetres { get; init; }
+        public required float WoodlotShare { get; init; }
+        public required float FencerowShare { get; init; }
+        public required float FencerowAlong { get; init; }
+        public required float FencerowAcross { get; init; }
+        public required float FencerowWidth { get; init; }
+        public required float RiparianMetres { get; init; }
+        public required float BrushShare { get; init; }
+        public required float BankClear { get; init; }
+        public required float RailClear { get; init; }
+        public required float SidingClear { get; init; }
+        public required float SpanClear { get; init; }
+        public required float PadClear { get; init; }
+        public required float PinClear { get; init; }
+        public required int CutsMin { get; init; }
+        public required int CutsMax { get; init; }
+        public required float CutMin { get; init; }
+        public required float CutMax { get; init; }
+        public required float CutSlopeMin { get; init; }
+        public required float CutSlopeMax { get; init; }
+        public required float CutNear { get; init; }
+        public required float CutRag { get; init; }
+        public required float CutYoung { get; init; }
+        public required float CutStumps { get; init; }
+        public required float CutSlash { get; init; }
+        public required IReadOnlyList<float> HeroMetres { get; init; }
+        public required IReadOnlyList<float> MidMetres { get; init; }
+        public required float MidFade { get; init; }
+        public required IReadOnlyList<float> StandMetres { get; init; }
+        public required IReadOnlyList<float> CrestMetres { get; init; }
+        public required IReadOnlyList<float> ThinMetres { get; init; }
+        public required float ThinKeep { get; init; }
+        public required IReadOnlyList<float> SurfaceMetres { get; init; }
+        public required IReadOnlyList<float> SurfaceFarMetres { get; init; }
+        public required IReadOnlyList<float> SheetMetres { get; init; }
+        public required IReadOnlyList<float> Grade { get; init; }
+        public required IReadOnlyList<float> Light { get; init; }
+        public required IReadOnlyList<float> Bark { get; init; }
+        public required float Facing { get; init; }
+        public required float SnagShade { get; init; }
+        public required float Bump { get; init; }
+        public required float TileGain { get; init; }
+        public required float TileMetres { get; init; }
+        public required float CrownMetres { get; init; }
+        public required float Sheen { get; init; }
+        public required float Sink { get; init; }
+        public required IReadOnlyList<float> SurfaceTint { get; init; }
+        public required float LitterDark { get; init; }
+        public required float CutPale { get; init; }
     }
 }

@@ -13,6 +13,11 @@ public static class SteamOs
     /// with (<see cref="Detect"/>). A suite or a test sets it to take either branch.</summary>
     public static bool InGameMode { get; set; } = Detect(Environment.GetEnvironmentVariable);
 
+    /// <summary>Whether this run is on a SteamOS device in either mode: <c>SteamDeck</c> or <c>SteamOS</c> set to 1. A test
+    /// sets it to take either branch.</summary>
+    public static bool Device { get; set; } =
+        Environment.GetEnvironmentVariable("SteamDeck") == "1" || Environment.GetEnvironmentVariable("SteamOS") == "1";
+
     /// <summary>Whether <paramref name="env"/> names a SteamOS device in Game Mode: <c>SteamDeck</c>
     /// or <c>SteamOS</c> set to 1, under <c>XDG_CURRENT_DESKTOP=gamescope</c>.</summary>
     public static bool Detect(Func<string, string?> env)

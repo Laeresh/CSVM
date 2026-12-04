@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Utils;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The forest cover (<see cref="ForestCover"/>) on solved appalachia worlds: its clearances, mask and cut-overs.
+/// Also the bands per 3D Scenery word and the Deck's default. Engine-free.</summary>
+[Trait("Tier", "Quick")]
+public class ForestCoverTests
+{
+    private static readonly Lazy<GeneratedWorld.Grid> One = new(() => ParallelRidgesTests.Solve(1));
+
+    private static BiomeProfile.ForestTune Tune => ParallelRidgesTests.Profile.Forest;
+
+    /// <summary>The appalachia profile lays a forest; the other biomes carry the group inert and lay none.</summary>
+    [Fact]
+    public void OnlyTheRidgeAndValleyProfileLaysAForest()
+    {
+        Assert.Equal(1f, Tune.SeedShare);
+        foreach (var other in BiomeProfile.Known.Where(b => b != "appalachia").Select(BiomeProfile.Named))
+        {
+            Assert.Equal((0f, string.Empty), (other!.Forest.SeedShare, other.Forest.Models));
+        }
+        Assert.NotNull(ForestCover.Of(One.Value));
+    }
+
+    /// <summary>No tree stands on a bed or in water, on the rail's right-of-way, at a siding, pad or pin, or on rock.</summary>
+    [Fact]
+    public void NoTreeWhereNoneMayStand() => AssertClear(One.Value, ForestCover.Of(One.Value)!);
+
+    /// <summary>A standing tree only where the mask is above 0, and the stems a hectare follow the mask.</summary>
+    [Fact]
+    public void TheMaskAgreesWithTheTrees() => AssertMask(One.Value, ForestCover.Of(One.Value)!);
+
+    /// <summary>The cut-overs are recorded, sized and placed by the profile, and every stump and slash pile lies in one.</summary>
+    [Fact]
+    public void CutOversAreRecordedAndHoldTheirGrowth() => AssertCuts(One.Value, ForestCover.Of(One.Value)!);
+
+    /// <summary>The same slots from many threads hold what they hold from one.</summary>
+    [Fact]
+    public void TheForestIsTheSameOnAnyThread()
+    {
+        var cover = ForestCover.Of(One.Value)!;
+        var c = Crest(One.Value);
+        var serial = cover.TreesIn(c.X, c.Y, 256f).ToList();
+        var parallel = new List<(int, int, ForestCover.Tree)>[16];
+        Parallel.For(0, 16, k => parallel[k] = cover.TreesIn(c.X, c.Y, 256f).ToList());
+        Assert.NotEmpty(serial);
+        Assert.All(parallel, p => Assert.Equal(serial, p));
+    }
+
+    /// <summary>Off draws stand-ins and no middle or hero band, and each word draws at least as far as the one before.
+    /// Extreme draws heroes, and Rich off draws Off's bands.</summary>
+    [Fact]
+    public void EachWordDrawsItsBands()
+    {
+        var bands = VegetationModelsSetting.Words.Select(w => ForestCover.BandsFor(Tune, w, true)).ToList();
+        var off = bands[0];
+        Assert.Equal((Vector2.Zero, Vector2.Zero), (off.Hero, off.Mid));
+        Assert.True(off.Stand > 0f && off.Sheet > off.Surface.Y);
+        Assert.True(bands[1].Mid.Y > 0f && bands[1].Hero == Vector2.Zero);
+        Assert.True(bands[^1].Hero.Y > 0f);
+        for (int k = 1; k < bands.Count; k++)
+        {
+            Assert.True(bands[k].Stand >= bands[k - 1].Stand && bands[k].Mid.Y >= bands[k - 1].Mid.Y && bands[k].Sheet >= bands[k - 1].Sheet);
+        }
+        Assert.Equal(off, ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, false));
+    }
+
+    /// <summary>On a SteamOS device the forest draws Off when nothing set the option; a set word, or another machine, keeps it.</summary>
+    [Fact]
+    public void TheDeckDrawsTheForestOffByDefault()
+    {
+        var unset = new ResolvedWord(VegetationModelsSetting.Default, SettingSource.Default);
+        Assert.Equal(new ResolvedWord(VegetationModelsSetting.Off, SettingSource.Default, VegetationModelsSetting.SteamOsForestRule), VegetationModelsSetting.ForestFor(unset, true));
+        Assert.Equal(unset, VegetationModelsSetting.ForestFor(unset, false));
+        var saved = new ResolvedWord(VegetationModelsSetting.Near, SettingSource.Saved);
+        Assert.Equal(saved, VegetationModelsSetting.ForestFor(saved, true));
+        Assert.Equal(VegetationModelsSetting.Near, VegetationModelsSetting.Default);
+    }
+
+    /// <summary>The same rules on seeds 1 to 8, each forest the same when its world is solved again.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TheForestHoldsOverManySeeds()
+    {
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var grid = ParallelRidgesTests.Solve(seed);
+            var cover = ForestCover.Of(grid)!;
+            AssertClear(grid, cover);
+            AssertMask(grid, cover);
+            AssertCuts(grid, cover);
+            var again = ForestCover.Of(ParallelRidgesTests.Solve(seed))!;
+            var c = Crest(grid);
+            Assert.Equal(cover.TreesIn(c.X, c.Y, 512f), again.TreesIn(c.X, c.Y, 512f));
+            Assert.Equal(cover.CutOvers, again.CutOvers);
+        }
+    }
+
+    // The crest point nearest the middle, under closed forest.
+    private static Vector2 Crest(GeneratedWorld.Grid g) =>
+        g.RidgeLines.SelectMany(r => r.Crest).Select(p => new Vector2(p.X, p.Z)).MinBy(p => p.DistanceTo(g.Centre));
+
+    // Squares round every place trees must keep off, and every kept tree in them checked against the rule it must keep.
+    private static void AssertClear(GeneratedWorld.Grid g, ForestCover cover)
+    {
+        var t = g.Profile.Forest;
+        var lines = g.Lines!;
+        var rail = lines.Rail!;
+        var squares = new List<Vector2>();
+        squares.AddRange(rail.Line.Points.Where((_, k) => k % 40 == 0).Select(p => p.At));
+        squares.AddRange(rail.Sidings.Select(s => new Vector2(s.Middle.X, s.Middle.Z)));
+        squares.AddRange(rail.Viaducts.Concat(rail.Tunnels).SelectMany(s => new[] { new Vector2(s.Start.X, s.Start.Z), new Vector2(s.End.X, s.End.Z) }));
+        squares.AddRange(g.Pads.Select(p => new Vector2(p.Position.X, p.Position.Z)));
+        squares.AddRange(g.Pinned.Select(r => r.GetCenter()));
+        squares.AddRange(lines.All.SelectMany(l => l.Points.Where((_, k) => k % 64 == 0)).Select(p => p.At));
+        int trees = 0;
+        foreach (var at in squares)
+        {
+            foreach (var (_, _, tree) in cover.TreesIn(at.X - 64f, at.Y - 64f, 128f))
+            {
+                trees++;
+                float x = tree.At.X, z = tree.At.Z;
+                Assert.False(lines.OnBed(x, z) || lines.WaterAt(x, z) != null || g.WaterAt(x, z), $"a tree at {x:0},{z:0} stands on a bed or in water");
+                if (rail.Nearest(x, z, rail.HalfWidth + t.RailClear) is { } r)
+                {
+                    Assert.True(rail.Tunnels.Any(s => r.Point.Along >= s.From && r.Point.Along <= s.To), $"a tree at {x:0},{z:0} stands on the rail's right-of-way");
+                }
+                var p = new Vector2(x, z);
+                foreach (var s in rail.Sidings)
+                {
+                    Assert.True(new Vector2(s.Middle.X, s.Middle.Z).DistanceTo(p) > t.SidingClear - t.FrayDepth, $"a tree at {x:0},{z:0} stands at a siding");
+                }
+                foreach (var pad in g.Pads)
+                {
+                    Assert.True(new Vector2(pad.Position.X, pad.Position.Z).DistanceTo(p) > (1.15f * pad.Radius) + t.PadClear, $"a tree at {x:0},{z:0} stands on a pad's approach");
+                }
+                Assert.DoesNotContain(g.Pinned, box => box.Grow(t.PinClear).HasPoint(p));
+                Assert.False(g.RockAt(x + t.RockWobble, z) && g.RockAt(x - t.RockWobble, z) && g.RockAt(x, z + t.RockWobble) && g.RockAt(x, z - t.RockWobble),
+                    $"a tree at {x:0},{z:0} stands deep on rock");
+            }
+        }
+        Assert.True(trees > 1000, $"only {trees} trees were checked");
+    }
+
+    // On 64 m squares through the middle 4 km: no standing tree where the mask is 0, closed squares stocked, open ones empty.
+    // The forest is neither wall to wall nor sparse.
+    private static void AssertMask(GeneratedWorld.Grid g, ForestCover cover)
+    {
+        const float sq = 64f;
+        int closed = 0, open = 0, squares = 0;
+        var c = g.Centre;
+        for (float z = c.Y - 2000f; z < c.Y + 2000f; z += sq * 5f)
+        {
+            for (float x = c.X - 2000f; x < c.X + 2000f; x += sq * 3f)
+            {
+                var standing = cover.TreesIn(x, z, sq).Where(t => t.Tree.Growth == ForestCover.Growth.Standing).ToList();
+                Assert.All(standing, t => Assert.True(cover.DensityAt(t.Tree.At.X, t.Tree.At.Z) > 0f, $"a tree at {t.Tree.At.X:0},{t.Tree.At.Z:0} stands where the mask is 0"));
+                float mean = 0f;
+                for (int k = 0; k < 16; k++)
+                    mean += cover.DensityAt(x + ((k % 4) + 0.5f) * sq / 4f, z + ((k / 4) + 0.5f) * sq / 4f) / 16f;
+                float perHa = standing.Count / (sq * sq / 10000f);
+                squares++;
+                if (mean > 0.9f)
+                {
+                    closed++;
+                    Assert.True(perHa > 200f, $"the closed square at {x:0},{z:0} holds {perHa:0} stems/ha");
+                }
+                else if (mean < 0.05f)
+                {
+                    open++;
+                    Assert.True(perHa < 60f, $"the open square at {x:0},{z:0} holds {perHa:0} stems/ha");
+                }
+            }
+        }
+        Assert.InRange(closed / (float)squares, 0.3f, 0.95f);
+        Assert.InRange(open / (float)squares, 0.03f, 0.45f);
+    }
+
+    private static void AssertCuts(GeneratedWorld.Grid g, ForestCover cover)
+    {
+        var t = g.Profile.Forest;
+        Assert.InRange(cover.CutOvers.Count, 1, t.CutsMax);
+        float inner = g.HalfExtent - g.BorderMetres;
+        foreach (var cut in cover.CutOvers)
+        {
+            Assert.InRange(2f * cut.Radii.X, t.CutMin, t.CutMax);
+            Assert.True(cut.Radii.Y <= cut.Radii.X);
+            Assert.True(Math.Abs(cut.Centre.X - g.Centre.X) < inner && Math.Abs(cut.Centre.Y - g.Centre.Y) < inner, $"cut-over {cut.Index} lies outside the world");
+            var trees = cover.TreesIn(cut.Centre.X - 64f, cut.Centre.Y - 64f, 128f).Select(x => x.Tree).ToList();
+            Assert.Contains(trees, x => x.Growth is ForestCover.Growth.Stump or ForestCover.Growth.Slash);
+            Assert.All(trees.Where(x => x.Growth is ForestCover.Growth.Stump or ForestCover.Growth.Slash), x => Assert.NotNull(cover.CutOverAt(x.At.X, x.At.Z)));
+            Assert.Equal(0f, cover.DensityAt(cut.Centre.X, cut.Centre.Y));
+        }
+    }
+}

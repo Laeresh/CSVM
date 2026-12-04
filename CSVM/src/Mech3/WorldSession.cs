@@ -267,6 +267,9 @@ public sealed class WorldSession
         s.Trees = GeneratedTrees.Create(gamez);
         if (s.Trees != null)
             root.AddChild(s.Trees.Root);
+        // A generated world's forest cover, render-side, where its profile lays one.
+        if (GeneratedForest.Create(gamez) is { } forest)
+            root.AddChild(forest);
         // A generated world's farm fences and cattle pens, scenery built once.
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);
