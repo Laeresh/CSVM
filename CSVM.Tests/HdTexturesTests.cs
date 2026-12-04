@@ -79,6 +79,24 @@ public class HdTexturesTests
     }
 
     [Fact]
+    public void ALaterPacksOtherFormatBeatsAnEarlierPacksExactOne()
+    {
+        // A memento is asked for as .jpg; a player's .png in a later pack still replaces the main pack's .jpg.
+        var root = TestData.TempDir();
+        var hdDir = Path.Combine(root, "HD");
+        const string Scrapbook = "ASSETS/GRAPHICS/SCRAPBOOK/";
+        Directory.CreateDirectory(Path.Combine(hdDir, "zz-mine", "rof", Scrapbook));
+        File.WriteAllText(Path.Combine(hdDir, "zz-mine", "rof", Scrapbook, "MS_P_Mom.png"), "mine");
+        Zip(Path.Combine(hdDir, "pack.zip"),
+            ("pack/rof/ASSETS/GRAPHICS/SCRAPBOOK/MS_P_MOM.jpg", "pack"),
+            ("pack/rof/ASSETS/GRAPHICS/SCRAPBOOK/MS_P_MOM.png", "pack png"));
+
+        using var hd = HdTextures.Open(root, "HD");
+
+        Assert.Equal("mine", Text(hd.ForRof(Scrapbook + "MS_P_Mom.jpg")));
+    }
+
+    [Fact]
     public void NoFolderOrAnEmptyNameReadsNoPack()
     {
         var root = TestData.TempDir();
