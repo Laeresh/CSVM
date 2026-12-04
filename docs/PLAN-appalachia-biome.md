@@ -94,6 +94,7 @@ sky in this plan.
 | 26 | Is the forest's look in the game good enough to build on | **"Yes, build the forest cover on it."** Judged on the prototype's game frames at 5120x1440 (along a valley, banked at 300 m, straight down from 400 m) beside the Blender renders C7 was passed on. C7's pass, given on renders only, stands |
 | 27 | How the forest behaves on the Steam Deck | **It follows the 3D Scenery option, and the Deck's default for this forest is Off:** canopy surface and flat card trees, aimed at 60 fps. Near and above add the 3D trees, at about 40 fps low in a valley on the Deck. The Deck's default for 3D Scenery in the chapters stays Near |
 | 28 | Does the rail line pass | **Pass, keep building.** Judged on B6's game sheets with no forest. The viaduct, the tunnel portals and the dam come with the set-piece items, and the track's look is judged again once forest and towns stand around it |
+| 29 | Which other biomes get a rail | **The Plains and the desert** (item B23). The user: "Island doesn't need rails (could be shipping lanes later)" |
 
 ## ⚠ Read this before implementing anything
 
@@ -205,6 +206,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☑ The line layer, and the river's course
 5. ☑ Inland water: the river, the creeks and a lake level
 6. ☑ The rail line
+23. ☐ A rail across the Plains and the desert
 
 ### Wave C, the forest
 
@@ -240,7 +242,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ## Dependency and parallelism notes
 
 A1 blocks everything. A2 then B3 is a chain, each waiting for the user's verdict. B4 needs B3; B5 and
-B6 need B4. C7 and E11 need only A1 and run beside wave B (Blender and the vegetation generator, no
+B6 need B4. B23 needs B6, touches the line layer and the rail planner, and is announced to Career-Mode
+because it moves the Plains' and the desert's ground. C7 and E11 need only A1 and run beside wave B (Blender and the vegetation generator, no
 world code). C8 needs B3 and C7, and should follow B4 so the forest keeps off the lines. D9 needs B3 for
 something to look at and touches no world code, so it runs beside B4 to B6; D10 needs D9 and B5 (the
 mist lies over the water). E12 and E13 need E11's pipeline. F14 needs B6 and E11; F15 needs B5; F16
@@ -667,6 +670,44 @@ parallel spurs at flat reaches.
 **⚠ Traps.** Two lines in one narrow gap (river and rail) need room: the gap's carve in B4 must leave a
 bench for the rail. Rail texture rows are a regular pattern and will shimmer at a distance; fade to the
 far line by distance band.
+
+## B23 ☐ A rail across the Plains and the desert
+
+**Goal.** The Plains and the desert each lay a single-track rail across open ground on a route of
+their own, drawn and graded by B6's track and earthwork. The islands lay none (decision 29; shipping
+lanes are their later counterpart and are outside this plan).
+
+**Evidence (confidence: traced).** The track, the earthwork, the creek bridges, the siding records, the
+map drawing and the bed query read only a rail line's points and the profile's `rail_*` keys, which
+every profile already carries. The route does not travel: the line layer is planned only where the
+biome has the parallel-ridge field (`GeneratedLines.cs:294`), and `GeneratedRail.Lay` returns nothing
+without a river (`GeneratedRail.cs:154`), because the route is the river's course offset to one bank.
+This is a reading of the two entry conditions and the planner's inputs; no rail has been laid on
+another biome.
+
+**Approach.** Lift the ridge condition off the line layer so a biome with no ridge field can hold
+lines. Give the rail a second route planner, picked by the profile, that needs no river: it joins two
+points on opposite map edges through one to three waypoints (flat reaches for sidings, a pass between
+the desert's mesas, the Plains' gentlest ground), within the grade and radius limits, keeping off pins,
+large pads, water and the sea, and smoothed to long tangents. A dry wash or a creek it meets is bridged
+by B6's girder bridge. Record the sidings as B6 does, for a later settlement item of those biomes. The
+desert's track takes a ballast and tie tone of its own from its profile. A profile's `rail_share`
+keeps the rail off a share of worlds.
+<TODO: whether the Plains' and the desert's existing sites, lanes and career sorties leave room for a
+line on every seed, or the rail yields to them where they are placed first>
+
+**Model recommendation.** high.
+
+**Verify.** A montage along the line on two seeds of each biome; grade and radius limits and the dry
+bed on seeds 1 to 8 of each; the islands' meshes byte-identical, and the Plains' and the desert's
+identical on a seed whose roll lays no rail; the release tier of the generated-world classes; the user's
+verdict.
+
+**⚠ Traps.** The rail's earthwork moves the Plains' and the desert's ground, so their mesh hashes and
+any golden shot over a railed seed change: this item replaces the "other biomes byte-identical" proof
+for those two, and Career-Mode is told before it lands, since its ports and sorties stand on those
+worlds. A site, a pad's approach or a zeppelin mooring placed before the rail must not end up in a
+cutting. The many-seed sweeps live in the release tier, which a `Tier!=Release` run does not include.
 
 # Wave C, the forest
 
