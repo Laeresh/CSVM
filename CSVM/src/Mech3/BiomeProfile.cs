@@ -602,6 +602,12 @@ public sealed record BiomeProfile
         public required float WidthMin { get; init; }
         public required float WidthMax { get; init; }
         public required float GapNarrow { get; init; }
+
+        /// <summary>The width swings up to <see cref="WidthSwing"/> of itself either way over about <see cref="WidthMetres"/>,
+        /// so wide shallow reaches alternate with narrow pools.</summary>
+        public required float WidthSwing { get; init; }
+
+        public required float WidthMetres { get; init; }
         public required float Depth { get; init; }
         public required float Freeboard { get; init; }
 
@@ -647,6 +653,19 @@ public sealed record BiomeProfile
         /// <summary>The ground pictures the bed draws in, and its fade onto the bank; empty lays no material.</summary>
         public required string BedTexture { get; init; }
         public required string BankTexture { get; init; }
+
+        /// <summary>The water (<see cref="GeneratedWater"/>) reaches <see cref="WaterEdgeMetres"/> past a river's width and
+        /// <see cref="CreekWaterEdgeMetres"/> past a creek's, fading out there. It shoals over <see cref="ShelfShare"/> of
+        /// the half-width from each bank.</summary>
+        public required float WaterEdgeMetres { get; init; }
+        public required float CreekWaterEdgeMetres { get; init; }
+        public required float ShelfShare { get; init; }
+
+        /// <summary>A gravel bar on a bend's inside rises up to <see cref="BarShare"/> of the river's depth over its bed.
+        /// The water flows at <see cref="PoolSpeed"/> m/s in a pool, quickening to <see cref="RapidSpeed"/> in a rapid.</summary>
+        public required float BarShare { get; init; }
+        public required float PoolSpeed { get; init; }
+        public required float RapidSpeed { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its

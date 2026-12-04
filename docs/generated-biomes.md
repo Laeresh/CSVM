@@ -115,7 +115,11 @@ too, so a new group never changes an older biome.
 - Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
   seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
   field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
-  bank textures, never painted ground quads. The other biomes carry the group inert and lay no line.
+  bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
+  alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
+  edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
+  `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
+  plane, bullets, AI and altimeter read as the sea. The other biomes carry the group inert and lay no line.
 - Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
   (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
   as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
@@ -136,7 +140,8 @@ too, so a new group never changes an older biome.
   count too, such as a dormant caldera's floor or a cone's top.
 - A pinned set piece (the airfield) stays level: every field is held off pins.
 - A river a mission can follow: its course, water height and width (`GeneratedLines.River`, `At`), the water gaps
-  it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`).
+  it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
+  floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a

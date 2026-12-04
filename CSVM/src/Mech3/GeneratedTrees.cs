@@ -158,13 +158,14 @@ public sealed class GeneratedTrees
         (t.BeltShare > 0 && t.RowsMax > 0) || (t.FarmBeltShare > 0 && t.RowsMin > 0) || t.YardTreesMax > 0 || t.DeadMax > 0;
 
     /// <summary>Whether a tree may stand at <paramref name="p"/>: inside the border strip, on a clear quad that is no yard.
-    /// The quad is no steeper than the tune's slope, off every claim and no nearer a track than its clearance.</summary>
+    /// The quad is no steeper than the tune's slope, off every claim and a line's bed, and no nearer a track than its clearance.</summary>
     internal static bool Clear(GeneratedWorld.Grid g, BiomeProfile.TreeTune t, Vector2 p, IReadOnlyList<Rect2> claims)
     {
         int border = (int)MathF.Round(g.BorderMetres / Q);
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / Q), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / Q);
         return qx >= border && qz >= border && qx < g.Quads - border && qz < g.Quads - border && g.SettleClear(qx, qz) && !g.YardAt(qx, qz)
-            && g.QuadSlope(qx, qz) <= t.MaxSlope && !claims.Any(c => c.HasPoint(p)) && !GeneratedSettlements.TrackNear(g, p, t.TrackClear);
+            && g.QuadSlope(qx, qz) <= t.MaxSlope && !claims.Any(c => c.HasPoint(p)) && !GeneratedSettlements.TrackNear(g, p, t.TrackClear)
+            && !(g.Lines?.OnBed(p.X, p.Y) ?? false);
     }
 
     // Rows parallel to a to b, stepping out along outward from the tune's offset (or offset). The middle rows are tall
@@ -223,7 +224,7 @@ public sealed class GeneratedTrees
             float scale = dead ? Lerp(rng, 0.8f, 1.1f) : Lerp(rng, 0.9f, 1.4f);
             bool mirror = rng.Next(2) == 0;
             if (!inside.HasPoint(p) || models.Any(o => p.DistanceTo(new Vector2(o.Position.X, o.Position.Z)) < o.Radius + 4f)
-                || placed.Any(q => q.DistanceTo(p) < 7f) || GeneratedSettlements.TrackNear(g, p, 6f))
+                || placed.Any(q => q.DistanceTo(p) < 7f) || GeneratedSettlements.TrackNear(g, p, 6f) || (g.Lines?.OnBed(p.X, p.Y) ?? false))
                 continue;
             placed.Add(p);
             trees.Add(new Tree(Foot(g, p), scale, dead ? Species.Dead : Species.Broadleaf, mirror));

@@ -196,7 +196,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 3. ☑ Profile and tiles: parallel ridges, valleys and gaps
 4. ☑ The line layer, and the river's course
-5. ☐ Inland water: the river, the creeks and a lake level
+5. ☑ Inland water: the river, the creeks and a lake level
 6. ☐ The rail line
 
 ### Wave C, the forest
@@ -510,7 +510,56 @@ at its inert values; unit tests for the routing and the fold; `-Quick`.
 height and place. A river needs to descend, and the valley tile class is level: the carve has to create
 the fall. A gap's carve must not undercut a pin. Do not paint quads for a line.
 
-## B5 ☐ Inland water: the river, the creeks and a lake level
+## B5 ☑ Inland water: the river, the creeks and a lake level
+
+**Landed.** `GeneratedWater` (new, under `Mech3`) lays a water ribbon on every line of the layer, cut
+into 1,024 m cells that share one vertex pool. Each vertex carries the flow's seconds along the line, so
+the surface runs downstream and faster where the water is narrow or falling. The river has a shader of
+its own that borrows the ocean's time, atmosphere, fog, terrain-shadow and specular terms; the ocean
+is a camera-centred sheet at sea level and was left alone. Under Enhanced with water quality `waves` the
+water is tea-brown over the shallows grading to deep olive, reflects sky above a per-vertex horizon
+taken from the valley's flanks and dark hillside below it, carries wind patches and glassy slicks, and
+at each gap breaks into two or three ledges with a dark tongue, broken white water, rocks and trailing
+foam. The plain tier (the basic graphics mode and the Deck's default `flat`) draws one scrolling foam
+texture with the depth tint and the white water. The river's width swings by 40 % over about 500 m
+(`width_swing`, `width_metres` in the `lines` group), each bank wanders, bends carry point bars, wide
+reaches carry a mid-channel bar, and the course meanders more on wide floors. Creeks read dark with
+glints. `Lines.Flood(dam, level)` floods a valley to a level as a lake that follows the ground's
+contour; `--debug-lake[=metres]` shows one behind the river's narrowest reach.
+
+**What a plane meets.** Each cell's wet triangles are a collider tagged as sea water, so the water
+crash, bullet splashes, the AI's ground rays and the radar altimeter read inland water through the
+sea's own path. None of these was flown or fired in a session.
+
+**What F17 and D10 read.** `Lines.Narrowest(river, rise)` for the dam point; `Flood` before the water
+is built, returning the lake's level, dam, span and wet cells; `Lakes`, `LakeAt(x, z)`, `WaterAt(x, z)`
+and `OnBed`, which now covers lakes. In a regraded river valley `ParallelRidges`' `ValleyLines` split at
+the floor's lowest point into two downhill lines, so they agree with the river.
+
+**Verified.** The sea is unchanged: fixed-pose screenshots of an islands world and of C3 against a
+build of the commit before differ by 0 pixels. The other biomes' 189 mesh hashes are identical. The
+water, line and ridge tests pass and the default unit tier passes on the merged tree. The water adds
+about 30 to 40 thousand primitives and 30 to 60 draw calls at a low pose on seed 1. The orchestrator
+reviewed two rounds of montages and sent the first back: it read as a canal of constant width in one
+grey-blue, with rapids as long straight stripes. **The user's verdict on the water is owed.** No frame
+time was measured, nothing was run on the Deck, and no battery was run. Pictures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\b5\`.
+
+**Open, for the verdict or a later item.**
+- The reflected bank is one dark olive, not a mirror of the bank; the forest on the banks (C8) will do
+  most of what is missing.
+- The sun's highlight can show as a bright disc on calm water at a grazing angle (seed 2, the calm reach
+  from 300 m).
+- From 300 m up a ledge's white water reads as a soft bar across the channel.
+- A grey gravel margin runs parallel to the banks in the carved channel from 40 m.
+- The plain tier keeps the engine's sky reflection and stays silver-grey.
+- The rich water turns the engine's ambient light off; that was judged only under this biome's borrowed
+  sky, and D9 changes the sky.
+- Water stops at the map's edge and is not repeated past the grid. The cells have no cull of their own
+  beyond the far clip.
+- B4's figures for the course predate this item's meander and width values; the gap figures stand.
+
+**Original approach (kept for reference).**
 
 **Goal.** The river and creeks carry water that reads as flowing, with reflections, shallows and
 rapids at the gaps and banks that blend into the ground, and the layer can hold a level lake for F17's

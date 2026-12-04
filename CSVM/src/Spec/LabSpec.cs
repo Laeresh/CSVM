@@ -43,6 +43,10 @@ public sealed record LabSpec
     /// pad. Null = flag absent; empty = every model; else the comma-separated model names, repeats kept.</summary>
     public string? DebugModels { get; private set; }
 
+    /// <summary><c>--debug-lake[=metres]</c>: a generated world floods a lake behind its river's narrowest valley. Its
+    /// level stands that many metres over the water there, 20 by default. Null = flag absent.</summary>
+    public float? DebugLake { get; private set; }
+
     /// <summary><c>--debug-crops=rows|crossed</c>: a biome profile's crops draw as the crop rows' cards or the crossed
     /// wheat cards. Null = flag absent, the profile's own look.</summary>
     public string? DebugCrops { get; private set; }
@@ -332,6 +336,8 @@ public sealed record LabSpec
         else if (arg == "--debug-net-trace") { DebugNet = true; DebugNetTrace = true; }
         else if (arg == "--debug-dzpaths") { DebugDzPaths = true; }
         else if (arg == "--debug-models") { DebugModels ??= ""; }
+        else if (arg == "--debug-lake") { DebugLake ??= 20f; }
+        else if (arg.StartsWith("--debug-lake=") && float.TryParse(arg["--debug-lake=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float rise)) { DebugLake = rise; }
         else if (arg.StartsWith("--debug-models=")) { DebugModels = arg["--debug-models=".Length..]; }
         else if (arg.StartsWith("--debug-crops=")) { DebugCrops = arg["--debug-crops=".Length..]; }
         else if (arg == "--debug-ainets") { DebugAiNets ??= ""; }

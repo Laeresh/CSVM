@@ -270,6 +270,9 @@ public sealed class WorldSession
         // A generated world's farm fences and cattle pens, scenery built once.
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);
+        // A generated world's rivers, creeks and lakes, with water colliders.
+        if (GeneratedWater.Create(gamez) is { } water)
+            root.AddChild(water);
         // The transparency census a draw-order question is read against. It says which classes this
         // chapter carries, and which of them an isolation run left out.
         string hidden = o.HiddenAlpha == SceneBuilder.TransparencyClass.None

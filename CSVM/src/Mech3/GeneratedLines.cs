@@ -38,6 +38,7 @@ public sealed class GeneratedLines
     private readonly List<WaterGap> _gaps = new();
     private readonly List<GapPlan> _gapPlans = new();
     private readonly Dictionary<(int, int), List<(int Line, int Segment)>> _cells = new();
+    private readonly List<Lake> _lakes = new();
 
     private GeneratedLines(GeneratedWorld.Grid grid, ParallelRidges ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
     {
@@ -66,8 +67,11 @@ public sealed class GeneratedLines
     /// <summary>Where a line crosses a ridge: the water gaps, in order down the river.</summary>
     public IReadOnlyList<WaterGap> Gaps => _gaps;
 
+    /// <summary>The lakes flooded (<see cref="Flood"/>), none until a caller floods one.</summary>
+    public IReadOnlyList<Lake> Lakes => _lakes;
+
     /// <summary>The metres any line's carve reaches from its middle; past it no line changes the ground.</summary>
-    internal float Reach => (0.5f * _t.WidthMax) + _t.ChannelMetres + _t.BankMetres;
+    internal float Reach => (0.5f * _t.WidthMax * (1f + _t.WidthSwing)) + _t.ChannelMetres + _t.BankMetres;
 
     /// <summary>The point <paramref name="along"/> metres down <paramref name="line"/> from its source, its water height,
     /// width and direction interpolated between its points.</summary>
@@ -119,8 +123,104 @@ public sealed class GeneratedLines
     /// <summary>Whether a line's carve or drawn bed comes within <paramref name="margin"/> metres of a world point.</summary>
     public bool Near(float x, float z, float margin) => Nearest(x, z, margin + Reach) is { } n && n.Distance - (0.5f * n.Point.Width) - Carved(n.Line.Kind) < margin;
 
-    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade.</summary>
-    public bool OnBed(float x, float z) => NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n.Line.Kind);
+    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, or in a lake.</summary>
+    public bool OnBed(float x, float z) => (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n.Line.Kind)) || LakeAt(x, z) != null;
+
+    /// <summary>The water's height at a world point: a lake's level, else the height of the line whose water covers it.
+    /// Null on dry ground.</summary>
+    public float? WaterAt(float x, float z) =>
+        LakeAt(x, z)?.Level ?? (NearestIndexed(x, z, Reach) is { } n && n.Distance <= 0.5f * n.Point.Width ? n.Point.Water : null);
+
+    /// <summary>The lake holding a world point, by the grid sample nearest it; null where none does.</summary>
+    public Lake? LakeAt(float x, float z)
+    {
+        foreach (var lake in _lakes)
+        {
+            int i = (int)MathF.Round((x - _grid.Centre.X + _grid.HalfExtent) / _grid.Spacing) - lake.I0;
+            int j = (int)MathF.Round((z - _grid.Centre.Y + _grid.HalfExtent) / _grid.Spacing) - lake.J0;
+            if (i >= 0 && j >= 0 && i < lake.Cols && j < lake.Rows && lake.Wet[(j * lake.Cols) + i])
+            {
+                return lake;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Floods the valley behind a dam at <paramref name="dam"/>, a point of the river, to <paramref name="level"/>.
+    /// The lake is every grid sample under the level joined to the river just upstream of the dam's line. A line's
+    /// own water above the level stays the line's, so the river enters at the lake's head. The dam's line runs across the
+    /// course out to where the ground passes the level. The lake is added to <see cref="Lakes"/> and returned.</summary>
+    public Lake Flood(LinePoint dam, float level)
+    {
+        int n = _grid.Samples;
+        float x0 = _grid.Centre.X - _grid.HalfExtent, z0 = _grid.Centre.Y - _grid.HalfExtent, sp = _grid.Spacing;
+        var across = new Vector2(-dam.Direction.Y, dam.Direction.X);
+        float Out(float sign)
+        {
+            float d = 0.5f * dam.Width;
+            while (d < 4000f && _grid.HeightAt(dam.At.X + (sign * d * across.X), dam.At.Y + (sign * d * across.Y)) < level)
+            {
+                d += 16f;
+            }
+            return d + 64f;
+        }
+        float left = Out(-1f), right = Out(1f);
+        Vector2 Sample(int i, int j) => new(x0 + (i * sp), z0 + (j * sp));
+        bool Open(int i, int j)
+        {
+            var p = Sample(i, j);
+            var o = p - dam.At;
+            float a = o.Dot(across);
+            if ((MathF.Abs(o.Dot(dam.Direction)) < 0.75f * sp && a > -left && a < right) || Blocked(p) || _grid.HeightAt(p.X, p.Y) >= level)
+            {
+                return false;
+            }
+            // A line's water at or over the level is its own, not the lake's.
+            return NearestIndexed(p.X, p.Y, Reach) is not { } line || line.Distance > (0.5f * line.Point.Width) + Fade(line.Line.Kind) || line.Point.Water < level;
+        }
+        var river = River ?? throw new InvalidOperationException("no river to dam");
+        var start = At(river, dam.Along - 96f).At;
+        var wet = new bool[n * n];
+        var queue = new Queue<(int, int)>();
+        int si = (int)MathF.Round((start.X - x0) / sp), sj = (int)MathF.Round((start.Y - z0) / sp);
+        if (si >= 0 && sj >= 0 && si < n && sj < n && Open(si, sj))
+        {
+            wet[(sj * n) + si] = true;
+            queue.Enqueue((si, sj));
+        }
+        while (queue.Count > 0)
+        {
+            var (i, j) = queue.Dequeue();
+            foreach (var (a, b) in new[] { (i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1) })
+            {
+                if (a >= 0 && b >= 0 && a < n && b < n && !wet[(b * n) + a] && Open(a, b))
+                {
+                    wet[(b * n) + a] = true;
+                    queue.Enqueue((a, b));
+                }
+            }
+        }
+        int iLo = n, iHi = -1, jLo = n, jHi = -1;
+        for (int k = 0; k < wet.Length; k++)
+        {
+            if (wet[k])
+            {
+                (iLo, iHi, jLo, jHi) = (Math.Min(iLo, k % n), Math.Max(iHi, k % n), Math.Min(jLo, k / n), Math.Max(jHi, k / n));
+            }
+        }
+        int cols = Math.Max(iHi - iLo + 1, 0), rows = Math.Max(jHi - jLo + 1, 0);
+        var kept = new bool[cols * rows];
+        for (int j = 0; j < rows; j++)
+        {
+            for (int i = 0; i < cols; i++)
+            {
+                kept[(j * cols) + i] = wet[((j + jLo) * n) + i + iLo];
+            }
+        }
+        var lake = new Lake(level, dam, left + right, iLo, jLo, cols, rows, kept);
+        _lakes.Add(lake);
+        return lake;
+    }
 
     /// <summary>The nearest line to a world point, folded at the border as the ground is. It gives the point on it, the
     /// distance and the side, +1 right looking downstream. Null where no line lies within <paramref name="within"/>.</summary>
@@ -193,6 +293,22 @@ public sealed class GeneratedLines
         lines.PlanRiver();
         return lines;
     }
+
+    /// <summary>A line's point nearest a world point, folded, through the index; null past its reach.</summary>
+    internal Nearby? NearestOn(Line line, float x, float z)
+    {
+        var q = Fold(x, z);
+        Nearby? best = null;
+        foreach (var (_, k) in Candidates(q).Where(c => c.Line == line.Id))
+        {
+            var n = Project(line, k, q);
+            best = best == null || n.Distance < best.Value.Distance ? n : best;
+        }
+        return best;
+    }
+
+    /// <summary>Whether valley <paramref name="v"/> (the array index of its lower ridge) is regraded to the river's fall.</summary>
+    internal bool Regraded(int v) => _valleys.ContainsKey(v);
 
     /// <summary>The floor's own rise at a world point in place of the ridge field's <paramref name="fall"/>, less the
     /// <paramref name="swell"/> over the river's valleys. A river valley rises along its course as the river's water does,
@@ -310,11 +426,15 @@ public sealed class GeneratedLines
                 }
                 float hw = 0.5f * n.Point.Width, fade = Fade(n.Line.Kind);
                 var line = n.Line;
+                // The bank's mud stays off a steep wall, where its fade would smear down the slope.
+                bool steep = Normal(Point((a + 0.5f) / Parts, (b + 0.5f) / Parts)).Y < 0.9f;
                 float f0 = (float)a / Parts, f1 = (float)(a + 1) / Parts, g0 = (float)b / Parts, g1 = (float)(b + 1) / Parts;
                 foreach (var tri in new[] { new[] { (f0, g0), (f0, g1), (f1, g1) }, new[] { (f0, g0), (f1, g1), (f1, g0) } })
                 {
                     var v = tri.Select(c => Point(c.Item1, c.Item2)).Select(p => (P: p, S: Signed(line, p.X, p.Z))).ToList();
                     Emit(mesh, Clip(Clip(v, s => s + hw), s => hw - s), bed, colour, Normal, c => new Vector2((c.P.X / repeat) + offset.X, (c.P.Z / repeat) + offset.Y));
+                    if (steep)
+                        continue;
                     Emit(mesh, Clip(Clip(v, s => s + hw + fade), s => -s - hw), bank, colour, Normal, c => new Vector2((c.P.X + c.P.Z) / size, 1f + ((c.S + hw) / fade)));
                     Emit(mesh, Clip(Clip(v, s => s - hw), s => hw + fade - s), bank, colour, Normal, c => new Vector2((c.P.X + c.P.Z) / size, 1f - ((c.S - hw) / fade)));
                 }
@@ -477,17 +597,7 @@ public sealed class GeneratedLines
 
     // The signed distance from a world point, folded, to a line through the index: above 0 to the right looking downstream.
     // A point past the index's reach reads as far off.
-    private float Signed(Line line, float x, float z)
-    {
-        var q = Fold(x, z);
-        Nearby? best = null;
-        foreach (var (_, k) in Candidates(q).Where(c => c.Line == line.Id))
-        {
-            var n = Project(line, k, q);
-            best = best == null || n.Distance < best.Value.Distance ? n : best;
-        }
-        return best is { } b ? b.Distance * b.Side : 1e4f;
-    }
+    private float Signed(Line line, float x, float z) => NearestOn(line, x, z) is { } b ? b.Distance * b.Side : 1e4f;
 
     private IEnumerable<(int Line, int Segment)> Candidates(Vector2 q) =>
         _cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list) ? list : Enumerable.Empty<(int, int)>();
@@ -783,7 +893,8 @@ public sealed class GeneratedLines
         var (even, source) = Even(Clearing(Smooth(points, turns, _t.TurnMetres)));
         (points, gapAt) = (even, source.Select(k => gapAt[k]).ToList());
         var widths = points.Select((_, k) => Mathf.Lerp(_t.WidthMin, _t.WidthMax, (float)k / Math.Max(points.Count - 1, 1))
-            * Mathf.Lerp(1f, _t.GapNarrow, Narrowing(gapAt, k))).ToList();
+            * Mathf.Lerp(1f, _t.GapNarrow, Narrowing(gapAt, k))
+            * (1f + (_t.WidthSwing * Math.Clamp((_grid.Fbm(k * Step, 4111f, Math.Max(_t.WidthMetres, 1f), 80, 2) - 0.5f) / 0.15f, -1f, 1f)))).ToList();
         var floors = points.Select((p, k) => gapAt[k] ? _t.GapFloor : FloorWidth(p)).ToList();
         _courses.Add(new Course(LineKind.River, points, widths, floors, gapAt, -1));
         PlanCreeks(seq, starts, ends, inside, points);
@@ -1053,6 +1164,11 @@ public sealed class GeneratedLines
     /// <summary>A line: its points every 16 m from the source, and the line it flows into and how far down that one. A
     /// line leaving the map flows into -1.</summary>
     public sealed record Line(int Id, LineKind Kind, IReadOnlyList<LinePoint> Points, int Into, float IntoAlong);
+
+    /// <summary>A lake at <see cref="Level"/> behind a dam across the river at <see cref="Dam"/>, its line
+    /// <see cref="Span"/> metres long. Which grid samples it holds: <see cref="Wet"/>, row by row, over the
+    /// <see cref="Cols"/> by <see cref="Rows"/> samples from (<see cref="I0"/>, <see cref="J0"/>).</summary>
+    public sealed record Lake(float Level, LinePoint Dam, float Span, int I0, int J0, int Cols, int Rows, bool[] Wet);
 
     // A course before its water is laid.
     private sealed record Course(LineKind Kind, List<Vector2> Points, List<float> Widths, List<float> Floors, List<bool> Gaps, int Into);
