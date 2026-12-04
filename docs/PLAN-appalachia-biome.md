@@ -93,6 +93,7 @@ sky in this plan.
 | 25 | Does the inland water pass | **Pass for now, judge again with forest.** The sun's disc on calm water is fixed in passing; the final verdict comes with the forested banks |
 | 26 | Is the forest's look in the game good enough to build on | **"Yes, build the forest cover on it."** Judged on the prototype's game frames at 5120x1440 (along a valley, banked at 300 m, straight down from 400 m) beside the Blender renders C7 was passed on. C7's pass, given on renders only, stands |
 | 27 | How the forest behaves on the Steam Deck | **It follows the 3D Scenery option, and the Deck's default for this forest is Off:** canopy surface and flat card trees, aimed at 60 fps. Near and above add the 3D trees, at about 40 fps low in a valley on the Deck. The Deck's default for 3D Scenery in the chapters stays Near |
+| 28 | Does the rail line pass | **Pass, keep building.** Judged on B6's game sheets with no forest. The viaduct, the tunnel portals and the dam come with the set-piece items, and the track's look is judged again once forest and towns stand around it |
 
 ## ⚠ Read this before implementing anything
 
@@ -626,7 +627,8 @@ tier, with a sweep of seeds 1 to 8 in the release tier. The default unit tier pa
 On seed 1 the track is 49 thousand triangles and 432 poles, and adds about 30 draw calls and 50 to 63
 thousand primitives at a low pose. The orchestrator reviewed two rounds of montages and sent the first
 back: no viaduct on any seed, the track on the flat floor in the gaps, a track that read as a grey
-road and vanished by 1.5 km, pale concrete bridges. **The user's verdict on the rail is owed.** No frame
+road and vanished by 1.5 km, pale concrete bridges. The user passed the rail as a first version
+(decision 28). No frame
 time was measured, nothing was run on the Deck or in a headset, and no battery was run. Pictures are in
 `Z:\CSVM\.scratchKeep\appalachia-brief\b6\`.
 

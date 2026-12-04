@@ -283,8 +283,9 @@ public class ParallelRidgesTests
                 foreach (var sign in new[] { -1f, 1f })
                 {
                     var (sx, sz) = (p.X + (sign * 160f * f.Across.X), p.Z + (sign * 160f * f.Across.Y));
-                    // A river or creek carves its bed below the floor's middle line.
-                    if (g.Lines?.Near(sx, sz, 0f) ?? false)
+                    // A river or creek carves its bed below the floor's middle line. So does a rail's cut, and the
+                    // ground carries its edge one height sample further.
+                    if ((g.Lines?.Near(sx, sz, 0f) ?? false) || (g.Lines?.Rail?.Near(sx, sz, g.Spacing) ?? false))
                     {
                         continue;
                     }
