@@ -64,6 +64,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_random_payload_of_every_length_is_refused_or_reads_back_whole()
     {
         var rng = new Random(FuzzSeed);
@@ -110,6 +111,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void Every_truncated_prefix_of_a_valid_encoding_is_refused()
     {
         foreach (var bytes in Valid.Value)
@@ -125,6 +127,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_valid_body_under_a_wrong_length_word_is_refused_or_reads_back_whole()
     {
         var rng = new Random(FuzzSeed + 2);
@@ -144,6 +147,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_valid_body_under_a_wrong_type_word_is_refused()
     {
         foreach (var bytes in Valid.Value)

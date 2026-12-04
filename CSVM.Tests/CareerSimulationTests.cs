@@ -25,6 +25,7 @@ public class CareerSimulationTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheCurve_IsTightThenProfitable()
     {
         var report = new StringBuilder("week  cash   debt   net    flown won wrecks (mean of 20 seeds)\n");
