@@ -393,6 +393,11 @@ public enum NetWorldEvent : ushort
     /// Bits 4 and 5 are the way out's <c>MapEdge</c>, the argument its height as float bits, the value its
     /// place along that edge.</summary>
     CareerMarks = 11,
+
+    /// <summary>A co-op career film began on the machine that moves its plane: the host's to every guest, a guest's to
+    /// its host, which relays it. The subject is the seat whose plane it carries, the argument the film (1 the trapeze
+    /// launch, 2 the crane's docking).</summary>
+    CareerFilm = 12,
 }
 
 /// <summary>Why a pilot died, the original's own cause word

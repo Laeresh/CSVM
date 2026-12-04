@@ -298,7 +298,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 61. ☑ The guest sees the way out
 62. ◐ The guest spawns in its wingman slot, clear of the captain and the enemies
 63. ☑ A borrowed zeppelin shows its mission's state on every machine
-64. ☐ The guest sees the cutscenes, and no plane hangs in the air through them
+64. ☑ The guest sees the cutscenes, and no plane hangs in the air through them
 65. ☑ Zeppelins fly at their route's height
 66. ☑ An empty ammunition line greyed on the chit
 67. ☑ A HANGAR button on the hold's page
@@ -1282,12 +1282,14 @@ alike, on the host and on every guest.
 
 **Landed.** A hull a sortie borrows from a mission other than IA1, a client defence's or an escort's client and a raid's transport, is posed in `CareerDirector.Begin` on every machine, a co-op guest's included (`Site.Pose`). That mission's RESET_STATEs pose it, then each part `Site.DestroyedStates` reads off its definitions is hidden: a node a definition switches on in place of a healthy twin, which no reset holds on, such as a torpedo hit's `burnpanels`. C4's client cargozep2 and C5's workersvoyagezep stand whole. C2/M05's `brokenzep` pods are switched by no definition, so they stay the one named case, hidden on every machine. `career-borrowed-hulls` (release tier, about 40 s) flies every job with a borrowed hull on C2, C3, C4 and C5, and `net-coop-career-hulls` (release tier) flies the C3 client defence and raid in co-op; both check that no destroyed part draws beside its twin, on the host and the guest, and `career-borrowed-hulls` photographs each hull (#469).
 
-## G64 ☐ The guest sees the cutscenes, and no plane hangs in the air through them
+## G64 ☑ The guest sees the cutscenes, and no plane hangs in the air through them
 
 **Goal.** The guest does not see the cutscenes (the boarding film among them) while the host's plane and the AI
 wingmen hang still in the air on the guest's screen. As the story campaign's co-op does, every machine
 plays the sortie's films, flight waits for all, a skip by any seat ends the film for everyone, and
 every plane resumes where the film leaves it, none frozen in flight on any machine.
+
+**Landed.** Every film a co-op career sortie plays runs on every machine. A guest hangs its copy of the captain on the trapeze at its own release, as the host hangs the captain. A relaunch or a boarding sends a `CareerFilm` word (seat, film; a host relays a guest's), which the other machines play on that seat's copy through `CareerDirector.FollowFilm`. `Mooring` and the crane's `DockingRun` leave a remote-owned copy to its owner's samples. The follower's own planes wait out of flight under the film, and a skip from any seat ends it everywhere through the cutscene link, since both ends count the same episodes. The hookup row plays on both machines from the host's landing trigger, and the guest's copy keeps its shot until the host's ending. After each film every plane flies on from where the film left it: `CutsceneController` hands each pane plane that was flying as the film took it the velocity and lever it had, in every mode, so a story campaign plane flying into an out-of-flight film resumes at its speed too, not stalled. `net-coop-career-films` (release tier, 13 to 20 s) covers the launch with a guest skip, the hookup and the crane docking over a lossy loopback. Not covered: a relaunch's film word, a skip of the hookup film before its code 13 (which would lose the career's `HookUp`), and the guest's camera during a followed docking.
 
 ## G65 ☑ Zeppelins fly at their route's height
 

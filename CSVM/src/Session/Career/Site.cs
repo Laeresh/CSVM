@@ -497,11 +497,25 @@ internal sealed class Site
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
                 _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
                 _docking = _hookpoint != null ? DockingRun.Start(this, plane) : null;
+                if (_docking != null)
+                {
+                    _director.SendDocking(rig.Index);
+                }
+
                 _post(_docking != null ? "THE CRANE HOOKS YOU ON: THE ZEPPELIN IS BOARDED" : "THE ZEPPELIN IS BOARDED");
                 Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed():0.0} s, {_capture.Captives} prisoner(s) taken{(_docking != null ? Log.Format($", docking on its crane for {_docking.Seconds:0.0} s") : "")}");
                 return;
             }
         }
+    }
+
+    /// <summary>G64: another machine's docking on this machine's <paramref name="copy"/> of its plane, which that machine's
+    /// samples fly. The capture stays that machine's. False where this world has no crane or film to stage it.</summary>
+    internal bool FollowDocking(FlightController copy)
+    {
+        EndDocking();
+        _docking = _hookpoint != null ? DockingRun.Start(this, copy) : null;
+        return _docking != null;
     }
 
     /// <summary>The docking film lets go of its plane: the capture now counts (<see cref="IsMet"/>), so the raid's
@@ -733,7 +747,8 @@ internal sealed class Site
                 }
             }
 
-            plane.Held = true;
+            // A copy is flown by its owner's samples, which ride that machine's crane.
+            plane.Held = !plane.RemoteOwned;
             // cg_initiate_hookup's call ahead of the film.
             int hooks = Mooring.SwingHook(world, true);
             var run = new DockingRun(world, plane, carriage, hookup, ride, leave);
@@ -804,6 +819,11 @@ internal sealed class Site
 
         private void Place()
         {
+            if (_plane.RemoteOwned)
+            {
+                return;
+            }
+
             var at = _carriage.GlobalPosition;
             _plane.PlaceHeld(at, at - _carriage.GlobalBasis.Z);
         }

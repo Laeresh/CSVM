@@ -243,8 +243,13 @@ internal sealed class Mooring
             Log.Info("core", $"career: the gang's hull opens its launch doors ({doors} definition(s)), lights its hangar ({lamps}), launch scripts {(carry != null ? "ride and drop" : drop != null ? "drop only" : "missing")}");
         }
 
-        plane.Held = true;
-        plane.PlaceHeld(at, drop == null ? at + leave : at - Trapeze.GlobalBasis.Z);
+        // G64: another machine's plane is a copy flown by its owner's samples, which ride that machine's trapeze.
+        if (!plane.RemoteOwned)
+        {
+            plane.Held = true;
+            plane.PlaceHeld(at, drop == null ? at + leave : at - Trapeze.GlobalBasis.Z);
+        }
+
         TrapezeHang = hang;
         _hanging.Add((plane, at, carry, drop, 0f, hang, leave));
         if (drop != null && _world != null && BeginLaunchFilm?.Invoke() == true)
@@ -302,7 +307,8 @@ internal sealed class Mooring
         // A skip ends the episode under the ride, as a mission intro's skip does. The plane then
         // drops at once from the drop's last pose at the launch's speed.
         bool skipped = _filmed && FilmPlaying?.Invoke() != true;
-        if (!skipped && (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f))
+        bool own = !plane.RemoteOwned;
+        if (!skipped && own && (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f))
         {
             _hanging.Clear();
             EndFilm();
@@ -330,7 +336,7 @@ internal sealed class Mooring
         }
 
         var hook = Trapeze.GlobalPosition;
-        if (drop != null)
+        if (drop != null && own)
         {
             plane.PlaceHeld(hook, hook - Trapeze.GlobalBasis.Z);
         }
@@ -345,8 +351,12 @@ internal sealed class Mooring
         // Before the placing: the host's restore hands the plane back the pose it held as the film began.
         EndFilm();
         // ponytail: the 71 degree dive snaps level here, where CM01 cuts to its spawn; blend it if the user's eye asks.
-        plane.PlaceHeld(hook, hook + leave);
-        plane.ReleaseHeld(leave);
+        if (own)
+        {
+            plane.PlaceHeld(hook, hook + leave);
+            plane.ReleaseHeld(leave);
+        }
+
         Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed():0.0} s, {(skipped ? "the launch skipped" : Log.Format($"the trapeze falling at {(hook - at).Length() / dt:0} m/s"))}");
         if (_hull != null && _world != null)
         {

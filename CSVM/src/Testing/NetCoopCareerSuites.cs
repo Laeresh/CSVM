@@ -73,6 +73,14 @@ internal static class NetCoopCareerSuites
     // How far a plane may stand off its slot at the release: two steps of flight at the start's speed.
     private const float SlotSlackM = 5f;
 
+    // G64: the hookup film to the fade's end and the crane's docking with room to spare, in fixed steps.
+    private const int HookupSteps = 60 * 60;
+    private const int DockingSteps = 60 * 25;
+
+    // How far a plane in flight moves at the least over ReportSteps, and the slowest the guest's own plane flies on at.
+    private const float MovedM = 10f;
+    private const float FlyingSpeed = 20f;
+
     [Suite("net-coop-career",
         "the --career-seed=14136 C3 patrol flown as a co-op career by a host and one guest over a lossy loopback: the "
         + "guest's door hears the host's sortie and builds the same mission, AI spawn order and zeppelin from it with no "
@@ -250,10 +258,168 @@ internal static class NetCoopCareerSuites
         }
     }
 
+    [Suite("net-coop-career-films",
+        "G64, the --career-seed=14136 C3 patrol and the --career-seed=47 C3 raid flown as co-op careers by a host and one guest "
+        + "over a lossy loopback: the captain's trapeze launch, the hookup home and the crane's docking each play on both "
+        + "machines, the guest's starting and ending with the host's and its own plane out of flight under it; the guest's "
+        + "skip of the launch ends it on both; after each film every plane on the guest flies on from where the film left it, "
+        + "none frozen, the guest's own at its speed")]
+    internal static void ECoopCareerFilms(TestContext ctx)
+    {
+        FlyPair(ctx, PatrolSeed, 2416, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
+        {
+            var hc = hostEnd.Session.Cutscene!;
+            var gc = guestEnd.Session.Cutscene!;
+            var own = guestEnd.Session.Rigs[0].Controller!;
+            for (int i = 0; i < OpenerSteps && (hostEnd.Session.StartHeld || guestEnd.Session.StartHeld); i++)
+            {
+                FlyOnce(ends, doors);
+            }
+
+            // The launch at the release, which the guest skips.
+            ctx.Check(Plays(hc, Mooring.LaunchFilm) && Plays(gc, Mooring.LaunchFilm) && gc.EpisodeOrdinal == hc.EpisodeOrdinal && own is { Held: true, Inert: true },
+                $"at the release both machines play the captain's launch as one episode (host '{hc.Anim}' #{hc.EpisodeOrdinal}, guest '{gc.Anim}' #{gc.EpisodeOrdinal}), the guest's own plane out of flight (held {own.Held})");
+            bool asked = gc.Skip();
+            var launch = Watch(Mooring.LaunchFilm, SettleSteps * 2, hostEnd, guestEnd, ends, doors);
+            ctx.Check(asked && launch.HostOff is >= 0 and <= SettleSteps && launch.GuestOff >= launch.HostOff && launch.GuestOff <= launch.HostOff + SettleSteps,
+                $"the guest's skip asks the host, which ends the launch on both (host's end {launch.HostOff}, guest's {launch.GuestOff} step(s) after the ask)");
+            FliesOn(ctx, "the launch", guestEnd, guest, ends, doors);
+
+            // The hookup home once the goal is met, started by the host's landing trigger.
+            own.Held = true;
+            var captain = hostEnd.Session.Rigs[0].Controller!;
+            for (int round = 0; round < GoalRounds && !host.HookOpen; round++)
+            {
+                foreach (var aircraft in host.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
+                {
+                    aircraft.DebugForceCrash(captain.PlayerIndex);
+                }
+
+                Fly(SettleSteps, ends, doors);
+            }
+
+            var landings = hostEnd.Session.Landings!;
+            var auto = landings.Approaches.FirstOrDefault(a => a.Auto);
+            if (!host.HookOpen || auto == null || hostEnd.Session.WorldRuntime?.FindNodes(auto.Node).FirstOrDefault() is not { } sphere)
+            {
+                ctx.Check(false, $"the host meets its goal and its hookup's auto-land row binds (hook open {host.HookOpen}, row {auto?.Anim})");
+                return;
+            }
+
+            for (int i = 0; i < OpenerSteps && !hc.Playing; i++)
+            {
+                var nose = -sphere.GlobalTransform.Basis.Z;
+                captain.WarpTo(sphere.GlobalTransform * auto.Apex, Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 15f);
+                captain.AutoLand = landings.OffersAutoLandTo(0);
+                FlyOnce(ends, doors);
+            }
+
+            string row = hc.Anim ?? "none";
+            var hookup = Watch(row, HookupSteps, hostEnd, guestEnd, ends, doors, () => host.FlownOut && guest.FlownOut);
+            // The host's film keeps its shot through the fade, so the guest's must hold it until the same leaving.
+            ctx.Check(hookup.GuestOn is >= 0 and <= SettleSteps && hookup.Apart <= SettleSteps && host.FlownOut && guest.FlownOut,
+                $"the guest plays the host's hookup '{row}' from {hookup.GuestOn} step(s) on to the leaving {hookup.Steps} step(s) in, both machines in it together but for {hookup.Apart} step(s) (flown out: host {host.FlownOut}, guest {guest.FlownOut})");
+        }, keepFilm: true);
+
+        FlyPair(ctx, 47, 2417, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
+        {
+            var hc = hostEnd.Session.Cutscene!;
+            var gc = guestEnd.Session.Cutscene!;
+            var captain = hostEnd.Session.Rigs[0].Controller!;
+            var own = guestEnd.Session.Rigs[0].Controller!;
+            captain.Held = true;
+            bool struck = false;
+            for (int i = 0; i < GoalRounds * SettleSteps && !host.Site.OnTheCrane; i++)
+            {
+                foreach (var aircraft in host.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
+                {
+                    aircraft.DebugForceCrash(captain.PlayerIndex);
+                }
+
+                if (host.EnemyHull is { } prize && !struck)
+                {
+                    if (host.Site.Surrendered && host.Site.ApproachFrame is { } frame)
+                    {
+                        struck = true;
+                        var nose = -frame.Basis.Z;
+                        captain.Held = false;
+                        captain.WarpTo(frame * new Vector3(0f, -8f, 20f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
+                    }
+                    else
+                    {
+                        KillEngines(hostEnd.Session, prize.Node, captain);
+                    }
+                }
+
+                FlyOnce(ends, doors);
+            }
+
+            var docking = Watch(Site.DockingFilm, DockingSteps, hostEnd, guestEnd, ends, doors);
+            ctx.Check(host.Site.Capture != null && docking.GuestOn is >= 0 and <= SettleSteps && docking.HostOff > SettleSteps
+                      && docking.GuestOff >= docking.HostOff && docking.GuestOff <= docking.HostOff + SettleSteps && docking.Apart <= SettleSteps && docking.OwnFlew == 0,
+                $"the captain's boarding plays the crane's docking on both machines, the guest's from {docking.GuestOn} step(s) on and ending at {docking.GuestOff} with the host's at {docking.HostOff}, the guest's own plane out of flight under it (flown {docking.OwnFlew} step(s), parted {docking.Apart})");
+            FliesOn(ctx, "the docking", guestEnd, guest, ends, doors);
+        });
+    }
+
+    // Whether a cutscene host plays the named episode.
+    private static bool Plays(CutsceneController cutscene, string anim) => cutscene.Playing && cutscene.Anim == anim;
+
+    // G64: both ends stepped through one film the host plays, until both have left it or `done` holds. It answers the
+    // steps the guest's episode began and each end's ended on (-1 for never). It also counts the steps one machine played
+    // it alone, and those the guest's own plane flew under it.
+    private static (int GuestOn, int HostOff, int GuestOff, int Apart, int OwnFlew, int Steps) Watch(string anim, int budget, Ends hostEnd,
+        Ends guestEnd, Ends[] ends, NetPlayFeature[] doors, Func<bool>? done = null)
+    {
+        int guestOn = -1, hostOff = -1, guestOff = -1, apart = 0, flew = 0, i = 0;
+        var host = hostEnd.Session.Cutscene!;
+        var guest = guestEnd.Session.Cutscene!;
+        var own = guestEnd.Session.Rigs[0].Controller;
+        for (; i < budget && (hostOff < 0 || guestOff < 0) && done?.Invoke() != true; i++)
+        {
+            bool h = Plays(host, anim);
+            bool g = Plays(guest, anim);
+            guestOn = guestOn < 0 && g ? i : guestOn;
+            hostOff = hostOff < 0 && !h ? i : hostOff;
+            guestOff = guestOn >= 0 && guestOff < 0 && !g ? i : guestOff;
+            apart += h != g ? 1 : 0;
+            flew += g && own is { Held: false } ? 1 : 0;
+            if (guestOn < 0 && hostOff >= 0)
+            {
+                // The guest never played it.
+                break;
+            }
+
+            FlyOnce(ends, doors);
+            foreach (var end in ends)
+            {
+                // The frame's half of a film, which a definition's own run and its end need.
+                end.Session.WorldRuntime?.Advance(GameClock.FixedDt);
+                end.Session.Cutscene?.Tick();
+            }
+        }
+
+        return (guestOn, hostOff, guestOff, apart, flew, i);
+    }
+
+    // G64: after a film every plane in play on the guest flies on from where the film left it. None is frozen, and the
+    // guest's own flies at speed.
+    private static void FliesOn(TestContext ctx, string film, Ends guestEnd, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var planes = guestEnd.Session.SeatRigs.Select(r => r.Controller).Concat(guest.Opposition.Enemies.Select(e => e.Aircraft))
+            .OfType<FlightController>().Where(p => p.InPlay).ToList();
+        var from = planes.Select(p => p.WorldPosition).ToList();
+        Fly(ReportSteps, ends, doors);
+        var still = planes.Where((p, i) => p.WorldPosition.DistanceTo(from[i]) < MovedM).Select(p => p.Name.ToString()).ToList();
+        float speed = guestEnd.Session.Rigs[0].Controller!.WorldVelocity.Length();
+        ctx.Check(planes.Count > 1 && still.Count == 0 && speed > FlyingSpeed,
+            $"after {film} every plane in play on the guest flies on ({planes.Count - still.Count} of {planes.Count}, still: {string.Join(", ", still)}), its own at {speed:0} m/s");
+    }
+
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
-        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg)
+        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -326,6 +492,12 @@ internal static class NetCoopCareerSuites
 
             var ends = new[] { hostEnd, guestEnd };
             var doors = new[] { host, guest };
+            if (keepFilm)
+            {
+                leg(seated, hostCareer, guestCareer, hostEnd, guestEnd, ends, doors);
+                return;
+            }
+
             if (hostEnd.Session.Cutscene?.Skip() == true)
             {
                 hostEnd.Session._Process(GameClock.FixedDt);

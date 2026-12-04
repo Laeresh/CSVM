@@ -87,6 +87,10 @@ public sealed class CareerDirector
     private const int ExitMark = 8;
     private const int EdgeShift = 4;
 
+    // The films a CareerFilm word names (NetWorldEvent.CareerFilm).
+    private const int LaunchFilmWord = 1;
+    private const int DockingFilmWord = 2;
+
     private readonly SessionSpec _session;
     private readonly HashSet<int> _met = new();
 
@@ -541,8 +545,10 @@ public sealed class CareerDirector
     internal void HookUp()
     {
         // ⚠ A guest's film decides nothing: its host's hookup, its own row's start included, ends the sortie with a word.
+        // G64: until that word this copy of the film keeps its shot, as the host's does over the same frame.
         if (Replicated)
         {
+            LeavingOnHook = HookOpen || Ending != null;
             return;
         }
 
@@ -631,7 +637,8 @@ public sealed class CareerDirector
                 Mooring.LaunchFromCargoBay(GangFlight.Wingmen);
             }
 
-            if (!Replicated && _rigs.Count > 0 && _rigs[0].Controller is { } hanging)
+            // G64: a guest plays the captain's launch on its copy too, both films starting at their machine's release.
+            if (_rigs.Count > 0 && (Replicated ? SeatAircraft?.Invoke(0) : _rigs[0].Controller) is { } hanging)
             {
                 Mooring.HangOnTrapeze(hanging);
             }
@@ -747,6 +754,7 @@ public sealed class CareerDirector
         if (Replicated)
         {
             // ⚠ Decide nothing here: the host owns the waves, the hulls, the objectives and the ending.
+            Site.StepDocking(dt);
             SendReports(force: false);
             SelectMarks();
             return;
@@ -874,12 +882,40 @@ public sealed class CareerDirector
             case NetWorldEvent.CareerMarks when Replicated:
                 FollowMarks(word.Subject, word.Argument, word.Value);
                 break;
+            case NetWorldEvent.CareerFilm:
+                FollowFilm(word.Subject, word.Argument);
+                break;
         }
     }
+
+    /// <summary>G64: a film this machine began on <paramref name="seat"/>'s plane, the crane's docking on a boarding,
+    /// which every other machine plays too (<see cref="FollowFilm"/>).</summary>
+    internal void SendDocking(int seat) => SendFilm(seat, DockingFilmWord);
 
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
+
+    private void SendFilm(int seat, int film) =>
+        SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerFilm, (ushort)seat, film, 0f));
+
+    // Another machine's film on a seat's plane, played here on this machine's copy, which that seat's samples fly. The
+    // follower's own planes wait out of flight as the film runs. A host relays a guest's film to the other guests.
+    private void FollowFilm(int seat, int film)
+    {
+        if (seat == LocalSeat || Ending != null || SeatAircraft?.Invoke(seat) is not { } plane)
+        {
+            return;
+        }
+
+        if (!Replicated)
+        {
+            SendFilm(seat, film);
+        }
+
+        bool played = film == LaunchFilmWord ? Mooring.HangOnTrapeze(plane) : Site.FollowDocking(plane);
+        Log.Info("core", $"career: seat {seat}'s {(film == LaunchFilmWord ? "launch" : "docking")} plays here on its copy{(played ? "" : ", but this world cannot stage it")}");
+    }
 
     // What the ending tells the bonuses. A client defence's hull counts lost at its first gas bag down.
     private BonusFacts Facts(bool primary, bool hullLost, int gunShots, int gunHits)
@@ -1129,6 +1165,9 @@ public sealed class CareerDirector
         {
             SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerRelaunch, 0, spare, 0f));
         }
+
+        // After the rebuild's word, so every other machine hangs the rebuilt copy for its launch.
+        SendFilm(Replicated ? LocalSeat : 0, LaunchFilmWord);
     }
 
     // Subscribed after Prepare's, so the captain's crash is on the result Finish builds. The orders
@@ -1211,11 +1250,14 @@ public sealed class CareerDirector
         bool captainDown = (flags & 2) != 0;
         bool hullLost = (flags & 4) != 0;
         Relaunch.Close();
+        // The host's ending let its docking plane go, so this copy of the film ends with it.
+        Site.EndDocking();
         _asked = null;
         SendReports(force: true);
         Ending = new SortieEnding(primary, Array.Empty<MissionObjective>(), captainDown, (flags & 8) != 0, elapsed,
             new SortieResult { PrimaryMet = primary, HullLost = hullLost, Planes = GangFlight.Reports(captainDown: false) });
-        _flyOut = FlyOutSeconds;
+        // The host's hookup fades over the film's held last frame, on its own fly-out.
+        _flyOut = LeavingOnHook ? FlyOutFadeSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
             if (rig.Controller is { } pilot)

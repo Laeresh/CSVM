@@ -157,6 +157,8 @@ public sealed partial class CutsceneController : Node
     // otherwise leave the picture running at the raised rate for the rest of the episode.
     private readonly HashSet<Key> _keysDown = new();
     private readonly HashSet<(int Device, JoyButton Button)> _padsDown = new();
+    // Each pane's plane that was flying as the film took it out of flight, with its velocity and lever then.
+    private readonly Dictionary<FlightController, (Vector3 Velocity, float Throttle)> _flying = new();
     // Episodes each definition has owned on this end, by name key. An episode's ordinal counts
     // these, so every end names the same episode the same way.
     private readonly Dictionary<int, int> _episodesByKey = new();
@@ -1286,9 +1288,26 @@ public sealed partial class CutsceneController : Node
         OutOfFlightChanged?.Invoke(on);
         foreach (var pilot in Pilots())
         {
+            // A plane flying as the film takes it flies on at its own speed after (G64), where a bare release would
+            // let it go stalled. One already held is the film's own, whose caller lets it go.
+            if (on && !pilot.Held && !pilot.Crashed)
+            {
+                _flying.TryAdd(pilot, (pilot.WorldVelocity, pilot.Throttle));
+            }
+            else if (!on && _flying.Remove(pilot, out var flew))
+            {
+                pilot.ReleaseHeld(flew.Velocity, flew.Throttle, reseatWalk: false);
+            }
+
             pilot.Held = on;
             pilot.Inert = on;
             pilot.Presentation.Audio?.SetPaused(on);
+        }
+
+        if (!on)
+        {
+            // A pane rebuilt under the film (an airframe swap) has no speed of its own to fly on.
+            _flying.Clear();
         }
 
         // A pilot the film is posing is no longer where a PLAYER_RANGE poll should read him:
