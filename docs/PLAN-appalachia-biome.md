@@ -82,6 +82,12 @@ sky in this plan.
 | 19 | Host chapter and effects | **C2 underneath with nothing of it seen, and our own effects too** (#455): explosions, fire, smoke and debris are built for this biome. Sounds, the zeppelins and the mission scripts stay the original game's |
 | 20 | The remaining points | **Signed as proposed**: the name `appalachia`; a ridge heading per world from the seed; asymmetric ridges, the steep side the same way round on a world; crests 130 to 320 m broad; a water gap 180 to 300 m wide at the river and 600 to 900 m at half height; up to two saddles a ridge, 150 to 250 m deep; pines on dry crests and hemlock in hollows; static destructible hoppers, boxcars and a locomotive at the sidings; ground about 60 % forest, 15 % meadow, 12 % fields, the rest rock, water and built |
 
+## Later verdicts
+
+| # | Question | Decision |
+|---|---|---|
+| 21 | Which effects E22 replaces | **Only the effects of the biome's own models.** The user: "only the effects for the models now. Planes i would do globally for enhanced graphics later". A shot-down plane's explosion and the weapon effects stay the original game's over this biome |
+
 ## ⚠ Read this before implementing anything
 
 No claim here has been disproven yet. The evidence is uneven:
@@ -195,7 +201,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the forest
 
-7. ☐ Tree models for an early-autumn forest
+7. ☑ Tree models for an early-autumn forest
 8. ☐ The forest cover, and the cut-over slopes
 
 ### Wave D, the atmosphere
@@ -474,7 +480,39 @@ far line by distance band.
 
 # Wave C, the forest
 
-## C7 ☐ Tree models for an early-autumn forest
+## C7 ☑ Tree models for an early-autumn forest
+
+**Landed.** `CSVM/data/vegetation_models/appalachiatree.py` and `APPALACHIA/`: seven species in three
+tiers, 33 models and `palette.json`. A `_hero` near model has a branched skeleton and a crown of
+alpha-tested leaf-cluster cards (oak and maple 2,160 to 2,492 triangles, hickory and poplar 1,848 to
+2,088, pine 2,062 and 2,294, hemlock 770, snag 188 and 216); the middle model has 220 to 282 (snag 56
+and 62); the `_far` stand-in is a lumpy cap with no trunk (63, pine 174, hemlock 84, snag 18). The
+broadleaf textures are neutral grey and take their crown colour from a per-instance tint. No C# and no
+shader changed: the vegetation shader already draws cutout, two-sided cards with the model's normals.
+
+**Verified.** Three rounds on Blender renders of single trees and of a closed-canopy ridge of 135,000
+trees. The user's verdicts: "Raise the detail, calm the colour" on the first set, which was built to
+the old trees' 150 to 230 triangles and read as coloured balls on sticks; "Broadleaves pass, conifers
+once more"; then "Pass, land the trees". The palette's crown shares are green and olive 56 %, bronze
+and tan 22 %, gold to orange 11 %, dark red 6 %, grey snags 5 %. The filtered vegetation and generated-
+models unit tests pass. Nothing was seen in the game and no frame time was measured. Sheets are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c7\`.
+
+**Owed to C8.**
+- Three tiers: hero inside 150 m, middle to the end of the 3D band, far beyond; the Deck draws the
+  middle model near and no hero. A tree keeps its variant index across tiers (`hero[i]` and `mid[i]`
+  are one shape).
+- Tint per tree from `palette.json`'s stops and weights, turned colours biased to the upper slopes and
+  to groups, brightness jittered about 10 % (16 % on conifers). The shader tints the whole mesh, so the
+  wood needs one uniform-gated line, off by default, that leaves the atlas's wood quarter untinted.
+- Placement: pines mixed with oaks in clumps on dry crest knobs, never a stripe; hemlock as ragged
+  ribbons in hollows and north coves; the odd snag.
+- To judge in the game: how dark the crest pines read from afar (lightening the far tier removed a dark
+  band and most of the clumps' contrast), the snags' share and brightness (bright spikes up close), the
+  near pine's narrow shape, the cards seen from directly below, and the cost of the hero tier on both
+  machines.
+
+**Original approach (kept for reference).**
 
 **Goal.** Generated tree models for the brief's species in early-autumn colours, each with a far
 stand-in and colour variants, pass the user's contact sheet.
@@ -683,10 +721,10 @@ definition names in place of a chapter's `large_fireball` or `large_black_smokeb
 beyond the chapters' set (debris from wreck pieces the generator exports, collapses, blast damage passed
 to neighbours), and one place per model that names its effects, which the Plains' destructible
 definitions already have with the borrowed names.
-<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), what the
-Plains' definitions name today, and which of plane, weapon and zeppelin effects over this biome are in
-scope: the decision covers what the biome's own models do, and a shot-down plane's explosion is the
-original game's until the user says otherwise>
+Decision 21 limits this to the biome's own models: plane, weapon and zeppelin effects stay the
+original game's.
+<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), and what
+the Plains' definitions name today>
 
 **Approach.** Start with a prototype of one fireball, one smoke column and one debris throw on a coal
 house, shown beside the original effect at the same framing for the user's verdict. Then build the set
@@ -816,7 +854,15 @@ strike on a hideout and on the dam's works, a ground defence of a town; zeppelin
 ridges.
 
 **⚠ Traps.** Zeppelin routes need level air clear of ground; a valley may be too narrow for a hull.
-The other biomes' lanes must not change.
+The other biomes' lanes must not change. A borrowed hull's level route height in `GeneratedSites.Hulls`
+is the highest of three values: `lane_clearance` over the highest ground within `HullLook` (400 m) of
+each route point, `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start,
+and the borrowed record's own height. Over 350 m ridges on a 250 m floor that puts a hull at about
+750 m. The release-tier engine suite `career-zeppelin-heights` requires the keel (the node height less
+the hull's depth, 84 m for the cargo hull and 49 m for the Pandora) to clear every ground, water and
+building top under the route, and half a hull past its ends, by at least that depth: add a sortie over
+this biome to its `LowHullSorties` list. #483 holds the open question of one clearance rule for every
+sortie.
 
 ## G19 ☐ The Bluefield port, and every career job flown
 

@@ -821,6 +821,13 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
   script) at a broader crown in pale dusty olive on an atlas of its own. Its
   files were written under Blender 5.3 (`-Blender`), as the Plains models were.
+  `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
+  maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
+  model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
+  under the species' bare name, and one `_far` stand-in, a lumpy cap with no trunk. The broadleaf
+  textures are neutral grey and take their crown colour from a per-instance tint; `palette.json`
+  beside the models lists each species' share, where it grows, its models by tier, its tint stops
+  with their weights, and the atlas quarter that holds the wood, which a tint must leave alone.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
   exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run
