@@ -293,9 +293,12 @@ public class ParallelRidgesTests
                 }
             }
             float length = AlongOf(f, g, v.Floor[^1]) - AlongOf(f, g, v.Floor[0]);
-            // The swell outweighs the fall over a valley, so the fall is read from the field, the swell from the ground.
-            float drop = (f.At(v.Floor[0].X, v.Floor[0].Z).Fall - f.At(v.Floor[^1].X, v.Floor[^1].Z).Fall) / MathF.Abs(length);
-            Assert.True(MathF.Abs(drop - v.Fall) <= 0.05f * v.Fall, $"valley {v.Below} falls {drop:F5}, not {v.Fall:F5}");
+            // The swell outweighs the fall over a valley, so the fall is read from the field, the swell from the ground. A
+            // river's valley falls as its regrade does (GeneratedLines.Fall), and every line runs downhill.
+            float Designed(Vector3 p) => g.Lines?.Fall(p.X, p.Z, f.At(p.X, p.Z).Fall, 0f) ?? f.At(p.X, p.Z).Fall;
+            float drop = (Designed(v.Floor[0]) - Designed(v.Floor[^1])) / MathF.Abs(length);
+            Assert.True(drop >= -1e-5f, $"valley {v.Below} runs uphill, {drop:F5}");
+            Assert.True(MathF.Abs(drop - v.Fall) <= Math.Max(0.05f * v.Fall, 1e-5f), $"valley {v.Below} falls {drop:F5}, not {v.Fall:F5}");
         }
     }
 }

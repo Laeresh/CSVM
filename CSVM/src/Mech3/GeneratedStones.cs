@@ -139,8 +139,8 @@ public sealed class GeneratedStones
                     // Kept off the quad's edges, where float rounding would put a stone in its neighbour.
                     float x = x0 + ((qx + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 0))) * m);
                     float z = z0 + ((qz + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 1))) * m);
-                    // A rock or shore quad dips under the sea; no stone stands in the water or at its edge.
-                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove)
+                    // A rock or shore quad dips under the sea; no stone stands in the water or at its edge, nor on a line's bed.
+                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove || (grid.Lines?.OnBed(x, z) ?? false))
                         continue;
                     float u = Unit(grid.Seed, qx, qz, (i * 5) + 2);
                     float size = scree ? Mathf.Lerp(t.ScreeMinM, t.ScreeMaxM, u * u) : Mathf.Lerp(t.OpenMinM, t.OpenMaxM, u * u * u);

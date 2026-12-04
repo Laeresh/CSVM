@@ -253,7 +253,22 @@ public sealed class ParallelRidges
             }
             void FlushFloor()
             {
-                if (floor.Count >= 2)
+                if (floor.Count >= 2 && grid.Lines is { } lines && lines.Regraded(r))
+                {
+                    // A river's valley falls as its water does and rises past the reach's ends. Each end runs down to the
+                    // low point, one line a side.
+                    float Designed(Vector3 p) => lines.Fall(p.X, p.Z, At(p.X, p.Z).Fall, 0f);
+                    var heights = floor.Select(Designed).ToList();
+                    int low = heights.IndexOf(heights.Min());
+                    foreach (var (part, from, to) in new[] { (floor.Take(low + 1).ToList(), 0, low), (floor.Skip(low).Reverse().ToList(), floor.Count - 1, low) })
+                    {
+                        if (part.Count >= 2)
+                        {
+                            valleys.Add(new ValleyLine(_ridges[r].Index, part, (heights[from] - heights[to]) / (LineStep * (part.Count - 1))));
+                        }
+                    }
+                }
+                else if (floor.Count >= 2)
                 {
                     // Downhill: the floor rises along the strike where the fall is above 0.
                     valleys.Add(new ValleyLine(_ridges[r].Index, _t.FloorFall > 0f ? floor.AsEnumerable().Reverse().ToList() : floor.ToList(), MathF.Abs(_t.FloorFall)));

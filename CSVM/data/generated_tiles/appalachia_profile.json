@@ -47,13 +47,14 @@
   },
   "lines": {
     "seed_share": 1, "gaps_min": 2, "gaps_max": 3, "turn_share": 0.75, "reach_min": 5000, "end_margin": 1500, "pin_margin": 250,
-    "width_min": 60, "width_max": 120, "gap_narrow": 0.7, "depth": 2.5, "freeboard": 1,
-    "channel_metres": 64, "bank_metres": 48, "fade_metres": 40,
+    "width_min": 60, "width_max": 120, "gap_narrow": 0.7, "width_swing": 0.4, "width_metres": 500, "depth": 2.5, "freeboard": 1,
+    "channel_metres": 64, "bank_metres": 80, "fade_metres": 40,
     "pool_fall": 0.0002, "rapid_min": 8, "rapid_max": 14, "regrade_metres": 400,
-    "meander": 0.2, "meander_most": 220, "meander_metres": 1800, "turn_metres": 300,
+    "meander": 0.5, "meander_most": 380, "meander_metres": 1300, "turn_metres": 300,
     "gap_floor": 300, "gap_slope": 1.4, "gap_offset": 40,
     "creek_min": 2000, "creek_width_min": 8, "creek_width_max": 20, "creek_depth": 1, "swale_metres": 64, "creek_fade_metres": 10, "hollow_creeks": 4,
-    "bed_texture": "appalachia_gravel", "bank_texture": "appalachia_mud_edge"
+    "bed_texture": "appalachia_gravel", "bank_texture": "appalachia_mud_edge",
+    "water_edge_metres": 8, "creek_water_edge_metres": 2, "shelf_share": 0.3, "bar_share": 1.6, "pool_speed": 0.8, "rapid_speed": 3.5
   },
   "volcanoes": {
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,

@@ -1663,8 +1663,16 @@ public partial class GameSession : Node3D
             var models = _spec.Labs.DebugModels is { } named
                 ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 : null;
-            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
+            var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
                 state.Data.ReadChapterGamez, contract?.Generated?.Grid, models);
+            // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
+            if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
+            {
+                var (dam, width) = lines.Narrowest(river, rise);
+                var lake = lines.Flood(dam, dam.Water + rise);
+                Log.Info("world", $"--debug-lake: dam at ({dam.At.X:0},{dam.At.Y:0}) {dam.Along:0} m down the river, valley {width:0} m across at {rise:0} m, level {lake.Level:0.0} m, {lake.Wet.Count(w => w)} samples flooded");
+            }
+            return gz;
         }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
