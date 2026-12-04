@@ -95,6 +95,7 @@ sky in this plan.
 | 27 | How the forest behaves on the Steam Deck | **It follows the 3D Scenery option, and the Deck's default for this forest is Off:** canopy surface and flat card trees, aimed at 60 fps. Near and above add the 3D trees, at about 40 fps low in a valley on the Deck. The Deck's default for 3D Scenery in the chapters stays Near |
 | 28 | Does the rail line pass | **Pass, keep building.** Judged on B6's game sheets with no forest. The viaduct, the tunnel portals and the dam come with the set-piece items, and the track's look is judged again once forest and towns stand around it |
 | 29 | Which other biomes get a rail | **The Plains and the desert** (item B23). The user: "Island doesn't need rails (could be shipping lanes later)" |
+| 30 | Do the coal-town models pass | **Pass, keep building.** Judged on E11's game sheets on flat test ground with no town placed. They are judged again standing in a town with forest, track and smoke around them |
 
 ## ⚠ Read this before implementing anything
 
@@ -935,12 +936,11 @@ mine's parts and the `smoke0` point. On the merged tree the default unit tier pa
 `generated-models`, which stands every model in `Names`, with no engine error. The orchestrator reviewed two
 rounds of sheets and sent the first back: a tipple barely twice a house and gone by 1.5 km, cars and
 locomotive nearly black with little detail, a sawtooth store wreck, car wrecks that were the body on
-its side. No frame time was measured; nothing was run on the Deck, in a headset or against a plane's
+its side. The user passed the models as a first version (decision 30). No frame time was measured; nothing was run on the Deck, in a headset or against a plane's
 collision. Pictures are in `Z:\CSVM\.scratchKeep\appalachia-brief\e11\` (`sheet.jpg`, `montage.jpg`,
 `mine.jpg`, `pairs.jpg`).
 
 **Open, for the verdict or a later item.**
-- The user's verdict on the sheets is owed.
 - At 3 km the headframe's legs are about a pixel wide; thicker legs on its far mesh would hold it.
 - The hopper and boxcar wrecks read as sagged burnt tubs more than as cars.
 - The mine's offsets are held in the generator and in `GeneratedModels`, with no test that they agree.
