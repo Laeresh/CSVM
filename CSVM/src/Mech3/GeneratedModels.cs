@@ -104,6 +104,32 @@ public sealed partial class GeneratedModels : Node
         ["tool_house"] = new(20f, 0f, 0f, Prop, true),
         ["vent_house"] = new(60f, 0f, 0f, Building, true, new Vector3(-3.2f, 16f, -5.4f)),
         ["tie_stack"] = new(15f, 0f, 0f, Prop, true),
+        // The farms, lumber camps and hideouts (farms.py), all TUNE.
+        ["farmhouse"] = new(60f, 0f, 0f, Building, true),
+        ["bank_barn"] = new(80f, 0f, 0f, Building, true),
+        ["springhouse"] = new(20f, 0f, 0f, Prop, true),
+        ["corn_crib"] = new(15f, 0f, 0f, Prop, true),
+        ["silo"] = new(30f, 0f, 0f, Building, true),
+        ["chicken_house"] = new(15f, 0f, 0f, Prop, true),
+        ["wagon_shed"] = new(20f, 0f, 0f, Prop, true),
+        ["pump_trough"] = new(5f, 0f, 0f, Prop, true),
+        ["fence_split"] = new(5f, 0f, 0f, Prop, true),
+        ["fence_wire"] = new(5f, 0f, 0f, Prop, true),
+        ["sawmill"] = new(60f, 0f, 0f, Building, true, new Vector3(19.6f, 15.7f, -0.4f)),
+        ["log_deck"] = new(15f, 0f, 0f, Prop, true),
+        ["lumber_stacks"] = new(15f, 0f, 0f, Prop, true),
+        ["bunkhouse"] = new(40f, 0f, 0f, Building, true),
+        ["cookhouse"] = new(40f, 0f, 0f, Building, true),
+        ["camp_stable"] = new(20f, 0f, 0f, Building, true),
+        ["log_loader"] = new(20f, 0f, 0f, Prop, true),
+        ["log_car"] = new(20f, 0f, 0f, Prop, true),
+        ["tipple_ruin"] = new(60f, 0f, 0f, Building, true),
+        ["mine_portal"] = new(30f, 0f, 0f, Prop, true),
+        ["still"] = new(15f, 12f, 10f, Prop, true),
+        ["plane_shelter"] = new(40f, 0f, 0f, Building, true),
+        ["fuel_dump"] = new(20f, 25f, 20f, Building, true),
+        ["lookout"] = new(15f, 0f, 0f, Prop, true),
+        ["radio_mast"] = new(20f, 0f, 0f, Prop, true),
         ["viaduct_bay"] = Landmark,
         ["viaduct_pier_4"] = Landmark,
         ["viaduct_pier_8"] = Landmark,
@@ -159,14 +185,36 @@ public sealed partial class GeneratedModels : Node
     public static IReadOnlyList<string> Names { get; } = Specs.Keys
         .Concat(new[] { "barn", "grain_bin", "house", "windmill" }.Select(n => n + DerelictSuffix))
         .Concat(Enumerable.Range(2, ElevatorNames - 1).Select(k => $"elevator_concrete_{k}"))
-        .Concat(Enumerable.Range(2, HouseNames - 1).Select(k => $"company_house_{k}")).ToArray();
+        .Concat(Enumerable.Range(2, HouseNames - 1).Select(k => $"company_house_{k}"))
+        .Append("farmhouse_2").ToArray();
 
     /// <summary>The models placed as several files about one point: each part and its (x, z) offset in metres. The parts
-    /// share one frame, so each stands, burns and falls alone. <c>appalachia.py</c>'s MINE holds the same offsets.</summary>
+    /// share one frame, so each stands, burns and falls alone. The same offsets are in <c>appalachia.py</c>'s
+    /// MINE and <c>farms.py</c>'s FARMSTEAD, CAMP and HIDEOUT. The hideout adds the Plains' tents and crates.</summary>
     public static IReadOnlyDictionary<string, (string Model, Vector2 Offset)[]> Complexes { get; } =
         new Dictionary<string, (string Model, Vector2 Offset)[]>(StringComparer.Ordinal)
         {
             ["mine"] = new[] { ("tipple", Vector2.Zero), ("headframe", new Vector2(-8f, -84f)), ("powerhouse", new Vector2(26f, -112f)) },
+            ["farmstead"] = new[]
+            {
+                ("farmhouse", Vector2.Zero), ("bank_barn", new Vector2(-4f, -46f)), ("springhouse", new Vector2(15f, 7f)),
+                ("pump_trough", new Vector2(9f, -11f)), ("silo", new Vector2(17f, -42f)), ("corn_crib", new Vector2(24f, -22f)),
+                ("wagon_shed", new Vector2(-28f, -22f)), ("chicken_house", new Vector2(-22f, 4f)),
+                ("fence_split", new Vector2(-14f, 22f)), ("fence_wire", new Vector2(14f, 22f)),
+            },
+            ["lumber_camp"] = new[]
+            {
+                ("sawmill", Vector2.Zero), ("log_deck", new Vector2(-34f, 2f)), ("log_loader", new Vector2(-34f, -14f)),
+                ("log_car", new Vector2(-30f, -26f)), ("lumber_stacks", new Vector2(8f, 30f)), ("bunkhouse", new Vector2(-14f, 50f)),
+                ("cookhouse", new Vector2(10f, 52f)), ("camp_stable", new Vector2(34f, 46f)),
+            },
+            ["hideout"] = new[]
+            {
+                ("tipple_ruin", Vector2.Zero), ("mine_portal", new Vector2(-6f, -42f)), ("still", new Vector2(-32f, 18f)),
+                ("plane_shelter", new Vector2(46f, 38f)), ("fuel_dump", new Vector2(72f, 16f)), ("lookout", new Vector2(-26f, -16f)),
+                ("radio_mast", new Vector2(16f, -24f)), ("tent_wall", new Vector2(-6f, 26f)), ("tent_bell", new Vector2(8f, 30f)),
+                ("crate_stack", new Vector2(24f, 24f)), ("crate", new Vector2(28f, 20f)),
+            },
         };
 
     /// <summary>Each model wired here, in registration order.</summary>

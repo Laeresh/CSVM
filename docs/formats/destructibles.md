@@ -426,7 +426,7 @@ Two death-sequence shapes the registry's per-instance state has to track beyond 
 
 ## Generated models
 
-Our generated models (`data/plains_models`, and the coal town in `data/appalachia_models`) are no chapter object, so no shipped definition binds
+Our generated models (`data/plains_models`, and the coal town, farms, lumber camps and hideouts in `data/appalachia_models`) are no chapter object, so no shipped definition binds
 them. `GeneratedModels.Wire` registers a definition built in code on each placed root with
 `Destructibles.Register`, after the bootstrap, as `ZeppelinRuntime` registers a zone it has no def
 for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModels.Stands`) has no hit points and takes none. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
@@ -465,11 +465,18 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | powerhouse | 80 | (TUNE); the stack falls with it |
 | hopper_loaded, hopper_empty, boxcar, caboose | 20 | four times C1 `trcargo` (TUNE) |
 | locomotive | 40 | (TUNE); a building's burst and a 20 m blast of 15, its boiler |
+| farmhouse, sawmill, tipple_ruin | 60 | C1 `s_build`/`m_build` (TUNE) |
+| bank_barn | 80 | (TUNE), stone storey |
+| bunkhouse, cookhouse, plane_shelter | 40 | (TUNE) |
+| silo, mine_portal | 30 | (TUNE) |
+| springhouse, wagon_shed, camp_stable, log_loader, log_car, radio_mast, fuel_dump | 20 | (TUNE); the fuel dump a building's burst and a 25 m blast of 20 |
+| corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
+| pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
 
 Two things no chapter definition authors are done in code on the definition's death
 (`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the
 model's height to where they lie, on an arc and a spin drawn from the world seed and the model's
-index, and a crate, crate stack, grain bin or locomotive passes blast damage to every other generated model
+index, and a crate, crate stack, grain bin, locomotive, still or fuel dump passes blast damage to every other generated model
 within its radius 0.3 s later (full inside half the radius, none at its edge), so a stack sets off
 the crates beside it. The blast spends through `DamageAt`, which credits the shooter of the first
 kill and does nothing on a machine that replicates damage.

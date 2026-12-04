@@ -233,7 +233,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, the models
 
 11. ☑ The generator with photo materials, and the coal-town set
-12. ☐ Farm, lumber-camp and hideout models
+12. ☑ Farm, lumber-camp and hideout models
 13. ☑ Set-piece models: viaduct, tunnel portals, dam
 21. ☐ Our own flak battery and sortie dump (#470)
 22. ☐ Our own explosion, fire, smoke and debris effects (#455)
@@ -1090,7 +1090,64 @@ states once they exist; `RunTests.ps1 -Suite generated-models`; each model dies 
 flown through or near for the largest plane. The Plains' models must keep their bytes when their
 generator becomes a shared module.
 
-## E12 ☐ Farm, lumber-camp and hideout models
+## E12 ☑ Farm, lumber-camp and hideout models
+
+**Landed.** Twenty-six models written by `CSVM/data/appalachia_models/farms.py` on E11's pipeline, each
+a destructible with a wreck, debris hulls and a far stand-in, 103 files and 8.7 MB.
+- The farm: a two-storey fieldstone `farmhouse` with a porch and gable chimneys and its second paint
+  `farmhouse_2` (tan stone, brown tin, the first one's wreck), a `bank_barn` (stone lower storey, red
+  board upper, forebay, cupolas, an earth ramp to the upper doors), `springhouse`, `corn_crib`,
+  `silo`, `chicken_house`, `wagon_shed` with a hay wagon, `pump_trough`, and two 24 m fence runs,
+  `fence_split` (a worm fence) and `fence_wire` (posts, wire and a gate).
+- The lumber camp: an open-sided `sawmill` with a boiler house and stack, `log_deck`,
+  `lumber_stacks`, `bunkhouse`, `cookhouse`, `camp_stable`, `log_loader` (an A-frame with
+  cable) and a `log_car` on E11's standard-gauge truck, so it stands on B6's rails.
+- The hideout: a `tipple_ruin` with a fallen gallery, a boarded `mine_portal` in a mound, a `still`
+  under a lean-to, a `plane_shelter` under netting, a `fuel_dump` under a tarp, a `lookout` tower
+  and a `radio_mast` with a hut. The Plains' tents and crates stand with them unchanged.
+
+**What F15 and F16 read.**
+- `GeneratedModels.Complexes` holds three groups with (x, z) offsets about one point: `farmstead`
+  (ten parts within about 50 m), `lumber_camp` (eight parts, the sawmill at the origin, quarters 50 m
+  to one side) and `hideout` (eleven parts, the shelter at (46, 38)). `--debug-models` stands each
+  by its name. `FarmModelsTests` holds the offsets equal to `farms.py`'s tables, which it reads with
+  a pattern over the dict literals.
+- The level bank barn is the only barn: its ramp faces -Z and its forebay the yard. No sloped variant
+  was built, since a yard is levelled.
+- The plane shelter is 36 m wide and 22 m deep with 10.8 m clear under the front truss. The Balmoral
+  (27.2 m, 9.4 m tall) stands under it with 4.4 m a side and about 1.4 m over the fin. Nothing is flown
+  through it.
+- The mine portal's hill is a free-standing mound. F16 sets it against a slope.
+- Smoke: `SmokeOf("sawmill")` is the file's `smoke0` node at the stack's mouth.
+- Hit points, all TUNE: bank barn 80; farmhouse, sawmill and tipple ruin 60; bunkhouse, cookhouse and
+  plane shelter 40; silo and mine portal 30; springhouse, wagon shed, camp stable, log loader, log car,
+  radio mast and fuel dump 20; corn crib, chicken house, log deck, lumber stacks, lookout and still 15;
+  pump and fences 5. The fuel dump blasts 20 over 25 m and the still 10 over 12 m.
+- The Plains' code-built post-and-rail fences still serve a yard; the two fence models are for field
+  edges.
+
+**Verified.** The 119 model files E11 and E13 committed are unchanged, and `model_kit.py` is
+untouched. On the merged tree the default unit tier passes (10,071), with the release-tier sweeps of
+the neighbouring classes (16) and the engine suite `generated-models` with no engine error. Triangles
+near, far and wreck: farmhouse 3,637 / 66 / 589, bank barn 3,114 / 28 / 894, sawmill 1,741 / 78 / 507,
+tipple ruin 2,501 / 52 / 606, plane shelter 1,848 / 48 / 1,097; the props run 168 to 1,804 near. The
+game sheets show every model intact and wrecked at the first pad of seed 1, and each group from 150 m
+and 600 m, under Enhanced, with the hideout under original graphics as well.
+
+**Open.**
+- The user's verdict on the sheets is owed.
+- Most wrecks hold 15 to 30 % of the near count, under the third the brief asked.
+- The chicken house, springhouse and corn crib are under 1,000 triangles each.
+- The bark on the log deck and log car reads grey and mottled, and the corn crib's stand-in is a
+  strong gold.
+- The plane shelter's netting is one flat rectangle, and the tipple ruin still reads as a standing
+  building from 150 m.
+- Every shot stands on flat pad ground. Nothing has been placed on a slope or seen with a plane under
+  the shelter.
+- The bank barn's atlas is 2,048 px and 1.15 MB; 1,024 px would save about 0.85 MB.
+- Six more Poly Haven CC0 photos are listed in `MATERIALS.md`.
+
+**Original approach (kept for reference).**
 
 **Goal.** Stone farmhouse, bank barn and outbuildings; sawmill, log stacks and a bunkhouse; a collapsed
 tipple, a still, and what a hideout needs beside the Plains' tents and crates. Each with a wreck and a
@@ -1106,7 +1163,6 @@ on every map.
 **Verify.** As E11.
 
 **⚠ Traps.** A bank barn is built into a slope; give it a level variant, since yards are levelled.
-
 ## E13 ☑ Set-piece models: viaduct, tunnel portals, dam
 
 **Landed.** The set pieces are kits of whole pieces in files, written by

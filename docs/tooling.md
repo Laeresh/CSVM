@@ -1054,6 +1054,17 @@ house and its 42 m stack). `MINE` in the script and `GeneratedModels.Complexes["
 same offsets; `--debug-models=mine` stands the three together. The powerhouse file carries an empty
 node, `smoke0`, at the stack's mouth, which `GeneratedModels.SmokeOf` returns for a smoke effect.
 
+The farms, lumber camps and hideouts are `farms.py` beside it (`-Species farms`), on the same
+blocks, bake and table (its `MATS` extends `appalachia.py`'s): a farmstead (stone farmhouse in two
+paints, bank barn with its ramp toward -Z, springhouse, corn crib, silo, chicken house, wagon shed,
+pump and trough, a worm fence and a wire fence with a gate), a lumber camp (sawmill with `smoke0` on
+its boiler stack, log deck, lumber stacks, bunkhouse, cookhouse, stable, A-frame loader, a log car on
+standard gauge) and a hideout at a dead mine (collapsed tipple, boarded portal in its hillside, still,
+plane shelter for the Balmoral, fuel dump, lookout, radio mast). `farmhouse_2` holds no wreck and
+reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `GeneratedModels.Complexes`
+(`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds the Plains' tents and
+crates. `--only` names the models to write; the script never writes another generator's files.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use

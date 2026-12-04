@@ -1,6 +1,6 @@
 # Coal-town model materials
 
-Every photo material `appalachia.py` and `setpieces.py` bake into the coal-town models and the set pieces comes from Poly Haven under
+Every photo material `appalachia.py`, `setpieces.py` and `farms.py` bake into the coal-town models, the set pieces and the farms comes from Poly Haven under
 CC0 (public domain, no attribution required). Only the baked atlases in `models/` are in the repo.
 The source photos are fetched once, the 1K diffuse (`diff_1k.jpg`) and OpenGL normal
 (`nor_gl_1k.jpg`) of each asset, into a folder outside the repo, `<asset>/diff_1k.jpg` and
@@ -26,6 +26,12 @@ The source photos are fetched once, the 1K diffuse (`diff_1k.jpg`) and OpenGL no
 | sandstone_blocks_05 | https://polyhaven.com/a/sandstone_blocks_05 | CC0 | 3 m | ashlar (the viaduct's and portals' rock-faced walling) |
 | stone_block_wall | https://polyhaven.com/a/stone_block_wall | CC0 | 2.1 m | dressed (voussoirs, quoins, copings, the date stone) |
 | wood_textured_concrete | https://polyhaven.com/a/wood_textured_concrete | CC0 | 1.8 m | formed (the dam's board-formed concrete) |
+| old_stone_wall | https://polyhaven.com/a/old_stone_wall | CC0 | 2 m | fieldstone (`farms.py`) |
+| rustic_stone_wall | https://polyhaven.com/a/rustic_stone_wall | CC0 | 1.52 m | tanstone (`farms.py`) |
+| bark_brown_02 | https://polyhaven.com/a/bark_brown_02 | CC0 | 1 m | bark (`farms.py`) |
+| wood_chips | https://polyhaven.com/a/wood_chips | CC0 | 2 m | sawdust (`farms.py`) |
+| withered_grass | https://polyhaven.com/a/withered_grass | CC0 | 2 m | corn, hay, sod (`farms.py`) |
+| forest_leaves_03 | https://polyhaven.com/a/forest_leaves_03 | CC0 | 2.3 m | brush (`farms.py`) |
 
-`glass` is a flat colour with no photo, as are the set pieces' `lamp`, `water` and `porcelain`; `foam` is generated streaks. The set pieces reuse the table's photos too: `gravel_stones` for ballast, cinder and the yard, `weathered_planks` for ties, `red_brick` for the tunnel lining in three shades, `dirty_concrete` for whitewash, `rusty_metal_sheet` for galvanised and painted steel. The tables `MATS` in `appalachia.py` and `setpieces.py` set each material's
+`glass` is a flat colour with no photo, as are the set pieces' `lamp`, `water` and `porcelain`; `foam` is generated streaks. The set pieces reuse the table's photos too: `gravel_stones` for ballast, cinder and the yard, `weathered_planks` for ties, `red_brick` for the tunnel lining in three shades, `dirty_concrete` for whitewash, `rusty_metal_sheet` for galvanised and painted steel. `farms.py` draws `log_end` (growth rings) and `stack_ends` (stacked stove wood) itself, and repaints the table's photos for barn red, brown tin, limewash, earth, copper, canvas and the drums. The tables `MATS` in `appalachia.py`, `setpieces.py` and `farms.py` set each material's
 tile, tint and paint over its photo.
