@@ -107,7 +107,7 @@ sky in this plan.
 | 39 | How 3D Scenery Off behaves | **One Off tier on every machine, as cut for the Deck** (stand-ins to 700 m, thinned from 150 m). The user judges it on the Deck in the closing batch, and it is retuned then if it reads too bare |
 | 40 | Clouds in this biome's sky | **A few scattered clouds, no cloud deck.** The user: "Add a few clouds to the sky too, no clouddeck". Both sky states (the hazy afternoon and the morning mist) keep the sky open above the ridges |
 | 41 | Do the farm, lumber-camp and hideout models pass | **Pass, keep building.** Judged on E12's game shots of the three groups on test ground. They are judged again placed in the valleys by F15 and F16 |
-| 42 | Does the rail on the Plains and the desert pass | **Pass, with three follow-ups** (item B25): bend the Plains line; at the map's edge "there are two tracks that merge, but that does not look right" (desert 17 and desert 8); and "there are some bright patches around the track" (desert 17, at the edge). The user: "file an issue or if its small do it now" |
+| 42 | Does the rail on the Plains and the desert pass | **Pass, with three follow-ups** (item B25): bend the Plains line; "there are two tracks that merge, but that does not look right" (desert 17 and desert 8, where a siding leaves the line); and "there are some bright patches around the track" (desert 17, at the edge). The user: "file an issue or if its small do it now" |
 
 ## ⚠ Read this before implementing anything
 
@@ -830,25 +830,32 @@ steepness was passed as it is (decision 22); this item changes the look, not the
 **Goal.** The Plains' line swings in a few broad curves, a line meets the map's edge as one track, and
 no pale ground patch lies beside the track (decision 42).
 
-**Evidence (confidence: lead-only).** Read off B23's frames, kept in
-`Z:\CSVM\.scratchKeep\appalachia-brief\b23\agent-scratch\b23\shots`.
-- `desert_17_edge.png` and `desert_8_edge.png` look inward from the map's edge: nearest the camera
-  a second track strip lies about a track's width beside the line and ends blunt some 100 m in, where
-  the line carries on alone. The world repeats past its edge, and the repeat shows the opposite
-  edge's content, where the line ends at another spot. That is a reading of two frames, not of code.
+**Evidence (confidence: traced for the edge and the siding, lead-only for the patches).** B23's
+frames are kept in `Z:\CSVM\.scratchKeep\appalachia-brief\b23\agent-scratch\b23\shots`.
+- The second track in `desert_17_edge.png` and `desert_8_edge.png` is a siding. `GeneratedTrack.AddSiding`
+  (`GeneratedTrack.cs:264`) draws a siding's ribbon beside the main line only where its offset has
+  passed 2.8 m, so it starts and ends as a blunt full-width strip lying on the main line's ballast, with
+  no switch. B6 draws this biome's sidings the same way.
+- A rail does not reach the map's edge. Both routes stop `EndMargin` (200 m) short of the border
+  block (`GeneratedRail.cs:79`, `:190`, `:284`) and end there as a stub. The ground and the river
+  do continue: the border block mirrors about its own middle and the world past the edge repeats it
+  (`GeneratedWorld.FoldBorder`), and a river's open end is carried through the block to the mirror
+  at level water, so it meets its own image (`GeneratedLines.cs:754`, `:823`).
 - `desert_17_edge.png` has pale flat patches the size of a ground quad beside the fill and scattered
   out to the slope on the right. They may be quads that took the earthwork's ground or its
-  `rail_skirt` tint.
+  `rail_skirt` tint; nothing is traced.
 - The Plains' line is one tangent on seven of eight seeds (`rail_curve` 2,000 m, flat ground).
-<TODO: how the repeated edge draws the line layer and whether this biome's river-route rail shows the
-same seam; which quads take the pale ground and why; what would give the Plains' route a reason to
-bend (towns, rises, washes crossed square, a seeded sweep)>
+<TODO: which quads take the pale ground and why; what the mirror asks of a rail that crosses the
+border block (grade level at the mirror, a crossing square to it, the earthwork and the poles
+mirrored); what would give the Plains' route a reason to bend (towns, rises, washes crossed square, a
+seeded sweep)>
 
 **Approach.** Bend the Plains' route with two or three broad seeded curves inside its radius limit,
-toward towns and round rises where they exist, with the sidings on the tangents between. Make the line
-meet the edge where the repeat continues it, or end the repeat's strip at the edge. Find the pale
-quads' cause and fix it at its root. Check all three railed biomes at the edge.
-
+toward towns and round rises where they exist, with the sidings on the tangents between. Carry a rail
+through the border block to the mirror as a river is carried, on all three railed biomes, so the line
+leaves the map and does not end on a stub. Give a siding a turnout: its ribbon leaves the main line at
+a point, with the switch's diverging rails drawn over the shared ballast. Find the pale quads' cause
+and fix it at its root.
 **Model recommendation.** high.
 
 **Verify.** The same poses as B23's edge, side and map frames, before and after; the hash proof as B23
@@ -856,7 +863,7 @@ ran it (the islands identical, unrailed worlds identical); `GeneratedOpenRailTes
 pins; the user's verdict.
 
 **⚠ Traps.** A bent line moves the Plains' ground again on every railed seed, and career's two raid
-worlds are railed. The repeat past the edge is drawn by the same code for every biome.
+worlds are railed. The border block's mirror and the siding's ribbon are shared by every railed biome, this one included.
 # Wave C, the forest
 
 ## C7 ☑ Tree models for an early-autumn forest
