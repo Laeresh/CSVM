@@ -693,15 +693,24 @@ large pads, water and the sea, and smoothed to long tangents. A dry wash or a cr
 by B6's girder bridge. Record the sidings as B6 does, for a later settlement item of those biomes. The
 desert's track takes a ballast and tie tone of its own from its profile. A profile's `rail_share`
 keeps the rail off a share of worlds.
-<TODO: whether the Plains' and the desert's existing sites, lanes and career sorties leave room for a
-line on every seed, or the rail yields to them where they are placed first>
+The rail is laid first and sites are harvested after it, off its earthwork: `GeneratedSites` reads flat
+pads, settlements and landmarks from the built world, so a rail that yielded to sites would need them
+before the terrain is final. That order is Career-Mode's recommendation and the user has not ruled on
+it. The rail is not kept off the seeds career pins; those tests should cover railed worlds.
+<TODO: the user's ruling on the order, and whether every Plains and desert world gets a rail or a
+share of them>
 
 **Model recommendation.** high.
 
 **Verify.** A montage along the line on two seeds of each biome; grade and radius limits and the dry
 bed on seeds 1 to 8 of each; the islands' meshes byte-identical, and the Plains' and the desert's
 identical on a seed whose roll lays no rail; the release tier of the generated-world classes; the user's
-verdict.
+verdict. Career's pins on these biomes are run on the merged tree, and Career-Mode is told which moved:
+the engine suite `career-zeppelin-heights` (two cargo raids over `generated:plains`, world seeds
+1357640977 and 892308632, each hull's keel clear of the ground along its route),
+`CareerGeneratedWorldsTests` (desert seeds 1, 5 and 1234), `CareerCoopTests` (desert seed 41),
+`OriginalLogbookTests` (desert seed 5) and `GeneratedSitesTests` (desert 1 and 3, desert-coast 3). No
+golden shot names a generated stage. A moved expectation is re-pinned where the new site is sound.
 
 **⚠ Traps.** The rail's earthwork moves the Plains' and the desert's ground, so their mesh hashes and
 any golden shot over a railed seed change: this item replaces the "other biomes byte-identical" proof
