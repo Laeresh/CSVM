@@ -106,6 +106,7 @@ sky in this plan.
 | 38 | The inland water, judged with forested banks (decision 25) | **Pass, with the sun-disc fix still to do.** The fix moves to D9, the sky and light item. The water is judged again with the dam's lake and the morning mist |
 | 39 | How 3D Scenery Off behaves | **One Off tier on every machine, as cut for the Deck** (stand-ins to 700 m, thinned from 150 m). The user judges it on the Deck in the closing batch, and it is retuned then if it reads too bare |
 | 40 | Clouds in this biome's sky | **A few scattered clouds, no cloud deck.** The user: "Add a few clouds to the sky too, no clouddeck". Both sky states (the hazy afternoon and the morning mist) keep the sky open above the ridges |
+| 41 | Do the farm, lumber-camp and hideout models pass | **Pass, keep building.** Judged on E12's game shots of the three groups on test ground. They are judged again placed in the valleys by F15 and F16 |
 
 ## ⚠ Read this before implementing anything
 
@@ -1135,7 +1136,7 @@ game sheets show every model intact and wrecked at the first pad of seed 1, and 
 and 600 m, under Enhanced, with the hideout under original graphics as well.
 
 **Open.**
-- The user's verdict on the sheets is owed.
+- The user passed the models as a first version (decision 41).
 - Most wrecks hold 15 to 30 % of the near count, under the third the brief asked.
 - The chicken house, springhouse and corn crib are under 1,000 triangles each.
 - The bark on the log deck and log car reads grey and mottled, and the corn crib's stand-in is a
