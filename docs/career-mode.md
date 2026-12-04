@@ -1129,42 +1129,17 @@ phase builds on it.
 7. **Generated worlds (exploratory).** A single desert-mesa biome as a prototype outside the
    career, judged at the controls beside a chapter world. Only if it holds up: the generator's
    flight data and site catalogue, then new regions on the strategic map, one biome at a time.
-8. **Polish (ideas).** A list to pick from, not a commitment; each idea is planned when it is
-   picked.
-   - **Ambushes over the region's own ground.** A trip's ambush flies a generated world of the
-     region's biome, rather than the destination's mooring, so an ambush over a region looks like
-     that region. Water comes first and needs no generator: an ambush on the Hawaii crossings flies
-     over the open water of an original world such as C1C or C2B.
-   - **Ports as data.** The port table moves into a data file. One port per original world; further
-     ports offer procedural maps or new unique maps, a port's biome naming its generated world.
-   - **The final career pages.** One of the prototyped layouts (bridge, flight log, chart table)
-     replaces the temporary pages.
-   - **Guests in the career pages.** A co-op guest reaches the hangar, the market and the crew where
-     the host allows it.
-   - **Retirement and its endings.** A gang that beats every rival leader and survives the heat-100
-     hunt is offered a choice of endings.
-   - **Alliances between pirate gangs**, and more factions from the lore, added as data.
-   - **The remaining jobs**: the smuggling run, recon, rescue and the air race wager.
-   - **Pilot portraits and biographies.** Each pilot gets a portrait and a short biography drawn from
-     a few dozen written texts with placeholders for the pilot's name (and other rolled facts), so
-     the crew page tells a pilot's story.
-   - **Missions with several waypoints.** A strike with more than one base to hit, and a patrol
-     flown along waypoints where the enemy is met on the way rather than waiting at one spot.
-   - **A 3D planning room.** The logbook's table, log, stopwatches and papers become a room the
-     player can move in, built from the Blender scene the logbook's art is rendered from (kept under
-     `CSVM/data/logbook/blender/` for that reason).
-   - **Liveries for the map nations**, which fly a default livery.
-   - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
-   - **An economy retune**, salvage value first, judged over a long career.
-   - **The broker reworked.** Parts carry no salvage mark (PLAN-career-logbook C38), so the broker
-     becomes a dealer: buy deals, and an item searched for on request and sold at a markup. The
-     radio operator hears of deals at other ports, farther away with a higher radio room level and
-     a more skilled operator.
-   - **Pilot skills on the tabletop's stats.** Six of the original AI's stats come from the Crimson
-     Skies tabletop game: Constitution, QuickDraw, DeadEye, SteadyHand, NaturalTouch and SixthSense.
-     A pilot rates and raises these six directly, in place of the four grouped skills. The three
-     the computer game adds (DareDevil, StunRecovery and Talker) are rolled when the pilot is
-     created, fixed and hidden: a personality that neither experience nor training changes.
+8. **Polish.** The sortie ideas are PLAN-career-sorties: missions with several waypoints, the recon
+   job (#471) and the smuggling run (#472) on those routes, ambushes over the region's own ground,
+   a crate pickup hook with our own crate models (#464), a bomb weapon type, and nation against
+   nation contracts (#477). The other ideas are backlog issues, each planned when it is picked:
+   - pilot skills on the tabletop's six stats (#484), portraits and biographies (#485);
+   - the broker as a dealer (#486), retirement and its endings (#487);
+   - alliances between pirate gangs and more factions as data (#488), liveries for the map
+     nations (#489);
+   - a 3D planning room (#490), a co-op guest acting in the hangar, market and crew (#491);
+   - the rescue job (#473), the air race wager (#492), time of day on generated worlds (#493);
+   - an economy retune, salvage value first, after the plan's jobs are in (#494).
 
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.
 The four flight orders and the relaunch arrive with the wingmen and the zeppelin. No career sortie
