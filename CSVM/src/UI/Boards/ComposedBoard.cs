@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Display;
 
 namespace CSVM.UI.Boards;
@@ -15,9 +16,11 @@ public enum BoardArtLibrary
     /// <summary>Screen chrome, the UI archive's <c>ASSETS/GRAPHICS/&lt;name&gt;</c>, named with it.</summary>
     Ui,
 
-    /// <summary>A file outside the extraction, <see cref="BoardArt.Name"/> being its whole path: a
-    /// scrapbook capture, which lives in the profile's own directory and is the one thing the book
-    /// draws that no asset library holds.</summary>
+    /// <summary>A file outside the extraction, <see cref="BoardArt.Name"/> being its whole path. A
+    /// scrapbook capture lives in the profile's own directory, which no asset library holds. A
+    /// <c>res://</c> name is committed data, the career map's sheets, read through Godot; a trailing
+    /// <c>.bin</c> is dropped before decoding. A <c>.jpg.bin</c> takes its alpha from a sibling
+    /// <c>.mask.png.bin</c> where one is committed.</summary>
     Loose,
 
     /// <summary>A movie, the install's <c>ASSETS/GRAPHICS/MPG/&lt;name&gt;</c>, named with its
@@ -219,6 +222,9 @@ public enum BoardButton
 
     /// <summary><c>sb_b_current</c>, the Current Mission bookmark.</summary>
     CurrentMission,
+
+    /// <summary>The career debrief's remake-only QUEUE ALL, a labelled paper plaque at <c>SB_B_REPLAY</c>'s place.</summary>
+    QueueAllRepairs,
 }
 
 /// <summary>An RGB multiply over a picture's own pixels, which is how the paint screen colours a
@@ -257,7 +263,14 @@ public sealed record BoardPicture(
 /// is the briefing script's <c>Line</c> opcode and the only non-picture element any board draws.
 /// <paramref name="Opacity"/> is the element's, so the line fades in with everything else.</summary>
 public sealed record BoardStroke(
-    float X1, float Y1, float X2, float Y2, byte R, byte G, byte B, float Opacity = 1f);
+    float X1, float Y1, float X2, float Y2, byte R, byte G, byte B, float Opacity = 1f)
+{
+    /// <summary>Drawn antialiased on a square panel too, as a turned panel's always is: a curve drawn as short strokes.</summary>
+    public bool Smooth { get; init; }
+
+    /// <summary>The stroke's width in authored pixels, never under one window pixel: a pin's needle is thinner.</summary>
+    public float Width { get; init; } = 2f;
+}
 
 /// <summary>A rectangle in an authored ARGB colour, a list widget's own
 /// <c>ldrawrect</c>/<c>ldrawframe</c> pair. The table of contents draws a row's picked and focused
@@ -497,14 +510,68 @@ public sealed record BoardNote(
 }
 
 /// <summary>
-/// Something drawn over the finished screen: an open drop-down list, a dialog. Its own three layers
-/// draw in the order they are named here, after everything the board itself carries, which is what
-/// makes it an overlay rather than another layer of the screen. A screen with none composes none.
+/// Something drawn over the finished screen: an open drop-down list, a dialog, a page laid over the
+/// screen. Its layers draw in the board's own layer order (<see cref="InDrawOrder"/>). They draw
+/// after everything the board itself carries, which makes it an overlay rather than another layer
+/// of the screen. A screen with none composes none.
 /// </summary>
 public sealed record BoardPanel(
     IReadOnlyList<BoardFill> Fills,
     IReadOnlyList<BoardPicture> Pictures,
-    IReadOnlyList<BoardLine> Lines);
+    IReadOnlyList<BoardLine> Lines)
+{
+    /// <summary>Pictures under the panel's fills: a laid page's paper, under its selection bars.</summary>
+    public IReadOnlyList<BoardPicture> Backdrop { get; init; } = Array.Empty<BoardPicture>();
+
+    /// <summary>Connector lines over the panel's pictures.</summary>
+    public IReadOnlyList<BoardStroke> Strokes { get; init; } = Array.Empty<BoardStroke>();
+
+    /// <summary>Flowing list widgets, drawn after the panel's lines.</summary>
+    public IReadOnlyList<BoardNote> Notes { get; init; } = Array.Empty<BoardNote>();
+
+    /// <summary>Button plaques, over everything else in the panel.</summary>
+    public IReadOnlyList<BoardPlaque> Plaques { get; init; } = Array.Empty<BoardPlaque>();
+
+    /// <summary>The panel's turn in revolutions about <see cref="Pivot"/>, every shape in it with it: a card
+    /// thrown on a chart. 0, the default, draws it square. A row on it keeps its square hit box.</summary>
+    public float Revs { get; init; }
+
+    /// <summary>The authored point the panel turns about.</summary>
+    public (float X, float Y) Pivot { get; init; }
+
+    /// <summary>Whether the panel's pictures are sampled smoothly though it stands square, as a turned one's always are.</summary>
+    public bool Linear { get; init; }
+
+    /// <summary>The panel's growth about <see cref="Pivot"/> with its turn, as a stamp lands. 1, the default, draws it at size.</summary>
+    public float Scale { get; init; } = 1f;
+
+    /// <summary>How far the whole panel is moved, in authored pixels, after its turn: a note dropping onto the table.</summary>
+    public (float X, float Y) Shift { get; init; }
+
+    /// <summary>The opacity every shape in the panel is drawn at, over its own: a note fading in as it drops. 1 by default.</summary>
+    public float Fade { get; init; } = 1f;
+
+    /// <summary>Whether the panel draws sampled smoothly: turned, grown, or <see cref="Linear"/>.</summary>
+    public bool Smooth => Revs != 0f || Scale != 1f || Linear;
+
+    /// <summary>Whether the panel draws through a transform: turned, grown or moved.</summary>
+    public bool Moved => Revs != 0f || Scale != 1f || Shift != default;
+
+    /// <summary>Every shape in the order it draws: backdrop, fills, pictures, strokes, lines, notes,
+    /// plaques. The same order as the board's own layers, so a page composed as a screen draws the
+    /// same laid over one.</summary>
+    public IEnumerable<object> InDrawOrder()
+    {
+        IEnumerable<object>[] layers = { Backdrop, Fills, Pictures, Strokes, Lines, Notes, Plaques };
+        foreach (var layer in layers)
+        {
+            foreach (var shape in layer)
+            {
+                yield return shape;
+            }
+        }
+    }
+}
 
 /// <summary>
 /// One campaign screen composed in the original's 800x600 dialog space: the pictures under it, the
@@ -561,9 +628,13 @@ public sealed class ComposedBoard
     /// <summary>List widgets whose entries flow, drawn with the text.</summary>
     public IReadOnlyList<BoardNote> Notes { get; }
 
-    /// <summary>What is drawn over the finished screen, in order: an open drop-down list, then a
-    /// dialog raised over it.</summary>
+    /// <summary>What is drawn over the finished screen, in order: a laid page, an open drop-down
+    /// list, then a dialog raised over them.</summary>
     public IReadOnlyList<BoardPanel> Overlays { get; }
+
+    /// <summary>The authored space's width: <see cref="BoardFit.AuthoredWidth"/>, or
+    /// <see cref="BoardFit.WideWidth"/> for a career screen. The height is 600 either way.</summary>
+    public int AuthoredWidth { get; init; } = BoardFit.AuthoredWidth;
 
     /// <summary>The strip frame a plaque draws. A four-frame strip inks the state into the art
     /// itself; a one-frame plaque keeps frame 0 and changes its label's font instead, which is
@@ -587,4 +658,24 @@ public sealed class ComposedBoard
     /// the box's own strip is dark on its normal and rollover frames and light on the depressed
     /// one, so a palette ink chosen for a paper form hides the label on it.</summary>
     public static BoardInk DialogInk(bool pressed) => pressed ? BoardInk.DialogPressed : BoardInk.Dialog;
+
+    /// <summary>Every shape the board draws, in draw order: its own layers, then each overlay's. A
+    /// shape later in the sequence covers an earlier one where they meet.</summary>
+    public IEnumerable<object> InDrawOrder() => Panels().SelectMany(panel => panel.InDrawOrder());
+
+    /// <summary>The board's own layers as one panel, then each overlay, in draw order.</summary>
+    public IEnumerable<BoardPanel> Panels()
+    {
+        yield return new BoardPanel(Fills, Pictures, Lines)
+        {
+            Backdrop = Backdrop,
+            Strokes = Strokes,
+            Notes = Notes,
+            Plaques = Plaques,
+        };
+        foreach (var panel in Overlays)
+        {
+            yield return panel;
+        }
+    }
 }

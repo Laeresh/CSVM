@@ -77,17 +77,14 @@ public sealed partial class HangarPreviewStage : SubViewport
     private float _radius = 5f;
     private float _portSide = -1f;
 
-    private HangarPreviewStage(GameZ planes, TextureArchive textures, PatternLibrary patterns, GameZ? chapterGamez, string? rocketModel)
+    private HangarPreviewStage(GameZ planes, TextureArchive textures, PatternLibrary patterns, SceneBuilder? rocketScene, GameZNode? rocket)
     {
         Name = "hangar_preview";
         _planes = planes;
         _textures = textures;
         _patterns = patterns;
-        if (chapterGamez != null && rocketModel != null && chapterGamez.FindByName(rocketModel) is { } rocket)
-        {
-            _rocket = rocket;
-            _rocketScene = ProjectilePool.PylonScene(chapterGamez, textures, Chapter);
-        }
+        _rocket = rocket;
+        _rocketScene = rocketScene;
 
         foreach (string stock in StockAirframes.Nodes)
         {
@@ -169,13 +166,10 @@ public sealed partial class HangarPreviewStage : SubViewport
         }
 
         long start = Stopwatch.GetTimestamp();
-        var chapter = data.LoadChapter(Chapter, Mission);
-        var textures = new TextureArchive(chapter.Textures);
-        double texturesMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        string? rocketModel = WeaponDefs.Load(data.Zrdr).Get(Loadout.StockOrdnance)?.Flyout?.Model;
-        var stage = new HangarPreviewStage(planes, textures, PatternLibrary.Load(RofFiles.For(dataRoot)), chapter.Gamez, rocketModel);
+        var (textures, rocketScene, rocket, rocketModel) = Parts(data);
+        var stage = new HangarPreviewStage(planes, textures, PatternLibrary.Load(RofFiles.For(dataRoot)), rocketScene, rocket);
         Log.Info("ui",
-            $"hangar preview: opened over {Chapter} in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms ({texturesMs:0} ms skins, rocket '{rocketModel}' {(stage._rocket != null ? "found" : "absent")})");
+            $"hangar preview: opened over {Chapter} in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms (rocket '{rocketModel}' {(rocket != null ? "found" : "absent")})");
         return stage;
     }
 
@@ -277,6 +271,50 @@ public sealed partial class HangarPreviewStage : SubViewport
     public void WarmPainted(HangarPreviewPose pose) => _warmPose = pose;
 
     public override void _ExitTree() => _textures.Dispose();
+
+    /// <summary>What a plane is built with here: the chapter's skins, and the HE rocket's pylon scene and model, null where
+    /// the chapter lacks it. The refit's blueprint (<see cref="HangarBlueprint"/>) builds over the same.</summary>
+    internal static (TextureArchive Textures, SceneBuilder? RocketScene, GameZNode? Rocket, string? RocketModel) Parts(GameData data)
+    {
+        var chapter = data.LoadChapter(Chapter, Mission);
+        var textures = new TextureArchive(chapter.Textures);
+        string? rocketModel = WeaponDefs.Load(data.Zrdr).Get(Loadout.StockOrdnance)?.Flyout?.Model;
+        if (chapter.Gamez == null || rocketModel == null || chapter.Gamez.FindByName(rocketModel) is not { } rocket)
+        {
+            return (textures, null, null, rocketModel);
+        }
+
+        return (textures, ProjectilePool.PylonScene(chapter.Gamez, textures, Chapter), rocket, rocketModel);
+    }
+
+    /// <summary>One HE body on each pylon of <paramref name="model"/> the two wings' counts open, hung at identity under
+    /// its marker as PylonOrdnance hangs it. None without a rocket. Flight also poses it at its def's RESET_STATE. HE's
+    /// reset hides only its root, which the mount shows again (docs/org/ordnanceTypes.md), so the menu needs no anim program.</summary>
+    internal static List<Node3D> HangRockets(Node3D model, SceneBuilder? scene, GameZNode? rocket, int left, int right)
+    {
+        var hung = new List<Node3D>();
+        if (scene == null || rocket == null)
+        {
+            return hung;
+        }
+
+        var markers = Loadout.CollectMarkers(model);
+        foreach (int pylon in CustomPlaneBuild.OpenPylons(left, right))
+        {
+            if (!markers.TryGetValue($"pylon{pylon}", out var marker) || ProjectilePool.InstanceBody(scene, rocket) is not { } body)
+            {
+                continue;
+            }
+
+            body.Name = $"ordnance{pylon}";
+            marker.AddChild(body);
+            body.Transform = Transform3D.Identity;
+            body.Visible = true;
+            hung.Add(body);
+        }
+
+        return hung;
+    }
 
     private static float Deadzoned(float axis) => MathF.Abs(axis) < StickDeadzone ? 0f : axis;
 
@@ -409,9 +447,7 @@ public sealed partial class HangarPreviewStage : SubViewport
         }
     }
 
-    // One HE body per opened pylon, hung at identity under its marker as PylonOrdnance hangs it.
-    // Flight also poses it at its def's RESET_STATE. HE's reset hides only its root, which the mount
-    // shows again (docs/org/ordnanceTypes.md), so the menu needs no anim program.
+    // The opened pylons' HE bodies (HangRockets), the last pose's taken down first.
     private void Hang(HangarPreviewPose pose)
     {
         foreach (var body in _rockets)
@@ -421,24 +457,9 @@ public sealed partial class HangarPreviewStage : SubViewport
         }
 
         _rockets.Clear();
-        if (_model == null || _rocketScene == null || _rocket == null)
+        if (_model != null)
         {
-            return;
-        }
-
-        var markers = Loadout.CollectMarkers(_model);
-        foreach (int pylon in CustomPlaneBuild.OpenPylons(pose.LeftHardpoints, pose.RightHardpoints))
-        {
-            if (!markers.TryGetValue($"pylon{pylon}", out var marker) || ProjectilePool.InstanceBody(_rocketScene, _rocket) is not { } body)
-            {
-                continue;
-            }
-
-            body.Name = $"ordnance{pylon}";
-            marker.AddChild(body);
-            body.Transform = Transform3D.Identity;
-            body.Visible = true;
-            _rockets.Add(body);
+            _rockets.AddRange(HangRockets(_model, _rocketScene, _rocket, pose.LeftHardpoints, pose.RightHardpoints));
         }
     }
 

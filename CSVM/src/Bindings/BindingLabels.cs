@@ -44,6 +44,9 @@ public static class BindingLabels
             return "Cycle HUD Mode";
         if (action == InputAction.EditHudLayout)
             return "Edit HUD Layout";
+        // The order reads "Cover"; the enum keeps its older name, since a saved binding file names the action by it.
+        if (action == InputAction.OrderCoverMe)
+            return "Order Cover";
 
         string name = action.ToString();
         var text = new StringBuilder(name.Length + 8);

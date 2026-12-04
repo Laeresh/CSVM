@@ -1,0 +1,1482 @@
+# Generated worlds, the ridge-and-valley biome
+
+**ACTIVE PLAN** (written 2026-12-03). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan builds the second biome no chapter shows: the Ridge-and-Valley Appalachians of Pennsylvania
+and Virginia in the 1930s. Long parallel forested ridges stand over narrow valleys, a river breaks
+through the ridges at water gaps, a rail line follows it, and coal towns, farms, lumber camps and
+pirate hideouts lie in the valleys. The user's goal is an AA experience: this biome is the test of how
+far a generated biome's quality can be taken, so it pushes the forest, the atmosphere, the water and
+the models' detail beyond what the Plains reached. It follows
+[`generated-biomes.md`](generated-biomes.md)'s look-brief route, with the Plains as the worked example.
+
+Four pieces of machinery do not exist yet and are built here so that every biome can use them: a
+world-space line layer (rivers and rails, from #452), inland water at its own level, a forest cover,
+and a biome's own sky and light (#454). It also builds our own explosion, fire, smoke and debris
+effects (#455) and our own flak battery (#470), since no chapter lends this biome anything that is
+seen. #452, #454, #455 and #470 were open on GitHub when this was written, and a read-only survey found
+no line code, no inland water, no sky key and no generated flak in the tree.
+
+Out of scope: a graded road network (it stays in #452), moving trains, new career job kinds (recon
+#471, smuggling run #472 and rescue #473, filed in this session), strip mines and quarries, overcast and
+night skies, a finer ground mesh than the 64 m quads, and destroying the viaduct, the tunnel or the dam.
+The work lives on the `genworld` branch and reaches main only with the career milestone; nothing lands
+on main.
+
+## Milestone goal
+
+- `--stage=generated:appalachia,<seed>` lays four to six parallel ridges 250 to 350 m over their
+  valleys, a river that crosses them at water gaps with creeks joining it, and a rail line along it.
+- The ridges carry a continuous early-autumn forest, 3D trees up close and a merged canopy far off,
+  opened by cut-over slopes; the valley floors carry farms, meadow and towns.
+- The biome has its own sky and light in two states, a hazy afternoon and a morning with mist in the
+  valleys, and its river and reservoir read as water with reflections, shallows and rapids.
+- Coal towns with spoil heaps, valley farms, lumber camps and pirate hideouts with a dirt landing strip
+  stand in it, built from generated models with public-domain photo materials, each with a wreck and a
+  far stand-in. No chapter lends a model: the trees, the flak battery and the sortie's dump are
+  generated too, and they burn, smoke and break up with our own effects.
+- Three set pieces: a viaduct at the water gap on every world, a rail tunnel through a ridge on about
+  two worlds in three, a dam and reservoir on about half. A plane can fly through the arches and the
+  tunnel.
+- Missions route through the valleys and gaps and name the set pieces, towns and hideouts; Bluefield's
+  board offers the biome's contracts, and every career job flies over it.
+- The desktop at 5120x1440 with Enhanced and Rich sets the look; the Steam Deck holds 16.6 ms on the
+  same options by drawing less.
+- The desert's, the islands' and the Plains' worlds do not move.
+
+**The new machinery is generic, the content is this biome's.** The line layer, the inland water, the
+forest cover and the sky keys are profile groups that lay nothing in the other biomes and that a later
+biome can turn on (rails in the Mojave or the Dust Bowl). No other biome is given lines, forest or a
+sky in this plan.
+
+## Decisions (2026-12-03)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Lines (rivers, rails, roads) | **Rivers and rail**, built as a world-space line layer first. The user: "this should be generic enough to reuse it in other biomes. Rails could be used in the mojave or dust bowl too". Roads stay dirt tracks painted near towns; moving trains are later work |
+| 2 | Season | **Early autumn**: mostly green ridges turning rust, ochre and red on the upper slopes, darker pines on the crests, pale pasture and stubble in the valleys |
+| 3 | Where the AA goal pushes | **Forest, atmosphere, water, and model quality and detail.** A finer ground mesh was offered and not picked |
+| 4 | How models are made | **Our generator scripts with CC0 photo materials** (Poly Haven) for timber, brick, corrugated iron and coal, more geometry, baked shading and dirt; every model, wreck and far stand-in from one script |
+| 5 | Ridge scale | **Tightened**: full height (250 to 350 m over the valley), a ridge every 2.5 to 4 km, four to six a world, floors 600 to 1,500 m wide; the brief's elevation data sets the exact numbers |
+| 6 | Frame budget | **Desktop sets the look, the Deck scales down**: the Deck holds 16.6 ms on the same options with fewer near trees, a shorter 3D tree band and simpler water. Each phase reports both machines, and the user judges the reduced tier on the Deck |
+| 7 | Set pieces | **Viaduct at the water gap** (arches wide enough for the largest plane), **rail tunnel through a ridge** (flown through), **dam and reservoir** (a lake at its own level, a powerhouse and pylons below) |
+| 8 | Set-piece odds | **Viaduct on every world, tunnel on about two in three, dam on about half**; a world can hold all three |
+| 9 | Settlement | **Coal towns** (mine head and tipple, company-house rows, a store, a church, spoil heaps, a rail siding), **valley farms** (stone farmhouses, bank barns, pasture, corn and hay in irregular strips, fencerows), **lumber camps and cut-over slopes**, **pirate hideouts at dead mines with a dirt landing strip**. No strip mines or quarries |
+| 10 | Water | **One main river 60 to 120 m wide with creeks** down the side valleys; shallows and rapids in the gaps; the dam closes one valley on its course |
+| 11 | Atmosphere | **Hazy afternoon** (the default, and the montage look) **and morning valley mist** (crests clear of the mist, smoke rising through). A career sortie rolls one |
+| 12 | Destruction | **The landmarks stand, their works are targets**: the dam's powerhouse, transformer yard and pylons, the signal box and water tower at the viaduct, parked rolling stock, the tunnel's portal works |
+| 13 | Missions | **Existing jobs, routed through the valleys**: patrols down the valleys and through the gaps, circuits round the set pieces, strikes on a hideout or a set piece's works, ground defences of a coal town. Recon, smuggling and rescue are #471, #472 and #473 |
+| 14 | Port | **Bluefield**: Coal (a new trade good) and Liquor cheap, Medicine and Machine Parts dear; region Manhattan; its nation is the atlas polygon it stands in |
+| 15 | Borrowed models | **None. Every model is built new for this biome.** The user: "Dont use C1 as borrowed chapter, rebuild the models new for this". No chapter lends a tree, a building, a flak gun, a sortie target or a water tower; the trees, the flak battery (#470) and the sortie's dump are generated |
+
+## Brief verdicts (A1)
+
+| # | Question | Decision |
+|---|---|---|
+| 16 | Pictures | **All 44 kept**; the subjects with no picture (a still, a dirt airstrip, a supply dump, a burning spoil heap, a log pond, an Appalachian cut-over slope) are judged against the brief's descriptions |
+| 17 | Height, spacing and floors together | **The floor is capped by the spacing**: ridges 250 to 350 m (300 typical, varying about 40 m along a ridge), 2.5 to 4 km apart, a floor no wider than the spacing minus 1,700 m (minus 2,000 m for a 350 m ridge), so every flank stays within what the real ridges reach |
+| 18 | Forest make-up | **Oak forest with dead chestnuts**: oaks 40 %, maples 15 %, hickory 10 %, tulip poplar, birch and others 10 %, pines 12 %, hemlock 8 %, grey chestnut snags 5 %; red held to about a seventh of the crowns |
+| 19 | Host chapter and effects | **C2 underneath with nothing of it seen, and our own effects too** (#455): explosions, fire, smoke and debris are built for this biome. Sounds, the zeppelins and the mission scripts stay the original game's |
+| 20 | The remaining points | **Signed as proposed**: the name `appalachia`; a ridge heading per world from the seed; asymmetric ridges, the steep side the same way round on a world; crests 130 to 320 m broad; a water gap 180 to 300 m wide at the river and 600 to 900 m at half height; up to two saddles a ridge, 150 to 250 m deep; pines on dry crests and hemlock in hollows; static destructible hoppers, boxcars and a locomotive at the sidings; ground about 60 % forest, 15 % meadow, 12 % fields, the rest rock, water and built |
+
+## Later verdicts
+
+| # | Question | Decision |
+|---|---|---|
+| 21 | Which effects E22 replaces | **Only the effects of the biome's own models.** The user: "only the effects for the models now. Planes i would do globally for enhanced graphics later". A shot-down plane's explosion and the weapon effects stay the original game's over this biome; #495 holds the global rework |
+| 22 | Does the ridge land's shape pass | **Pass, keep building.** Judged on B3's montage and relief maps, bare of forest and water. The steep flanks stay at 0.30 to 0.41 against the real 0.21 to 0.31 |
+| 23 | What happens with the sandstone patches and the missing talus | **Decide once the forest stands.** The rock is judged in the forested shots (C8), and a fade layer over the ground squares is built only if it still reads as slabs |
+| 24 | The river's layout: trellis or staircase | **Keep the trellis:** long valley reaches and two water gaps a world |
+| 25 | Does the inland water pass | **Pass for now, judge again with forest.** The sun's disc on calm water is fixed in passing; the final verdict comes with the forested banks |
+| 26 | Is the forest's look in the game good enough to build on | **"Yes, build the forest cover on it."** Judged on the prototype's game frames at 5120x1440 (along a valley, banked at 300 m, straight down from 400 m) beside the Blender renders C7 was passed on. C7's pass, given on renders only, stands |
+| 27 | How the forest behaves on the Steam Deck | **It follows the 3D Scenery option, and the Deck's default for this forest is Off:** canopy surface and flat card trees, aimed at 60 fps. Near and above add the 3D trees, at about 40 fps low in a valley on the Deck. The Deck's default for 3D Scenery in the chapters stays Near |
+| 28 | Does the rail line pass | **Pass, keep building.** Judged on B6's game sheets with no forest. The viaduct, the tunnel portals and the dam come with the set-piece items, and the track's look is judged again once forest and towns stand around it |
+| 29 | Which other biomes get a rail | **The Plains and the desert** (item B23). The user: "Island doesn't need rails (could be shipping lanes later)" |
+| 30 | Do the coal-town models pass | **Pass, keep building.** Judged on E11's game sheets on flat test ground with no town placed. They are judged again standing in a town with forest, track and smoke around them |
+| 31 | The rail tunnel's bore | **Both sizes, rolled per world, about half each.** A 40 m bore passes every plane (the Balmoral, 27.2 m of span, with 6.4 m a side); a 24 m bore passes the fighters and not the Firebrand, the Warhawk or the Balmoral. The user, asked to pick one: "Can we do both?". The portal's size tells a pilot which it is |
+| 32 | The viaduct's height | **The rail crosses 30 m over the river** on stone arches of 40 m clear span, the Balmoral with 6.3 m a side. F17 raises the rail from B6's 20 m: about 670 m more approach at each end at the 1.5 % grade |
+| 33 | Does the forest cover pass | **Pass, keep building.** Judged on C8's game frames at 5120x1440 with river, rail and rock in view, 3D Scenery on Extreme. It is judged again with towns, sky and mist, and on the Deck |
+| 34 | Do the set-piece models pass | **Pass, keep building.** Judged on E13's game sheets on test ground. They are judged again placed in the land by F17 |
+| 35 | How many Plains and desert worlds get a rail | **About two in three.** A world without one keeps today's ground |
+| 36 | Rail or sites first on those worlds | **Rail first, sites after,** picked off its earthwork, as the Career-Mode session recommended. Sites on a railed world may move, and career's fixed-seed tests are re-pinned where the new site is sound |
+| 37 | The sandstone, judged with forest round it (decision 23) | **Rework the rock's look** (item B24): a soft edge into the forest, talus at the foot, broken ledges where one striped sheet stands, and no stepped strip under 3D Scenery Off |
+| 38 | The inland water, judged with forested banks (decision 25) | **Pass, with the sun-disc fix still to do.** The fix moves to D9, the sky and light item. The water is judged again with the dam's lake and the morning mist |
+| 39 | How 3D Scenery Off behaves | **One Off tier on every machine, as cut for the Deck** (stand-ins to 700 m, thinned from 150 m). The user judges it on the Deck in the closing batch, and it is retuned then if it reads too bare |
+| 40 | Clouds in this biome's sky | **A few scattered clouds, no cloud deck.** The user: "Add a few clouds to the sky too, no clouddeck". Both sky states (the hazy afternoon and the morning mist) keep the sky open above the ridges |
+| 41 | Do the farm, lumber-camp and hideout models pass | **Pass, keep building.** Judged on E12's game shots of the three groups on test ground. They are judged again placed in the valleys by F15 and F16 |
+
+## ⚠ Read this before implementing anything
+
+No claim here has been disproven yet. The evidence is uneven:
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code, with the data that proves it** | none | |
+| **Direction sound, magnitude a judgement call** | B3 | The ridge targets are measured from real elevation data (A1); how they look is the user's call. |
+| **Leads only, no mechanism yet** | A2, B4 to G20, E21, E22 | Everything rests on the grilling, on `generated-biomes.md`'s recipe and on one read-only survey of the machinery. Re-read each member before building on it, and correct the recipe wherever it proves incomplete. |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy. Item agents run in their own worktrees.
+
+**⚠ The four new layers are each larger than any Plains item.** Each starts with a throwaway prototype
+on one seed and a montage for the user before the real implementation, so a wrong technique costs a day
+and not a wave.
+
+## What the data actually ships
+
+What a read-only survey of the genworld tree established in this session. Each line is a lead with the
+place to re-read, not a traced fact.
+
+- **Size.** A world is 16 x 16 tiles of 1,024 m (`GeneratedWorld.cs:19-22`); no profile key changes it.
+  The outer border cells repeat forever (`MapEdgeExtender`), so anything built in world space folds with
+  `FoldBorder` (`GeneratedWorld.cs:817`) and a line that leaves the world must meet its own repeat.
+- **Height.** Nothing clamps the ground's height; the islands' cone reaches 490 m. The sea is one flat
+  sheet at y = 0, a landlocked biome keeps its land over `beach_top` (20 m), and planes fly to 2,500 m.
+- **Mesh.** Heights are sampled every 32 m but the drawn and collided mesh has a vertex every 64 m with
+  no level of detail (`GeneratedWorld.cs:26`, `:909-931`). A crest narrower than about 128 m cannot read
+  round. Ground textures map top-down in world space, so steep faces stretch.
+- **Fields.** `swell`, `hills`, `ridges` (the highlands) and `channels` are isotropic noise; crest lines
+  wander in random directions (`Crests`, `GeneratedWorld.cs:3110-3127`). The Plains' `breaks` is the one
+  directional field, a single bent line across the map at a seeded heading (`:2004-2010`). No field lays
+  parallel ridges.
+- **Water.** One global level at y = 0. No lake or river exists at another height; the Enhanced `Ocean`
+  is built only where a sea-level sheet is (`Ocean.cs:128`).
+- **Lines.** None. The Plains' tracks are an edge overlay on axis-aligned quad sides (`AddSurvey`,
+  `GeneratedWorld.cs:1518-1555`). AI lanes come from the tiles' `paths` pieces (`GeneratedSites`), each
+  point lifted to `lane_clearance` over the highest ground near it.
+- **Forest.** Nothing covers a world in trees. The islands' jungle is a ground role that takes C3's
+  painted-canopy picks; `GeneratedTrees` lays only belts and yard trees; ground cover takes `grass`,
+  `crop` or `wheat`. Caps: 100 stamps a hectare (`VegetationSet.MaxDensity`), 4,096 candidates a repeat
+  (`VegetationScatter.MaxPerRepeat`). C1 and C3 draw far canopy clumps (`CanopyClumps`); C4's `treeline`
+  set is marked `mass` for them.
+- **Sky.** A generated world takes the borrowed chapter's sky, weather and fog unchanged; a career
+  sortie rolls one of the chapter's `weather.json` files. `BiomeProfile` has no fog, haze, sun or sky
+  key; its `tone` darkens and warms vertex colours only.
+- **What the chapters ship, none of it used (decision 15).** C1 has firs, a flak gun, a dump, a water
+  tower, a scrolling waterfall and a `river2` texture; its train runs on an authored track animation the
+  career does not drive. No chapter ships track pieces, mine buildings or broadleaf trees other than
+  C5's `citytree`. A host chapter's own plants come with its vegetation and are dropped with
+  `plants.drop_models`, as the Plains drop C2's palms.
+- **Sortie models come from the chapter today.** A strike's dump and flak battery are the host
+  chapter's models by name (`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`), and a chapter with
+  no gun gets no flak (`CareerSorties.cs:91`, #470). A biome cannot yet name its own.
+- **Jobs.** The board offers Patrol, Strike, Bounty, Duel, ClientDefence, ZeppelinAssault, CargoRaid,
+  Escort and GroundDefence (`ContractBoard.cs:9-44`). A strike or ground defence needs the borrowed
+  chapter's target models (`CareerSorties.cs:40-47`), ground the placer accepts, and settlements or pads
+  from `SiteCatalogue`.
+- **Career data.** The atlas has an `Appalachian Territory` polygon (`career_nations.json:7`).
+  `GoodsKind` has no coal (`Cargo.cs:10-21`). `CareerRegion` is Hawaii, Northwest, Hollywood, Colorado
+  and Manhattan.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+Rules of this run, on top of those:
+
+- **The look is the user's.** Every item that changes what is seen ends with a montage at the framing
+  the user flies (low obliques at 30 to 150 m, a wide view, Rich on and off, both sky states once they
+  exist), each shot's pose named, and waits for the verdict.
+- **The other biomes do not move.** Every item that touches shared code proves the desert's, the
+  islands' and the Plains' worlds byte-identical over seeds 1 to 40 before it lands.
+- **New groups are inert elsewhere.** A new profile group is added to every profile with values that
+  lay nothing, and new noise and placement run on their own seeded streams.
+- **Both machines are measured.** An item that adds drawing reports frame time on the desktop and on
+  the Deck (`ssh deck@steamdeck2`, `--ground-cover=cards`) at named poses, before and after.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the reference
+
+1. ☑ The look brief, signed off
+2. ☑ Ground pictures and palette contact sheet
+
+### Wave B, the land and its lines
+
+3. ☑ Profile and tiles: parallel ridges, valleys and gaps
+4. ☑ The line layer, and the river's course
+5. ☑ Inland water: the river, the creeks and a lake level
+6. ☑ The rail line
+23. ☐ A rail across the Plains and the desert
+24. ☐ The sandstone's look: soft edges, talus and ledges
+
+### Wave C, the forest
+
+7. ☑ Tree models for an early-autumn forest
+8. ☑ The forest cover, and the cut-over slopes
+
+### Wave D, the atmosphere
+
+9. ☐ A biome's own sky and light: the hazy afternoon
+10. ☐ Morning valley mist, and the sortie's roll
+
+### Wave E, the models
+
+11. ☑ The generator with photo materials, and the coal-town set
+12. ☑ Farm, lumber-camp and hideout models
+13. ☑ Set-piece models: viaduct, tunnel portals, dam
+21. ☐ Our own flak battery and sortie dump (#470)
+22. ☐ Our own explosion, fire, smoke and debris effects (#455)
+
+### Wave F, the settlement
+
+14. ☐ Coal towns and their spoil heaps
+15. ☐ Valley farms and their fields
+16. ☐ Lumber camps and pirate hideouts with a landing strip
+17. ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
+
+### Wave G, missions and the close
+
+18. ☐ Valley lanes, landmarks and sites
+19. ☐ The Bluefield port, and every career job flown
+20. ☐ Both machines measured, the recipe updated
+
+## Dependency and parallelism notes
+
+A1 blocks everything. A2 then B3 is a chain, each waiting for the user's verdict. B4 needs B3; B5 and
+B6 need B4. B23 needs B6, touches the line layer and the rail planner, and is announced to Career-Mode
+because it moves the Plains' and the desert's ground. B24 needs C8, edits the ground's pictures and the
+forest's rock margin, and runs beside no other item that edits the profiles. C7 and E11 need only A1 and run beside wave B (Blender and the vegetation generator, no
+world code). C8 needs B3 and C7, and should follow B4 so the forest keeps off the lines. D9 needs B3 for
+something to look at and touches no world code, so it runs beside B4 to B6; D10 needs D9 and B5 (the
+mist lies over the water). E12 and E13 need E11's pipeline. F14 needs B6 and E11; F15 needs B5; F16
+needs C8 and E12; F17 needs B5, B6 and E13. E21 needs E11's pipeline and is numbered out of order
+because it joined the plan after the first numbering, as is E22. E22 needs E11 (the wreck pieces its
+debris throws come from the generator) and should land before F14, whose spoil heaps and stacks smoke.
+G18 needs wave F and E21; G19 needs G18; G20 is last.
+
+File contention: B3, B4, B5, B6, C8 and F14 to F17 all edit `appalachia_profile.json`, `BiomeProfile.cs`
+and `GeneratedWorld.cs`; never run two of them in parallel worktrees. E11, E12 and E13 share the
+generator script; run them in order. Two items at a time at most, one from the world chain and one from
+C7, D9 or wave E.
+
+---
+
+# Wave A, the reference
+
+## A1 ☑ The look brief, signed off
+
+**Landed.** The brief is `Z:\CSVM\.scratchKeep\appalachia-brief\brief.md`, outside the repo, with its
+questions, 44 numbered public-domain or CC0 pictures (`pictures\sources.md` gives each one's source and
+licence statement), a contact sheet, and the elevation script, results and one profile plot per window.
+The user's verdicts are decisions 16 to 20 above.
+
+**Verified.** The user signed it. The numbers the later items build on, from thirteen 12 km windows at
+64 m spacing over the Pennsylvania and Virginia ridges (AWS Terrain Tiles of USGS 3DEP):
+
+| Measure | Real ridges | Target |
+|---|---|---|
+| Crest over the valley floor | Pennsylvania median 305 m, p90 405 m; Virginia median 350 m, p90 470 m | 250 to 350 m, 300 typical, varying about 40 m along a ridge |
+| Crest-to-crest spacing | 2.5 to 4.0 km at the median in seven windows, 6.4 and 7.4 km in two | 2.5 to 4 km |
+| Steep flank, mean slope | 0.21 to 0.31 at the median in twelve windows of thirteen, up to 0.47 at p90 | within that; rock only on the steepest stretches (64 m slope near 0.7) |
+| Gentle flank, mean slope | 0.14 to 0.23 at the median in most windows, 0.04 to 0.11 in three | the gentle side takes about 63 % of the two flanks' run |
+| Crest width (within 20 m of the top) | 192 m at the median in most windows, 128 m at p10 | 192 m typical, never under 128 m, up to 320 m |
+| Valley floor width | 450 to 900 m at the median in most windows, up to 1,500 m | no wider than the spacing minus 1,700 m (minus 2,000 m at 350 m) |
+| Water gap | 128 to 192 m at river level (undercounted where the river bends), 640 to 960 m at half height, cutting 250 to 530 m | 180 to 300 m at the river, 600 to 900 m at half height |
+| Saddles | 157 to 275 m deep | up to two a ridge, 150 to 250 m deep |
+| Strike | 30 to 74 degrees | any heading per world |
+
+The real tight sections already have a ridge every 2.5 to 4 km, so decision 5 copies real ridges and
+does not squeeze them. A 2.5 km spacing with a 1.5 km floor would need flanks of slope 0.84 to 1.17,
+which is why decision 17 caps the floor.
+
+Not measured: creek widths and reliable river-level gap widths (the method reads along the strike), and
+the forest's and the ground's shares, which are proposals from the literature and the geometry. No
+public-domain picture was found for a moonshine still, a dirt airstrip, a supply dump, a burning spoil
+heap, a log pond or an Appalachian cut-over slope; the brief describes them in words.
+
+**Original approach (kept for reference).**
+
+**Goal.** A brief on `generated-biomes.md`'s template that the user has signed: the land in their
+words, the decisions above, proposals P1 to P6 settled, target numbers from real elevation data, and
+numbered public-domain pictures with the user's strikes.
+
+**Evidence (confidence: lead-only).** The decisions table is this session's grilling. The Plains brief
+is the model: `Z:\CSVM\.scratchKeep\plains-brief\` holds its `brief.md`, `sources.md` and the elevation
+script (AWS Terrain Tiles of USGS 3DEP, 12 km windows at 64 m spacing; slope across 64 m, relief within
+512 m, peaks over the lowest ground within 1.5 km).
+
+**Approach.** Reuse the Plains elevation script on windows over the Pennsylvania ridges (Tuscarora,
+Bald Eagle, Blue Mountain at the Susquehanna and Lehigh gaps) and the Virginia ridges near Bluefield.
+Measure ridge height over the valley, spacing, flank slope, gap width and floor width, and state beside
+each what decision 5's tightening does to it. Gather pictures for: ridges from the air, a water gap, a
+coal town and its spoil heaps, a tipple, company houses, a stone-arch viaduct, a tunnel portal, a
+concrete dam, a bank barn, a lumber camp and a cut-over slope, early-autumn forest, and morning valley
+mist. Write the brief in `Z:\CSVM\.scratchKeep\appalachia-brief\`, outside the repo. Ask P1 to P6 and
+the brief's open questions one multiple-choice question at a time.
+<TODO: the windows' coordinates; the picture list with source and licence>
+
+**Model recommendation.** high. Research and judgement, no code.
+
+**Verify.** The user signs the brief. The target table has a row per window and the tightened targets
+per landform; every picture names its source and licence.
+
+**⚠ Traps.** The reference images in `Z:\CSVM\tmp\` are watermarked stock photographs and never go
+into the repo or the brief's kept set. Numbers frame the land; they settled no look question on the
+Plains. A window that straddles the Great Valley measures a plain, not the ridges.
+
+## A2 ☑ Ground pictures and palette contact sheet
+
+**Landed.** `CSVM/data/generated_ground/appalachia_ground.py` writes fourteen kinds, 84 files at 256 px
+and 1,024 px. Five take the code's roles: meadow (sand), leaf litter (scrub, the forest floor),
+bedded sandstone (rock), river gravel (beach) and cinder (paved). Nine wait as world-layer grounds for
+later items: needle duff, hay, corn, talus, bank mud, coal waste, red ash, cut-over ground and packed
+dirt. Every file name sits in the recipe's `FILES` until B3 writes the profile; `ground_textures.py`
+now treats a missing profile as empty `grounds`. Hay and corn carry rows (`ROWS` 2 and 1 m,
+`ROW_FADE` 0, 0) that are gone from the first mip level on.
+
+**Verified.** The user passed the palette and the soft grounds on the first contact sheet, asked for
+the rock again ("Pass, rework the rock") and warned that the striped kinds "tend to have moire
+patterns"; the second sheet's sandstone, talus, hay and corn passed ("Pass, build the land on them").
+The recipe reruns to identical bytes, and the desert's, the islands' and the Plains' 114 pictures keep
+their bytes after rerunning their recipes. Sheets and the moire figures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\a2\`. Nothing was seen in the game.
+
+**Owed to later items.**
+- B3: the rock picture maps top-down with its beds running along world x and is never rotated
+  (`GeneratedWorld.cs`, the rock UV near line 1045), so on an east or west flank the beds run down the
+  slope. Rotating the rock's UV by the world's strike needs a profile key that is 0 in the other
+  biomes. The sandstone's beds repeat every 190 m in a flat tiling; judge it on a long cliff.
+- B3 and F15: the fields' moire was measured in a numpy model of the filtering, not in the engine.
+  Show hay and corn at low grazing angles in the game. The rows are faint by choice; the row weight in
+  the recipe's `field` trades visibility against moire.
+- C8: the litter's colour has no brief picture behind it; judge it under the canopy.
+
+**Original approach (kept for reference).**
+
+**Goal.** `appalachia_ground.py` writes the biome's ground pictures, and the user has passed their
+contact sheet.
+
+**Evidence (confidence: lead-only).** The recipe interface is `ground_textures.py` (`BIOME`, `SEED`,
+`GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS`, `ROW_FADE`, `OVERLAYS`); the
+profile's `grounds` are the code's five roles (sand, scrub, rock, paved, beach).
+
+**Approach.** Pictures for: forest floor in leaf litter (what shows between and under the trees),
+meadow and rough pasture, hay and corn stubble strips, sandstone outcrop and talus for the rock role,
+river gravel and bank mud, coal waste (black culm), bare cut-over ground with brush, cinder ballast and
+yard dirt, and the hideout's dirt strip. Assign each to a role or to a world layer's own `grounds`
+entry as the Plains' field kinds are. Show the sheet at 256 px and 1,024 px beside the brief's pictures.
+<TODO: the final list of kinds follows A1's pictures>
+
+**Model recommendation.** high.
+
+**Verify.** The user's verdict on the contact sheet. `python appalachia_ground.py` reruns to the same
+bytes. The other biomes' pictures keep their bytes.
+
+**⚠ Traps.** A recipe's `OVERLAYS` draw on generators seeded after its groups, so a group added later
+moves their bytes: fix the group list before adding overlays. Regular patterns shimmer; lay any rows by
+eye.
+
+# Wave B, the land and its lines
+
+## B3 ☑ Profile and tiles: parallel ridges, valleys and gaps
+
+**Landed.** `--stage=generated:appalachia,<seed>` lays the land. `ParallelRidges` (new, under `Mech3`)
+is a world-space field read by `GeneratedWorld` when the profile's `parallel_ridges` group is live: one
+strike per world, ridge lines spaced by a jittered period and bent by their own noise, asymmetric
+flanks with the steep side one way round, floors capped by the spacing, up to two saddles a ridge,
+noses, crest knobs, a ledge under the crest on the steep side, hollows with spurs and fans, and a
+rolling terraced floor whose middle line stays smooth. The ridge set shifts and bends so that large
+pads and pins fall on floors, and a ridge that still meets one takes a gap through
+`ParallelRidges.Cut(index, along, floor)`. The field folds at the border as `FoldBorder` does, rounded
+over `fold_round`. One valley tile class at 200 m (`appalachia_tiles.py`, 29 tiles). The host chapter's
+plants are dropped. `rock_turn` turns the rock picture's UV to the strike. Every new key is required in
+every profile and inert in the other three.
+
+**What B4 reads** on `GeneratedWorld.Grid`: `ParallelRidges.Along`, `Heading`, `Across`, `SteepSign`;
+`RidgeLines` (index, crest points every 64 m, saddles with position and depth); `ValleyLines` (the ridge
+below, floor points every 64 m running downhill, the fall); `RidgeGaps` (index, position, floor width,
+half-height width); and `ParallelRidges.Cut` to open a gap for the river.
+
+**Verified.** Seeds 1 to 8 on the 64 m grid with A1's measuring definitions: crest over floor 276 to
+320 m at the median, spacing 2.9 to 3.8 km, gentle flank 0.19 to 0.22, steep flank 0.30 to 0.41 (inside
+decision 5's range, steeper than A1's real 0.21 to 0.31), crest width 192 to 256 m, rock 0.9 to 2.1 %
+of the land, highest over lowest ground 375 to 421 m. The desert's, islands' and Plains' meshes are
+unchanged: 189 mesh hashes identical before and after. The default unit tier passes with the ridge
+tests in it. The orchestrator reviewed two rounds of in-game montages and hillshades and sent the first
+back for square notches where a pad's held box crossed a ridge, sandstone drawn as hard-edged slabs, and
+land too smooth at low level. The user passed the shape of the land on the montage and the relief maps
+(decision 22), steep flanks included. No frame time was measured and no battery was run.
+Pictures are in `Z:\CSVM\.scratchKeep\appalachia-brief\b3\`.
+
+**Open, for the verdict or a later item.**
+- The sandstone still reads as pale patches about 250 m across with a chevron in the picture where the
+  turned UV meets itself. It lies where it should (the ledge face and the deepest steep hollows).
+- No talus lies under the rock band: laying `appalachia_talus` needs a sixth ground role or a fade
+  overlay, a new mechanism either way. The same holds for every waiting world-layer ground.
+- A gap asked for with floor 0 is 240 m wide at the floor and 1,000 to 1,240 m at half height with
+  `gap_slope` 0.6, wider than decision 20's 600 to 900 m; that width needs a slope near 0.8, steeper
+  than the steep flanks. A gap forced by a large pad is about 2 km wide (seeds 7 and 8).
+- By A1's measuring definition 3 to 22 floors of about 50 exceed the cap, most on seeds 4 and 6 where
+  ridges pinch; by the field's own floor none do.
+- Faint rings remain in the border block's corners. C2's fog hides the next ridge; D9 owns the sky.
+
+**Original approach (kept for reference).**
+
+**Goal.** `--stage=generated:appalachia,1` lays four to six parallel ridges at the brief's height,
+spacing and slope, with rounded crests, level valley floors, and low points where a river can cross.
+
+**Evidence (confidence: lead-only).** No existing field is parallel (survey, Fields). The recipe prefers
+a world-space field over tile classes, and the Plains run one plain tile class under fields.
+
+**Approach.** The targets are A1's table and decisions 17 and 20: asymmetric ridges with the steep side
+the same way round on a world, the floor capped by the spacing, up to two saddles a ridge. One valley
+tile class at a height well over `beach_top`, and a new directional ridge
+field as a profile group that lays nothing in the other profiles: a strike heading drawn from the seed,
+ridge lines spaced by a jittered period across the strike, each line bent by low-frequency noise along
+its length so ridges curve, pinch, merge and end in noses, a rounded crest profile with a flank slope
+from the brief, and crest height varying along the ridge. Gaps are not cut here; B4's river cuts them,
+but the field exposes each ridge's line and its lowest saddles for B4 to read. The rock role draws on
+the steepest flanks only. Report a table of now against the brief's targets, steepest slope checked at
+the 32 m samples.
+
+**Model recommendation.** max. New field maths in the shared grid, with the fold at the border.
+
+**Verify.** The slope, relief and spacing table against A1's targets on seeds 1 to 8; a montage (wide,
+down a valley at 100 m, across the ridges at 300 m) for the user's verdict; the other biomes
+byte-identical; `RunTests.ps1 -Quick`.
+
+**⚠ Traps.** The ridge lines must fold at the border so the repeated edge matches. A crest under about
+128 m across facets on the 64 m mesh. Pins (the airfield, pads) must be held level as every field holds
+them. Spawn is over the grid centre at 600 m, which a 350 m ridge on a 250 m floor reaches; raise
+`spawn_altitude` or keep the centre in a valley.
+
+## B4 ☑ The line layer, and the river's course
+
+**Landed.** `GeneratedLines` (new, under `Mech3`) is the world-space line layer, driven by the profile
+group `lines` and inert in the other three biomes. A line is a list of points 16 m apart, each with a
+position, water height, width, flow direction, metres from source, valley-floor width and a gap flag; a
+creek records the line it joins and where. On this biome the planner lays one main river as a trellis:
+it follows a valley, turns through a water gap, and follows the next valley, turning back after most
+gaps. Each gap sits at the lowest crest of its window and is cut by `ParallelRidges.Cut` with a 300 m
+floor and rock walls at slope 1.4. In the river's valleys the floor is regraded to pools with an 8 to
+14 m rapid at each gap. The ground is carved to a bed 2.5 m under the water, and a creek gets a
+shallow swale. The bed draws as a ribbon in 16 m parts that lie exactly on the ground mesh and are
+clipped to the distance from the line, in river gravel fading into bank mud. `--dump-generated-map`
+draws the lines.
+
+**What B5, B6 and F17 read** on the grid's `Lines`: `All`, `River`, `Gaps`; `WaterGap` (ridge, metres
+along the river, crossing point, drop, the cut, and `Bench`, the room left for a rail beside the water);
+`Nearest`, `DistanceTo`, `At(line, along)` for water height, width, direction and floor width;
+`Crossings(a, b)`; `Narrowest(line, rise)` for a dam site; `Near` and `OnBed` for placers.
+
+**Verified.** Seeds 1 to 8: the main river is 19 to 31 km long with two gaps on every seed; total fall
+21 to 31 m, 73 to 86 % of it within 300 m of the gaps; water never rises downstream; width 46 to 120 m,
+0.7 times that in a gap; 8 to 10 creeks a world. A gap is 200 to 240 m wide at river level and 624 to
+792 m at half height (decision 20: 180 to 300 m and 600 to 900 m), cut 250 to 333 m deep; one gap on
+seed 3 reads 1,312 m at half height where its shoulder is low. The other biomes' 189 mesh hashes are
+identical before and after. The line and ridge tests pass in both tiers, and the default unit tier
+passes on the merged tree. The orchestrator reviewed the map views, hillshades and in-game shots of
+seeds 1 and 2. The user keeps the trellis as built, long valley reaches and two gaps a world, over a
+staircase that crosses each ridge in turn (decision 24). No frame time was measured, the ribbon's build cost per chunk is unknown, and no
+battery was run. Pictures and the full table are in `Z:\CSVM\.scratchKeep\appalachia-brief\b4\`.
+
+**Open, for B5 and later.**
+- With no water the ribbon reads as a gravel road; B5 owns the surface.
+- In the river's valleys `ParallelRidges`' `ValleyLines` still take their direction from the field's
+  own floor fall, so they can point upstream there. Readers of a valley's fall use `Lines` on a river
+  valley until that is reconciled.
+- One or two creeks a world run off the map down valleys that never meet the river.
+- No three-gap course passes the rule that a gap needs a full ridge 1,500 m either side.
+- Placers of ground cover and trees must keep off the bed with `OnBed`.
+- A gap's bench is 190 m from the river's middle to the floor's far edge by the plan, not measured on
+  the ground.
+
+**Original approach (kept for reference).**
+
+**Goal.** A world-space line layer exists as a generic profile group, and on this biome it lays a
+river course that runs down a main valley, crosses two or three ridges at water gaps and takes creeks
+from the side valleys, with the ground carved to its bed and each gap cut through its ridge.
+
+**Evidence (confidence: lead-only).** #452 asks for a network layer laid in world space, as the pads
+and the survey grid are, that grades the ground and carries its own mesh or mask, because a line crosses
+quads at any angle and the ground textures one quad at a time. No line code exists (survey, Lines).
+
+**Approach.** A line is a polyline with a kind (river, creek, rail), a width and a grade rule, laid on
+its own seeded stream after the fields and before settlements. The layer offers: routing over the height
+field (a cost of climb and turn, with the river taking the lowest path and crossing a ridge at its lowest
+saddle), grading (the river carves a bed and widens each gap into a notch with steep rock sides; a rail
+grades cuts and fills within a maximum grade), a ribbon mesh or mask per line that follows it across
+quads, and read-only access for the placers, lanes and missions. This item builds the layer and the
+river and creek courses with their carving; the water surface is B5 and the rail B6. Start with a
+prototype on one seed that draws the course as a flat ribbon, for the user's verdict on the layout.
+<TODO: routing algorithm and the mesh-against-mask choice, settled by the prototype>
+
+**Model recommendation.** max. The plan's largest piece of new shared machinery.
+
+**Verify.** A map view and low obliques of the river course and two gaps on seeds 1 to 8; every world
+has at least one gap; the course descends monotonically; the other biomes byte-identical with the group
+at its inert values; unit tests for the routing and the fold; `-Quick`.
+
+**⚠ Traps.** The world repeats at its border, so a river that leaves must meet the repeat at the same
+height and place. A river needs to descend, and the valley tile class is level: the carve has to create
+the fall. A gap's carve must not undercut a pin. Do not paint quads for a line.
+
+## B5 ☑ Inland water: the river, the creeks and a lake level
+
+**Landed.** `GeneratedWater` (new, under `Mech3`) lays a water ribbon on every line of the layer, cut
+into 1,024 m cells that share one vertex pool. Each vertex carries the flow's seconds along the line, so
+the surface runs downstream and faster where the water is narrow or falling. The river has a shader of
+its own that borrows the ocean's time, atmosphere, fog, terrain-shadow and specular terms; the ocean
+is a camera-centred sheet at sea level and was left alone. Under Enhanced with water quality `waves` the
+water is tea-brown over the shallows grading to deep olive, reflects sky above a per-vertex horizon
+taken from the valley's flanks and dark hillside below it, carries wind patches and glassy slicks, and
+at each gap breaks into two or three ledges with a dark tongue, broken white water, rocks and trailing
+foam. The plain tier (the basic graphics mode and the Deck's default `flat`) draws one scrolling foam
+texture with the depth tint and the white water. The river's width swings by 40 % over about 500 m
+(`width_swing`, `width_metres` in the `lines` group), each bank wanders, bends carry point bars, wide
+reaches carry a mid-channel bar, and the course meanders more on wide floors. Creeks read dark with
+glints. `Lines.Flood(dam, level)` floods a valley to a level as a lake that follows the ground's
+contour; `--debug-lake[=metres]` shows one behind the river's narrowest reach.
+
+**What a plane meets.** Each cell's wet triangles are a collider tagged as sea water, so the water
+crash, bullet splashes, the AI's ground rays and the radar altimeter read inland water through the
+sea's own path. None of these was flown or fired in a session.
+
+**What F17 and D10 read.** `Lines.Narrowest(river, rise)` for the dam point; `Flood` before the water
+is built, returning the lake's level, dam, span and wet cells; `Lakes`, `LakeAt(x, z)`, `WaterAt(x, z)`
+and `OnBed`, which now covers lakes. In a regraded river valley `ParallelRidges`' `ValleyLines` split at
+the floor's lowest point into two downhill lines, so they agree with the river.
+
+**Verified.** The sea is unchanged: fixed-pose screenshots of an islands world and of C3 against a
+build of the commit before differ by 0 pixels. The other biomes' 189 mesh hashes are identical. The
+water, line and ridge tests pass and the default unit tier passes on the merged tree. The water adds
+about 30 to 40 thousand primitives and 30 to 60 draw calls at a low pose on seed 1. The orchestrator
+reviewed two rounds of montages and sent the first back: it read as a canal of constant width in one
+grey-blue, with rapids as long straight stripes. The user passed it as a first version, to be judged
+again once the forest stands on the banks (decision 25). No frame
+time was measured, nothing was run on the Deck, and no battery was run. Pictures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\b5\`.
+
+**Open, for the verdict or a later item.**
+- The reflected bank is one dark olive, not a mirror of the bank; the forest on the banks (C8) will do
+  most of what is missing.
+- The sun's highlight can show as a bright disc on calm water at a grazing angle (seed 2, the calm reach
+  from 300 m).
+- From 300 m up a ledge's white water reads as a soft bar across the channel.
+- A grey gravel margin runs parallel to the banks in the carved channel from 40 m.
+- The plain tier keeps the engine's sky reflection and stays silver-grey.
+- The rich water turns the engine's ambient light off; that was judged only under this biome's borrowed
+  sky, and D9 changes the sky.
+- Water stops at the map's edge and is not repeated past the grid. The cells have no cull of their own
+  beyond the far clip.
+- B4's figures for the course predate this item's meander and width values; the gap figures stand.
+
+**Original approach (kept for reference).**
+
+**Goal.** The river and creeks carry water that reads as flowing, with reflections, shallows and
+rapids at the gaps and banks that blend into the ground, and the layer can hold a level lake for F17's
+reservoir. The Deck draws a simpler water inside its budget.
+
+**Evidence (confidence: lead-only).** One water level exists, at y = 0, and the Enhanced ocean is built
+only on a sea-level sheet (survey, Water). The water's textures are generated; no chapter's are used.
+
+**Approach.** A water surface mesh along each river line at the bed's level plus a depth, descending
+with it, and a level polygon for a lake. Read `Ocean.cs` and its shader before choosing between reusing
+it at another height and a river shader of its own with a flow direction. Shallows and rapids come from
+depth and gradient: paler water and gravel bars where shallow, white water where the fall is steep. The
+basic graphics tier gets a plain scrolling texture. Collision treats inland water as the sea is treated.
+Prototype one reach and one gap first, for the user's verdict, on the desktop and on the Deck.
+<TODO: the water technique and what a plane does on touching inland water, settled by the prototype>
+
+**Model recommendation.** max.
+
+**Verify.** A montage of a calm reach, a gap's rapids and a creek mouth, low and from 300 m, in the
+default sky; frame time at those poses on both machines; the islands' sea pixel-identical at fixed poses;
+`-Quick`.
+
+**⚠ Traps.** Rule out the rig before calling a regression: a one-frame suite capture drew differently
+from a live launch on the Plains. A sea-level assumption may sit in code that reads "water" (surf,
+stones' `DryAbove`, the beach rule); grep for y = 0 uses before placing water higher.
+
+## B6 ☑ The rail line
+
+**Landed.** A rail is a second kind of line on the line layer (`LineKind.Rail`, `GeneratedLines.Rail`),
+planned by `GeneratedRail` at the end of the carve and drawn by `GeneratedTrack`. A single track runs
+beside the river's longest run, 90 m off the water's edge and 3 m over the water, within a 1.5 % grade
+and a 300 m radius. Through a gap it keeps to the wall side of the floor, 6 m over the water. It changes
+bank once a world, about 450 m below a gap, and that crossing is the viaduct's span; on a seeded two
+worlds in three it cuts a straight chord through a ridge nose where the river loops, which is the
+tunnel's span. Both spans are recorded and left without track for F17. The ground within 92 m is cut
+and filled toward the grade and never stands over the rail outside a tunnel; a fill keeps 64 m off any
+line's water so it cannot dam a creek. Creeks are crossed on deck-girder bridges of 12 m spans: an open
+timber deck on two dark plate girders, on battered stone piers and abutments, built from boxes in
+`GeneratedTrack`. The track is a ribbon with a dark tie-and-cinder middle, pale ballast slopes and two
+rails drawn at least a pixel wide past 300 m; the ties fade into an averaged far picture once a pixel
+spans a fifth of the tie spacing, and the ribbon widens with distance so the line holds a pixel.
+Telegraph poles stand every 45 m on the side away from the river, visible to 1,500 m. Two to four level
+sidings of 200 to 400 m a world are recorded for F14. `rail_textures.py` generates the two pictures. 17
+keys (`rail_*`, `siding*`, `rail_texture`) join the `lines` group, inert outside appalachia.
+
+**What F14, F17, E13 and C8 read.** `Rail.Sidings` (middle, heading, length); `Rail.Viaducts` (ends,
+headings, the rail's height, the water's height, the river's width; every one is 400 m long with the
+rail about 20 m over the water); `Rail.Tunnels` (both portals' positions, headings and heights, 544 to
+1,376 m); `Rail.OnBed`, `Near` and `Nearest`, folded into `GeneratedLines.OnBed` and `Near`, so trees
+and stones keep off the formation. The track's collider carries the ground's surface id.
+
+**Verified.** The other biomes' 189 mesh hashes are identical. Seeds 1 to 8: 15 to 29 km of rail, grade
+1.50 %, radius 305 m or more, no point under water, one viaduct on every seed, a tunnel on six (seed 5
+offers no chord, seed 7's roll fell no), two to three sidings, three to five creek bridges.
+`GeneratedRailTests` holds the limits, the dry bed, the dam check against a rail-free world, a bridge
+or span at every crossing, the ground never over the rail, and the viaduct's bounds in the default
+tier, with a sweep of seeds 1 to 8 in the release tier. The default unit tier passes on the merged tree.
+On seed 1 the track is 49 thousand triangles and 432 poles, and adds about 30 draw calls and 50 to 63
+thousand primitives at a low pose. The orchestrator reviewed two rounds of montages and sent the first
+back: no viaduct on any seed, the track on the flat floor in the gaps, a track that read as a grey
+road and vanished by 1.5 km, pale concrete bridges. The user passed the rail as a first version
+(decision 28). No frame
+time was measured, nothing was run on the Deck or in a headset, and no battery was run. Pictures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\b6\`.
+
+**Open, for the verdict or a later item.**
+- The viaduct and tunnel spans are gaps in the track until F17. A viaduct's ends stand 10 to 22 m over
+  the ground and draw as raw earth banks; where a portal has only about 10 m of cover (seed 1's far
+  portal) the track stops in a meadow.
+- Every viaduct is exactly 400 m: the cap sets it, not the land.
+- The stone-retained drop toward the river in a gap barely shows; the line sits well up from the water.
+- No telegraph wire. The piers are plain grey stone.
+- The bridges are boxes built in code, not models from the generator; E11's pipeline can replace them.
+- A plane meeting the track, trees and stones keeping off the bed in a drawn world, and the original
+  graphics mode were not checked.
+
+**Original approach (kept for reference).**
+
+**Goal.** A single-track rail line follows the river through the gaps on a graded bed with ballast,
+ties and rails, bridges the creeks, and leaves sidings where F14's towns will stand, built on the line
+layer so another biome can lay one.
+
+**Evidence (confidence: lead-only).** No chapter ships track pieces (survey, What C1 can lend). Decision
+1 asks for a layer other biomes reuse.
+
+**Approach.** Route the rail on the line layer beside the river with a maximum grade and a minimum curve
+radius, cutting and filling the ground. Draw it as a ribbon mesh with a generated ballast-and-track
+texture near and a thin dark line far. Small creek bridges are a generated girder model placed by the
+layer. Mark on the line where it must cross the river (the viaduct's place, at a gap) and where it meets
+a ridge with no gap near (the tunnel's place), and leave both spans unbuilt for F17. Sidings are short
+parallel spurs at flat reaches.
+
+**Model recommendation.** high.
+
+**Verify.** A montage along the line at 50 m and from 300 m; grade and curve limits met on seeds 1 to
+8; the line never under water or through a pin; the other biomes byte-identical; `-Quick`.
+
+**⚠ Traps.** Two lines in one narrow gap (river and rail) need room: the gap's carve in B4 must leave a
+bench for the rail. Rail texture rows are a regular pattern and will shimmer at a distance; fade to the
+far line by distance band.
+
+## B23 ☐ A rail across the Plains and the desert
+
+**Goal.** The Plains and the desert each lay a single-track rail across open ground on a route of
+their own, drawn and graded by B6's track and earthwork. The islands lay none (decision 29; shipping
+lanes are their later counterpart and are outside this plan).
+
+**Evidence (confidence: traced).** The track, the earthwork, the creek bridges, the siding records, the
+map drawing and the bed query read only a rail line's points and the profile's `rail_*` keys, which
+every profile already carries. The route does not travel: the line layer is planned only where the
+biome has the parallel-ridge field (`GeneratedLines.cs:294`), and `GeneratedRail.Lay` returns nothing
+without a river (`GeneratedRail.cs:154`), because the route is the river's course offset to one bank.
+This is a reading of the two entry conditions and the planner's inputs; no rail has been laid on
+another biome.
+
+**Approach.** Lift the ridge condition off the line layer so a biome with no ridge field can hold
+lines. Give the rail a second route planner, picked by the profile, that needs no river: it joins two
+points on opposite map edges through one to three waypoints (flat reaches for sidings, a pass between
+the desert's mesas, the Plains' gentlest ground), within the grade and radius limits, keeping off pins,
+large pads, water and the sea, and smoothed to long tangents. A dry wash or a creek it meets is bridged
+by B6's girder bridge. Record the sidings as B6 does, for a later settlement item of those biomes. The
+desert's track takes a ballast and tie tone of its own from its profile. A profile's `rail_share`
+keeps the rail off a share of worlds.
+The rail is laid first and sites are harvested after it, off its earthwork: `GeneratedSites` reads flat
+pads, settlements and landmarks from the built world, so a rail that yielded to sites would need them
+before the terrain is final (decision 36). About two worlds in three lay a rail (decision 35); a world
+whose roll lays none keeps its ground. The rail is not kept off the seeds career pins; those tests
+should cover railed worlds.
+
+**Model recommendation.** high.
+
+**Verify.** A montage along the line on two seeds of each biome; grade and radius limits and the dry
+bed on seeds 1 to 8 of each; the islands' meshes byte-identical, and the Plains' and the desert's
+identical on a seed whose roll lays no rail; the release tier of the generated-world classes; the user's
+verdict. Career's pins on these biomes are run on the merged tree, and Career-Mode is told which moved:
+the engine suite `career-zeppelin-heights` (two cargo raids over `generated:plains`, world seeds
+1357640977 and 892308632, each hull's keel clear of the ground along its route),
+`CareerGeneratedWorldsTests` (desert seeds 1, 5 and 1234), `CareerCoopTests` (desert seed 41),
+`OriginalLogbookTests` (desert seed 5) and `GeneratedSitesTests` (desert 1 and 3, desert-coast 3). No
+golden shot names a generated stage. A moved expectation is re-pinned where the new site is sound.
+
+**⚠ Traps.** The rail's earthwork moves the Plains' and the desert's ground, so their mesh hashes and
+any golden shot over a railed seed change: this item replaces the "other biomes byte-identical" proof
+for those two, and Career-Mode is told before it lands, since its ports and sorties stand on those
+worlds. A site, a pad's approach or a zeppelin mooring placed before the rail must not end up in a
+cutting. The many-seed sweeps live in the release tier, which a `Tier!=Release` run does not include.
+
+## B24 ☐ The sandstone's look: soft edges, talus and ledges
+
+**Goal.** A sandstone face reads as broken rock standing out of forest: ledges and joints in place of
+one striped sheet, a ragged edge that trees and brush grow into, talus at the foot, and no straight or
+stepped edge at any 3D Scenery setting (decision 37).
+
+**Evidence (confidence: lead-only).** The faces are ground pictures laid on 64 m quads where the slope
+passes a limit (B3, A2), so a face's outline follows the quad grid. C8's forest thins along rock by a
+soft margin (`ForestCover.RockMargin`), which hides the outline under Near and above; under Off the
+stand-ins thin from 150 m and the outline shows as olive strips with stepped edges
+(`Z:\CSVM\.scratchKeep\appalachia-brief\c8\frames\off-valley1.png`, the near flank). The user judged
+the gap walls on `extreme-gap1.png` in the same folder. Decision 23 foresaw a fade layer over the
+ground squares.
+<TODO: how a quad takes its rock picture and where a blend between two ground pictures could be drawn
+(the ground shader's inputs, a second layer, or a decal mesh as the track is); what talus needs
+(B3's stones, a scree picture, or models)>
+
+**Approach.** Blend rock into the forest floor across a noise-shaped band and not at a quad's edge.
+Break a large face into ledges with forest on the benches between. Lay talus below a face: a scree
+ground with stones thinning downslope. Give the faces relief the low sun can read. Show it at the gap
+walls and on a flank, under Extreme and under Off.
+
+**Model recommendation.** high.
+
+**Verify.** A montage of both gap walls and a flank's outcrop against the brief's pictures, under
+Extreme and Off, with the present frames beside it; the other biomes' meshes byte-identical; the
+forest's tests; the user's verdict.
+
+**⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it. The
+forest's rock margin reads where rock stands, so a changed rock mask moves trees. Rock
+steepness was passed as it is (decision 22); this item changes the look, not the land.
+# Wave C, the forest
+
+## C7 ☑ Tree models for an early-autumn forest
+
+**Landed.** `CSVM/data/vegetation_models/appalachiatree.py` and `APPALACHIA/`: seven species in three
+tiers, 33 models and `palette.json`. A `_hero` near model has a branched skeleton and a crown of
+alpha-tested leaf-cluster cards (oak and maple 2,160 to 2,492 triangles, hickory and poplar 1,848 to
+2,088, pine 2,062 and 2,294, hemlock 770, snag 188 and 216); the middle model has 220 to 282 (snag 56
+and 62); the `_far` stand-in is a lumpy cap with no trunk (63, pine 174, hemlock 84, snag 18). The
+broadleaf textures are neutral grey and take their crown colour from a per-instance tint. No C# and no
+shader changed: the vegetation shader already draws cutout, two-sided cards with the model's normals.
+
+**Verified.** Three rounds on Blender renders of single trees and of a closed-canopy ridge of 135,000
+trees. The user's verdicts: "Raise the detail, calm the colour" on the first set, which was built to
+the old trees' 150 to 230 triangles and read as coloured balls on sticks; "Broadleaves pass, conifers
+once more"; then "Pass, land the trees". The palette's crown shares are green and olive 56 %, bronze
+and tan 22 %, gold to orange 11 %, dark red 6 %, grey snags 5 %. The filtered vegetation and generated-
+models unit tests pass. Nothing was seen in the game and no frame time was measured. Sheets are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c7\`.
+
+**Owed to C8.**
+- Three tiers: hero inside 150 m, middle to the end of the 3D band, far beyond; the Deck draws the
+  middle model near and no hero. A tree keeps its variant index across tiers (`hero[i]` and `mid[i]`
+  are one shape).
+- Tint per tree from `palette.json`'s stops and weights, turned colours biased to the upper slopes and
+  to groups, brightness jittered about 10 % (16 % on conifers). The shader tints the whole mesh, so the
+  wood needs one uniform-gated line, off by default, that leaves the atlas's wood quarter untinted.
+- Placement: pines mixed with oaks in clumps on dry crest knobs, never a stripe; hemlock as ragged
+  ribbons in hollows and north coves; the odd snag.
+- To judge in the game: how dark the crest pines read from afar (lightening the far tier removed a dark
+  band and most of the clumps' contrast), the snags' share and brightness (bright spikes up close), the
+  near pine's narrow shape, the cards seen from directly below, and the cost of the hero tier on both
+  machines.
+
+**Original approach (kept for reference).**
+
+**Goal.** Generated tree models for the brief's species in early-autumn colours, each with a far
+stand-in and colour variants, pass the user's contact sheet.
+
+**Evidence (confidence: lead-only).** The vegetation generator in `CSVM/data/vegetation_models/` built
+the Plains' cottonwood, cedar and dead tree and C3's crowns; the chapters ship no broadleaf tree but
+C5's `citytree`.
+
+**Approach.** Add the broadleaf species, a pine and a hemlock to the generator (no chapter's fir is
+used, decision 15), with crown colour drawn per tree
+from a palette that runs green through ochre and rust to red, so one model set gives the turning forest.
+Render a contact sheet at near and far distances beside the brief's pictures. The species and their
+shares are decision 18; the grey chestnut snag is a dead-tree model.
+
+**Model recommendation.** high.
+
+**Verify.** The user's verdict on the contact sheet and on a small stand placed in a world.
+
+**⚠ Traps.** A garish red across a whole ridge was the stated risk of peak autumn; keep red a minority.
+Triangle counts matter more here than on the Plains because C8 draws these by the thousand.
+
+## C8 ☑ The forest cover, and the cut-over slopes
+
+**Landed.** `ForestCover` holds the forest's mask and every tree's place without the engine, cached per
+grid; `GeneratedForest` streams and draws it. Ridges and upper valley sides are closed forest. Floors
+are meadow with woodlots, ragged fencerows in the strike frame (clumps, gaps over about a third of a
+row, one tree to a thicket wide), a river strip that crowds the outside of a bend and leaves the point
+bar bare, and lone trees; the forest's edge frays by noise. Trees keep off beds and water, the rail
+plus 15 m (tunnels exempt), a siding by 150 m, viaduct and portal clearances, pads, pins, and rock with
+a soft noise-varied margin where pines stand. Two to four cut-overs a world hold young growth, stumps
+and slash over a dull brush-and-litter ground with pale flecks, and are recorded. Trees draw in three
+bands over a canopy surface: `_hero` models to 120 m in 64 m cells, middle models to 350 m in 128 m
+cells, baked stand-ins (three upright cards and a level one, from `impostors.py`) in 256 m cells to 2
+km, 3 km on a cell holding a crest point, thinned past 550 m; the surface runs under and beyond them
+and a sheet takes over from 4 km. Cells build on workers with pooled buffers and reach the scene inside
+a 2 ms main-thread budget. The forest draws with GI off and one cloud-shadow tap a vertex. A `forest`
+group joins the profile (mask and species, floors and edge, clearances, cut-overs, bands, look), all
+zero outside appalachia. The dead chestnuts' bark is darkened (mean 0.215 to 0.079 linear) and a
+stand-in's dark trunk texels take the bark tint.
+
+**Tiers.** The bands follow the 3D Scenery option (`VegetationModelsSetting.Forest`), read each frame,
+so a change applies live. Metres:
+
+| Word | Hero | Middle | Stand-ins | On crest cells | Thinned from | Sheet from |
+|---|---|---|---|---|---|---|
+| off | 0 | 0 | 700 | 700 | 150 | 2,500 |
+| near | 0 | 275 | 1,200 | 2,000 | 450 | 2,500 |
+| far | 0 | 350 | 1,600 | 2,500 | 500 | 3,200 |
+| veryfar | 120 | 350 | 1,800 | 2,700 | 550 | 3,600 |
+| extreme | 120 | 350 | 2,000 | 3,000 | 550 | 4,000 |
+
+On a SteamOS device with the option unset the forest draws Off (rule `default_steamos_forest`,
+decision 27); the chapters keep Near. With Rich vegetation off or under original graphics the canopy
+surface draws alone, from 250 m out.
+
+**What F14, F15, F16 and G18 read.** `ForestCover.DensityAt`, `TreeAt`, `TreesIn`, `CutOverAt`,
+`CutOvers` (the lumber camps' slopes), `Survey` and `BandsFor`. A settlement keeps trees off through
+`pad_clear`, `pin_clear` and `siding_clear`; a new kind of clearing is one more test in
+`ForestCover.Clear`.
+
+**Verified.** The other biomes' 189 mesh hashes are identical on the merged tree, and Plains and C3
+frames under `--det` were pixel-identical before and after. Desktop, a quiet machine, the user's
+options at 5120x1440, median GPU ms of three rounds without forest and on Extreme: valley 9.03 and
+9.45, skyline 8.07 and 8.31, crest 7.50 and 8.68, meadow 8.85 and 9.45, straight down from 400 m 8.90
+and 6.77, banked at 300 m 9.43 and 9.52; a flight line at 100 m/s 8.02 and 8.27 with a p99 of 10.1 ms
+or less. Off and Near cost less than no forest at every pose but the banked one. A crest view on
+Extreme submits 5.0 million primitives. Managed allocation on the flight line is 8.2 MB/s with the
+forest against 4.1 without. Steam Deck at 1280x800, Enhanced with Rich vegetation, GPU ms without
+forest, Off and Near, two rounds: valley 13.1 / 14.0 / 14.7, skyline 11.3 / 12.9 / 15.9, crest 12.5 /
+14.9 and 16.7 / 20.9, meadow 13.7 / 16.4 / 20.0, straight down 10.8 / 12.9 / 14.4, banked 11.3 / 11.8 /
+11.8, flight p99 12.1 / 15.4 / 16.1. `ForestCoverTests` holds the mask's rules and a sweep of seeds 1
+to 8 with a re-solve check in the release tier. On the merged tree the default unit tier passes
+(10,057) with the release-tier sweeps of the generated-world, forest and vegetation classes (16). The
+orchestrator reviewed two rounds of sheets and
+sent the first back: a crest view at 15.9 million primitives and 10 to 18 ms, 184 MB/s of allocation
+on the Deck, fencerows in orchard rows, rectangular thin patches along rock, a bright yellow cut-over,
+black stand-in trunks. A complete battery in the item's worktree moved ten release-only golden shots;
+the same eight Enhanced shots move to the same hashes on main, and the two menu shots carry career's
+own menu button, so none is the forest's. Nothing was seen in a headset. Pictures and logs are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c8\`.
+
+**Open, for the verdict or a later item.**
+- The user passed the forest on the desktop (decision 33); the look on the Deck is owed.
+- Off was cut back to hold 16.6 ms on the Deck, and the cut applies on every machine: stand-ins end at
+  700 m and thin from 150 m, so distant fencerows and river strips vanish and a far flank is canopy
+  surface alone. One of two Deck rounds at the crest still read 16.7 ms.
+- Near on the Deck runs 20 to 21 ms over a crest and a meadow.
+- Under Off the sandstone patches show as blocky strips on a flank where trees no longer hide them
+  (decision 23).
+- On a machine busy with another agent's captures, Near's flight line stalled for 1.3 to 2.5 s in
+  main-thread script time with forest streaming at 3.8 ms; it did not repeat on the quiet machine and
+  its call was not found.
+- From 400 m straight down part of the view is canopy surface between crowns. A screenshot needs
+  `--det`, so look and cost come from different runs.
+
+**Original approach (kept for reference).**
+
+**Goal.** The ridges and upper valley sides carry a continuous forest: 3D trees inside the near band, a
+canopy that reads as merged crowns from afar with colour varying by height and slope, pines on crests,
+meadow edges that fray into brush, and pale cut-over patches. It shows with Rich off, and the Deck draws
+a reduced tier inside its budget.
+
+**Evidence (confidence: lead-only).** Nothing covers a world in trees today; the caps are 100 stamps a
+hectare and 4,096 candidates a repeat; C1 and C3 draw far canopy clumps from a density mask (survey,
+Forest). The Plains' trees are render-side and outside the hashed world.
+
+**Approach.** A forest mask field in world space (height over the valley floor, slope, a noise, and
+holes for lines, settlements, pads and cut-over patches), kept render-side so no hash moves. Prototype
+two techniques on one seed and show both: far canopy clumps with near models in the 3D band, as C3's
+canopy does from its mask, against instanced trees with stand-ins throughout. The ground under the
+forest is A2's leaf-litter picture, darkened where the canopy is dense. Cut-over slopes are mask holes
+with their own ground, stumps and brush. The reduced tier shortens the near band and thins the near
+trees.
+
+**Settled by the prototype** (pictures, the quiet-run logs and the Deck kit are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\c8p\`). The item was built from it, and decisions 26 and 27 bind it.
+Its figures are the prototype's; the landed ones are above.
+- **Technique.** `_hero` models to 120 m, middle models to 350 m in 256 m cells, then baked impostors
+  to 2 km (3 km on cells holding a crest point), thinned to 30 % past 550 m, over a canopy surface that
+  runs under and beyond them. An impostor is three upright hexagon cards and a level card baked from
+  the hero model by `impostors.py` (14 triangles, neutral albedo so the palette tint colours it, alpha
+  closed so a crown keeps its cover down the mips). Trees keep off rock with a wobbled margin; colour
+  follows a patch field with class odds matched to `palette.json`'s shares and the red class turned by
+  -13 degrees of hue.
+- **What the cost depends on.** One instance per tree past 600 m costs 30 ms; cells must be small so
+  nothing is submitted and discarded; the depth pre-pass stays on (without it the forest costs 3 ms
+  more); the forest draws with GI off; a tree vertex takes one cloud-shadow tap, where the stock
+  vegetation shader marches the clouds per vertex and cost the forest 2.6 ms.
+- **Desktop, measured** on a quiet machine under the user's options (5120x1440, Enhanced, shadows
+  ultra and far, GI, view distance veryfar, 3D Scenery extreme, SMAA), three rounds within 0.1 ms: the
+  forest adds 4.4 ms of GPU time along a valley at 60 m and 4.3 ms toward a skyline (7.0 to 11.4 ms,
+  6.8 to 11.1 ms), 2.4 ms over a crest, and costs less than bare ground from above (top-down from 400
+  m: 8.8 to 7.3 ms). A flight line at 100 m/s runs at a 9.0 ms median with a p99 of 10.8 ms.
+- **Steam Deck, measured** once, forced to Enhanced with the 3D trees on: 10.6 ms without forest; with
+  the lightest tier (no hero, middle to 275 m, impostors to 900 m) 23.7 ms along a valley, 24.5 ms
+  toward a skyline, 17.1 ms median on the flight line. The cost is the middle band. The tier with no
+  3D trees was not measured on the Deck.
+- **Tiers follow the 3D Scenery option** (decision 27): Off draws the canopy surface and impostors
+  with no 3D tree, Near and above add the middle and hero bands and lengthen the reach. On the Deck
+  the option's default for this forest is Off, and that tier must hold 60 fps low in a valley there.
+- **The snags are wrong.** The user, on the frames from above: "the dead trees read nearly white and a
+  bit like an anomaly or error. Can they be more grey/darker or have more texture to them instead of
+  uniform". The snag models and their impostors take a darker weathered grey with bark texture.
+- **Open.** From 400 m straight down about a fifth of the view is canopy surface between crowns. The prototype's `ForestProbe` has a comment over cap and no architecture
+  entry. Screenshots work only under `--det`, so look and cost come from different runs.
+
+**Model recommendation.** max.
+
+**Verify.** A montage from inside a valley at 50 m, along a crest, and wide from 600 m, Rich on and off;
+frame time on both machines at those poses; the user's verdict on the desktop and on the Deck; no tree on
+a line, a pad, a building or in water.
+
+**⚠ Traps.** The 64 m quad shows wherever a natural edge follows it: the forest edge is a noise field,
+never a quad edge. A layer faded at one distance shows as a stripe; fade tree by tree across a band.
+Subagent captures of forest in one frame may miss streamed cells; confirm in a live launch.
+
+# Wave D, the atmosphere
+
+## D9 ☐ A biome's own sky and light: the hazy afternoon
+
+**Goal.** A profile can give its biome its own sun, sky, haze and fog, and this biome's default state
+is a warm hazy afternoon in which each ridge pales behind the last, under a few scattered fair-weather
+clouds and no cloud deck (decision 40).
+
+**Evidence (confidence: lead-only).** A generated world takes the borrowed chapter's sky and weather
+unchanged, and `BiomeProfile` has no key for them (survey, Sky). #454 asks for a biome's own sky, light
+and weather.
+<TODO: read #454's body; which sky, fog and cloud systems the keys drive (the volumetric clouds and
+their lab, `weather.json`), and what the basic graphics tier shows>
+
+**Approach.** Give the profile a sky group that names one or more weather states of its own, each in
+the form the chapters' weather files take, so the existing sky, fog and cloud code draws them and the
+other profiles name none. Tune the afternoon state in the existing labs and save it.
+The sun's disc on calm inland water is a hard bright spot (B5, decisions 25 and 38): soften its
+reflection in `GeneratedWater`'s shader here, with the light this item sets.
+
+**Model recommendation.** high.
+
+**Verify.** A montage across the ridges at 300 m and down a valley at 80 m against the brief's
+pictures; the user's verdict; a world of each other biome pixel-identical at fixed poses.
+
+**⚠ Traps.** A retune made in a lab may not be saved; check the file on disk and the log's lab lines
+before committing on it. The fog's far distance sizes the repeated edge's window, so heavy haze changes
+what the edge draws.
+
+## D10 ☐ Morning valley mist, and the sortie's roll
+
+**Goal.** A second state shows a low morning sun with white mist lying in the valley floors, the crests
+clear and smoke rising through, and a career sortie over the biome rolls one of the two states.
+
+**Evidence (confidence: lead-only).** A career sortie rolls a chapter weather file from
+`career_weather.json` (`docs/career-mode.md`, the weather section).
+<TODO: how a height-bounded fog layer can be drawn with the existing fog or cloud systems>
+
+**Approach.** Mist as a fog layer bounded in height, its top a little over the valley floor and under
+the crests, thinning upward. Add the biome's two states to the career's roll for a port with this biome,
+and a launch flag or lab control to pick a state by hand.
+
+**Model recommendation.** high.
+
+**Verify.** A montage from above the mist, inside it at 40 m and at a gap; the user's verdict; the roll
+gives both states over many contract seeds; frame time on both machines.
+
+**⚠ Traps.** Mist hides the valley floor from above, which the user wants for ambushes, but lanes and
+the AI still fly there; check an AI flight through it. The career's files belong to the career branch;
+the roll's edit is small and is announced to the Career-Mode session before it lands.
+
+# Wave E, the models
+
+## E11 ☑ The generator with photo materials, and the coal-town set
+
+**Landed.** The Plains generator's building blocks are a shared module, `CSVM/data/model_kit/model_kit.py`,
+with new blocks for windows, doors, stairs, railings, trestle bents, wheels and sheaves; `plains.py`
+imports it. `model_kit/model_bake.py` bakes each model in Cycles into one atlas for the near and far
+meshes and one for the wreck: the photo's colour, ambient occlusion, a grime band at the ground and the
+photo's relief, as `ap_<model>.jpg.bin`, `ap_<model>_wreck.jpg.bin` and a half-size normal map
+`ap_<model>_n.jpg.bin`. `CSVM/data/appalachia_models/appalachia.py` writes 15 models into
+`appalachia_models/models/` (58 files, 9.4 MB): the company house in three paints (`company_house`,
+`_2`, `_3`, sharing one wreck), company store, church, depot, water tower, hopper loaded and empty,
+boxcar, caboose, a 2-8-0 locomotive with tender, and the mine as three destructibles (`tipple`,
+`headframe`, `powerhouse`). `GeneratedModels` reads the set from `AppalachiaFolder`, loads an `ap_`
+stem as JPEG with its normal map, and holds each model's hit points; `--debug-models` stands them, a
+complex's name stands its parts, and `model@dx:dz` stands one model off the row. No town is placed.
+`MATERIALS.md` in the models' folder lists the 13 Poly Haven CC0 assets with page and licence; the
+downloads are kept outside the repository in `Z:\CSVM\.scratchKeep\appalachia-brief\e11\polyhaven\`.
+
+**The two questions the item opened with.** The material path takes a normal map and no roughness map:
+`TextureArchive.AddGenerated` stores a normal, and only the Enhanced world-lit arm of `SceneBuilder`
+draws it, with roughness, metallic and specular fixed. The original graphics mode lights per vertex, so
+occlusion, grime and relief are baked into the colour atlas. The normal map's y is negated in the bake,
+which a decode of a baked test wall through `SceneBuilder.GroundNormalLines`' math confirms. The
+generator script's default Blender is 5.3: every committed Plains file carries the 5.3 exporter's stamp.
+
+**What F14, F17, E12, E13 and E22 read.**
+- The mine is placed about one point: `GeneratedModels.Complexes["mine"]` holds the headframe at
+  (-8, -84) and the powerhouse at (26, -112) from the tipple, and `appalachia.py`'s `MINE` holds the
+  same offsets. The tipple's house is 44 m by 14 m on bents, its floor 9 m up, over three tracks along
+  x at z = -4.65, 0 and 4.65 with 6.4 m of clearance; a 70 m gallery runs to the headframe's bin house
+  and a 41 m slate conveyor points toward the spoil heap. The headframe's sheaves top out at 30 m. The
+  powerhouse's stack is 42 m, and `GeneratedModels.SmokeOf("powerhouse")` answers its mouth
+  (the file's `smoke0` node). The whole mine spans about 150 m.
+- Rolling stock stands with its wheels on y = 0 at 1.435 m gauge; the locomotive with tender is 21.7 m.
+- Hit points: houses, store, church, depot and water tower 60, tipple 120, headframe 100, powerhouse
+  80, a car 20, the locomotive 40 with a 20 m blast of 15. All are TUNE.
+- No model is built to be flown through. The largest plane spans about 27 m.
+
+**Verified.** Regenerated through the shared module, the Plains' 69 files are byte-identical to a run of
+the generator before the split, and the committed Plains files are untouched. (Sixty of that run's files
+match the committed ones; nine differ only in mesh datablock names, which follow run order and which
+the loader does not read.) Triangles near, far and wreck: tipple 10,530 / 440 / 3,314; headframe 2,420 / 260 /
+1,757; powerhouse 2,006 / 48 / 566; a car 2,500 to 2,916 / 26 to 58 / 622 to 807; locomotive 6,506 /
+78 / 2,405; a house 1,690 / 34 / 217; store 1,956 / 30 / 360; church 1,280 / 34 / 287; depot 1,402 /
+26 / 165; water tower 1,078 / 94 / 514. Far meshes have no end range: the mine draws at 3 km, where at
+2,560 px its stack is about 2 px wide and 17 px tall. `AppalachiaModelsTests` holds the file list, the
+mine's parts and the `smoke0` point. On the merged tree the default unit tier passes
+(10,050), as do the release-tier sweeps of the generated-world classes (15) and the engine suite
+`generated-models`, which stands every model in `Names`, with no engine error. The orchestrator reviewed two
+rounds of sheets and sent the first back: a tipple barely twice a house and gone by 1.5 km, cars and
+locomotive nearly black with little detail, a sawtooth store wreck, car wrecks that were the body on
+its side. The user passed the models as a first version (decision 30). No frame time was measured; nothing was run on the Deck, in a headset or against a plane's
+collision. Pictures are in `Z:\CSVM\.scratchKeep\appalachia-brief\e11\` (`sheet.jpg`, `montage.jpg`,
+`mine.jpg`, `pairs.jpg`).
+
+**Open, for the verdict or a later item.**
+- At 3 km the headframe's legs are about a pixel wide; thicker legs on its far mesh would hold it.
+- The hopper and boxcar wrecks read as sagged burnt tubs more than as cars.
+- The mine's offsets are held in the generator and in `GeneratedModels`, with no test that they agree.
+- A part's debris and death effects start at its own origin: for the tipple that is the house's middle,
+  not the gallery or the slate tower.
+- The models were shot on flat ground. F14 checks the mine on a hillside and against a siding's room.
+
+**Original approach (kept for reference).**
+
+**Goal.** A generator pipeline that builds models with CC0 photo materials and more geometry than the
+Plains', and with it the coal-town set: mine head and tipple, company house, company store, church,
+depot, water tower, and static rolling stock. Each has a wreck and a far stand-in and is destructible.
+
+**Evidence (confidence: lead-only).** The Plains pipeline is `CSVM/data/plains_models/plains.py` with a
+destructible definition built in code (`GeneratedModels`); decision 4 picks Poly Haven materials.
+
+**Approach.** Extend the Plains generator into a shared module and write `appalachia.py` on it. Fetch
+the chosen CC0 materials once, record their names and licence in the models' folder, and bake them with
+ambient shading and dirt into each model's texture set. Raise the geometry: framing, trusses, windows
+with depth, stairs, chutes and pipes. Show a contact sheet of every model, its wreck and its stand-in.
+
+**Model recommendation.** high.
+
+**Verify.** The user's verdict on the contact sheet and on the models standing in a world, in both sky
+states once they exist; `RunTests.ps1 -Suite generated-models`; each model dies into its wreck.
+
+**⚠ Traps.** Only CC0 sources; a Sketchfab or other licensed asset is not this decision. Size anything
+flown through or near for the largest plane. The Plains' models must keep their bytes when their
+generator becomes a shared module.
+
+## E12 ☑ Farm, lumber-camp and hideout models
+
+**Landed.** Twenty-six models written by `CSVM/data/appalachia_models/farms.py` on E11's pipeline, each
+a destructible with a wreck, debris hulls and a far stand-in, 103 files and 8.7 MB.
+- The farm: a two-storey fieldstone `farmhouse` with a porch and gable chimneys and its second paint
+  `farmhouse_2` (tan stone, brown tin, the first one's wreck), a `bank_barn` (stone lower storey, red
+  board upper, forebay, cupolas, an earth ramp to the upper doors), `springhouse`, `corn_crib`,
+  `silo`, `chicken_house`, `wagon_shed` with a hay wagon, `pump_trough`, and two 24 m fence runs,
+  `fence_split` (a worm fence) and `fence_wire` (posts, wire and a gate).
+- The lumber camp: an open-sided `sawmill` with a boiler house and stack, `log_deck`,
+  `lumber_stacks`, `bunkhouse`, `cookhouse`, `camp_stable`, `log_loader` (an A-frame with
+  cable) and a `log_car` on E11's standard-gauge truck, so it stands on B6's rails.
+- The hideout: a `tipple_ruin` with a fallen gallery, a boarded `mine_portal` in a mound, a `still`
+  under a lean-to, a `plane_shelter` under netting, a `fuel_dump` under a tarp, a `lookout` tower
+  and a `radio_mast` with a hut. The Plains' tents and crates stand with them unchanged.
+
+**What F15 and F16 read.**
+- `GeneratedModels.Complexes` holds three groups with (x, z) offsets about one point: `farmstead`
+  (ten parts within about 50 m), `lumber_camp` (eight parts, the sawmill at the origin, quarters 50 m
+  to one side) and `hideout` (eleven parts, the shelter at (46, 38)). `--debug-models` stands each
+  by its name. `FarmModelsTests` holds the offsets equal to `farms.py`'s tables, which it reads with
+  a pattern over the dict literals.
+- The level bank barn is the only barn: its ramp faces -Z and its forebay the yard. No sloped variant
+  was built, since a yard is levelled.
+- The plane shelter is 36 m wide and 22 m deep with 10.8 m clear under the front truss. The Balmoral
+  (27.2 m, 9.4 m tall) stands under it with 4.4 m a side and about 1.4 m over the fin. Nothing is flown
+  through it.
+- The mine portal's hill is a free-standing mound. F16 sets it against a slope.
+- Smoke: `SmokeOf("sawmill")` is the file's `smoke0` node at the stack's mouth.
+- Hit points, all TUNE: bank barn 80; farmhouse, sawmill and tipple ruin 60; bunkhouse, cookhouse and
+  plane shelter 40; silo and mine portal 30; springhouse, wagon shed, camp stable, log loader, log car,
+  radio mast and fuel dump 20; corn crib, chicken house, log deck, lumber stacks, lookout and still 15;
+  pump and fences 5. The fuel dump blasts 20 over 25 m and the still 10 over 12 m.
+- The Plains' code-built post-and-rail fences still serve a yard; the two fence models are for field
+  edges.
+
+**Verified.** The 119 model files E11 and E13 committed are unchanged, and `model_kit.py` is
+untouched. On the merged tree the default unit tier passes (10,071), with the release-tier sweeps of
+the neighbouring classes (16) and the engine suite `generated-models` with no engine error. Triangles
+near, far and wreck: farmhouse 3,637 / 66 / 589, bank barn 3,114 / 28 / 894, sawmill 1,741 / 78 / 507,
+tipple ruin 2,501 / 52 / 606, plane shelter 1,848 / 48 / 1,097; the props run 168 to 1,804 near. The
+game sheets show every model intact and wrecked at the first pad of seed 1, and each group from 150 m
+and 600 m, under Enhanced, with the hideout under original graphics as well.
+
+**Open.**
+- The user passed the models as a first version (decision 41).
+- Most wrecks hold 15 to 30 % of the near count, under the third the brief asked.
+- The chicken house, springhouse and corn crib are under 1,000 triangles each.
+- The bark on the log deck and log car reads grey and mottled, and the corn crib's stand-in is a
+  strong gold.
+- The plane shelter's netting is one flat rectangle, and the tipple ruin still reads as a standing
+  building from 150 m.
+- Every shot stands on flat pad ground. Nothing has been placed on a slope or seen with a plane under
+  the shelter.
+- The bank barn's atlas is 2,048 px and 1.15 MB; 1,024 px would save about 0.85 MB.
+- Six more Poly Haven CC0 photos are listed in `MATERIALS.md`.
+
+**Original approach (kept for reference).**
+
+**Goal.** Stone farmhouse, bank barn and outbuildings; sawmill, log stacks and a bunkhouse; a collapsed
+tipple, a still, and what a hideout needs beside the Plains' tents and crates. Each with a wreck and a
+stand-in.
+
+**Evidence (confidence: lead-only).** Decision 9. The Plains' tents and crates were built to be reused
+on every map.
+
+**Approach.** Write them on E11's pipeline. Reuse the Plains' tents, crates and fences as they are.
+
+**Model recommendation.** high.
+
+**Verify.** As E11.
+
+**⚠ Traps.** A bank barn is built into a slope; give it a level variant, since yards are levelled.
+## E13 ☑ Set-piece models: viaduct, tunnel portals, dam
+
+**Landed.** The set pieces are kits of whole pieces in files, written by
+`CSVM/data/appalachia_models/setpieces.py` on E11's pipeline, and `SetPieceKit` turns a span into the
+list of pieces and their places. The viaduct is stone, with semicircular arches of 40 m clear span on a
+45 m pitch: a bay, piers of 4 to 32 m in 4 m steps, a starling for a pier in the river, and an abutment
+with raked wing walls. The tunnel has two bores (decision 31), 40 m wide with its crown at 22 m and 24
+m wide with its crown at 15 m: a portal each (the large one with a tall parapet, pilasters and a double
+ring, the small one plain), a 48 m mouth lining behind each portal and a deep lining between. The
+lining's inside is a self-lit node with its light baked in: a soot-black crown, dark brick, daylight
+falling off over 60 to 80 m from a mouth, a lamp at a refuge niche every 12 m on alternating walls with
+a pool on wall and floor. Its outer shell casts the sun's shadow, so the bore is shaded without ground
+over it. The dam is pale weathered concrete with lift lines, joints and streaks: blocks of 10 to 50 m,
+a four-bay gated spillway with a stilling basin, an abutment with a stair, an intake tower, a crest
+road with parapet and lamps. The landmark pieces have no hit points and no wreck (decision 12). Their
+works are destructibles with a wreck and a far stand-in each: `hydro_powerhouse` (three penstocks from
+the dam's face), `transformer_yard`, `pylon`, `signal_box`, `tool_house`, `vent_house` and `tie_stack`.
+61 files, 8.1 MB; three more Poly Haven CC0 photos are listed in `MATERIALS.md`.
+
+**The two questions the item opened with.** The largest plane is the Balmoral, 27.2 m of span and 9.4 m
+tall, read from the flight models' boxes; the Warhawk is 21.9 m and the Firebrand 19.4 m. An arch
+passes it with 6.3 m a side at the rail's 30 m (decision 32), the large bore with 6.4 m; the small bore
+passes Kestrel, Peacemaker, Avenger, Brigand, Fury, Bloodhawk and the Autogyro with 3 m or more a side.
+A model cannot be built per world: the loader reads fixed files, so a set piece is assembled from
+whole pieces and the remainder of a span goes to the bank or the cutting.
+
+**What F17 reads, and must still do.**
+- `SetPieceKit.Viaduct(length, ground, water)`, `Tunnel(length, small)`, `Dam(crest, ground)`, `Toe`,
+  `Assembly` (the debug sets), each a list of `Piece(Model, Along, Across, Y, Heading)`; a piece is
+  placed by its own origin through `PlacedObject`'s `Origin` flag. `--debug-models` stands `viaduct`
+  (30 m), `viaduct20`, `viaduct40`, `tunnel`, `tunnel_small` and `dam`.
+- The rail: `GeneratedRail.ViaductAbove` 18 to 28 for a formation 30 m over the water, and
+  `GeneratedRailTests`' height range with it; the span stays straight and level, since whole bays
+  leave a 0.7 m gap at the parapet on a 300 m curve; `rail_tunnel_depth` above the bore's height plus
+  cover.
+- The ground: its triangles removed inside the bore at each portal, opened under the dam, the lake
+  flooded, the fan house stood on the ridge over the bore, the bore's size rolled per world.
+- Light: `SetPieceKit.LampsOf` and `Lamps` answer the lamp points (the files' `lampN` nodes). Real
+  lights go through `WorldLights.AddSource`, which ranks the nearest and lights planes and rolling
+  stock in both graphics modes; a start is colour (1.0, 0.80, 0.46), range 3 to 10, scalar 0.5,
+  submitted within about 150 m of a viewer. The lining ignores scene light, so its baked pools stay.
+  The sky's ambient light still reaches a plane inside, and original graphics has no sun shadow: an
+  object inside is dimmed through `SceneBuilder.TintParam` per instance.
+- Wires: the pylon's `wire0` to `wire6` nodes. Smoke: the fan house's `smoke0`.
+- Hit points, all TUNE: powerhouse 150, transformer yard 60, pylon 40, signal box 40, tool house 20,
+  `vent_house` 60, tie stack 15.
+
+**Verified.** E11's committed files are unchanged. `SetPieceKitTests` holds the kits' sums, the lamp
+rhythm through both bores and the files' lamp nodes. On the merged tree the default unit tier passes
+(10,065) with the release-tier sweeps of the neighbouring classes (16) and the engine suite
+`generated-models`, which casts rays through an arch and a bore, with no engine error. A boxcar 150 m
+inside the bore is shaded under Enhanced with no sun patch on the ballast. Triangles near and far:
+viaduct bay 2,282 / 58, portal 1,274 and 902 / 67, a lining 60 / 36 with 1,250 to 2,414 self-lit, dam
+block 460 to 766 / 60, spillway 1,109 / 78, abutment 2,187 / 33, intake 3,362 / 20, powerhouse 3,258 /
+90, transformer yard 3,210 / 70, pylon 3,424 / 44. Far meshes have no end range. The orchestrator
+reviewed two rounds of sheets and sent the first back: a dam that read as a brown earth ramp, a bore
+lit like a bright brick hall, ziggurat wing walls, a large portal with no presence. No frame time was
+measured; nothing was run on the Deck or in a headset. Pictures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\e13\` (`sheet.jpg`, `montage.jpg`, `pairs.jpg`, `reference.jpg`).
+
+**Open, for the verdict or a later item.**
+- The user passed the models as a first version (decision 34). The flight through an arch and each
+  bore in a live session is owed (the suite has ray probes only).
+- A dam block is 460 to 766 triangles, under the detail of the works; the detail is in the spillway,
+  abutment and intake.
+- The bore's walls read reddish brown, and from 150 m a mouth shows a dim lit inside, not a black hole.
+- At 4 km the dam is a pale strip and the viaduct is faint.
+- The dam was shot on dry ground and the tunnel with no ridge over it.
+
+**Original approach (kept for reference).**
+
+**Goal.** A many-arched stone or concrete viaduct, a tunnel's two portals with its lining, and a
+concrete dam with its powerhouse, transformer yard and pylons, each built to fit the span or valley it
+is given, with collision a plane can fly through or past.
+
+**Evidence (confidence: lead-only).** Decisions 7 and 12. The Plains' fly-through barn was first sized
+for small planes and a larger plane crashed in it.
+
+**Approach.** Parametric generators: the viaduct takes a length and a height and lays whole arches; the
+dam takes a crest length and a height; the tunnel takes a length. Produce a small set of sizes the
+placer picks from, or build per world if the loader allows. The landmarks have no wreck; their works
+(powerhouse, pylons, signal box, water tower, portal works) are separate destructible models.
+
+**Model recommendation.** high.
+
+**Verify.** The user's verdict on a contact sheet; each arch and the tunnel flown with the largest plane
+in a live `--fly` session.
+
+**⚠ Traps.** A one-frame harness can miss enabled collision shapes; settle a collider claim in a live
+session.
+
+## E21 ☐ Our own flak battery and sortie dump (#470)
+
+**Goal.** A generated flak battery and a generated supply dump stand in for the chapter models a
+sortie places, so a strike or a ground defence over this biome has flak that fires and can be
+destroyed, and no chapter model appears in it.
+
+**Evidence (confidence: lead-only).** Decision 15. A sortie copies the host chapter's models by name
+(`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`) and sets `MaxFlakBatteries` to 0 where the
+chapter ships no gun (`CareerSorties.cs:91`). #470 asks for a battery of our own built as the Plains
+models are, with a wreck, a far stand-in and a destructible definition built in code, firing as a
+chapter AA gun does with the same gunner AI and the same `flak_battery` value.
+<TODO: how a chapter AA gun's turret and gunner are bound to its model, and what a generated model
+needs to take that binding>
+
+**Approach.** Build the battery (sandbagged gun pit, gun on a turning mount, ammunition stack) and a
+dump (stacked crates, drums and a tarpaulin shelter) on E11's pipeline. Let a biome's profile name its
+own sortie models, falling back to the chapter's where it names none, so every other world places what
+it places today. #470's wider ask (C5 and the desert and the Plains getting the battery) stays with the
+issue; this item makes it possible and turns it on here only.
+
+**Model recommendation.** high. The gun has to aim and fire, which no generated model does yet.
+
+**Verify.** A threat 2 or 3 strike and a ground defence over the biome each place batteries that fire
+at the player and die into their wreck, in a live session; the career-worlds suite; sorties over the
+chapters and the other biomes place the same models at the same seeds as before.
+
+**⚠ Traps.** The career branch owns `CareerSorties.cs`; announce the change to the Career-Mode session
+before it lands. A changed model table moves no draw only if the fallback path draws exactly as today.
+
+## E22 ☐ Our own explosion, fire, smoke and debris effects (#455)
+
+**Goal.** The biome's models die with effects of our own: fireballs, fire, smoke columns and debris
+thrown from the wreck pieces, named in one place per model, with the standing smoke of a spoil heap
+and a stack built from the same parts. No chapter's effect shows over this biome.
+
+**Evidence (confidence: lead-only).** Decision 19. #455 asks for generated effects a destructible
+definition names in place of a chapter's `large_fireball` or `large_black_smokeball`, death animations
+beyond the chapters' set (debris from wreck pieces the generator exports, collapses, blast damage passed
+to neighbours), and one place per model that names its effects, which the Plains' destructible
+definitions already have with the borrowed names.
+Decision 21 limits this to the biome's own models: plane, weapon and zeppelin effects stay the
+original game's.
+<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), and what
+the Plains' definitions name today>
+
+**Approach.** Start with a prototype of one fireball, one smoke column and one debris throw on a coal
+house, shown beside the original effect at the same framing for the user's verdict. Then build the set
+and point this biome's definitions at it. The chapters and the other biomes keep the borrowed effects.
+
+**Model recommendation.** max. A new effects path, judged against the original game's look.
+
+**Verify.** A montage of each effect beside the original's; the user's verdict; debris and chain damage
+deterministic across two runs of one seed; frame time on both machines with several models burning; the
+chapters' goldens unchanged.
+
+**⚠ Traps.** The original game's effects are the look reference. Debris and chain damage are simulation
+state and must stay deterministic. Effects that reach a chapter move its goldens.
+
+# Wave F, the settlement
+
+## F14 ☐ Coal towns and their spoil heaps
+
+**Goal.** Two to four coal towns a world stand on the rail line at a siding: the mine head against the
+ridge foot, house rows along the contour, the store, church and depot, and black spoil heaps beside
+them, one of them smoking.
+
+**Evidence (confidence: lead-only).** `GeneratedSettlements` places settlements in world space on its
+own seeded stream after the fields; the Plains' lessons on yards apply (run the land in, one ground per
+placed thing, vary by a hash of position and seed).
+
+**Approach.** A town kind placed where the rail has a siding and the floor is wide enough. Spoil heaps
+are a small world-space landform (conical and ridge-shaped mounds in the coal-waste ground) with a
+borrowed smoke effect on some. The count is a profile group the other biomes set to 0.
+
+**Model recommendation.** high.
+
+**Verify.** A montage of two towns from 150 m and from the next ridge; every model on one ground and
+clear of the lines; unit tests as the Plains' settlement tests; the other biomes byte-identical.
+
+**⚠ Traps.** Settlement tests are the slow ones of the unit phase; share one solved world per test
+class and keep many-seed sweeps in the release tier.
+
+## F15 ☐ Valley farms and their fields
+
+**Goal.** Farms stand on the valley floors with pasture, hay and corn in irregular strips that follow
+the river and the lanes, edged by fencerows and woodlots.
+
+**Evidence (confidence: lead-only).** The Plains' field and fence machinery snaps to a square mile
+grid; decision 9 asks for it without the grid.
+
+**Approach.** Fields as world-space polygons laid outward from the river and the rail on the floor,
+long strips at a right angle to the river, their ground from A2 and their cover from the existing
+`crop` and `grass` kinds. Reuse `GeneratedFences` for the yards.
+
+**Model recommendation.** high.
+
+**Verify.** A montage down a farmed valley at 80 m and from a crest; the user's verdict; no field on a
+line, in water or under forest.
+
+**⚠ Traps.** The fields cannot follow the 64 m quads here; their edges cross quads, so they need the
+line layer's mask or mesh approach rather than quad paint.
+
+## F16 ☐ Lumber camps and pirate hideouts with a landing strip
+
+**Goal.** Lumber camps stand beside cut-over slopes, and two to four pirate hideouts lie up side
+hollows at dead mines, each with a dirt landing strip a plane can use, tents, crates and a still.
+
+**Evidence (confidence: lead-only).** The user: "pirate hideouts should have a dirt landing strip". The
+Plains' pirate bases are settlements a strike can name, their models put on the enemy team for that
+sortie.
+
+**Approach.** A hideout kind placed in a side valley away from towns, with a levelled strip in the dirt
+ground aligned with the hollow, cleared of forest on its approach. A lumber camp kind placed at the
+foot of a cut-over patch from C8.
+<TODO: the strip's length and width for the planes that would land there; whether the game's landing
+logic needs anything more than level ground>
+
+**Model recommendation.** high.
+
+**Verify.** A montage of a hideout from 100 m and from over the ridge; a landing and take-off flown at
+the strip in a live session; the user's verdict.
+
+**⚠ Traps.** A hideout is meant to be hard to find from high up, but a strike has to find it; the
+briefing and the lane must lead there.
+
+## F17 ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
+
+**Goal.** Every world has the viaduct carrying the rail over the river at a water gap; about two in
+three have the rail tunnel through a ridge, open to fly through; about half have the dam closing a
+valley with its lake behind and its works below.
+
+**Evidence (confidence: lead-only).** Decisions 7, 8 and 12. No generated world opens its ground
+today.
+<TODO: how to open the ground mesh and its collision for the tunnel's bore; whether a tunnel can be a
+model set into a cut with the ridge closed over it>
+
+**Approach.** The viaduct stands on the span B6 left at the gap. The tunnel replaces the stretch B6
+marked, with the ground cut for the portals and the bore open between them. The dam is placed across a
+valley on the river's course where the sides are close, B5's lake fills to its crest, and the river
+continues below. Each draws its odds from the seed.
+
+**Model recommendation.** max. The tunnel changes the ground mesh.
+
+**Verify.** A montage of each set piece at the framing a pilot meets it; the arches and the tunnel
+flown with the largest plane in a live session; the odds over seeds 1 to 40; the other biomes
+byte-identical.
+
+**⚠ Traps.** The AI's obstacle probe and the lane lifter read the ground height; a lane must not be led
+through the tunnel. The lake drowns part of the valley, so towns, farms and the rail above the dam are
+placed after it.
+
+# Wave G, missions and the close
+
+## G18 ☐ Valley lanes, landmarks and sites
+
+**Goal.** Patrol routes run down the valleys and through the gaps, each set piece has a circuit, and
+strikes and ground defences name the hideouts, the towns and the set pieces' works.
+
+**Evidence (confidence: lead-only).** Lanes come from the tiles' `paths` pieces, each point lifted to
+150 m over the highest ground near it (survey, Lines), which would carry every lane over the crests.
+Landmarks and settlements are exposed through `GeneratedSites` and `SiteCatalogue.Settlements`.
+
+**Approach.** Build this biome's lanes from the line layer (the river's course is a route below the
+crests) and join them to the tile lanes. Expose the viaduct, the dam and the tunnel's portals as
+landmarks with circuits, and the works as a strike's or defence's site.
+
+**Model recommendation.** high.
+
+**Verify.** A probe of each job from a world of the biome: a patrol that stays below the crests, a
+strike on a hideout and on the dam's works, a ground defence of a town; zeppelin hulls clear of the
+ridges.
+
+**⚠ Traps.** Zeppelin routes need level air clear of ground; a valley may be too narrow for a hull.
+The other biomes' lanes must not change. A borrowed hull's level route height in `GeneratedSites.Hulls`
+is the highest of three values: `lane_clearance` over the highest ground within `HullLook` (400 m) of
+each route point, `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start,
+and the borrowed record's own height. Over 350 m ridges on a 250 m floor that puts a hull at about
+750 m. The release-tier engine suite `career-zeppelin-heights` requires the keel (the node height less
+the hull's depth, 84 m for the cargo hull and 49 m for the Pandora) to clear every ground, water and
+building top under the route, and half a hull past its ends, by at least that depth: add a sortie over
+this biome to its `LowHullSorties` list. #483 holds the open question of one clearance rule for every
+sortie.
+
+## G19 ☐ The Bluefield port, and every career job flown
+
+**Goal.** Bluefield is on the career's map and its board offers the biome's contracts; Coal is a trade
+good; every job the board offers flies over the biome.
+
+**Evidence (confidence: lead-only).** Decision 14. Port rows, `GoodsKind` and nation rows are appended
+so saved indices stand; each `cheap` kind must be some other port's `dear`.
+<TODO: the atlas polygon Bluefield (37.27 N, 81.22 W) stands in; which existing port takes Coal as
+`dear`; whether the nation needs a new `Nation` row in `career_factions.json`>
+
+**Approach.** Append the port, the Coal kind and the nation row. Probe each job from the port's board
+and a base defence at the port.
+
+**Model recommendation.** medium.
+
+**Verify.** The career-worlds suite and the unit tests on ports and goods; a probe log per job.
+
+**⚠ Traps.** A new faction row moves pinned employer draws. The career branch owns these files; the
+change is announced to the Career-Mode session and lands between its merges.
+
+## G20 ☐ Both machines measured, the recipe updated
+
+**Goal.** The biome's final frame times on the desktop and the Deck are recorded at named poses, the
+other biomes are proved unmoved, and `generated-biomes.md` describes the line layer, inland water, the
+forest cover and the sky group and what this run learned.
+
+**Evidence (confidence: lead-only).** Decision 6 and the recipe's step 6.
+
+**Approach.** Measure both sky states at the forest, river, town and set-piece poses, interleaved, on
+both machines. The user looks at the forest's Off tier on the Deck itself (decision 39). Hash the three
+other biomes over seeds 1 to 40. Update the recipe and `Mech3.md`, close
+#454, and comment on #452 with what remains (roads, moving trains).
+The hash harness is kept outside the repository, at
+`Z:\CSVM\.scratchKeep\appalachia-brief\harness\A1LiftHashTests.plains.cs.txt`; it writes 189 lines.
+
+**Model recommendation.** high.
+
+**Verify.** The tables in the closing commit's message; the complete `RunTests.ps1` on the career
+branch after its merge.
+
+**⚠ Traps.** After a layout change the same pose frames different content; report what a spot costs
+now. `--ground-cover=on` is not a valid word on the Deck runs; use `cards`.

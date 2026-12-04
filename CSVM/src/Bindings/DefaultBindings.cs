@@ -220,6 +220,14 @@ public static class DefaultBindings
         // lets the two keep that one control.
         b.Keys(InputAction.Headlight, Key.H).Buttons(InputAction.Headlight, JoyButton.DpadDown);
 
+        // The four flight orders, career only (FlightOrderKeys), on U I O P, a free run. The pad's are
+        // the d-pad under held Y, which flight never reads; each keeps its own action while Y is up.
+        // Up attacks as the target cycle does; left and right sit on the rocket and gun dials.
+        b.Keys(InputAction.OrderAttackMyTarget, Key.U).Buttons(InputAction.OrderAttackMyTarget, JoyButton.DpadUp);
+        b.Keys(InputAction.OrderCoverMe, Key.I).Buttons(InputAction.OrderCoverMe, JoyButton.DpadDown);
+        b.Keys(InputAction.OrderEngageAtWill, Key.O).Buttons(InputAction.OrderEngageAtWill, JoyButton.DpadRight);
+        b.Keys(InputAction.OrderUseRockets, Key.P).Buttons(InputAction.OrderUseRockets, JoyButton.DpadLeft);
+
         // The scores table on the original's own Tab. Back is a pad button no other flight action
         // holds, and the conventional place for a held scoreboard.
         b.Keys(InputAction.DisplayScores, Key.Tab).Buttons(InputAction.DisplayScores, JoyButton.Back);
@@ -257,6 +265,21 @@ public static class DefaultBindings
         b.Buttons(InputAction.MenuStart, JoyButton.Start);
         b.Keys(InputAction.MenuLoadout, Key.L).Buttons(InputAction.MenuLoadout, JoyButton.Y);
         b.Keys(InputAction.MenuPresets, Key.P).Buttons(InputAction.MenuPresets, JoyButton.X);
+
+        // The tab pair, on controls no other menu action holds. The shoulders are flight's yaw and
+        // the free camera's climb, both other contexts; no stick default carries them.
+        b.Keys(InputAction.MenuPreviousTab, Key.Pageup).Buttons(InputAction.MenuPreviousTab, JoyButton.LeftShoulder);
+        b.Keys(InputAction.MenuNextTab, Key.Pagedown).Buttons(InputAction.MenuNextTab, JoyButton.RightShoulder);
+
+        // The scroll pair, on the right stick's vertical, which no other menu action reads (flight's
+        // aim look and the free camera's look are other contexts). The keyboard walks a list instead.
+        b.Stick(InputAction.MenuScrollUp, JoyAxis.RightY, -1, MenuStickDeadzone);
+        b.Stick(InputAction.MenuScrollDown, JoyAxis.RightY, 1, MenuStickDeadzone);
+
+        // The filter pair, on the triggers, which no other menu action reads (flight's throttle and the free camera's
+        // speed are other contexts). The keyboard reaches the filter tabs as rows.
+        b.Stick(InputAction.MenuPreviousFilter, JoyAxis.TriggerLeft, 1, TriggerThreshold);
+        b.Stick(InputAction.MenuNextFilter, JoyAxis.TriggerRight, 1, TriggerThreshold);
 
         // Joining is any control on a pad no seat owns yet, which is a gesture rather than a
         // binding: every control it watches already belongs to another menu action here.

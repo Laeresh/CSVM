@@ -60,4 +60,8 @@ public sealed class SeatWiring
     /// <summary>What <see cref="InputAction.RecenterHeadset"/> does, and under a headset Look Center
     /// and Look Back too: the VR seat's recenter. Null, in every flat session, leaves it inert.</summary>
     public Action? RecenterHeadset { get; set; }
+
+    /// <summary>Where this seat's four flight orders go, set by a career sortie on its captain. Null
+    /// elsewhere, where the order actions read nothing and held Y takes no d-pad direction.</summary>
+    public Action<FlightOrder>? FlightOrdered { get; set; }
 }

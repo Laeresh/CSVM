@@ -1,0 +1,1091 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// A generated world's biome as data. It names the borrowed chapter and the textures and plants of its ground kinds,
+/// and holds the numbers its fields are tuned by. One file per biome, <c>data/generated_tiles/&lt;biome&gt;_profile.json</c>
+/// beside its tiles, in snake_case JSON the tile tools read too. The mechanics stay in <see cref="GeneratedWorld"/>,
+/// <see cref="GeneratedStones"/> and <see cref="GeneratedMap"/>, and the ground kinds keep their fixed roles there.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/BiomeProfile.cs.
+/// </summary>
+public sealed record BiomeProfile
+{
+    /// <summary>The sea layout of a world with no sea.</summary>
+    public const string Landlocked = "landlocked";
+
+    /// <summary>The sea layout a <c>&lt;biome&gt;-coast</c> stage asks for: open sea along -z, the coast inland of it.</summary>
+    public const string Coast = "coast";
+
+    /// <summary>The sea layout of an island world: the border all sea and several islands in it.</summary>
+    public const string Archipelago = "archipelago";
+
+    private const string FileSuffix = "_profile.json";
+
+    // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    // The sea layouts the code lays; a profile listing another fails its load.
+    private static readonly string[] SeaLayouts = { Landlocked, Coast, Archipelago };
+
+    // Each profile read once, by path.
+    private static readonly ConcurrentDictionary<string, BiomeProfile> Read = new(StringComparer.Ordinal);
+
+    /// <summary>Where the profiles sit, beside their tile sets, read through Godot so an exported build finds them in the pck.
+    /// The test assembly binds the repository's folder, since <c>res://</c> needs the engine.</summary>
+    public static string Folder { get; internal set; } = "res://data/generated_tiles";
+
+    /// <summary>The biomes a stage can name: one per <c>&lt;biome&gt;_profile.json</c> in <see cref="Folder"/>, sorted.</summary>
+    public static IReadOnlyList<string> Known =>
+        (Folder.StartsWith("res://", StringComparison.Ordinal) ? Godot.DirAccess.GetFilesAt(Folder) : Directory.GetFiles(Folder).Select(Path.GetFileName))
+        .Where(f => f!.EndsWith(FileSuffix, StringComparison.Ordinal)).Select(f => f![..^FileSuffix.Length]).Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>Every number a lab can tune: its key, the dotted snake_case path of the file (<c>hills.depth</c>), and
+    /// whether it is whole. The lists (the sea colour) are left out.</summary>
+    public static IReadOnlyList<(string Key, bool Whole)> Numbers { get; } = NumbersOf(typeof(BiomeProfile), string.Empty);
+
+    /// <summary>The biome's name, as the stage spec and a port name it.</summary>
+    public required string Biome { get; init; }
+
+    /// <summary>The chapter whose world, sky, sea and clutter the biome borrows.</summary>
+    public required string Chapter { get; init; }
+
+    /// <summary>Where a flight starts when nothing placed it, metres over the middle.</summary>
+    public required float SpawnAltitude { get; init; }
+
+    /// <summary>Metres a career lane flies over the highest ground near each of its points.</summary>
+    public required float LaneClearance { get; init; }
+
+    public required GroundNames Grounds { get; init; }
+
+    /// <summary>The tile tool's rock rule: a 64 m quad whose corners spread more than this a metre is rock.</summary>
+    public required float RockSlope { get; init; }
+
+    /// <summary>Degrees the rock's texture turns from world x. A world with <see cref="ParallelRidges"/> adds its strike's
+    /// heading, so the beds run along the contour. A turn of 0 with no ridges maps rock unturned.</summary>
+    public required float RockTurn { get; init; }
+
+    /// <summary>Sand or scrub whose lowest corner stands below this, metres, is beach.</summary>
+    public required float BeachTop { get; init; }
+
+    /// <summary>Metres across the ground above <see cref="BeachTop"/> over which the beach's edge overlay fades. Above 0
+    /// the beach is cut along the height contour and the waterline; 0 draws it per quad.</summary>
+    public required float BeachBlend { get; init; }
+
+    public required GroundEdgeTune GroundEdges { get; init; }
+
+    public required ShallowsTune Shallows { get; init; }
+
+    public required SurfTune Surf { get; init; }
+
+    public required SeaTune Sea { get; init; }
+
+    public required ToneTune Tone { get; init; }
+
+    public required DensityTune Density { get; init; }
+
+    public required SwellTune Swell { get; init; }
+
+    public required HillTune Hills { get; init; }
+
+    public required RidgeTune Ridges { get; init; }
+
+    public required ParallelRidgeTune ParallelRidges { get; init; }
+
+    public required LineTune Lines { get; init; }
+
+    public required VolcanoTune Volcanoes { get; init; }
+
+    public required ReefTune Reefs { get; init; }
+
+    public required ChannelTune Channels { get; init; }
+
+    public required PlantTune Plants { get; init; }
+
+    public required JungleTune Jungle { get; init; }
+
+    public required BeachPalmTune BeachPalms { get; init; }
+
+    public required StoneTune Stones { get; init; }
+
+    public required MapTune Map { get; init; }
+
+    public required PadTune Pads { get; init; }
+
+    public required BreaksTune Breaks { get; init; }
+
+    public required ButteTune Buttes { get; init; }
+
+    public required MesaTune Mesas { get; init; }
+
+    public required FieldTune Fields { get; init; }
+
+    public required SettlementTune Settlements { get; init; }
+
+    public required TreeTune Trees { get; init; }
+
+    public required ForestTune Forest { get; init; }
+
+    /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
+    /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
+    public static BiomeProfile? Named(string biome) =>
+        Known.FirstOrDefault(k => k.Equals(biome, StringComparison.OrdinalIgnoreCase)) is { } name
+            ? Read.GetOrAdd(FileOf(name), path => Load(path) is { } p && p.Biome == name ? p
+                : throw new InvalidOperationException($"generated world: the biome profile at {path} names another biome"))
+            : null;
+
+    /// <summary>The profile file of <paramref name="biome"/> in <see cref="Folder"/>.</summary>
+    public static string FileOf(string biome) => $"{Folder}/{biome}{FileSuffix}";
+
+    /// <summary>Puts <paramref name="profile"/> in place of its biome's read profile, so every later <see cref="Named"/>
+    /// reader (the next solve, the next session build, a career's sites) lays it. The biome lab's apply.</summary>
+    public static void Replace(BiomeProfile profile) => Read[FileOf(profile.Biome)] = profile;
+
+    /// <summary>The profile in <paramref name="json"/>, no file IO and no engine call. A missing or unknown key, a ground
+    /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>. So do sea layouts
+    /// outside the known ones or listed twice, and an island count range below one or upside down.</summary>
+    public static BiomeProfile Parse(string json)
+    {
+        var p = JsonSerializer.Deserialize<BiomeProfile>(json, Json) ?? throw new JsonException("no biome profile");
+        var g = p.Grounds;
+        var layouts = p.Sea.Layouts;
+        if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
+            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3
+            || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any()
+            || p.Sea.IslandsMin < 1 || p.Sea.IslandsMax < p.Sea.IslandsMin)
+        {
+            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, its sea layouts from {string.Join(", ", SeaLayouts)}, each once, and at least one island, no more than its most");
+        }
+        if (p.Fields.SeedShare > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null || g.Scoured == null
+            || p.Fields.TrackEdge.Length == 0 || p.Fields.TrackJunction.Length == 0 || p.Fields.Split < 2))
+        {
+            throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
+        }
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard }
+            .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
+        {
+            throw new JsonException("a ground's cover is grass or crop");
+        }
+
+        return p;
+    }
+
+    /// <summary>The profile at <paramref name="path"/>, a <c>res://</c> path through Godot or a file path. A generated
+    /// world cannot build without it, so a missing or unreadable file throws.</summary>
+    public static BiomeProfile Load(string path)
+    {
+        try
+        {
+            bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
+            if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
+            {
+                throw new FileNotFoundException("no biome profile", path);
+            }
+
+            return Parse(viaGodot ? Godot.FileAccess.GetFileAsString(path) : File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
+        {
+            throw new InvalidOperationException($"generated world: cannot read the biome profile at {path} ({e.Message})", e);
+        }
+    }
+
+    /// <summary>The profile file <paramref name="text"/> carrying <paramref name="profile"/>'s numbers. A number that differs
+    /// takes its shortest round-trip form and every other byte stays, so an unedited profile writes its file back as it was.
+    /// Throws <see cref="InvalidOperationException"/> where the two differ in more than numbers.</summary>
+    public static string Write(string text, BiomeProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        byte[] file = Encoding.UTF8.GetBytes(text);
+        var was = Raw(JsonSerializer.SerializeToUtf8Bytes(Parse(text), Json));
+        var now = Raw(JsonSerializer.SerializeToUtf8Bytes(profile, Json));
+        var written = new List<byte>(file.Length);
+        int at = 0;
+        foreach (var (key, start, length) in NumberSpans(file).Where(s => was[s.Key] != now[s.Key]))
+        {
+            written.AddRange(file[at..start]);
+            written.AddRange(Encoding.UTF8.GetBytes(now[key]));
+            at = start + length;
+        }
+
+        written.AddRange(file[at..]);
+        string result = Encoding.UTF8.GetString(written.ToArray());
+        return Parse(result).ToJson() == profile.ToJson() ? result
+            : throw new InvalidOperationException($"the {profile.Biome} profile differs from its file in more than its numbers, which a write keeps");
+    }
+
+    /// <summary>Each number that differs between <paramref name="from"/> and <paramref name="to"/>, as
+    /// <c>key from -&gt; to</c>, in <see cref="Numbers"/>' order.</summary>
+    public static IReadOnlyList<string> Changes(BiomeProfile from, BiomeProfile to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        var a = Raw(JsonSerializer.SerializeToUtf8Bytes(from, Json));
+        var b = Raw(JsonSerializer.SerializeToUtf8Bytes(to, Json));
+        return Numbers.Where(n => a[n.Key] != b[n.Key]).Select(n => $"{n.Key} {a[n.Key]} -> {b[n.Key]}").ToList();
+    }
+
+    /// <summary>The number at <paramref name="key"/>, one of <see cref="Numbers"/>.</summary>
+    public double Number(string key) =>
+        double.Parse(Raw(JsonSerializer.SerializeToUtf8Bytes(this, Json))[key], CultureInfo.InvariantCulture);
+
+    /// <summary>A copy with the number at <paramref name="key"/> set to <paramref name="value"/>. Throws
+    /// <see cref="ArgumentException"/> for a key naming no number, and <see cref="JsonException"/> for a fraction in a whole one.</summary>
+    public BiomeProfile With(string key, double value)
+    {
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(this, Json);
+        var (_, start, length) = NumberSpans(json).FirstOrDefault(s => s.Key == key);
+        if (length == 0)
+        {
+            throw new ArgumentException($"'{key}' names no number of a biome profile", nameof(key));
+        }
+
+        byte[] edited = [.. json[..start], .. Encoding.UTF8.GetBytes(value.ToString("R", CultureInfo.InvariantCulture)), .. json[(start + length)..]];
+        return Parse(Encoding.UTF8.GetString(edited));
+    }
+
+    /// <summary>The profile as compact snake_case JSON, equal for equal profiles.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
+    private static List<(string Key, bool Whole)> NumbersOf(Type type, string prefix) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance).SelectMany(p =>
+        {
+            string key = prefix + JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name);
+            return p.PropertyType == typeof(int) ? new[] { (key, true) }
+                : p.PropertyType == typeof(float) || p.PropertyType == typeof(double) ? new[] { (key, false) }
+                : p.PropertyType.DeclaringType == typeof(BiomeProfile) ? NumbersOf(p.PropertyType, key + ".").ToArray()
+                : Array.Empty<(string, bool)>();
+        }).ToList();
+
+    // Every number token's dotted key (a list element by its index), byte offset and length, in document order.
+    private static List<(string Key, int Start, int Length)> NumberSpans(byte[] json)
+    {
+        var spans = new List<(string, int, int)>();
+        var path = new List<string>();
+        var next = new List<int>(); // per open container: an array's next index, or -1 for an object
+        string name = string.Empty;
+        var reader = new Utf8JsonReader(json);
+        while (reader.Read())
+        {
+            var token = reader.TokenType;
+            if (token == JsonTokenType.PropertyName)
+            {
+                name = reader.GetString()!;
+                continue;
+            }
+
+            if (token is JsonTokenType.EndObject or JsonTokenType.EndArray)
+            {
+                next.RemoveAt(next.Count - 1);
+                if (path.Count > 0)
+                {
+                    path.RemoveAt(path.Count - 1);
+                }
+
+                continue;
+            }
+
+            string leaf = next.Count == 0 ? string.Empty : next[^1] < 0 ? name : (next[^1]++).ToString(CultureInfo.InvariantCulture);
+            if (token is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            {
+                if (next.Count > 0)
+                {
+                    path.Add(leaf);
+                }
+
+                next.Add(token == JsonTokenType.StartArray ? 0 : -1);
+            }
+            else if (token == JsonTokenType.Number)
+            {
+                spans.Add((string.Join('.', path.Append(leaf)), (int)reader.TokenStartIndex, reader.ValueSpan.Length));
+            }
+        }
+
+        return spans;
+    }
+
+    private static Dictionary<string, string> Raw(byte[] json) =>
+        NumberSpans(json).ToDictionary(s => s.Key, s => Encoding.UTF8.GetString(json, s.Start, s.Length));
+
+    /// <summary>The names each ground kind draws with. Sand, scrub and rock answer the borrowed chapter's
+    /// <see cref="GroundLook.Replaces"/>, so its clutter templates and Rich picks key on them. The sea is the chapter's own.</summary>
+    public sealed record GroundNames
+    {
+        public required GroundLook Sand { get; init; }
+        public required GroundLook Scrub { get; init; }
+        public required GroundLook Rock { get; init; }
+        public required GroundLook Paved { get; init; }
+        public required GroundLook Beach { get; init; }
+
+        /// <summary>The survey grid's field kinds (<see cref="FieldTune"/>), named only by a biome that lays one.</summary>
+        public GroundLook? WheatRipe { get; init; }
+        public GroundLook? WheatYoung { get; init; }
+        public GroundLook? Fallow { get; init; }
+        public GroundLook? Stubble { get; init; }
+        public GroundLook? Scoured { get; init; }
+
+        /// <summary>The ground a farm, pirate base or town yard draws (<see cref="GeneratedSettlements"/>); without it a
+        /// yard draws bare prairie.</summary>
+        public GroundLook? Yard { get; init; }
+    }
+
+    /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
+    /// answers, and the name its bare quads take. A bare quad draws the same picture under a name nothing keys on.
+    /// <see cref="Cover"/> names the ground cover it grows under Rich, <c>grass</c> or <c>crop</c>. Its height is a
+    /// share of that cover's, and its keep the share of lattice points that grow.</summary>
+    public sealed record GroundLook
+    {
+        public required string Texture { get; init; }
+        public string? Replaces { get; init; }
+        public string? Bare { get; init; }
+        public string? Edge { get; init; }
+        public string? Cover { get; init; }
+
+        // Nullable, so the lab's number list (NumbersOf) leaves them out: a biome without the ground has no number there.
+        public float? CoverHeight { get; init; }
+        public float? CoverKeep { get; init; }
+    }
+
+    /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground
+    /// round each mesh vertex, warped by a noise of <see cref="Metres"/> a cell and <see cref="Noise"/> deep. The edge overlay
+    /// fades over <see cref="Fade"/> metres across the border. A <see cref="Metres"/> of 0 draws each ground per quad.</summary>
+    public sealed record GroundEdgeTune
+    {
+        public required float Metres { get; init; }
+        public required float Noise { get; init; }
+        public required float Fade { get; init; }
+    }
+
+    /// <summary>The sea's shallows. Its vertex tint lightens to white within <see cref="NearMetres"/> of the coast and over a
+    /// lagoon, fading out by <see cref="FarMetres"/>, as C3's sea sheet is coloured. A <see cref="FarMetres"/> of 0 tints none.</summary>
+    public sealed record ShallowsTune
+    {
+        public required float NearMetres { get; init; }
+        public required float FarMetres { get; init; }
+    }
+
+    /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore. It draws the
+    /// chapter's <see cref="Texture"/>, or its <c>srf</c> ring where that is empty. Its U is <see cref="ShoreU"/> at the
+    /// waterline and <see cref="SeaU"/> at the seaward edge.</summary>
+    public sealed record SurfTune
+    {
+        public required float RingMetres { get; init; }
+        public required float AlongMetres { get; init; }
+        public required string Texture { get; init; }
+        public required float ShoreU { get; init; }
+        public required float SeaU { get; init; }
+    }
+
+    /// <summary>The biome's sea. A plain stage lays the first of <see cref="Layouts"/>; a <c>-coast</c> stage asks for
+    /// <see cref="Coast"/>, refused where it is not listed. A coast falls within <see cref="CoastCells"/> of the open-sea strip,
+    /// so the sea never pits the basin landward of them. The sea noise has a knot every <see cref="KnotCorners"/> lattice
+    /// corners and is stretched by <see cref="NoiseGain"/> about 0.5 before its threshold.</summary>
+    public sealed record SeaTune
+    {
+        public required IReadOnlyList<string> Layouts { get; init; }
+        public required int CoastCells { get; init; }
+        public required int KnotCorners { get; init; }
+        public required double NoiseGain { get; init; }
+
+        /// <summary>An <see cref="Archipelago"/>'s land, a share of the lattice corners, in <see cref="IslandsMin"/> to
+        /// <see cref="IslandsMax"/> islands. Each is <see cref="SizeSpread"/> times the one before, none within
+        /// <see cref="MarginCells"/> of the edge repeat. Its noise takes the same knot, weighed by the same gain against the
+        /// islands' bumps.</summary>
+        public required double LandShare { get; init; }
+        public required int IslandsMin { get; init; }
+        public required int IslandsMax { get; init; }
+        public required double SizeSpread { get; init; }
+        public required int MarginCells { get; init; }
+    }
+
+    /// <summary>The world-scale tone: metres per noise cell and depth of the brightness the vertex colours darken by, and
+    /// of their warm hue shift.</summary>
+    public sealed record ToneTune
+    {
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float HueMetres { get; init; }
+        public required float HueDepth { get; init; }
+    }
+
+    /// <summary>The density noise: metres per cell, and the value below which a quad goes bare of clutter and plants. Above
+    /// <see cref="DenseAbove"/> its factor on plants and open-ground stones is densest (2); neutral (1) lies halfway.</summary>
+    public sealed record DensityTune
+    {
+        public required float Metres { get; init; }
+        public required float BareBelow { get; init; }
+        public required float DenseAbove { get; init; }
+    }
+
+    /// <summary>The world swell: metres per noise cell, depth, and the tile height below which it fades out, so the sea stays
+    /// at y = 0. With it the land rises by up to <see cref="InlandRise"/> metres (0 for none). The rise grows with the share
+    /// of land within <see cref="InlandMetres"/>, from a straight shore's half to all. So a coastal plain climbs inland, and
+    /// a small island stays low.</summary>
+    public sealed record SwellTune
+    {
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float AboveSea { get; init; }
+        public required float InlandRise { get; init; }
+        public required float InlandMetres { get; init; }
+    }
+
+    /// <summary>The hill field. Crests follow the middle contour of a warped two-octave noise of <see cref="Metres"/> a step, up to
+    /// <see cref="Depth"/> high, where a region noise passes <see cref="RegionAbove"/>. Hills lie whole on tile ground up to
+    /// <see cref="Basin"/> and fade out from <see cref="SeaHigh"/> down to the beach top. A pin holds them flat, fading back
+    /// <see cref="HoldBeyond"/> past its box. They thin where <see cref="ClearShare"/> of the ground within
+    /// <see cref="ClearMetres"/> stands over the basin, so a butte keeps its cliff. A pin holds the hills and highlands at
+    /// <see cref="HoldMean"/> times their mean over its held land, so a pad among high ground stands at its level.</summary>
+    public sealed record HillTune
+    {
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float Warp { get; init; }
+        public required float RidgeWidth { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
+        public required float Basin { get; init; }
+        public required float SeaHigh { get; init; }
+        public required float Margin { get; init; }
+        public required float HoldBeyond { get; init; }
+        public required float ClearMetres { get; init; }
+        public required float ClearShare { get; init; }
+        public required float HoldMean { get; init; }
+    }
+
+    /// <summary>The highlands. Where a region noise of <see cref="RegionMetres"/> a step passes <see cref="RegionAbove"/>, the
+    /// land stands <see cref="Lift"/> metres higher and carries ridges up to <see cref="Depth"/> high. The ridges are shaped
+    /// as the hills are (<see cref="HillTune"/>), on their own noise. Both grow in over the first <see cref="CliffTile"/> metres of tile
+    /// height above the sea, so a highland meets the sea in a cliff. A <see cref="Lift"/> and <see cref="Depth"/> of 0 lay none.</summary>
+    public sealed record RidgeTune
+    {
+        public required float Lift { get; init; }
+        public required float CliffTile { get; init; }
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float Warp { get; init; }
+        public required float RidgeWidth { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
+    }
+
+    /// <summary>The parallel ridges of a ridge-and-valley world (<see cref="Mech3.ParallelRidges"/>), on <see cref="SeedShare"/>
+    /// of the seeds; 0 lays none. Crest lines run along one strike per world, <see cref="SpacingMin"/> to
+    /// <see cref="SpacingMax"/> apart. Each bends <see cref="Meander"/> metres over <see cref="BendMetres"/>, and the border
+    /// fold rounds over <see cref="FoldRound"/>.</summary>
+    public sealed record ParallelRidgeTune
+    {
+        public required double SeedShare { get; init; }
+        public required float SpacingMin { get; init; }
+        public required float SpacingMax { get; init; }
+        public required float Meander { get; init; }
+        public required float BendMetres { get; init; }
+        public required float FoldRound { get; init; }
+
+        /// <summary>A ridge's crest over the floor, drawn between these peaking midway, varying
+        /// <see cref="HeightVary"/> along it over <see cref="VaryMetres"/>.</summary>
+        public required float HeightMin { get; init; }
+        public required float HeightMax { get; init; }
+        public required float HeightVary { get; init; }
+        public required float VaryMetres { get; init; }
+
+        /// <summary>The flanks. The steep one takes <see cref="SteepShare"/> of the two flanks' run, at a mean slope of
+        /// <see cref="SteepSlope"/> where the valley has room. The two flanks never run under <see cref="FlankPerMetre"/>
+        /// metres a metre of crest, and a floor is <see cref="FloorMin"/> wide at least. The concave foot takes
+        /// <see cref="ToeShare"/> of a flank, and flanks that meet round into one another over <see cref="Smooth"/> metres.</summary>
+        public required float SteepShare { get; init; }
+        public required float SteepSlope { get; init; }
+        public required float FlankPerMetre { get; init; }
+        public required float FloorMin { get; init; }
+        public required float ToeShare { get; init; }
+        public required float Smooth { get; init; }
+
+        /// <summary>The crest's width within 20 m of its top, <see cref="CrestWidth"/> typically, between
+        /// <see cref="CrestMin"/> and <see cref="CrestMax"/> by a noise of <see cref="CrestMetres"/> along it.</summary>
+        public required float CrestWidth { get; init; }
+        public required float CrestMin { get; init; }
+        public required float CrestMax { get; init; }
+        public required float CrestMetres { get; init; }
+
+        /// <summary>Up to <see cref="SaddlesMax"/> saddles a ridge within <see cref="SaddleReach"/> of the middle along the
+        /// strike, each <see cref="SaddleDepthMin"/> to <see cref="SaddleDepthMax"/> deep and <see cref="SaddleWidth"/>
+        /// wide at half its depth.</summary>
+        public required int SaddlesMax { get; init; }
+        public required float SaddleDepthMin { get; init; }
+        public required float SaddleDepthMax { get; init; }
+        public required float SaddleWidth { get; init; }
+        public required float SaddleReach { get; init; }
+
+        /// <summary><see cref="NoseShare"/> of the ridges end within the saddles' reach, plunging over
+        /// <see cref="NoseMetres"/>.</summary>
+        public required double NoseShare { get; init; }
+        public required float NoseMetres { get; init; }
+
+        /// <summary>The floor's rise along the strike, metres a metre, so a valley falls one way.</summary>
+        public required float FloorFall { get; init; }
+
+        /// <summary>Two low terraces <see cref="BenchHeight"/> high each, stepping down toward the middle of a floor wider
+        /// than <see cref="BenchAbove"/>. The floor rolls <see cref="RollHeight"/> at its sides over
+        /// <see cref="RollMetres"/>; its middle line stays smooth.</summary>
+        public required float BenchHeight { get; init; }
+        public required float BenchAbove { get; init; }
+        public required float RollHeight { get; init; }
+        public required float RollMetres { get; init; }
+
+        /// <summary>Hollows down the flanks every <see cref="RavineMetres"/> or so along the strike, warped
+        /// <see cref="RavineWarp"/>, <see cref="RavineDepth"/> deep on the gentle side and <see cref="RavineSteep"/> of
+        /// that on the steep one. The spurs between them stand <see cref="SpurHeight"/> of a hollow's depth, and each hollow
+        /// spreads a fan <see cref="FanHeight"/> high above its foot.</summary>
+        public required float RavineMetres { get; init; }
+        public required float RavineWarp { get; init; }
+        public required float RavineDepth { get; init; }
+        public required float RavineSteep { get; init; }
+        public required float SpurHeight { get; init; }
+        public required float FanHeight { get; init; }
+
+        /// <summary>Knobs and sags along a crest, <see cref="KnobHeight"/> either way over <see cref="KnobMetres"/>.</summary>
+        public required float KnobHeight { get; init; }
+        public required float KnobMetres { get; init; }
+
+        /// <summary>On <see cref="LedgeShare"/> of the ridges, a ledge just under the crest on the steep side drops
+        /// <see cref="LedgeHeight"/> over <see cref="LedgeWidth"/>. A noise of <see cref="LedgeMetres"/> breaks it along
+        /// the ridge. The rock draws there and on the steep hollows' walls only.</summary>
+        public required double LedgeShare { get; init; }
+        public required float LedgeHeight { get; init; }
+        public required float LedgeWidth { get; init; }
+        public required float LedgeMetres { get; init; }
+
+        /// <summary>A gap through a ridge where a held box sits on it. It is at least <see cref="GapFloor"/> wide at the
+        /// floor, or the box and <see cref="GapMargin"/> each side. Its walls are no steeper than <see cref="GapSlope"/>.</summary>
+        public required float GapFloor { get; init; }
+        public required float GapMargin { get; init; }
+        public required float GapSlope { get; init; }
+
+        /// <summary>The share of the relief taken out at the middle of each border corner, where both axes fold.</summary>
+        public required float CornerFade { get; init; }
+    }
+
+    /// <summary>The world's lines (<see cref="Mech3.GeneratedLines"/>), on <see cref="SeedShare"/> of the seeds; 0 lays none.
+    /// A river crosses <see cref="GapsMin"/> to <see cref="GapsMax"/> parallel ridges at water gaps, and creeks join it.</summary>
+    public sealed record LineTune
+    {
+        public required double SeedShare { get; init; }
+        public required int GapsMin { get; init; }
+        public required int GapsMax { get; init; }
+
+        /// <summary>The share of gaps after which the river turns back along the next valley; the rest carry on its way.</summary>
+        public required double TurnShare { get; init; }
+
+        /// <summary>A valley the river follows runs at least <see cref="ReachMin"/> inside the fold. A gap stands
+        /// <see cref="EndMargin"/> in from that, and the course keeps <see cref="PinMargin"/> plus its carve off a held box.</summary>
+        public required float ReachMin { get; init; }
+        public required float EndMargin { get; init; }
+        public required float PinMargin { get; init; }
+
+        /// <summary>The river widens from <see cref="WidthMin"/> to <see cref="WidthMax"/> downstream, and narrows to
+        /// <see cref="GapNarrow"/> of that through a gap. Its bed lies <see cref="Depth"/> under the water, the water
+        /// <see cref="Freeboard"/> under its lowest bank.</summary>
+        public required float WidthMin { get; init; }
+        public required float WidthMax { get; init; }
+        public required float GapNarrow { get; init; }
+
+        /// <summary>The width swings up to <see cref="WidthSwing"/> of itself either way over about <see cref="WidthMetres"/>,
+        /// so wide shallow reaches alternate with narrow pools.</summary>
+        public required float WidthSwing { get; init; }
+
+        public required float WidthMetres { get; init; }
+        public required float Depth { get; init; }
+        public required float Freeboard { get; init; }
+
+        /// <summary>The river's carved bed runs <see cref="ChannelMetres"/> past its water each side, then its banks ease
+        /// into the ground over <see cref="BankMetres"/>. The drawn bed fades out over <see cref="FadeMetres"/> past the water.</summary>
+        public required float ChannelMetres { get; init; }
+        public required float BankMetres { get; init; }
+        public required float FadeMetres { get; init; }
+
+        /// <summary>Between gaps the water falls <see cref="PoolFall"/> a metre; each gap drops it <see cref="RapidMin"/> to
+        /// <see cref="RapidMax"/>. The river's valleys are regraded to it, blended across each ridge over
+        /// <see cref="RegradeMetres"/> either side of its crest.</summary>
+        public required float PoolFall { get; init; }
+        public required float RapidMin { get; init; }
+        public required float RapidMax { get; init; }
+        public required float RegradeMetres { get; init; }
+
+        /// <summary>On a floor the river swings up to <see cref="Meander"/> of its half-width, at most
+        /// <see cref="MeanderMost"/>, over <see cref="MeanderMetres"/>. Its turns into and out of a gap round over
+        /// <see cref="TurnMetres"/>.</summary>
+        public required float Meander { get; init; }
+        public required float MeanderMost { get; init; }
+        public required float MeanderMetres { get; init; }
+        public required float TurnMetres { get; init; }
+
+        /// <summary>A water gap is <see cref="GapFloor"/> wide at its floor, its walls no steeper than
+        /// <see cref="GapSlope"/>. The river runs <see cref="GapOffset"/> off its middle, leaving a bench on one side.</summary>
+        public required float GapFloor { get; init; }
+        public required float GapSlope { get; init; }
+        public required float GapOffset { get; init; }
+
+        /// <summary>Creeks run down valleys at least <see cref="CreekMin"/> long, <see cref="CreekWidthMin"/> to
+        /// <see cref="CreekWidthMax"/> wide. Each lies in a swale <see cref="SwaleMetres"/> each side, its bed
+        /// <see cref="CreekDepth"/> under the water. <see cref="HollowCreeks"/> more run down the deepest hollows.</summary>
+        public required float CreekMin { get; init; }
+        public required float CreekWidthMin { get; init; }
+        public required float CreekWidthMax { get; init; }
+        public required float CreekDepth { get; init; }
+        public required float SwaleMetres { get; init; }
+        public required float CreekFadeMetres { get; init; }
+        public required int HollowCreeks { get; init; }
+
+        /// <summary>The ground pictures the bed draws in, and its fade onto the bank; empty lays no material.</summary>
+        public required string BedTexture { get; init; }
+        public required string BankTexture { get; init; }
+
+        /// <summary>The water (<see cref="GeneratedWater"/>) reaches <see cref="WaterEdgeMetres"/> past a river's width and
+        /// <see cref="CreekWaterEdgeMetres"/> past a creek's, fading out there. It shoals over <see cref="ShelfShare"/> of
+        /// the half-width from each bank.</summary>
+        public required float WaterEdgeMetres { get; init; }
+        public required float CreekWaterEdgeMetres { get; init; }
+        public required float ShelfShare { get; init; }
+
+        /// <summary>A gravel bar on a bend's inside rises up to <see cref="BarShare"/> of the river's depth over its bed.
+        /// The water flows at <see cref="PoolSpeed"/> m/s in a pool, quickening to <see cref="RapidSpeed"/> in a rapid.</summary>
+        public required float BarShare { get; init; }
+        public required float PoolSpeed { get; init; }
+        public required float RapidSpeed { get; init; }
+
+        /// <summary>A rail line (<see cref="Mech3.GeneratedRail"/>) follows the river on <see cref="RailShare"/> of the seeds
+        /// that lay one; 0 lays none. Its formation, <see cref="RailFormation"/> wide, runs <see cref="RailAbove"/> over the
+        /// river's water, never under <see cref="RailAboveMin"/>, <see cref="RailClear"/> from the water's edge to its middle.</summary>
+        public required double RailShare { get; init; }
+
+        public required float RailAbove { get; init; }
+        public required float RailAboveMin { get; init; }
+        public required float RailClear { get; init; }
+        public required float RailFormation { get; init; }
+
+        /// <summary>The steepest grade, rise over run, and the tightest curve's radius, metres.</summary>
+        public required float RailGrade { get; init; }
+
+        public required float RailRadius { get; init; }
+
+        /// <summary>The ground is graded to the formation <see cref="RailCore"/> past its edge, easing back over
+        /// <see cref="RailEase"/>. A cut deeper than <see cref="RailTunnelDepth"/> is a tunnel's place.</summary>
+        public required float RailCore { get; init; }
+
+        public required float RailEase { get; init; }
+        public required float RailTunnelDepth { get; init; }
+
+        /// <summary>A creek bridge's deck stands <see cref="RailBridgeClear"/> over the creek's water, on spans of
+        /// <see cref="RailSpan"/> metres.</summary>
+        public required float RailBridgeClear { get; init; }
+
+        public required float RailSpan { get; init; }
+
+        /// <summary><see cref="SidingsMin"/> to <see cref="SidingsMax"/> sidings, each <see cref="SidingMin"/> to
+        /// <see cref="SidingMax"/> metres long, on straight level reaches.</summary>
+        public required int SidingsMin { get; init; }
+
+        public required int SidingsMax { get; init; }
+        public required float SidingMin { get; init; }
+        public required float SidingMax { get; init; }
+
+        /// <summary>The track's picture under data/generated_ground (<c>rail_textures.py</c>); empty draws no track.</summary>
+        public required string RailTexture { get; init; }
+    }
+
+    /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its
+    /// foot is land and no highland. A cone stands <see cref="Summit"/> metres above the sea, its flanks falling at
+    /// <see cref="Slope"/>. A crater <see cref="CraterMetres"/> from vent to rim sinks <see cref="CraterDepth"/> to its vent.
+    /// On some seeds (<see cref="ActiveShare"/>) the first cone is an active volcano, where the chapter's def
+    /// <see cref="Anim"/> emits its world puffers. Some other cones (<see cref="CalderaShare"/>) carry a crater too; a
+    /// <see cref="Cones"/> of 0 lays none.</summary>
+    public sealed record VolcanoTune
+    {
+        public required int Cones { get; init; }
+        public required float Spacing { get; init; }
+        public required float Summit { get; init; }
+        public required float Slope { get; init; }
+        public required float CraterMetres { get; init; }
+        public required float CraterDepth { get; init; }
+        public required double ActiveShare { get; init; }
+        public required double CalderaShare { get; init; }
+        public required string Anim { get; init; }
+
+        /// <summary>The chapter texture a crater and its lip draw in, its rock's otherwise (empty).</summary>
+        public required string CraterTexture { get; init; }
+
+        /// <summary>The radius a dormant cone's top or caldera floor is level out to, room for a base. At most 0.9 of
+        /// <see cref="CraterMetres"/> counts.</summary>
+        public required float PadMetres { get; init; }
+    }
+
+    /// <summary>The reefs, on <see cref="SeedShare"/> of the seeds. A reef line lies where the share of land within <see cref="Metres"/> falls to <see cref="Share"/>,
+    /// where a region noise of <see cref="RegionMetres"/> passes <see cref="RegionAbove"/> off the highlands. The surf breaks
+    /// along it <see cref="SurfMetres"/> each way at <see cref="SurfU"/>, and its lagoon draws the chapter's
+    /// <see cref="ShallowsTexture"/>, fading in over <see cref="FadeMetres"/>. A <see cref="Metres"/> of 0 lays none.</summary>
+    public sealed record ReefTune
+    {
+        public required double SeedShare { get; init; }
+        public required float Metres { get; init; }
+        public required float Share { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
+        public required float SurfMetres { get; init; }
+        public required float SurfU { get; init; }
+        public required string ShallowsTexture { get; init; }
+
+        /// <summary>Metres a repeat of the shallows' texture, across and along the lagoon.</summary>
+        public required float ShallowsMetres { get; init; }
+        public required float FadeMetres { get; init; }
+    }
+
+    /// <summary>The plateau channels. Beds <see cref="Depth"/> deep and <see cref="HalfWidth"/> to an edge run along
+    /// <see cref="Keep"/> of the edges between cells of a jittered lattice <see cref="Metres"/> a step, bent by a warp. They run
+    /// where the ground within <see cref="ClearMetres"/> is plateau top (<see cref="TopLow"/> to <see cref="TopHigh"/>),
+    /// fading in from <see cref="ClearFrom"/> of it. So they keep off rims, sinks and upper mesas.</summary>
+    public sealed record ChannelTune
+    {
+        public required float Depth { get; init; }
+        public required float HalfWidth { get; init; }
+        public required float Meander { get; init; }
+        public required float Bend { get; init; }
+        public required float Metres { get; init; }
+        public required float Keep { get; init; }
+        public required float TopLow { get; init; }
+        public required float TopHigh { get; init; }
+        public required float ClearMetres { get; init; }
+        public required float ClearFrom { get; init; }
+    }
+
+    /// <summary>The Rich plants a hectare at neutral density: the chapter's sand set on sand, the same bushes on scrub as
+    /// <see cref="ScrubSet"/>. A channel's bed takes the sand bushes and the listed trees nearer its middle, a hectare where its
+    /// weight is a half.</summary>
+    public sealed record PlantTune
+    {
+        public required float SandPerHa { get; init; }
+        public required float ScrubPerHa { get; init; }
+        public required string ScrubSet { get; init; }
+        public required float BedBushesPerHa { get; init; }
+        public required string BedBushSet { get; init; }
+        public required float BedTreesPerHa { get; init; }
+        public required string BedTreeSet { get; init; }
+        public required IReadOnlyList<string> BedTreeModels { get; init; }
+
+        /// <summary>The borrowed chapter's decorations this biome never stands, by model, whichever template or substitution
+        /// stamps them: the Plains keep C2's palms out.</summary>
+        public required IReadOnlyList<string> DropModels { get; init; }
+    }
+
+    /// <summary>The jungle valleys. Sand becomes scrub where the land stands <see cref="ValleyBelow"/> metres or more under the
+    /// mean height within <see cref="ValleyMetres"/> (the sea counting as 0), its border rising over <see cref="ValleySoft"/>
+    /// metres. A <see cref="ValleyMetres"/> of 0 lays none.</summary>
+    public sealed record JungleTune
+    {
+        public required float ValleyMetres { get; init; }
+        public required float ValleyBelow { get; init; }
+        public required float ValleySoft { get; init; }
+    }
+
+    /// <summary>The palm strip along the beach's top: the sand within <see cref="Metres"/> across below the beach top
+    /// stamps the chapter's clutter template on <see cref="Texture"/>. One texture repeat is a <see cref="RepeatMetres"/>
+    /// square. The strip draws its own ground. It holds only where a noise of <see cref="ClumpMetres"/> a cell passes
+    /// <see cref="ClumpAbove"/>, so the palms stand in groups. An empty <see cref="Texture"/> lays none.</summary>
+    public sealed record BeachPalmTune
+    {
+        public required string Texture { get; init; }
+        public required float Metres { get; init; }
+        public required float RepeatMetres { get; init; }
+        public required float ClumpMetres { get; init; }
+        public required float ClumpAbove { get; init; }
+    }
+
+    /// <summary>The stones a hectare beside rock (scree), on gentle rock, and on open scrub and sand, the last two scaled by
+    /// the density factor. None rests on a quad steeper than <see cref="MaxSlope"/>, a tangent. Sizes are metres across:
+    /// open ground's lean small, scree's reach boulders.</summary>
+    public sealed record StoneTune
+    {
+        public required float ScreePerHa { get; init; }
+        public required float RockPerHa { get; init; }
+        public required float ScrubPerHa { get; init; }
+        public required float SandPerHa { get; init; }
+        public required float MaxSlope { get; init; }
+        public required float OpenMinM { get; init; }
+        public required float OpenMaxM { get; init; }
+        public required float ScreeMinM { get; init; }
+        public required float ScreeMaxM { get; init; }
+    }
+
+    /// <summary>The map's flat sea colour, three channels 0 to 1, and how much a channel's plants darken the map.</summary>
+    public sealed record MapTune
+    {
+        public required IReadOnlyList<float> SeaColour { get; init; }
+        public required float BedShade { get; init; }
+    }
+
+    /// <summary>The flat base pads a world lays, a count per size drawn from each min to max (PLAN-generated-biomes C15).
+    /// A small or medium pad levels the ground <see cref="SmallMetres"/> or <see cref="MediumMetres"/> round its middle,
+    /// easing back over <see cref="FadeMetres"/>. It goes where that ground rose no more than <see cref="Relief"/>.
+    /// A large pad is the tile set's flat base laid after the fill, offering <see cref="LargeMetres"/> round its middle.
+    /// Pads stand <see cref="Spacing"/> apart. Every count 0 lays none.</summary>
+    public sealed record PadTune
+    {
+        public required int SmallMin { get; init; }
+        public required int SmallMax { get; init; }
+        public required int MediumMin { get; init; }
+        public required int MediumMax { get; init; }
+        public required int LargeMin { get; init; }
+        public required int LargeMax { get; init; }
+        public required float SmallMetres { get; init; }
+        public required float MediumMetres { get; init; }
+        public required float LargeMetres { get; init; }
+        public required float FadeMetres { get; init; }
+        public required float Relief { get; init; }
+        public required float Spacing { get; init; }
+    }
+
+    /// <summary>The breaks, on <see cref="SeedShare"/> of the seeds: one dry draw crossing the map, bent
+    /// <see cref="Meander"/> metres each way over <see cref="Bend"/>. It is cut <see cref="DepthMin"/> to <see cref="DepthMax"/>
+    /// deep, <see cref="DeepDepth"/> on <see cref="DeepShare"/> of them. Its floor reaches <see cref="FloorMetres"/> each side, its walls
+    /// rise over <see cref="WallMetres"/>. Side gullies cut the ground out to <see cref="BandMetres"/>, shallowing outward. A
+    /// <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record BreaksTune
+    {
+        public required double SeedShare { get; init; }
+        public required float DepthMin { get; init; }
+        public required float DepthMax { get; init; }
+        public required double DeepShare { get; init; }
+        public required float DeepDepth { get; init; }
+        public required float FloorMetres { get; init; }
+        public required float WallMetres { get; init; }
+        public required float BandMetres { get; init; }
+        public required float Meander { get; init; }
+        public required float Bend { get; init; }
+
+        /// <summary>The side gullies: metres per noise step across the draw (stretched 3 times along it), warp, and width.</summary>
+        public required float GullyMetres { get; init; }
+        public required float GullyWarp { get; init; }
+        public required float GullyWidth { get; init; }
+    }
+
+    /// <summary>A flat-topped butte on <see cref="SeedShare"/> of the seeds, <see cref="HeightMin"/> to <see cref="HeightMax"/>
+    /// over the ground and <see cref="RadiusMin"/> to <see cref="RadiusMax"/> to its ragged rim (<see cref="Rag"/>). Its top rounds
+    /// over <see cref="Shoulder"/> metres into flanks falling at <see cref="Slope"/>, which meet the ground over <see cref="Blend"/>
+    /// metres. A <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record ButteTune
+    {
+        public required double SeedShare { get; init; }
+        public required float HeightMin { get; init; }
+        public required float HeightMax { get; init; }
+        public required float RadiusMin { get; init; }
+        public required float RadiusMax { get; init; }
+        public required float Rag { get; init; }
+        public required float Shoulder { get; init; }
+        public required float Slope { get; init; }
+        public required float Blend { get; init; }
+    }
+
+    /// <summary>Caprock mesas on <see cref="SeedShare"/> of the seeds, <see cref="CountMin"/> to <see cref="CountMax"/> a world,
+    /// each <see cref="HeightMin"/> to <see cref="HeightMax"/> high with a cap <see cref="RadiusMin"/> to <see cref="RadiusMax"/>
+    /// to its ragged rim (<see cref="Rag"/>). The cap's edge rounds over <see cref="Cap"/> metres into a cliff at
+    /// <see cref="CliffSlope"/> for <see cref="CliffShare"/> of the height, then a talus skirt at <see cref="TalusSlope"/> blends into
+    /// the ground over <see cref="Blend"/> metres. Sites whose rim lies within <see cref="NearMetres"/> of the breaks come first.
+    /// A <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record MesaTune
+    {
+        public required double SeedShare { get; init; }
+        public required int CountMin { get; init; }
+        public required int CountMax { get; init; }
+        public required float HeightMin { get; init; }
+        public required float HeightMax { get; init; }
+        public required float RadiusMin { get; init; }
+        public required float RadiusMax { get; init; }
+        public required float Rag { get; init; }
+        public required float Cap { get; init; }
+        public required float CliffSlope { get; init; }
+        public required float CliffShare { get; init; }
+        public required float TalusSlope { get; init; }
+        public required float Blend { get; init; }
+        public required float NearMetres { get; init; }
+    }
+
+    /// <summary>The survey grid on <see cref="SeedShare"/> of the seeds: section lines <see cref="SectionMetres"/> apart from a
+    /// seeded origin, each cut <see cref="Split"/> ways into quarter-quarter fields. Every line lies on its nearest mesh quad edge.
+    /// <see cref="PastureShare"/> of the quarter sections stay unbroken prairie. A field is wheat, fallow or stubble by the
+    /// shares, <see cref="YoungShare"/> of the wheat young. A field is laid whole where <see cref="KeepShare"/> of its quads are
+    /// no steeper than <see cref="MaxSlope"/> and off a draw's side (<see cref="BedAbove"/>). On <see cref="DroughtShare"/> of the seeds <see cref="ScouredMin"/> to <see cref="ScouredMax"/>
+    /// of the field area is scoured, by a noise of <see cref="ScourMetres"/>, with drift sand along field edges within
+    /// <see cref="DriftBand"/> of it. Tracks run on every section line and <see cref="HalfTrackShare"/> of the half-mile lines'
+    /// sections, on ground no steeper than <see cref="TrackSlope"/>; a <see cref="SeedShare"/> of 0 lays none.</summary>
+    public sealed record FieldTune
+    {
+        public required double SeedShare { get; init; }
+        public required float SectionMetres { get; init; }
+        public required int Split { get; init; }
+        public required double PastureShare { get; init; }
+        public required double WheatShare { get; init; }
+        public required double FallowShare { get; init; }
+        public required double YoungShare { get; init; }
+
+        /// <summary>The share of fields whose kind is their own, not their quarter section's (one farm's crop).</summary>
+        public required double OddShare { get; init; }
+        public required float MaxSlope { get; init; }
+        public required float BedAbove { get; init; }
+        public required float KeepShare { get; init; }
+        public required double DroughtShare { get; init; }
+        public required float ScouredMin { get; init; }
+        public required float ScouredMax { get; init; }
+        public required float ScourMetres { get; init; }
+        public required float DriftBand { get; init; }
+        public required double HalfTrackShare { get; init; }
+        public required float TrackSlope { get; init; }
+
+        /// <summary>The track's edge strip and its corner junction (<c>data/generated_ground</c> file stems), empty where none.</summary>
+        public required string TrackEdge { get; init; }
+        public required string TrackJunction { get; init; }
+    }
+
+    /// <summary>Settlements on the survey grid (<see cref="GeneratedSettlements"/>): <see cref="FarmsPerSection"/> farmsteads a
+    /// section, <see cref="DerelictShare"/> of them derelict. A farm on scoured ground ranks <see cref="DroughtLean"/> nearer
+    /// derelict. Towns, pirate bases at derelict farms and fly-through barns come by their counts. A barn's approach is
+    /// clear for <see cref="BarnApproach"/> metres past either end. Farms and barns stand on quads no steeper than <see cref="SettleSlope"/>,
+    /// towns on ones no steeper than <see cref="TownSlope"/>. All counts 0 lay none.</summary>
+    public sealed record SettlementTune
+    {
+        public required float FarmsPerSection { get; init; }
+        public required double DerelictShare { get; init; }
+        public required double DroughtLean { get; init; }
+        public required float SettleSlope { get; init; }
+        public required int TownsMin { get; init; }
+        public required int TownsMax { get; init; }
+        public required float TownSlope { get; init; }
+        public required int BasesMin { get; init; }
+        public required int BasesMax { get; init; }
+        public required int BarnsMin { get; init; }
+        public required int BarnsMax { get; init; }
+        public required float BarnApproach { get; init; }
+    }
+
+    /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the
+    /// section-line miles and north and west of <see cref="FarmBeltShare"/> of the living farmsteads. A belt has
+    /// <see cref="RowsMin"/> to <see cref="RowsMax"/> rows <see cref="RowMetres"/> apart, a tree every <see cref="TreeMetres"/>.
+    /// Its first row stands <see cref="OffsetMetres"/> off its line. A farmstead's yard holds <see cref="YardTreesMin"/> to
+    /// <see cref="YardTreesMax"/> trees, a derelict one's <see cref="DeadMin"/> to <see cref="DeadMax"/> dead ones. No tree
+    /// stands within <see cref="TrackClear"/> metres of a track or on a quad steeper than <see cref="MaxSlope"/>.
+    /// All counts 0 stand none.</summary>
+    public sealed record TreeTune
+    {
+        public required double BeltShare { get; init; }
+        public required double FarmBeltShare { get; init; }
+        public required int RowsMin { get; init; }
+        public required int RowsMax { get; init; }
+        public required float RowMetres { get; init; }
+        public required float TreeMetres { get; init; }
+        public required float OffsetMetres { get; init; }
+        public required float TrackClear { get; init; }
+        public required float MaxSlope { get; init; }
+        public required int YardTreesMin { get; init; }
+        public required int YardTreesMax { get; init; }
+        public required int DeadMin { get; init; }
+        public required int DeadMax { get; init; }
+    }
+
+    /// <summary>The forest cover (<see cref="ForestCover"/>, drawn by <see cref="GeneratedForest"/>): where the trees of the
+    /// <see cref="Models"/> folder stand, and how far each 3D Scenery word draws them. A <see cref="SeedShare"/> of 0 lays none. The keys are read in docs/generated-biomes.md.</summary>
+    public sealed record ForestTune
+    {
+        public required string Models { get; init; }
+        public required float SeedShare { get; init; }
+        public required float Spacing { get; init; }
+        public required float MinSpacing { get; init; }
+        public required float GapBlock { get; init; }
+        public required float GapShare { get; init; }
+        public required float CrestPine { get; init; }
+        public required float HollowHemlock { get; init; }
+        public required float PineClumpMetres { get; init; }
+        public required float SnagGain { get; init; }
+        public required float RockPine { get; init; }
+        public required float RockWobble { get; init; }
+        public required float RockMargin { get; init; }
+        public required float RockKeep { get; init; }
+        public required IReadOnlyList<float> PatchMetres { get; init; }
+        public required IReadOnlyList<float> ClassHue { get; init; }
+        public required IReadOnlyList<float> ClassValue { get; init; }
+        public required float Jitter { get; init; }
+        public required float ConiferJitter { get; init; }
+        public required IReadOnlyList<float> AgeMetres { get; init; }
+        public required float AgeSpread { get; init; }
+        public required float RiparianPale { get; init; }
+        public required float FloorWindow { get; init; }
+        public required float OpenBelow { get; init; }
+        public required float EdgeSoft { get; init; }
+        public required float SlopeLift { get; init; }
+        public required float FrayMetres { get; init; }
+        public required float FrayDepth { get; init; }
+        public required float WoodlotMetres { get; init; }
+        public required float WoodlotShare { get; init; }
+        public required float FencerowShare { get; init; }
+        public required float FencerowAlong { get; init; }
+        public required float FencerowAcross { get; init; }
+        public required float FencerowWidth { get; init; }
+        public required float RiparianMetres { get; init; }
+        public required float BrushShare { get; init; }
+        public required float BankClear { get; init; }
+        public required float RailClear { get; init; }
+        public required float SidingClear { get; init; }
+        public required float SpanClear { get; init; }
+        public required float PadClear { get; init; }
+        public required float PinClear { get; init; }
+        public required int CutsMin { get; init; }
+        public required int CutsMax { get; init; }
+        public required float CutMin { get; init; }
+        public required float CutMax { get; init; }
+        public required float CutSlopeMin { get; init; }
+        public required float CutSlopeMax { get; init; }
+        public required float CutNear { get; init; }
+        public required float CutRag { get; init; }
+        public required float CutYoung { get; init; }
+        public required float CutStumps { get; init; }
+        public required float CutSlash { get; init; }
+        public required IReadOnlyList<float> HeroMetres { get; init; }
+        public required IReadOnlyList<float> MidMetres { get; init; }
+        public required float MidFade { get; init; }
+        public required IReadOnlyList<float> StandMetres { get; init; }
+        public required IReadOnlyList<float> CrestMetres { get; init; }
+        public required IReadOnlyList<float> ThinMetres { get; init; }
+        public required float ThinKeep { get; init; }
+        public required IReadOnlyList<float> SurfaceMetres { get; init; }
+        public required IReadOnlyList<float> SurfaceFarMetres { get; init; }
+        public required IReadOnlyList<float> SheetMetres { get; init; }
+        public required IReadOnlyList<float> Grade { get; init; }
+        public required IReadOnlyList<float> Light { get; init; }
+        public required IReadOnlyList<float> Bark { get; init; }
+        public required float Facing { get; init; }
+        public required float SnagShade { get; init; }
+        public required float Bump { get; init; }
+        public required float TileGain { get; init; }
+        public required float TileMetres { get; init; }
+        public required float CrownMetres { get; init; }
+        public required float Sheen { get; init; }
+        public required float Sink { get; init; }
+        public required IReadOnlyList<float> SurfaceTint { get; init; }
+        public required float LitterDark { get; init; }
+        public required float CutPale { get; init; }
+    }
+}

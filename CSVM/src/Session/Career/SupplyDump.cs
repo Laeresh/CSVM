@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Mech3;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// A supply dump built from our own generated models instead of a chapter's hut. Each dump draws its own layout
+/// (<see cref="Layout"/>): two or three crate stacks, loose crates and up to two tents. Each is copied from a model the world built and wired
+/// as its own destructible. The first stack is the counted target; its neighbours die in its blast and it in theirs, so
+/// the cluster falls together.
+/// Module entry: docs/architecture/Session.md on src/Session/Career/SupplyDump.cs.
+/// </summary>
+internal static class SupplyDump
+{
+    // Throws are seeded by a model's index; dumps take indices past any world's objects, so no two share a throw.
+    private const int IndexBase = 1_000_000;
+
+    // Each dump's parts take indices in a block this wide, more than a layout's most parts.
+    private const int IndexBlock = 16;
+
+    // Every part's middle stays this close to every stack's, inside half a stack's 20 m blast radius. So one stack's
+    // death passes full damage to every part, and two stacks' blasts outweigh a tent's hit points.
+    private const float ChainMetres = 9f;
+
+    // Clear ground kept between two parts' footprint circles.
+    private const float Gap = 0.6f;
+
+    private const int Tries = 40;
+
+    // The pen: a square this far each side of the middle, posts this far apart and this tall. Every part stands inside it.
+    private const float PenHalf = 12.5f, PostStep = 2.5f, PostHeight = 1.3f;
+
+    // The pen's corner reach, and the clearance a track's half width and verge want past it.
+    private const float PenReach = 18f, TrackClear = 4f;
+
+    // TUNE. The rings a straddling dump is searched along for one ground.
+    private const float NudgeStep = 6f, NudgeReach = 72f;
+    private const int NudgeBearings = 12;
+
+    private static readonly string[] Models = { "crate_stack", "crate", "tent_wall", "tent_bell" };
+
+    /// <summary>Whether the world built every model a dump copies, which only a generated world with them does.</summary>
+    internal static bool Buildable(GameZ gamez) => Models.All(m => GeneratedModels.TemplateOf(gamez, m) != null);
+
+    /// <summary>A dump's parts drawn from <paramref name="seed"/>: each model, its middle (x, z) in the dump's frame in
+    /// metres and its heading. The first is the counted stack at the middle.</summary>
+    internal static List<(string Model, float X, float Z, float Heading)> Layout(int seed)
+    {
+        var rng = new Random(seed);
+        var parts = new List<(string Model, float X, float Z, float Heading)> { ("crate_stack", 0f, 0f, Square()) };
+        float Square() => (rng.Next(4) * 90f) + ((float)rng.NextDouble() * 16f) - 8f;
+        float Radius(string model) => MathF.Max(GeneratedSettlements.HalfOf(model).X, GeneratedSettlements.HalfOf(model).Y);
+        void Add(string model, bool squared)
+        {
+            for (int t = 0; t < Tries; t++)
+            {
+                float a = (float)rng.NextDouble() * MathF.Tau, r = ChainMetres * MathF.Sqrt((float)rng.NextDouble());
+                float x = r * MathF.Cos(a), z = r * MathF.Sin(a);
+                if (parts.Any(p => Near(p, x, z) < Radius(p.Model) + Radius(model) + Gap
+                    || (p.Model == "crate_stack" && Near(p, x, z) > ChainMetres)))
+                    continue;
+                parts.Add((model, x, z, squared ? Square() : (float)rng.NextDouble() * 360f));
+                return;
+            }
+        }
+
+        // Stacks first, so every later part is held to each of them; a part with no room left is dropped.
+        for (int k = rng.Next(1, 3); k > 0; k--)
+            Add("crate_stack", true);
+        for (int k = rng.Next(3); k > 0; k--)
+            Add(rng.Next(2) == 0 ? "tent_wall" : "tent_bell", true);
+        for (int k = rng.Next(2, 6); k > 0; k--)
+            Add("crate", false);
+        return parts;
+    }
+
+    /// <summary>Builds dump <paramref name="number"/> under <paramref name="holder"/>, already in the world, each part on
+    /// <paramref name="ground"/> where it answers. Its layout is drawn from the number and the holder's position, so a
+    /// sortie lays it the same each time. Returns the counted stack's pool, or null where a part did not build.</summary>
+    internal static DestructibleRegistry.Instance? Build(Node3D holder, AnimRuntime world, SceneBuilder scene, GameZ gamez, IGroundProbe? ground, int number)
+    {
+        var at0 = holder.Position;
+        int seed = unchecked((number * 7919) + ((int)MathF.Round(at0.X) * 104729) + ((int)MathF.Round(at0.Z) * 1299709));
+        var layout = Layout(seed);
+        var parts = new List<(GeneratedModels.Placed, Node3D)>();
+        for (int k = 0; k < layout.Count; k++)
+        {
+            var (model, x, z, heading) = layout[k];
+            if (GeneratedModels.TemplateOf(gamez, model) is not { } template
+                || scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(gamez, n), applyActive: true) is not { } copy)
+            {
+                Log.Warn("core", $"career: no generated '{model}' to copy, the supply dump is not built");
+                return null;
+            }
+
+            var at = holder.Transform * new Vector3(x, 0f, z);
+            float y = ground?.Sample(at.X, at.Z) is { } sample ? sample.Height - holder.Position.Y : 0f;
+            // Siblings need their own names, and Godot would rename a clash to an anonymous one.
+            copy.Name = $"pm_{model}_dump{k}";
+            copy.Transform = GeneratedModels.StandAt(model, new Vector3(x, y, z), heading);
+            holder.AddChild(copy);
+            parts.Add((new GeneratedModels.Placed(model, copy.Name, IndexBase + (number * IndexBlock) + k), copy));
+        }
+
+        int chapter = world.IndexSpawnedCopy(holder).Count;
+        var models = GeneratedModels.Wire(world, holder, parts, gamez.Generated?.Seed ?? 0);
+        holder.AddChild(Fence(holder, ground, (int)((uint)seed % 4)));
+        Log.Info("core", $"career: supply dump {number} of {parts.Count} generated model(s), {models?.Models.Count ?? 0} wired{(chapter > 0 ? Log.Format($", {chapter} chapter pool(s) on them") : "")}");
+        return models?.Models.FirstOrDefault(m => m.Pool.Anchor == parts[0].Item2)?.Pool;
+    }
+
+    /// <summary>Moves each supply dump of <paramref name="placed"/> whose pen would straddle two grounds of
+    /// <paramref name="g"/>: gravel and prairie, a field's edge, a track. It goes to the nearest spot on one ground that
+    /// still fits the placer's rules, searched in fixed rings. A dump with no such spot nearby stays. Draws nothing.</summary>
+    internal static List<PlacedTarget> Settle(IReadOnlyList<PlacedTarget> placed, GeneratedWorld.Grid g, IGroundProbe ground, CareerTunes tunes)
+    {
+        var settled = placed.ToList();
+        for (int k = 0; k < settled.Count; k++)
+        {
+            var p = settled[k];
+            if (p.Prefab != "supply_dump" || OneGround(g, new Vector2(p.Position.X, p.Position.Z)))
+                continue;
+            float footprint = GroundPlacer.Footprint(p.Prefab, tunes);
+            bool Apart(float x, float z) => settled.Where((o, j) => j != k).All(o =>
+                new Vector2(o.Position.X - x, o.Position.Z - z).Length() >= footprint + GroundPlacer.Footprint(o.Prefab, tunes));
+            for (float shift = NudgeStep; shift <= NudgeReach && settled[k].Equals(p); shift += NudgeStep)
+            {
+                for (int i = 0; i < NudgeBearings; i++)
+                {
+                    float x = p.Position.X + (shift * MathF.Sin(MathF.Tau * i / NudgeBearings)), z = p.Position.Z + (shift * MathF.Cos(MathF.Tau * i / NudgeBearings));
+                    if (OneGround(g, new Vector2(x, z)) && Apart(x, z) && GroundPlacer.Fits(x, z, footprint, ground, tunes) is { } spot)
+                    {
+                        settled[k] = p with { Position = spot };
+                        break;
+                    }
+                }
+            }
+        }
+        return settled;
+    }
+
+    /// <summary>Whether a pen round <paramref name="at"/> stands on one ground of <paramref name="g"/>, with no track
+    /// near. One ground means one ground kind, field kind, gravel and scour.</summary>
+    internal static bool OneGround(GeneratedWorld.Grid g, Vector2 at)
+    {
+        if (GeneratedSettlements.TrackNear(g, at, PenReach + TrackClear))
+            return false;
+        var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+        (int, int, bool, bool) Key(Vector2 p)
+        {
+            int qx = (int)MathF.Floor((p.X - low.X) / GeneratedWorld.MeshMetres), qz = (int)MathF.Floor((p.Y - low.Y) / GeneratedWorld.MeshMetres);
+            var field = g.FieldUnder(p.X, p.Y);
+            return ((int)g.GroundAt(qx, qz), (int)field, g.GravelAt(qx, qz), g.ScouredAt(p.X, p.Y));
+        }
+        var key = Key(at);
+        for (int i = 0; i < 16; i++)
+        {
+            var d = new Vector2(MathF.Sin(MathF.Tau * i / 16), MathF.Cos(MathF.Tau * i / 16));
+            if (Key(at + (d * PenReach)) != key || Key(at + (d * PenReach * 0.5f)) != key)
+                return false;
+        }
+        return true;
+    }
+
+    // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
+    // part in the chain or the count. Its posts stand on the ground probe.
+    private static MeshInstance3D Fence(Node3D holder, IGroundProbe? ground, int open)
+    {
+        float Y(float x, float z) =>
+            ground?.Sample((holder.Transform * new Vector3(x, 0f, z)).X, (holder.Transform * new Vector3(x, 0f, z)).Z) is { } s ? s.Height - holder.Position.Y : 0f;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var corners = new[] { new Vector2(-PenHalf, -PenHalf), new Vector2(PenHalf, -PenHalf), new Vector2(PenHalf, PenHalf), new Vector2(-PenHalf, PenHalf) };
+        int spans = (int)(2f * PenHalf / PostStep);
+        for (int side = 0; side < 4; side++)
+        {
+            for (int i = 0; i < spans; i++)
+            {
+                var a = corners[side].Lerp(corners[(side + 1) % 4], (float)i / spans);
+                var b = corners[side].Lerp(corners[(side + 1) % 4], (float)(i + 1) / spans);
+                var pa = new Vector3(a.X, Y(a.X, a.Y), a.Y);
+                var pb = new Vector3(b.X, Y(b.X, b.Y), b.Y);
+                // The opening: two spans in the middle of one side, with no post between them.
+                bool gap = side == open && (i == (spans / 2) - 1 || i == spans / 2);
+                if (!(side == open && i == spans / 2))
+                    GeneratedFences.Box(st, pa + new Vector3(0f, PostHeight / 2f, 0f), new Vector3(0.07f, 0f, 0f), new Vector3(0f, PostHeight / 2f, 0f), new Vector3(0f, 0f, 0.07f));
+                if (!gap)
+                    GeneratedFences.Rails(st, pa, pb);
+            }
+        }
+        var material = new StandardMaterial3D
+        {
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            VertexColorUseAsAlbedo = true,
+            Uv1Scale = new Vector3(0.5f, 0.5f, 1f),
+        };
+        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/wood_derelict.png.bin") is { } wood)
+            material.AlbedoTexture = TextureUpload.Create(wood);
+        else
+            material.AlbedoColor = new Color(0.44f, 0.41f, 0.37f);
+        st.SetMaterial(material);
+        return new MeshInstance3D { Name = "dump_fence", Mesh = st.Commit() };
+    }
+
+    private static float Near((string Model, float X, float Z, float Heading) p, float x, float z) => MathF.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z)));
+}

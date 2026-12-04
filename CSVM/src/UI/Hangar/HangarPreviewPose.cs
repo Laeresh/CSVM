@@ -47,7 +47,7 @@ public sealed record HangarPreviewPose(
         build.Colour1, build.Colour2, build.Colour3, build.NoseDecal, build.TailDecal, build.WingDecal, mod);
 
     /// <summary>The livery the flown plane would wear, <see cref="CustomPlaneBuild.PaintFor(CustomPlaneDef, string)"/>'s.</summary>
-    public PaintScheme Paint() => CustomPlaneBuild.PaintFor(
+    public PaintScheme? Paint() => CustomPlaneBuild.PaintFor(
         CustomPlaneBuild.PatternName(Pattern), Colour1, Colour2, Colour3, NoseDecal, TailDecal, WingDecal);
 
     /// <summary>Whether <paramref name="other"/> wears the same paint, whatever its airframe and stores.</summary>

@@ -160,6 +160,14 @@ public sealed class FlightHud
     /// <see cref="Attach"/>, so every human pane has one; the session posts into it.</summary>
     public HudMessages? MessageStack;
 
+    /// <summary>The career captain's order d-pad, null until <see cref="AttachOrderPad"/> builds it for
+    /// a seat that gives orders.</summary>
+    public OrderPadHud? OrderPadHud;
+
+    /// <summary>A downed career captain's relaunch offer and spare plane list, null until
+    /// <see cref="AttachRelaunch"/> builds it.</summary>
+    public RelaunchHud? RelaunchHud;
+
     /// <summary>The original's auto-dock prompt, the centred line of its own the offer stands on.
     /// Built and parented by <see cref="Attach"/>, so every human pane has one; this feeds it the
     /// wording each frame.</summary>
@@ -485,6 +493,42 @@ public sealed class FlightHud
             canvas.AddChild(scoreboard); // end-of-run results, drawn over everything
         if (FontTest != null)
             canvas.AddChild(FontTest); // --hud-font-test: the bitmap-font proof overlay
+    }
+
+    /// <summary>The order d-pad, built onto the HUD layer the first time it is asked for. Null on a pane
+    /// <see cref="Attach"/> never reached.</summary>
+    public OrderPadHud? AttachOrderPad()
+    {
+        if (OrderPadHud == null && _canvas != null)
+        {
+            OrderPadHud = new OrderPadHud
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                FocusMode = Control.FocusModeEnum.None,
+            };
+            _canvas.AddChild(OrderPadHud);
+            ApplyVisibility();
+        }
+
+        return OrderPadHud;
+    }
+
+    /// <summary>The relaunch offer, built onto the message stack's layer the first time it is asked
+    /// for: the crash camera hides the HUD layer. Null on a pane <see cref="Attach"/> never reached.</summary>
+    public RelaunchHud? AttachRelaunch()
+    {
+        if (RelaunchHud == null && MessageStack?.GetParent() is { } messages)
+        {
+            RelaunchHud = new RelaunchHud
+            {
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                FocusMode = Control.FocusModeEnum.None,
+            };
+            messages.AddChild(RelaunchHud);
+            ApplyVisibility();
+        }
+
+        return RelaunchHud;
     }
 
     /// <summary>Frees every readout assembly built that <see cref="Attach"/> never parented, and
@@ -833,10 +877,14 @@ public sealed class FlightHud
         }
         if (MessageStack != null)
             MessageStack.Visible = readouts; // screen-space, so the cockpit panel does not replace it
+        if (OrderPadHud != null)
+            OrderPadHud.Visible = readouts; // a control prompt, which no cockpit panel carries
         if (AutoDock != null)
             AutoDock.Visible = readouts;   // a message, not an instrument: the panel carries no twin
         if (CrashPrompt != null)
             CrashPrompt.Visible = readouts; // a cutscene and photo mode take it; the crash cut cannot
+        if (RelaunchHud != null)
+            RelaunchHud.Visible = readouts; // the crash prompt's twin, shown over the crash cut
     }
 
     // Feeds the two cockpit weapon gauges from the same live ammo the firing code draws down. With

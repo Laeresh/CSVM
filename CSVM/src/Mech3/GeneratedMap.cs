@@ -1,0 +1,618 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// The generated world's map, north (-z) up. Each placed tile renders top-down once, as it lies turned, from the
+/// player's ground textures. Its picture is cached in user data under a hash of what it shows. The map lays the pictures
+/// out by the solved grid's placements, with the world-scale tone over them, and is cached too. A tile renders turned
+/// rather than its picture being turned, so the baked sun stays where the world's is. It draws as Original mode draws
+/// the ground, texture times baked shade, with no fog, and stays in user data, never in the repo.
+/// </summary>
+public static class GeneratedMap
+{
+    /// <summary>The folder under Godot's user folder the tile and map images are cached in.</summary>
+    public const string CacheFolder = "generated_maps";
+
+    /// <summary>A tile's image edge in pixels: a 16 km world maps to 1024 px.</summary>
+    public const int TilePixels = 64;
+
+    // Bump when the render's look changes, so every cached picture renders again.
+    private const int RenderVersion = 2;
+
+    // The first three grounds by GeneratedWorld.Ground's codes, the two edge overlays, paving, then the sea's flat
+    // colour. Water's code (3) and paving's (4) share the overlays' slots, so their quads go to Sea and PavedSlot.
+    private const int ScrubEdge = 3, RockEdge = 4, PavedSlot = 5, Sea = 6;
+
+    private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    /// <summary>The world a map over a 12 km chapter covers (<see cref="GeneratedWorld.Centre"/>), x and z from its low corner,
+    /// which is the map's top left. A grid's own is <see cref="ExtentOf"/>.</summary>
+    public static Rect2 Extent => ExtentOf(GeneratedWorld.Centre);
+
+    /// <summary>The world <paramref name="grid"/>'s map covers, about its chapter's middle.</summary>
+    public static Rect2 ExtentOf(GeneratedWorld.Grid grid) => ExtentOf(grid.Centre);
+
+    /// <summary>One placed cell's heights and quad grounds as it lies turned; a multi-cell tile's cell reads its own part of the box. ⚠ Keep it the map's only read of the tile
+    /// set's format, so a change of tile shape touches this method alone.</summary>
+    public static (float[] Heights, byte[] Ground) CellOf(SeamTiles tiles, TileSolver.Placement placed)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        int s = tiles.Samples, q = tiles.Quads;
+        var heights = new float[s * s];
+        var ground = new byte[q * q];
+        for (int j = 0; j < s; j++)
+        {
+            for (int i = 0; i < s; i++)
+            {
+                heights[(j * s) + i] = tiles.HeightOf(placed.Tile, placed.Rotation, (placed.Dx * (s - 1)) + i, (placed.Dz * (s - 1)) + j);
+            }
+        }
+
+        for (int b = 0; b < q; b++)
+        {
+            for (int a = 0; a < q; a++)
+            {
+                ground[(b * q) + a] = tiles.GroundOf(placed.Tile, placed.Rotation, (placed.Dx * q) + a, (placed.Dz * q) + b);
+            }
+        }
+
+        return (heights, ground);
+    }
+
+    /// <summary>The cache key of a tile's picture: its turned heights and grounds, the texture set's key and the render's
+    /// version and size. Two placements showing the same ground share one picture.</summary>
+    public static string TileKey(float[] heights, byte[] ground, string textures)
+    {
+        ArgumentNullException.ThrowIfNull(heights);
+        ArgumentNullException.ThrowIfNull(ground);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(BitConverter.GetBytes(RenderVersion));
+        hash.AppendData(BitConverter.GetBytes(TilePixels));
+        hash.AppendData(MemoryMarshal.AsBytes(heights.AsSpan()));
+        hash.AppendData(ground);
+        hash.AppendData(Encoding.UTF8.GetBytes(textures ?? string.Empty));
+        return Hex(hash);
+    }
+
+    /// <summary>The key of the ground pictures a render reads: whether they are the HD set, and each file's bytes, a
+    /// missing file counted as empty. A regenerated texture renders every tile again.</summary>
+    public static string TexturesKey(bool hd, IEnumerable<byte[]?> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(BitConverter.GetBytes(hd));
+        foreach (var file in files)
+        {
+            hash.AppendData(BitConverter.GetBytes(file?.Length ?? -1));
+            hash.AppendData(file ?? Array.Empty<byte>());
+        }
+
+        return Hex(hash);
+    }
+
+    /// <summary>The key of a world's map: its seed, which the tone reads, and every cell's picture key in order. The
+    /// tile objects drawn over the pictures join it, and the drawn heights at the chunks' vertices the hill shade reads.
+    /// So does the biome profile's JSON, whose tone, sea colour and bed shade the map draws, so a lab's retune draws anew.</summary>
+    public static string MapKey(int seed, IEnumerable<string> tileKeys, IEnumerable<GeneratedWorld.PlacedObject>? objects = null, float[]? heights = null,
+        string? profile = null)
+    {
+        ArgumentNullException.ThrowIfNull(tileKeys);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(BitConverter.GetBytes(RenderVersion));
+        hash.AppendData(BitConverter.GetBytes(seed));
+        hash.AppendData(MemoryMarshal.AsBytes((heights ?? Array.Empty<float>()).AsSpan()));
+        hash.AppendData(Encoding.UTF8.GetBytes(profile ?? string.Empty));
+        foreach (string key in tileKeys)
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(key));
+        }
+
+        foreach (var o in objects ?? Array.Empty<GeneratedWorld.PlacedObject>())
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes($"{o.Kind}:{o.Name}:{o.Position.X:R}:{o.Position.Z:R}:{o.Heading:R}:{o.Radius:R}"));
+        }
+
+        return Hex(hash);
+    }
+
+    /// <summary>The top-left pixel of cell <paramref name="cell"/> on the map. Cell 0 is the low x, low z corner, the
+    /// map's top left, and a row runs along x.</summary>
+    public static (int X, int Y) CellPixel(int cell, int perSide) => (cell % perSide * TilePixels, cell / perSide * TilePixels);
+
+    /// <summary>The map pixel a world point falls on, for a map <paramref name="pixels"/> wide over <see cref="Extent"/>.</summary>
+    public static (float X, float Y) MapPixel(float x, float z, int pixels) => MapPixel(Extent, x, z, pixels);
+
+    /// <summary>The map pixel a world point falls on, for a map <paramref name="pixels"/> wide over <paramref name="extent"/>
+    /// (a grid's <see cref="ExtentOf"/>).</summary>
+    public static (float X, float Y) MapPixel(Rect2 extent, float x, float z, int pixels) =>
+        ((x - extent.Position.X) / extent.Size.X * pixels, (z - extent.Position.Y) / extent.Size.Y * pixels);
+
+    /// <summary>Writes the map of <paramref name="biome"/> solved for <paramref name="seed"/> (with the sea when
+    /// <paramref name="coast"/>, round <paramref name="pins"/>) to <paramref name="path"/>, rendering what the cache lacks.
+    /// False, with the reason logged, when there is no tile set or no renderer.</summary>
+    public static bool Dump(string biome, int seed, string path, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null)
+    {
+        var tiles = SeamTiles.Load(biome);
+        if (GeneratedWorld.Solve(tiles, seed, pins, coast) is not { } grid || Ensure(tiles!, grid) is not { } file)
+        {
+            Log.Error("world", $"--dump-generated-map: no map for {biome}{(coast ? GeneratedWorld.CoastSuffix : "")} seed {seed}");
+            return false;
+        }
+
+        string target = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Copy(file, target, overwrite: true);
+        Log.Info("world", $"--dump-generated-map: wrote {target}");
+        return true;
+    }
+
+    /// <summary>The cached map file of <paramref name="grid"/>, rendering and assembling what the cache lacks. Null,
+    /// logged, where a missing tile cannot render. ⚠ Do not call it inside the launch's own setup, only from a frame or a
+    /// deferred call. A render there reads back black, which is refused rather than cached.</summary>
+    public static string? Ensure(SeamTiles tiles, GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        ArgumentNullException.ThrowIfNull(grid);
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        string root = Path.Combine(OS.GetUserDataDir(), CacheFolder);
+        bool hd = Extraction.HdTextures.Current.Count > 0;
+        string folder = $"{GeneratedWorld.TextureFolder}/{(hd ? "hd/" : "")}";
+        var files = GroundFiles(grid.Profile).Select(f => Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null).ToList();
+        string textures = TexturesKey(hd, files);
+        var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
+        var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
+        var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
+        // The lines' own drawing joins the key, so a course that keeps the ground's heights still draws anew.
+        string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => $"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}"));
+        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines)}.png");
+        if (File.Exists(file))
+        {
+            Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
+            return file;
+        }
+
+        Directory.CreateDirectory(root);
+        var images = new Dictionary<string, Image>();
+        var missing = new List<(string Key, float[] Heights, byte[] Ground)>();
+        for (int cell = 0; cell < keys.Count; cell++)
+        {
+            if (images.ContainsKey(keys[cell]) || missing.Any(m => m.Key == keys[cell]))
+            {
+                continue;
+            }
+
+            if (Load(TileFile(root, keys[cell])) is { } cached)
+            {
+                images[keys[cell]] = cached;
+            }
+            else
+            {
+                missing.Add((keys[cell], cells[cell].Heights, cells[cell].Ground));
+            }
+        }
+
+        long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (missing.Count > 0)
+        {
+            if (Render(missing, files, tiles, grid.Profile) is not { } shots)
+            {
+                return null;
+            }
+
+            for (int k = 0; k < missing.Count; k++)
+            {
+                shots[k].SavePng(TileFile(root, missing[k].Key));
+                images[missing[k].Key] = shots[k];
+            }
+        }
+
+        long assembled = System.Diagnostics.Stopwatch.GetTimestamp();
+        int side = GeneratedWorld.ChunksPerSide * TilePixels;
+        var map = Image.CreateEmpty(side, side, false, Image.Format.Rgb8);
+        for (int cell = 0; cell < keys.Count; cell++)
+        {
+            var (x, y) = CellPixel(cell, GeneratedWorld.ChunksPerSide);
+            map.BlitRect(images[keys[cell]], new Rect2I(0, 0, TilePixels, TilePixels), new Vector2I(x, y));
+        }
+
+        Tone(map, grid, drawn, tile);
+        Mark(map, grid.Objects, ExtentOf(grid));
+        if (grid.Lines is { } drawnLines)
+        {
+            Draw(map, drawnLines, ExtentOf(grid), grid.Profile.Map.SeaColour);
+        }
+        map.SavePng(file);
+        var end = System.Diagnostics.Stopwatch.GetTimestamp();
+        Log.Info("world", $"generated map: seed {grid.Seed}, {keys.Distinct().Count()} tile pictures of {keys.Count} cells, {missing.Count} rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(rendered, assembled).TotalMilliseconds:0} ms, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, rendered).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled, end).TotalMilliseconds:0} ms, to {file}");
+        return file;
+    }
+
+    private static string TileFile(string root, string key) => Path.Combine(root, $"tile_{key}.png");
+
+    private static string Hex(IncrementalHash hash) => Convert.ToHexString(hash.GetHashAndReset())[..16].ToLowerInvariant();
+
+    private static Image? Load(string file)
+    {
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        var image = new Image();
+        if (image.LoadPngFromBuffer(File.ReadAllBytes(file)) != Error.Ok || image.GetWidth() != TilePixels || image.GetHeight() != TilePixels)
+        {
+            return null;
+        }
+
+        image.Convert(Image.Format.Rgb8);
+        return image;
+    }
+
+    // Every missing picture in one off-screen pass: the tiles laid out as an atlas under one orthographic camera.
+    private static List<Image>? Render(IReadOnlyList<(string Key, float[] Heights, byte[] Ground)> missing, IReadOnlyList<byte[]?> files, SeamTiles tiles,
+        BiomeProfile profile)
+    {
+        if (DisplayServer.GetName() == "headless" || Engine.GetMainLoop() is not SceneTree tree)
+        {
+            Log.Warn("world", $"generated map: no renderer, so no tile pictures; a windowed run renders them");
+            return null;
+        }
+
+        var materials = Materials(files, profile);
+        int cols = (int)Math.Ceiling(Math.Sqrt(missing.Count));
+        float metres = tiles.CellMetres;
+        var view = new SubViewport
+        {
+            Size = new Vector2I(cols * TilePixels, cols * TilePixels),
+            OwnWorld3D = true,
+            Msaa3D = Viewport.Msaa.Msaa4X,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        var camera = new Camera3D
+        {
+            Projection = Camera3D.ProjectionType.Orthogonal,
+            Size = cols * metres,
+            Near = 1f,
+            Far = 20000f,
+            Current = true,
+            Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor },
+        };
+        view.AddChild(camera);
+        for (int k = 0; k < missing.Count; k++)
+        {
+            view.AddChild(new MeshInstance3D
+            {
+                Mesh = TileMesh(missing[k].Heights, missing[k].Ground, tiles.Samples, tiles.Quads, metres, materials),
+                Position = new Vector3(k % cols * metres, 0f, k / cols * metres),
+            });
+        }
+
+        tree.Root.AddChild(view);
+        try
+        {
+            float middle = cols * metres / 2f;
+            camera.LookAtFromPosition(new Vector3(middle, 10000f, middle), new Vector3(middle, 0f, middle), Vector3.Forward);
+
+            // A render outside the frame loop reaches no transform flush, so every pose is pushed first.
+            foreach (var node in view.GetChildren().OfType<Node3D>())
+            {
+                node.ForceUpdateTransform();
+            }
+
+            view.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            var image = view.GetTexture()?.GetImage();
+            image?.Convert(Image.Format.Rgb8);
+
+            // A render the engine was not ready for reads back black, and a cached black tile would stay.
+            if (image == null || image.IsEmpty() || image.GetData().All(b => b == 0))
+            {
+                Log.Warn("world", $"generated map: the tile render read back black, so nothing is cached");
+                return null;
+            }
+
+            return missing.Select((_, k) => image.GetRegion(new Rect2I(k % cols * TilePixels, k / cols * TilePixels, TilePixels, TilePixels))).ToList();
+        }
+        finally
+        {
+            tree.Root.RemoveChild(view);
+            view.Free();
+        }
+    }
+
+    // The biome's ground pictures in slot order (see ScrubEdge): sand, scrub, rock, the two edge overlays, paving.
+    private static string[] GroundFiles(BiomeProfile profile)
+    {
+        var g = profile.Grounds;
+        return new[] { g.Sand.Texture, g.Scrub.Texture, g.Rock.Texture, g.Scrub.Edge!, g.Rock.Edge!, g.Paved.Texture };
+    }
+
+    // One unshaded material per ground and overlay: the texture times the vertex shade, decoded from sRGB as the world's is.
+    // Then the sea's flat colour.
+    private static Material?[] Materials(IReadOnlyList<byte[]?> files, BiomeProfile profile)
+    {
+        var shaders = new[] { false, true }.Select(edge => new Shader { Code = ShaderCode(edge) }).ToArray();
+        var sea = profile.Map.SeaColour;
+        return files.Select(Material? (bytes, k) =>
+        {
+            var image = new Image();
+            if (bytes == null || image.LoadPngFromBuffer(bytes) != Error.Ok)
+            {
+                Log.Warn("world", $"generated map: no readable {GroundFiles(profile)[k]}, its quads draw nothing");
+                return null;
+            }
+
+            image.GenerateMipmaps();
+            var material = new ShaderMaterial { Shader = shaders[k is ScrubEdge or RockEdge ? 1 : 0] };
+            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
+            return material;
+        }).Append(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(sea[0], sea[1], sea[2]) }).ToArray();
+    }
+
+    // The overlay blends over the ground with no depth test: a top-down heightfield hides nothing from the camera.
+    // Its v is clamped half a texel in, so the opaque shared side never wraps onto the clear one.
+    private static string ShaderCode(bool edge) => $$"""
+        shader_type spatial;
+        render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled{{(edge ? ", blend_mix, depth_test_disabled, depth_draw_never" : "")}};
+        uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+        void fragment() {
+            vec2 uv = UV;
+            {{(edge ? "float half_texel = 0.5 / float(textureSize(albedo_tex, 0).y); uv.y = clamp(uv.y, half_texel, 1.0 - half_texel);" : "")}}
+            vec3 c = COLOR.rgb;
+            vec3 shade = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+            vec4 tex = texture(albedo_tex, uv);
+            ALBEDO = tex.rgb * shade;
+            {{(edge ? "ALPHA = tex.a;" : "")}}
+        }
+        """;
+
+    // One tile at the world's 64 m quads in tile-local metres, each quad on its ground. A quad is edged where a
+    // neighbour inside the tile is rock or scrub. Shade is the chunks' baked corner shade under the world's fixed sun.
+    private static ArrayMesh TileMesh(float[] h, byte[] ground, int samples, int quads, float metres, Material?[] materials)
+    {
+        int stride = (samples - 1) / quads;
+        float step = metres / quads;
+        float Height(int a, int b) => h[(Math.Clamp(b, 0, quads) * stride * samples) + (Math.Clamp(a, 0, quads) * stride)];
+        Color Shade(int a, int b)
+        {
+            float g = ShadeAt(Height, a, b, quads, step);
+            return new Color(g, g, g);
+        }
+
+        var surfaces = new SurfaceTool?[materials.Length];
+        void Quad(int surface, int a, int b, Func<Vector3, int, int, Vector2> uv)
+        {
+            if (materials[surface] == null)
+            {
+                return;
+            }
+
+            if (surfaces[surface] is not { } st)
+            {
+                st = surfaces[surface] = new SurfaceTool();
+                st.Begin(Mesh.PrimitiveType.Triangles);
+            }
+
+            // Corners (x0,z0), (x0,z1), (x1,z1), (x1,z0), split low corner to high as the chunks are.
+            (int A, int B)[] corners = { (a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b) };
+            foreach (int c in new[] { 0, 1, 2, 0, 2, 3 })
+            {
+                var (ca, cb) = corners[c];
+                var v = new Vector3(ca * step, Height(ca, cb), cb * step);
+                st.SetColor(Shade(ca, cb));
+                st.SetUV(uv(v, ca - a, cb - b));
+                st.AddVertex(v);
+            }
+        }
+
+        for (int b = 0; b < quads; b++)
+        {
+            for (int a = 0; a < quads; a++)
+            {
+                var kind = (GeneratedWorld.Ground)ground[(b * quads) + a];
+                float repeat = kind == GeneratedWorld.Ground.Rock ? GeneratedWorld.CliffMetresPerRepeat : GeneratedWorld.MetresPerRepeat;
+                Quad(kind switch { GeneratedWorld.Ground.Water => Sea, GeneratedWorld.Ground.Paved => PavedSlot, _ => (int)kind }, a, b, (v, _, _) => new Vector2(v.X / repeat, v.Z / repeat));
+                foreach (var (dx, dz) in Sides)
+                {
+                    int na = a + dx, nb = b + dz;
+                    if (na < 0 || nb < 0 || na >= quads || nb >= quads)
+                    {
+                        continue;
+                    }
+
+                    var next = (GeneratedWorld.Ground)ground[(nb * quads) + na];
+                    int edge = next == GeneratedWorld.Ground.Rock && kind != GeneratedWorld.Ground.Rock ? RockEdge
+                        : next == GeneratedWorld.Ground.Scrub && kind == GeneratedWorld.Ground.Sand ? ScrubEdge
+                        : -1;
+                    if (edge >= 0)
+                    {
+                        Quad(edge, a, b, (v, fx, fz) => new Vector2((dx != 0 ? v.Z : v.X) / GeneratedWorld.MetresPerRepeat,
+                            dx > 0 ? fx : dx < 0 ? 1 - fx : dz > 0 ? fz : 1 - fz));
+                    }
+                }
+            }
+        }
+
+        var mesh = new ArrayMesh();
+        for (int k = 0; k < surfaces.Length; k++)
+        {
+            if (surfaces[k] is { } st)
+            {
+                st.Commit(mesh);
+                mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, materials[k]);
+            }
+        }
+
+        return mesh;
+    }
+
+    // Each tile object as a dark disc of its radius over the assembled map, never inside a tile picture. An object
+    // may cross a cell's edge, and the pictures stay shared between placements of the same ground.
+    private static void Mark(Image map, IReadOnlyList<GeneratedWorld.PlacedObject> objects, Rect2 extent)
+    {
+        int w = map.GetWidth();
+        var ink = Color.Color8(62, 52, 42);
+        foreach (var o in objects)
+        {
+            var (px, py) = MapPixel(extent, o.Position.X, o.Position.Z, w);
+            float r = Math.Max(1f, o.Radius * w / extent.Size.X);
+            for (int y = (int)MathF.Floor(py - r); y <= (int)MathF.Ceiling(py + r); y++)
+            {
+                for (int x = (int)MathF.Floor(px - r); x <= (int)MathF.Ceiling(px + r); x++)
+                {
+                    if (x >= 0 && y >= 0 && x < w && y < w && new Vector2(x + 0.5f - px, y + 0.5f - py).Length() <= r)
+                    {
+                        map.SetPixel(x, y, ink);
+                    }
+                }
+            }
+        }
+    }
+
+    // Each line's water over the assembled map in the sea's colour, folded at the border as the ground is. A line narrower
+    // than a pixel draws a pixel wide, its edge eased over one.
+    private static void Draw(Image map, GeneratedLines lines, Rect2 extent, IReadOnlyList<float> water)
+    {
+        int w = map.GetWidth();
+        float pixel = extent.Size.X / w;
+        var ink = new Color(water[0], water[1], water[2]);
+        for (int y = 0; y < w; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float wx = extent.Position.X + ((x + 0.5f) * pixel), wz = extent.Position.Y + ((y + 0.5f) * pixel);
+                if (lines.Nearest(wx, wz, lines.Reach) is not { } n)
+                {
+                    continue;
+                }
+                float half = Math.Max(0.5f * n.Point.Width, 0.6f * pixel), cover = Math.Clamp(1f + ((half - n.Distance) / pixel), 0f, 1f);
+                if (cover > 0f)
+                {
+                    map.SetPixel(x, y, map.GetPixel(x, y).Lerp(ink, cover));
+                }
+            }
+        }
+        if (lines.Rail is { } rail)
+        {
+            DrawRail(map, rail, extent);
+        }
+    }
+
+    // The rail line as a map's railway: a dark line a pixel wide on a pale edge, broken where a tunnel runs.
+    private static void DrawRail(Image map, GeneratedRail rail, Rect2 extent)
+    {
+        int w = map.GetWidth();
+        float pixel = extent.Size.X / w;
+        var dark = new Color(0.12f, 0.1f, 0.09f);
+        var pale = new Color(0.86f, 0.83f, 0.76f);
+        for (int y = 0; y < w; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float wx = extent.Position.X + ((x + 0.5f) * pixel), wz = extent.Position.Y + ((y + 0.5f) * pixel);
+                if (rail.Nearest(wx, wz, 2f * pixel) is not { } n || rail.Tunnels.Any(s => n.Point.Along >= s.From && n.Point.Along <= s.To))
+                {
+                    continue;
+                }
+                var c = map.GetPixel(x, y).Lerp(pale, Math.Clamp(2f - (n.Distance / pixel), 0f, 1f) * 0.7f);
+                map.SetPixel(x, y, c.Lerp(dark, Math.Clamp(1.1f - (n.Distance / pixel), 0f, 1f)));
+            }
+        }
+    }
+
+    // The chunks' baked corner shade under the world's fixed sun at vertex (a, b) of a heightfield. Its vertices run
+    // 0..last a side, step metres apart, differenced one-sided at its edge.
+    private static float ShadeAt(Func<int, int, float> height, int a, int b, int last, float step)
+    {
+        int a0 = Math.Max(a - 1, 0), a1 = Math.Min(a + 1, last), b0 = Math.Max(b - 1, 0), b1 = Math.Min(b + 1, last);
+        float dx = (height(a1, b) - height(a0, b)) / ((a1 - a0) * step);
+        float dz = (height(a, b1) - height(a, b0)) / ((b1 - b0) * step);
+        float shade = Math.Clamp(new Vector3(-dx, 1f, -dz).Normalized().Dot(GeneratedWorld.SunDir) / GeneratedWorld.SunDir.Y, 0f, 1f);
+        return GeneratedWorld.ShadeFloor + ((1f - GeneratedWorld.ShadeFloor) * shade);
+    }
+
+    // The grid's drawn heights, swell and hills on, and the placed tiles' own at every chunk vertex. They run row by row
+    // from the low x, low z corner; neighbouring cells write the same tile height along a shared edge.
+    private static (float[] Drawn, float[] Tile) VertexHeights(GeneratedWorld.Grid grid, List<float[]> cells, int samples, int quads)
+    {
+        int n = grid.Quads + 1, per = GeneratedWorld.ChunksPerSide, stride = (samples - 1) / quads, gridStride = (int)(GeneratedWorld.MeshMetres / grid.Spacing);
+        var drawn = new float[n * n];
+        var tile = new float[n * n];
+        for (int b = 0; b < n; b++)
+        {
+            for (int a = 0; a < n; a++)
+            {
+                int col = Math.Min(a / quads, per - 1), row = Math.Min(b / quads, per - 1);
+                drawn[(b * n) + a] = grid.At(a * gridStride, b * gridStride);
+                tile[(b * n) + a] = cells[(row * per) + col][((b - (row * quads)) * stride * samples) + ((a - (col * quads)) * stride)];
+            }
+        }
+
+        return (drawn, tile);
+    }
+
+    // The world-scale tone and hue over the assembled map, read at the chunks' vertices and blended between them. The
+    // hill shade too: each tile picture bakes its own heights' shade, so a vertex scales by the drawn shade over it.
+    private static void Tone(Image map, GeneratedWorld.Grid grid, float[] drawn, float[] tile)
+    {
+        int n = grid.Quads, w = map.GetWidth();
+        float step = 2f * grid.HalfExtent / n;
+        float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent;
+        var extent = ExtentOf(grid);
+        var at = new (float Tone, float Hue)[(n + 1) * (n + 1)];
+        for (int j = 0; j <= n; j++)
+        {
+            for (int i = 0; i <= n; i++)
+            {
+                var (tone, hue) = GeneratedWorld.ToneAt(grid, x0 + (i * step), z0 + (j * step));
+                float relief = ShadeAt((a, b) => drawn[(b * (n + 1)) + a], i, j, n, step) / ShadeAt((a, b) => tile[(b * (n + 1)) + a], i, j, n, step);
+                at[(j * (n + 1)) + i] = (tone * relief, hue);
+            }
+        }
+
+        byte[] px = map.GetData();
+        float per = (float)n / w;
+        for (int y = 0; y < w; y++)
+        {
+            float v = ((y + 0.5f) * per) - 0.5f;
+            int j = Math.Clamp((int)MathF.Floor(v), 0, n - 1);
+            float fv = Math.Clamp(v - j, 0f, 1f);
+            float bz = extent.Position.Y + ((y + 0.5f) * extent.Size.Y / w);
+            for (int x = 0; x < w; x++)
+            {
+                float u = ((x + 0.5f) * per) - 0.5f;
+                int i = Math.Clamp((int)MathF.Floor(u), 0, n - 1);
+                float fu = Math.Clamp(u - i, 0f, 1f);
+                var (t00, h00) = at[(j * (n + 1)) + i];
+                var (t10, h10) = at[(j * (n + 1)) + i + 1];
+                var (t01, h01) = at[((j + 1) * (n + 1)) + i];
+                var (t11, h11) = at[((j + 1) * (n + 1)) + i + 1];
+                // The pictures draw no plants, so a channel's bed shows as a shade, read per pixel.
+                float bed = 1f - (grid.Profile.Map.BedShade * grid.Bed(extent.Position.X + ((x + 0.5f) * extent.Size.X / w), bz));
+                float tone = Mathf.Lerp(Mathf.Lerp(t00, t10, fu), Mathf.Lerp(t01, t11, fu), fv) * bed;
+                float hue = Mathf.Lerp(Mathf.Lerp(h00, h10, fu), Mathf.Lerp(h01, h11, fu), fv);
+                int k = ((y * w) + x) * 3;
+                px[k] = (byte)Math.Clamp(px[k] * tone, 0f, 255f);
+                px[k + 1] = (byte)Math.Clamp(px[k + 1] * tone * (1f - (0.4f * hue)), 0f, 255f);
+                px[k + 2] = (byte)Math.Clamp(px[k + 2] * tone * (1f - hue), 0f, 255f);
+            }
+        }
+
+        map.SetData(w, w, false, Image.Format.Rgb8, px);
+    }
+    private static Rect2 ExtentOf(Vector2 centre)
+    {
+        float side = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres;
+        return new Rect2(centre.X - (side / 2f), centre.Y - (side / 2f), side, side);
+    }
+}

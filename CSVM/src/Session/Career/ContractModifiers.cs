@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using CSVM.Utils;
+
+namespace CSVM.Session.Career;
+
+/// <summary>A hidden bonus objective a contract may carry. Which jobs each suits is the tunes'
+/// <see cref="CareerTunes.BonusJobs"/>. A save never names one: they are rolled from the seed.</summary>
+public enum BonusKind
+{
+    NoTransportLost,
+    UnderTime,
+    CaptureInsteadOfDestroy,
+    WeaponKill,
+
+    /// <summary>The captain's gun hit rate above <see cref="CareerTunes.DuelHitRate"/>, a duel's in place
+    /// of <see cref="WeaponKill"/> (full-board decision 15).</summary>
+    HitRate,
+}
+
+/// <summary>What a <see cref="BonusKind.WeaponKill"/> bonus asks a kill with.</summary>
+public enum BonusWeapon
+{
+    Guns,
+    Rockets,
+}
+
+/// <summary>What a sortie's ending tells the bonuses: the primary met, the sim seconds flown, a
+/// friendly hull lost or hurt, a prize boarded. Then the captain's kills by weapon and cannon rounds
+/// fired and hit.</summary>
+public readonly record struct BonusFacts(bool Won, float Elapsed, bool TransportLost = false, bool Captured = false,
+    bool GunKill = false, bool RocketKill = false, int GunShots = 0, int GunHits = 0);
+
+/// <summary>One bonus objective and its pay. <see cref="Seconds"/> is the limit of an
+/// <see cref="BonusKind.UnderTime"/> bonus and <see cref="Weapon"/> the weapon of a
+/// <see cref="BonusKind.WeaponKill"/>; each is unused by the other kinds.</summary>
+public readonly record struct BonusObjective(BonusKind Kind, int Pay, int Seconds = 0, BonusWeapon Weapon = BonusWeapon.Guns)
+{
+    /// <summary>Whether a sortie ending on <paramref name="facts"/> met this bonus. Every kind needs
+    /// the primary met, so a lost contract pays none.</summary>
+    public bool Met(BonusFacts facts, CareerTunes tunes) => facts.Won && Kind switch
+    {
+        BonusKind.NoTransportLost => !facts.TransportLost,
+        BonusKind.UnderTime => facts.Elapsed <= Seconds,
+        BonusKind.CaptureInsteadOfDestroy => facts.Captured,
+        BonusKind.WeaponKill => Weapon == BonusWeapon.Guns ? facts.GunKill : facts.RocketKill,
+        BonusKind.HitRate => facts.GunShots > 0 && facts.GunHits > tunes.DuelHitRate * facts.GunShots,
+        _ => false,
+    };
+}
+
+/// <summary>A weather a world's missions ship beside its Instant Action one. A sortie would fly
+/// the <c>weather.json</c> of <see cref="Mission"/>; the label is derived from how it differs.</summary>
+public readonly record struct WeatherVariant(string Mission, string Label);
+
+/// <summary>
+/// Each world's day or night and its weather variants, measured from the install by the
+/// <c>career-weather</c> suite. It is committed in <c>CSVM/data/career_weather.json</c>, folder
+/// names and derived labels only. The board reads it before any world is built. A world the file does
+/// not list flies by day with no variant. How the labels are derived: the suite's comments.
+/// </summary>
+public sealed class CareerWeather
+{
+    /// <summary>The committed file, read through Godot so it reaches the pck in an exported build.</summary>
+    public const string DefaultPath = "res://data/career_weather.json";
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+
+    private readonly Dictionary<string, World> _worlds;
+
+    private CareerWeather(Dictionary<string, World> worlds)
+    {
+        _worlds = worlds;
+    }
+
+    /// <summary>Nothing measured: every world by day, none with a variant.</summary>
+    public static CareerWeather None { get; } = new(new Dictionary<string, World>(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>The file's text: per world, its night flag and variants in campaign order.</summary>
+    public static string Write(IReadOnlyDictionary<string, (bool Night, IReadOnlyList<WeatherVariant> Variants)> worlds)
+    {
+        var doc = new SortedDictionary<string, World>(StringComparer.Ordinal);
+        foreach (var (chapter, (night, variants)) in worlds)
+        {
+            doc[chapter] = new World { Night = night, Weather = variants.Select(v => new Variant { Mission = v.Mission, Label = v.Label }).ToList() };
+        }
+
+        return JsonSerializer.Serialize(doc, Json).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+    }
+
+    public static CareerWeather Parse(string json)
+    {
+        var doc = JsonSerializer.Deserialize<Dictionary<string, World>>(json, Json) ?? new();
+        return new CareerWeather(new Dictionary<string, World>(doc, StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The committed file, or <see cref="None"/> when it is missing or unreadable.</summary>
+    public static CareerWeather Load(string path = DefaultPath)
+    {
+        try
+        {
+            bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
+            if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
+            {
+                Log.Warn("core", $"career: no weather table at {path}, contracts roll no weather");
+                return None;
+            }
+
+            return Parse(viaGodot ? Godot.FileAccess.GetFileAsString(path) : File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            Log.Warn("core", $"career: cannot read the weather table at {path} ({e.Message}), contracts roll no weather");
+            return None;
+        }
+    }
+
+    /// <summary>Whether <paramref name="chapter"/> is a night world, as its own weather has it.</summary>
+    public bool Night(string chapter) => _worlds.TryGetValue(chapter, out var w) && w.Night;
+
+    /// <summary>The weathers a contract on <paramref name="chapter"/> can roll, none for a one-weather world.</summary>
+    public IReadOnlyList<WeatherVariant> Variants(string chapter) =>
+        _worlds.TryGetValue(chapter, out var w) && w.Weather != null
+            ? w.Weather.Select(v => new WeatherVariant(v.Mission ?? string.Empty, v.Label ?? string.Empty)).Where(v => v.Mission.Length > 0).ToList()
+            : Array.Empty<WeatherVariant>();
+
+    private sealed class World
+    {
+        public bool Night { get; set; }
+
+        public List<Variant>? Weather { get; set; }
+    }
+
+    private sealed class Variant
+    {
+        public string? Mission { get; set; }
+
+        public string? Label { get; set; }
+    }
+}
+
+/// <summary>
+/// What a contract carries beside its job: its weather (null for the world's own), its night, a
+/// hidden ambush or double-cross, hidden bonuses. Pure in the seed and world on
+/// a dice stream of its own, so every page and the session compute the same value unsaved. The
+/// board always shows the weather and night. Of the hidden items it shows the count
+/// <see cref="Jobs.Reveals"/> grants, the ambush or double-cross first, then the bonuses in roll order.
+/// Revealing reads the roll and never changes it.
+/// </summary>
+public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false)
+{
+    /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
+    /// stream: a draw there shifts every later draw of the sortie.</summary>
+    public const string Stream = "modifiers";
+
+    /// <summary>The dice stream the double-cross is rolled on (key 0) and its flight bought on (key 1),
+    /// so no other roll moves (B13).</summary>
+    public const string CrossStream = "cross";
+
+    // Fixed draw indices, so a tune that changes one roll never moves another.
+    private const int WeatherChanceDraw = 0;
+    private const int WeatherPickDraw = 1;
+    private const int AmbushDraw = 2;
+    private const int FirstBonusDraw = 3;
+    private const int DrawsPerBonus = 3;
+
+    /// <summary>The hidden items: the ambush or double-cross, then each bonus.</summary>
+    public int Hidden => (Ambush || DoubleCross ? 1 : 0) + Bonuses.Count;
+
+    /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
+    public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
+    {
+        // B16: a fight within the gang carries nothing beside it.
+        if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
+        {
+            return new ContractModifiers(null, weather.Night(contract.Chapter), false, Array.Empty<BonusObjective>());
+        }
+
+        var dice = CareerDice.For(contract.Seed, Stream);
+        var variants = weather.Variants(contract.Chapter);
+        WeatherVariant? rolled = variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
+            ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
+            : null;
+        // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
+        bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
+        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
+
+        var bonuses = new List<BonusObjective>();
+        for (int slot = 0; slot < tunes.MaxBonuses; slot++)
+        {
+            int at = FirstBonusDraw + (slot * DrawsPerBonus);
+            var open = Enum.GetValues<BonusKind>().Where(k => tunes.BonusSuits(k, contract.Job) && bonuses.All(b => b.Kind != k)).ToArray();
+            if (open.Length == 0 || dice.Unit(at) >= tunes.BonusChance)
+            {
+                continue;
+            }
+
+            var kind = open[dice.Range(at + 1, 0, open.Length - 1)];
+            int pay = (int)Math.Round(contract.Fee * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
+            var weapon = (BonusWeapon)dice.Range(at + 2, 0, Enum.GetValues<BonusWeapon>().Length - 1);
+            bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
+        }
+
+        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross);
+    }
+
+    /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (living-sky B13 and decision 9), from its employer's
+    /// standing <paramref name="tier"/> as the board rolls it. More likely on broker work and with a disliked or hated
+    /// employer. Only on a job an ambush suits: the defences and the escort guard the employer's own hull or site.</summary>
+    public static bool Crosses(Contract offer, int tier, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        ArgumentNullException.ThrowIfNull(tunes);
+        double chance = tunes.DoubleCrossChance + (offer.Employer == EmployerKind.Broker ? tunes.DoubleCrossBrokerChance : 0.0) + tunes.DoubleCrossTierChances[tier];
+        return offer.EmployerFaction != null && AmbushSuits(offer.Job) && CareerDice.For(offer.Seed, CrossStream).Unit(0) < chance;
+    }
+
+    /// <summary>Whether <paramref name="job"/> can carry an ambush (B17). A duel is an honour challenge,
+    /// and a base, client or ground defence and an escort are already raids whose second wave surprises.</summary>
+    public static bool AmbushSuits(JobType job) => job is not (JobType.Duel or JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence);
+
+    /// <summary>Whether the board shows the ambush when it may reveal <paramref name="shown"/> items.</summary>
+    public bool AmbushShown(int shown) => Ambush && shown > 0;
+
+    /// <summary>Whether the board shows the double-cross when it may reveal <paramref name="shown"/> items.</summary>
+    public bool DoubleCrossShown(int shown) => DoubleCross && shown > 0;
+
+    /// <summary>The bonuses the board shows when it may reveal <paramref name="shown"/> items.</summary>
+    public IReadOnlyList<BonusObjective> BonusesShown(int shown) =>
+        Bonuses.Take(Math.Max(0, shown - (Ambush || DoubleCross ? 1 : 0))).ToList();
+
+    /// <summary>The fee with the weather's share added, what the board shows and a won sortie pays.</summary>
+    public int Fee(int baseFee, CareerTunes tunes) =>
+        Weather == null ? baseFee : baseFee + (int)Math.Round(baseFee * tunes.WeatherFeeShare, MidpointRounding.AwayFromZero);
+
+    /// <summary>The threat shown with <paramref name="shown"/> items revealed, capped at the top fee
+    /// band. The weather's shift counts always, the ambush's only once shown.
+    /// <see cref="CareerTunes.RevealAll"/> gives the threat the sortie flies.</summary>
+    public int Threat(int baseThreat, int shown, CareerTunes tunes) => Math.Clamp(
+        baseThreat + (Weather == null ? 0 : tunes.WeatherThreatShift) + (AmbushShown(shown) ? tunes.AmbushThreatShift : 0),
+        1,
+        tunes.FeeBands.Count);
+}

@@ -125,6 +125,10 @@ public partial class FlightController : Node3D
     /// else-branch), not "pane 1 only".</summary>
     public bool IsHumanPiloted = true;
 
+    /// <summary>This pilot's chance to bail out of a down, <c>constitution_chance</c> at its rating,
+    /// set by the session as the AI spawns. A person's rig ignores it (<see cref="BailedOut"/>).</summary>
+    public float BailChance;
+
     /// <summary>A Dogfight's bot seat: AI-piloted (<see cref="IsHumanPiloted"/> false) but standing in
     /// a person's seat, so its contacts take a person's rule (<see cref="TakesPersonsContactRule"/>).
     /// Set by the seat assembler on every machine; world AI never sets it.</summary>
@@ -531,6 +535,14 @@ public partial class FlightController : Node3D
     /// <see cref="TryChokeEngine"/>).</summary>
     public float EngineDeadRemainingS => _model.EngineDeadRemainingS;
 
+    /// <summary>The share of thrust the engine delivers, the flight model's own
+    /// (<see cref="FlightModel.ThrustScale"/>); only a career sortie's damaged engine lowers it.</summary>
+    public float ThrustScale
+    {
+        get => _model.ThrustScale;
+        set => _model.ThrustScale = value;
+    }
+
     /// <summary>This aircraft's propeller slot: the spinning discs or the stopped blade, and the two
     /// definitions its airframe names for them. The engine-out edges, the death routine and every
     /// spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>
@@ -641,6 +653,16 @@ public partial class FlightController : Node3D
     /// before <see cref="Setup"/> has bound a flight model, which is a bare suite rig; a caller
     /// that wants a name falls back to the node's.</summary>
     public PlaneStats? Stats => _model?.Stats;
+
+    /// <summary>Whether the pilot got out of the last down, decided once just before
+    /// <see cref="Downed"/> fires, so the death cry and the career's result read one fact. The rule
+    /// is <see cref="AircraftLifecycle.Bails"/>, rolled on <see cref="Rng.Bail"/>.</summary>
+    public bool BailedOut { get; private set; }
+
+    /// <summary>The weapon whose round brought down the last down, set just before
+    /// <see cref="Downed"/> fires as <see cref="BailedOut"/> is; null for a crash or a remote kill.
+    /// The career's weapon-kill bonus reads it beside the killer.</summary>
+    public WeaponDef? KillingWeapon { get; private set; }
 
     /// <summary>This pane's HUD message stack, where the session posts the kill line. Null until
     /// <c>_Ready</c> has built the HUD, and on every AI rig, which builds none.</summary>
@@ -759,6 +781,9 @@ public partial class FlightController : Node3D
     /// <summary>The flight model's world velocity, m/s, the assist's intercept solve needs it, and
     /// so does the shooter's own subtraction to relative velocity.</summary>
     public Vector3 WorldVelocity => _model.VelocityDir * _model.Speed;
+
+    /// <summary>Whether <see cref="Setup"/> has given it a flight model; a bare harness pilot has none.</summary>
+    public bool HasModel => _model != null;
 
     /// <summary>The nose axis off the SIM attitude (the render half may hold an interpolated
     /// frame), what the AI gunner's quick-draw cones project fore and aft from.</summary>
@@ -1597,7 +1622,7 @@ public partial class FlightController : Node3D
         {
             Log.Info("weapons", $"vehicle health exhausted ({struckPart} last), shot down by {weapon.Id}");
             Destroy(impact, $"gunfire ({weapon.Id})", colliderPart,
-                killer: shooter != ProjectilePool.NoShooter ? shooter : null);
+                killer: shooter != ProjectilePool.NoShooter ? shooter : null, weapon);
             return;
         }
         DamageApplied?.Invoke(this, shooter != ProjectilePool.NoShooter ? shooter : null);
@@ -2121,6 +2146,7 @@ public partial class FlightController : Node3D
         // Ahead of the inert return too: a downed pilot watching the field still talks to it.
         if (!halted && !Pause.SheetOverFlight)
             PollChatKeys();
+        PollFlightOrders(halted, clock?.FrameDt ?? (float)delta);
         // Nothing left to draw, animate, interpolate or point a camera at while inert.
         if (Inert)
         {
@@ -2424,8 +2450,8 @@ public partial class FlightController : Node3D
     // A level read: the command arm engages on pressed-or-held and ignores it otherwise.
     private bool NitroPressed() => AutoNitro || ReadLatched(InputAction.Nitro);
 
-    // The nitro lifecycle for this step, in the original's order: the command arm (human key,
-    // or the AI's nitro-flagged maneuver), then the tank, then the edges the flag produced.
+    // The nitro lifecycle for this step, in the original's order: the command arm, then the tank,
+    // then the flag's edges. The AI arm is a nitro-flagged maneuver or engage nitro.
     // Every human pilot takes the player's arms (shake, loop, animation): plan Decision 3.
     private void AdvanceNitro(float dt)
     {
@@ -2435,7 +2461,7 @@ public partial class FlightController : Node3D
         Nitro.BeginStep();
         if (IsHumanPiloted)
             Nitro.HumanCommand(NitroPressed(), engineOut, dt);
-        else if (Pilot?.Machine?.Executor is { Maneuver.Nitro: true })
+        else if (Pilot?.Machine is { Executor.Maneuver.Nitro: true } or { NitroClosing: true })
         {
             // One engage per maneuver, the way the maneuver starter fires SetNitro(1) once.
             if (!_aiNitroArmed)
@@ -2448,6 +2474,9 @@ public partial class FlightController : Node3D
             Nitro.AiSet(false, engineOut, dt);
         }
         Nitro.Advance(dt, engineOut);
+        // Engage nitro ends with the boost: the tank's cutoff, a refused engage, or the engine.
+        if (!Nitro.Boosting && Pilot?.Machine is { NitroClosing: true } closer)
+            closer.EndNitroClose("no boost left");
 
         if (Nitro.EngagedThisTick)
         {
@@ -3033,7 +3062,7 @@ public partial class FlightController : Node3D
     /// <see cref="CrashRig.DestroyDef"/> and leaves the wreck VISIBLE. The surface-indexed
     /// <see cref="CrashRig.Defs"/> family belongs to the wreck's ground contact. Playing it here
     /// deleted the fall, the burning wreck and the parachute (org/vehicleDamage.md).</summary>
-    private void Destroy(Vector3 at, string hitName, string part, int? killer)
+    private void Destroy(Vector3 at, string hitName, string part, int? killer, WeaponDef? weapon = null)
     {
         // The transition decides; everything below performs what it reported.
         var death = _lifecycle.Destroy(CrashRig.Runtime != null ? CrashRig.DestroyDef : null, killer);
@@ -3076,7 +3105,15 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(CrashRig.DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
         if (death.Downed)
-            Downed?.Invoke(PlayerIndex, death.Killer);
+            ReportDown(death.Killer, destroyed: true, weapon);
+    }
+
+    // ⚠ Roll every down, a person's too, so the stream's draw order does not hang on who flies.
+    private void ReportDown(int? killer, bool destroyed, WeaponDef? weapon = null)
+    {
+        KillingWeapon = weapon;
+        BailedOut = AircraftLifecycle.Bails(IsHumanPiloted, destroyed, Rng.Stream(Rng.Bail).Randf(), BailChance);
+        Downed?.Invoke(PlayerIndex, killer);
     }
 
     // The destroy def takes the hull over, and no frame draws it after this. The node goes back
@@ -3330,7 +3367,7 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"CRASH into {hitName} ({part}) surface={surface} def={crashDef ?? "-"} wreck={landing.WreckLanding} impact=({impact.X:0},{impact.Y:0},{impact.Z:0}) pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s, waiting for respawn");
         if (landing.Downed)
-            Downed?.Invoke(PlayerIndex, landing.Killer);
+            ReportDown(landing.Killer, destroyed: false);
         // After the death report, so the crash notice reads above the kill line that death posted.
         // That is the order the original's two routines run in.
         GroundImpact?.Invoke(this);
@@ -3338,7 +3375,43 @@ public partial class FlightController : Node3D
 
     // Resolves this seat's named actions, at most once per rendered frame (SeatControls.Poll).
     // Whichever read asks first pays for it, which is why there is no fixed call site.
-    private void PollInput() => _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    // ⚠ The order layer is off while crashed, where held Y is the respawn and nothing else.
+    private void PollInput()
+    {
+        _controls.OrderLayer = Seat.FlightOrdered != null && !Crashed;
+        _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    }
+
+#pragma warning disable SA1202 // kept beside the poll that calls it, which suites bypass to give an order
+    /// <summary>The captain gives <paramref name="order"/>: its d-pad shows it, then
+    /// <see cref="SeatWiring.FlightOrdered"/> takes it.</summary>
+    internal void GiveFlightOrder(FlightOrder order)
+    {
+        _pilotHud.AttachOrderPad()?.Pad.Give(order);
+        Seat.FlightOrdered?.Invoke(order);
+    }
+
+    /// <summary>Whether the seat holds <paramref name="action"/> now, read raw through a crash and the
+    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.</summary>
+    internal bool HoldsThroughHold(InputAction action)
+    {
+        PollInput();
+        return _controls.Seat.Held(action);
+    }
+#pragma warning restore SA1202
+
+    // The four flight orders' edges and the d-pad held up by the order layer, beside the chat keys.
+    // Read only on a seat a career sortie takes orders from, never crashed, over a halt or in an
+    // ending's hold. The edges still track there.
+    private void PollFlightOrders(bool halted, float dt)
+    {
+        if (Seat.FlightOrdered == null)
+            return;
+        bool live = !Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced && !CommandsHeld;
+        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn), _controls.PadHalf.Held);
+        if (_controls.OrderPressed(live) is { } order)
+            GiveFlightOrder(order);
+    }
 
     // Every control prompt this pane draws, over the bindings of the side the seat is reading. Run
     // at construction and again on each handover, rather than per frame: the wording is a string

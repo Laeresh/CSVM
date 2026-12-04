@@ -1,0 +1,541 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Display;
+using CSVM.Session.Career;
+using CSVM.UI.Boards;
+using static CSVM.UI.Menu.Original.CareerCrewContent;
+using static CSVM.UI.Menu.Original.CareerLogbookChrome;
+using static CSVM.UI.Menu.Original.CareerPrizesContent;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// The logbook's Crew tab, the crew page as a spread. The crew stands down the left page, scrolled, over the brig and
+/// the Articles with CHANGE. The right page lists the port's recruits with HIRE. Picking a member lays their personnel
+/// file over the right page, hiding the recruits, with FIRE and a pilot's raises. A captive's file holds RANSOM, RECRUIT
+/// and RELEASE. Those rows keep
+/// <see cref="CareerCrewPage"/>'s or the port's sale keys, and a press goes to that page.
+/// </summary>
+internal sealed class CareerCrewSpread : CareerLogbookPage
+{
+    /// <summary>A member's row on the left page ahead of its crew index; a press picks it.</summary>
+    public const string MemberRowPrefix = "LW_MEMBER_";
+
+    /// <summary>A captive's row in the brig ahead of its index there; a press picks it.</summary>
+    public const string CaptiveRowPrefix = "LW_CAPTIVE_";
+
+    /// <summary>The Articles' CHANGE plaque, which opens the choice.</summary>
+    public const string ChangeKey = "LW_ARTICLES";
+
+    /// <summary>The personnel file's paper, a row that is never live, so a click on it misses the page and keeps it open.</summary>
+    public const string SheetKey = "LW_SHEET";
+
+    /// <summary>The file's stat rows: the four pilot skills fill four, and two stay ruled and empty for more.</summary>
+    internal const int StatRows = 6;
+
+    // A member's block: the name row with its morale at the right, then one line under it. The Articles stand above the
+    // foot's plaque: the heading with the wage bill, then two lines.
+    private const float MemberPitch = 40f;
+    private const float LineDrop = 20f;
+    private const float ArticlesPitch = 15f;
+    private const float ArticlesTop = PageFoot - FootPlaqueHeight - 12f - (3f * ArticlesPitch);
+    private const float ListFoot = ArticlesTop - BrigGap;
+
+    // The brig between the list and the Articles while it holds captives: its heading, then a captive a row. The list's
+    // foot rises over it, so a full brig leaves the list two members and its scroll.
+    private const float BrigGap = 10f;
+    private const float BrigHead = 20f;
+    private const float BrigPitch = 20f;
+
+    // A captive's ransom column at its row's end; its faction stands right-justified to its left.
+    private const float RansomColumn = 64f;
+
+    // The recruits under the right page's heading: the name with the fee and HIRE at its end, two lines under it. The
+    // pool holds four.
+    private const float RecruitPitch = 58f;
+    private const float RecruitLinesDrop = 18f;
+    private const float RecruitLinePitch = 14f;
+    private const float HireWidth = 56f;
+    private const float HireHeight = 20f;
+    private const int ShownRecruits = 4;
+    private const float RefusalY = PageFoot - 15f;
+
+    // The personnel file: a sheet over the right page, turned a little as a card thrown on it, its writing inset.
+    private const float SheetX = RightPageX + 10f;
+    private const float SheetY = PageY + 6f;
+    private const float SheetWidth = PageWidth - 20f;
+    private const float SheetHeight = PageHeight - 8f;
+    private const float SheetTilt = -0.8f;
+    private const float SheetPad = 16f;
+    private const float InX = SheetX + SheetPad;
+    private const float InWidth = SheetWidth - (2f * SheetPad);
+
+    // Down the sheet: the title with FIRE, the name, the role with the morale, and the photo box beside the biography's
+    // rules. Then the stat rows and the file lines.
+    private const float FireWidth = 64f;
+    private const float NameY = SheetY + 34f;
+    private const float RoleY = SheetY + 62f;
+    private const float PhotoY = SheetY + 86f;
+    private const float PhotoWidth = 96f;
+    private const float PhotoHeight = 116f;
+    private const float BioX = InX + PhotoWidth + 12f;
+    private const float BioRule = 18f;
+    private const int BioRules = 5;
+    private const float StatsHead = PhotoY + PhotoHeight + 12f;
+    private const float StatTop = StatsHead + 20f;
+    private const float StatPitch = 22f;
+    private const float Pip = 10f;
+    private const float PipGap = 3f;
+    private const float PipsX = InX + 64f;
+    private const float RaiseWidth = 64f;
+    private const float FileTop = StatTop + (StatRows * StatPitch) + 8f;
+    private const float FilePitch = 15f;
+
+    // A captive file's three plaques at its title's end.
+    private const float CaptiveWidth = 76f;
+    private const float CaptiveGap = 6f;
+
+    private static readonly BoardTint Paper = new(250, 246, 232);
+    private static readonly string[] CaptiveControls = { "RANSOM", "RECRUIT", "RELEASE" };
+
+    private readonly Scroll _members;
+    private readonly CareerPortPage _port;
+    private readonly CareerCrewPage _crew;
+
+    // The picked member's id, whose file lies open; none shows the recruits. A member who leaves closes the file.
+    private int? _pickId;
+
+    // The picked captive, whose file lies open instead; one that leaves the brig closes it.
+    private Captive? _captive;
+
+    // Whether CHANGE has opened the Articles' three choices.
+    private bool _choosing;
+
+    /// <summary>The Crew spread of <paramref name="router"/>'s, pressing through to <paramref name="crew"/>, its brig to
+    /// <paramref name="port"/>'s sale.</summary>
+    public CareerCrewSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerCrewPage crew, CareerPortPage port)
+        : base(router, career, chrome, OriginalScreen.CareerCrew)
+    {
+        _crew = crew ?? throw new ArgumentNullException(nameof(crew));
+        _port = port ?? throw new ArgumentNullException(nameof(port));
+        _members = new(chrome, CareerLogbookChrome.ListKey, right: false, BodyTop, ListFoot);
+    }
+
+    /// <inheritdoc/>
+    public override void BuildRows(List<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        var crew = state.Hands.Crew;
+        float brig = BrigTop(state);
+        int? pick = Pick(state);
+        _members.Follow(pick, pick ?? -1, crew.Count, MemberPitch);
+        float left = TextX(right: false), right = TextX(right: true);
+        foreach (int i in _members.Shown(crew.Count, MemberPitch))
+        {
+            rows.Add(CareerLogbookChrome.ListRow(MemberRowPrefix, i, crew[i].Name, left - 4f, _members.Y(i, MemberPitch) - 2f) with
+            { Width = TextWidth + 8f, Height = MemberPitch - 3f });
+        }
+
+        var captives = state.Spoils.Captives;
+        for (int i = 0; i < captives.Count; i++)
+        {
+            rows.Add(CareerLogbookChrome.ListRow(CaptiveRowPrefix, i, captives[i].Name(Career.Names), left - 4f, brig + BrigHead + (i * BrigPitch) - 2f) with
+            { Width = TextWidth + 8f, Height = BrigPitch - 2f });
+        }
+
+        if (_choosing)
+        {
+            foreach (var mode in ArticlesModes)
+            {
+                rows.Add(FootPlaque(CareerCrewPage.ArticlesRowPrefix + ((int)mode).ToString(CultureInfo.InvariantCulture), mode.ToString().ToUpperInvariant(),
+                    (int)mode, ArticlesModes.Length, true, right: false));
+            }
+        }
+        else
+        {
+            rows.Add(FootPlaque(ChangeKey, "CHANGE", 2, 3, true, right: false));
+        }
+
+        // A captive's file: its paper, then RANSOM, RECRUIT and RELEASE at the title's end, keyed as the sale page's rows.
+        if (CaptivePick(state) is { } held)
+        {
+            rows.Add(new OriginalRow(SheetKey, string.Empty, OriginalRowKind.Button, SheetX, SheetY, SheetWidth, SheetHeight, false, 0, null));
+            var controls = CaptiveLines(Career, state);
+            int top = CaptiveTop(state) + (3 * held);
+            for (int k = 0; k < CaptiveControls.Length; k++)
+            {
+                rows.Add(new OriginalRow(CareerPortPage.TradeRowPrefix + (top + k).ToString(CultureInfo.InvariantCulture), CaptiveControls[k], OriginalRowKind.TextButton,
+                    InX + InWidth - ((CaptiveControls.Length - k) * (CaptiveWidth + CaptiveGap)) + CaptiveGap, SheetY + 10f, CaptiveWidth, 22f,
+                    controls[(3 * held) + k].Why == null, 0, null));
+            }
+
+            return;
+        }
+
+        if (pick is not { } at)
+        {
+            var recruits = state.Voyage.Recruits.Candidates;
+            for (int i = 0; i < Math.Min(recruits.Count, ShownRecruits); i++)
+            {
+                rows.Add(new OriginalRow(CareerCrewPage.HireRowPrefix + i.ToString(CultureInfo.InvariantCulture), "HIRE", OriginalRowKind.TextButton,
+                    right + TextWidth - HireWidth, BodyTop + (i * RecruitPitch) - 1f, HireWidth, HireHeight, HireRefusal(state, recruits[i]) == null, 0, null));
+            }
+
+            return;
+        }
+
+        // The sheet's paper, then FIRE at its title's end but for the captain. A pilot's raise stands at each skill's row
+        // end, live while the banked experience covers the point.
+        rows.Add(new OriginalRow(SheetKey, string.Empty, OriginalRowKind.Button, SheetX, SheetY, SheetWidth, SheetHeight, false, 0, null));
+        var member = crew[at];
+        string of = at.ToString(CultureInfo.InvariantCulture);
+        if (member.Role != CrewRole.Captain)
+        {
+            rows.Add(new OriginalRow(CareerCrewPage.FireRowPrefix + of, "FIRE", OriginalRowKind.TextButton, InX + InWidth - FireWidth, SheetY + 10f,
+                FireWidth, 22f, true, 0, null));
+        }
+
+        for (int s = 0; member.IsPilot && s < Skills.Length; s++)
+        {
+            rows.Add(new OriginalRow(CareerCrewPage.RaiseRowPrefix + ((at * Skills.Length) + s).ToString(CultureInfo.InvariantCulture), "RAISE",
+                OriginalRowKind.TextButton, InX + InWidth - RaiseWidth, StatTop + (s * StatPitch), RaiseWidth, StatPitch - 4f, CanRaise(state, member, Skills[s]), 0, null));
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Lists(List<OriginalList> lists)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        if (Career.Current is { } state)
+        {
+            _ = BrigTop(state);
+            lists.Add(_members.List(state.Hands.Crew.Count, MemberPitch));
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Activate(OriginalRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (OriginalWidgets.Indexed(row.Key, MemberRowPrefix) is { } member && Career.Current is { } picking)
+        {
+            (_pickId, _captive) = (picking.Hands.Crew.ElementAtOrDefault(member)?.Id, null);
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, CaptiveRowPrefix) is { } captive && Career.Current is { } holding)
+        {
+            (_captive, _pickId) = (holding.Spoils.Captives.ElementAtOrDefault(captive), null);
+            return;
+        }
+
+        if (row.Key == ChangeKey && Career.Current is { } state)
+        {
+            _choosing = true;
+            Chrome.Host.FocusKey(CareerCrewPage.ArticlesRowPrefix + ((int)(state.Hands.ArticlesSigned ?? state.Hands.ArticlesMode)).ToString(CultureInfo.InvariantCulture));
+            return;
+        }
+
+        // A captive's control is the sale's row, so the port turns to its sale for the press.
+        if (OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null)
+        {
+            _port.TurnTo(CareerPortPage.SellPage);
+            _port.Activate(row);
+            return;
+        }
+
+        _crew.Activate(row);
+        if (OriginalWidgets.Indexed(row.Key, CareerCrewPage.ArticlesRowPrefix) is not null)
+        {
+            Close();
+        }
+    }
+
+    /// <summary>Back closes the open choice, signing nothing, then the open file; otherwise it is the router's.</summary>
+    public override bool Back()
+    {
+        if (_choosing)
+        {
+            Close();
+            return true;
+        }
+
+        return ClickOff();
+    }
+
+    /// <summary>A click off every row, on the bare paper or the table, puts the open file away, bringing the recruits back.</summary>
+    public override bool ClickOff()
+    {
+        if (_pickId == null && _captive == null)
+        {
+            return false;
+        }
+
+        (_pickId, _captive) = (null, null);
+        return true;
+    }
+
+    /// <summary>The crew with each member's morale and line, and the Articles. The right page holds the recruits, or the
+    /// pick's file laid over it. A focused choice wears its tag.</summary>
+    public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        var crew = state.Hands.Crew;
+        float left = TextX(right: false), right = TextX(right: true), brig = BrigTop(state);
+        ComposeHeading(layers, CrewHeading(state), right: false);
+        _members.ComposeCount(layers, crew.Count, MemberPitch);
+        _members.ComposeBar(layers, crew.Count, MemberPitch);
+        foreach (int i in _members.Shown(crew.Count, MemberPitch))
+        {
+            float y = _members.Y(i, MemberPitch);
+            if (MoraleCell(state, crew[i]) is { } morale)
+            {
+                layers.Lines.Add(new BoardLine(morale.Text, left, y + 2f, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right,
+                    Colour: morale.Marked ? Alarm : Faded));
+            }
+
+            Write(layers, ListLine(state, crew[i]), left, y + LineDrop, TextWidth, DetailSize, bold: false, crew[i].IsFit ? Faded : Alarm);
+        }
+
+        // The brig against its cells, each captive's faction and ransom at its row's end under the ransom's column head; an
+        // empty brig is left off.
+        var captives = state.Spoils.Captives;
+        if (captives.Count > 0)
+        {
+            Write(layers, string.Format(CultureInfo.InvariantCulture, "THE BRIG, {0} OF {1}", captives.Count, state.Zeppelin.BrigCap), left, brig, TextWidth, DetailSize, bold: true);
+            layers.Lines.Add(new BoardLine("Ransom", left, brig, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+        }
+
+        for (int i = 0; i < captives.Count; i++)
+        {
+            float y = brig + BrigHead + (i * BrigPitch) + 2f;
+            layers.Lines.Add(new BoardLine(CareerWords.Money(captives[i].Ransom), left, y, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+            if ((Factions.Shipped.Of(captives[i].Faction)?.Name ?? captives[i].Faction) is { } faction)
+            {
+                layers.Lines.Add(new BoardLine(faction, left, y, TextWidth - RansomColumn, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+            }
+        }
+
+        Write(layers, "THE ARTICLES", left, ArticlesTop, TextWidth, DetailSize, bold: true);
+        layers.Lines.Add(new BoardLine(WageBillLine(state), left, ArticlesTop, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+        Write(layers, ArticlesLine(state, hint: false), left, ArticlesTop + ArticlesPitch + 3f, TextWidth, DetailSize, bold: false);
+        Write(layers, ArticlesPay(state.Tunes, state.Hands.ArticlesMode), left, ArticlesTop + (2f * ArticlesPitch) + 3f, TextWidth, DetailSize, bold: false, Faded);
+
+        if (Pick(state) is { } pick)
+        {
+            var member = crew[pick];
+            var lines = CrewLines(state, member);
+            ComposeSheet(rows, focus, layers, ("PERSONNEL FILE", InWidth - FireWidth - 8f), member.Name, (CareerWords.Words(member.Role), MoraleCell(state, member)), member,
+                lines.Select((l, k) => (l, !member.IsFit && k == lines.Count - 1)).ToList());
+        }
+        else if (CaptivePick(state) is { } held)
+        {
+            ComposeCaptive(rows, focus, layers, state, held);
+        }
+        else
+        {
+            ComposeRecruits(layers, state, right);
+        }
+
+        // The tag says what a choice pays and the bill it makes. It hangs over the crew above the Articles, which stay readable.
+        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, CareerCrewPage.ArticlesRowPrefix) is { } at
+            && at < ArticlesModes.Length)
+        {
+            var row = rows[focus];
+            var lines = ArticlesTip(state, ArticlesModes[at]);
+            float height = TagHeightFor(lines), top = ArticlesTop - TagPinInset - height;
+            float x = Math.Clamp(row.X + ((row.Width - TagWidth) / 2f), left, left + TextWidth - TagWidth);
+            var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            ComposeTag(tag, x, top, lines, (row.X + row.Width - TagPinInset, row.Y), height);
+            layers.AddPage(tag, 0f);
+        }
+    }
+
+    /// <summary>A member draws as a page's list row, washed while picked. The sheet's own rows draw on its card, and its
+    /// paper draws nothing; every other row is a plaque.</summary>
+    public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (OriginalWidgets.Indexed(row.Key, MemberRowPrefix) is { } member && Career.Current is { } state)
+        {
+            Chrome.ComposeListRow(row, focused, member == Pick(state), layers);
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, CaptiveRowPrefix) is { } captive && Career.Current is { } holding)
+        {
+            Chrome.ComposeListRow(row, focused, captive == CaptivePick(holding), layers);
+            return;
+        }
+
+        if (!OnSheet(row) && row.Key != SheetKey)
+        {
+            Chrome.ComposePlaque(row, focused, layers);
+        }
+    }
+
+    // The recruits under the right page's heading, a block each: the name with the fee before HIRE, the role, wage and
+    // skills under it. HIRE's refusals foot the page.
+    private static void ComposeRecruits(BoardLayers layers, CareerState state, float x)
+    {
+        ComposeHeading(layers, "RECRUITS", right: true);
+        var recruits = state.Voyage.Recruits.Candidates.Take(ShownRecruits).ToList();
+        for (int i = 0; i < recruits.Count; i++)
+        {
+            float y = BodyTop + (i * RecruitPitch);
+            Write(layers, recruits[i].Name, x, y, TextWidth - HireWidth - 90f, RowSize, bold: true);
+            layers.Lines.Add(new BoardLine("fee " + CareerWords.Money(state.Hands.HireFee(recruits[i])), x, y + 2f, TextWidth - HireWidth - 8f, DetailSize, BoardInk.Row,
+                Justify: BoardJustify.Right, Colour: Faded));
+            var lines = RecruitLines(recruits[i]);
+            for (int k = 0; k < lines.Count; k++)
+            {
+                Write(layers, lines[k], x, y + RecruitLinesDrop + (k * RecruitLinePitch), TextWidth, DetailSize, bold: false, Faded);
+            }
+        }
+
+        var refused = recruits.Select(r => HireRefusal(state, r)).OfType<string>().Distinct().ToList();
+        if (refused.Count > 0)
+        {
+            Write(layers, string.Join(". ", refused) + ".", x, RefusalY, TextWidth, DetailSize, bold: false, Alarm);
+        }
+    }
+
+    // A rating's pips, filled to it out of the top rating, and its figure after them.
+    private static void Pips(BoardLayers layers, int rating, float y)
+    {
+        for (int p = 0; p < CrewMember.MaxSkill; p++)
+        {
+            // A thick stroke, which a turned card draws smooth where a fill would step.
+            var tint = p < rating ? Ink : Faded;
+            float x = PipsX + (p * (Pip + PipGap));
+            layers.Strokes.Add(new BoardStroke(x, y + 3f + (Pip / 2f), x + Pip, y + 3f + (Pip / 2f), tint.R, tint.G, tint.B, p < rating ? 1f : 0.25f) { Width = Pip });
+        }
+
+        Write(layers, rating.ToString(CultureInfo.InvariantCulture), PipsX + (CrewMember.MaxSkill * (Pip + PipGap)) + 4f, y, 24f, DetailSize, bold: true);
+    }
+
+    // A faint ruled line across the sheet, as a form's.
+    private static void Rule(BoardLayers layers, float x, float y, float width) =>
+        layers.Strokes.Add(new BoardStroke(x, y, x + width, y, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
+
+    // Whether a row stands on the open file: FIRE and the raises, or a captive's three controls.
+    private static bool OnSheet(OriginalRow row) =>
+        OriginalWidgets.Indexed(row.Key, CareerCrewPage.FireRowPrefix) is not null || OriginalWidgets.Indexed(row.Key, CareerCrewPage.RaiseRowPrefix) is not null
+        || OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null;
+
+    // A captive's file: its name, what it was and the ransom. The skills and terms are those RECRUIT would enlist, pure in
+    // the captive's seed; the tag's recruit and release lines follow. A refused control's words stand in red under them.
+    private void ComposeCaptive(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers, CareerState state, int held)
+    {
+        var captive = state.Spoils.Captives[held];
+        var recruit = captive.Recruit(state.Spoils.CapturedAce(captive), AceNames.Shipped, state.Tunes);
+        var controls = CaptiveLines(Career, state).Skip(3 * held).Take(CaptiveControls.Length).ToList();
+        var tag = controls[0].Tag;
+        var lines = RecruitLines(recruit).Take(1).Concat(tag.Skip(2)).Select(l => (l, false))
+            .Concat(controls.Select((c, k) => c.Why == null ? null : CaptiveControls[k] + ": " + c.Why).OfType<string>().Select(l => (l, true)));
+        float title = InWidth - (CaptiveControls.Length * (CaptiveWidth + CaptiveGap)) - 8f;
+        ComposeSheet(rows, focus, layers, ("CAPTIVE", title), tag[0], (tag[1], ("ransom " + CareerWords.Money(captive.Ransom), false)), recruit, lines.ToList());
+    }
+
+    // A file as a card over the right page: a member's personnel file or a captive's. The photo box and the biography's
+    // rules stand empty for the portraits and biographies to come. Only the career's own figures are written. The
+    // file's rows turn with the card.
+    private void ComposeSheet(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers, (string Text, float Width) title, string name,
+        (string Text, (string Text, bool Marked)? Cell) role, CrewMember member, List<(string Text, bool Alarm)> lines)
+    {
+        var card = Card(SheetTilt, SheetX + (SheetWidth / 2f), SheetY + (SheetHeight / 2f));
+        card.Fills.Add(new BoardFill(SheetX + 3f, SheetY + 4f, SheetWidth, SheetHeight, 0, 0, 0, 0.3f));
+        card.Fills.Add(new BoardFill(SheetX, SheetY, SheetWidth, SheetHeight, Paper.R, Paper.G, Paper.B));
+        card.Fills.Add(new BoardFill(SheetX, SheetY, SheetWidth, SheetHeight, 58, 47, 31, Border: true));
+        Write(card, title.Text, InX, SheetY + 14f, title.Width, DetailSize, bold: true, Faded);
+        Write(card, name, InX, NameY, InWidth, HeadingSize, bold: true);
+        Write(card, role.Text, InX, RoleY, InWidth, DetailSize, bold: false, Faded);
+        if (role.Cell is { } cell)
+        {
+            card.Lines.Add(new BoardLine(cell.Text, InX, RoleY, InWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: cell.Marked ? Alarm : Faded));
+        }
+
+        card.Fills.Add(new BoardFill(InX, PhotoY, PhotoWidth, PhotoHeight, Faded.R, Faded.G, Faded.B, 0.12f));
+        card.Fills.Add(new BoardFill(InX, PhotoY, PhotoWidth, PhotoHeight, Faded.R, Faded.G, Faded.B, Border: true));
+        card.Lines.Add(new BoardLine("PHOTO", InX, BoardLine.InkCentredTop(PhotoY, PhotoHeight, DetailSize), PhotoWidth, DetailSize, BoardInk.Row,
+            Justify: BoardJustify.Center, Colour: Faded));
+        Write(card, "BIOGRAPHY", BioX, PhotoY, InX + InWidth - BioX, DetailSize, bold: true, Faded);
+        for (int k = 1; k <= BioRules; k++)
+        {
+            Rule(card, BioX, PhotoY + 4f + (k * BioRule), InX + InWidth - BioX);
+        }
+
+        Write(card, "SKILLS", InX, StatsHead, InWidth, DetailSize, bold: true, Faded);
+        for (int s = 0; s < StatRows; s++)
+        {
+            float y = StatTop + (s * StatPitch);
+            Rule(card, InX, y + StatPitch - 3f, InWidth);
+            (string Word, int Rating)? stat = member.IsPilot && s < Skills.Length ? (SkillWord(s), member[Skills[s]])
+                : member.IsGroundCrew && s == 0 ? ("Skill", member.Skill) : null;
+            if (stat is { } shown)
+            {
+                Write(card, shown.Word, InX, y + 1f, PipsX - InX - 4f, DetailSize, bold: true);
+                Pips(card, shown.Rating, y);
+            }
+        }
+
+        for (int k = 0; k < lines.Count; k++)
+        {
+            Write(card, lines[k].Text, InX, FileTop + (k * FilePitch), InWidth, DetailSize, bold: false, lines[k].Alarm ? Alarm : null);
+        }
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (OnSheet(rows[i]))
+            {
+                Chrome.ComposePlaque(rows[i], i == focus && !Chrome.Host.DialogOpen, card);
+            }
+        }
+
+        layers.AddPage(card, 0f);
+    }
+
+    // The picked member's index on the crew, or none while no file is open or its member has left.
+    private int? Pick(CareerState state)
+    {
+        int at = state.Hands.Crew.ToList().FindIndex(c => c.Id == _pickId);
+        return _pickId != null && at >= 0 ? at : null;
+    }
+
+    // The picked captive's index in the brig, or none while no captive's file is open or it has left.
+    private int? CaptivePick(CareerState state)
+    {
+        int at = _captive == null ? -1 : state.Spoils.Captives.ToList().IndexOf(_captive);
+        return at >= 0 ? at : null;
+    }
+
+    // The brig's top over the Articles, the list's foot cut above it; the Articles' own top while the brig is empty.
+    private float BrigTop(CareerState state)
+    {
+        int held = state.Spoils.Captives.Count;
+        float top = held == 0 ? ArticlesTop : ArticlesTop - BrigGap - BrigHead - (held * BrigPitch);
+        _members.Cut(top - BrigGap);
+        return top;
+    }
+
+    // Shuts the choice and puts the cursor back on CHANGE.
+    private void Close()
+    {
+        _choosing = false;
+        Chrome.Host.FocusKey(ChangeKey);
+    }
+}

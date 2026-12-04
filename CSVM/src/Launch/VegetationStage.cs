@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Mech3;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -22,9 +24,10 @@ internal sealed class VegetationStage
 
     /// <summary>The stage over one world's <paramref name="clutter"/>, drawn under
     /// <paramref name="plane"/> from <paramref name="textures"/>. The session built
-    /// <paramref name="edgeExtender"/> and keeps it; the stage only follows it, as it does the city's <paramref name="dressing"/>.</summary>
+    /// <paramref name="edgeExtender"/> and keeps it; the stage only follows it, as it does the city's <paramref name="dressing"/>
+    /// and a generated world's <paramref name="stones"/> and <paramref name="trees"/>.</summary>
     public VegetationStage(SessionSpec spec, Node3D plane, TextureArchive? textures, ClutterBuilder? clutter,
-        MapEdgeExtender? edgeExtender, CityDressing? dressing = null)
+        MapEdgeExtender? edgeExtender, CityDressing? dressing = null, GeneratedStones? stones = null, GeneratedTrees? trees = null)
     {
         _spec = spec;
         _plane = plane;
@@ -32,16 +35,26 @@ internal sealed class VegetationStage
         Clutter = clutter;
         _edgeExtender = edgeExtender;
         Dressing = dressing;
+        Stones = stones;
+        Trees = trees;
         long mark = StartupProfile.Mark();
         Dressing?.Follow();
         StartupProfile.Record("dressing", mark);
         mark = StartupProfile.Mark();
+        Trees?.Follow();
+        FollowStones();
         FollowCanopyClumps();
         StartupProfile.Record("vegetation", mark);
     }
 
     /// <summary>The city's block dressing, null where none stands.</summary>
     public CityDressing? Dressing { get; }
+
+    /// <summary>A generated world's stones, null on a chapter's own world.</summary>
+    public GeneratedStones? Stones { get; }
+
+    /// <summary>A generated world's trees, null where none stand.</summary>
+    public GeneratedTrees? Trees { get; }
 
     /// <summary>The world's clutter, null where it has none.</summary>
     public ClutterBuilder? Clutter { get; }
@@ -68,7 +81,9 @@ internal sealed class VegetationStage
         Clutter?.Recut();
         CityGround.Follow();
         Dressing?.Follow();
+        Trees?.Follow();
         _edgeExtender?.FollowClutterFade();
+        FollowStones();
         FollowCanopyClumps();
     }
 
@@ -102,7 +117,10 @@ internal sealed class VegetationStage
     }
 
     /// <summary>The ground cover cards' window follows the panes' cameras.</summary>
-    public void Update(List<Vector3> focusPoints) => GroundCoverCards?.Update(focusPoints);
+    public void Update(List<Vector3> focusPoints)
+    {
+        GroundCoverCards?.Update(focusPoints);
+    }
 
     private static void Drop(Node node)
     {
@@ -159,6 +177,7 @@ internal sealed class VegetationStage
         }
         if (_textures == null || Clutter?.Vegetation is not { } entry)
             return;
+        entry = DebugCrops(entry);
         if (cards && GroundCoverCards == null)
         {
             GroundCoverCards = Mech3.GroundCover.Build(Clutter.Gamez, _textures, Clutter.Mask, entry, _spec.World.Chapter ?? "", Clutter.SwitchedOff(), Clutter.Hangars);
@@ -171,5 +190,34 @@ internal sealed class VegetationStage
             if (GroundCover != null)
                 _plane.AddChild(GroundCover);
         }
+    }
+
+    // The stones show while Rich is on, and the map edge's cells copy them only then.
+    private void FollowStones()
+    {
+        if (Stones == null)
+            return;
+        Stones.Follow();
+        _edgeExtender?.SetStones(Stones.Root.Visible ? Stones : null);
+    }
+
+    // --debug-crops: the profile's wheat picks drawn as the crop rows' cards (rows) or as their own (crossed).
+    private VegetationEntry DebugCrops(VegetationEntry entry)
+    {
+        string[] words = (_spec.Labs.DebugCrops ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if (!words.Contains("rows"))
+            return entry;
+        return new VegetationEntry
+        {
+            Seed = entry.Seed,
+            Mask = entry.Mask,
+            Kinds = entry.Kinds,
+            Sets = entry.Sets,
+            Picks = entry.Picks,
+            Brush = entry.Brush,
+            Buildings = entry.Buildings,
+            Clearance = entry.Clearance,
+            Cover = entry.Cover.Select(c => c.Grows == Mech3.GroundCover.Cover.Wheat ? c with { Grows = Mech3.GroundCover.Cover.Crop } : c).ToList(),
+        };
     }
 }

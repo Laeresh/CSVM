@@ -43,6 +43,13 @@ public static class TestData
     static TestData()
     {
         RepoRoot = FindRepoRoot(AppContext.BaseDirectory);
+
+        // The biome profiles' folder binds here, not in a module initializer: CareerPorts' initializer reads a profile's
+        // chapter, and initializers run in no promised order. Every one of them reads RepoRoot first.
+        Mech3.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
+        Mech3.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "plains_models", "models");
+        Mech3.GeneratedModels.AppalachiaFolder = Path.Combine(RepoRoot, "CSVM", "data", "appalachia_models", "models");
+        Mech3.ForestCover.ModelsFolder = Path.Combine(RepoRoot, "CSVM", "data", "vegetation_models");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;
         MovieRoot = FindMovies();

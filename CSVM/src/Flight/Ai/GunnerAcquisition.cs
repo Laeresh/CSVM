@@ -204,7 +204,7 @@ public sealed class GunnerAcquisition
         // structure target, so the aircraft walk costs nothing on the ordinary aeroplane duel.
         return AiTargetRanking.KeepsStandingTarget(shooter.Position, shooter.Forward,
             attack, AiScorer.Jet,
-            AiTargetRanking.AircraftFirst && rank.IsStructureClass && EnemyAircraftRanks(gunner, shooter),
+            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft && rank.IsStructureClass && EnemyAircraftRanks(gunner, shooter),
             rank);
     }
 
@@ -341,7 +341,7 @@ public sealed class GunnerAcquisition
         // ⚠ Jet is asserted, not derived: the engine picks the scorer off the SHOOTER's own mode.
         // Deriving it would change what a mode plane or heli targets, a claim wanting its own evidence.
         int best = AiTargetRanking.SelectBest(ownPos, ownFwd, attack, AiScorer.Jet,
-            AiTargetRanking.AircraftFirst, _candidates, out score, gunner.PlayersPreferred);
+            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft, _candidates, out score, gunner.PlayersPreferred);
         if (best < 0)
             return null;
         // Only the ranked arm stamps the hold. An assigned primary_target wins outright at every

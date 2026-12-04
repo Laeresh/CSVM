@@ -39,9 +39,21 @@ public static class GroundCover
     /// <summary>The side of the grass card's square texture and the crop card's height; the crop card is twice as wide.</summary>
     public const int ArtSide = 128;
 
+    /// <summary>The wheat card's two quads' angle either side of its row, in radians.</summary>
+    public const float WheatCross = 35f * MathF.PI / 180f;
+
+    /// <summary>A wheat card is whole where the eye's ray meets its face at this cosine or more, and gone by half of it.</summary>
+    public const float WheatEdgeFade = 0.3f;
+
+    /// <summary>Wheat thins card by card across its band: each card dithers out over this share of it, at its own
+    /// random distance. The row lattice then never fades as one regular stripe.</summary>
+    public const float WheatThin = 0.25f;
+
     // Steeper than this (normal Y) is a bank or a wall, which grows no card.
     private const float MinUp = 0.5f;
 
+    // Halfway up the overlays' height window, so the bare ground's flat strips stay in it over a quad's crease.
+    private const float BareLiftM = 0.6f;
 
     // A triangle whose lattice over one cell passes this is a stretched UV map, skipped rather than walked.
     private const long MaxPoints = 1_000_000;
@@ -56,11 +68,23 @@ public static class GroundCover
 
         /// <summary>A meadow grass tuft.</summary>
         Grass,
+
+        /// <summary>A standing small-grain crop: the crop's lattice, each card two quads crossed about the row, so the
+        /// rows hold their body from any heading. It grows no hedge.</summary>
+        Wheat,
     }
 
     /// <summary>Each cover's band, the one place to change it: inside x every card draws, past y none, dithered
     /// between. Camera distance in three dimensions, so a camera y over the ground draws none.</summary>
-    public static Vector2 Band(Cover cover) => cover == Cover.Grass ? new Vector2(160f, 240f) : new Vector2(80f, 120f);
+    public static Vector2 Band(Cover cover) => cover switch
+    {
+        Cover.Grass => new Vector2(160f, 240f),
+        Cover.Wheat => new Vector2(40f, 120f),
+        _ => new Vector2(80f, 120f),
+    };
+
+    /// <summary>Whether a cover grows in rows on its texture's row map.</summary>
+    public static bool InRows(Cover cover) => cover != Cover.Grass;
 
     /// <summary>What a picked texel grows under its brush-mask byte. A bare one (the strip clearance) grows nothing,
     /// and a crop texel over neutral (a hedge line) grows grass. Any other grows the pick.</summary>
@@ -189,12 +213,16 @@ public static class GroundCover
                         continue;
                     if (alongV != null && (g.Surface.AlongV(u, v) != alongV.Value || Unit(h >> 12) > PatchKeep(u, v)))
                         continue;
+                    if (g.Keep < 1f && Unit(Hash((int)i, (int)j, pass + 13)) >= g.Keep)
+                        continue;
                     var under = Under(g.Pick, mask(at.X, at.Z));
                     if (under == null && (only == null || only == g.Pick))
                         bare++;
                     if (under is not { } cover || (only != null && cover != only) || covered?.Invoke(at) == true)
                         continue;
-                    if (Make(g, cover, at, u, v, alongV ?? true, Hash((int)i, (int)j, pass + 7)) is { } card)
+                    // A wheat card reaches a metre along its row, so most of it keeps off an overlay too; C1's crops keep the foot test.
+                    if (Make(g, cover, at, u, v, alongV ?? true, Hash((int)i, (int)j, pass + 7)) is { } card
+                        && (cover != Cover.Wheat || covered == null || !(covered(card.Xf * new Vector3(0.3f, 0f, 0f)) || covered(card.Xf * new Vector3(-0.3f, 0f, 0f)))))
                         into[(int)cover].Add(card);
                 }
             }
@@ -249,7 +277,7 @@ public static class GroundCover
             {
                 surfaces[t.Texture] = surface = SurfaceOf(textures, t.Texture, pick);
             }
-            if (surface == null || Ground.Prepare(t, pick.Grows, surface) is not { } g)
+            if (surface == null || Ground.Prepare(t, pick.Grows, surface, pick.Height, pick.Keep) is not { } g)
                 continue;
             kept++;
             for (int cx = Cell(g.Min.X); cx <= Cell(g.Max.X); cx++)
@@ -267,7 +295,8 @@ public static class GroundCover
         // Every other textured polygon, the overlays a card is kept off.
         var overlays = OverlaysFor(gamez, entry);
         Log.Info("world", $"ground cover: {chapter} {kept} picked triangles over {index.Count} cells of {CellM:0} m from {string.Join(", ", surfaces.Where(s => s.Value != null).Select(s => s.Key))}, crop band {Band(Cover.Crop).X:0}-{Band(Cover.Crop).Y:0} m, grass band {Band(Cover.Grass).X:0}-{Band(Cover.Grass).Y:0} m, indexed in {watch.ElapsedMilliseconds} ms");
-        return new Field(index, overlays, mask, hangars ?? HangarFootprints.None);
+        // A generated world's mask is its density noise, not a brush: its bare patches would clear whole fields.
+        return new Field(index, overlays, gamez.Generated == null ? mask : null, hangars ?? HangarFootprints.None);
     }
 
     /// <summary>A picked texture's <see cref="Surface"/>: the gate and the rows from the authored image, the colour from
@@ -288,9 +317,11 @@ public static class GroundCover
     }
     /// <summary>The polygons both covers keep off: every textured world triangle <paramref name="entry"/>'s <c>cover</c>
     /// does not pick: rails, roads, aprons and decals over the picked ground. Transitions are exempt, as for the added
-    /// stamps (<see cref="VegetationGround.IsTransition"/>), since C1's forest-edge blends lie over its fields.</summary>
+    /// stamps (<see cref="VegetationGround.IsTransition"/>), since C1's forest-edge blends lie over its fields. A generated
+    /// world's tracks and yards are painted passes on the field's own polygons, so its grid adds them (<see cref="GeneratedWorld.Grid.Bare"/>).</summary>
     public static VegetationGround.Overlays OverlaysFor(GameZ gamez, VegetationEntry entry, string worldName = "world1") =>
-        VegetationGround.OverlaysOn(gamez, tex => entry.CoverFor(tex) != null || VegetationGround.IsTransition(tex), worldName);
+        new(VegetationGround.Painted(gamez, tex => !(entry.CoverFor(tex) != null || VegetationGround.IsTransition(tex)), worldName)
+            .Concat(gamez.Generated?.Bare(VegetationGround.OverlayReachM, BareLiftM) ?? Array.Empty<Vector3>()).ToArray());
 
     private static int Cell(float v) => (int)MathF.Floor(v / CellM);
 
@@ -308,7 +339,7 @@ public static class GroundCover
         Basis basis;
         if (cover == Cover.Grass)
         {
-            float yaw = (float)(Unit(h) * Math.Tau), s = 0.75f + (0.5f * (float)Unit(h >> 4));
+            float yaw = (float)(Unit(h) * Math.Tau), s = (0.75f + (0.5f * (float)Unit(h >> 4))) * g.Height;
             var x = InPlane(new Vector3(MathF.Cos(yaw), 0f, -MathF.Sin(yaw)), n);
             var z = InPlane(new Vector3(MathF.Sin(yaw), 0f, MathF.Cos(yaw)), n);
             basis = new Basis(x * (GrassWidthM * s), Vector3.Up * (GrassHeightM * s), z * (GrassWidthM * s));
@@ -319,7 +350,7 @@ public static class GroundCover
             var across = InPlane(new Vector3(-row.Z, 0f, row.X).Normalized(), n);
             uint a = Hash((int)h, 1, 2), b = Hash((int)h, 3, 4);
             float patch = 0.8f + (0.35f * (float)Unit(Hash((int)Math.Floor(u * Patches), (int)Math.Floor(v * Patches), 0x4E16)));
-            float tall = CropHeightM * patch * (0.85f + (0.3f * (float)Unit(a)));
+            float tall = CropHeightM * g.Height * patch * (0.85f + (0.3f * (float)Unit(a)));
             float length = CropStepM * (1f + (0.5f * (float)Unit(a >> 8))) * ((b & 1) == 0 ? 1f : -1f);
             var lean = ((row * ((float)Unit(b >> 4) - 0.5f)) + (across * ((float)Unit(b >> 12) - 0.5f))) * (0.2f * tall);
             basis = new Basis(row * length, (Vector3.Up * tall) + lean, across * (0.6f + (0.8f * (float)Unit(a >> 16))));
@@ -408,10 +439,20 @@ public static class GroundCover
                 Quad(-half, half, half + Vector3.Up, -half + Vector3.Up);
             }
         }
-        else
+        else if (cover == Cover.Crop)
         {
             foreach (float lean in new[] { 0.18f, -0.18f })
                 Quad(new Vector3(-0.5f, 0f, 0f), new Vector3(0.5f, 0f, 0f), new Vector3(0.5f, 1f, lean), new Vector3(-0.5f, 1f, lean));
+        }
+        else
+        {
+            // Crossed at WheatCross either side of the row, and still a metre along it, so no heading sees only edges.
+            float tan = MathF.Tan(WheatCross);
+            foreach (float k in new[] { tan, -tan })
+            {
+                var half = new Vector3(0.5f, 0f, 0.5f * k);
+                Quad(-half, half, half + Vector3.Up, -half + Vector3.Up);
+            }
         }
         return st.Commit();
     }
@@ -427,6 +468,9 @@ public static class GroundCover
         material.SetShaderParameter("card_tex", TextureUpload.Create(image));
         material.SetShaderParameter("cover_band", Band(cover));
         material.SetShaderParameter("sway", cover == Cover.Grass ? 3f : 1.5f);
+        // A wheat card seen edge on reads as a solid slab, so it dithers out there; its crossed twin faces the eye.
+        material.SetShaderParameter("edge_fade", cover == Cover.Wheat ? WheatEdgeFade : 0f);
+        material.SetShaderParameter("thin", cover == Cover.Wheat ? WheatThin : 0f);
         return material;
     }
 
@@ -441,6 +485,8 @@ public static class GroundCover
         uniform sampler2D card_tex : filter_linear_mipmap, repeat_enable;
         uniform vec2 cover_band;
         uniform float sway = 1.0;
+        uniform float edge_fade = 0.0;
+        uniform float thin = 0.0;
 
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
@@ -454,6 +500,12 @@ public static class GroundCover
         void vertex() {
             vec3 origin = MODEL_MATRIX[3].xyz;
             v_alpha = clamp((cover_band.y - distance(origin, CAMERA_POSITION_WORLD)) / max(cover_band.y - cover_band.x, 1.0), 0.0, 1.0);
+            if (thin > 0.0) {
+                vec3 p3 = fract(origin.xzx * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                float h = fract((p3.x + p3.y) * p3.z);
+                v_alpha = clamp((v_alpha - h * (1.0 - thin)) / thin, 0.0, 1.0);
+            }
         {{ClutterBuilder.LeanLines}}    vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             world += vec3(breeze.x, 0.0, breeze.y) * (lean * sway * (world.y - origin.y));
             world = mix(origin, world, step(0.004, v_alpha));
@@ -466,6 +518,12 @@ public static class GroundCover
         void fragment() {
             if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
                 discard;
+            }
+            if (edge_fade > 0.0) {
+                vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+                if (!csky_clutter_dither_keep(FRAGCOORD.yx, smoothstep(0.5 * edge_fade, edge_fade, abs(dot(face, normalize(VERTEX)))))) {
+                    discard;
+                }
             }
             vec4 card = texture(card_tex, UV);
             ALBEDO = COLOR.rgb * (card.r * 2.0);
@@ -641,6 +699,12 @@ public static class GroundCover
 
         public Cover Pick { get; }
 
+        /// <summary>The pick's height scale and the share of lattice points that grow (<see cref="CoverPick"/>).</summary>
+        public float Height { get; private init; } = 1f;
+
+        /// <inheritdoc cref="Height"/>
+        public float Keep { get; private init; } = 1f;
+
         public Surface Surface { get; }
 
         /// <summary>The up-facing unit normal.</summary>
@@ -666,7 +730,7 @@ public static class GroundCover
 
         /// <summary>The triangle ready to place on, null when it faces steeper than a bank or is degenerate in
         /// either space.</summary>
-        public static Ground? Prepare(CoverTriangle t, Cover pick, Surface surface)
+        public static Ground? Prepare(CoverTriangle t, Cover pick, Surface surface, float height = 1f, float keep = 1f)
         {
             var n = (t.B - t.A).Cross(t.C - t.A);
             if (n.LengthSquared() < 1e-8f)
@@ -675,7 +739,7 @@ public static class GroundCover
             n = n.Y < 0f ? -n : n;
             if (n.Y < MinUp || Solve(t.UvA, t.UvB, t.UvC) is not { } uv || Solve(new(t.A.X, t.A.Z), new(t.B.X, t.B.Z), new(t.C.X, t.C.Z)) is not { } xz)
                 return null;
-            return new Ground(t, pick, surface, n, uv.A, uv.B, xz.A, xz.B);
+            return new Ground(t, pick, surface, n, uv.A, uv.B, xz.A, xz.B) { Height = height, Keep = keep };
         }
 
         /// <summary>The texture coordinate at a world XZ on the triangle's plane, extrapolated off it.</summary>
@@ -725,14 +789,15 @@ public static class GroundCover
     /// and built again draws the same cards.</summary>
     public sealed class Field
     {
-        private static readonly Cover[] BothCovers = { Cover.Crop, Cover.Grass };
+        private static readonly Cover[] BothCovers = { Cover.Crop, Cover.Grass, Cover.Wheat };
         private readonly Dictionary<(int X, int Z), List<Ground>> _index;
         private readonly VegetationGround.Overlays _overlays;
         private readonly VegetationMask? _mask;
         private readonly HangarFootprints _hangars;
-        private readonly ArrayMesh[] _meshes = { CardMesh(Cover.Crop), CardMesh(Cover.Grass) };
-        private readonly ShaderMaterial[] _materials = { Material(Cover.Crop), Material(Cover.Grass) };
+        private readonly ArrayMesh[] _meshes = BothCovers.Select(CardMesh).ToArray();
+        private readonly ShaderMaterial[] _materials = BothCovers.Select(Material).ToArray();
         private readonly Dictionary<((int X, int Z) Cell, Cover Cover), MultiMeshInstance3D?> _live = new();
+        private readonly Cover[] _covers;
 
         // Each indexed cell's lowest and highest triangle height, taken once at load.
         private readonly Dictionary<(int X, int Z), (float Lo, float Hi)> _span;
@@ -748,6 +813,9 @@ public static class GroundCover
         {
             _index = index;
             _span = index.ToDictionary(c => c.Key, c => (c.Value.Min(g => g.Min.Y), c.Value.Max(g => g.Max.Y)));
+            // A crop's hedge lines grow grass, so crop ground builds grass cells too.
+            var picks = index.Values.SelectMany(l => l).Select(g => g.Pick).ToHashSet();
+            _covers = BothCovers.Where(c => picks.Contains(c) || (c == Cover.Grass && picks.Contains(Cover.Crop))).ToArray();
             _overlays = overlays;
             _mask = mask;
             _hangars = hangars;
@@ -784,7 +852,7 @@ public static class GroundCover
             wanted.Clear();
             _keep.Clear();
             _gone.Clear();
-            foreach (var cover in BothCovers)
+            foreach (var cover in _covers)
             {
                 float far = Band(cover).Y;
                 Near(focuses, far + CellM);
@@ -818,7 +886,7 @@ public static class GroundCover
             else if (!_settled && wanted.Count > 0)
             {
                 _settled = true;
-                Log.Info("world", $"ground cover: {Cells} cells built, {Draws.Count()} draws, crop {Instances(Cover.Crop)} and grass {Instances(Cover.Grass)} cards, {Bare} lattice points bare under the mask, {CardsOffHangars} cards off hangars");
+                Log.Info("world", $"ground cover: {Cells} cells built, {Draws.Count()} draws, crop {Instances(Cover.Crop)}, wheat {Instances(Cover.Wheat)} and grass {Instances(Cover.Grass)} cards, {Bare} lattice points bare under the mask, {CardsOffHangars} cards off hangars");
             }
         }
 
@@ -862,15 +930,14 @@ public static class GroundCover
         // grass build walks the crop triangles too.
         private MultiMeshInstance3D? BuildCell((int X, int Z) cell, Cover cover)
         {
-            var cards = new[] { new List<Card>(), new List<Card>() };
+            var cards = BothCovers.Select(_ => new List<Card>()).ToArray();
             float x0 = cell.X * CellM, z0 = cell.Z * CellM;
             var tris = _index[cell];
             foreach (var g in tris)
             {
-                if (cover == Cover.Crop && g.Pick != Cover.Crop)
+                if (cover == Cover.Grass ? g.Pick == Cover.Wheat : g.Pick != cover)
                     continue;
-                Bare += Place(g, x0, z0, CellM, (x, z) => _mask?.TexelAt(x, z) ?? VegetationMask.NeutralByte, cards,
-                    at => OnHangar(at) || _overlays.Covers(at), cover);
+                Bare += Place(g, x0, z0, CellM, (x, z) => _mask?.TexelAt(x, z) ?? VegetationMask.NeutralByte, cards, at => OnHangar(at) || _overlays.Covers(at), cover);
             }
             var list = cards[(int)cover];
             if (list.Count == 0)

@@ -1,0 +1,897 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3;
+using CSVM.Session.InstantAction;
+using Godot;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// Turns a contract and a chapter's site catalogue into a <see cref="MissionSpec"/>. Every draw
+/// comes from the contract's seed, so one contract always yields one mission. The threat rating
+/// becomes an opposition budget in hangar dollars, and enemies are bought against it at their
+/// hangar price times a skill factor. A third of the air budget is held back as one reserve wave.
+/// Answers null when the catalogue lacks the sites the job needs.
+/// </summary>
+public static class MissionGenerator
+{
+    public const string FlakPrefab = "flak_battery";
+
+    /// <summary>The dice stream the ambush is bought on. ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string AmbushStream = "ambush";
+
+    /// <summary>The dice stream third parties are drawn on, keyed by <see cref="ThirdParty"/>. ⚠ Never
+    /// <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string ThirdStream = "third";
+
+    /// <summary>The dice stream an assault's or a raid's escort floor is bought on
+    /// (<see cref="CareerTunes.MinHullEscortOverThreat"/>). ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string HullEscortStream = "hull-escort";
+
+    /// <summary>The dice stream a sortie's pad sizes are drawn on (<see cref="PadsFor"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string PadStream = "pads";
+
+    /// <summary>The dice stream a sortie's settlement is drawn on (<see cref="SettlementFor"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string SettlementStream = "settlements";
+
+    /// <summary>The dice stream a raid's first wave draws its side of the approach on (<see cref="CareerTunes.RaidArcDeg"/>). ⚠ Never
+    /// <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string RaidStream = "raid-side";
+
+    /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
+    public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
+
+    /// <summary>The most wingman seats a sortie offers.</summary>
+    public const int MaxWingmen = 3;
+
+    /// <summary>The prefab ids a strike places. Phase 1 places supply dumps only: Hawaii ships no
+    /// destructible fuel tank, so a fuel depot waits for a chapter that does.</summary>
+    public static readonly string[] TargetPrefabs = { "supply_dump" };
+
+    /// <summary>
+    /// One enemy plane's value before skill: its airframe, the middle engine and the stock armour,
+    /// at the decoded hangar prices. Guns are left out, because the stock fit is data the session
+    /// reads (<c>CSVM/data/stock_loadouts.json</c>); every airframe's guns cost a few hundred dollars.
+    /// </summary>
+    public static int PlaneValue(int airframe) =>
+        HangarEconomy.Airframes[airframe].Cost
+        + HangarEconomy.EngineLine(airframe, 1).Cost
+        + (HangarEconomy.StockArmourUnits[airframe] * HangarEconomy.ArmourUnitCost);
+
+    /// <summary>The flat base pad sizes <paramref name="contract"/>'s sortie asks a generated world for (PLAN-generated-biomes
+    /// C15). A strike asks one or two of different sizes, a ground defence one small or medium. Every other job asks none: no
+    /// ground target stands in it. A catalogue with no pads (a chapter's world) flies the request as it flew before.</summary>
+    public static IReadOnlyList<GeneratedWorld.PadSize> PadsFor(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        var dice = CareerDice.For(contract.Seed, PadStream);
+        int first = dice.Range(0, 0, 2);
+        return contract.Job switch
+        {
+            JobType.Strike => dice.Range(1, 0, 1) == 0
+                ? new[] { (GeneratedWorld.PadSize)first }
+                : new[] { (GeneratedWorld.PadSize)first, (GeneratedWorld.PadSize)((first + 1 + dice.Range(2, 0, 1)) % 3) },
+            JobType.GroundDefence => new[] { (GeneratedWorld.PadSize)dice.Range(3, 0, 1) },
+            _ => Array.Empty<GeneratedWorld.PadSize>(),
+        };
+    }
+
+    /// <summary>The settlement <paramref name="contract"/>'s sortie names on <paramref name="catalogue"/>, null for the pads or the
+    /// ground as before. A strike draws a pirate base, a town or neither, each kind the catalogue offers as likely; a ground defence a
+    /// town or neither. Every other job, and a catalogue with no settlement (every chapter, the desert and the islands), names none.</summary>
+    public static SettlementSite? SettlementFor(Contract contract, SiteCatalogue catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        string[] wanted = contract.Job switch
+        {
+            JobType.Strike => new[] { GeneratedSettlements.Base, GeneratedSettlements.Town },
+            JobType.GroundDefence => new[] { GeneratedSettlements.Town },
+            _ => Array.Empty<string>(),
+        };
+        var kinds = wanted.Where(k => catalogue.Settlements.Any(s => s.Kind == k)).ToList();
+        if (kinds.Count == 0)
+        {
+            return null;
+        }
+
+        var dice = CareerDice.For(contract.Seed, SettlementStream);
+        int kind = dice.Range(0, 0, kinds.Count);
+        if (kind == kinds.Count)
+        {
+            return null;
+        }
+
+        var offered = catalogue.Settlements.Where(s => s.Kind == kinds[kind]).ToList();
+        return offered[dice.Range(1, 0, offered.Count - 1)];
+    }
+
+    /// <summary>The yaw in degrees that noses an aircraft at <paramref name="from"/> toward
+    /// <paramref name="to"/>, in the spawn convention: yaw 0 faces -Z.</summary>
+    public static float HeadingTo(Vector3 from, Vector3 to) =>
+        Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
+
+    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
+    /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
+    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
+    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
+        DefenceKind defence = DefenceKind.Ambush)
+    {
+        tunes ??= CareerTunes.Default;
+        var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
+        if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
+        {
+            return Rebels(contract, catalogue, wingmen, tunes, draw);
+        }
+
+        return (contract.Job switch
+        {
+            JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
+            JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw, defence, ace),
+            JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Duel => Duel(contract, catalogue, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
+            JobType.ZeppelinAssault => catalogue.Assault is { } target
+                ? Escorted(contract, target, wingmen, tunes, draw, new(ObjectiveKind.DestroyZeppelin, true), new(ObjectiveKind.DestroyCannons, false))
+                : null,
+            JobType.CargoRaid => catalogue.Cargo is { } transport
+                ? Escorted(contract, transport, wingmen, tunes, draw, new MissionObjective(ObjectiveKind.CaptureCargo, true))
+                : null,
+            // B14: the client defence's raid on the client's hull, which flies its route; keeping it alive is the one primary.
+            JobType.Escort => catalogue.Client is { } client
+                ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client, Objectives = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) } }
+                : null,
+            JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
+            _ => Strike(contract, catalogue, wingmen, tunes, draw),
+        }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
+    }
+
+    /// <summary><paramref name="spec"/> with every first-wave enemy, the planes live at the start, moved clear of a launch at
+    /// <paramref name="launch"/> nosed at <paramref name="headingDeg"/>. A raid's (<see cref="IsRaid"/>) is first moved out along
+    /// its bearing from the centre until it reaches the centre <see cref="CareerTunes.RaidHeadStartSeconds"/> after the gang could.
+    /// Then any enemy inside <see cref="CareerTunes.SpawnClearance"/> of the launch steps away from it until clear, nosed at the centre,
+    /// except a guard on the target's <see cref="CareerTunes.DefenderRing"/>.
+    /// So does one in the tail cone (<see cref="CareerTunes.TailConeDeg"/> within <see cref="CareerTunes.TailConeDistance"/>). A duel's and a rebel's head-on layouts stand as placed. Draws nothing.</summary>
+    public static MissionSpec ClearSpawns(MissionSpec spec, Vector3 launch, float headingDeg, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        if (spec.Job == JobType.Duel)
+        {
+            return spec;
+        }
+
+        float h = Mathf.DegToRad(headingDeg);
+        var forward = new Vector3(-MathF.Sin(h), 0f, -MathF.Cos(h));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        float head = spec.Job == JobType.GroundDefence ? tunes.GroundDefenceHeadStartSeconds : tunes.RaidHeadStartSeconds;
+        float lead = Flat(launch - spec.Centre).Length() + (head * tunes.CruiseSpeed);
+        bool raid = IsRaid(spec.Job);
+        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 ? e : Clear(e)).ToList() };
+
+        EnemyFlight Clear(EnemyFlight e)
+        {
+            var at = e.Position;
+            var outward = Flat(at - spec.Centre);
+            if (raid && outward.Length() < lead && outward.LengthSquared() > 1f)
+            {
+                at = new Vector3(spec.Centre.X, at.Y, spec.Centre.Z) + (outward.Normalized() * lead);
+            }
+
+            // A guard on the target's ring may stand near the launch, never behind it.
+            bool guard = !raid && Flat(e.Position - spec.Centre).Length() <= tunes.DefenderRing + 1f;
+            if (guard && Blocked(at, guard) && SlideOnRing(e) is { } slid)
+            {
+                return slid;
+            }
+
+            // 100 m steps directly away from the launch: out of the bubble, and out of the tail cone past its reach.
+            for (int step = 0; step < 200 && Blocked(at, guard); step++)
+            {
+                var away = Flat(at - launch);
+                at += (away.LengthSquared() > 1f ? away.Normalized() : forward) * 100f;
+            }
+
+            return at == e.Position ? e : e with { Position = at, HeadingDeg = HeadingTo(at, spec.Centre) };
+        }
+
+        // A guard in the tail cone moves round its ring, 10 degrees a step either way, to the nearest clear slot.
+        EnemyFlight? SlideOnRing(EnemyFlight e)
+        {
+            var off = Flat(e.Position - spec.Centre);
+            for (int step = 1; step <= 18; step++)
+            {
+                foreach (int sign in new[] { 1, -1 })
+                {
+                    var turned = off.Rotated(Vector3.Up, Mathf.DegToRad(10f * step * sign));
+                    var at = new Vector3(spec.Centre.X + turned.X, e.Position.Y, spec.Centre.Z + turned.Z);
+                    if (!Blocked(at, guard: true))
+                    {
+                        return e with { Position = at, HeadingDeg = Mathf.RadToDeg(MathF.Atan2(turned.X, turned.Z)) + 90f };
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        bool Blocked(Vector3 at, bool guard)
+        {
+            var off = Flat(at - launch);
+            float d = off.Length();
+            return (!guard && d < tunes.SpawnClearance) || (d < tunes.TailConeDistance && -off.Dot(forward) > d * cone);
+        }
+    }
+
+    /// <summary>Whether <paramref name="job"/> flies <see cref="Raid"/>: raiders flying in on a centre the gang defends.</summary>
+    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence;
+
+    /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
+    /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, 200 m aside.</summary>
+    public static MissionSpec WithCameraPlane(MissionSpec spec, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var at = spec.PlayerStart + (back * 300f) + (new Vector3(-back.Z, 0f, back.X) * 200f);
+        var camera = new EnemyFlight(tunes.CameraPlaneAirframe, SkillTier.Rookie, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, 0,
+            Team: AimAssist.PlayerTeam, Camera: true);
+        return spec with { ThirdParties = spec.ThirdParties.Append(camera).ToList() };
+    }
+
+    /// <summary><paramref name="spec"/> with the contract's rolled ambush (B17) appended as an
+    /// <see cref="EnemyWave.Ambush"/> wave of at least one plane. It is bought on top of the budget:
+    /// the <see cref="CareerTunes.AmbushThreatShift"/> skulls a revealed ambush adds to the threat. It
+    /// waits at the flight's start, <see cref="CareerTunes.AmbushHeight"/> above it. Its draws are its
+    /// own stream's, so every other enemy stays as generated. Its planes are <paramref name="target"/>'s.</summary>
+    public static MissionSpec WithAmbush(MissionSpec spec, CareerTunes? tunes = null, string? target = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        int money = tunes.AmbushThreatShift * tunes.BudgetPerSkull;
+        var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+        Buy(bought, money, EnemyWave.Ambush, alwaysOne: true, spec.Threat, EnemyAirframes(target, spec.Threat, tunes), tunes,
+            new Draws(CareerDice.For(spec.Seed, AmbushStream)));
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var ambush = bought.Select((b, i) =>
+        {
+            // Abreast across the line to the centre, 200 m apart, as a raid's first wave.
+            var at = spec.PlayerStart + new Vector3(-back.Z, 0f, back.X) * (200f * i);
+            at.Y = Mathf.Max(spec.PlayerStart.Y, spec.Centre.Y) + tunes.AmbushHeight;
+            return new EnemyFlight(b.Airframe, b.Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Ambush, b.Value);
+        }).ToList();
+        return spec with
+        {
+            Enemies = spec.Enemies.Concat(ambush).ToList(),
+            Budget = spec.Budget + money,
+            Spent = spec.Spent + ambush.Sum(e => e.Value),
+        };
+    }
+
+    /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (living-sky B11 and decision 6) in
+    /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/> unless <paramref name="huntersQuiet"/>, and hunters after
+    /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
+    /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
+    /// carries it. A duel, a base defence and a mutiny take none.</summary>
+    public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
+        CareerTunes? tunes = null, RolledAce? rivalAce = null, bool huntersQuiet = false)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(contract);
+        tunes ??= CareerTunes.Default;
+        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny)
+        {
+            return spec;
+        }
+
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var side = new Vector3(-back.Z, 0f, back.X);
+        var flights = new List<EnemyFlight>();
+        double hunters = heat < Heat.HuntersLine || huntersQuiet ? 0.0
+            : tunes.HunterChanceAtLine + ((tunes.HunterChanceAtMax - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
+        // The hunters follow the flight in; the pirate hunters come from the far side, the rival across the line.
+        Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.HunterDistance));
+        bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;
+        Party(ThirdParty.PirateHunters, gangTarget && fame >= tunes.PirateHunterFame ? tunes.PirateHunterChance : 0.0,
+            null, AimAssist.PlayerTeam, spec.Centre - (back * tunes.StartDistance));
+        Party(ThirdParty.Rival, rival != null && rival != contract.TargetFaction && grudge >= tunes.RivalGrudgeLine ? (double)grudge / Rival.MaxGrudge : 0.0,
+            rival, ThirdTeam, spec.Centre + (side * tunes.StartDistance));
+        // Support joins 300 m behind the flight's start, so it forms up on the captain.
+        Party(ThirdParty.Support, contract.Support && contract.EmployerFaction != null ? 1.0 : 0.0, contract.EmployerFaction, AimAssist.PlayerTeam,
+            spec.PlayerStart + (back * 300f));
+        return flights.Count == 0 ? spec : spec with { ThirdParties = flights, RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
+
+        // One party on its own key: the chance first, then a hunter's security company, then its planes.
+        void Party(ThirdParty kind, double chance, string? faction, int team, Vector3 from)
+        {
+            var draw = new Draws(CareerDice.For(spec.Seed, ThirdStream, (int)kind));
+            if (chance <= 0.0 || draw.Unit() >= chance)
+            {
+                return;
+            }
+
+            if (kind is ThirdParty.Hunters or ThirdParty.PirateHunters)
+            {
+                var companies = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany && f.Id != contract.EmployerFaction && f.Id != contract.TargetFaction).ToList();
+                faction = companies.Count == 0 ? null : companies[draw.Range(0, companies.Count - 1)].Id;
+            }
+
+            var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+            int money = (int)(spec.Threat * tunes.BudgetPerSkull * tunes.ThirdBudgetShares[(int)kind]);
+            Buy(bought, money, EnemyWave.Third, alwaysOne: true, spec.Threat, EnemyAirframes(faction, spec.Threat, tunes), tunes, draw);
+            var line = new Vector3(spec.Centre.X - from.X, 0f, spec.Centre.Z - from.Z).Normalized();
+            var across = new Vector3(-line.Z, 0f, line.X);
+            for (int i = 0; i < bought.Count; i++)
+            {
+                // Abreast across the line to the centre, 200 m apart, as a raid's first wave. A rival's ace flies in the first plane's place.
+                // Hunters fan out evenly on HunterArcDeg either side of the flight's tail, HunterDistance from its start.
+                var at = from + (across * (200f * i));
+                if (kind == ThirdParty.Hunters)
+                {
+                    float fan = bought.Count == 1 ? 0f : Mathf.DegToRad(tunes.HunterArcDeg) * ((2f * i / (bought.Count - 1)) - 1f);
+                    float tail = MathF.Atan2(back.X, back.Z) + fan;
+                    at = spec.PlayerStart + (new Vector3(MathF.Sin(tail), 0f, MathF.Cos(tail)) * tunes.HunterDistance);
+                }
+
+                at.Y = spec.PlayerStart.Y;
+                bool lead = i == 0 && kind == ThirdParty.Rival && rivalAce != null;
+                var (airframe, skill, value) = lead ? (rivalAce!.Airframe, SkillTier.Ace, rivalAce.Value) : (bought[i].Airframe, bought[i].Skill, bought[i].Value);
+                flights.Add(new EnemyFlight(airframe, skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, value,
+                    Ace: lead, Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind]));
+            }
+        }
+    }
+
+    /// <summary><paramref name="spec"/> with the employer's double-cross flight (living-sky B13 and decision 9) in
+    /// <see cref="MissionSpec.ThirdParties"/>: <paramref name="employer"/>'s planes on the enemy team, in
+    /// <see cref="EnemyWave.DoubleCross"/>. They are bought from <see cref="CareerTunes.DoubleCrossBudgetShare"/> of the
+    /// budget on <see cref="ContractModifiers.CrossStream"/>. They wait across the centre from where a rival comes.</summary>
+    public static MissionSpec WithDoubleCross(MissionSpec spec, string? employer, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+        int money = (int)(spec.Threat * tunes.BudgetPerSkull * tunes.DoubleCrossBudgetShare);
+        Buy(bought, money, EnemyWave.DoubleCross, alwaysOne: true, spec.Threat, EnemyAirframes(employer, spec.Threat, tunes), tunes,
+            new Draws(CareerDice.For(spec.Seed, ContractModifiers.CrossStream, 1)));
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var from = spec.Centre - (new Vector3(-back.Z, 0f, back.X) * tunes.StartDistance);
+        var cross = bought.Select((b, i) =>
+        {
+            var at = from + (back * (200f * i));
+            at.Y = spec.PlayerStart.Y;
+            return new EnemyFlight(b.Airframe, b.Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.DoubleCross, b.Value, Faction: employer);
+        }).ToList();
+        return spec with { ThirdParties = spec.ThirdParties.Concat(cross).ToList() };
+    }
+
+    /// <summary>The stock airframes an enemy of a <paramref name="threat"/> contract against faction
+    /// <paramref name="target"/> is drawn from, each as likely. They are the faction's own
+    /// (<see cref="Factions.AirframesOf"/>), else those <see cref="CareerTunes.UnlockedByThreat"/> unlocks.</summary>
+    public static IReadOnlyList<int> EnemyAirframes(string? target, int threat, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var own = Factions.Shipped.AirframesOf(target);
+        int reach = CareerTunes.AtLevel(tunes.UnlockedByThreat, threat);
+        return own.Count > 0 ? own : Enumerable.Range(0, HangarEconomy.Airframes.Length).Where(id => HangarEconomy.Airframes[id].Availability <= reach).ToList();
+    }
+
+    // B12, B11: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
+    // The rest buys its escort, a ring about the hull, and the reserve, which stands in for its hangar.
+    private static MissionSpec Escorted(Contract contract, ZeppelinSite hull, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives)
+    {
+        var centre = hull.Position;
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract, tunes, draw);
+        int escorts = bought.Count(b => b.Wave == EnemyWave.Initial);
+
+        // #433: the hull's cost leaves a low threat's escort a single plane. The floor tops the escort up past the
+        // budget, after the bought ones, on a stream of its own.
+        var floor = new Draws(CareerDice.For(contract.Seed, HullEscortStream));
+        var airframes = EnemyAirframes(contract.TargetFaction, contract.Threat, tunes);
+        for (; escorts < contract.Threat + tunes.MinHullEscortOverThreat; escorts++)
+        {
+            bought.Insert(escorts, BuyOne(contract.Threat, airframes, EnemyWave.Initial, tunes, floor));
+        }
+
+        var placed = new List<EnemyFlight>();
+        foreach (var (airframe, skill, value, wave) in bought)
+        {
+            if (wave == EnemyWave.Initial)
+            {
+                float angle = (float)(Math.Tau * placed.Count / escorts);
+                var at = centre + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
+                at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+                placed.Add(new EnemyFlight(airframe, skill, at, Mathf.RadToDeg(angle) + 90f, null, wave, value));
+            }
+            else
+            {
+                placed.Add(Reserve(airframe, skill, value, centre, bearing, tunes));
+            }
+        }
+
+        var spec = Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives.ToList(), ReserveTrigger.TimeElapsed, budget, tunes);
+        return spec with { EnemyZeppelin = hull, Spent = spec.Spent + tunes.ZeppelinHullValue };
+    }
+
+    // Patrol-shaped: the ace leads the first wave on a route. Its escort is bought from the budget
+    // the ace leaves, so a costly ace may fly alone.
+    private static MissionSpec? Bounty(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, RolledAce ace)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var route = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)];
+        var centre = route.Centre;
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var lead = route.Points[0];
+        var at = new Vector3(lead.X, Mathf.Max(lead.Y, tunes.MinStartAltitude), lead.Z);
+        var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), route.Net, EnemyWave.Initial, ace.Value, Ace: true) };
+        int onRoute = 1;
+        foreach (var (airframe, skill, value, wave) in BuyAir(Math.Max(0, budget - ace.Value), contract, tunes, draw, initialAlwaysOne: false))
+        {
+            if (wave == EnemyWave.Initial)
+            {
+                var p = route.Points[onRoute++ % route.Points.Count];
+                var escortAt = new Vector3(p.X, Mathf.Max(p.Y, tunes.MinStartAltitude), p.Z);
+                placed.Add(new EnemyFlight(airframe, skill, escortAt, HeadingTo(escortAt, centre), route.Net, wave, value));
+            }
+            else
+            {
+                placed.Add(Reserve(airframe, skill, value, centre, bearing, tunes));
+            }
+        }
+
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyAce, true) };
+        if (placed.Count(e => e.Wave == EnemyWave.Initial) > 1)
+        {
+            objectives.Add(new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Initial));
+        }
+
+        if (placed.Any(e => e.Wave == EnemyWave.Reserve))
+        {
+            objectives.Add(new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve));
+        }
+
+        return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes) with { Ace = ace };
+    }
+
+    // One plane each and no wingmen: the captain and the ace start DuelDistance apart over a route's
+    // centre, head-on at one altitude. The guns-only rule is the director's.
+    private static MissionSpec? Duel(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw, RolledAce ace)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var centre = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)].Centre;
+        centre.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        float bearing = (float)(draw.Unit() * Math.Tau);
+        var half = new Vector3(tunes.DuelDistance * 0.5f * MathF.Sin(bearing), 0f, tunes.DuelDistance * 0.5f * MathF.Cos(bearing));
+        var start = centre + half;
+        var at = centre - half;
+        var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), null, EnemyWave.Initial, ace.Value, Ace: true) };
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyAce, true) };
+        return Spec(contract, centre, start, HeadingTo(start, centre), 0, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed,
+            contract.Threat * tunes.BudgetPerSkull, tunes) with
+        { Ace = ace };
+    }
+
+    // B16: the gang's own planes against it, laid out as a duel. The rebels wait abreast, 200 m apart,
+    // their airframe the director's from each seat's build. A pilot duel flies one and no wingmen.
+    private static MissionSpec? Rebels(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var centre = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)].Centre;
+        centre.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        float bearing = (float)(draw.Unit() * Math.Tau);
+        var half = new Vector3(tunes.DuelDistance * 0.5f * MathF.Sin(bearing), 0f, tunes.DuelDistance * 0.5f * MathF.Cos(bearing));
+        var across = new Vector3(MathF.Cos(bearing), 0f, -MathF.Sin(bearing));
+        var start = centre + half;
+        bool duel = contract.Event == EventSortieKind.PilotDuel;
+        var placed = Enumerable.Range(0, duel ? 1 : tunes.MutinyDeserters).Select(i =>
+        {
+            var at = centre - half + (across * (200f * i));
+            return new EnemyFlight(0, SkillTier.Regular, at, HeadingTo(at, centre), null, EnemyWave.Initial, 0, Rebel: i);
+        }).ToList();
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyWave, true, EnemyWave.Initial) };
+        return Spec(contract, centre, start, HeadingTo(start, centre), duel ? 0 : wingmen, null, placed, new List<TargetPlacement>(), objectives,
+            ReserveTrigger.TimeElapsed, 0, tunes) with
+        { Event = contract.Event };
+    }
+
+    // zeppelin-travel decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).
+    // B15: a hunt adds the navy's hull, held HuntStandoff out toward the first wave, and the law's ace 200 m ahead of
+    // that wave. Both come on top of the budget. No navy hull where the mooring is that record's own.
+    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, DefenceKind kind, RolledAce? ace)
+    {
+        if (catalogue.Mooring is not { } mooring)
+        {
+            return null;
+        }
+
+        var spec = Raid(contract, mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) }, wingmen, tunes, draw);
+        if (kind != DefenceKind.Hunt)
+        {
+            return spec;
+        }
+
+        var wave = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
+        var toward = new Vector3(wave.Average(e => e.Position.X) - spec.Centre.X, 0f, wave.Average(e => e.Position.Z) - spec.Centre.Z).Normalized();
+        var navy = catalogue.Assault is { } hull && !hull.Node.Equals(mooring.Node, StringComparison.OrdinalIgnoreCase)
+            ? hull with { Position = spec.Centre + (toward * tunes.HuntStandoff) }
+            : (ZeppelinSite?)null;
+        var enemies = spec.Enemies;
+        if (ace != null)
+        {
+            var first = enemies.First(e => e.Wave == EnemyWave.Initial);
+            var at = first.Position + (new Vector3(spec.Centre.X - first.Position.X, 0f, spec.Centre.Z - first.Position.Z).Normalized() * 200f);
+            enemies = enemies.Prepend(new EnemyFlight(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, spec.Centre), null, EnemyWave.Initial, ace.Value, Ace: true)).ToList();
+        }
+
+        return spec with
+        {
+            Enemies = enemies,
+            Ace = ace,
+            EnemyZeppelin = navy,
+            Spent = spec.Spent + (ace?.Value ?? 0) + (navy != null ? tunes.ZeppelinHullValue : 0),
+        };
+    }
+
+    // B16: the base defence's raid on the client's hull, which holds at its record's position.
+    private static MissionSpec? ClientDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>
+        catalogue.Client is { } client
+            ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client }
+            : null;
+
+    // Two raider waves bought as any contract's opposition, both on the centre. The first comes in on a flank, RaidArcDeg off
+    // the flight's approach on a side drawn on RaidStream. The second comes from the far side once half the first is down.
+    // ClearSpawns then holds the first wave out for the gang's head start.
+    private static MissionSpec Raid(Contract contract, Vector3 centre, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var side = new Draws(CareerDice.For(contract.Seed, RaidStream));
+        float sign = side.Range(0, 1) == 0 ? -1f : 1f;
+        float off = Mathf.DegToRad(tunes.RaidArcDeg.Min + ((tunes.RaidArcDeg.Max - tunes.RaidArcDeg.Min) * (float)side.Unit()));
+        // Reserve flies in on the far side of the bearing it is handed, so the first wave's is turned to land off its arc.
+        float flank = bearing + MathF.PI + (sign * off);
+        var placed = new List<EnemyFlight>();
+        int first = 0;
+        foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract, tunes, draw, reserveAlwaysOne: true))
+        {
+            var raider = Reserve(airframe, skill, value, centre, wave == EnemyWave.Initial ? flank : bearing, tunes);
+            if (wave == EnemyWave.Initial)
+            {
+                // Abreast across its line to the centre, 200 m apart, so the first wave does not start in one point.
+                float across = 200f * first++;
+                var at = raider.Position + new Vector3(across * MathF.Cos(flank), 0f, -across * MathF.Sin(flank));
+                raider = raider with { Position = at, HeadingDeg = HeadingTo(at, centre), Wave = wave };
+            }
+
+            placed.Add(raider);
+        }
+
+        var objectives = new List<MissionObjective>
+        {
+            new(ObjectiveKind.DestroyWave, true, EnemyWave.Initial),
+            new(ObjectiveKind.DestroyWave, true, EnemyWave.Reserve),
+        };
+        return Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.HalfFirstWaveDown, budget, tunes);
+    }
+
+    private static MissionSpec? Patrol(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        int pick = draw.Range(0, catalogue.Routes.Count - 1);
+        var route = catalogue.Routes[pick];
+        // A route circling a landmark (a generated world's volcano or a town's elevator) is the patrol's, so the flight passes it.
+        // The drawn index picks among several; the draw stays, so every later draw is a chapter world's.
+        var circuits = catalogue.Landmarks.Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).OfType<RouteSite>().ToList();
+        route = circuits.Count > 0 ? circuits[pick % circuits.Count] : route;
+        var centre = route.Centre;
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var enemies = BuyAir(budget, contract, tunes, draw);
+        var placed = new List<EnemyFlight>();
+        int onRoute = 0;
+        foreach (var (airframe, skill, value, wave) in enemies)
+        {
+            if (wave == EnemyWave.Initial)
+            {
+                var p = route.Points[onRoute++ % route.Points.Count];
+                var at = new Vector3(p.X, Mathf.Max(p.Y, tunes.MinStartAltitude), p.Z);
+                placed.Add(new EnemyFlight(airframe, skill, at, HeadingTo(at, centre), route.Net, wave, value));
+            }
+            else
+            {
+                placed.Add(Reserve(airframe, skill, value, centre, bearing, tunes));
+            }
+        }
+
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyWave, true, EnemyWave.Initial) };
+        if (placed.Any(e => e.Wave == EnemyWave.Reserve))
+        {
+            objectives.Add(new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve));
+        }
+
+        return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
+    }
+
+    // B19: the strike's cluster inside GroundDefenceRadius, with the flak the budget's FlakShare buys, on
+    // the player's team (the director's). The flak is the client's, so it costs the raid nothing.
+    private static MissionSpec? GroundDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        var settlement = SettlementFor(contract, catalogue);
+        // E49: the buildings stand at the rim of their pad or square, so one raider pass reaches one.
+        float rim = tunes.GroundDefenceRim;
+        var (cluster, centre, pads) = settlement is { } town ? OnSettlement(town, tunes, draw, rim) : OnPads(contract, catalogue, tunes, draw, rim);
+        if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
+        {
+            return null;
+        }
+
+        (cluster, centre) = cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.GroundDefenceRadius, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
+        var targets = Site(cluster, flak, 0, draw);
+        return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets, Pads = pads, Settlement = settlement };
+    }
+
+    private static MissionSpec? Strike(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        var settlement = SettlementFor(contract, catalogue);
+        var (cluster, centre, pads) = settlement is { } named ? OnSettlement(named, tunes, draw) : OnPads(contract, catalogue, tunes, draw);
+        bool camp = settlement?.Kind == GeneratedSettlements.Base;
+        if (!camp && cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
+        {
+            return null;
+        }
+
+        (cluster, centre) = camp || cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.StrikeRadius, tunes, draw);
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
+        // A camp's flak stands round its middle; its targets are its own models.
+        var targets = camp ? Site(new List<GroundCandidate> { new(centre.X, centre.Z, centre.Y, "base") }, flak, tunes.FlakBatteryValue, draw, dumps: false)
+            : Site(cluster, flak, tunes.FlakBatteryValue, draw);
+        int air = budget - (flak * tunes.FlakBatteryValue);
+        var placed = new List<EnemyFlight>();
+        var bought = BuyAir(air, contract, tunes, draw);
+        int initialCount = bought.Count(b => b.Wave == EnemyWave.Initial);
+        int ring = 0;
+        foreach (var (airframe, skill, value, wave) in bought)
+        {
+            if (wave == EnemyWave.Initial)
+            {
+                float angle = (float)(Math.Tau * ring++ / Math.Max(1, initialCount));
+                var at = centre + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0, tunes.DefenderRing * MathF.Cos(angle));
+                at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+                placed.Add(new EnemyFlight(airframe, skill, at, Mathf.RadToDeg(angle) + 90f, null, wave, value));
+            }
+            else
+            {
+                placed.Add(Reserve(airframe, skill, value, centre, bearing, tunes));
+            }
+        }
+
+        var objectives = new List<MissionObjective>
+        {
+            new(ObjectiveKind.DestroyTargets, true),
+            new(ObjectiveKind.DestroyWave, false, EnemyWave.Initial),
+        };
+        return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes) with { Pads = pads, Settlement = settlement };
+    }
+
+    // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
+    // never has an empty first wave. The reserve takes the tunes' share of the budget.
+    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, Contract contract, CareerTunes tunes, Draws draw,
+        bool reserveAlwaysOne = false, bool initialAlwaysOne = true)
+    {
+        var bought = new List<(int, SkillTier, int, EnemyWave)>();
+        int reserve = (int)(budget * tunes.ReserveShare);
+        var airframes = EnemyAirframes(contract.TargetFaction, contract.Threat, tunes);
+        Buy(bought, budget - reserve, EnemyWave.Initial, initialAlwaysOne, contract.Threat, airframes, tunes, draw);
+        Buy(bought, reserve, EnemyWave.Reserve, reserveAlwaysOne, contract.Threat, airframes, tunes, draw);
+        return bought;
+    }
+
+    private static void Buy(List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> bought, int money, EnemyWave wave, bool alwaysOne,
+        int threat, IReadOnlyList<int> airframes, CareerTunes tunes, Draws draw)
+    {
+        while (true)
+        {
+            var plane = BuyOne(threat, airframes, wave, tunes, draw);
+            bool first = alwaysOne && bought.Count(b => b.Wave == wave) == 0;
+            if (plane.Value > money && !first)
+            {
+                return;
+            }
+
+            bought.Add(plane);
+            money -= plane.Value;
+        }
+    }
+
+    // One plane: its airframe, then its skill, two draws.
+    private static (int Airframe, SkillTier Skill, int Value, EnemyWave Wave) BuyOne(int threat, IReadOnlyList<int> airframes, EnemyWave wave, CareerTunes tunes, Draws draw)
+    {
+        // One draw, on the index the availability-weighted draw took, so every later draw keeps its value.
+        int airframe = airframes[draw.Range(0, airframes.Count - 1)];
+        var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
+        return (airframe, skill, (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]), wave);
+    }
+
+    // A drawn anchor and its nearest land candidates within radius, MinStrikeTargets to MaxStrikeTargets of them.
+    private static (List<GroundCandidate> Cluster, Vector3 Centre) Cluster(SiteCatalogue catalogue, float radius, CareerTunes tunes, Draws draw)
+    {
+        var anchor = catalogue.GroundCandidates[draw.Range(0, catalogue.GroundCandidates.Count - 1)];
+        var cluster = catalogue.CandidatesNear(new Vector3(anchor.X, 0, anchor.Z), radius)
+            .OrderBy(c => ((c.X - anchor.X) * (c.X - anchor.X)) + ((c.Z - anchor.Z) * (c.Z - anchor.Z)))
+            .Take(draw.Range(tunes.MinStrikeTargets, tunes.MaxStrikeTargets))
+            .ToList();
+        return (cluster, new Vector3(cluster.Average(c => c.X), cluster.Average(c => c.Altitude), cluster.Average(c => c.Z)));
+    }
+
+    // The target points on the pads PadsFor asks of the catalogue. Each pad is of its size, else the next larger; the first
+    // is drawn, the rest are the nearest to it within PadReach. A pad takes its size's PadTargets spread round a ring at 0.6 to 1 of its room,
+    // so each stands clear of the others. None where the catalogue offers no pad, which draws nothing.
+    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnPads(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw, float inner = 0.6f)
+    {
+        var cluster = new List<GroundCandidate>();
+        var taken = new List<PadSite>();
+        if (catalogue.Pads.Count == 0)
+        {
+            return (cluster, Vector3.Zero, taken);
+        }
+
+        foreach (var size in PadsFor(contract))
+        {
+            var fit = catalogue.Pads.Where(p => p.Size >= size && !taken.Contains(p)).GroupBy(p => p.Size).OrderBy(g => g.Key).FirstOrDefault()?.ToList();
+            if (fit != null)
+            {
+                var pad = taken.Count == 0 ? fit[draw.Range(0, fit.Count - 1)] : fit.MinBy(p => p.Position.DistanceSquaredTo(taken[0].Position));
+                if (taken.Count == 0 || new Vector2(pad.Position.X - taken[0].Position.X, pad.Position.Z - taken[0].Position.Z).Length() <= tunes.PadReach)
+                {
+                    taken.Add(pad);
+                }
+            }
+        }
+
+        float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
+        foreach (var pad in taken)
+        {
+            Ring(cluster, pad.Position, pad.Altitude, Math.Max(0f, pad.Radius - footprint), tunes.PadTargets[(int)pad.Size], "pad", draw, inner);
+        }
+
+        return cluster.Count == 0 ? (cluster, Vector3.Zero, new List<PadSite>())
+            : (cluster, new Vector3(taken.Average(p => p.Position.X), taken.Average(p => p.Altitude), taken.Average(p => p.Position.Z)), taken);
+    }
+
+    // A pirate base's target points are its own models, which the site teams at the launch, so it draws none. A town takes a
+    // medium pad's PadTargets in a ring inside its square, the sortie's buildings standing among its back lots.
+    private static (List<GroundCandidate> Cluster, Vector3 Centre, List<PadSite> Pads) OnSettlement(SettlementSite site, CareerTunes tunes, Draws draw, float inner = 0.6f)
+    {
+        var cluster = new List<GroundCandidate>();
+        if (site.Kind == GeneratedSettlements.Town)
+        {
+            float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
+            Ring(cluster, site.Position, site.Altitude, Math.Max(0f, (site.Radius * MathF.Sqrt(0.5f)) - footprint), tunes.PadTargets[(int)GeneratedWorld.PadSize.Medium], "town", draw, inner);
+        }
+
+        return (cluster, site.Position with { Y = site.Altitude }, new List<PadSite>());
+    }
+
+    // Count points round middle, spread round a ring at inner to 1 of room from a drawn turn, so each stands clear of the others.
+    private static void Ring(List<GroundCandidate> cluster, Vector3 middle, float altitude, float room, (int Min, int Max) count, string net, Draws draw, float inner = 0.6f)
+    {
+        int n = draw.Range(count.Min, count.Max);
+        float turn = (float)(draw.Unit() * Math.Tau);
+        for (int k = 0; k < n; k++)
+        {
+            float angle = turn + (float)(Math.Tau * k / n), r = room * (inner + ((1f - inner) * (float)draw.Unit()));
+            cluster.Add(new GroundCandidate(middle.X + (r * MathF.Sin(angle)), middle.Z + (r * MathF.Cos(angle)), altitude, net));
+        }
+    }
+
+    // A target prefab on each cluster point (unless dumps is off), then the flak. Each battery stands 200 m off a point on a drawn side.
+    private static List<TargetPlacement> Site(List<GroundCandidate> cluster, int flak, int flakValue, Draws draw, bool dumps = true)
+    {
+        var targets = cluster.Where(_ => dumps)
+            .Select(c => new TargetPlacement(TargetPrefabs[draw.Range(0, TargetPrefabs.Length - 1)], c.X, c.Z, 0))
+            .ToList();
+        for (int i = 0; i < flak; i++)
+        {
+            var t = cluster[i % cluster.Count];
+            float side = (float)(draw.Unit() * Math.Tau);
+            targets.Add(new TargetPlacement(FlakPrefab, t.X + (200f * MathF.Sin(side)), t.Z + (200f * MathF.Cos(side)), flakValue));
+        }
+
+        return targets;
+    }
+
+    // The flight starts StartDistance out on a drawn bearing, nosed at the centre.
+    private static (Vector3 Start, float Heading, float Bearing) Approach(Vector3 centre, CareerTunes tunes, Draws draw)
+    {
+        float bearing = (float)(draw.Unit() * Math.Tau);
+        var start = centre + new Vector3(tunes.StartDistance * MathF.Sin(bearing), 0, tunes.StartDistance * MathF.Cos(bearing));
+        start.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        return (start, HeadingTo(start, centre), bearing);
+    }
+
+    // The reserve comes in from the side opposite the flight's start.
+    private static EnemyFlight Reserve(int airframe, SkillTier skill, int value, Vector3 centre, float bearing, CareerTunes tunes)
+    {
+        float far = tunes.StartDistance * 1.2f;
+        var at = centre - new Vector3(far * MathF.Sin(bearing), 0, far * MathF.Cos(bearing));
+        at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        return new EnemyFlight(airframe, skill, at, HeadingTo(at, centre), null, EnemyWave.Reserve, value);
+    }
+
+    private static MissionSpec Spec(
+        Contract contract,
+        Vector3 centre,
+        Vector3 start,
+        float heading,
+        int wingmen,
+        string? route,
+        List<EnemyFlight> enemies,
+        List<TargetPlacement> targets,
+        List<MissionObjective> objectives,
+        ReserveTrigger trigger,
+        int budget,
+        CareerTunes tunes) => new()
+        {
+            Job = contract.Job,
+            Threat = contract.Threat,
+            Seed = contract.Seed,
+            Centre = centre,
+            PlayerStart = start,
+            PlayerHeadingDeg = heading,
+            WingmanSeats = Math.Clamp(wingmen, 0, MaxWingmen),
+            Route = route,
+            Enemies = enemies,
+            Targets = targets,
+            Objectives = objectives,
+            ReserveTrigger = trigger,
+            ReserveDelaySeconds = tunes.ReserveDelaySeconds,
+            Budget = budget,
+            Spent = enemies.Sum(e => e.Value) + targets.Sum(t => t.Value),
+        };
+
+    private static Vector3 Flat(Vector3 v) => new(v.X, 0f, v.Z);
+
+    // A running draw index over one set of dice, so each call takes the next draw.
+    private sealed class Draws
+    {
+        private readonly CareerDice _dice;
+        private int _index;
+
+        public Draws(CareerDice dice)
+        {
+            _dice = dice;
+        }
+
+        public int Range(int min, int max) => _dice.Range(_index++, min, max);
+
+        public double Unit() => _dice.Unit(_index++);
+    }
+}

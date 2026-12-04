@@ -79,6 +79,9 @@ public sealed class ClutterBuilder
     // pinned session or not. See the note at the draw site.
     private const int PlacementSeed = unchecked((int)0x8EA91836);
 
+    // The along sets' stream label beside the added stream (VegetationScatter.StreamSeed).
+    private const int AlongStream = 0x2C4E9A31;
+
     // The largest integer UV lattice one triangle may span before it is refused and counted.
     // 64 × 64 repeats of the ground texture across a single triangle; the widest measured span in
     // the shipped data is a handful, so this is a tripwire for a corrupt UV array, not a knob.
@@ -259,6 +262,25 @@ public sealed class ClutterBuilder
     /// <summary>The mission's hangar floors, which every Rich layer keeps off (<see cref="HangarFootprints"/>). Set before
     /// <see cref="Build"/>, which bakes the Rich and added stamps.</summary>
     public HangarFootprints Hangars { get; init; } = HangarFootprints.None;
+
+    /// <summary>Added sets stamped on every ground their weight reaches, each candidate kept by its weight at a world (x, z)
+    /// instead of the brush mask. A weight of 0 grows none, and 1 keeps every candidate, twice the set's density. A
+    /// generated world lines its plateau channels with them (<see cref="GeneratedWorld.BedPlants"/>). Set before <see cref="Build"/>.</summary>
+    public IReadOnlyList<(VegetationSet Set, Func<float, float, float> Weight)> Along { get; init; } =
+        Array.Empty<(VegetationSet, Func<float, float, float>)>();
+
+    /// <summary>Whether any <see cref="Along"/> weight can be above 0 inside the ground box (x0, z0, x1, z1), or null to
+    /// read every triangle. A false answer skips a triangle whose weight reads would all be 0.</summary>
+    public Func<float, float, float, float, bool>? AlongReach { get; init; }
+
+    /// <summary>Undrawn triangles the original's templates stamp as if a world polygon of their texture lay there, after the
+    /// world's own. A generated world lines its beaches' tops with them (<see cref="GeneratedWorld.Grid.TemplateGround"/>).
+    /// Set before <see cref="Build"/>.</summary>
+    public IReadOnlyList<TemplateTriangle> TemplateGround { get; init; } = Array.Empty<TemplateTriangle>();
+
+    /// <summary>Decoration models the original's templates never stand, by name, however a stamp rolled them. A generated
+    /// biome drops what does not grow there (<see cref="BiomeProfile.PlantTune.DropModels"/>). Set before <see cref="Build"/>.</summary>
+    public IReadOnlyCollection<string> Dropped { get; init; } = Array.Empty<string>();
 
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
@@ -900,7 +922,7 @@ public sealed class ClutterBuilder
     private static void PlaceOnTriangle(Template template, Vector3 a, Vector3 b, Vector3 c,
         Vector2 uva, Vector2 uvb, Vector2 uvc, int owner, HashSet<(int, int, int)> seen,
         LatticeStats stats, Random rng, Random fadeRng, IReadOnlyList<FogVolumeBox> fogVolumes,
-        List<RichStamp>? stamps)
+        List<RichStamp>? stamps, IReadOnlyCollection<string> dropped)
     {
         if (Lattice(a, b, c, uva, uvb, uvc, stats) is not { } tri)
             return;
@@ -954,6 +976,9 @@ public sealed class ClutterBuilder
                         // and leaving the substitute/scale draws alone keeps a fade A/B fade-only.
                         var fade = ClutterKindProps.FadeThresholds(
                             kind.FarFadeMin, kind.FarFadeMax, (float)fadeRng.NextDouble());
+                        // After every draw, so a dropped model moves no other stamp.
+                        if (dropped.Contains(target.Model))
+                            continue;
                         // w: a card's fog-volume row, a building's seed (CityModels). No solid shader reads w.
                         float w = target.Solid ? CityModels.Seed(p) : FogVolumeRow(fogVolumes, p);
                         target.Fades.Add(new Color(fade.X, fade.Y, fade.Z, w));
@@ -1438,6 +1463,7 @@ public sealed class ClutterBuilder
         int blend = BlendCardKinds, scissor = ScissorCardKinds;
         foreach (var (kind, mass) in added)
         {
+            LoadProgress.Tick();
             if (BuildKindInstance(kind) is not { } mmi)
                 continue;
             var rich = RichVariantOf(kind);
@@ -1487,6 +1513,9 @@ public sealed class ClutterBuilder
         // Transitions are exempt: the forest-edge blends sit over C1's fields, where the hedgerow stamps stand.
         var overlays = VegetationGround.OverlaysOn(_gamez,
             tex => VegetationScatter.Stamped(entry, tex) != null || VegetationGround.IsTransition(tex), _worldName);
+        // The along sets draw on a stream of their own, so the texture sets keep every draw they had without them.
+        var alongRng = new Random(VegetationScatter.StreamSeed(richSeed) ^ AlongStream);
+        var along = Along.Select(a => (Picked: ResolveSet(a.Set, false), a.Weight)).Where(a => a.Picked != null).ToList();
 
         ForEachTriangle(_worldName, Resolve, stats, (picked, a, b, c, uva, uvb, uvc, owner) =>
         {
@@ -1496,17 +1525,71 @@ public sealed class ClutterBuilder
                 return;
             if (Lattice(a, b, c, uva, uvb, uvc, stats) is not { } tri)
                 return;
+            Stamp(picked, tri, owner, null);
+        });
+
+        // The along sets grow on every ground their weight reaches, bare patches too, so a channel's line runs on through them.
+        var alongStats = new LatticeStats();
+        if (along.Count > 0)
+        {
+            ForEachTriangle(_worldName, _ => along, alongStats, (sets, a, b, c, uva, uvb, uvc, owner) =>
+            {
+                bool weighs = AlongReach?.Invoke(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Z, Math.Min(b.Z, c.Z)),
+                    Math.Max(a.X, Math.Max(b.X, c.X)), Math.Max(a.Z, Math.Max(b.Z, c.Z))) != false
+                    && sets.Exists(s => Weighs(s.Weight, a, b, c));
+                if (!weighs || Lattice(a, b, c, uva, uvb, uvc, alongStats) is not { } tri)
+                    return;
+                foreach (var (set, weight) in sets)
+                {
+                    if (Weighs(weight, a, b, c))
+                        Stamp(set!, tri, owner, weight);
+                }
+            });
+        }
+        foreach (var (kind, (xf, colors)) in rich)
+        {
+            kind.RichInstances = xf.ToArray();
+            kind.RichColors = colors.ToArray();
+        }
+        if (bySet.Count > 0)
+            Log.Info("world", $"clutter added stamps: sets={string.Join(",", bySet.Where(s => s.Value != null).Select(s => s.Key))} candidates={AddedCandidates} kept={AddedKept} overlaid={overlaid} off_hangars={AddedOffHangars} dedup_rejected={deduped} over_dense={overDense} skipped_no_clutter_flag={stats.NoClutterFlagged} kinds={string.Join(", ", added.Select(k => $"{k.Kind.Label}{(k.Mass ? " (forest)" : "")} x{k.Kind.Instances.Count}"))}");
+        return added;
+
+        // Whether an along weight reaches a triangle, read over its bounds 3 x 3. A field sampled at a third of the
+        // triangle's side or finer shows there.
+        static bool Weighs(Func<float, float, float> weight, Vector3 a, Vector3 b, Vector3 c)
+        {
+            float x0 = Math.Min(a.X, Math.Min(b.X, c.X)), x1 = Math.Max(a.X, Math.Max(b.X, c.X));
+            float z0 = Math.Min(a.Z, Math.Min(b.Z, c.Z)), z1 = Math.Max(a.Z, Math.Max(b.Z, c.Z));
+            for (int k = 0; k < 9; k++)
+            {
+                if (weight(Mathf.Lerp(x0, x1, (k % 3) / 2f), Mathf.Lerp(z0, z1, (k / 3) / 2f)) > 0f)
+                    return true;
+            }
+            return false;
+        }
+
+        // One triangle's candidates of `picked`, kept by `weight` at each where it is given, else by the brush mask.
+        void Stamp(Picked picked, UvTriangle tri, int owner, Func<float, float, float>? weight)
+        {
             double perRepeat = VegetationScatter.PerRepeat(picked.Set.Density, tri);
             if (perRepeat > VegetationScatter.MaxPerRepeat)
             {
                 overDense++;
                 return;
             }
-            var points = picked.Cell.Take((int)Math.Ceiling(perRepeat));
-            foreach (var cand in VegetationScatter.OnTriangle(tri, points, perRepeat, picked.Keys, seen, ref deduped))
+            foreach (var cand in VegetationScatter.OnTriangle(tri, picked.Cell, perRepeat, picked.Keys, seen, ref deduped))
             {
                 var member = picked.Members[cand.Member];
-                var draws = picked.Brushed ? VegetationScatter.BrushStream(richSeed, tri.World(cand.U, cand.V)) : rng;
+                // An along candidate is kept or dropped first, by its weight at its point. The weight never changes after the bake,
+                // so a dropped one takes no draws and no zero-scaled index. Its band holds more dropped candidates than kept ones.
+                var point = tri.World(cand.U, cand.V);
+                if (weight != null && !VegetationScatter.Keeps(cand, 2f * weight(point.X, point.Z), alongRng.NextDouble()))
+                {
+                    AddedCandidates++;
+                    continue;
+                }
+                var draws = picked.Brushed ? VegetationScatter.BrushStream(richSeed, point) : weight != null ? alongRng : rng;
                 var v = VegetationVariation.Draw(tri, cand.U, cand.V, entry.Find(member.Model)!, draws);
                 float fadeDraw = (float)draws.NextDouble();
                 var foot = tri.World(v.U, v.V);
@@ -1515,21 +1598,27 @@ public sealed class ClutterBuilder
                 // Rebuilt on every stroke, so brushed ground keeps no zero-scaled index where nothing was painted.
                 if (picked.Brushed && density <= 1f)
                     continue;
+                // The Original stands unvaried and is never drawn; Rich carries the variation and the drops.
+                var at = point + member.Lift;
+                // Brushed ground is every unpicked texture, and an along set's every texture, so the overlay bins hold them.
+                // The painter or the weight steers instead.
+                bool covered = !picked.Brushed && weight == null && overlays.Covers(foot);
+                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
+                bool kept = !onHangar && (weight != null || (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
+                    : !covered && VegetationScatter.Keeps(cand, density, v.Keep)));
+                overlaid += covered ? 1 : 0;
+                AddedOffHangars += onHangar ? 1 : 0;
+                if (weight != null && !kept)
+                {
+                    AddedCandidates++;
+                    continue;
+                }
                 if (!byMember.TryGetValue((member, picked.Set.Mass), out var kind))
                 {
                     byMember[(member, picked.Set.Mass)] = kind = member.AddedTwin();
                     rich[kind] = (new List<Transform3D>(), new List<Color>());
                     added.Add((kind, picked.Set.Mass));
                 }
-                // The Original stands unvaried and is never drawn; Rich carries the variation and the drops.
-                var at = tri.World(cand.U, cand.V) + member.Lift;
-                // Brushed ground is every unpicked texture, so the overlay bins hold it; the painter steers instead.
-                bool covered = !picked.Brushed && overlays.Covers(foot);
-                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
-                bool kept = !onHangar && (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
-                    : !covered && VegetationScatter.Keeps(cand, density, v.Keep));
-                overlaid += covered ? 1 : 0;
-                AddedOffHangars += onHangar ? 1 : 0;
                 var fade = ClutterKindProps.FadeThresholds(member.FarFadeMin, member.FarFadeMax, fadeDraw);
                 kind.Instances.Add(new Transform3D(Basis.Identity, at));
                 kind.Fades.Add(new Color(fade.X, fade.Y, fade.Z, FogVolumeRow(_fogVolumes, at)));
@@ -1540,15 +1629,7 @@ public sealed class ClutterBuilder
                 AddedCandidates++;
                 AddedKept += kept ? 1 : 0;
             }
-        });
-        foreach (var (kind, (xf, colors)) in rich)
-        {
-            kind.RichInstances = xf.ToArray();
-            kind.RichColors = colors.ToArray();
         }
-        if (bySet.Count > 0)
-            Log.Info("world", $"clutter added stamps: sets={string.Join(",", bySet.Where(s => s.Value != null).Select(s => s.Key))} candidates={AddedCandidates} kept={AddedKept} overlaid={overlaid} off_hangars={AddedOffHangars} dedup_rejected={deduped} over_dense={overDense} skipped_no_clutter_flag={stats.NoClutterFlagged} kinds={string.Join(", ", added.Select(k => $"{k.Kind.Label}{(k.Mass ? " (forest)" : "")} x{k.Kind.Instances.Count}"))}");
-        return added;
 
         // The set a texture stamps, or the brush's on unpicked ground, with its members resolved to card kinds, once per set.
         Picked? Resolve(string texture)
@@ -1560,6 +1641,11 @@ public sealed class ClutterBuilder
                     return null;
                 (set, brushed) = (brush, true);
             }
+            return ResolveSet(set, brushed);
+        }
+
+        Picked? ResolveSet(VegetationSet set, bool brushed)
+        {
             string key = brushed ? $"{set.Name} (brush)" : set.Name;
             if (bySet.TryGetValue(key, out var known))
                 return known;
@@ -1755,7 +1841,12 @@ public sealed class ClutterBuilder
 
         ForEachTriangle(worldName, tex => templates.GetValueOrDefault(tex), _stats,
             (template, a, b, c, uva, uvb, uvc, owner) =>
-                PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps));
+                PlaceOnTriangle(template, a, b, c, uva, uvb, uvc, owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps, Dropped));
+        foreach (var t in TemplateGround)
+        {
+            if (templates.GetValueOrDefault(t.Texture) is { } template)
+                PlaceOnTriangle(template, t.A, t.B, t.C, t.UvA, t.UvB, t.UvC, t.Owner, seen, _stats, rng, fadeRng, _fogVolumes, _stamps, Dropped);
+        }
     }
 
     // Every triangle of the placed world whose polygon's texture `select` answers, past the engine's two
@@ -1797,6 +1888,8 @@ public sealed class ClutterBuilder
 
         void OnMesh(GameZMesh mesh, Transform3D xf, int owner)
         {
+            // Each walk visits the whole world, for most of a second on a generated one, so the window is checked per mesh.
+            LoadProgress.Tick();
             foreach (var poly in mesh.Polygons)
             {
                 if (poly.MaterialIndex < 0 || poly.MaterialIndex >= _gamez.Materials.Count)
@@ -2086,6 +2179,10 @@ public sealed class ClutterBuilder
         return arrayMesh;
     }
 
+    /// <summary>A world triangle the templates stamp though no polygon draws it (<see cref="TemplateGround"/>). It carries the
+    /// texture a template keys on, its corners and UVs, and the node whose stamps hide with it.</summary>
+    public readonly record struct TemplateTriangle(string Texture, Vector3 A, Vector3 B, Vector3 C, Vector2 UvA, Vector2 UvB, Vector2 UvC, int Owner);
+
     /// <summary>One decoration kind of the last Build, exported so <see cref="MapEdgeExtender"/>
     /// can mirror it past the map edge and continue the forest, or in C5 the city.
     /// <c>Placements</c> carries full transforms because a building's authored basis is part of
@@ -2178,11 +2275,27 @@ public sealed class ClutterBuilder
             _bY = axisV[1];
             _bZ = axisV[2];
             _sign = det > 0 ? 1.0 : -1.0;
-            MinU = (int)Math.Floor(Math.Min(_u0, Math.Min(_u1, _u2)));
-            MaxU = (int)Math.Floor(Math.Max(_u0, Math.Max(_u1, _u2)));
-            MinV = (int)Math.Floor(Math.Min(_v0, Math.Min(_v1, _v2)));
-            MaxV = (int)Math.Floor(Math.Max(_v0, Math.Max(_v1, _v2)));
+            LowU = Math.Min(_u0, Math.Min(_u1, _u2));
+            HighU = Math.Max(_u0, Math.Max(_u1, _u2));
+            LowV = Math.Min(_v0, Math.Min(_v1, _v2));
+            HighV = Math.Max(_v0, Math.Max(_v1, _v2));
+            MinU = (int)Math.Floor(LowU);
+            MaxU = (int)Math.Floor(HighU);
+            MinV = (int)Math.Floor(LowV);
+            MaxV = (int)Math.Floor(HighV);
         }
+
+        /// <summary>The UV bounding box, unrounded.</summary>
+        public double LowU { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double HighU { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double LowV { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double HighV { get; }
 
         /// <summary>The UV bounding box floored to integers (step 4), inclusive on both ends.</summary>
         public int MinU { get; }

@@ -46,6 +46,18 @@ public class OriginalCoverageTests : IDisposable
     // shell an ended run the way the presentation's return does.
     private const string WrapupStep = "*wrapup";
 
+    // The career debrief likewise: the open gang's contract flown to a bare win, no damage taken.
+    private const string DebriefStep = "*debrief";
+
+    // The same debrief with a bailed enemy downed over land, so a salvage pool waits behind it.
+    private const string SalvageStep = "*salvage";
+
+    // The open gang moored at Hollywood's shipyard with the cash for an upgrade.
+    private const string ShipyardStep = "*shipyard";
+
+    // A co-op guest of a career host on its page, the walk's own door stood back in so Back leaves without asking.
+    private const string CareerGuestStep = "*careerguest";
+
     private static readonly MenuCommands Accept = new() { Accept = true };
     private static readonly MenuCommands Back = new() { Back = true };
     private static readonly MenuCommands Erase = new() { Erase = true };
@@ -81,6 +93,20 @@ public class OriginalCoverageTests : IDisposable
     };
 
     private static readonly string[] Cabin ={ OriginalShell.CampaignKey, "Continue" };
+
+    // The career's Chart: the roster's spine picks the scratch store's one gang's log, OPEN opens it.
+    private static readonly string[] LogbookChart = { OriginalShell.CareerKey, CareerRosterPage.GangRowPrefix + "0", CareerRosterShelf.OpenKey };
+
+    // A contract taken on the Contracts spread and flown to its briefing. The scratch gang's board reads client defence,
+    // cargo raid, cargo raid, escort, zeppelin assault; the walk takes its fourth, which seats wingmen.
+    private static readonly string[] LogbookBriefing = Then(LogbookChart, OriginalLogbookScreen.TabKey(1), CareerContractsPage.OfferRowPrefix + "3",
+        CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey);
+
+    // The same contract flown on to its flight check's clipboard.
+    private static readonly string[] LogbookSortie = Then(LogbookBriefing, CareerSortieBriefing.FlightCheckKey);
+
+    // Back closes a spread onto the Chart, and Back on the Chart leaves the career.
+    private static readonly string[] LeaveSpread = { SeatBackStep, SeatBackStep };
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
     private static readonly string[] Hub = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey, TypeStep + BuildName, OriginalHangarScreen.NameOkKey };
 
@@ -101,6 +127,66 @@ public class OriginalCoverageTests : IDisposable
         new("join-board", OriginalScreen.JoinBoard, new[] { OriginalShell.JoinBoardKey }, new[] { OriginalJoinBoard.BackKey }),
         new("join-board-continue", OriginalScreen.TopLevel,
             new[] { OriginalShell.JoinBoardKey, OriginalJoinBoard.ContinueKey }, Array.Empty<string>()),
+        // The career's screens. The roster's Back leaves the career; a spread's Back closes it onto the Chart.
+        new("career-roster", OriginalScreen.CareerRoster, new[] { OriginalShell.CareerKey }, new[] { SeatBackStep }),
+        new("career-start", OriginalScreen.CareerBridge,
+            new[] { OriginalShell.CareerKey, CareerRosterShelf.BlankKey, CareerRosterPage.NameKey, TypeStep + "New Gang", CareerRosterPage.StartKey },
+            new[] { SeatBackStep }),
+        new("career-chart", OriginalScreen.CareerBridge, LogbookChart, new[] { SeatBackStep }),
+        new("career-contracts", OriginalScreen.CareerContracts, Then(LogbookChart, OriginalLogbookScreen.TabKey(1)), LeaveSpread),
+
+        // An offer picked, two points spent and one taken back, then ACCEPT takes it on those terms.
+        new("career-negotiate", OriginalScreen.CareerContracts,
+            Then(LogbookChart, OriginalLogbookScreen.TabKey(1), CareerContractsPage.OfferRowPrefix + "0", CareerContractsPage.MoreRowPrefix + "0",
+                CareerContractsPage.MoreRowPrefix + "1", CareerContractsPage.LessRowPrefix + "0", CareerContractsPage.AcceptKey),
+            Then(new[] { CareerContractsPage.AbandonKey }, LeaveSpread)),
+        new("career-hangar", OriginalScreen.CareerHangar, Then(LogbookChart, OriginalLogbookScreen.TabKey(2), CareerHangarPage.QueueAllKey), LeaveSpread),
+        new("career-crew", OriginalScreen.CareerCrew, Then(LogbookChart, OriginalLogbookScreen.TabKey(3), CareerCrewPage.HireRowPrefix + "0"), LeaveSpread),
+        new("career-market", OriginalScreen.CareerPort, Then(LogbookChart, OriginalLogbookScreen.TabKey(4)), LeaveSpread),
+        new("career-aircraft", OriginalScreen.CareerAircraft, Then(LogbookChart, OriginalLogbookScreen.TabKey(5)), LeaveSpread),
+
+        // The Zeppelin tab at a shipyard picks the hangar deck and upgrades it.
+        new("career-zeppelin", OriginalScreen.CareerZeppelin,
+            Then(LogbookChart, ShipyardStep, OriginalLogbookScreen.TabKey(6), CareerZeppelinSpread.ModuleRowPrefix + "0", CareerPortPage.ModuleRowPrefix + "0"),
+            LeaveSpread),
+        new("career-standing", OriginalScreen.CareerReputation, Then(LogbookChart, OriginalLogbookScreen.TabKey(7)), LeaveSpread),
+        new("career-ledger", OriginalScreen.CareerLedger, Then(LogbookChart, OriginalLogbookScreen.TabKey(8)), LeaveSpread),
+        new("career-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)), LeaveSpread),
+        new("career-guest", OriginalScreen.CareerGuest, new[] { CareerGuestStep }, new[] { SeatBackStep }, Expect: new[] { CareerGuestPage.LeaveKey }),
+
+        // REFIT opens the work order on the Hangar tab and the paint sheet steps the pattern. BOOK THE WORK lands back on the
+        // spread with REFIT live.
+        new("career-refit", OriginalScreen.CareerHangar,
+            Then(LogbookChart, OriginalLogbookScreen.TabKey(2), CareerHangarPage.RefitRowPrefix + "0", CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
+                CareerRefitPage.PaintKey(0, next: true), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
+            LeaveSpread, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
+
+        // Back from the briefing walks the Contracts spread and the Chart out of the career.
+        new("career-briefing", OriginalScreen.CareerBriefing, LogbookBriefing, new[] { SeatBackStep, SeatBackStep, SeatBackStep }),
+
+        // The flight check: wingman 1 takes the captain's plane from its pick list and empties its pilot seat from its own.
+        // Back walks the briefing, the Contracts spread and the Chart out of the career. The load cell lifts the armourer's
+        // chit, whose BACK TO THE ROSTER drops it back onto the roster.
+        new("career-flight-check", OriginalScreen.CareerFlightCheck,
+            Then(LogbookSortie, CareerSortieFlightCheck.PlaneKey(1), CareerSortieFlightCheck.PickKeyPrefix + "0",
+                CareerSortieFlightCheck.PilotKeyPrefix + "1", CareerSortieFlightCheck.PickKeyPrefix + "0"),
+            new[] { SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep },
+            Expect: Enumerable.Range(1, CSVM.Session.Career.SortieOrder.MaxSeats - 1).SelectMany(seat => new[]
+            {
+                CareerSortieFlightCheck.PilotKeyPrefix + seat, CareerSortieFlightCheck.PlaneKey(seat), CareerSortieFlightCheck.LoadKey(seat),
+            }).Append(CareerSortieFlightCheck.LaunchKey).ToArray()),
+        new("career-chit", OriginalScreen.CareerFlightCheck, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
+            new[] { CareerSortieFlightCheck.RosterKey, SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep },
+            Expect: new[] { CareerSortieFlightCheck.RosterKey }),
+        new("career-fly", null, Then(LogbookSortie, CareerSortieFlightCheck.LaunchKey), Array.Empty<string>(), typeof(CareerSortieExit)),
+
+        // The debrief clipboard: CONTINUE lands on the Chart, or with a pool waiting turns to the salvage sheet, whose DONE
+        // lands there. Back on the Chart leaves the career.
+        new("career-debrief", OriginalScreen.CareerDebrief, Then(LogbookChart, DebriefStep),
+            new[] { CareerSortieDebrief.ContinueKey, SeatBackStep }, Expect: new[] { CareerSortieDebrief.ContinueKey }),
+        new("career-salvage", OriginalScreen.CareerSalvage, Then(LogbookChart, SalvageStep, CareerSortieDebrief.ContinueKey),
+            new[] { CareerSortieDebrief.SalvageDoneKey, SeatBackStep },
+            Expect: new[] { CareerSortieDebrief.SalvageSellPrefix + "0", CareerSortieDebrief.SalvageDoneKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.
@@ -274,6 +360,10 @@ public class OriginalCoverageTests : IDisposable
 
     // The setup of the shell a journey is walking, for the join directive.
     private PlayerSetupFeature? _setup;
+
+    // The career of the shell a journey is walking, for the debrief directive.
+    private CareerFeature? _career;
+    private NetPlayFeature? _net;
 
     public OriginalCoverageTests(ITestOutputHelper output)
     {
@@ -554,6 +644,22 @@ public class OriginalCoverageTests : IDisposable
             {
                 shell.Wrapup.ShowWrapup(InstantActionWrapupPage.Sample(won: true));
             }
+            else if (step is DebriefStep or SalvageStep)
+            {
+                ShowDebrief(shell, step == SalvageStep);
+            }
+            else if (step == CareerGuestStep)
+            {
+                shell.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: true), ready: false));
+                Assert.True(shell.Logbook!.OpenGuest());
+                shell.StandInNetDoor(_net!);
+            }
+            else if (step == ShipyardStep)
+            {
+                var state = _career!.Current!;
+                Assert.True(state.Voyage.MoorAt("hollywood"));
+                state.Ledger.Earn(state.Day, CSVM.Session.Career.LedgerCategory.Sale, 10_000);
+            }
             else
             {
                 exit = Press(shell, family, step);
@@ -561,6 +667,28 @@ public class OriginalCoverageTests : IDisposable
         }
 
         return exit;
+    }
+
+    // The open gang's contract, taken if none is, flown to a bare win and applied as the launcher
+    // does. The debrief then opens as the presentation's return opens it.
+    private void ShowDebrief(OriginalShell shell, bool salvage)
+    {
+        var state = _career!.Current!;
+        if (state.Jobs.ActiveContract == null)
+        {
+            _career.Accept(state.Voyage.Board.Offers[0].Id);
+        }
+
+        var contract = state.Jobs.ActiveContract!;
+        var result = new CSVM.Session.Career.SortieResult { PrimaryMet = true };
+        if (salvage)
+        {
+            result.EnemyDowns.Add(new CSVM.Session.Career.EnemyDown(5, new GunChoice[4], 1, new Dictionary<string, int>(), true, true, true));
+        }
+
+        var outcome = _career.CompleteSortie(contract, result)!;
+        var ending = new CSVM.Session.Career.SortieEnding(true, Array.Empty<CSVM.Session.Career.MissionObjective>(), false, false, 60f, result);
+        Assert.True(shell.Logbook!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));
     }
 
     // The first scrap on the book's spread that opens the zoom; a scrap that does not (a result
@@ -794,9 +922,24 @@ public class OriginalCoverageTests : IDisposable
             (_, _, _) => CSVM.Net.LoopbackTransport.Mesh(1, CSVM.Net.LoopbackConditions.Perfect, new Random(1))[0],
             (_, _) => throw new InvalidOperationException("the walk joins nothing"),
             lan: lan.Bind);
+        // A scratch career store holding one gang, so the roster's first spine opens onto the Chart. It
+        // owns a plane and a pilot for every seat, so the flight check's walk reaches all four. Its
+        // pilots have experience banked, so the crew page's raise rows are live to walk.
+        var careers = new CSVM.Session.Career.CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
+        var career = new CareerFeature(() => careers, newSeed: () => 1);
+        var gang = CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
+            Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null)));
+        foreach (var flier in gang.Hands.Crew.Where(c => c.IsPilot))
+        {
+            flier.Experience = 1000;
+        }
+
+        careers.Save(gang);
+        _career = career;
+        _net = net;
         return new OriginalShell(layout, new FreeFlightFeature(), setup, measure,
             hangar: hangar, planes: planes, campaign: campaign, profiles: () => store, dataRoot: dataRoot,
-            controls: controls, net: net);
+            controls: controls, net: net, career: career);
     }
 
     private sealed record Journey(

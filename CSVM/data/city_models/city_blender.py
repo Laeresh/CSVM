@@ -715,6 +715,10 @@ def _raised(mesh, planes, run, y, h):
 # ---- Blender export
 
 def to_object(name, mesh, family, mat):
+    """A list of materials puts each face on the material its surface class indexes (the plains
+    models, plains.py); one material takes every face."""
+    mats = mat if isinstance(mat, (list, tuple)) else None
+    slot = {c: i for i, c in enumerate(sorted({f[2] for f in mesh.faces}))} if mats else {}
     bm = bmesh.new()
     uv0 = bm.loops.layers.uv.new("UV0")
     uv1 = bm.loops.layers.uv.new("UV1")
@@ -724,6 +728,8 @@ def to_object(name, mesh, family, mat):
         vs = [bm.verts.new((p[0], -p[2], p[1])) for p in pts]
         f = bm.faces.new(vs)
         f.smooth = False
+        if mats:
+            f.material_index = slot[cls]
         for loop, uv in zip(f.loops, uvs):
             # The exporter writes v as 1 - v.
             loop[uv0].uv = (uv[0], 1.0 - uv[1])
@@ -731,7 +737,8 @@ def to_object(name, mesh, family, mat):
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    me.materials.append(mat)
+    for m in [mats[c] for c in slot] if mats else [mat]:
+        me.materials.append(m)
     obj = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(obj)
     return obj
@@ -759,7 +766,8 @@ def grade(far, family, rgb, means):
     return f
 
 
-def export(objs, out_dir, chapter, model):
+def export(objs, out_dir, chapter, model, image_format="AUTO"):
+    """image_format "NONE" leaves the materials' images out (the plains models ship them beside)."""
     folder = os.path.join(out_dir, chapter)
     os.makedirs(folder, exist_ok=True)
     tmp = os.path.join(folder, model + ".glb")
@@ -769,7 +777,8 @@ def export(objs, out_dir, chapter, model):
     bpy.ops.export_scene.gltf(
         filepath=tmp, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
         export_normals=True, export_texcoords=True, export_materials="EXPORT",
-        export_vertex_color="NONE", export_animations=False, export_extras=False)
+        export_vertex_color="NONE", export_animations=False, export_extras=False,
+        export_image_format=image_format)
     dst = tmp + ".bin"
     os.replace(tmp, dst)
     return dst

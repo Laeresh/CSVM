@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// The set pieces as a kit of <c>data/appalachia_models/setpieces.py</c>'s fixed piece files. It says which stand where
+/// for a viaduct, a tunnel or a dam of a given length over a given ground. A span differs per world, so pieces are
+/// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
+/// The numbers here are the generator's; keep them in step.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/SetPieceKit.cs.
+/// </summary>
+public static class SetPieceKit
+{
+    /// <summary>A viaduct bay, pier line to pier line: a 40 m clear arch on a 5 m pier.</summary>
+    public const float Pitch = 45f;
+
+    /// <summary>Metres from the formation down to the arches' springing.</summary>
+    public const float Spring = 23f;
+
+    /// <summary>How far an abutment reaches back from its pier line, wing walls included.</summary>
+    public const float AbutmentBack = 26f;
+
+    /// <summary>The most an arch's feet may stand buried before its bay is left to the bank.</summary>
+    public const float MaxBury = 8f;
+
+    /// <summary>One tunnel lining segment, and the lining a portal carries behind its face.</summary>
+    public const float Segment = 24f, PortalDepth = 16f;
+
+    /// <summary>One dam block or spillway bay along the crest.</summary>
+    public const float Module = 15f;
+
+    /// <summary>The spillway bays a dam lays over its deepest ground, where the river runs.</summary>
+    public const int SpillwayBays = 4;
+
+    /// <summary>The niche lamps along a lining: the first this far in from the piece's start, then one every pitch, sides
+    /// alternating from +Z. The glass hangs at this height, this far out from the wall.</summary>
+    public const float LampFirst = 6f, LampPitch = 12f, LampHeight = 4.0f, LampOff = 0.75f;
+
+    // The dam's downstream face: plumb this far out for CrestDrop, then battered Slope across per metre down.
+    private const float CrestZ = 7f, CrestDrop = 4f, Slope = 0.75f;
+
+    // The powerhouse's middle from the spillway's end: half its 48 m and 3 m clear of the basin's wall.
+    private const float PowerhouseAside = 27f;
+
+    // Where the viaduct's and tunnel's works stand, metres from the abutment or portal, and across the line.
+    private const float BoxBack = 30f, BoxAcross = 13f, TowerBack = 64f, TowerAcross = -15f;
+
+    private static readonly int[] PierHeights = { 4, 8, 12, 16, 20, 24, 28, 32 };
+    private static readonly int[] BlockHeights = { 10, 20, 30, 40, 50 };
+    private static readonly int[] SpillwayHeights = { 30, 40, 50 };
+
+    /// <summary>The tunnel bores: half the clear width, the wall's height and the crown's rise, metres. The large
+    /// one passes the Balmoral (27.2 m span) with 6.4 m a side; the small one the fighters up to the Kestrel.</summary>
+    public static (float HalfWidth, float Wall, float Rise) Bore(bool small) => small ? (12f, 6f, 9f) : (20f, 8f, 14f);
+
+    /// <summary>The lamps' glass points in a lining or mouth piece's frame, its file's <c>lamp0</c>, <c>lamp1</c> ... nodes,
+    /// in order; none for another model.</summary>
+    public static IReadOnlyList<Vector3> LampsOf(string model)
+    {
+        var lamps = new List<Vector3>();
+        if (!model.StartsWith("tunnel_lining", StringComparison.Ordinal))
+            return lamps;
+        float wall = Bore(model.EndsWith("_small", StringComparison.Ordinal)).HalfWidth - LampOff;
+        float length = model.Contains("_mouth", StringComparison.Ordinal) ? 2f * Segment : Segment;
+        for (int j = 0; LampFirst + (j * LampPitch) < length; j++)
+            lamps.Add(new Vector3(LampFirst + (j * LampPitch), LampHeight, j % 2 == 0 ? wall : -wall));
+        return lamps;
+    }
+
+    /// <summary>Every lamp of <paramref name="pieces"/> in the span's terms: metres along, across and up from the datum.
+    /// Linings stand only at heading 0 or 180, the only turns read here.</summary>
+    public static IEnumerable<(float Along, float Across, float Y)> Lamps(IEnumerable<Piece> pieces) =>
+        from p in pieces
+        let d = p.Heading == 180f ? -1f : 1f
+        from l in LampsOf(p.Model)
+        select (p.Along + (d * l.X), p.Across + (d * l.Z), p.Y + l.Y);
+
+    /// <summary>The viaduct over a span <paramref name="length"/> metres long. The samples in <paramref name="ground"/>
+    /// are the ground's depth under the formation at even steps along the span, the river's bed where it is wet.
+    /// The water lies <paramref name="water"/> under the formation. Whole bays are centred on the span. A bay
+    /// whose arch feet would be buried more than <see cref="MaxBury"/> is dropped at either end.</summary>
+    public static List<Piece> Viaduct(float length, IReadOnlyList<float> ground, float water)
+    {
+        int bays = Math.Max(1, (int)((length - (2f * AbutmentBack)) / Pitch));
+        float first = 0.5f * (length - (bays * Pitch));
+        int from = 0, to = bays;
+        while (to - from > 1 && Depth(ground, length, first + (from * Pitch)) - Spring < -MaxBury)
+            from++;
+        while (to - from > 1 && Depth(ground, length, first + (to * Pitch)) - Spring < -MaxBury)
+            to--;
+
+        var pieces = new List<Piece>
+        {
+            new("viaduct_abutment", first + (from * Pitch), 0f, 0f, 0f),
+            new("viaduct_abutment", first + (to * Pitch), 0f, 0f, 180f),
+        };
+        for (int j = from; j < to; j++)
+            pieces.Add(new Piece("viaduct_bay", first + ((j + 0.5f) * Pitch), 0f, 0f, 0f));
+        for (int k = from + 1; k < to; k++)
+        {
+            float at = first + (k * Pitch), depth = Depth(ground, length, at), need = depth - Spring;
+            if (need > 0f)
+            {
+                int h = Fit(PierHeights, need);
+                pieces.Add(new Piece($"viaduct_pier_{h}", at, 0f, -Spring - h, 0f));
+            }
+            // The starling's walls run 6 m under the water and 2.4 m over it.
+            if (depth > water + 0.5f)
+                pieces.Add(new Piece("viaduct_starling", at, 0f, -water - 6f, 0f));
+        }
+        float start = first + (from * Pitch);
+        pieces.Add(new Piece("signal_box", start - BoxBack, BoxAcross, float.NaN, 0f));
+        pieces.Add(new Piece("water_tower", start - TowerBack, TowerAcross, float.NaN, 0f));
+        return pieces;
+    }
+
+    /// <summary>The tunnel over a straight span <paramref name="length"/> metres long: a portal at each end facing out
+    /// and whole lining segments between. A two-segment mouth piece stands behind each portal where they fit. The
+    /// leftover under a segment is split into the approach cuttings. The tool house, tie stack and fan house stand by
+    /// the first portal, the fan house across the line from them, 30 m in.</summary>
+    public static List<Piece> Tunnel(float length, bool small = false)
+    {
+        string bore = small ? "_small" : string.Empty;
+        int segments = Math.Max(0, (int)((length - (2f * PortalDepth)) / Segment));
+        float first = 0.5f * (length - (2f * PortalDepth) - (segments * Segment));
+        float last = length - first;
+        var pieces = new List<Piece>
+        {
+            new("tunnel_portal" + bore, first, 0f, 0f, 0f),
+            new("tunnel_portal" + bore, last, 0f, 0f, 180f),
+        };
+        // A mouth piece of two segments behind each portal while they fit, carrying the daylight's fall; deep linings between.
+        int mouths = Math.Min(2, segments / 2);
+        if (mouths > 0)
+            pieces.Add(new Piece("tunnel_lining_mouth" + bore, first + PortalDepth, 0f, 0f, 0f));
+        if (mouths > 1)
+            pieces.Add(new Piece("tunnel_lining_mouth" + bore, last - PortalDepth, 0f, 0f, 180f));
+        for (int j = 2 * Math.Min(mouths, 1); j < segments - (2 * Math.Max(mouths - 1, 0)); j++)
+            pieces.Add(new Piece("tunnel_lining" + bore, first + PortalDepth + (j * Segment), 0f, 0f, 0f));
+        float aside = (small ? 30f : 50f) + 8f;
+        pieces.Add(new Piece("tool_house", first - 40f, aside, float.NaN, 0f));
+        pieces.Add(new Piece("tie_stack", first - 58f, aside, float.NaN, 0f));
+        pieces.Add(new Piece("vent_house", first + PortalDepth + 30f, -aside, float.NaN, 0f));
+        return pieces;
+    }
+
+    /// <summary>The dam across a crest <paramref name="crest"/> metres long, its road at the datum, the lake toward
+    /// -across. The samples in <paramref name="ground"/> are the valley's depth under the crest at even steps along it. An abutment
+    /// closes each end. <see cref="SpillwayBays"/> spillway bays stand over the deepest run with the intake tower
+    /// beside them. Every other module is a block reaching its ground. The powerhouse stands at the
+    /// toe beside the spillway's basin, the transformer yard beside it and two pylons carry its line away downstream.</summary>
+    public static List<Piece> Dam(float crest, IReadOnlyList<float> ground)
+    {
+        int modules = Math.Max(3, (int)(crest / Module));
+        float first = 0.5f * (crest - (modules * Module));
+        var depth = Enumerable.Range(0, modules).Select(i => new[] { 0f, 0.5f, 1f }
+            .Max(t => Depth(ground, crest, first + ((i + t) * Module)))).ToArray();
+        int bays = Math.Min(SpillwayBays, modules - 2);
+        // The deepest run of bays, the one nearest the middle among equals.
+        int spill = Enumerable.Range(1, modules - 1 - bays).MaxBy(i => (depth.Skip(i).Take(bays).Sum(), -Math.Abs((2 * i) + bays - modules)));
+        var pieces = new List<Piece>
+        {
+            new("dam_abutment", first + (0.5f * Module), 0f, 0f, 0f),
+            new("dam_abutment", first + ((modules - 0.5f) * Module), 0f, 0f, 180f),
+        };
+        for (int i = 1; i < modules - 1; i++)
+        {
+            float at = first + ((i + 0.5f) * Module);
+            bool spillway = i >= spill && i < spill + bays;
+            pieces.Add(spillway
+                ? new Piece($"dam_spillway_{Fit(SpillwayHeights, depth[i])}", at, 0f, 0f, 0f)
+                : new Piece($"dam_block_{Fit(BlockHeights, depth[i])}", at, 0f, 0f, 0f));
+        }
+        int intake = spill > 1 ? spill - 1 : spill + bays;
+        pieces.Add(new Piece("dam_intake", first + ((intake + 0.5f) * Module), 0f, 0f, 0f));
+        // The powerhouse stands at the toe beside the stilling basin on the intake's side, its penstocks out of the face.
+        int side = intake < spill ? -1 : 1;
+        float middle = first + ((side < 0 ? spill : spill + bays) * Module) + (side * PowerhouseAside);
+        float toe = Toe(Depth(ground, crest, middle));
+        pieces.Add(new Piece("hydro_powerhouse", middle, toe + 4f, float.NaN, 0f));
+        pieces.Add(new Piece("transformer_yard", middle + (side * 52f), toe + 34f, float.NaN, 0f));
+        pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 110f, float.NaN, 90f));
+        pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 290f, float.NaN, 90f));
+        return pieces;
+    }
+
+    /// <summary>Metres downstream of the dam's upstream face its toe stands, <paramref name="depth"/> under the crest.</summary>
+    public static float Toe(float depth) => CrestZ + (Slope * Math.Max(depth - CrestDrop, 0f));
+
+    /// <summary>A named debug assembly for <c>--debug-models</c> over the ground <paramref name="groundAt"/> gives along
+    /// its run, or null for another name. It gives the pieces, the datum's height (the formation or the crest) and the
+    /// run's length. The name <c>viaduct</c> (or <c>viaduct30</c>) stands B6's 400 m at the rail's 30 m over the ground at
+    /// its middle. The names <c>viaduct20</c> and <c>viaduct40</c> stand those heights. The dam's crest stands 40 m over its middle.</summary>
+    public static (List<Piece> Pieces, float Datum, float Length)? Assembly(string name, Func<float, float> groundAt)
+    {
+        float? viaduct = name switch { "viaduct" or "viaduct30" => 30f, "viaduct20" => 20f, "viaduct40" => 40f, _ => null };
+        if (viaduct is { } h)
+        {
+            float datum = groundAt(200f) + h;
+            var depth = Enumerable.Range(0, 41).Select(i => datum - groundAt(i * 10f)).ToArray();
+            return (Viaduct(400f, depth, h - 1f), datum, 400f);
+        }
+        if (name is "tunnel" or "tunnel_small")
+        {
+            const float length = (2f * PortalDepth) + (14f * Segment);
+            return (Tunnel(length, name == "tunnel_small"), groundAt(0f), length);
+        }
+        if (name == "dam")
+        {
+            float datum = groundAt(150f) + 40f;
+            var depth = Enumerable.Range(0, 31).Select(i => datum - groundAt(i * 10f)).ToArray();
+            return (Dam(300f, depth), datum, 300f);
+        }
+        return null;
+    }
+
+    // The ground's depth at s metres along a span of the given length, between the evenly spaced samples.
+    private static float Depth(IReadOnlyList<float> samples, float length, float s)
+    {
+        if (samples.Count == 1)
+            return samples[0];
+        float f = Math.Clamp(s / length, 0f, 1f) * (samples.Count - 1);
+        int i = Math.Min((int)f, samples.Count - 2);
+        return samples[i] + ((samples[i + 1] - samples[i]) * (f - i));
+    }
+
+    // The shortest piece reaching the need, else the tallest there is.
+    private static int Fit(int[] heights, float need) => heights.FirstOrDefault(h => h >= need, heights[^1]);
+
+    /// <summary>One piece of a set piece: its file and its origin's metres along the span and across it, +Z in its
+    /// frame. The origin stands Y metres from the datum, or on the ground where Y is NaN. The heading is degrees
+    /// from the span's run, 180 to face back.</summary>
+    public readonly record struct Piece(string Model, float Along, float Across, float Y, float Heading);
+}

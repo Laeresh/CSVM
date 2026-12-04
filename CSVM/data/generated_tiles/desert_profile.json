@@ -1,0 +1,134 @@
+{
+  "biome": "desert",
+  "chapter": "C2",
+  "spawn_altitude": 600,
+  "lane_clearance": 150,
+  "grounds": {
+    "sand": { "replaces": "terpat04", "texture": "desert_sand", "bare": "desert_sand_bare" },
+    "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
+    "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
+    "paved": { "texture": "desert_paved" },
+    "beach": { "texture": "desert_beach", "edge": "desert_beach_edge" }
+  },
+  "rock_slope": 0.7,
+  "rock_turn": 0,
+  "beach_top": 20,
+  "beach_blend": 0,
+  "ground_edges": { "metres": 0, "noise": 0, "fade": 0 },
+  "shallows": { "near_metres": 0, "far_metres": 0 },
+  "surf": { "ring_metres": 40, "along_metres": 12, "texture": "", "shore_u": 0, "sea_u": 1 },
+  "sea": {
+    "layouts": ["landlocked", "coast"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0,
+    "land_share": 0.18, "islands_min": 3, "islands_max": 5, "size_spread": 0.6, "margin_cells": 0
+  },
+  "tone": { "metres": 1400, "depth": 0.22, "hue_metres": 900, "hue_depth": 0.12 },
+  "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
+  "swell": { "metres": 2500, "depth": 25, "above_sea": 60, "inland_rise": 0, "inland_metres": 1600 },
+  "hills": {
+    "metres": 1100, "depth": 130, "warp": 110, "ridge_width": 2.6,
+    "region_metres": 3500, "region_above": 0.51, "region_soft": 0.04,
+    "basin": 135, "sea_high": 100, "margin": 30, "hold_beyond": 600,
+    "clear_metres": 600, "clear_share": 0.4, "hold_mean": 0
+  },
+  "ridges": {
+    "lift": 0, "cliff_tile": 40, "metres": 1500, "depth": 0, "warp": 150, "ridge_width": 2.4,
+    "region_metres": 3000, "region_above": 0.6, "region_soft": 0.04
+  },
+  "parallel_ridges": {
+    "seed_share": 0, "spacing_min": 0, "spacing_max": 0, "meander": 0, "bend_metres": 1, "fold_round": 0,
+    "height_min": 0, "height_max": 0, "height_vary": 0, "vary_metres": 1,
+    "steep_share": 0, "steep_slope": 1, "flank_per_metre": 0, "floor_min": 0, "toe_share": 0, "smooth": 0,
+    "crest_width": 0, "crest_min": 0, "crest_max": 0, "crest_metres": 1,
+    "saddles_max": 0, "saddle_depth_min": 0, "saddle_depth_max": 0, "saddle_width": 1, "saddle_reach": 0,
+    "nose_share": 0, "nose_metres": 1, "floor_fall": 0, "bench_height": 0, "bench_above": 0, "roll_height": 0, "roll_metres": 1,
+    "ravine_metres": 1, "ravine_warp": 0, "ravine_depth": 0, "ravine_steep": 0, "spur_height": 0, "fan_height": 0,
+    "knob_height": 0, "knob_metres": 1, "ledge_share": 0, "ledge_height": 0, "ledge_width": 1, "ledge_metres": 1,
+    "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
+  },
+  "lines": {
+    "seed_share": 0, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 0,
+    "width_min": 0, "width_max": 0, "gap_narrow": 1, "width_swing": 0, "width_metres": 0, "depth": 0, "freeboard": 0,
+    "channel_metres": 0, "bank_metres": 0, "fade_metres": 0,
+    "pool_fall": 0, "rapid_min": 0, "rapid_max": 0, "regrade_metres": 0,
+    "meander": 0, "meander_most": 0, "meander_metres": 1, "turn_metres": 0,
+    "gap_floor": 0, "gap_slope": 1, "gap_offset": 0,
+    "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0,
+    "bed_texture": "", "bank_texture": "",
+    "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "pool_speed": 0, "rapid_speed": 0,
+    "rail_share": 0, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 0, "rail_grade": 0, "rail_radius": 0,
+    "rail_core": 0, "rail_ease": 0, "rail_tunnel_depth": 0, "rail_bridge_clear": 0, "rail_span": 0,
+    "sidings_min": 0, "sidings_max": 0, "siding_min": 0, "siding_max": 0, "rail_texture": ""
+  },
+  "volcanoes": {
+    "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
+    "active_share": 0, "caldera_share": 0.5, "anim": "", "crater_texture": "", "pad_metres": 0
+  },
+  "reefs": {
+    "seed_share": 0, "metres": 0, "share": 0.1, "region_metres": 4000, "region_above": 0.5, "region_soft": 0.06,
+    "surf_metres": 0, "surf_u": 0, "shallows_texture": "", "shallows_metres": 38, "fade_metres": 0
+  },
+  "channels": {
+    "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,
+    "top_low": 240, "top_high": 310, "clear_metres": 320, "clear_from": 0.75
+  },
+  "plants": {
+    "sand_per_ha": 6, "scrub_per_ha": 14, "scrub_set": "desert_scrub",
+    "bed_bushes_per_ha": 40, "bed_bush_set": "desert_bed",
+    "bed_trees_per_ha": 60, "bed_tree_set": "desert_bed_trees",
+    "bed_tree_models": ["spruce.flt", "palmtree1.flt", "palmtree2.flt", "palmtree3.flt"],
+    "drop_models": []
+  },
+  "jungle": { "valley_metres": 0, "valley_below": 0, "valley_soft": 20 },
+  "beach_palms": { "texture": "", "metres": 0, "repeat_metres": 84, "clump_metres": 150, "clump_above": 1 },
+  "stones": {
+    "scree_per_ha": 100, "rock_per_ha": 15, "scrub_per_ha": 8, "sand_per_ha": 3, "max_slope": 0.7,
+    "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 3.5
+  },
+  "map": { "sea_colour": [0.18, 0.30, 0.34], "bed_shade": 0.3 },
+  "pads": {
+    "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
+    "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
+  },
+  "breaks": {
+    "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "wall_metres": 0,
+    "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1
+  },
+  "buttes": {
+    "seed_share": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0, "shoulder": 1, "slope": 1, "blend": 1
+  },
+  "mesas": {
+    "seed_share": 0, "count_min": 0, "count_max": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0,
+    "cap": 1, "cliff_slope": 1, "cliff_share": 0, "talus_slope": 1, "blend": 1, "near_metres": 0
+  },
+  "fields": {
+    "seed_share": 0, "section_metres": 1609.344, "split": 4, "pasture_share": 0, "wheat_share": 0, "fallow_share": 0, "young_share": 0, "odd_share": 0,
+    "max_slope": 0, "bed_above": 0, "keep_share": 0, "drought_share": 0, "scoured_min": 0, "scoured_max": 0, "scour_metres": 1, "drift_band": 0,
+    "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
+  },
+  "settlements": {
+    "farms_per_section": 0, "derelict_share": 0, "drought_lean": 0, "settle_slope": 0, "towns_min": 0, "towns_max": 0, "town_slope": 0,
+    "bases_min": 0, "bases_max": 0, "barns_min": 0, "barns_max": 0, "barn_approach": 0
+  },
+  "trees": {
+    "belt_share": 0, "farm_belt_share": 0, "rows_min": 0, "rows_max": 0, "row_metres": 0, "tree_metres": 0, "offset_metres": 0,
+    "track_clear": 0, "max_slope": 0, "yard_trees_min": 0, "yard_trees_max": 0, "dead_min": 0, "dead_max": 0
+  },
+  "forest": {
+    "models": "", "seed_share": 0, "spacing": 0, "min_spacing": 0, "gap_block": 0, "gap_share": 0,
+    "crest_pine": 0, "hollow_hemlock": 0, "pine_clump_metres": 0, "snag_gain": 0, "rock_pine": 0, "rock_wobble": 0,
+    "rock_margin": 0, "rock_keep": 0, "patch_metres": [0, 0, 0], "class_hue": [0, 0, 0, 0], "class_value": [0, 0, 0, 0],
+    "jitter": 0, "conifer_jitter": 0, "age_metres": [0, 0], "age_spread": 0, "riparian_pale": 0,
+    "floor_window": 0, "open_below": 0, "edge_soft": 0, "slope_lift": 0, "fray_metres": 0, "fray_depth": 0,
+    "woodlot_metres": 0, "woodlot_share": 0, "fencerow_share": 0, "fencerow_along": 0, "fencerow_across": 0,
+    "fencerow_width": 0, "riparian_metres": 0, "brush_share": 0, "bank_clear": 0, "rail_clear": 0, "siding_clear": 0,
+    "span_clear": 0, "pad_clear": 0, "pin_clear": 0, "cuts_min": 0, "cuts_max": 0, "cut_min": 0, "cut_max": 0,
+    "cut_slope_min": 0, "cut_slope_max": 0, "cut_near": 0, "cut_rag": 0, "cut_young": 0, "cut_stumps": 0,
+    "cut_slash": 0, "hero_metres": [0, 0, 0, 0, 0], "mid_metres": [0, 0, 0, 0, 0], "mid_fade": 0,
+    "stand_metres": [0, 0, 0, 0, 0], "crest_metres": [0, 0, 0, 0, 0],
+    "thin_metres": [0, 0, 0, 0, 0], "thin_keep": 0, "surface_metres": [0, 0, 0, 0, 0],
+    "surface_far_metres": [0, 0, 0, 0, 0], "sheet_metres": [0, 0, 0, 0, 0],
+    "grade": [0, 0, 0, 0], "light": [0, 0, 0, 0], "bark": [0, 0, 0], "facing": 0, "snag_shade": 0,
+    "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,
+    "surface_tint": [0, 0, 0], "litter_dark": 0, "cut_pale": 0
+  }
+}

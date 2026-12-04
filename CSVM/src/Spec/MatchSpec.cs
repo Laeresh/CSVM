@@ -170,8 +170,9 @@ public sealed record MatchSpec
             StuntRaceMinutes = raceMinutes ?? StuntRaceMinutes,
         };
 
-    /// <summary>A copy flying co-op, for <see cref="SessionSpec.FromCampaign"/>.</summary>
-    internal MatchSpec WithCoop() => this with { Coop = true };
+    /// <summary>A copy flying co-op, for <see cref="SessionSpec.FromCampaign"/>; false for
+    /// <see cref="SessionSpec.FromCareer"/>, whose sortie seats its own teams.</summary>
+    internal MatchSpec WithCoop(bool coop = true) => this with { Coop = coop };
 
     /// <summary>A copy flying a Stunt Race over an authored course: no kill target and the race
     /// window as its clock. A spelled-out flag keeps either.</summary>

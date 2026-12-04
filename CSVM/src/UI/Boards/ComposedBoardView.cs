@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Display;
 using CSVM.Extraction;
@@ -81,6 +82,12 @@ public sealed partial class ComposedBoardView : Control
     // texture's pixels changed. A file that does not open caches a null so it is tried once.
     private readonly Dictionary<string, MovieSurface?> _movies = new();
 
+    // A canvas item samples every texture, a glyph's included, through one filter, and nearest steps every
+    // edge a turn tilts. So views of their own over this one draw the panels from the first turned one on.
+    // A run of turned panels samples linear, a later square run nearest. A board with no turned panel uses
+    // none and draws as before.
+    private readonly List<ComposedBoardView> _parts = new();
+
     // The moving layer's own canvas item, a child of this control's. Its commands reach the server
     // as they are asked for. A Control's own _Draw is a callback the main loop flushes. This layer
     // is therefore the only part of a board a blocked frame loop can still change.
@@ -102,6 +109,16 @@ public sealed partial class ComposedBoardView : Control
     private string _marqueeText = string.Empty;
     private bool _marqueeMoving;
 
+    // The turn of the panel being drawn, identity for a square one: a spun picture inside composes with it.
+    private Transform2D _turn = Transform2D.Identity;
+
+    // The fade of the panel being drawn (BoardPanel.Fade), 1 outside one: every shape's opacity is multiplied by it.
+    private float _fade = 1f;
+
+    // Whether this view is another's part, and how many of its board's panels it draws itself.
+    private bool _isPart;
+    private int _ownPanels = int.MaxValue;
+
     private ComposedBoard? _board;
     private string _dataRoot = string.Empty;
     private TextureSet _rimage = TextureSet.Empty;
@@ -113,6 +130,13 @@ public sealed partial class ComposedBoardView : Control
     /// drawing.</summary>
     public ComposedBoard? Board => _board;
 
+    /// <summary>The authored width of <see cref="Board"/>, 800 while none is shown.</summary>
+    public int BoardWidth => _board?.AuthoredWidth ?? BoardFit.AuthoredWidth;
+
+    /// <summary>The window's fit for <see cref="Board"/>, which its draw and every pointer mapped
+    /// into its authored pixels read.</summary>
+    public BoardFit Fit => BoardFit.For(GetViewportRect().Size.X, GetViewportRect().Size.Y, BoardWidth);
+
     /// <summary>The live pictures a <see cref="BoardArtLibrary.Live"/> name resolves to, each a
     /// texture its owner renders into on its own, so nothing here repaints for it. The owner adds
     /// and removes its entry.</summary>
@@ -123,13 +147,15 @@ public sealed partial class ComposedBoardView : Control
     public IReadOnlyList<BoardPicture> Moving => _moving;
 
     /// <summary>Builds the view over the extraction root its rof art and movies load from, and the
-    /// <c>rimage</c> art its mission pictures are.</summary>
-    public static ComposedBoardView Build(string dataRoot, TextureSet rimage)
+    /// <c>rimage</c> art its mission pictures are. One not <paramref name="grounded"/> draws its board alone, on no black and
+    /// without the hint band, as a capture into a texture wants.</summary>
+    public static ComposedBoardView Build(string dataRoot, TextureSet rimage, bool grounded = true)
     {
         var view = new ComposedBoardView
         {
             _dataRoot = dataRoot,
             _rimage = rimage,
+            _isPart = !grounded,
             MouseFilter = MouseFilterEnum.Ignore,
             TextureFilter = TextureFilterEnum.Nearest,
         };
@@ -317,6 +343,11 @@ public sealed partial class ComposedBoardView : Control
     /// a property of the machine.</summary>
     public bool AdvanceCaret(double elapsedSeconds)
     {
+        foreach (var part in _parts.Where(p => p.Visible && p.AdvanceCaret(elapsedSeconds)))
+        {
+            part.QueueRedraw();
+        }
+
         _caretClock += elapsedSeconds;
         bool flipped = false;
         while (_caretClock >= CaretBlinkSeconds)
@@ -335,6 +366,11 @@ public sealed partial class ComposedBoardView : Control
     /// <see cref="BoardMarquee.PinnedSeconds"/> while that is set.</summary>
     public bool AdvanceMarquee(double elapsedSeconds)
     {
+        foreach (var part in _parts.Where(p => p.Visible && p.AdvanceMarquee(elapsedSeconds)))
+        {
+            part.QueueRedraw();
+        }
+
         double next = BoardMarquee.PinnedSeconds ?? _marqueeClock + elapsedSeconds;
         bool moved = _marqueeMoving && next != _marqueeClock;
         _marqueeClock = next;
@@ -402,6 +438,7 @@ public sealed partial class ComposedBoardView : Control
         _palette = palette;
         _detail = detail;
         _footer = footer;
+        ShowParts(board);
         QueueRedraw();
     }
 
@@ -431,75 +468,32 @@ public sealed partial class ComposedBoardView : Control
     public override void _Draw()
     {
         var size = GetViewportRect().Size;
-        var fit = BoardFit.For(size.X, size.Y);
+        var fit = Fit;
         // A stereo root draws this on the theater screen, so only the board's own rect is grounded.
-        // The letterbox would frame it in black against the dark room.
-        DrawRect(GetViewport().UseXR ? new Rect2(fit.X(0f), fit.Y(0f), fit.Length(BoardFit.AuthoredWidth), fit.Length(BoardFit.AuthoredHeight))
-            : new Rect2(Vector2.Zero, size), Colors.Black);
+        // The letterbox would frame it in black against the dark room. A part lies over its board.
+        if (!_isPart)
+        {
+            DrawRect(GetViewport().UseXR ? new Rect2(fit.X(0f), fit.Y(0f), fit.Length(BoardWidth), fit.Length(BoardFit.AuthoredHeight))
+                : new Rect2(Vector2.Zero, size), Colors.Black);
+        }
+
         if (_board is not { } board)
         {
             return;
         }
 
-        foreach (var picture in board.Backdrop)
-        {
-            DrawPicture(fit, picture);
-        }
-
-        foreach (var fill in board.Fills)
-        {
-            DrawFill(fit, fill);
-        }
-
-        foreach (var picture in board.Pictures)
-        {
-            DrawPicture(fit, picture);
-        }
-
-        foreach (var stroke in board.Strokes)
-        {
-            DrawLine(
-                new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
-                new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
-                new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                Mathf.Max(1f, fit.Length(2f)));
-        }
-
         var font = ChromeType.Face(this);
         _marqueeMoving = false;
-        foreach (var line in board.Lines)
+        // The screen's own layers, then over it a laid page, an open drop-down list and a dialog,
+        // each covering what came before. A turned panel draws through its turn.
+        foreach (var panel in board.Panels().Take(_ownPanels))
         {
-            DrawText(fit, Face(font, line), line);
+            DrawPanel(fit, font, panel);
         }
 
-        foreach (var note in board.Notes)
+        if (_isPart)
         {
-            DrawNote(fit, font, note);
-        }
-
-        foreach (var plaque in board.Plaques)
-        {
-            DrawPlaque(fit, font, plaque);
-        }
-
-        // Over the finished screen: an open drop-down list covers the widgets it hangs across, and
-        // a dialog covers the list too.
-        foreach (var panel in board.Overlays)
-        {
-            foreach (var fill in panel.Fills)
-            {
-                DrawFill(fit, fill);
-            }
-
-            foreach (var picture in panel.Pictures)
-            {
-                DrawPicture(fit, picture);
-            }
-
-            foreach (var line in panel.Lines)
-            {
-                DrawText(fit, Face(font, line), line);
-            }
+            return;
         }
 
         DrawHints(fit, font);
@@ -529,29 +523,8 @@ public sealed partial class ComposedBoardView : Control
 
     // Whether any text on the board carries a caret, which is what decides that the blink is worth
     // a repaint. An overlay's lines count: a dialog's own edit box would draw there.
-    private static bool HasCaret(ComposedBoard board)
-    {
-        foreach (var line in board.Lines)
-        {
-            if (line.Caret != null)
-            {
-                return true;
-            }
-        }
-
-        foreach (var panel in board.Overlays)
-        {
-            foreach (var line in panel.Lines)
-            {
-                if (line.Caret != null)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+    private static bool HasCaret(ComposedBoard board) =>
+        board.InDrawOrder().OfType<BoardLine>().Any(line => line.Caret != null);
 
     // Every marquee caption on the board in order, what decides whether the scroll starts over.
     private static string MarqueeText(ComposedBoard board)
@@ -679,8 +652,11 @@ public sealed partial class ComposedBoardView : Control
     };
 
     // A line's authored colour where it carries one, else its ink.
-    private Color InkOf(BoardLine line) =>
-        line.Colour is { } rgb ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f) : InkOf(line.Ink);
+    private Color InkOf(BoardLine line)
+    {
+        var ink = line.Colour is { } rgb ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f) : InkOf(line.Ink);
+        return _fade < 1f ? ink with { A = ink.A * _fade } : ink;
+    }
 
     // The face one line draws in: the langui face it names where the machine has it installed,
     // else a variation of the board's own. A slant wins over a weight rather than the two
@@ -730,8 +706,8 @@ public sealed partial class ComposedBoardView : Control
     private void DrawFill(BoardFit fit, BoardFill fill)
     {
         var colour = fill.Ink is { } ink
-            ? InkOf(ink) with { A = fill.Opacity }
-            : new Color(fill.R / 255f, fill.G / 255f, fill.B / 255f, fill.Opacity);
+            ? InkOf(ink) with { A = fill.Opacity * _fade }
+            : new Color(fill.R / 255f, fill.G / 255f, fill.B / 255f, fill.Opacity * _fade);
         var box = new Rect2(
             fit.X(fill.X), fit.Y(fill.Y), fit.Length(fill.Width), fit.Length(fill.Height));
         if (!fill.Border)
@@ -780,9 +756,10 @@ public sealed partial class ComposedBoardView : Control
             span = grown;
         }
 
+        float opacity = Mathf.Clamp(picture.Opacity, 0f, 1f) * _fade;
         var tint = picture.Tint is { } rgb
-            ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f, Mathf.Clamp(picture.Opacity, 0f, 1f))
-            : new Color(1f, 1f, 1f, Mathf.Clamp(picture.Opacity, 0f, 1f));
+            ? new Color(rgb.R / 255f, rgb.G / 255f, rgb.B / 255f, opacity)
+            : new Color(1f, 1f, 1f, opacity);
         return (texture, new Rect2(at, span), frame, tint);
     }
 
@@ -804,7 +781,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         RenderingServer.CanvasItemClear(_motion);
-        var fit = BoardFit.For(GetViewportRect().Size.X, GetViewportRect().Size.Y);
+        var fit = Fit;
         foreach (var picture in _moving)
         {
             if (Placed(fit, picture) is not { } placed)
@@ -830,6 +807,101 @@ public sealed partial class ComposedBoardView : Control
         }
     }
 
+    // Hands the panels from the first smooth one on to the parts, one per run of smooth or sharp panels (BoardPanel.Smooth).
+    // Each samples as its run needs, and parts left over are hidden. A board with no smooth panel uses none.
+    private void ShowParts(ComposedBoard board)
+    {
+        var panels = board.Panels().ToList();
+        int first = _isPart ? -1 : panels.FindIndex(p => p.Smooth);
+        _ownPanels = first < 0 ? panels.Count : first;
+        int used = 0;
+        for (int start = first; start >= 0 && start < panels.Count; used++)
+        {
+            bool turned = panels[start].Smooth;
+            int end = start;
+            while (end < panels.Count && panels[end].Smooth == turned)
+            {
+                end++;
+            }
+
+            if (used == _parts.Count)
+            {
+                var made = Build(_dataRoot, _rimage);
+                made._isPart = true;
+                _parts.Add(made);
+                AddChild(made);
+            }
+
+            var part = _parts[used];
+            part.TextureFilter = turned ? TextureFilterEnum.Linear : TextureFilterEnum.Nearest;
+            part.Visible = true;
+            part.Show(new ComposedBoard(Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>(), Array.Empty<BoardLine>(),
+                Array.Empty<BoardPlaque>(), overlays: panels.GetRange(start, end - start))
+            { AuthoredWidth = board.AuthoredWidth }, _palette, string.Empty, string.Empty);
+            start = end;
+        }
+
+        foreach (var idle in _parts.Skip(used))
+        {
+            idle.Visible = false;
+        }
+    }
+
+    // One panel's shapes in its draw order, under its turn about its pivot while it has one.
+    private void DrawPanel(BoardFit fit, Font? font, BoardPanel panel)
+    {
+        _fade = Mathf.Clamp(panel.Fade, 0f, 1f);
+        if (panel.Moved)
+        {
+            // Turned and grown about the pivot, which stays put, then moved by the shift.
+            float angle = panel.Revs * Mathf.Tau;
+            var pivot = new Vector2(fit.X(panel.Pivot.X), fit.Y(panel.Pivot.Y));
+            var scale = new Vector2(panel.Scale, panel.Scale);
+            var shift = new Vector2(fit.Length(panel.Shift.X), fit.Length(panel.Shift.Y));
+            _turn = new Transform2D(angle, scale, 0f, pivot - (pivot * scale).Rotated(angle) + shift);
+            DrawSetTransformMatrix(_turn);
+        }
+
+        foreach (var shape in panel.InDrawOrder())
+        {
+            switch (shape)
+            {
+                case BoardPicture picture:
+                    DrawPicture(fit, picture);
+                    break;
+                case BoardFill fill:
+                    DrawFill(fit, fill);
+                    break;
+                case BoardStroke stroke:
+                    // A turned panel's stroke runs aslant, so it is drawn smoothed. So is a stroke marked Smooth; any
+                    // other square one stays as it was.
+                    DrawLine(
+                        new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
+                        new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
+                        new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity * _fade),
+                        Mathf.Max(1f, fit.Length(stroke.Width)), panel.Revs != 0f || panel.Scale != 1f || stroke.Smooth);
+                    break;
+                case BoardLine line:
+                    DrawText(fit, Face(font, line), line);
+                    break;
+                case BoardNote note:
+                    DrawNote(fit, font, note);
+                    break;
+                case BoardPlaque plaque:
+                    DrawPlaque(fit, font, plaque);
+                    break;
+            }
+        }
+
+        if (panel.Moved)
+        {
+            _turn = Transform2D.Identity;
+            DrawSetTransformMatrix(_turn);
+        }
+
+        _fade = 1f;
+    }
+
     private void DrawPicture(BoardFit fit, BoardPicture picture)
     {
         if (Placed(fit, picture) is not { } placed)
@@ -847,9 +919,10 @@ public sealed partial class ComposedBoardView : Control
         // Drawing through a transform keeps the frame region intact.
         var span = placed.Dest.Size;
         var pivot = Pivot(picture, span);
-        DrawSetTransform(placed.Dest.Position + pivot, picture.Revs * Mathf.Tau, Vector2.One);
+        // Inside a turned panel the spin turns with it.
+        DrawSetTransformMatrix(_turn * new Transform2D(picture.Revs * Mathf.Tau, placed.Dest.Position + pivot));
         DrawTextureRectRegion(placed.Texture, new Rect2(-pivot, span), placed.Src, placed.Tint);
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        DrawSetTransformMatrix(_turn);
     }
 
     private void DrawPlaque(BoardFit fit, Font? font, BoardPlaque plaque)
@@ -1105,7 +1178,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         int points = Mathf.Max(1, Mathf.RoundToInt(fit.Length(HintFont)));
-        float width = fit.Length(BoardFit.AuthoredWidth);
+        float width = fit.Length(BoardWidth);
         if (_detail.Length > 0 || _footer.Length > 0)
         {
             // A scrim under the band, so it reads as something laid over the screen rather than as
@@ -1141,7 +1214,8 @@ public sealed partial class ComposedBoardView : Control
 
         if (art.Library == BoardArtLibrary.Live)
         {
-            return LivePictures.GetValueOrDefault(art.Name);
+            // A part draws its board's panels, so it reads its board's live pictures.
+            return (_isPart && GetParent() is ComposedBoardView board ? board.LivePictures : LivePictures).GetValueOrDefault(art.Name);
         }
 
         if (art.Library == BoardArtLibrary.Rimage)
@@ -1163,7 +1237,7 @@ public sealed partial class ComposedBoardView : Control
         Texture2D? texture = null;
         var rof = RofFiles.For(_dataRoot);
         byte[]? bytes = art.Library == BoardArtLibrary.Movie ? null
-            : art.Library == BoardArtLibrary.Loose ? (File.Exists(path) ? File.ReadAllBytes(path) : null)
+            : art.Library == BoardArtLibrary.Loose ? LooseBytes(path)
             : rof.Read(path);
         if (art.Library == BoardArtLibrary.Movie)
         {
@@ -1173,8 +1247,14 @@ public sealed partial class ComposedBoardView : Control
             _movies[path] = movie;
             texture = movie?.Texture;
         }
-        else if (bytes != null && DecodeArt(bytes, path) is { } image)
+        else if (bytes != null && DecodeArt(bytes, path.EndsWith(".bin", StringComparison.Ordinal) ? path[..^4] : path) is { } image)
         {
+            if (art.Library == BoardArtLibrary.Loose && path.EndsWith(".jpg.bin", StringComparison.Ordinal)
+                && LooseBytes(path[..^".jpg.bin".Length] + ".mask.png.bin") is { } mask)
+            {
+                Mask(image, mask);
+            }
+
             // ⚠ Each file by its own gAMA, never the original's on its replacement. The pack's PNGs
             // carry none, and the original's normalisation turned their raw samples pale.
             byte[]? hdBytes = art.Library == BoardArtLibrary.Loose ? null : HdTextures.Current.ForRof(path);
@@ -1190,6 +1270,38 @@ public sealed partial class ComposedBoardView : Control
 
         _textures[path] = texture;
         return texture;
+
+        // A res:// loose file is committed data, read through Godot so it reaches the pck. Its
+        // trailing .bin keeps the editor from importing it.
+        static byte[]? LooseBytes(string path) => path.StartsWith("res://", StringComparison.Ordinal)
+            ? (Godot.FileAccess.FileExists(path) ? Godot.FileAccess.GetFileAsBytes(path) : null)
+            : File.Exists(path) ? File.ReadAllBytes(path) : null;
+
+        // A JPEG carries no alpha, so a committed one takes it from a sibling mask PNG, white for
+        // opaque. The career map's deckled sheets are cut this way.
+        static void Mask(Image image, byte[] maskBytes)
+        {
+            if (DecodeArt(maskBytes, "mask.png") is not { } mask)
+            {
+                return;
+            }
+
+            int width = image.GetWidth(), height = image.GetHeight();
+            mask.Convert(Image.Format.L8);
+            if (mask.GetWidth() != width || mask.GetHeight() != height)
+            {
+                mask.Resize(width, height);
+            }
+
+            image.Convert(Image.Format.Rgba8);
+            byte[] rgba = image.GetData(), alpha = mask.GetData();
+            for (int i = 0; i < alpha.Length; i++)
+            {
+                rgba[(i * 4) + 3] = alpha[i];
+            }
+
+            image.SetData(width, height, false, Image.Format.Rgba8, rgba);
+        }
     }
 
     // One rimage picture, cached like a file, a miss included. The original carries no gAMA, so
@@ -1247,7 +1359,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         var kept = new HashSet<Image>(ReferenceEqualityComparer.Instance);
-        foreach (var picture in board.Pictures)
+        foreach (var picture in board.InDrawOrder().OfType<BoardPicture>())
         {
             if (picture.Art.Pixels is { } pixels)
             {

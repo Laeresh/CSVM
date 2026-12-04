@@ -103,6 +103,10 @@ public sealed class NetPlayFeature : IMenuFeature
     private double _joining;
     private DoorReading _seen;
 
+    // The career word of each kind this host last sent and the guests that heard it, and the career pick this guest last sent.
+    private Dictionary<CoopCareerKind, (string Sent, byte Round, HashSet<int> Told)> _careerSent = new();
+    private string? _pickSent;
+
     /// <summary>A door over the carrier <paramref name="openHost"/> and <paramref name="openJoin"/>
     /// build. The first takes a port, a guest count and a bind address, the second an address
     /// and a port. A host asks <paramref name="router"/> for its port, and with none the board shows
@@ -443,6 +447,27 @@ public sealed class NetPlayFeature : IMenuFeature
     /// while the host has named none.</summary>
     public CoopWingmanMessage? CoopWingman => IsCoopGuest ? _transport?.Wingman : null;
 
+    /// <summary>The career sortie this co-op guest's host launched under the round it flies now, as the
+    /// career's JSON. Null for a campaign flight or none.</summary>
+    public string? CoopCareer =>
+        IsCoopGuest && _transport?.Career is { } word && CoopFlow is { } flow && word.Epoch == flow.Epoch ? word.Json : null;
+
+    /// <summary>Whether this co-op guest's host is in a career (phase 6 C23): its flow names no campaign mission. The
+    /// guest then waits on the career's guest page, and a debrief flow carries its kills and the fee.</summary>
+    public bool FollowsCareer => CoopFlow is { MissionSeq: SessionAdvertMessage.NoMission };
+
+    /// <summary>The career sortie draft this co-op guest's host shows on its flight check (phase 6 C23), as JSON; null
+    /// before one arrives.</summary>
+    public string? CoopCareerDraft => IsCoopGuest ? _transport?.CareerDraft?.Json : null;
+
+    /// <summary>This co-op guest's host's career as it last saved it, packed (G68); null before one arrives.</summary>
+    public string? CoopCareerSaved => IsCoopGuest ? _transport?.CareerSaved?.Json : null;
+
+    /// <summary>This co-op guest's host's debrief while the host's flow shows it under the round it was sent in (G69). Null
+    /// otherwise, so an earlier sortie's never stands for the one just flown.</summary>
+    public string? CoopCareerDebrief =>
+        IsCoopGuest && _transport?.CareerDebrief is { } word && CoopFlow is { Screen: NetCoopScreen.Debrief } flow && word.Epoch == flow.Epoch ? word.Json : null;
+
     /// <summary>The persist log as this co-op guest's host launched it, or null off a co-op guest.
     /// </summary>
     public IReadOnlyCollection<CoopPersistMessage>? CoopPersisted => IsCoopGuest ? _transport?.Persisted : null;
@@ -655,6 +680,80 @@ public sealed class NetPlayFeature : IMenuFeature
         {
             _transport.Tell(peer, wingman);
         }
+    }
+
+    /// <summary>This co-op guest's launch of its host's career sortie once the host launched it. It holds the sortie, the
+    /// seat the host gave this machine and the wire. Null until then; taking one releases the wire to the launch.</summary>
+    public CareerGuestExit? CareerGuestExit() =>
+        CoopLaunchDue && CoopCareer is { } json && Session.Career.CareerCoop.Read(json) is { } word && CoopFlow is { } flow
+        && BuildLaunch() is { } launch
+            ? new CareerGuestExit(word, flow.Slot, launch)
+            : null;
+
+    /// <summary>Sends every seated co-op guest this host's career sortie, its launch spec as
+    /// <paramref name="json"/>, under the current round. A host calls this at a career launch, before
+    /// the session's opener, so each guest generates the sortie its host flies.</summary>
+    public void TellCoopCareer(string json)
+    {
+        if (_transport == null || !IsCoopHost)
+        {
+            return;
+        }
+
+        var word = new CoopCareerMessage(_epoch, json);
+        foreach (int peer in _admission.Admitted)
+        {
+            _transport.Tell(peer, word);
+        }
+    }
+
+    /// <summary>The latest career pick the guest at <paramref name="peer"/> sent this co-op host, as JSON; null before one.</summary>
+    public string? CareerPickOf(int peer) =>
+        IsCoopHost && _transport != null && _transport.CareerPicks.TryGetValue(peer, out var pick) ? pick.Json : null;
+
+    /// <summary>Sends every seated co-op guest this host's career word <paramref name="json"/> of <paramref name="kind"/>, its
+    /// sortie draft or its saved career. Each guest hears a text once, a guest seated later on its next call. Nothing goes
+    /// from a door that is not a co-op host's.</summary>
+    public void TellCareer(string json, CoopCareerKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (_transport == null || !IsCoopHost)
+        {
+            return;
+        }
+
+        // A debrief is its round's: the same text under a new round is another sortie's, which each guest hears again.
+        if (!_careerSent.TryGetValue(kind, out var sent) || json != sent.Sent || (kind == CoopCareerKind.Debrief && sent.Round != _epoch))
+        {
+            _careerSent[kind] = sent = (json, _epoch, new HashSet<int>());
+        }
+
+        var word = new CoopCareerMessage(_epoch, json, kind);
+        if (!word.Fits)
+        {
+            return;
+        }
+
+        foreach (int peer in _admission.Admitted)
+        {
+            if (sent.Told.Add(peer))
+            {
+                _transport.Tell(peer, word);
+            }
+        }
+    }
+
+    /// <summary>Sends this co-op guest's career pick as <paramref name="json"/> to its host, once per text.</summary>
+    public void TellCareerPick(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (_transport == null || !IsCoopGuest || _hostPeer < 0 || json == _pickSent)
+        {
+            return;
+        }
+
+        _pickSent = json;
+        _transport.Tell(_hostPeer, new CoopCareerMessage(_epoch, json, CoopCareerKind.Pick));
     }
 
     /// <summary>Sends every seated co-op guest each object of the campaign's persist log. A host
@@ -1365,6 +1464,8 @@ public sealed class NetPlayFeature : IMenuFeature
         // Dogfight host's.
         _localSeats = 1;
         _flownFlow = false;
+        _careerSent.Clear();
+        _pickSent = null;
     }
 
     private bool HostGone() =>

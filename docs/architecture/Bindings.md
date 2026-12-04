@@ -122,11 +122,11 @@ each member is `DefaultBindings.ContextOf`.
 One player's keymap, an action to a `BindingSet`. `Assign` is the winning half of the steal rule and
 returns every action that lost the control, in enum order, so a screen can name each loss; `OwnersOf`
 asks without committing. `Add` binds without stealing, for the shipped defaults and a loaded file
-where a control is deliberately on two actions; `Shares` exempts `SkipCutscene` from stealing either
-way. `SameControl` is "the same control", modifiers included, a full axis matching either half of
-its axis. A full axis sits on both rows of its pair or neither, and `Unassign` or `Clear` on either
-row clears both; the lever row holds its full axis alone. `ResolveInto` reads every action once per
-tick, each full axis on its action's side or as the lever's position, via `ContestedFor`.
+where a control is deliberately on two actions; `Shares` exempts `SkipCutscene` (and, per binding, a
+flight order on a pad control) from stealing. `SameControl` is "the same control", modifiers
+included, a full axis matching either half of its axis. A full axis sits on both rows of its pair or
+neither, and `Unassign` or `Clear` on either row clears both; the lever row holds its full axis
+alone. `ResolveInto` reads every action once per tick, each full axis on its action's side or as the lever's position, via `ContestedFor`.
 
 ## src/Bindings/ControlCapture.cs
 What a rebinding screen may capture, and the scan that turns a press into a `Binding`: the bindable
@@ -219,6 +219,14 @@ list, which stops a migrating site meeting a hole one call at a time, and `Conte
 placeholder identity `AnyPad`, which no hardware reports; `MapFor` and `Retarget` put the seat's own
 pad in its place, so a seat with no pad keeps the rows and resolves them to nothing. The set is built
 through `ActionMap.Add` rather than `Assign`. Read `BindingStore.cs` next.
+
+## src/Bindings/FlightOrderKeys.cs
+The four flight orders a career captain gives the AI wingmen (`FlightOrder`), as one seat reads
+them. A key fires its order alone; a pad control fires it only when pressed while the pad half
+already holds `Respawn`, which a flying aircraft never reads, so a d-pad held before Y gives no order. While that layer is up, `Mask` stores the flight action sharing
+the order's pad control (the d-pad's target cycle, selectors, view cycle and headlight) as released,
+and keeps it released until that control is let go. `Pressed` tracks every edge even when not live,
+so a control held through a crash fires nothing. Engine-free; `SeatControls` hands it the snapshots.
 
 ## src/Bindings/BindingProfile.cs
 One seat's whole input: an `ActionMap` and a `PlayerActions` per context, and the keyboard gate that

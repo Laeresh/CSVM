@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Launch;
+using CSVM.Mech3;
+using CSVM.Net;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>Co-op guests in a career contract. A guest takes an AI wingman's seat and builds the same sortie from its
+/// host's word. Its report folds into the gang's result.</summary>
+public class CareerCoopTests
+{
+    // The pinned C3 patrol the co-op suite flies.
+    private const ulong PatrolSeed = 14136;
+
+    [Fact]
+    public void SeatGuest_TakesTheWingmanOverAndKeepsThePlaneAndPilot()
+    {
+        var sortie = Sortie(wingmen: 1);
+        var wingman = sortie.Seats![1];
+
+        var seated = CareerSorties.SeatGuest(sortie, 1, guest: 1);
+
+        var seat = seated.Seats![1];
+        Assert.Equal((wingman.Plane, wingman.Build, wingman.ZoneDamage, wingman.DamagedParts, wingman.Fit), (seat.Plane, seat.Build, seat.ZoneDamage, seat.DamagedParts, seat.Fit));
+        Assert.NotNull(wingman.Pilot);
+        Assert.Equal(wingman.Pilot, seat.Pilot);
+        Assert.Equal(1, seat.Guest);
+        Assert.Same(sortie.Seats[0], seated.Seats[0]);
+        Assert.Null(sortie.Seats[1].Guest);
+    }
+
+    [Fact]
+    public void GuestRefusal_NamesTheCaptainsSeatASpareADuelAndATakenSeat()
+    {
+        var sortie = Sortie(wingmen: 1, spares: 1);
+
+        Assert.Null(CareerSorties.GuestRefusal(sortie, 1));
+        Assert.Equal("the captain's seat", CareerSorties.GuestRefusal(sortie, 0));
+        Assert.Equal("no wingman's seat", CareerSorties.GuestRefusal(sortie, 2));
+        Assert.Equal("a guest already flies it", CareerSorties.GuestRefusal(CareerSorties.SeatGuest(sortie, 1, 1), 1));
+        Assert.Equal("a duel flies no wingman", CareerSorties.GuestRefusal(sortie with { Job = (int)JobType.Duel }, 1));
+        Assert.Throws<ArgumentException>(() => CareerSorties.SeatGuest(sortie, 0, 1));
+    }
+
+    [Fact]
+    public void SeatGuest_ATraitorInTheSeatTurnsNoMore()
+    {
+        var sortie = Sortie(wingmen: 1);
+        int traitor = sortie.Seats![1].Pilot!.Id;
+
+        Assert.Null(CareerSorties.SeatGuest(sortie with { Traitor = traitor }, 1, 1).Traitor);
+        Assert.Equal(77, CareerSorties.SeatGuest(sortie with { Traitor = 77 }, 1, 1).Traitor);
+    }
+
+    [Fact]
+    public void SeatGuests_FillTheWingmenSeatsInOrderOrAsPickedAndSeatNoGuestPastThem()
+    {
+        var sortie = Sortie(wingmen: 2);
+
+        var inOrder = CareerSorties.SeatGuests(sortie, new[] { 1, 2, 3 });
+        var picked = CareerSorties.SeatGuests(sortie, new[] { 1, 2 }, new[] { 2, 1 });
+
+        Assert.Equal(new int?[] { null, 1, 2 }, inOrder.Seats!.Select(s => s.Guest));
+        Assert.Equal(new int?[] { null, 2, 1 }, picked.Seats!.Select(s => s.Guest));
+    }
+
+    [Fact]
+    public void TheWord_CarriesTheWholeLaunchSpecSoAGuestRebuildsTheSameContract()
+    {
+        var sortie = CareerSorties.SeatGuest(Sortie(wingmen: 1, spares: 1), 1, 1) with
+        {
+            Heat = 55,
+            Fame = 12,
+            Rival = "blackhats",
+            Grudge = 140,
+            Shown = 2,
+            Defence = new CareerDefenceSpec(6, 1.25, 1.5, 0.5, 2),
+            Ace = new CareerAceSpec(9, "Ace Name", 3, "medusa", new[] { 7, 8, 6, 5 }, 1),
+            Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" })),
+            Ironman = true,
+            SecondChances = false,
+        };
+        sortie = sortie with { Seats = sortie.Seats!.Select((s, i) => i == 1 ? s with { Pilot = s.Pilot! with { Name = "'Preacher' Quarles" } } : s).ToList() };
+        var fit = sortie.Seats![1].Fit!;
+        fit.SetGunAmmo(2, "magnesium");
+        fit.SetPylon(3, "wep_06");
+
+        var read = CareerCoop.Read(CareerCoop.Write(new CareerCoopWord("C3", PatrolSeed, sortie)));
+
+        Assert.NotNull(read);
+        Assert.Equal(("C3", (ulong?)PatrolSeed), (read!.Chapter, read.CareerSeed));
+        var got = read.Sortie;
+        Assert.Equal((sortie.Job, sortie.Threat, sortie.Seed, sortie.Wingmen, sortie.Heat, sortie.Fame, sortie.Rival, sortie.Grudge, sortie.Shown, sortie.Defence, sortie.Ironman, sortie.SecondChances),
+            (got.Job, got.Threat, got.Seed, got.Wingmen, got.Heat, got.Fame, got.Rival, got.Grudge, got.Shown, got.Defence, got.Ironman, got.SecondChances));
+        Assert.Equal((sortie.Ace!.Name, sortie.Ace.Airframe), (got.Ace!.Name, got.Ace.Airframe));
+        Assert.Equal(sortie.Ace.Skills, got.Ace.Skills);
+        Assert.Equal(sortie.Generated, got.Generated);
+        Assert.Equal(sortie.Seats.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)), got.Seats!.Select(s => (s.Plane, s.Build.Name, s.Build.Airframe, s.Guest, s.Pilot?.Id, s.Pilot?.Name)));
+        Assert.Equal(sortie.Seats[1].ZoneDamage, got.Seats![1].ZoneDamage);
+        Assert.Equal(("magnesium", "wep_06"), (got.Seats[1].Fit!.GunAmmoFor(2), got.Seats[1].Fit!.PylonFor(3)));
+        Assert.Equal(sortie.Seats[0].Pilot!.Skills, got.Seats[0].Pilot!.Skills);
+        Assert.Null(CareerCoop.Read("not a word"));
+
+        // The guest's launch resolves the very contract the host's does, the generator's whole input.
+        var cli = SessionSpec.Parse(new[] { "--mute" });
+        var hostContract = CareerSorties.ContractFor(SessionSpec.FromCareer(cli, "C3", sortie, new[] { "player_devastator" }))!.Value;
+        var guestContract = CareerSorties.ContractFor(CareerCoop.GuestSpec(cli, read with { CareerSeed = null }, 1)!)!.Value;
+        Assert.Equal(hostContract, guestContract);
+    }
+
+    [Fact]
+    public void GuestSpec_FliesTheSeatItsHostGaveIt_KeepingTheHostsSeed()
+    {
+        var sortie = CareerSorties.SeatGuest(Sortie(wingmen: 1), 1, guest: 1);
+        var cli = SessionSpec.Parse(new[] { "--mute" });
+
+        var spec = CareerCoop.GuestSpec(cli, new CareerCoopWord("C3", PatrolSeed, sortie), 1);
+
+        Assert.NotNull(spec);
+        Assert.Equal(StockAirframes.Node(sortie.Seats![1].Build.Airframe), spec!.Aircraft.PlaneName);
+        Assert.Equal((ulong?)PatrolSeed, spec.World.CareerSeed);
+        Assert.Equal(sortie.Seats, spec.World.CareerSortie!.Value.Seats);
+        Assert.Null(CareerCoop.GuestSpec(cli, new CareerCoopWord("C3", PatrolSeed, sortie), 2));
+    }
+
+    [Fact]
+    public void CareerGuestField_SeatsEachGuestOnItsCareerPlane()
+    {
+        var sortie = Sortie(wingmen: 1);
+        var roster = new[]
+        {
+            new NetSeat { SeatIndex = 0, PeerId = 1, FlownHere = true, PlaneNode = "player_devastator" },
+            new NetSeat { SeatIndex = 1, PeerId = 2, FlownHere = false, PlaneNode = "player_bhawk" },
+        };
+
+        var (seats, seated) = SeatFields.CareerGuestField(roster, sortie, null);
+
+        Assert.Equal(1, seated.Seats![1].Guest);
+        Assert.Equal(StockAirframes.Node(sortie.Seats![1].Build.Airframe), seats[1].PlaneNode);
+        Assert.Equal("player_devastator", seats[0].PlaneNode);
+        Assert.Same(seated.Seats[1], SeatFields.CareerSeatFor(seated, 1));
+        Assert.Same(seated.Seats[0], SeatFields.CareerSeatFor(seated, 0));
+    }
+
+    [Fact]
+    public void GuestReport_FoldsTheGuestsWordsAsAPlaneFlownForItsPilotWithNoInjury()
+    {
+        var seat = CareerSorties.SeatGuest(Sortie(wingmen: 1), 1, 1).Seats![1];
+        var words = new Dictionary<int, float>
+        {
+            [0] = 12,
+            [2] = 3,
+            [GangFlight.PartsKey] = (int)PlaneParts.Engine,
+            [GangFlight.GunKey] = 40,
+            [GangFlight.GunKey + 1] = 25,
+            [GangFlight.PylonKey + 2] = 2,
+        };
+
+        var report = GangFlight.GuestReport(seat, words, kills: 2, downed: true, new[] { "wep_51", "wep_50" }, new[] { "none", "none", "wep_06" });
+
+        Assert.Equal((seat.Plane, seat.Pilot!.Id, (InjuryOutcome?)null, true, 2), (report.Plane, report.Pilot, report.Injury, report.Crashed, report.Kills));
+        Assert.Equal(new[] { 12, 0, 3, 0 }, report.ZoneDamage);
+        Assert.Equal(PlaneParts.Engine, report.PartsHit);
+        Assert.Equal(40, report.RoundsFired[new AmmoLine(2, AmmoKind.DumDum)]);
+        Assert.Equal(25, report.RoundsFired[new AmmoLine(2, AmmoKind.Slug)]);
+        Assert.Equal(new KeyValuePair<string, int>("wep_06", 2), Assert.Single(report.RocketsFired));
+    }
+
+    [Fact]
+    public void TheCareer_CreditsAGuestsRowToThePilotItTookOver_WithNoInjury()
+    {
+        var state = CareerState.New("Guest Gang", 7711, Enumerable.Range(0, 2).Select(i => new CustomPlaneDef
+        {
+            Name = $"Plane {i}",
+            Airframe = 5,
+            Engine = 1,
+            ArmourNose = 4,
+            ArmourTail = 4,
+            ArmourLeftWing = 4,
+            ArmourRightWing = 4,
+        }), new CareerTunes { RodeDownInjuryOdds = (0, 0, 1), BailedInjuryOdds = (0, 0, 1) });
+        var line = new AmmoLine(2, AmmoKind.DumDum);
+        state.Hold.AddRounds(line, 100);
+        var wingman = state.Hands.Crew[1];
+        var (sorties, kills) = (wingman.Sorties, wingman.Kills);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
+        var result = new SortieResult { PrimaryMet = true };
+        result.Planes.Add(new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id });
+        result.Planes.Add(new PlaneReport { Plane = 1, Pilot = wingman.Id, Guest = 1, Kills = 1, ZoneDamage = new[] { 9, 0, 0, 0 }, Crashed = true, RoundsFired = new() { [line] = 30 } });
+
+        var outcome = state.CompleteSortie(result);
+
+        // Certain death for any flier who rode a plane down, so a roll for the guest's pilot would show.
+        Assert.Empty(outcome.Injuries);
+        Assert.Contains(wingman, state.Hands.Crew);
+        Assert.Equal((sorties + 1, kills + 1), (wingman.Sorties, wingman.Kills));
+        Assert.Equal(70, state.Hold.RoundsOf(line));
+        Assert.Contains(1, outcome.Wrecked);
+        Assert.Equal(state.Planes[1].ZoneCapacity(ArmourZone.Nose), state.Planes[1].ZoneDamage(ArmourZone.Nose));
+    }
+
+    // A fresh gang's patrol of the pinned seed, with this many wingmen and spare planes, each seated with its pilot.
+    private static CareerSortieSpec Sortie(int wingmen, int spares = 0)
+    {
+        var seats = CareerSorties.FreshGangSeats(null).ToList();
+        while (seats.Count < 1 + wingmen + spares)
+        {
+            seats.Add(seats[^1] with { Plane = seats.Count, Pilot = new CareerPilotSpec(100 + seats.Count, new[] { 3, 3, 3, 3 }, 0) });
+        }
+
+        return CareerSorties.SortieOf(ContractBoard.FirstOffer(PatrolSeed), wingmen) with { Seats = seats };
+    }
+}

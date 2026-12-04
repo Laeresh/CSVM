@@ -124,6 +124,53 @@ public readonly record struct VsBotEntry(string? Plane, Net.NetBotSkill Skill, i
 public readonly record struct ZepStageSpec(string Chapter, string Mission, string Record,
     int? Team = null, Vector3? Pos = null, string? Net = null);
 
+/// <summary>The career sortie a launch flies, as plain values: the contract's job (a
+/// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
+/// Plain because this family ranks below the career's types;
+/// <c>Session.Career.CareerDirector</c> turns it back into the contract. Fewer seats than the captain
+/// plus <c>Wingmen</c> fly fewer wingmen; a base defence alone carries <c>Defence</c>, every sortie the option flags
+/// from <c>PilotDeath</c> on.
+/// <c>Shown</c> is how many of the contract's hidden
+/// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.
+/// <c>Target</c> and <c>Livery</c> are the faction and paint; B11 reads <c>Employer</c> to
+/// <c>Fame</c> and <c>HuntersQuiet</c>, B12 the aces, B13 <c>DoubleCross</c>, B14 <c>Traitor</c>. B16 reads <c>Event</c>, a
+/// <c>Session.Career.EventSortieKind</c> value, <c>Rebels</c>, the gang seats flown against the gang, and
+/// <see cref="SessionSpec.FromCareer"/> stages <c>Generated</c>, the contract's generated world.</summary>
+public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
+    IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
+    string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
+    CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
+    int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
+    bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false);
+
+/// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
+/// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
+/// Then the cells' self-sealing in hp a second, 0 for none (<c>GasCellsSealRate</c>). <c>Kind</c> is who attacks,
+/// a <c>Session.Career.DefenceKind</c> value: 0 an ambush's raiders, then the collectors, then the law's hunt (B15).</summary>
+public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckFactor, double GasCellsHullFactor, double GasCellsSealRate = 0.0, int Kind = 0);
+
+/// <summary>A roster ace as plain values (<c>Session.Career.RosterAce</c>). <c>CareerSortieSpec.Ace</c> is the one a bounty
+/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Skills</c> in
+/// <c>Session.Career.PilotSkill</c> order, <c>Traits</c> its trait bits.</summary>
+public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, int Traits);
+
+/// <summary>One gang plane a career sortie seats, as <c>CareerSorties.SeatOf</c> builds it from a plane
+/// instance; seat 0 is the captain's, the rest AI wingmen. <c>Plane</c> is its index in the career's plane
+/// list, <c>Build</c> its hangar record, <c>Pilot</c> its flier (null where none was named).
+/// <c>ZoneDamage</c> holds the armour units each zone has lost, in <c>Session.Career.ArmourZone</c>
+/// order, and <c>DamagedParts</c> <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the ammunition
+/// and ordnance loaded from the hold, null for the build's own slug and stock rockets.
+/// <c>ShippedSkins</c> flies the airframe's shipped skins in place of the build's paint.
+/// <c>Guest</c> is the network seat of the co-op guest flying it in an AI wingman's place, null for a gang flier.</summary>
+public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyList<int> ZoneDamage,
+    int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null, bool ShippedSkins = false, int? Guest = null);
+
+/// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
+/// <c>Skills</c> holds Gunnery, Airmanship, Nerve and Teamwork in <c>Session.Career.PilotSkill</c>
+/// order, each 0 to 9; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
+/// bits. <c>Name</c> is what the targeting readout and the radio call the wingman.</summary>
+public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits, string? Name = null);
+
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,
 /// then resolved once. A consumer reads an answer instead of re-deriving one.
@@ -207,7 +254,7 @@ public sealed record SessionSpec
         : Kind.Mode == SessionMode.AnimLab ? "anim-lab"
         : Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Probes.RunTests ? "test"
         : Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
-            || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null ? "dump"
+            || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null || Probes.DumpGeneratedMap != null ? "dump"
         : Kind.MovieName != null ? "movie"
         : Kind.Mode == SessionMode.Freecam ? "freecam"
         : Kind.Mode == SessionMode.Viewer ? "viewer"
@@ -223,7 +270,7 @@ public sealed record SessionSpec
     public bool IsScripted =>
         Host.NoFocus || Probes.ScreenshotPath != null || Probes.ExportGltfPath != null || Probes.RunTests || Host.CopyGameFiles != null
         || Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
-        || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null
+        || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null || Probes.DumpGeneratedMap != null
         || Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Host.ControlPort != null;
 
     /// <summary>Whether this session builds the world's colliders, the one definition every
@@ -268,6 +315,7 @@ public sealed record SessionSpec
         : Probes.DumpAi ? "--dump-ai"
         : Probes.DumpMoonlit ? "--dump-moonlit"
         : Probes.DumpTileGrid ? "--dump-tilegrid"
+        : Probes.DumpGeneratedMap != null ? "--dump-generated-map"
         : Probes.DamageTest ? "--damage-test"
         : Probes.EffectsTest ? "--effects-test"
         : Probes.WeaponTest ? "--weapon-test"
@@ -518,6 +566,43 @@ public sealed record SessionSpec
             Kind = cli.Kind.WithFlight(stunt: false, versus: false, worldMode: true),
         };
 
+    /// <summary>A Legends act's story mission <paramref name="seq"/> flown by a career's <paramref name="seats"/>
+    /// (phase 6 B11). It is <see cref="FromCampaign"/> with no profile: the mission runs its own script and writes no
+    /// campaign profile. <paramref name="planeNodes"/> entry 0 is the captain's gang plane.</summary>
+    public static SessionSpec FromLegends(SessionSpec cli, int seq, CareerSortieSpec seats,
+        IReadOnlyList<string> planeNodes, IReadOnlyList<LoadoutChoice?>? fits = null,
+        IReadOnlyList<CustomPlaneDef?>? customs = null)
+    {
+        var spec = FromCampaign(cli, "", seq, planeNodes, planeNodes.Count, fits, customs);
+        return spec with { World = spec.World.WithLegends(seq, seats) };
+    }
+
+    /// <summary>A career flight check's launch of <paramref name="sortie"/> over
+    /// <paramref name="chapter"/>, <see cref="FromCampaign"/>'s counterpart: one aircraft per joined
+    /// human in <paramref name="planeNodes"/>, seat 0 the captain's. No Instant Action or campaign
+    /// mission from the command line rides along. ⚠ Derived from the pristine <paramref name="cli"/>.</summary>
+    public static SessionSpec FromCareer(SessionSpec cli, string chapter, CareerSortieSpec sortie,
+        IReadOnlyList<string> planeNodes, IReadOnlyList<LoadoutChoice?>? fits = null,
+        IReadOnlyList<CustomPlaneDef?>? customs = null) =>
+        cli with
+        {
+            World = cli.World.WithCareer(sortie).WithMission(chapter, "IA1"),
+            Aircraft = cli.Aircraft.WithPlanes(planeNodes.ToArray(), customs ?? Array.Empty<CustomPlaneDef?>(),
+                fits ?? Array.Empty<LoadoutChoice?>(), Mathf.Clamp(planeNodes.Count, 1, Display.SplitScreen.MaxPlayers)),
+            Match = cli.Match.WithCoop(false),
+            Kind = cli.Kind.WithFlight(stunt: false, versus: false, worldMode: true),
+        };
+
+    /// <summary>A co-op guest's launch of its host's career <paramref name="sortie"/> in <paramref name="seat"/>, the
+    /// seat its host gave it: <see cref="FromCareer"/> on that plane's build and loads. The host's
+    /// <paramref name="careerSeed"/> is kept, so a seed launch resolves the same contract and ace on both machines.</summary>
+    public static SessionSpec FromCareerGuest(SessionSpec cli, string chapter, ulong? careerSeed, CareerSortieSpec sortie, CareerSeatSpec seat)
+    {
+        var spec = FromCareer(cli, chapter, sortie, new[] { Flight.Hangar.StockAirframes.Node(seat.Build.Airframe) },
+            new[] { seat.Fit }, new CustomPlaneDef?[] { seat.Build });
+        return spec with { World = spec.World.WithCareerSeed(careerSeed) };
+    }
+
     /// <summary>The saved difficulty option folded in, the rule the saved graphics mode follows:
     /// the <c>--difficulty=</c> flag beats the saved word, and a <c>--det</c> run reads no saved
     /// option at all, since options.json is one machine's state and a deterministic run must not
@@ -665,6 +750,16 @@ public sealed record SessionSpec
     public SessionSpec WithCampaignMission(string chapter, string mission) =>
         this with { World = World.WithMission(chapter, mission) };
 
+    /// <summary>A copy pointed at a career sortie's chapter, flown over its Instant Action folder so
+    /// no campaign script runs. The chapter is the career's own constant, which this family cannot
+    /// name, so <c>Session.Career.CareerSorties.ResolveSpec</c> and the menu's launch pass it in.</summary>
+    public SessionSpec WithCareerChapter(string chapter) =>
+        this with { World = World.WithMission(chapter, "IA1") };
+
+    /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
+    public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>
+        this with { World = World.WithCareerSortie(sortie) };
+
     /// <summary>A copy with <see cref="WorldSpec.Zeppelins"/>/<see cref="WorldSpec.Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once
     /// <see cref="WithCampaignMission"/> has settled the chapter/mission <see cref="FromCampaign"/>
@@ -804,7 +899,7 @@ public sealed record SessionSpec
         // the two values it PINS are the only ones that have to be written down.
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage);
+        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage, World.GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome) : null, World.Career);
     }
 
     // A course that flies takes its chapter's IA1 world. More than one pilot races it as a Stunt

@@ -1,0 +1,527 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using CSVM.UI.Campaign;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// The career's sortie state behind the logbook's sortie screens. FLY opens the briefing over a
+/// <see cref="CareerSortieDraft"/> with the ammo board's content over it, which the armourer's chit edits; LAUNCH
+/// leaves with the sortie's order. A flown sortie's debrief comes back here, and leaving it lands on the salvage sheet
+/// or the Chart.
+/// </summary>
+internal sealed class CareerSortieHost
+{
+    private readonly OriginalLogbookScreen _router;
+    private readonly CareerFeature _career;
+    private readonly IOriginalScreenHost _host;
+    private readonly CampaignLayout _layout;
+    private readonly Func<IReadOnlyList<int>> _captainPads;
+    private readonly Func<NetPlayFeature?> _net;
+
+    // The sortie seat each co-op guest the host placed flies, by network seat; an unplaced guest takes the next free one.
+    private readonly Dictionary<int, int> _pinned = new();
+
+    // On a co-op host: each guest's last settled pick by network seat, its count and refusal.
+    private readonly Dictionary<int, (int Count, string? Refusal)> _settled = new();
+
+    // The sortie FLY opened and the ammo board's content over it, null outside it.
+    private CareerSortieDraft? _sortie;
+    private CareerAmmoPage? _ammo;
+
+    // The flown sortie's debrief, null until a sortie lands on it.
+    private CareerDebriefPage? _debrief;
+
+    // On a co-op host: the career packed for the draft word, at the save count it was packed on.
+    private (int Saves, string Packed)? _packed;
+
+    // On a guest: the host's draft word's text as last read, its saved career's as last followed, and how many picks this
+    // guest has sent.
+    private string? _heard;
+    private string? _saved;
+    private int _picks;
+
+    // On a guest: the host's debrief word last opened, so a debrief left is not opened again.
+    private string? _debriefHeard;
+
+    // On a guest: the draft of the host's briefing it last left, whose chart its debrief draws (G70).
+    private CareerSortieDraft? _briefed;
+
+    /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
+    /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
+    public CareerSortieHost(OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CampaignLayout layout, Func<IReadOnlyList<int>> captainPads,
+        Func<NetPlayFeature?> net)
+    {
+        _router = router ?? throw new ArgumentNullException(nameof(router));
+        _career = career ?? throw new ArgumentNullException(nameof(career));
+        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+        _captainPads = captainPads ?? throw new ArgumentNullException(nameof(captainPads));
+        _net = net ?? throw new ArgumentNullException(nameof(net));
+    }
+
+    /// <summary>The sortie being readied, null before FLY.</summary>
+    public CareerSortieDraft? Sortie => _sortie;
+
+    /// <summary>The ammo board's content over the sortie, which the armourer's chit edits; null before FLY.</summary>
+    public CareerAmmoPage? Ammo => _ammo;
+
+    /// <summary>The flown sortie's debrief, null once it is left; the logbook's debrief draws it.</summary>
+    public CareerDebriefPage? Debrief => _debrief;
+
+    /// <summary>Whether the debrief offers FLY AGAIN (<see cref="CareerDebriefReturn.FlyAgain"/>), false once it is left.</summary>
+    public bool FlyAgain { get; private set; }
+
+    /// <summary>The guests an open co-op host's door holds, in join order; none off one.</summary>
+    internal IReadOnlyList<CoopGuest> Guests => _net() is { IsCoopHost: true, Released: false } door ? door.CoopGuests : Array.Empty<CoopGuest>();
+
+    /// <summary>The last sortie's result its co-op guests are told: whether the primary was met, the fee, and each
+    /// guest's kills by network seat. Null from a launch until the next debrief.</summary>
+    internal (bool Met, int Fee, IReadOnlyDictionary<int, int> Kills)? GuestResult { get; private set; }
+
+    /// <summary>The last debrief as a co-op host's guests open it (<see cref="CareerCoop.WriteDebrief"/>, G69). Null from a
+    /// launch until the next debrief.</summary>
+    internal string? DebriefWord { get; private set; }
+
+    /// <summary>On a co-op guest: the host's debrief it shows, null once it is left or off one (G69).</summary>
+    internal CareerDebriefWord? HeardDebrief { get; private set; }
+
+    /// <summary>The sortie this machine was last briefed on: the open one, else on a co-op guest the host's last (G70).</summary>
+    internal CareerSortieDraft? Briefed => _sortie ?? _briefed;
+
+    /// <summary>The debrief's outcome line and report as this machine shows them: the host's own, or a guest's
+    /// <see cref="HeardDebrief"/>, its own planes first (G69). Null with no debrief.</summary>
+    internal (string Outcome, IReadOnlyList<(string Text, string Value, bool Head)> Lines)? Report =>
+        _debrief != null ? (_debrief.Results.Outcome, CareerSortieDebrief.Report(_debrief))
+        : HeardDebrief is { } heard ? (heard.Outcome, CareerSortieDebrief.Report(heard, _net()?.CoopFlow?.Slot)) : null;
+
+    /// <summary>The host's sortie draft as this co-op guest last heard it, null off a guest's sortie (phase 6 C23).</summary>
+    internal CareerDraftWord? HostDraft { get; private set; }
+
+    /// <summary>The text of the host's draft word this co-op guest last read, which changes as the host's draft does.</summary>
+    internal string? Heard => _heard;
+
+    /// <summary>Whether this machine is a co-op guest on its host's sortie screens: the career is the host's, followed.</summary>
+    internal bool Following => _career.Following && HostDraft != null;
+
+    /// <summary>The draft seat this co-op guest flies, as its host settled it; <see cref="CareerDraftGuest.Spare"/> in an
+    /// act's spare, null off a guest or with no seat.</summary>
+    internal int? OwnSeat => _net()?.CoopFlow is { } flow && HostDraft?.Guests.FirstOrDefault(g => g.Slot == flow.Slot) is { } own ? own.Seat : null;
+
+
+    /// <summary>Whether every guest is Ready, as the campaign's FLY MISSION waits on (<see cref="NetPlayFeature.CoopAllReady"/>);
+    /// true off a co-op host's door.</summary>
+    internal bool GuestsReady => _net() is not { IsCoopHost: true, Released: false } door || door.CoopAllReady;
+
+    /// <summary>Opens the briefing over a fresh draft.</summary>
+    public void Open(CareerSortieDraft draft)
+    {
+        _sortie = draft;
+        _pinned.Clear();
+        _settled.Clear();
+        _packed = null;
+        _ammo = new CareerAmmoPage(draft, _layout);
+        _host.Open(OriginalScreen.CareerBriefing);
+    }
+
+    /// <summary>Opens the debrief of a flown sortie whose result the open career already holds.
+    /// False, opening nothing, when no career is open.</summary>
+    public bool ShowDebrief(CareerDebriefReturn debrief)
+    {
+        ArgumentNullException.ThrowIfNull(debrief);
+        if (_career.Current is not { } state)
+        {
+            return false;
+        }
+
+        _debrief = new CareerDebriefPage(state, debrief.Contract, debrief.Ending, debrief.Outcome, _layout, line => CareerWords.RoundsName(_career, line), _career.RocketLabel)
+        {
+            Names = _career.Names,
+            Legends = debrief.Legends,
+            MissionName = debrief.Legends is { } flown ? LegendsBriefing.NameOf(_host.MenuStrings, flown.Seq) : null,
+        };
+
+        // The menu is built afresh after a flight, so the act's debrief rebuilds its mission's chart from the data.
+        if (debrief.Legends is { } legends && _sortie?.Story?.Mission.Seq != legends.Seq)
+        {
+            _sortie = CareerSortieDraft.OpenLegends(_career, _host.Data, _host.MenuStrings, legends.Seq);
+        }
+
+        FlyAgain = debrief.FlyAgain;
+        TellGuests(debrief.Ending, debrief.Legends is { } act ? act.Fee + act.Bonus : debrief.Outcome.Paid);
+        DebriefWord = CareerCoop.WriteDebrief(Told()!);
+        _host.Open(OriginalScreen.CareerDebrief);
+        return true;
+    }
+
+    /// <summary>The debrief's way on: the salvage sheet while a pool waits, else the Chart. A co-op guest's goes back to its
+    /// CO-OP page.</summary>
+    public void LeaveDebrief()
+    {
+        _debrief = null;
+        FlyAgain = false;
+        if (HeardDebrief != null)
+        {
+            HeardDebrief = null;
+            _router.OpenGuest();
+            return;
+        }
+
+        _router.OpenBridgeOrSalvage();
+    }
+
+    /// <summary>A guest's callsign, else its player tag.</summary>
+    internal static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : Net.NetSeats.PlayerTag(guest.Slot);
+
+    /// <summary>The debrief as a co-op host's guests open it, with its chart's marks while a chart stands; null with none.</summary>
+    internal CareerDebriefWord? Told() => _debrief is not { } debrief ? null
+        : debrief.Word with
+        {
+            Chart = CareerSortieDebrief.ChartOf(_sortie, debrief.Contract is { } c ? (c.Id, c.Seed) : null) is { } chart
+                ? CareerSortieDebrief.Marks(debrief, chart.Mission) : null,
+        };
+
+    /// <summary>On a co-op guest back from a flight: takes the host's debrief of the round its flow shows, once. True when
+    /// one arrived that this guest has not opened.</summary>
+    internal bool HearDebrief(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (door.CoopCareerDebrief is not { } json || json == _debriefHeard)
+        {
+            return false;
+        }
+
+        _debriefHeard = json;
+        HeardDebrief = CareerCoop.ReadDebrief(json);
+        return HeardDebrief != null;
+    }
+
+    /// <summary>Who other than this machine's player holds the draft's seat <paramref name="seat"/>, by name, null for none.
+    /// On a host that is the guest flying it. On a guest, another guest flying it, the host on the captain's seat, else the
+    /// seat's pilot, the gang's AI wingman.</summary>
+    internal string? Holder(int seat)
+    {
+        if (HostDraft is not { } word)
+        {
+            return GuestAt(seat) is { } guest ? GuestName(guest) : null;
+        }
+
+        return seat == OwnSeat ? null : word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name
+            ?? (seat > 0 && _sortie is { } draft ? draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name : null)
+            ?? word.Host;
+    }
+
+    /// <summary>Whether this machine picks the draft seat <paramref name="seat"/>'s plane and loads: a host every seat no guest
+    /// flies, a guest its own seat alone.</summary>
+    internal bool Edits(int seat) => HostDraft != null ? seat == OwnSeat : GuestAt(seat) == null;
+
+    /// <summary>The Ready mark and last refusal of the guest flying the draft seat <paramref name="seat"/>, null for none.</summary>
+    internal (bool Ready, string? Refusal)? GuestState(int seat)
+    {
+        if (HostDraft is { } word)
+        {
+            return word.Guests.FirstOrDefault(g => g.Seat == seat) is { } heard
+                ? (heard.Slot == _net()?.CoopFlow?.Slot ? _net()!.CoopReady : heard.Ready, heard.Refusal)
+                : null;
+        }
+
+        return GuestAt(seat) is { } guest ? (guest.Ready, _settled.GetValueOrDefault(guest.Slot).Refusal) : null;
+    }
+
+    /// <summary>After this co-op guest changed its own seat: the pick goes to the host at once, and the Ready mark clears.</summary>
+    internal void Picked()
+    {
+        if (_net() is not { IsCoopGuest: true } door || _sortie == null || OwnSeat is not { } seat)
+        {
+            return;
+        }
+
+        door.TellCareerPick(CareerCoop.WriteGuestPick(++_picks, _sortie.Picks[seat]));
+        door.Pick.Set(door.Pick.Airframe, ready: false, door.Pick.Fit);
+    }
+
+    /// <summary>This co-op guest's READY: marks it Ready, or clears the mark.</summary>
+    internal void ToggleReady()
+    {
+        if (_net() is { IsCoopGuest: true } door)
+        {
+            door.Pick.Set(door.Pick.Airframe, !door.Pick.Ready, door.Pick.Fit);
+        }
+    }
+
+    /// <summary>One frame of a co-op host's sortie screens. Each guest's new pick is settled as it arrives, so the first
+    /// holds a plane or pilot. The draft with the settled picks then goes to every guest.</summary>
+    internal void StepHost(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (_sortie == null)
+        {
+            return;
+        }
+
+        var seated = new List<CareerDraftGuest>();
+        foreach (var guest in door.CoopGuests)
+        {
+            // An act's guest flies a spare the launch settles, so it is listed with no draft seat and picks nothing.
+            int seat = _sortie.Story != null ? CareerDraftGuest.Spare : SeatOf(guest.Slot);
+            var was = _settled.GetValueOrDefault(guest.Slot);
+            if (seat > 0 && door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json) is { } pick && pick.Count != was.Count)
+            {
+                _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick));
+            }
+
+            if (seat is > 0 or CareerDraftGuest.Spare)
+            {
+                seated.Add(new CareerDraftGuest(guest.Slot, seat, GuestName(guest), guest.Ready, was.Count, was.Refusal));
+            }
+        }
+
+        if (DraftWord(door.Identity.PlayerName, seated) is { } word)
+        {
+            door.TellCareer(word, Net.CoopCareerKind.Draft);
+        }
+    }
+
+    /// <summary>The open career packed for the wire (<see cref="CareerCoop.Pack"/>), null with none open. It packs again
+    /// only after a save, so the draft word and the saved word carry the same text.</summary>
+    internal string? Packed()
+    {
+        if (_packed?.Saves != _career.Saves && _career.Snapshot() is { } snapshot)
+        {
+            _packed = (_career.Saves, CareerCoop.Pack(snapshot));
+        }
+
+        return _packed?.Packed;
+    }
+
+    /// <summary>The open sortie as a draft word's text, sent by <paramref name="host"/> with <paramref name="guests"/> seated;
+    /// null off a sortie.</summary>
+    internal string? DraftWord(string host, IReadOnlyList<CareerDraftGuest> guests) =>
+        _sortie != null && Packed() is { } packed
+            ? CareerCoop.WriteDraft(new CareerDraftWord(packed, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
+            : null;
+
+    /// <summary>One frame of a co-op guest. On its host's sortie screens the host's draft opens the host's career unsaved,
+    /// and its settled picks replace this machine's. Between sorties the sortie drops and the career followed is the
+    /// host's last saved one (G68). False while the host shows no sortie.</summary>
+    internal bool StepGuest(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (door.CoopFlow is not { Screen: Net.NetCoopScreen.Briefing or Net.NetCoopScreen.FlightCheck } || door.CoopCareerDraft is not { } json)
+        {
+            if (HostDraft != null)
+            {
+                (_briefed, _sortie, _ammo, HostDraft, _heard) = (_sortie, null, null, null, null);
+                _career.Close();
+            }
+
+            if (door.CoopCareerSaved is { } saved && (saved != _saved || !_career.Following))
+            {
+                _saved = saved;
+                _ = CareerCoop.Unpack(saved) is { } unpacked && _career.Follow(unpacked);
+            }
+
+            return false;
+        }
+
+        if (json == _heard)
+        {
+            return HostDraft != null;
+        }
+
+        _heard = json;
+        if (CareerCoop.ReadDraft(json) is not { } word)
+        {
+            return HostDraft != null;
+        }
+
+        if (HostDraft?.Career != word.Career && !(CareerCoop.Unpack(word.Career) is { } text && _career.Follow(text)))
+        {
+            return HostDraft != null;
+        }
+
+        HostDraft = word;
+        HeardDebrief = null;
+        if (word.Legends is { } seq ? _sortie?.Story?.Mission.Seq != seq : _sortie == null || _sortie.Contract?.Id != _career.Current?.Jobs.ActiveContract?.Id)
+        {
+            // An act's draft is the story mission's, as the host opened it; the followed career may hold a contract too.
+            _sortie = word.Legends is { } act ? CareerSortieDraft.OpenLegends(_career, _host.Data, _host.MenuStrings, act) : CareerSortieDraft.Open(_career, _host.Data);
+            _ammo = new CareerAmmoPage(_sortie, _layout);
+        }
+
+        // The host's settled picks stand over whatever this machine last tried.
+        _sortie.Picks.Clear();
+        _sortie.Picks.AddRange(word.Picks);
+        return true;
+    }
+
+    /// <summary>The sortie's launch, the flight check's LAUNCH: null while the picks make no order. The
+    /// captain's seat flies its gang plane's build; the order carries every seat's loads. An open co-op door's launch
+    /// carries its wire and the wingman seat each joined guest takes (phase 6 C23). A Legends draft leaves for its story
+    /// mission through <see cref="LegendsLaunch"/> (C22), its guests in spares.</summary>
+    internal MenuExit? Launch()
+    {
+        if (_sortie?.Order(out _) is not { } order || !GuestsReady)
+        {
+            return null;
+        }
+
+        var captain = _sortie.State.Planes[order.Seats[0].Plane].FlownBuild();
+        var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
+        if (_sortie.Story is { } story)
+        {
+            return CareerSorties.LegendsOf(_sortie.State, order, out _) is { } sortie
+                && LegendsLaunch(story.Mission.Seq, sortie, new[] { seat }, null, out _) is { } legends
+                ? legends with { Order = order }
+                : null;
+        }
+
+        var seats = GuestSeats(order);
+        (GuestResult, DebriefWord) = (null, null);
+        return _net() is { IsCoopHost: true, Released: false } door
+            ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats)
+            : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order);
+    }
+
+    /// <summary>Why a Legends draft's LAUNCH is greyed: no order, or the joined guests left without a spare (<see
+    /// cref="LegendsRefusal"/>). The words are the refusal's, "No spare plane for every guest". Null when it launches.</summary>
+    internal string? LegendsLaunchRefusal()
+    {
+        if (_sortie is not { Story: not null } draft)
+        {
+            return null;
+        }
+
+        string? refusal = null;
+        return draft.Order(out refusal) is { } order && CareerSorties.LegendsOf(draft.State, order, out refusal) is { } sortie
+            ? LegendsRefusal(sortie, null, out _)
+            : refusal ?? "No order";
+    }
+
+    /// <summary>The guest flying the sortie's seat <paramref name="seat"/> as the launch would seat it, null for none.</summary>
+    internal CoopGuest? GuestAt(int seat)
+    {
+        if (_sortie?.Order(out _) is not { } order || OrderSeat(seat) is not { } at || at == 0)
+        {
+            return null;
+        }
+
+        int place = GuestSeats(order).IndexOf(at);
+        return place >= 0 ? Guests[place] : null;
+    }
+
+    /// <summary>Why the sortie's seat <paramref name="seat"/> takes no guest, null when it does. The seat's pilot stays
+    /// home in its place, so a seat with no pilot takes none (<see cref="CareerSorties.GuestRefusal"/>).</summary>
+    internal string? GuestRefusal(int seat)
+    {
+        string? refusal = null;
+        if (_sortie?.Order(out refusal) is not { } order)
+        {
+            return refusal ?? "no sortie";
+        }
+
+        return OrderSeat(seat) is { } at ? CareerSorties.GuestRefusal(order, at) : "no pilot flies this plane";
+    }
+
+    /// <summary>Seats guest <paramref name="slot"/> on the sortie's seat <paramref name="seat"/>. A guest pinned there before
+    /// takes the next free wingman seat. False where <see cref="GuestRefusal"/> refuses.</summary>
+    internal bool SeatGuest(int seat, int slot)
+    {
+        if (GuestRefusal(seat) != null)
+        {
+            return false;
+        }
+
+        foreach (int other in _pinned.Where(p => p.Value == seat).Select(p => p.Key).ToList())
+        {
+            _pinned.Remove(other);
+        }
+
+        _pinned[slot] = seat;
+        return true;
+    }
+
+    /// <summary>A pilot picked for the sortie's seat <paramref name="seat"/> takes it back from a guest pinned there.</summary>
+    internal void UnpinGuest(int seat)
+    {
+        foreach (int slot in _pinned.Where(p => p.Value == seat).Select(p => p.Key).ToList())
+        {
+            _pinned.Remove(slot);
+        }
+    }
+
+    /// <summary>Tells the guests <paramref name="ending"/>'s result with the fee <paramref name="fee"/>: the debrief's
+    /// call, and a Legends debrief's (C22). Each guest's kills are its rows' (<see cref="PlaneReport.Guest"/>).</summary>
+    internal void TellGuests(SortieEnding ending, int fee)
+    {
+        ArgumentNullException.ThrowIfNull(ending);
+        var kills = ending.Result.Planes.Where(p => p.Guest != null).GroupBy(p => p.Guest!.Value).ToDictionary(g => g.Key, g => g.Sum(p => p.Kills));
+        GuestResult = (ending.Result.PrimaryMet, fee, kills);
+    }
+
+    /// <summary>A Legends act's launch, C22's seam: the career seats, and on an open co-op door each joined guest.
+    /// A guest flies the spare <paramref name="picks"/> names for it, in join order (<see cref="CareerSorties.LegendsSpares"/>).
+    /// Null with <paramref name="refusal"/> when the spares fall short, which the page shows on its greyed LAUNCH.</summary>
+    internal LegendsMissionExit? LegendsLaunch(int seq, CareerSortieSpec sortie, IReadOnlyList<MenuSeatChoice> seats, IReadOnlyList<int>? picks,
+        out string? refusal)
+    {
+        refusal = LegendsRefusal(sortie, picks, out var spares);
+        if (refusal != null)
+        {
+            return null;
+        }
+
+        (GuestResult, DebriefWord) = (null, null);
+        return spares != null && _net() is { } door
+            ? new LegendsMissionExit(seq, sortie, seats, door.BuildLaunch(), spares)
+            : new LegendsMissionExit(seq, sortie, seats);
+    }
+
+    /// <summary>Why the joined guests cannot fly <paramref name="sortie"/> in <paramref name="picks"/>' spares, such as "No
+    /// spare plane for every guest"; null when they can, or with no guest. A page greys its choice with it.</summary>
+    internal string? LegendsRefusal(CareerSortieSpec sortie, IReadOnlyList<int>? picks, out List<CareerSeatSpec>? spares)
+    {
+        spares = null;
+        var guests = Guests;
+        if (guests.Count == 0 || _career.Current is not { } state)
+        {
+            return null;
+        }
+
+        spares = CareerSorties.LegendsSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), out string? refusal);
+        return refusal;
+    }
+
+    // The draft seat guest `slot` flies, 0 for none.
+    private int SeatOf(int slot) =>
+        _sortie == null ? 0 : Enumerable.Range(1, Math.Max(0, _sortie.Picks.Count - 1)).FirstOrDefault(s => GuestAt(s)?.Slot == slot);
+
+    // The order's seat of the draft's seat `seat`: a seat with no pilot stays out of the order (wingmen-market decision 27).
+    private int? OrderSeat(int seat) =>
+        _sortie is { } draft && seat >= 0 && seat < draft.Picks.Count && (seat == 0 || draft.Picks[seat].Pilot != null)
+            ? draft.Picks.Take(seat).Where((p, s) => s == 0 || p.Pilot != null).Count()
+            : null;
+
+    // The wingman seat each guest takes, in join order: its pin while that seat takes a guest, else the first free wingman
+    // seat. A guest past them flies none (seat 0).
+    private List<int> GuestSeats(SortieOrder order)
+    {
+        var taken = new HashSet<int>();
+        var pins = Guests.Select(g => _pinned.TryGetValue(g.Slot, out int seat) && OrderSeat(seat) is { } at && CareerSorties.GuestRefusal(order, at) == null ? at : 0).ToList();
+        taken.UnionWith(pins.Where(p => p > 0));
+        for (int i = 0; i < pins.Count; i++)
+        {
+            if (pins[i] == 0 && Enumerable.Range(1, order.Wingmen).FirstOrDefault(s => !taken.Contains(s) && CareerSorties.GuestRefusal(order, s) == null) is > 0 and var free)
+            {
+                pins[i] = free;
+                taken.Add(free);
+            }
+        }
+
+        return pins;
+    }
+}

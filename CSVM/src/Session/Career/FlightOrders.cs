@@ -1,0 +1,103 @@
+using System.Collections.Generic;
+using CSVM.Bindings;
+
+namespace CSVM.Session.Career;
+
+/// <summary>One order a wingman obeyed: which wingman, the order, and the captain's target. The target
+/// is null for every order but Attack my target, and for that one when the captain had none.</summary>
+public readonly record struct ObeyedOrder(int Wingman, FlightOrder Order, object? Target);
+
+/// <summary>The captain's orders to a sortie's AI wingmen and each wingman's standing order, engine-free.
+/// Every wingman obeys every order after its Teamwork delay (wingmen-market decision 22), in the order given, except
+/// that a Hothead ignores Cover. Use rockets stands beside the targeting order rather than
+/// replacing it. <see cref="CareerDirector"/> applies what comes due to the aircraft.</summary>
+public sealed class FlightOrders
+{
+    private readonly CareerTunes _tunes;
+    private readonly List<Wingman> _wingmen = new();
+
+    public FlightOrders(CareerTunes tunes) => _tunes = tunes;
+
+    /// <summary>How many wingmen take orders.</summary>
+    public int Count => _wingmen.Count;
+
+    /// <summary>The order a wingman starts on: Cover, the decoded wingman's formation escort. A
+    /// Hothead, who never covers, starts on Engage at will.</summary>
+    public static FlightOrder StartingOrder(bool hothead) => hothead ? FlightOrder.EngageAtWill : FlightOrder.CoverMe;
+
+    /// <summary>Adds a wingman of <paramref name="teamwork"/> on its starting order. Returns its index.</summary>
+    public int Add(int teamwork, bool hothead)
+    {
+        _wingmen.Add(new Wingman(teamwork, hothead) { Order = StartingOrder(hothead) });
+        return _wingmen.Count - 1;
+    }
+
+    /// <summary>Takes wingman <paramref name="wingman"/> out of the flight with its pending orders; later wingmen move down one index.</summary>
+    public void Remove(int wingman) => _wingmen.RemoveAt(wingman);
+
+    /// <summary>The targeting order a wingman stands on: never <see cref="FlightOrder.UseRockets"/>.</summary>
+    public FlightOrder Order(int wingman) => _wingmen[wingman].Order;
+
+    /// <summary>Whether a wingman has obeyed Use rockets.</summary>
+    public bool Rockets(int wingman) => _wingmen[wingman].Rockets;
+
+    /// <summary>The wingman's Teamwork, which also sets its Cover break-off.</summary>
+    public int Teamwork(int wingman) => _wingmen[wingman].Teamwork;
+
+    /// <summary>Gives <paramref name="order"/> at sim second <paramref name="now"/>; each wingman obeys
+    /// after its delay, a Hothead dropping Cover. Returns how many will obey.</summary>
+    public int Give(FlightOrder order, float now, object? target = null)
+    {
+        int obeying = 0;
+        foreach (var wingman in _wingmen)
+        {
+            if (order == FlightOrder.CoverMe && wingman.Hothead)
+                continue;
+            wingman.Pending.Enqueue((now + _tunes.OrderDelay(wingman.Teamwork), order, target));
+            obeying++;
+        }
+
+        return obeying;
+    }
+
+    /// <summary>The orders come due by <paramref name="now"/>, each already on its wingman's standing
+    /// order, in the order given per wingman.</summary>
+    public List<ObeyedOrder> Due(float now)
+    {
+        var due = new List<ObeyedOrder>();
+        for (int i = 0; i < _wingmen.Count; i++)
+        {
+            var wingman = _wingmen[i];
+            while (wingman.Pending.TryPeek(out var next) && next.At <= now)
+            {
+                wingman.Pending.Dequeue();
+                if (next.Order == FlightOrder.UseRockets)
+                    wingman.Rockets = true;
+                else
+                    wingman.Order = next.Order;
+                due.Add(new ObeyedOrder(i, next.Order, next.Target));
+            }
+        }
+
+        return due;
+    }
+
+    private sealed class Wingman
+    {
+        public Wingman(int teamwork, bool hothead)
+        {
+            Teamwork = teamwork;
+            Hothead = hothead;
+        }
+
+        public int Teamwork { get; }
+
+        public bool Hothead { get; }
+
+        public FlightOrder Order { get; set; }
+
+        public bool Rockets { get; set; }
+
+        public Queue<(float At, FlightOrder Order, object? Target)> Pending { get; } = new();
+    }
+}

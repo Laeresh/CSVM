@@ -31,6 +31,9 @@ public sealed record ProbeSpec
 
     public bool DumpMarkers { get; private set; }
     public string DumpMarkersPlane { get; private set; } = "";
+    /// <summary><c>--debug-order-pad</c>: a career sortie keeps the captain's order d-pad up, so a
+    /// <c>--screenshot</c> photographs it with no button held.</summary>
+    public bool DebugOrderPad { get; private set; }
     public bool DumpWeapons { get; private set; }
     public string DumpWeaponsFilter { get; private set; } = "";
     public bool DumpLoadout { get; private set; }
@@ -45,6 +48,9 @@ public sealed record ProbeSpec
     /// files' models, relative to the run tree. Empty for its default folder, null without the
     /// flag.</summary>
     public string? DumpPath { get; private set; }
+    /// <summary><c>--dump-generated-map=&lt;path&gt;</c>: write the <c>--stage=generated:</c> world's map there as a PNG and
+    /// quit. No world is built; the tile pictures come from the cache or render (<c>Mech3/GeneratedMap</c>).</summary>
+    public string? DumpGeneratedMap { get; private set; }
 
     /// <summary><c>--dump-ai</c>: a pure-data report over the five AI data families (patrol
     /// nets, <c>aiv</c> rosters, <c>ai.zrd</c> turrets, zeppelins, generators), no world, no
@@ -105,6 +111,7 @@ public sealed record ProbeSpec
     internal bool Take(string arg, List<SessionSpec.Note> notes)
     {
         if (arg == "--dump-markers") { DumpMarkers = true; }
+        else if (arg == "--debug-order-pad") { DebugOrderPad = true; }
         else if (arg.StartsWith("--dump-markers=")) { DumpMarkers = true; DumpMarkersPlane = arg["--dump-markers=".Length..]; }
         else if (arg == "--dump-weapons") { DumpWeapons = true; }
         else if (arg.StartsWith("--dump-weapons=")) { DumpWeapons = true; DumpWeaponsFilter = arg["--dump-weapons=".Length..]; }
@@ -124,6 +131,7 @@ public sealed record ProbeSpec
         else if (arg.StartsWith("--run-tests=")) { RunTests = true; RunTestsFilter = arg["--run-tests=".Length..]; }
         else if (arg == "--dump") { DumpPath = ""; }
         else if (arg.StartsWith("--dump=")) { DumpPath = arg["--dump=".Length..]; }
+        else if (arg.StartsWith("--dump-generated-map=")) { DumpGeneratedMap = arg["--dump-generated-map=".Length..]; }
         else if (arg == "--dump-mips") { DumpMips = true; }
         else if (arg.StartsWith("--dump-mips=")) { DumpMips = true; DumpMipsFilter = arg["--dump-mips=".Length..]; }
         else if (arg == "--dump-ai") { DumpAi = true; }

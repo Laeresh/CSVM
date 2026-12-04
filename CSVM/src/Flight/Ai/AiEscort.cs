@@ -38,6 +38,16 @@ public readonly struct EscortLeader
     public Vector3 Velocity { get; init; }
 
     public bool IsPlayer { get; init; }
+
+    /// <summary>A live leader's frame off its published transform, the sim pose between sim steps.
+    /// </summary>
+    public static EscortLeader Of(FlightController leader) => new()
+    {
+        Position = leader.WorldPosition,
+        Attitude = leader.GlobalTransform.Basis,
+        Velocity = leader.WorldVelocity,
+        IsPlayer = leader.IsHumanPiloted,
+    };
 }
 
 /// <summary>The escorting pilot's selected target for one escort step: its position, its own
@@ -107,6 +117,16 @@ public sealed class AiEscort
     /// which for a wingman block is a formation leader and not a target assignment. Mutable: a
     /// mission script retargets it, and a dead leader is the host's to replace.</summary>
     public FlightController? Leader;
+
+    /// <summary>Whether the pilot leaves the station to fight its quarry while within the break-off
+    /// distance of a player leader (<see cref="Releases"/>). A career flight order's switch,
+    /// remake-only: off, the decoded law holds the station after the join.</summary>
+    public bool FreeToEngage;
+
+    /// <summary>The break-off distance from a player leader, metres, in place of
+    /// <see cref="BreakOffPlayerM"/>; a career Cover order tightens it. Null keeps the decoded one.
+    /// </summary>
+    public float? LeashM;
 
     /// <summary>Which station is being flown, in the engine's own five-state machine.</summary>
     public EscortState State { get; private set; }
@@ -191,13 +211,20 @@ public sealed class AiEscort
         return StationPoint;
     }
 
+    /// <summary>Whether a pilot holding a quarry flies its own fight this step rather than the station:
+    /// <see cref="FreeToEngage"/>, and not past the break-off distance of <paramref name="leader"/>.
+    /// A ground quarry is measured horizontally only, so a dive on it under a high leader is no stray.
+    /// </summary>
+    public bool Releases(Vector3 ownPos, in EscortLeader leader, bool aircraftQuarry = true) =>
+        FreeToEngage && !StrayedFromLeader(ownPos, leader, aircraftQuarry ? AltitudeErrorWeight : 0f);
+
     // The break-off test: the altitude difference counts triple and the range is horizontal only.
-    private static bool StrayedFromLeader(Vector3 ownPos, in EscortLeader leader)
+    private bool StrayedFromLeader(Vector3 ownPos, in EscortLeader leader, float altitudeWeight = AltitudeErrorWeight)
     {
-        float alt = (ownPos.Y - leader.Position.Y) * AltitudeErrorWeight;
+        float alt = (ownPos.Y - leader.Position.Y) * altitudeWeight;
         float horizontal = new Vector2(ownPos.X - leader.Position.X, ownPos.Z - leader.Position.Z)
             .LengthSquared();
-        float limit = leader.IsPlayer ? BreakOffPlayerM : BreakOffAiM;
+        float limit = leader.IsPlayer ? LeashM ?? BreakOffPlayerM : BreakOffAiM;
         return (alt * alt) + horizontal > limit * limit;
     }
 

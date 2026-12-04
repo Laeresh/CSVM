@@ -1,0 +1,708 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using HeatRules = CSVM.Session.Career.Heat;
+
+namespace CSVM.Session.Career;
+
+/// <summary>What <see cref="CareerState.NextEvent"/> found next.</summary>
+public enum CareerEventKind
+{
+    /// <summary>A plane leaves the work queue, its repair and refit done.</summary>
+    ShopDone,
+
+    /// <summary>The hurt captain is fit again.</summary>
+    CaptainFit,
+
+    /// <summary>Wages, upkeep and the debt fall due, and the port restocks.</summary>
+    Payday,
+
+    /// <summary>The shipyard finishes a module's upgrade or the gas cells' repair.</summary>
+    UpgradeDone,
+
+    /// <summary>Raiders who ambushed the trip attack now: the base defence comes before any day passes.</summary>
+    BaseDefence,
+
+    /// <summary>An event waits for the captain's answer (<see cref="Jobs.PendingEvent"/>) before any day passes.</summary>
+    Event,
+
+    /// <summary>The next Legends act's warning is due (<see cref="Legends.Warned"/>).</summary>
+    LegendsWarning,
+
+    /// <summary>The next Legends act's day: moored in its region it starts, otherwise it is skipped.</summary>
+    LegendsAct,
+}
+
+/// <summary>Who attacks in a pending base defence (<see cref="Jobs.PendingDefenceKind"/>). The save names it.</summary>
+public enum DefenceKind
+{
+    /// <summary>Raiders who ambushed a trip, at the port it moored at.</summary>
+    Ambush,
+
+    /// <summary>The moneylender's collectors at the mooring, after a second missed instalment (living-sky decision 11).</summary>
+    Collectors,
+
+    /// <summary>The law's hunt at the mooring while <see cref="Notoriety.HuntOn"/>; B15 flies its navy hull and ace.</summary>
+    Hunt,
+}
+
+/// <summary>The next event as days pass: its kind, the days to it and the plane it concerns, if any.</summary>
+public readonly record struct CareerEvent(CareerEventKind Kind, int Days, string Plane = "");
+
+/// <summary>
+/// One career's whole state, engine-free: the calendar, the ledger, the gang's planes, the hold,
+/// the zeppelin, the ports and the contract taken. Each port keeps its shelf, recruits and board. Every operation that passes time goes
+/// through <see cref="AdvanceDays"/>, so paydays, restocks and board refreshes cannot be skipped.
+/// Nothing in flight reads this; a sortie gets a mission spec and hands back a result.
+/// </summary>
+public sealed class CareerState
+{
+    private readonly List<PlaneInstance> _planes = new();
+    private CareerState(string name, ulong seed, Ledger ledger)
+    {
+        Name = name;
+        Seed = seed;
+        Ledger = ledger;
+        Voyage = new Voyage(this, seed);
+        Zeppelin = new Zeppelin(this);
+        Notoriety = new Notoriety(this);
+        Workshop = new Workshop(this);
+        Market = new Market(this);
+        Spoils = new Spoils(this);
+        Hands = new Hands(this);
+        Jobs = new Jobs(this);
+        Legends = new Legends(this);
+    }
+
+    public string Name { get; }
+
+    /// <summary>The seed every career draw derives from, fixed for the career's life.</summary>
+    public ulong Seed { get; }
+
+    /// <summary>Days since the career began; day 0 is the first.</summary>
+    public int Day { get; private set; }
+
+    /// <summary>The economy numbers, <see cref="CareerTunes.For"/> the <see cref="Options"/>. Not saved: a loaded career
+    /// re-derives them from the current tunes.</summary>
+    public CareerTunes Tunes { get; private set; } = CareerTunes.Default;
+
+    /// <summary>The options the career was started with, saved with it.</summary>
+    public CareerOptions Options { get; private set; } = CareerOptions.Default;
+
+    public Ledger Ledger { get; }
+
+    public IReadOnlyList<PlaneInstance> Planes => _planes;
+
+    /// <summary>The crew: the roster and the captain, the wages and the Articles, morale, injury and the traitors.</summary>
+    public Hands Hands { get; }
+
+    public Hold Hold { get; } = new();
+
+    /// <summary>The ports and the mooring: each port's shelf, recruits and board, and the trip between them.</summary>
+    public Voyage Voyage { get; }
+
+    /// <summary>The port's trade: the prices, the brokers, and every purchase and sale.</summary>
+    public Market Market { get; }
+
+    /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
+    public Spoils Spoils { get; }
+
+    /// <summary>Whether the career is over: the collectors won with the hull down (living-sky decision 4), or the captain was
+    /// killed (<see cref="CaptainKilled"/>). The save stays, read as finished; every action that passes time, spends, hires
+    /// or takes a contract is refused. The setter is the store's seam.</summary>
+    public bool Finished { get; internal set; }
+
+    /// <summary>Whether the career ended with its captain killed under Ironman (phase 6 decision 19) rather than by the
+    /// collectors. The setter is the store's seam.</summary>
+    public bool CaptainKilled { get; internal set; }
+
+    /// <summary>The gang's work: the contract taken and its negotiation, the pending events and base defences, the event sorties.</summary>
+    public Jobs Jobs { get; }
+
+    /// <summary>Who flew which plane on the last applied sortie, the captain's included: the plane's
+    /// build name to the crew id. Keyed by name, which stays put when an earlier plane leaves the
+    /// gang; the flight check seats its default pilots from it.</summary>
+    public IReadOnlyDictionary<string, int> LastPairing { get; internal set; } = new Dictionary<string, int>();
+
+    /// <summary>The week number, which keys the shelf's stock.</summary>
+    public int Week => Day / CareerTunes.DaysPerWeek;
+
+    /// <summary>The next payday's day number.</summary>
+    public int NextPayday => (Week + 1) * CareerTunes.DaysPerWeek;
+
+    /// <summary>Whether any plane of the gang can fly a sortie.</summary>
+    public bool AnyPlaneCanFly => _planes.Any(p => p.CanFly);
+
+    /// <summary>The work queue and the hangar's fitting: every repair and refit, and the parts moved between hold and plane.</summary>
+    public Workshop Workshop { get; }
+
+    /// <summary>The gang's zeppelin: its module levels, the shipyard's work and the gas cells' state.</summary>
+    public Zeppelin Zeppelin { get; }
+
+    /// <summary>Whether the hangar deck is full. A save over the cap keeps every plane, and a sale still works.</summary>
+    public bool HangarFull => _planes.Count >= Zeppelin.HangarDeckCap;
+
+    /// <summary>The gang's standing with every faction, which the store saves.</summary>
+    public Standing Standing { get; } = new();
+
+    /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday.
+    /// The setter is the store's seam.</summary>
+    public Rivals Rivals { get; internal set; } = new(0, Factions.None, AceNames.None);
+
+    /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
+    public Notoriety Notoriety { get; }
+
+    /// <summary>The Legends acts on the calendar: each act's day and outcome, the running act's next mission, and what it holds.</summary>
+    public Legends Legends { get; }
+
+    /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
+    /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
+    /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
+    /// is rolled from the seed. It runs on <paramref name="tunes"/> for <paramref name="options"/>, moored at the
+    /// region's start port with the position's heat and standing (<see cref="StartAt"/>).</summary>
+    public static CareerState New(string name, ulong seed, IEnumerable<CustomPlaneDef> starters, CareerTunes? tunes = null, CareerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(starters);
+        options ??= CareerOptions.Default;
+        tunes = (tunes ?? CareerTunes.Default).For(options);
+        var state = new CareerState(name, seed, new Ledger(tunes.StartingCash, tunes.StartingDebt)) { Tunes = tunes, Options = options };
+        state.StartAt();
+        state.Legends.Lay();
+        foreach (var build in starters)
+        {
+            var plane = new PlaneInstance(build);
+            foreach (var zone in Enum.GetValues<ArmourZone>())
+            {
+                plane.SetZoneDamage(zone, (int)Math.Round(plane.ZoneCapacity(zone) * tunes.StartingWear));
+            }
+
+            state._planes.Add(plane);
+        }
+
+        state.Hands.EnlistStartingCrew();
+
+        // Rolled before the boards, whose targets favour the rivals homed in each port's region.
+        state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
+        foreach (var port in state.Voyage.Ports)
+        {
+            port.Shelf.Restock(port.Seed, 0, tunes);
+            port.Recruits.Restock(port.Seed, 0, tunes);
+            port.Board.Refresh(port.Seed, 0, tunes, state.Standing, rivals: state.Rivals);
+        }
+
+        state.Market.RollBrokers();
+        return state;
+    }
+
+    /// <summary>A starting plane of <paramref name="airframe"/>, the <paramref name="index"/>-th of
+    /// the gang: the airframe's stock armour spread evenly over its zones and the middle engine. It
+    /// wears stock paint. Its guns and name come from <paramref name="fit"/>, the airframe's stock
+    /// loadout, where given.</summary>
+    public static CustomPlaneDef Starter(int airframe, int index, LoadoutDef? fit)
+    {
+        int presses = HangarEconomy.StockArmourUnits[airframe] / HangarEconomy.ArmourUnitsPerStep / 4;
+        string type = fit is { Display.Length: > 0 } ? fit.Display : "Plane";
+        var def = new CustomPlaneDef
+        {
+            Name = FormattableString.Invariant($"{type} {index + 1}"),
+            Airframe = airframe,
+            Engine = 1,
+            ArmourNose = presses,
+            ArmourTail = presses,
+            ArmourLeftWing = presses,
+            ArmourRightWing = presses,
+        };
+        def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
+        CustomPlaneBuild.LoadStockWeapons(def, fit);
+        return def;
+    }
+
+    /// <summary>A bare plane of <paramref name="airframe"/> as salvage yields it: no engine, no guns,
+    /// no armour and no hardpoints. It wears stock paint, as a fresh hangar build
+    /// does, and cannot fly until the hangar fits an engine.</summary>
+    public static CustomPlaneDef Bare(int airframe, string name)
+    {
+        var def = new CustomPlaneDef { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
+        def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
+        return def;
+    }
+
+    /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and
+    /// works the queue. It brings each hurt member and the shipyard's work a day nearer done. Each
+    /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.
+    /// No day passes while an event waits for its answer.</summary>
+    public void AdvanceDays(int days)
+    {
+        if (Jobs.PendingEvent == null)
+        {
+            AdvanceDays(days, inPort: true);
+        }
+    }
+
+    /// <summary>
+    /// Travels to <paramref name="portId"/>: pays <see cref="Voyage.TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
+    /// passes its days through <see cref="AdvanceDays"/> with the queue at the trip's rate, and moors there. The
+    /// trip rolls an ambush at departure, which sets <see cref="Jobs.PendingDefence"/>. Without one it rolls the trip's
+    /// event on mooring, then the arrival's. Refused, changing nothing, for any refusal, which the returned trip names.
+    /// </summary>
+    public Trip Travel(string portId)
+    {
+        var trip = Voyage.TripQuote(portId);
+        if (trip.Refusal != null)
+        {
+            return trip;
+        }
+
+        var to = CareerPorts.Of(portId)!;
+        double tipped = Hands.TippedOff() ? Tunes.TipOffAmbushRise : 0;
+        bool ambush = Voyage.Ambushes(to, tipped);
+        Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
+        AdvanceDays(trip.Days, inPort: false);
+        Voyage.MoorAt(to.Id);
+        Legends.Open();
+
+        // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
+        // During an act the ambush waits for its end, and the trip rolls no event, as with any ambush.
+        bool raiders = ambush && !Legends.Hold(DefenceKind.Ambush);
+        Jobs.PendingDefence = raiders || Jobs.PendingDefence != null ? to : null;
+        Jobs.PendingDefenceKind = raiders ? DefenceKind.Ambush : Jobs.PendingDefenceKind;
+        Hands.ArriveCrew(trip.Days);
+        if (!ambush)
+        {
+            Jobs.RollEvent(EventTrigger.Trip);
+            Jobs.RollEvent(EventTrigger.Arrival);
+        }
+
+        return trip with { Ambush = raiders };
+    }
+
+    /// <summary>The first thing that happens as days pass, a tie going in <see cref="CareerEventKind"/>'s
+    /// order. A plane or the gas cells leave the queue, at the rate moored here. The captain is fit
+    /// again. Payday also restocks the port. The shipyard's work is done, or the next Legends act's warning or day comes.
+    /// A pending base defence comes first, then a pending event, each in no days, so the skip passes none.</summary>
+    public CareerEvent NextEvent()
+    {
+        if (Jobs.PendingDefence != null)
+        {
+            return new CareerEvent(CareerEventKind.BaseDefence, 0);
+        }
+
+        if (Jobs.PendingEvent != null)
+        {
+            return new CareerEvent(CareerEventKind.Event, 0);
+        }
+
+        var events = new List<CareerEvent>();
+        if (Workshop.NextDone() is { } done)
+        {
+            events.Add(done);
+        }
+
+        if (!Hands.Captain.IsFit)
+        {
+            events.Add(new CareerEvent(CareerEventKind.CaptainFit, Math.Max(1, Hands.Captain.InjuryDaysLeft)));
+        }
+
+        events.Add(new CareerEvent(CareerEventKind.Payday, NextPayday - Day));
+        if (Zeppelin.Work is { } work)
+        {
+            events.Add(new CareerEvent(CareerEventKind.UpgradeDone, Math.Max(1, work.DaysLeft)));
+        }
+
+        if (Legends.NextStop() is { } legends)
+        {
+            events.Add(legends);
+        }
+
+        return events.MinBy(e => e.Days);
+    }
+
+    /// <summary>Passes the days to <see cref="NextEvent"/> through <see cref="AdvanceDays"/> and returns it.</summary>
+    public CareerEvent SkipToNextEvent()
+    {
+        var next = NextEvent();
+        AdvanceDays(next.Days);
+        return next;
+    }
+
+    /// <summary>Settles rival ace <paramref name="aceId"/> after a sortie of <paramref name="threat"/> skulls. Downed,
+    /// its gang is beaten and its grudge rises by <see cref="CareerTunes.RivalGrudgePerAce"/>. Bailed out with room in
+    /// the brig, it is captured and keeps its roster id; not bailed out, it is killed. Alive at the end, or bailed out
+    /// with the brig full, it escapes (<see cref="Rivals.Escape"/>). Null for no such active ace.</summary>
+    public AceFate? SettleAce(int aceId, bool downed, bool bailed, int threat)
+    {
+        if (Rivals.Ace(aceId) is not { State: AceState.Active } ace)
+        {
+            return null;
+        }
+
+        if (downed && Rivals.Of(ace.Gang) is { } rival)
+        {
+            rival.Grudge += Tunes.RivalGrudgePerAce;
+            rival.Beaten = true;
+        }
+
+        if (downed && bailed && Spoils.Captives.Count < Zeppelin.BrigCap)
+        {
+            ace.State = AceState.Captive;
+            int ransom = Tunes.CaptivePilotRansom * Tunes.AceRansomFactor * Math.Max(1, threat);
+            Spoils.Imprison(new Captive(CareerDice.For(Seed, Captive.Stream, Day, -1, aceId).Next(0), CaptiveRank.Pilot, ransom, aceId, ace.Name, ace.Gang));
+            return AceFate.Captured;
+        }
+
+        if (downed && !bailed)
+        {
+            ace.State = AceState.Dead;
+            return AceFate.Killed;
+        }
+
+        Rivals.Escape(ace, Week, Tunes);
+        return AceFate.Escaped;
+    }
+
+    /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
+    /// the fee (with the weather's share when flown), the tunes' bonus per secondary and each bonus objective
+    /// met. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
+    /// plane takes its damage and kills, a crashed one a wreck. Each flier is credited (<see cref="Hands.AwardExperience"/>), each crashed one
+    /// rolls for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill
+    /// <see cref="Spoils.Salvage"/>, fired stock leaves the hold, <see cref="Spoils.TakePrizes"/> runs and the days pass.</summary>
+    public SortieOutcome CompleteSortie(SortieResult result, Func<int, LoadoutDef?>? stockFit = null)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var contract = Jobs.ActiveContract ?? throw new InvalidOperationException("no contract is active");
+        // C23: what the sortie moves, read back before the days pass for the debrief.
+        var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
+        // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
+        var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
+        int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
+        int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
+
+        // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
+        int bonus = result.PrimaryMet
+            ? (int)Math.Round(contract.Fee * Tunes.SecondaryBonusShare * Math.Max(0, result.SecondariesMet), MidpointRounding.AwayFromZero)
+            : 0;
+
+        // B18: every bonus the contract rolled, met or not; the first Reveals of them the board showed.
+        int shown = modifiers.BonusesShown(Jobs.Reveals(modifiers.Hidden)).Count;
+        var bonuses = modifiers.Bonuses
+            .Select((b, i) => new BonusOutcome(b, result.PrimaryMet && result.BonusesMet.Contains(b.Kind), i < shown))
+            .ToList();
+        int bonusPay = bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
+        if (fee + bonus + bonusPay > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.ContractFee, fee + bonus + bonusPay, FormattableString.Invariant($"contract {contract.Id}"));
+        }
+
+        // B16: the studio pays for footage only from a camera plane brought through a met primary.
+        int studio = contract.Event == EventSortieKind.CameraPlane && result.PrimaryMet && result.CameraFilmed
+            ? (int)Math.Round(contract.Fee * Tunes.CameraPlaneFeeShare, MidpointRounding.AwayFromZero)
+            : 0;
+        if (studio > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.ContractFee, studio, "the studio's camera plane");
+        }
+
+        // A bill, after the fee: what cash cannot cover becomes debt. A base defence is flown at home and ferries nothing.
+        bool defence = contract.Job == JobType.Defence;
+        int ferry = result.Ferried && !defence ? result.Planes.Count * contract.Threat * Tunes.FerryFeePerThreat : 0;
+        Ledger.Charge(Day, LedgerCategory.Ferry, ferry, FormattableString.Invariant($"{result.Planes.Count} plane(s) home from contract {contract.Id}"));
+
+        var wrecked = new List<int>();
+        int repairsBefore = RepairQuoteOf(result);
+        var (rounds, rockets) = ApplyReports(result, wrecked);
+
+        // B16: the rebels' planes held by reference, since a plane leaving the gang moves every later index. A downed one is a wreck.
+        var rebels = result.Rebels.Where(r => r.Plane >= 0 && r.Plane < _planes.Count)
+            .Select(r => (Report: r, Plane: _planes[r.Plane], Member: Hands.Member(r.Pilot))).ToList();
+        foreach (var (report, plane, _) in rebels.Where(r => r.Report.Downed))
+        {
+            plane.Wreck();
+            wrecked.Add(report.Plane);
+        }
+
+        CreditExpenses(contract, result, repairsBefore);
+        var injuries = CreditFliers(result);
+        Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
+        var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
+        var captives = Spoils.TakeCaptives(result, contract);
+        (Jobs.ActiveContract, Jobs.Launch) = (null, null);
+        // The law's hunt beaten, every raider down, cools the heat below the hunt's line for a while.
+        bool huntBeaten = defence && Jobs.PendingDefenceKind == DefenceKind.Hunt && result.PrimaryMet;
+        var (plunder, cells) = defence ? Jobs.EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
+        if (huntBeaten)
+        {
+            Notoriety.Add(-Tunes.HeatHuntBeaten);
+        }
+
+        Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
+        Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
+
+        // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
+        if (modifiers.DoubleCross && result.PrimaryMet)
+        {
+            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGain + Tunes.DoubleCrossStandingLoss));
+        }
+
+        // B16: a fight within the gang is nobody's business, so it draws neither heat nor fame.
+        if (contract.Event is not (EventSortieKind.PilotDuel or EventSortieKind.Mutiny))
+        {
+            Notoriety.Weigh(contract, result);
+        }
+
+        Rivals.Weigh(contract, result, Tunes);
+        // B12: each rival's ace flown, downed or still up, after the prisoners took their room in the brig.
+        var aces = new Dictionary<int, AceFate>();
+        foreach (var (id, downed, bailed) in result.EnemyDowns.Where(d => d.Ace != null).Select(d => (d.Ace!.Value, true, d.Bailed))
+            .Concat(result.AcesAlive.Select(id => (id, false, false))))
+        {
+            if (SettleAce(id, downed, bailed, contract.Threat) is { } fate)
+            {
+                aces[id] = fate;
+            }
+        }
+
+        // Last, since a traitor flown off takes a plane out of the list every report indexes.
+        var traitor = Hands.SettleTraitor(result, contract.Threat);
+        var deserters = Jobs.SettleRebels(contract, rebels);
+        if (contract.Event is { } flown && flown != EventSortieKind.CameraPlane)
+        {
+            Jobs.ClearEventSortie();
+        }
+        var standing = standingBefore.Keys.Union(Standing.All.Keys, StringComparer.Ordinal)
+            .Select(f => (f, Delta: Standing.Of(f) - standingBefore.GetValueOrDefault(f))).Where(s => s.Delta != 0)
+            .ToDictionary(s => s.f, s => s.Delta, StringComparer.Ordinal);
+        (int heat, int fame) = (Notoriety.Heat - heatBefore, Notoriety.Fame - fameBefore);
+
+        // After the damage: the days work only planes left in the queue, never this sortie's fliers.
+        // They pass under an event a payday raised while the contract waited.
+        AdvanceDays(Tunes.SortieDays, inPort: true);
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
+        { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame };
+    }
+
+    /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
+    /// plane gated on <paramref name="objectives"/>, the completed-objective mask <see cref="Campaign.CampaignProgression"/>
+    /// reads. A <paramref name="flown"/> result lands its planes as a contract's do (B11). The sortie's days pass under the
+    /// act. A met mission moves it on, a failed one leaves it waiting (<see cref="Legends.Record"/>). Null, changing
+    /// nothing, with no act running or the career finished.</summary>
+    public LegendsResult? CompleteLegendsMission(bool met, int objectives = 0, SortieResult? flown = null)
+    {
+        // The result landed, so an Ironman's saved launch is spent whatever follows.
+        Jobs.DropLaunch();
+        if (Finished || Legends.Running is not { } act)
+        {
+            return null;
+        }
+
+        var result = (met ? Legends.Pay(act, objectives) : new LegendsResult(act)) with { Seq = act.NextMission ?? 0 };
+        if (flown != null)
+        {
+            var wrecked = new List<int>();
+            var (rounds, rockets) = ApplyReports(flown, wrecked);
+            result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, CreditFliers(flown)) };
+        }
+
+        AdvanceDays(Tunes.SortieDays, inPort: true);
+        Legends.Record(met);
+        return result;
+    }
+
+    /// <summary>Restores a saved career exactly, its tunes derived from its <paramref name="options"/>; the store's seam.</summary>
+    internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active, CareerOptions options)
+    {
+        var state = new CareerState(name, seed, ledger) { Day = day, Options = options, Tunes = CareerTunes.Default.For(options) };
+        state.Jobs.ActiveContract = active;
+        state._planes.AddRange(planes);
+        state.Legends.Lay();
+        foreach (var port in state.Voyage.Ports)
+        {
+            port.Recruits.Restock(port.Seed, state.Week, state.Tunes);
+        }
+
+        return state;
+    }
+
+    /// <summary>Every purchase the captain makes, the modules' too; a finished career buys nothing.</summary>
+    internal bool Pay(LedgerCategory category, int amount, string note) => !Finished && Ledger.TrySpend(Day, category, amount, note);
+
+    /// <summary>A new plane's name: <paramref name="type"/> and the lowest number no plane of the gang, or found waiting, carries.</summary>
+    internal string FreeName(string type) => Enumerable.Range(1, _planes.Count + Spoils.FoundPlanes.Count + 1)
+        .Select(n => FormattableString.Invariant($"{type} {n}")).First(n => _planes.Concat(Spoils.FoundPlanes).All(p => p.Build.Name != n));
+
+    /// <summary>Puts <paramref name="plane"/> on the hangar deck: a purchase, a salvage pick or a captured plane.</summary>
+    internal void AddPlane(PlaneInstance plane) => _planes.Add(plane);
+
+    /// <summary>Takes <paramref name="plane"/> out of the gang, its job out of the queue first: a sale, or a traitor or
+    /// deserter flown off with it.</summary>
+    internal void RemovePlane(PlaneInstance plane)
+    {
+        Workshop.Unqueue(plane);
+        _planes.Remove(plane);
+    }
+
+    // A new career's mooring, heat and standing from its options, before its first boards roll at that standing.
+    // Only the mooring moves: every port keeps the seed it draws on, so Kapuai's board is a Kapuai start's.
+    private void StartAt()
+    {
+        var port = CareerPorts.StartOf(Options.Region);
+        Voyage.MoorAt(port.Id);
+        if (Options.Position == StartingPosition.Privateer)
+        {
+            Standing.Change(port.Nation, Tunes.PrivateerStart.Standing);
+        }
+        else if (Options.Position == StartingPosition.Notorious)
+        {
+            Notoriety.Heat = Tunes.NotoriousStart.Heat;
+            Notoriety.HeatRegion = port.Region;
+            foreach (string nation in CareerPorts.All.Select(p => p.Nation).Distinct())
+            {
+                Standing.Change(nation, Tunes.NotoriousStart.Standing);
+            }
+        }
+    }
+
+    // Away from port the shipyard holds its work and the queue runs at the trip's rate. A finished career's calendar stops.
+    // A Legends act opens before the day's payday, so an event that payday rolls is held by the act it starts.
+    private void AdvanceDays(int days, bool inPort)
+    {
+        for (int i = 0; i < days && !Finished; i++)
+        {
+            Day++;
+            if (inPort)
+            {
+                Legends.Open();
+            }
+
+            foreach (var port in Voyage.Ports)
+            {
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals);
+            }
+
+            Hands.Heal();
+            if (inPort)
+            {
+                Zeppelin.WorkShipyard();
+            }
+
+            Workshop.Work(Workshop.WorkHoursPerDay(inPort));
+            Hands.DaysAway += inPort ? 0 : 1;
+            if (Day % CareerTunes.DaysPerWeek == 0)
+            {
+                Payday();
+                // The hunt comes on the week's heat, before the payday cools it.
+                if (Notoriety.HuntOn)
+                {
+                    Jobs.RaiseDefence(DefenceKind.Hunt);
+                }
+
+                Notoriety.PayTheLaw(inPort);
+
+                if (inPort)
+                {
+                    Jobs.RollEvent(EventTrigger.Payday);
+                }
+            }
+        }
+    }
+
+    private void Payday()
+    {
+        bool wagesMet = Ledger.CanAfford(Hands.WageBill);
+        Ledger.Charge(Day, LedgerCategory.Wages, Hands.WageBill);
+        Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
+        Jobs.WeighDebt(Ledger.ServiceDebt(Day, Tunes));
+        Hands.WeighWeek(wagesMet);
+        foreach (var port in Voyage.Ports)
+        {
+            port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)]);
+            port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
+        }
+
+        Market.RollBrokers();
+        Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
+    }
+
+    // Each report onto its plane: its sortie, kills, parts hit and armour lost, a crash's wreck, and its stock fired out of the hold.
+    private (int Rounds, int Rockets) ApplyReports(SortieResult result, List<int> wrecked)
+    {
+        int rounds = 0;
+        int rockets = 0;
+        foreach (var report in result.Planes)
+        {
+            var plane = _planes[report.Plane];
+            plane.Sorties++;
+            plane.Kills += report.Kills;
+            plane.DamagedParts |= report.PartsHit;
+            foreach (var zone in Enum.GetValues<ArmourZone>())
+            {
+                plane.Damage(zone, report.ZoneDamage[(int)zone]);
+            }
+
+            if (report.Crashed)
+            {
+                plane.Wreck();
+                wrecked.Add(report.Plane);
+            }
+
+            foreach (var (line, n) in report.RoundsFired)
+            {
+                rounds += Hold.TakeRounds(line, n);
+            }
+
+            foreach (var (id, n) in report.RocketsFired)
+            {
+                rockets += Hold.TakeRockets(id, n);
+            }
+        }
+
+        return (rounds, rockets);
+    }
+
+    // Each flier's sortie credited, each crashed flier's injury rolled, and the pairing kept for the next flight check.
+    private List<CrewInjury> CreditFliers(SortieResult result)
+    {
+        // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
+        var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
+        Hands.AwardExperience(result, pilotByPlane);
+        // A relaunched captain crashed twice keeps the worse of the rolls made at the downs. A co-op guest's pilot was not aboard.
+        var injuries = result.Planes.Where(r => r.Crashed && r.Guest == null && (r.Pilot == null || r.Pilot != result.Turned))
+            .GroupBy(r => r.Pilot)
+            .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
+            .Select(Hands.RollInjury).OfType<CrewInjury>().ToList();
+        var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (plane, pilot) in pilotByPlane)
+        {
+            pairing[_planes[plane].Build.Name] = pilot;
+        }
+
+        LastPairing = pairing;
+        return injuries;
+    }
+
+    // The work queue's quote for every plane the sortie flew, at the current pairing.
+    private int RepairQuoteOf(SortieResult result) => result.Planes.Sum(r => Workshop.ShopQuote(r.Plane).Cost);
+
+    // The employer's negotiated share of the stock fired at catalogue price and of the repair quote
+    // the sortie added. Slug has no price. It is credited whether or not the primary was met.
+    private void CreditExpenses(Contract contract, SortieResult result, int repairsBefore)
+    {
+        double share = contract.Terms.ExpensesShare(Tunes);
+        if (share <= 0)
+        {
+            return;
+        }
+
+        double stock = result.Planes.Sum(r =>
+            r.RoundsFired.Sum(p => PortShelf.RoundsValue(p.Key, p.Value, Tunes))
+            + r.RocketsFired.Sum(p => (double)p.Value * Tunes.RocketPrice(p.Key)));
+        int repairs = Math.Max(0, RepairQuoteOf(result) - repairsBefore);
+        int credit = (int)Math.Round((stock + repairs) * share, MidpointRounding.AwayFromZero);
+        if (credit > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.Expenses, credit, FormattableString.Invariant($"contract {contract.Id}"));
+        }
+    }
+
+}

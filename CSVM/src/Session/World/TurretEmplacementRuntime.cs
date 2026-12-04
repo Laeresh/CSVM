@@ -20,7 +20,13 @@ namespace CSVM.Session.World;
 /// </summary>
 public sealed partial class TurretEmplacementRuntime : Node
 {
-    private readonly TurretController[] _turrets;
+    private readonly List<TurretController> _turrets;
+    private readonly TurretDefs _defs;
+    private readonly WeaponDefs _weapons;
+    private readonly Func<string, Node3D?, IReadOnlyList<Node3D>> _findNodes;
+    private readonly ProjectilePool _pool;
+    private readonly Node3D? _worldRoot;
+    private readonly GunVoiceHome? _voices;
 
     /// <param name="worldRoot">The built world's root, so each emplacement knows which top-level
     /// world object it stands on. Omitted, an emplacement treats only its own site subtree as its
@@ -30,14 +36,15 @@ public sealed partial class TurretEmplacementRuntime : Node
         Func<string, Node3D?, IReadOnlyList<Node3D>> findNodes, ProjectilePool pool,
         Node3D? worldRoot = null, GunVoiceHome? voices = null)
     {
-        _turrets = TurretController.BuildEmplacements(defs, weapons, findNodes, pool, worldRoot, voices);
+        (_defs, _weapons, _findNodes, _pool, _worldRoot, _voices) = (defs, weapons, findNodes, pool, worldRoot, voices);
+        _turrets = new List<TurretController>(TurretController.BuildEmplacements(defs, weapons, findNodes, pool, worldRoot, voices));
         pool.RegisterWorldTurrets(_turrets);
         Name = "turret_emplacements";
     }
 
     public IReadOnlyList<TurretController> Emplacements => _turrets;
 
-    public int Count => _turrets.Length;
+    public int Count => _turrets.Count;
 
     public int AwakeCount
     {
@@ -74,6 +81,18 @@ public sealed partial class TurretEmplacementRuntime : Node
         }
     }
 
+    /// <summary>Builds the emplacements on <paramref name="root"/>, a subtree added after the session
+    /// started (a career strike's copied gun), and registers them with the pool. They start at their
+    /// shipped <c>ACTIVATED</c>, dormant for every AA gun, like the world's own.</summary>
+    public IReadOnlyList<TurretController> Adopt(Node3D root)
+    {
+        var added = TurretController.BuildEmplacements(_defs, _weapons, _findNodes, _pool, _worldRoot, _voices, root);
+        _turrets.AddRange(added);
+        _pool.RegisterWorldTurrets(added);
+        Log.Info("flight", $"turrets: adopted {added.Length} emplacement(s) on '{root.Name}'");
+        return added;
+    }
+
     /// <summary>The <c>WAKEUP_TURRETS</c> stand-in: wakes every dormant emplacement, one
     /// breadcrumb per turret so a log shows exactly what the flag armed.</summary>
     public int WakeAll()
@@ -105,7 +124,7 @@ public sealed partial class TurretEmplacementRuntime : Node
                 slept++;
             }
         }
-        Log.Info("flight", $"turrets: all {_turrets.Length} emplacement(s) dormant for {why} ({slept} were awake)");
+        Log.Info("flight", $"turrets: all {_turrets.Count} emplacement(s) dormant for {why} ({slept} were awake)");
         return slept;
     }
 

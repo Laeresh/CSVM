@@ -339,7 +339,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     /// <summary>Whether the screen showing is one of the hangar's: the name screen, a tab, the
     /// totals page or the inventory.</summary>
-    public bool Owns(OriginalScreen screen) => screen >= OriginalScreen.PlaneName;
+    public bool Owns(OriginalScreen screen) => screen >= OriginalScreen.PlaneName && screen <= OriginalScreen.HangarInventory;
 
     /// <summary>Opens one of the showing tab's dropdowns as a press on it would, for a scripted
     /// pose. False when the key names no list on the tab showing. A grid opens on the row its pick
@@ -663,7 +663,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     }
 
     // One frame of typing into a plane-name box.
-    private static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
+    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
     {
         bool changed = false;
         foreach (char c in commands.Typed)
@@ -1038,7 +1038,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         var row = rows[focus];
-        if (row.Kind != OriginalRowKind.Dropdown || HangarListFor(row.Key) is not { } list || list.Items.Count == 0)
+        if (row.Kind != OriginalRowKind.Dropdown || !row.Enabled || HangarListFor(row.Key) is not { } list || list.Items.Count == 0)
         {
             return false;
         }
@@ -1159,6 +1159,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         AddStrip(hub, rows, SellPlanesKey, OriginalRowKind.Button, true, 0);
         AddStrip(hub, rows, ReadyKey, OriginalRowKind.Button, _host.Screen != OriginalScreen.HangarPurchase, 0);
+
         AddStrip(hub, rows, CancelBuildKey, OriginalRowKind.Button, true, 0);
         // The name box comes last so the page still opens on its own first control. It sits at the
         // top left of the page, which is where the pointer finds it.
@@ -1420,7 +1421,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 }
 
                 return PricedList(names, hangar.AirframeChosen ? hangar.AirframeRowOf(scratch) : -1,
-                    i => hangar.PickAirframe(i), hangar.BillWithAirframe);
+                    i => _ = hangar.PickAirframe(i), hangar.BillWithAirframe);
             case EngineDropKey:
                 var engines = new string[CustomPlaneDef.EngineNone + 1];
                 for (int i = 0; i < engines.Length; i++)
@@ -1457,8 +1458,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 units[i] = hangar.ArmourLabel(i);
             }
 
-            return PricedList(units, hangar.ArmourUnits(zone), i => hangar.SetArmour(zone, i),
-                i => hangar.BillWithArmour(zone, i));
+            return PricedList(units, hangar.ArmourUnits(zone), i => hangar.SetArmour(zone, i), i => hangar.BillWithArmour(zone, i));
         }
 
         if (OriginalWidgets.Indexed(key, "GN_D_GUN") is { } slot && slot < CustomPlaneDef.GunSlots)
@@ -1481,8 +1481,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 counts[i] = hangar.HardpointsLabel(i);
             }
 
-            return PricedList(counts, wing == 0 ? scratch.LeftHardpoints : scratch.RightHardpoints,
-                i => hangar.SetHardpoints(wing, i), i => hangar.BillWithHardpoints(wing, i));
+            int fitted = wing == 0 ? scratch.LeftHardpoints : scratch.RightHardpoints;
+            return PricedList(counts, fitted, i => hangar.SetHardpoints(wing, i), i => hangar.BillWithHardpoints(wing, i));
         }
 
         var tables = HangarPaintTables.Default;
@@ -2459,10 +2459,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // One dropdown's list, its standing pick, and what picking one does. A row draws a swatch or
     // decal tile in place of words where the list has one. The list also carries what the build
-    // would cost and weigh with a row taken. A list whose rows change nothing priced carries no
-    // bill. Columns over one makes the open list a grid, which the decal picker alone is. Its
-    // window scrolls a row of Columns at a time, and its flat index is the grid's own row *
-    // Columns + column.
+    // would cost and weigh with a row taken; a list changing nothing priced carries no bill. Columns
+    // over one makes the decal picker's grid, scrolled a row of Columns at a time.
     private sealed record HangarList(
         IReadOnlyList<string> Items, int Current, Action<int> Select,
         Func<int, BoardTint?>? Swatch = null, Func<int, int?>? Tile = null,

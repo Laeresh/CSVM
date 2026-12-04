@@ -12,8 +12,8 @@ namespace CSVM.Flight.Ai;
 /// resolver the caller supplies.
 /// ⚠ The broadcast election is one line per event: a failed roll passes to the NEXT candidate,
 /// wrapping, never N independent rolls.
-/// Invented, named as such: the <c>Bail</c>/<c>NoBail</c> pick below the death-cry family root is
-/// a constitution roll (unconfirmed). The bearing quantisation is decoded whole: the nearest of
+/// Invented, named as such: the death cry's <c>Bail</c>/<c>NoBail</c> pick reads the aircraft's
+/// bail-out fact, a constitution roll (unconfirmed). The bearing quantisation is decoded whole: the nearest of
 /// the four quadrants about the warned pilot's heading, and the band at
 /// <see cref="LevelBandSin"/>.</summary>
 public sealed class AiVoiceDispatcher
@@ -101,6 +101,10 @@ public sealed class AiVoiceDispatcher
     /// speaker and length; null = never, for a dispatcher driven without a channel.</summary>
     public Func<int, bool>? IsTalking { get; set; }
 
+    /// <summary>The team a speaker flies for now, null to keep its registered <see cref="Speaker.Team"/>.
+    /// A broadcast reads it, so a plane that changes team mid-flight is elected by its new side only.</summary>
+    public Func<int, int?>? LiveTeam { get; set; }
+
     /// <summary>Registered speakers, in registration order, the broadcast election's list.</summary>
     public IReadOnlyList<Speaker> Speakers => _order;
 
@@ -154,8 +158,7 @@ public sealed class AiVoiceDispatcher
     /// <summary>Adds a speaker. <paramref name="team"/> uses the broadcast rule's vocabulary:
     /// a candidate is eligible on the caller's team or teamless
     /// (<see cref="AimAssist.NeutralTeam"/>).</summary>
-    public Speaker Register(int id, int voId, int team, bool isPlayer, float talkerChance,
-        float constitutionChance)
+    public Speaker Register(int id, int voId, int team, bool isPlayer, float talkerChance)
     {
         var speaker = new Speaker
         {
@@ -164,7 +167,6 @@ public sealed class AiVoiceDispatcher
             Team = team,
             IsPlayer = isPlayer,
             TalkerChance = talkerChance,
-            ConstitutionChance = constitutionChance,
         };
         _speakers[id] = speaker;
         _order.Add(speaker);
@@ -201,16 +203,16 @@ public sealed class AiVoiceDispatcher
     }
 
     /// <summary>The dying pilot's own death cry, id 20 (<c>DA</c>) on the player's team, id 21
-    /// (<c>DE</c>) otherwise, dispatched with force because the speaker is already dead. The
-    /// <c>Bail</c>/<c>NoBail</c> pick below the family root is a constitution roll, the format
-    /// page's unconfirmed natural-candidate reading, invented here and named as such.</summary>
-    public Decision DeathCry(int speakerId, bool onPlayersTeam, float now)
+    /// (<c>DE</c>) otherwise. It is dispatched with force, the speaker being already dead. The
+    /// <c>Bail</c>/<c>NoBail</c> pick below the family root is <paramref name="bailed"/>, the fact
+    /// the down decided. ⚠ Never roll it here: the career's injury reads the same fact.</summary>
+    public Decision DeathCry(int speakerId, bool onPlayersTeam, bool bailed, float now)
     {
         if (_speakers.TryGetValue(speakerId, out var speaker))
         {
             int triggerId = onPlayersTeam ? DaOwnTeam : DeEnemy;
             string root = onPlayersTeam ? "DA" : "DE";
-            string family = root + (_rng.NextDouble() < speaker.ConstitutionChance ? "-Bail" : "-NoBail");
+            string family = root + (bailed ? "-Bail" : "-NoBail");
             return Gate(speaker, triggerId, family, now, force: true);
         }
         return new Decision(null, onPlayersTeam ? DaOwnTeam : DeEnemy, null, "unregistered speaker", false);
@@ -226,8 +228,9 @@ public sealed class AiVoiceDispatcher
         var candidates = new List<Speaker>();
         foreach (var s in _order)
         {
+            int team = LiveTeam?.Invoke(s.Id) ?? s.Team;
             if (s.Alive && !s.IsPlayer
-                && (s.Team == callerTeam || s.Team == AimAssist.NeutralTeam)
+                && (team == callerTeam || team == AimAssist.NeutralTeam)
                 && _resolve(s.VoId, FamilyOf(s, triggerId)) != null)
             {
                 candidates.Add(s);
@@ -322,10 +325,6 @@ public sealed class AiVoiceDispatcher
 
         /// <summary>The pilot's <c>talker_chance</c> (0.25 → 0.95 over the shipped pair).</summary>
         public float TalkerChance;
-
-        /// <summary>The pilot's <c>constitution_chance</c> (0.35 → 0.95), the invented
-        /// Bail/NoBail pick's probability.</summary>
-        public float ConstitutionChance;
 
         internal float[] NextAllowed { get; } = new float[TriggerCount];
 

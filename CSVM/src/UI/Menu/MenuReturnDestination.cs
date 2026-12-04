@@ -9,7 +9,7 @@ namespace CSVM.UI.Menu;
 /// screen. Each presentation maps a destination into its own graph on
 /// <see cref="IMenuPresentation.Activate"/>, so two presentations may land the same destination on
 /// entirely different screens. A destination a graph lacks maps to the nearest one it has.
-/// The hierarchy is closed: only these nine destinations exist.
+/// The hierarchy is closed: only these ten destinations exist.
 /// </summary>
 public abstract record MenuReturnDestination
 {
@@ -38,7 +38,7 @@ public abstract record MenuReturnDestination
     /// mission.</summary>
     public static MenuReturnDestination ForLaunch(MenuExit exit) => exit switch
     {
-        CampaignMissionExit { Profile.Length: 0, Net: not null } => new CoopGuestReturn(null),
+        CampaignMissionExit { Profile.Length: 0, Net: not null } or CareerGuestExit => new CoopGuestReturn(null),
         CampaignMissionExit mission => new CabinReturn(mission.Profile),
         LaunchExit { InstantAction: not null } or LaunchExit { Course: not null, Net: null } => InstantAction,
         LaunchExit { Mode: MenuMode.Free, Net: null } => FreeFlight,
@@ -95,6 +95,15 @@ public sealed record CabinReturn(string Profile) : MenuReturnDestination;
 public sealed record DebriefReturn(
     string Profile, int MissionSeq, bool MissionWon,
     CSVM.Session.Campaign.CampaignMissionResult? SkipOffer = null) : MenuReturnDestination;
+
+/// <summary>Back to a career's debrief after a flown sortie: the contract it flew, how it ended and
+/// what the career made of the result. The result is already applied and saved when this is built;
+/// the debrief only shows it, and its continue lands on the career's bridge. The flag <paramref name="FlyAgain"/>
+/// offers the restart of a failed sortie (<see cref="CareerFlyAgainExit"/>), only while a launch snapshot stands. A Legends
+/// mission flies no contract; its pay, fame, standing and story plane ride <paramref name="Legends"/> (C22).</summary>
+public sealed record CareerDebriefReturn(
+    CSVM.Session.Career.Contract? Contract, CSVM.Session.Career.SortieEnding Ending,
+    CSVM.Session.Career.SortieOutcome Outcome, bool FlyAgain = false, CSVM.Session.Career.LegendsResult? Legends = null) : MenuReturnDestination;
 
 /// <summary>A co-op guest back from its host's mission, onto the host's boards again. It carries
 /// the guest's own attempt for the host's debrief, or null when it flew nothing. A guest

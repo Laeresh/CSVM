@@ -186,4 +186,28 @@ public enum InputAction
     // Switching the Enhanced-only headlight, H by default, the pad's held d-pad down beside the view
     // cycle's tap. A remake-only flight action. Appended because the enum is positional.
     Headlight,
+
+    // The captain's four flight orders to the AI wingmen, a career sortie's own actions
+    // (FlightOrderKeys). ⚠ Keep the four contiguous and in FlightOrder's order; the reader indexes
+    // off the first. Appended because the enum is positional.
+    OrderAttackMyTarget,
+    OrderCoverMe,
+    OrderEngageAtWill,
+    OrderUseRockets,
+
+    // A career screen's previous-tab and next-tab commands, menu actions on Page Up and Page Down
+    // and the pad's shoulders. Appended because the enum is positional.
+    MenuPreviousTab,
+    MenuNextTab,
+
+    // Scrolling the list on a menu screen without moving the cursor, the pad's right stick. A menu
+    // action with no keyboard default, where the walk off a list's end already scrolls. Appended
+    // because the enum is positional.
+    MenuScrollUp,
+    MenuScrollDown,
+
+    // Stepping a career page's filter, the Market tab's (PLAN-career-logbook C39), on the pad's triggers. A menu
+    // action with no keyboard default, where the filter tabs are rows. Appended because the enum is positional.
+    MenuPreviousFilter,
+    MenuNextFilter,
 }

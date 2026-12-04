@@ -197,6 +197,10 @@ public sealed class CampaignDirector
     /// this mission has no wingman.</summary>
     public LoadoutChoice? WingmanFit { get; private set; }
 
+    /// <summary>A Legends mission's gang wingman seat (phase 6 B11), whose build, paint and pilot <see cref="WingmanName"/>
+    /// flies; null on any other launch.</summary>
+    public CareerSeatSpec? WingmanSeat { get; private set; }
+
     /// <summary>Whether losing the player's aircraft ends the mission, which is the original's rule
     /// and the default here. <c>--no-crash-loss</c> clears it so a session being debugged can fly
     /// on past a crash; <c>GameSession</c> is the only writer.</summary>
@@ -443,7 +447,12 @@ public sealed class CampaignDirector
         Log.Info("core", $"campaign: '{profile.Name}' flying {mission.ChapterFolder}/{mission.MissionFolder}, {script.Objectives.Count} objective(s)");
         var director = new CampaignDirector(script, mission, profile, store, missionZrdr,
             CampaignSequence.PreviousInSameChapter(CampaignSequence.Load(zrdr), seq)?.Seq);
-        if (hostWingman != null)
+        // A Legends guest holds the host's seats whole (B14), so it binds the gang's wingman as its host does.
+        if (world.Legends is { } legends)
+        {
+            director.BindLegendsWingman(legends);
+        }
+        else if (hostWingman != null)
         {
             director.BindHostWingman(hostWingman());
         }
@@ -577,8 +586,11 @@ public sealed class CampaignDirector
         }
 
         float minActive = inputs.MinAiActiveDist;
-        foreach (var spawn in plan.Spawns)
+        foreach (var planned in plan.Spawns)
         {
+            var spawn = WingmanSeat is { } seat && planned.Name.Equals(WingmanName, StringComparison.OrdinalIgnoreCase)
+                ? Seated(planned, seat)
+                : planned;
             // The block's own coordinates and yaw, as the original's roster spawn places, or a
             // world node of its name; most blocks have none. A co-op grid keeps clear of the same.
             var (pos, fwd) = CampaignRosterPlan.PlacedPose(spawn, inputs.FindNodes);
@@ -671,6 +683,15 @@ public sealed class CampaignDirector
         }
         Log.Info("core", $"campaign: roster spawned {_roster.Count + _vessels.Count} of {blocks.Count} block(s): {escorts} escort(s), {inert} deactivated, {_paths?.Count ?? 0} on a path, {_vessels.Count} surface vehicle(s)");
         return $" + {_roster.Count} roster aircraft" + (_vessels.Count > 0 ? $" + {_vessels.Count} surface vehicle(s)" : "");
+
+        // The gang wingman's build, paint and pilot on its block. Its armour lost is the session's to put on.
+        static RosterSpawnPlan Seated(RosterSpawnPlan planned, CareerSeatSpec seat) => planned with
+        {
+            Build = seat.Build,
+            Scheme = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern)),
+            Skills = seat.Pilot is { } pilot ? Career.CareerSorties.SkillsOf(pilot, Career.CareerTunes.Default) : planned.Skills,
+            Nitro = CustomPlaneBuild.HasNitrous(seat.Build),
+        };
     }
 
     /// <summary>The world phase: binds the graph to the built world's runtimes. Called by
@@ -1254,6 +1275,21 @@ public sealed class CampaignDirector
         Log.Info("core", $"campaign: {WingmanName} flies '{plane.Name}' as {WingmanNode}, bound for the roster spawn");
     }
 
+    // A Legends mission's gang wingman (phase 6 decision 7): the career's seat 1, where the mission authors the seat.
+    // With none picked, the block flies its own def; a co-op guest's spare after the captain is no wingman (B14).
+    private void BindLegendsWingman(CareerSortieSpec legends)
+    {
+        if (!_mission.Wingman || legends.Wingmen < 1 || legends.Seats is not { Count: > 1 } seats)
+        {
+            return;
+        }
+
+        WingmanSeat = seats[1];
+        WingmanNode = Flight.Hangar.StockAirframes.Node(WingmanSeat.Build.Airframe);
+        WingmanFit = WingmanSeat.Fit ?? new LoadoutChoice();
+        Log.Info("core", $"campaign: {WingmanName} flies the gang's '{WingmanSeat.Build.Name}' as {WingmanNode}, crew {WingmanSeat.Pilot?.Id.ToString() ?? "-"}");
+    }
+
     // A wingman the host named: a co-op guest's, or the host's own when a human holds the saved
     // plane. ⚠ Never fall back to this machine's profile on a guest. Its default Devastator
     // would carry other hit volumes and damage parts than the host's aeroplane.
@@ -1515,7 +1551,8 @@ public sealed class CampaignDirector
     // has to land there as well as in the profile, or the aircraft flies as its stock airframe.
     private void SaveAwardedBuilds(MissionRecorded recorded)
     {
-        if (recorded.AwardedBuilds.Count == 0)
+        // ⚠ No store, no award: a Legends mission's plane is the career's (Legends.Pay), never the player's plane store.
+        if (recorded.AwardedBuilds.Count == 0 || _store == null)
         {
             return;
         }

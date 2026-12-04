@@ -46,6 +46,15 @@ public sealed class WorldSession
     /// <summary>The city's block dressing over its floor (<see cref="CityDressing"/>), null where none stands.</summary>
     public CityDressing? Dressing { get; private set; }
 
+    /// <summary>A generated world's stones (<see cref="GeneratedStones"/>), null on a chapter's own world.</summary>
+    public GeneratedStones? Stones { get; private set; }
+
+    /// <summary>A generated world's trees (<see cref="GeneratedTrees"/>), null where its profile stands none.</summary>
+    public GeneratedTrees? Trees { get; private set; }
+
+    /// <summary>A generated world's destructible models (<see cref="GeneratedModels"/>), null where none stands.</summary>
+    public GeneratedModels? Models { get; private set; }
+
     /// <summary>The world's cloudlayer overcast, if any, moved to follow the player by the
     /// caller.</summary>
     public Node3D? CloudDeck { get; private set; }
@@ -204,7 +213,11 @@ public sealed class WorldSession
             var vegetation = VegetationSidecar.Load();
             bool listsVegetation = VegetationSidecar.Chapters.Contains(o.Chapter, StringComparer.OrdinalIgnoreCase);
             var entry = listsVegetation ? vegetation.For(o.Chapter) : null;
-            var mask = entry != null && gamez.FindByName("world1") is { HasArea: true } area
+            // A generated world thickens its own scrub, and its density noise is the mask.
+            if (entry != null && gamez.Generated is { } laid)
+                entry = GeneratedWorld.Vegetation(laid.Profile, entry);
+            var mask = entry != null && gamez.Generated is { } generated ? GeneratedWorld.DensityMask(generated)
+                : entry != null && gamez.FindByName("world1") is { HasArea: true } area
                 ? VegetationMask.Load(entry.Mask, area.AreaLeft, area.AreaTop, area.AreaRight, area.AreaBottom) : null;
             // Every chapter is a model chapter: C5 lists no vegetation, and its buildings read their hulls (CityModels).
             // The bake runs before the mission's switches do, so the hangars it stands are read off its script.
@@ -212,7 +225,14 @@ public sealed class WorldSession
             var hangars = entry != null ? HangarFootprints.Of(gamez, missionSetup, root, isBuilding: entry.IsBuilding, clearance: entry.Clearance) : HangarFootprints.None;
             if (hangars.Outlines.Count > 0)
                 Log.Info("world", $"hangar footprints: {hangars.HangarOutlines.Count} hangars and {hangars.Outlines.Count - hangars.HangarOutlines.Count} building pieces kept {hangars.Clearance:0.#} m clear of vegetation for {o.Chapter}/{o.Mission}, {hangarWatch.Elapsed.TotalMilliseconds:0.#} ms");
-            clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter) { Hangars = hangars };
+            clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter)
+            {
+                Hangars = hangars,
+                Along = entry != null && gamez.Generated is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
+                AlongReach = gamez.Generated is { } reach ? reach.BedReaches : null,
+                TemplateGround = gamez.Generated?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),
+                Dropped = gamez.Generated?.Profile.Plants.DropModels ?? Array.Empty<string>(),
+            };
             if (clutterBuilder.Build(clutterNames, collision: o.Collision) is { } clutter)
             {
                 root.AddChild(clutter);
@@ -239,6 +259,26 @@ public sealed class WorldSession
         s.Dressing = CityDressing.Create(gamez, builder.Scene.Ground, o.Chapter, name => textures.FindImage(name));
         if (s.Dressing != null)
             root.AddChild(s.Dressing.Root);
+        // A generated world's stones, built on the first follow with Rich on.
+        s.Stones = GeneratedStones.Create(gamez, builder.Scene);
+        if (s.Stones != null)
+            root.AddChild(s.Stones.Root);
+        // A generated world's trees, placed on the first follow whatever the Vegetation Quality.
+        s.Trees = GeneratedTrees.Create(gamez);
+        if (s.Trees != null)
+            root.AddChild(s.Trees.Root);
+        // A generated world's forest cover, render-side, where its profile lays one.
+        if (GeneratedForest.Create(gamez) is { } forest)
+            root.AddChild(forest);
+        // A generated world's farm fences and cattle pens, scenery built once.
+        if (GeneratedFences.Create(gamez) is { } fences)
+            root.AddChild(fences);
+        // A generated world's rivers, creeks and lakes, with water colliders.
+        if (GeneratedWater.Create(gamez) is { } water)
+            root.AddChild(water);
+        // A generated world's rail line, its bridges and its ground collider.
+        if (GeneratedTrack.Create(gamez) is { } track)
+            root.AddChild(track);
         // The transparency census a draw-order question is read against. It says which classes this
         // chapter carries, and which of them an isolation run left out.
         string hidden = o.HiddenAlpha == SceneBuilder.TransparencyClass.None
@@ -260,11 +300,18 @@ public sealed class WorldSession
         mark = StartupProfile.Mark();
         var chapterZrdr = o.ChapterZrdr;
         AnimProgram LoadAnim() => AnimProgram.Load(o.Zrdr, chapterZrdr, o.MissionZrdr,
-            o.ChapterAnim(), o.MissionAnim());
-        var animProgram = o.Decode == null ? LoadAnim() : o.Decode.Anim(o.Chapter, o.Mission, LoadAnim);
+            o.ChapterAnim(), o.MissionAnim(), o.AdmitAnims, o.AdmitFrom?.Archive());
+        // An admitted closure is its own cache entry, so no plain mission's program carries it.
+        string programKey = o.AdmitAnims is { Count: > 0 } admit ? $"{o.Mission}+{o.AdmitFrom?.Mission}+{string.Join("+", admit)}" : o.Mission;
+        var animProgram = o.Decode == null ? LoadAnim() : o.Decode.Anim(o.Chapter, programKey, LoadAnim);
         StartupProfile.Record("anim", mark);
         LoadProgress.Report(LoadStep.AnimProgram);
         s.Program = animProgram;
+        if (o.AdmitAnims is { Count: > 0 } admitted)
+        {
+            var closure = animProgram.Subset(admitted).Defs;
+            Log.Info("anim", $"anim: admitted {closure.Count} definition(s) for {string.Join(", ", admitted)}, {closure.Count(d => d.Archive != null)} compiled{(o.AdmitFrom is { } from ? $" (from {o.Chapter}/{from.Mission})" : "")}");
+        }
         if (o.LandingTriggers)
         {
             s.Landings = LandingApproaches.Resolve(
@@ -316,6 +363,7 @@ public sealed class WorldSession
             // and lets generic ANIMATION_ROOT_NAMEs anchor definitions that have nothing to do
             // with it. Refused here so the lab's picker lists what actually belongs to the stage.
             SuppressRootLift = o.NodeSubtree != null,
+            PufferMove = gamez.Generated is { Volcano: { } volcano } laidVolcano ? (laidVolcano.Profile.Volcanoes.Anim, volcano.Position) : null,
         };
         s.Runtime = animRuntime;
         animRuntime.CallbackHost = o.CallbackHost;
@@ -343,7 +391,7 @@ public sealed class WorldSession
         {
             animRuntime.ExtraStartAnims.Add(HangarLightsAnim);
         }
-        bool cutscenes = intro || s.Landings.Count > 0 || s.MissionCutsceneAnims.Count > 0;
+        bool cutscenes = intro || s.Landings.Count > 0 || s.MissionCutsceneAnims.Count > 0 || o.ScriptedFilms;
         if (o.Cutscenes is { } rootNames && cutscenes)
         {
             BuildCutsceneRoots(root, gamez, builder, animProgram, rootNames);
@@ -362,7 +410,7 @@ public sealed class WorldSession
         // Before the bind, like the roots above (docs/architecture.md).
         if (o.Cutscenes != null && cutscenes && o.PlanesGamez is { } planesGamez)
         {
-            s.Aircraft = AircraftStage.Build(root, gamez.Nodes.Count, planesGamez, textures);
+            s.Aircraft = AircraftStage.Build(root, gamez.ShippedNodeCount, planesGamez, textures);
             // speed_cue's puffers ride `player`; parked, it stands for no aircraft pose to emit at.
             animRuntime.HostUnposed = s.Aircraft.IsParkedMarker;
         }
@@ -454,6 +502,11 @@ public sealed class WorldSession
         foreach (string line in animRuntime.ResolutionLines())
         {
             Log.Info("anim", $"{line}");
+        }
+        // After the bootstrap, as a zeppelin's code-built pools are: no chapter definition binds these.
+        if (gamez.Generated is { } placedModels)
+        {
+            s.Models = GeneratedModels.Wire(animRuntime, root, placedModels.Models, placedModels.Seed);
         }
         // Only the REAL factory this method built is tied to `textures`'s scope; a caller-supplied
         // one holds no archive reference, so it needs no retirement.
@@ -897,13 +950,26 @@ public sealed class WorldSession
         /// that is where an intro definition can play.</summary>
         public CutsceneNames? Cutscenes { get; init; }
 
-        /// <summary>Resolve the chapter's <c>landings.zrd</c> approach triggers. Set by a STORY
-        /// mission only. ⚠ Not by an Instant Action one, although the original's shared mission
-        /// load arms the table there too: C3/IA1 carries <c>hooked_to_klondike</c> and ships its
-        /// <c>pz_manual_land/land_on</c> active, so arming it would give an Instant Action sortie a
-        /// docking cutscene. Whether the original means to is undecoded
-        /// (docs/formats/anim-definitions/cutscenes.md).</summary>
+        /// <summary>Resolve the chapter's <c>landings.zrd</c> approach triggers. Set by a story
+        /// mission and by a career sortie at the gang's zeppelin, never by Instant Action. No
+        /// <c>IA1</c> lists the shared <c>pzep_hookup</c> file, so its program carries no
+        /// <c>hooked_to_klondike</c> and its Pandora rows resolve to nothing. A career admits that
+        /// closure (<see cref="AdmitAnims"/>, <see cref="AdmitFrom"/>; cutscenes.md).</summary>
         public bool LandingTriggers { get; init; }
+
+        /// <summary>Build the cutscene roots and the aircraft stage though the world has no cutscene of
+        /// its own. A career sortie films its launch and crane docking from definitions' scripts.</summary>
+        public bool ScriptedFilms { get; init; }
+
+        /// <summary>Definitions whose shared-scope call closure the animation program loads although
+        /// the mission lists none of it. A career sortie admits its hook pair and, near the gang's
+        /// zeppelin, its hookup. Null for every other session.</summary>
+        public IReadOnlyCollection<string>? AdmitAnims { get; init; }
+
+        /// <summary>The mission whose compiled <c>mis_anim</c> carries <see cref="AdmitAnims"/>' closure
+        /// with its SI scripts, decoded only on a program cache miss: the mooring's own mission. Null
+        /// admits the reader form alone, whose films play in zero time.</summary>
+        public (string Mission, Func<AnimArchive?> Archive)? AdmitFrom { get; init; }
 
         /// <summary>The <c>CALLBACK</c> host installed on the world runtime before the bootstrap
         /// starts anything, since an intro definition raises its codes the instant it starts. Null

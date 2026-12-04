@@ -103,7 +103,12 @@ internal sealed class OceanStage
         if (Ocean != null)
         {
             Ocean.DebugDrive = _spec.Labs.DebugWake;
-            if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.Look.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
+            // A generated sea paints no coast, so its cliffs (a coast's, an archipelago's) are bare sites, which spray only with quays.
+            var world = _spec.World;
+            bool generatedSea = world.GeneratedCoast || (world.GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome) is { } profile
+                && Mech3.GeneratedWorld.LayoutOf(profile, false) != Mech3.BiomeProfile.Landlocked);
+            string sprayWord = generatedSea ? _spec.Look.CoastSpray + ",quays" : _spec.Look.CoastSpray;
+            if (CoastSpray.Create(Ocean, Ocean.Mask, sprayWord, _zrdr, _textures, _ambience) is { } spray)
                 Ocean.AddChild(spray);
             _plane.AddChild(Ocean);
         }

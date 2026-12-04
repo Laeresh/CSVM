@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// The port's trade, owned by <see cref="CareerState"/> as <c>Market</c>: the prices, the brokers and every
+/// purchase and sale. Stock moves between the moored port's shelf and the hold, hangar deck and cargo hold. Every price
+/// passes <see cref="BuyPrice"/> or <see cref="SellPrice"/>. The hub's payday calls <see cref="RollBrokers"/>.
+/// </summary>
+public sealed class Market
+{
+    private readonly CareerState _career;
+    private readonly HashSet<string> _brokers = new(StringComparer.Ordinal);
+
+    internal Market(CareerState career) => _career = career;
+
+    /// <summary>Whether a broker is at the moored port this week, paying <see cref="CareerTunes.BrokerSellRate"/>
+    /// for every hold part, a gun or an engine.</summary>
+    public bool BrokerInPort => BrokerAt(_career.Voyage.Moored);
+
+    private CareerTunes Tunes => _career.Tunes;
+
+    private Hold Hold => _career.Hold;
+
+    /// <summary>Whether a broker is at <paramref name="port"/> this week; C22's port page reads it.</summary>
+    public bool BrokerAt(Port port) => _brokers.Contains((port ?? throw new ArgumentNullException(nameof(port))).Id);
+
+    /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
+    /// less the best fit quartermaster's cut by skill, times the moored port owner's <see cref="CareerTunes.StandingPriceFactors"/>.
+    /// The economy's <see cref="CareerTunes.CostScale"/> multiplies it too. Every price at the port's shelf and market goes through here.</summary>
+    public int BuyPrice(int catalogue) => (int)Math.Round(
+        catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())) * Tunes.StandingPriceFactors[_career.Standing.TierOf(_career.Voyage.Moored.Nation, Tunes)] * Tunes.CostScale,
+        MidpointRounding.AwayFromZero);
+
+    /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
+    /// the tunes' sell rate, times their damaged share for a damaged part. The best fit quartermaster
+    /// raises it by skill. A <paramref name="part"/>, a gun or an engine, fetches the broker's rate while one is in
+    /// port; rounds and rockets never do. Every sale goes through here.</summary>
+    public int SellPrice(int catalogue, bool damaged = false, bool part = false) => (int)Math.Round(
+        catalogue * (part && BrokerInPort ? Tunes.BrokerSellRate : Tunes.SellRate) * (damaged ? Tunes.DamagedSellShare : 1.0)
+        * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
+        MidpointRounding.AwayFromZero);
+
+    /// <summary>How many of <paramref name="available"/> things at <paramref name="each"/> the cash covers: BUY ALL's count.</summary>
+    public int Affordable(int each, int available) =>
+        Math.Clamp(each <= 0 ? available : _career.Ledger.Cash / each, 0, Math.Max(0, available));
+
+    /// <summary>What one package of <paramref name="line"/> costs: <see cref="PortShelf.PackagePrice"/> at <see cref="BuyPrice"/>.</summary>
+    public int PackageBuyPrice(AmmoLine line) => BuyPrice(PortShelf.PackagePrice(line, Tunes));
+
+    /// <summary>What one rack of <paramref name="weaponId"/> costs: <see cref="PortShelf.RackPrice"/> at <see cref="BuyPrice"/>.</summary>
+    public int RackBuyPrice(string weaponId) => BuyPrice(PortShelf.RackPrice(weaponId, Tunes));
+
+    /// <summary>Buys <paramref name="packages"/> packages of specialist rounds into the hold (<see cref="PortShelf.RoundsPerPackage"/>).
+    /// Refused, changing nothing, when the shelf lacks them or cash cannot cover them.</summary>
+    public bool BuyRounds(AmmoLine line, int packages)
+    {
+        var shelf = _career.Voyage.Shelf;
+        int rounds = packages * PortShelf.RoundsPerPackage(line.Calibre);
+        if (packages <= 0 || packages > shelf.PackagesOf(line)
+            || !_career.Pay(LedgerCategory.Ammunition, packages * PackageBuyPrice(line), Describe(line, rounds)))
+        {
+            return false;
+        }
+
+        shelf.TakeRounds(line, rounds);
+        Hold.AddRounds(line, rounds);
+        return true;
+    }
+
+    /// <summary>Buys <paramref name="racks"/> racks of rockets into the hold (<see cref="CareerTunes.RocketRack"/>), refused as
+    /// <see cref="BuyRounds"/> is.</summary>
+    public bool BuyRockets(string weaponId, int racks)
+    {
+        var shelf = _career.Voyage.Shelf;
+        int count = racks * Tunes.RocketRack(weaponId);
+        if (racks <= 0 || racks > shelf.RacksOf(weaponId, Tunes)
+            || !_career.Pay(LedgerCategory.Ammunition, racks * RackBuyPrice(weaponId), FormattableString.Invariant($"{count} x {weaponId}")))
+        {
+            return false;
+        }
+
+        shelf.TakeRockets(weaponId, count);
+        Hold.AddRockets(weaponId, count);
+        return true;
+    }
+
+    /// <summary>What <see cref="BuyAirframe"/> charges for <paramref name="airframe"/> in <paramref name="fit"/>:
+    /// the stock-fitted plane's <see cref="PlaneInstance.WholeValue"/> at <see cref="BuyPrice"/>.</summary>
+    public int PlaneBuyPrice(int airframe, LoadoutDef? fit = null) => BuyPrice(new PlaneInstance(CareerState.Starter(airframe, 0, fit)).WholeValue);
+
+    /// <summary>Buys a shelf <paramref name="airframe"/> into the gang's planes in its type's stock fit, the
+    /// <see cref="CareerState.Starter"/> build of <paramref name="fit"/> a found plane takes. It is gunless
+    /// without one and costs <see cref="PlaneBuyPrice"/>. Named <paramref name="type"/> and the lowest
+    /// number no plane carries. Null when refused as <see cref="BuyRounds"/> is, or with the hangar deck full.</summary>
+    public PlaneInstance? BuyAirframe(int airframe, string type, LoadoutDef? fit = null)
+    {
+        var shelf = _career.Voyage.Shelf;
+        var build = CareerState.Starter(airframe, 0, fit);
+        build.Name = _career.FreeName(type);
+        var plane = new PlaneInstance(build);
+        if (_career.HangarFull || shelf.AirframesOf(airframe) == 0 || !_career.Pay(LedgerCategory.Market, BuyPrice(plane.WholeValue), build.Name))
+        {
+            return null;
+        }
+
+        shelf.TakeAirframe(airframe);
+        _career.AddPlane(plane);
+        return plane;
+    }
+
+    /// <summary>Used offer <paramref name="index"/> of the moored shelf as <see cref="BuyUsedPlane"/> delivers it: its
+    /// <see cref="UsedOffer.Plane"/> of <paramref name="fit"/>, named <paramref name="type"/> and the lowest number no plane carries.</summary>
+    public PlaneInstance UsedPlane(int index, string type, LoadoutDef? fit = null)
+    {
+        var plane = _career.Voyage.Shelf.Used[index].Plane(fit);
+        plane.Build.Name = _career.FreeName(type);
+        return plane;
+    }
+
+    /// <summary>What <see cref="BuyUsedPlane"/> charges for used <paramref name="plane"/> of stock loadout <paramref name="fit"/>.
+    /// It is the whole value at <see cref="BuyPrice"/> less the repair's <see cref="Workshop.ShopQuote(PlaneInstance)"/>, as a
+    /// sale prices wear, never under <see cref="UsedPlaneFloor"/>.</summary>
+    public int UsedPlaneBuyPrice(PlaneInstance plane, LoadoutDef? fit = null) => Math.Max(
+        UsedPlaneFloor((plane ?? throw new ArgumentNullException(nameof(plane))).Build.Airframe, fit),
+        BuyPrice(plane.WholeValue) - _career.Workshop.ShopQuote(plane).Cost);
+
+    /// <summary>The least a used <paramref name="airframe"/> sells for: <see cref="CareerTunes.UsedPlaneFloor"/> of a new one's
+    /// <see cref="PlaneBuyPrice"/>.</summary>
+    public int UsedPlaneFloor(int airframe, LoadoutDef? fit = null) =>
+        (int)Math.Round(PlaneBuyPrice(airframe, fit) * Tunes.UsedPlaneFloor, MidpointRounding.AwayFromZero);
+
+    /// <summary>Buys used offer <paramref name="index"/> into the gang's planes exactly as <see cref="UsedPlane"/> shows it,
+    /// worn as it is, at <see cref="UsedPlaneBuyPrice"/>. Null when refused as <see cref="BuyAirframe"/> is.</summary>
+    public PlaneInstance? BuyUsedPlane(int index, string type, LoadoutDef? fit = null)
+    {
+        if (index < 0 || index >= _career.Voyage.Shelf.Used.Count)
+        {
+            return null;
+        }
+
+        var plane = UsedPlane(index, type, fit);
+        if (_career.HangarFull || !_career.Pay(LedgerCategory.Market, UsedPlaneBuyPrice(plane, fit), plane.Build.Name))
+        {
+            return null;
+        }
+
+        _career.Voyage.Shelf.TakeUsed(index);
+        _career.AddPlane(plane);
+        return plane;
+    }
+
+    /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold,
+    /// refused as <see cref="BuyRounds"/> is.</summary>
+    public bool BuyGuns(int calibre, int count)
+    {
+        var shelf = _career.Voyage.Shelf;
+        var guns = new GunStock(calibre);
+        if (count <= 0 || count > shelf.GunsOf(calibre) || !_career.Pay(LedgerCategory.Market, count * BuyPrice(guns.CataloguePrice), Describe(guns, count)))
+        {
+            return false;
+        }
+
+        shelf.TakeGuns(calibre, count);
+        Hold.AddGuns(guns, count);
+        return true;
+    }
+
+    /// <summary>Buys <paramref name="count"/> of <paramref name="engine"/> into the hold, refused as <see cref="BuyRounds"/> is.</summary>
+    public bool BuyEngine(EngineStock engine, int count = 1)
+    {
+        var shelf = _career.Voyage.Shelf;
+        engine = engine.As(false);
+        if (count <= 0 || count > shelf.EnginesOf(engine)
+            || !_career.Pay(LedgerCategory.Market, count * BuyPrice(engine.CataloguePrice), Describe(engine, count)))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            shelf.TakeEngine(engine);
+        }
+
+        Hold.AddEngines(engine, count);
+        return true;
+    }
+
+    /// <summary>What the port pays for <paramref name="rounds"/> rounds of <paramref name="line"/>: their share of a
+    /// package's <see cref="SellPrice"/>, so a part-package sells pro rata.</summary>
+    public int RoundsSalePrice(AmmoLine line, int rounds) => (int)Math.Round(
+        (double)rounds * SellPrice(PortShelf.PackagePrice(line, Tunes)) / PortShelf.RoundsPerPackage(line.Calibre), MidpointRounding.AwayFromZero);
+
+    /// <summary>What the port pays for <paramref name="count"/> rockets of <paramref name="weaponId"/>.</summary>
+    public int RocketsSalePrice(string weaponId, int count) => count * SellPrice(Tunes.RocketPrice(weaponId));
+
+    /// <summary>Sells <paramref name="packages"/> packages of specialist rounds out of the hold, the last whatever is left
+    /// when the hold has less, so <see cref="int.MaxValue"/> sells them all. Slug is never sold (career-loop decision 42);
+    /// refused, too, when the hold has none.</summary>
+    public bool SellRounds(AmmoLine line, int packages)
+    {
+        int rounds = (int)Math.Min(Hold.RoundsOf(line), (long)Math.Max(0, packages) * PortShelf.RoundsPerPackage(line.Calibre));
+        if (line.Kind == AmmoKind.Slug || rounds <= 0)
+        {
+            return false;
+        }
+
+        Hold.TakeRounds(line, rounds);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, RoundsSalePrice(line, rounds), Describe(line, rounds));
+        return true;
+    }
+
+    /// <summary>Sells <paramref name="racks"/> racks of rockets out of the hold as <see cref="SellRounds"/> does, the last
+    /// a part-rack when the hold has less.</summary>
+    public bool SellRockets(string weaponId, int racks)
+    {
+        int count = (int)Math.Min(Hold.RocketsOf(weaponId), (long)Math.Max(0, racks) * Tunes.RocketRack(weaponId));
+        if (count <= 0)
+        {
+            return false;
+        }
+
+        Hold.TakeRockets(weaponId, count);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, RocketsSalePrice(weaponId, count), FormattableString.Invariant($"{count} x {weaponId}"));
+        return true;
+    }
+
+    /// <summary>Sells <paramref name="count"/> loose guns out of the hold, a damaged one at the damaged price. A broker in port
+    /// pays its rate for every one. Refused when the hold lacks them.</summary>
+    public bool SellGuns(GunStock guns, int count)
+    {
+        if (count <= 0 || count > Hold.GunsOf(guns))
+        {
+            return false;
+        }
+
+        Hold.TakeGuns(guns, count);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * SellPrice(guns.CataloguePrice, guns.Damaged, part: true), Describe(guns, count));
+        return true;
+    }
+
+    /// <summary>Sells <paramref name="count"/> loose engines out of the hold, as <see cref="SellGuns"/> does.</summary>
+    public bool SellEngine(EngineStock engine, int count = 1)
+    {
+        if (count <= 0 || count > Hold.EnginesOf(engine))
+        {
+            return false;
+        }
+
+        Hold.TakeEngines(engine, count);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * SellPrice(engine.CataloguePrice, engine.Damaged, part: true), Describe(engine, count));
+        return true;
+    }
+
+    /// <summary>Whether <see cref="SellPlane"/> takes plane <paramref name="index"/>: another plane can fly.</summary>
+    public bool CanSellPlane(int index) =>
+        index >= 0 && index < _career.Planes.Count && _career.Planes.Where((_, i) => i != index).Any(p => p.CanFly);
+
+    /// <summary>What the port pays for plane <paramref name="index"/> in <see cref="SellPlane"/>.</summary>
+    public int PlaneSalePrice(int index) => PlaneSalePrice(_career.Planes[index]);
+
+    /// <summary>What the port pays for <paramref name="plane"/>, the gang's or a found one: its
+    /// <see cref="PlaneInstance.WholeValue"/> at <see cref="SellPrice"/> less its repair's
+    /// <see cref="Workshop.ShopQuote(PlaneInstance)"/>. Wear costs exactly what mending it would, and
+    /// a wreck whose quote passes its value sells for nothing.</summary>
+    public int PlaneSalePrice(PlaneInstance plane) =>
+        Math.Max(0, SellPrice((plane ?? throw new ArgumentNullException(nameof(plane))).WholeValue) - _career.Workshop.ShopQuote(plane).Cost);
+
+    /// <summary>
+    /// Sells plane <paramref name="index"/> whole, with everything fitted, at <see cref="PlaneSalePrice(int)"/>;
+    /// nothing goes to the hold. Refused when no other plane could then fly, so a sale never grounds the
+    /// gang. Later planes move down one index.
+    /// </summary>
+    public bool SellPlane(int index)
+    {
+        if (!CanSellPlane(index))
+        {
+            return false;
+        }
+
+        SellOff(_career.Planes[index]);
+        return true;
+    }
+
+    /// <summary>One crate of <paramref name="kind"/> at the moored port (<see cref="Cargo.PortPrice"/>),
+    /// raised as <see cref="SellPrice"/> raises a sale by the quartermaster's skill.</summary>
+    public int CargoPrice(GoodsKind kind) => (int)Math.Round(
+        Cargo.PortPrice(kind, _career.Voyage.Moored, Tunes) * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
+        MidpointRounding.AwayFromZero);
+
+    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> out of the cargo hold at
+    /// <see cref="CargoPrice"/>; refused when the hold lacks them.</summary>
+    public bool SellCargo(GoodsKind kind, int count)
+    {
+        int held = _career.Spoils.Crates.GetValueOrDefault(kind);
+        if (count <= 0 || count > held)
+        {
+            return false;
+        }
+
+        _career.Spoils.StowCrates(kind, -count);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * CargoPrice(kind), FormattableString.Invariant($"{count} x {kind} crate"));
+        return true;
+    }
+
+    /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
+    /// for <paramref name="week"/>, at <see cref="CareerTunes.BrokerChance"/>. Pure in the seed and the week.</summary>
+    internal static bool RollsBroker(ulong portSeed, int week, CareerTunes tunes) =>
+        CareerDice.For(portSeed, "broker", week).Unit(0) < tunes.BrokerChance;
+
+    /// <summary>Puts a broker at <paramref name="port"/> for this week; the store's seam.</summary>
+    internal void RestoreBroker(Port port) => _brokers.Add(port.Id);
+
+    /// <summary>Each port's restock rolls whether a broker is there this week: the hub's new career and its payday.</summary>
+    internal void RollBrokers()
+    {
+        _brokers.Clear();
+        _brokers.UnionWith(_career.Voyage.Ports.Where(p => RollsBroker(p.Seed, _career.Week, Tunes)).Select(p => p.Port.Id));
+    }
+
+    /// <summary>A plane's sale, the gang's or a found one, whole: it leaves the gang and the queue at
+    /// <see cref="PlaneSalePrice(PlaneInstance)"/>. No part goes to the hold; stripping is the Hangar's.</summary>
+    internal void SellOff(PlaneInstance plane)
+    {
+        int price = PlaneSalePrice(plane);
+        _career.RemovePlane(plane);
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, price, plane.Build.Name);
+    }
+
+    private static string Describe(AmmoLine line, int rounds) =>
+        FormattableString.Invariant($"{rounds} x .{(line.Calibre + 3) * 10} {line.Kind}");
+
+    private static string Describe(GunStock guns, int count) =>
+        FormattableString.Invariant($"{count} x .{HangarEconomy.Calibre(guns.Calibre)} gun{(guns.Damaged ? ", damaged" : string.Empty)}");
+
+    private static string Describe(EngineStock engine, int count) =>
+        FormattableString.Invariant($"{count} x engine {engine.Id}, size {engine.Size}{(engine.Damaged ? ", damaged" : string.Empty)}");
+
+    // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (wingmen-market decision 25).
+    private int QuartermasterSkill() =>
+        _career.Hands.Crew.Where(c => c.Role == CrewRole.Quartermaster && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
+}

@@ -855,10 +855,10 @@ internal static class CampaignRosterSuites
 
             ctx.Check(Mathf.IsEqualApprox(speaker.TalkerChance, expectedTalker),
                 $"'{VoiceBlock}' talker chance reads its own authored rating ({VoiceBlockTalker}), not the session fallback (5): {speaker.TalkerChance:0.000} vs {expectedTalker:0.000} (fallback {fallbackTalker:0.000})");
-            ctx.Check(Mathf.IsEqualApprox(speaker.ConstitutionChance, expectedConstitution),
-                $"'{VoiceBlock}' constitution chance reads its own authored rating ({VoiceBlockConstitution}), on a curve independent of the talker rating above: {speaker.ConstitutionChance:0.000} vs {expectedConstitution:0.000} (fallback {fallbackConstitution:0.000})");
-            ctx.Check(!Mathf.IsEqualApprox(speaker.TalkerChance, speaker.ConstitutionChance),
-                $"…and the two chances differ from each other, since the two authored ratings (7, 8) differ: talker {speaker.TalkerChance:0.000} vs constitution {speaker.ConstitutionChance:0.000}");
+            ctx.Check(Mathf.IsEqualApprox(rig.BailChance, expectedConstitution),
+                $"'{VoiceBlock}' constitution chance, the aircraft's bail chance, reads its own authored rating ({VoiceBlockConstitution}), on a curve independent of the talker rating above: {rig.BailChance:0.000} vs {expectedConstitution:0.000} (fallback {fallbackConstitution:0.000})");
+            ctx.Check(!Mathf.IsEqualApprox(speaker.TalkerChance, rig.BailChance),
+                $"…and the two chances differ from each other, since the two authored ratings (7, 8) differ: talker {speaker.TalkerChance:0.000} vs constitution {rig.BailChance:0.000}");
             ctx.Note($"{VoiceChapter}/{VoiceMission}'s '{VoiceBlock}' authors talker={VoiceBlockTalker} constitution={VoiceBlockConstitution}, each rating reaching the voice runtime on its own curve");
         }
         finally

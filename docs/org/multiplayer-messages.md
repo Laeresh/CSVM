@@ -405,7 +405,7 @@ above. The host-owned world's four (AI state, AI fire, a guest's hit claim on an
 event) are minted at `0x45` to `0x48`, below, the clock ping at `0x49`, the lobby's session advert at `0x4A`, the zeppelin path at `0x4B`, a generator's AI launch at `0x4C`, the surface-vehicle patrol at `0x4D`, a positional start at `0x4E`, the lobby's session closed at `0x4F`, and the lobby's co-op flow, co-op pick and co-op seat fit at `0x50` to `0x52`, the Dogfight lobby's options, roster and chat at `0x53` to `0x55`, the lobby's build version at `0x56`, a guest's destructible hit at `0x57`, a cutscene skip at `0x58`, the lobby's co-op wingman at `0x59`, the lobby's co-op film at `0x5A`, the start barrier's word at `0x5B`, a match's death notice at `0x5C`, the lobby's plane build and plane rules at `0x5D` and `0x5E`, the lobby's co-op hangar plane at `0x5F`, the lobby's join password at `0x60`, and the lobby's team action and team list at `0x61` and `0x62`, Capture the Flag's ask and table at `0x63` and `0x64`, Zeppelin
 vs Zeppelin's placed return at `0x65`, the in-flight chat at `0x66`, the original's `0x15` with
 the typist's seat added ("In-flight chat" below), and a stunt race's run report, race clock, racer
-line and race call at `0x67` to `0x6A` and its course pylon touch at `0x6C` ("Stunt race" below), the lobby's co-op persisted object at `0x6B`, a Stunt Race host's course at `0x6D` ("Dogfight lobby" below), and a host's plane mod set at `0x6E` ("Plane mods" below). The handshake carries the master seed, the host's clock and the seat the joining peer was
+line and race call at `0x67` to `0x6A` and its course pylon touch at `0x6C` ("Stunt race" below), the lobby's co-op persisted object at `0x6B`, a Stunt Race host's course at `0x6D` ("Dogfight lobby" below), a host's plane mod set at `0x6E` ("Plane mods" below), and a co-op host's career sortie at `0x6F` ("Campaign co-op boards" below). The handshake carries the master seed, the host's clock and the seat the joining peer was
 given, in 24 bytes: the seed as two 32-bit words at 4, the clock's double as two at 12, the seat at
 20 and, at 21, how many seats after it the same machine flies (0 for one pilot, which is the byte a
 one-seat join always carried), then two reserved bytes. The original needs none of the three, because it draws from no shared stream and hands
@@ -603,7 +603,15 @@ the seat of a guest whose link dropped mid-mission): the host sends it to the gu
 every end removes that aeroplane and tells its players "<name> left", and the mission goes on.
 7 an AI's combat-voice raise (the subject is the ordinal of the AI the line is about, the argument
 packs the trigger in bits 0..7, a broadcast flag in bit 15 and the broadcast's team in bits
-16..31); see "AI voice across the link" below.
+16..31); see "AI voice across the link" below. Codes 8 to 10 are a co-op career sortie's, a remake
+rule with no counterpart in the original: 8 the host's sortie ended (the subject's bits the primary
+met, the captain down, the defended hull or site lost and a quit, the value the sortie's seconds);
+9 a relaunch (the subject the human's seat, the argument the spare's place among the launch's
+spares), a guest's own an ask to the host alone and the host's the grant every guest applies, or
+-1 back for a refused ask; 10 one field of a guest's plane report, guest to host (the subject its
+seat, the argument the field's key, the value its number: armour lost per zone 0 to 3, parts hit 4,
+crash 5, rounds per gun group from 16 and rockets per pylon from 64, both in the plane's loadout
+order). The host takes from a guest only these words, and only for the guest's own seat.
 
 Code 3 goes out at once for a stage change or a kill. A hit that lowers a pool without either is
 held and sent on the seat stream's next tick, one sample per pool however many hits landed, because
@@ -1287,9 +1295,9 @@ The remake follows the original where it speaks and fills in what DirectPlay did
 
 ### Campaign co-op boards
 
-A co-op guest follows the host's boards through seven more lobby messages, minted at `0x50` to
-`0x52`, `0x59`, `0x5A`, `0x5F` and `0x6B` since the original has no campaign across a link. None
-reaches a session.
+A co-op guest follows the host's boards through eight more lobby messages, minted at `0x50` to
+`0x52`, `0x59`, `0x5A`, `0x5F`, `0x6B` and `0x6F` since the original has no campaign across a link.
+None reaches a session.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
@@ -1300,9 +1308,12 @@ reaches a session.
 | `0x5A` | Co-op film | reliable, host to each guest | ordinal at 4, playing at 5, film at 6 (chapter 1, closing 2), chapter at 7 (8 bytes) |
 | `0x5F` | Co-op hangar plane | reliable, host to each guest | the plane's place in the hangar at 4, the hangar's plane count at 5, the seat holding it at 6 (`0xFF` none), airframe at 7 (a mod plane's parent; its build names the mod's row), flags at 8 (bit 0 a custom build), the stored fit at 9, the 26 build bytes and 16-byte build name as `0x5D`'s at 21, the plane's name in 33 bytes at 63 (96 bytes) |
 | `0x6B` | Co-op persisted object | reliable, host to each guest | chapter at 4, flags at 5 (bit 0 destroyed, bit 1 the launch's first word), the capturing story position as a signed 16-bit word at 6 (-1 for none), the gamez node index at 8 (-1 for the one word of an empty log), health as a float at 12 (16 bytes) |
+| `0x6F` | Co-op career sortie | reliable; a launch, a draft, a saved career and a debrief host to each guest, a pick guest to host | round at 4, kind at 5 (0 launch, 1 draft, 2 pick, 3 saved, 4 debrief), then a 16-bit byte count and that many bytes of UTF-8 JSON (`Session/Career/CareerCoop.cs`), at most 65535 bytes in all. A launch is the host's career launch spec before the opener (a Legends story mission adds its `cm_sequence` position as `legends`); a guest flies it only under the round its flow names. A draft is the host's sortie draft while its briefing or flight check shows: the career packed (gzip, base64), every seat's settled pick, the host's name, and each seated guest's player number, seat, name, Ready mark, last settled pick count and refusal. A pick is a guest's own seat's plane, guns, pylons and pilot with a count that rises on each change. A saved career is the host's career packed as the draft packs it, sent once per save to every guest on any board and once to a guest that joins later, about 7 KB for a new career and 9 KB at day 151; the guest's logbook browses it read-only (G68). A debrief is the report the host's debrief shows (`outcome`, `objectives`, `flight` as `[line]` or `[line, guest]` with the player number whose plane the line reports, `bill` and `results` as `[title, value]`), about 0.7 to 1.1 KB. While the host's chart stands it adds `chart`: the flown contract's `contract` id and `seed` (none for a Legends act), `downs` as `[x, z]` where each enemy fell, `ambush` as `[x, z]` when one came in, and `stamps`, each objective's met mark in order, about 0.1 KB and up to 25 bytes a down (G70). It is sent on the debrief board under its round and again under a new round even when its text repeats; a guest opens it only under the round its flow names, its own planes' lines first (G69) |
 
 A fit is twelve bytes: the four gun slots' ammunition, then the eight ordnance cells, one byte
 each, each the profile's stored value plus one so that zero reads as unset (stock).
+
+A career host's guest (phase 6 C23) follows the host's briefing and flight check on the host's own career, opened unsaved from the draft word. It picks its own seat's plane, ammunition and pilot, and each change goes to the host as a pick at once, before READY, so several players changing at once never clash. The host settles each pick as it arrives: the first seat to take a plane or pilot holds it, and a later pick of it is refused, the seat unchanged and the refusal named on the next draft. The draft goes to every guest on each change, and its settled picks replace the guest's own. A plane or pilot another seat holds is greyed on every machine's lists with the holder's name. READY is the campaign pick's Ready bit (`0x51`) and nothing more; a guest's change after it clears it, and the host's LAUNCH waits for every guest to be Ready.
 
 Every co-op seat picks its own plane from the host's hangar, and no two seats fly one plane, a
 plane counting once by name as the flight check's "Pilot and Wingman must fly different planes."

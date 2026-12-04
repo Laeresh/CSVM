@@ -204,6 +204,10 @@ public enum NetMessageType : ushort
     /// <summary>A host's plane mods by id, content hash and parent, sent to every guest on connect
     /// and at a join. A guest without them refuses the session.</summary>
     ModSet = 0x006E,
+
+    /// <summary>A co-op host's career sortie, its launch spec whole, sent to every guest before the
+    /// session's opener so each generates the same sortie.</summary>
+    CoopCareer = 0x006F,
 }
 
 /// <summary>Which campaign film a <see cref="CoopFilmMessage"/> names.</summary>
@@ -242,6 +246,25 @@ public enum NetCoopScreen : byte
 
     /// <summary>The mission ended and the host stands on its debrief.</summary>
     Debrief = 5,
+}
+
+/// <summary>What a <see cref="CoopCareerMessage"/>'s text is.</summary>
+public enum CoopCareerKind : byte
+{
+    /// <summary>The host's launch spec, sent before the session's opener.</summary>
+    Launch = 0,
+
+    /// <summary>The host's sortie draft while its flight check is open, sent on each change (phase 6 C23).</summary>
+    Draft = 1,
+
+    /// <summary>A guest's pick for its seat, sent to the host on each change.</summary>
+    Pick = 2,
+
+    /// <summary>The host's career packed as it last saved it, which each guest's logbook browses (G68).</summary>
+    Saved = 3,
+
+    /// <summary>The host's debrief of the sortie just flown, which each guest opens over its round's debrief flow (G69).</summary>
+    Debrief = 4,
 }
 
 /// <summary>Where a session a host advertises stands, the games list's Status column.</summary>
@@ -356,6 +379,31 @@ public enum NetWorldEvent : ushort
     /// AI the line is about. The argument packs the trigger in bits 0 to 7, a broadcast flag in bit
     /// 15 and the broadcast's team in bits 16 to 31.</summary>
     AiVoice = 7,
+
+    /// <summary>A co-op career sortie ended on the host. The subject's bits are the primary met (0),
+    /// the captain down (1), the defended hull or site lost (2) and a quit (3). The value is the
+    /// sortie's seconds.</summary>
+    CareerEnded = 8,
+
+    /// <summary>A career relaunch. The subject is the human's seat and the argument the spare's place
+    /// among the launch's spares. A guest's own is an ask to the host. The host's is the grant every
+    /// machine applies, or argument -1 for a guest's refused ask.</summary>
+    CareerRelaunch = 9,
+
+    /// <summary>One field of a co-op guest's career plane report, guest to host. The subject is the
+    /// guest's seat, the argument the field's key and the value its number.</summary>
+    CareerReport = 10,
+
+    /// <summary>A co-op career sortie's objective markers on the host, sent when they change. The subject's
+    /// bits are the prize struck (0), the prize boarded (1), the hookup open (2) and the way out open (3).
+    /// Bits 4 and 5 are the way out's <c>MapEdge</c>, the argument its height as float bits, the value its
+    /// place along that edge.</summary>
+    CareerMarks = 11,
+
+    /// <summary>A co-op career film began on the machine that moves its plane: the host's to every guest, a guest's to
+    /// its host, which relays it. The subject is the seat whose plane it carries, the argument the film (1 the trapeze
+    /// launch, 2 the crane's docking).</summary>
+    CareerFilm = 12,
 }
 
 /// <summary>Why a pilot died, the original's own cause word
@@ -1745,6 +1793,7 @@ public static class NetMessage
         NetMessageType.RaceTouch => RaceTouchMessage.Reliability,
         NetMessageType.LobbyCourse => LobbyCourseMessage.Reliability,
         NetMessageType.ModSet => ModSetMessage.Reliability,
+        NetMessageType.CoopCareer => CoopCareerMessage.Reliability,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "no such message type"),
     };
 

@@ -111,6 +111,12 @@ internal sealed class AiFlightAssembler
     public FlightController Assemble(AiSpawn spawn, int index, Action<FlightController> onCreated)
     {
         var baseStats = _aircraft.AiStatsFor(spawn.PlaneName, spawn.AiDef);
+        // A built plane's engine pick, the human path's registry override.
+        if (spawn.Build is { } engineBuild && CustomPlaneBuild.EnginePowerFor(_aircraft.Zrdr, engineBuild) is { } enginePower)
+        {
+            baseStats = baseStats.WithEnginePower(enginePower);
+        }
+
         PreparePilot(spawn, baseStats);
         // The engine's spawn order: the roster's own override lands first, then the difficulty
         // scale, then the per-spawn jitter on the scaled pools, never any step out of that order
@@ -130,6 +136,8 @@ internal sealed class AiFlightAssembler
         if (spawn.Pilot.Machine is { } machine)
         {
             ApplyRanges(machine, stats);
+            // Only a career spawn carries a hangar build, and only the career closes with nitro.
+            machine.EngagesWithNitro = spawn.Build != null;
         }
 
         FlightController controller;
@@ -173,7 +181,10 @@ internal sealed class AiFlightAssembler
                 WingLights = prepared.WingLights,
                 Surfaces = prepared.Surfaces,
                 Collider = prepared.Collider,
-                Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
+                // A built plane takes the person's zoned ledger with its bought armour: the AI def's
+                // pair has no zones to carry its damage on.
+                Damage = spawn.Build is { } armoured ? CustomPlaneBuild.DamageFor(_aircraft.StatsFor(spawn.PlaneName), armoured)
+                    : stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
                     ? PlaneDamage.For(stats) : null,
                 CollideDamageSink = _world.WorldRuntime != null ? _world.WorldRuntime.CollideDamageAt : null,
                 GrazeEffectSink = _world.WorldEffects is { } fx ? (name, pt) => fx.PlayEffectAt(name, pt) : null,
@@ -206,7 +217,8 @@ internal sealed class AiFlightAssembler
             {
                 if (spawn.Fit is { } fit && _aircraft.StockLoadouts.For(stats.DefName) is { } fitBase)
                 {
-                    controller.Weapons.Loadout = Loadout.BindWingman(fit.ApplyTo(fitBase), planeModel, _aircraft.WeaponDefs);
+                    var built = spawn.Build is { } gunned ? CustomPlaneBuild.LoadoutFor(gunned, fitBase) : fitBase;
+                    controller.Weapons.Loadout = Loadout.BindWingman(fit.ApplyTo(built), planeModel, _aircraft.WeaponDefs);
                 }
                 else if (stats.AiWeapons.Count > 0)
                 {

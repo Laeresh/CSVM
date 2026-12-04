@@ -1,0 +1,261 @@
+# Generated biomes
+
+A generated world is laid from a biome and a seed (`--stage=generated:<biome>,<seed>`). Four biomes ship: `desert`
+over C2, `islands` over C3, `plains` over C2 and `appalachia`, the ridge-and-valley, over C2. This page is how to add another: the files a biome is, the order to build it in, and
+the rules its look and its missions are held to. The code is described in
+[`architecture/Mech3.md`](architecture/Mech3.md) (`BiomeProfile`, `GeneratedWorld`, `ParallelRidges`, `TileSolver`) and
+[`architecture/Session.md`](architecture/Session.md) (`GeneratedSites`, `SiteCatalogue`, `MissionGenerator`). The
+career's view of generated worlds is in [`career-mode.md`](career-mode.md).
+
+## What a biome is
+
+A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<biome>_profile.json`.
+
+| File | What it holds | How it is made |
+|---|---|---|
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
+| `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
+| `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
+| `<biome>_*.png.bin` and `hd/` | The ground pictures, 256 px and 1024 px | `python <biome>_ground.py` |
+| `career_ports.json` row, its trade goods (`dear`, `cheap`) among its fields | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
+
+Every profile key is required. A group a biome does not use gets values that lay nothing, in every other profile
+too, so a new group never changes an older biome.
+
+## Adding a biome, in order
+
+1. **Agree the reference** (below) with the user before any landform work.
+2. **Ground pictures and palette first.** Write `<biome>_ground.py` and show its contact sheet. A wrong palette is
+   cheap to fix here and costly once every later shot carries it.
+3. **Profile and tiles.** Copy the nearest profile, set its chapter and ground kinds, write `<biome>_tiles.py`, and
+   launch `--stage=generated:<biome>,1`. Cost each new shape in tiles before choosing it: a new corner class or seam
+   multiplies the guaranteed-solve set, while a world-space field held off pins costs none (the islands' inland
+   rise, highlands, cones and pads are fields, and so are the Plains' swell, draws, breaks, butte and mesas over a
+   one-class plain, and the ridge-and-valley's parallel ridges over a one-class valley floor). A ragged rim's noise steepens a slope across it: read it at a wavelength well past the shape's
+   radius, and check the steepest slope at the 32 m samples, not only A1's 64 m.
+   - The profile's `grounds` are the code's five roles (sand, scrub, rock, paved, beach), not the recipe's kinds, so
+     rename the recipe's kinds to the roles they take. A kind no role takes yet keeps its file names in the recipe's
+     `FILES` until a world layer names it in `grounds` under its own name (the Plains' field kinds). A role the biome
+     never lays still needs files: it may name another kind's files or another biome's (the Plains' scrub names the
+     drift sand's, their paving the desert's).
+   - A ground that is not a natural role (a field, a worked surface) is a world-space layer over a role, not a new
+     `GeneratedWorld.Ground`: its own profile group (inert at `seed_share` 0 in the other biomes), its textures as
+     optional `grounds` entries the profile names only where it lays them, and its own materials added only on a world
+     that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
+   - A ground grows Rich ground cover through its own `grounds` entry: `cover` (`grass`, `crop` or `wheat`), with
+     `cover_height` and `cover_keep`. The picks come ahead of the borrowed chapter's, cards only, and a generated
+     world grows them unmasked. Cover is render-side, so no hash moves.
+     The Plains' wheat and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
+   - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
+     ground's picture there (the Plains' breaks earth past 0.15). The game's rock rule applies only where a field
+     carved the ground (hills, highlands, breaks, a butte, parallel ridges), so flat tiles never turn. A rule on whole
+     64 m quads draws hard polygons wherever the threshold crosses a gentle slope; the desert hides this because its rock
+     lies only on walls steep everywhere. A field that rock should mark in bands names where (`ParallelRidges.Rock`), and
+     a high `rock_slope` with ragged `ground_edges` keeps the rest off.
+   - A landlocked biome still names a beach; keep the land well over `beach_top` everywhere, deepest cut included.
+   - A recipe's `OVERLAYS` draw on generators seeded after its groups, so a group added after them moves their bytes.
+     Borrow a picture rather than add a group to a recipe that has overlays.
+4. **One landform per step.** Each step measures the world against the reference, ends with a montage beside it at
+   the same framing (overviews, Enhanced obliques, Rich on and off), and waits for the user's verdict.
+5. **Missions.** Check that the world exposes landmarks and pads, add a port, and fly every career job over it.
+6. **Prove the other biomes did not move.** Hash the desert's worlds before and after the change (seeds 1 to 40,
+   landlocked and coastal, each chunk's mesh, the grid, plants, stones and sites, as `git log
+   --grep="generated-biomes A1"` describes) and expect no line to differ.
+
+## The reference
+
+- A biome a chapter already shows (the islands over C3) takes that chapter as its reference: its measured numbers,
+  its textures, objects and effects, and its look in the montages.
+- A biome no chapter shows (snow, forest, canyon) gets a look brief instead, which its first step writes and the
+  user signs off. The brief holds:
+  - a description of the land in the user's words;
+  - target numbers for height, slope, relief, the ground shares and the highest point, taken from real landforms
+    of that kind;
+  - pictures the user supplies or points to, which stay outside the repo.
+  - The target numbers stand where a chapter's measured numbers would, and the user's pictures stand in the montages
+    where the chapter's shots would.
+- A brief can still borrow. A chapter can lend parts without being the reference: C1's buildings, C3's smoke, a
+  chapter's sky or sea state.
+- What no chapter has is generated, never copied: ground pictures from `ground_textures.py` recipes, plants and
+  objects from the Blender generators beside the vegetation and city models.
+- A biome's own model set is a generator folder `CSVM/data/<biome>_models/` on `model_kit` (`docs/tooling.md`,
+  "Coal-town models"), its files read from a folder of their own: `GeneratedModels` gives each model a `Spec` that
+  names its set, and `FolderOf` reads that set's folder. Each model needs a wreck, a far stand-in and hit points
+  from a comparable chapter destructible before a world places it; `--debug-models=<names>` stands a row of them
+  at the first pad for the game shots before any settlement lays them.
+
+## How a biome is built
+
+- Measure the reference first: land height, slope and relief percentiles, cliff-shore share, ground shares, highest
+  point. Every step reports a table of now, the previous step and the reference.
+- Look is the user's. A number near the reference does not settle a look.
+- Borrow from the chapters and decode before building. A volcano, a surf strip or a building comes from the
+  reference's own data, read through the existing loaders. Search every naming family before calling a thing absent
+  (C3's surf is `shore1`, not `srf*`).
+- Every tunable is a profile key, so the biome lab (Shift+F6 under `--freecam`, or `--debug-biome=`) can retune it
+  live and save it.
+
+## How a biome looks
+
+- No grid lines in natural areas. A ground edge (beach, rock, crater, forest) never follows the 64 m quads or the
+  1 km tiles; it follows the height, the waterline or a noise. Worked ground may follow the quads: the Plains' fields
+  snap to quad edges at the true mile, and a field's edge on a tile seam shows nothing because every field texture is
+  mapped in world space.
+- Natural forms are rounded. Crests, summits and cone tops are broad and smooth, never mesh-faceted pyramids.
+- Vegetation covers the land as it does on the reference. Bare rock shows only where the reference shows it (C3: sea
+  cliffs and the crater), not on every steep slope.
+- Material borders blend. Use a texture's own fade (C3's `crateredge` fades to forest) and draw no overlay band where
+  two grounds meet.
+- Map a texture the way the reference maps it (a crater radially round its vent).
+- Features never stack. A cone keeps off a highland, a field lays over the ground with a maximum, and the map's top
+  stays near the reference's highest point.
+- With Rich off, the land still carries the reference's sparse plants (C3's palms on its beaches).
+- The shore uses the reference's own surf texture and foam width.
+- Some features appear on only some seeds (the volcano on about half), so worlds differ.
+- Settlements are placed in world space, not as tile objects, on their own seeded stream after the fields
+  (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
+  cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
+  other biomes set to 0.
+- Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
+  seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
+  field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
+  bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
+  alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
+  edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
+  `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
+  plane, bullets, AI and altimeter read as the sea. The other biomes carry the group inert and lay no line.
+- A rail line is a second kind of line (`GeneratedRail`, the `rail_*` and `siding*` keys in `lines`), laid once the
+  beds are carved: beside the river at `rail_clear` metres off its water, `rail_above` over it, through each gap on its
+  bench on the wall side, held to `rail_grade` and `rail_radius`. Its earthwork cuts and fills the coarse ground toward
+  the grade but keeps off every line's water, so it never dams one; a ribbon (`GeneratedTrack`) carries the exact grade,
+  the track picture, earthwork skirts and a telegraph pole line, and each creek it meets takes a plate girder bridge.
+  The line crosses the river once, just below a gap, on a viaduct of 150 to 400 m (`Viaducts`); on about two seeds in
+  three it takes a tunnel through a ridge nose where the river loops (`Tunnels`). Both are recorded spans with no
+  track, and the sidings are recorded with place and heading for later placers. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
+- Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
+  (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
+  as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
+  with Rich on. They are never solid, as no tree card is.
+- A closed forest over a whole world is the profile's `forest` group (`ForestCover`, drawn by `GeneratedForest`),
+  render-side like the trees. To give a biome one: build its species with a generator that writes a model folder and
+  its `palette.json` (`appalachiatree.py` is the worked example), bake each species' stand-in with `impostors.py`
+  and the canopy picture with `canopytile.py`, then set `models` to the folder and `seed_share` above 0. The mask's
+  keys say where the forest closes: `open_below`, `slope_lift` and `floor_window` (height over the valley floor),
+  `fray_metres` and `fray_depth` (the edge), the woodlot, fencerow and riparian keys (the open floors), and the
+  clearance keys round the lines, the rail, its sidings and spans, the pads, the pins and the rock. The per-word lists
+  (`hero_metres` to `sheet_metres`, one entry per 3D Scenery word, Off first) set its cost; Off must still read as
+  forest from a plane, since it is the Deck's default. The other biomes carry the group inert, every key 0.
+
+## What a biome offers missions
+
+- Landmarks a mission can name (a volcano, or a grain town's timber elevator), exposed read-only from the solved world.
+  Each gets a circuit route a patrol flies: a ring round the volcano's foot, or 500 m round the elevator, joined to the
+  nearest lane (`GeneratedSites`).
+- Settlements a strike or a ground defence can name beside the pads (`SiteCatalogue.Settlements`), drawn on their own
+  `settlements` stream so a biome without them draws as before. A strike draws a pirate base, a town or the pads, each as
+  likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
+  enemy team for that sortie only; a town holds the sortie's placed buildings (a medium pad's count) in its back lots,
+  the town's own buildings staying scenery.
+- Flat pads for bases in three sizes: small and medium field pads (60 m and 170 m radius) levelled in world space, and
+  a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
+  count too, such as a dormant caldera's floor or a cone's top.
+- A pinned set piece (the airfield) stays level: every field is held off pins.
+- A river a mission can follow: its course, water height and width (`GeneratedLines.River`, `At`), the water gaps
+  it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
+  floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
+- A rail line a mission can follow or strike: its course and grade (`GeneratedLines.Rail`), its creek bridges, its
+  sidings with place and heading (`Sidings`), and the viaduct and tunnel spans a later item builds.
+- A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
+  offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
+  one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a
+  `Nation` faction of `career_factions.json` (appended, since the table's order is its draw order; a new row still moves pinned employer draws); its `dear`
+  and `cheap` are `GoodsKind` names for its real trade, a new kind appended to the enum, and each of its `cheap`
+  kinds is some other port's `dear`. Every job the borrowed chapter flies flies over the biome; a probe of
+  each from the port's board, and a base defence at the port, is the check of step 5.
+
+## A biome from a look brief
+
+A briefed biome has no chapter to measure against, so the user's eyes settle every look, and most of the work is
+rounds of montage and verdict after each step's first version lands. Plan for those rounds.
+
+### Lessons
+
+- **Numbers frame the land, the user judges the look.** Real elevation data sets the relief targets and keeps the
+  landforms honest (the Plains measured ten times flatter than C2). Nothing measured settled a single look question.
+- **Show every montage at the framing the user flies.** Include low obliques at 30 to 150 m, a wide view, and Rich on
+  and off. Name each shot's pose so the user can fly to it with `--fly`/`--freecam` and `--pos`.
+- **The 64 m quad shows wherever a natural edge follows it.** Gravel yards, the prairie round a settlement and
+  partial patches all read as squares until their outline was a noise field. A box-filtered share of the quads,
+  wobbled by two noises at different wavelengths, with an edge overlay fraying it further, removes the squares. Only
+  worked edges cut clean (a field's side, a track).
+- **Run the land into a clearing, never cut one.** A cleared area round a settlement showed as a square of
+  another ground, however its edge was noised. Fields running in up to a noisy margin round the yard removed it.
+- **A man-made boundary reads better as a built thing.** A farm's yard edge held square at a field reads right once
+  a fence stands on it, open at the lane. A ragged gravel edge looked wrong there.
+- **Regular patterns shimmer.** Painted rows with a fixed period beat against the screen and the mips, worst on
+  bare ploughed ground. Lay rows by eye: let them wander, jitter in spacing and break, average them across a period
+  in the lower mips, and fade a card layer card by card across a band. A layer faded at one distance shows as a
+  stripe.
+- **Vary anything repeated, without drawing more.** Farm plans, painted elevator names and dump layouts are picked
+  from a hash of position and seed, so the settlement stream draws no more numbers and no other world moves.
+- **A placed thing stands on one ground.** A dump or yard whose footprint straddles gravel and prairie, or a
+  field's edge, looks misplaced. Nudge it onto one ground after the placer runs.
+- **Size a set piece for the largest plane that uses it.** The fly-through barn was first sized for small planes,
+  and a larger plane crashed in it.
+- **Check what the borrowed chapter brings.** C2's palms came with its vegetation and had to be dropped
+  (`plants.drop_models`), and a borrowed mission can bring its own movers (#466).
+- **Rule out the rig before calling a regression.** A one-frame suite capture drew an elevator as a blob that a
+  freecam launch drew correctly. "The crops are gone" turned out to be the user's Ground Cover option set to `shells`,
+  which draws no wheat. Read the user's options and confirm in a live launch first.
+- **Measure the Deck per change, at named poses.** After a layout change the same pose frames different content, so
+  report a delta as what the spot costs now, not as one object's cost.
+- **New noise gets its own generator.** A ground recipe's or placer's added draws run on their own seeded streams,
+  so the other biomes' pictures and hashes keep their bytes.
+
+### The Plains, the worked example
+
+- **Brief.** Thirty-two public-domain FSA photographs and aerial views of the survey grid, and 12 km windows of
+  USGS 3DEP elevation over rolling Kansas and the Panhandle breaks. Both are kept in `.scratchKeep\plains-brief\`,
+  outside the repo. The user's verdicts doubled the swell and kept the butte small.
+- **Ground.** Eight pictures with row variants, judged on a contact sheet first. Young wheat was muted toward the
+  prairie's olive. The rows were later laid by eye to end the shimmer.
+- **Land.** One plain tile class under world-space fields: the swell, dry draws, breaks, a rare butte and mesas.
+  The survey grid snaps to the 64 m quads at the true mile, and its tracks are an edge overlay.
+- **Models.** A Blender generator for the farm, town, barn and pirate-camp models, each with a wreck and a far
+  stand-in. Their destructible definition is built in code.
+- **Settlement.** Settlements are placed on the grid by their own seeded stream. Yards got organic gravel
+  outlines, fields run in, farm fences, cattle pens and varied dumps. Shelterbelts and yard trees are render-side
+  models.
+- **Cover.** Wheat cards on a texture-space lattice that turns with the field's rows, thinned card by card over 40
+  to 120 m.
+- **Missions.** Elevators are landmarks, and towns and pirate bases are sites. Amarillo's port trades grain,
+  cattle and helium, and every career job was flown over the biome.
+- **Verdict rounds.** The yard edges took five rounds. The shimmer took three. Every model and mission site
+  passed in one or two.
+
+### Brief template
+
+```markdown
+# <Biome> look brief
+
+## The land in the user's words
+<one paragraph: era, region, what a pilot sees from 300 m>
+
+## Decisions
+| # | Question | Decision |
+<palette, relief, water, buildings, plants, density, borrowed chapter, port and goods, what is out of scope>
+
+## Target numbers
+Source: <dataset, licence>, <windows and spacing>, the definitions the desert and island tables use.
+| Reference | Slope p50/p90/p99 | Relief 512 m p10/p50/p90 | Peaks p50/p90 | Highest over lowest |
+Targets per landform: <amplitude and wavelength, depths, widths, seed shares, highest point>
+Ground shares: <per ground, measured or decided>
+
+## Pictures
+<numbered list with source and licence; kept outside the repo; struck by the user before sign-off>
+Shapes with no picture are judged against the descriptions here: <list>
+
+## Sign-off
+<the user's verdicts on the brief's open questions>
+```

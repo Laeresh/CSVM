@@ -276,6 +276,12 @@ The name in the file comes first, then the name the Controls screen shows.
 | `MenuStart` | Menu Start | |
 | `MenuLoadout` | Menu Loadout | |
 | `MenuPresets` | Menu Presets | |
+| `MenuPreviousTab` | Menu Previous Tab | A career screen's previous tab. |
+| `MenuNextTab` | Menu Next Tab | A career screen's next tab. |
+| `MenuScrollUp` | Menu Scroll Up | A menu list scrolled toward its head, the cursor staying put. |
+| `MenuScrollDown` | Menu Scroll Down | A menu list scrolled toward its foot, the cursor staying put. |
+| `MenuPreviousFilter` | Menu Previous Filter | A career page's previous filter, the Market tab's. |
+| `MenuNextFilter` | Menu Next Filter | A career page's next filter. |
 | `SkipCutscene` | Skip Cutscene | Skips a cutscene, or speeds it up while held where it cannot be skipped. May share a control with another menu action. Without this row the stick cannot skip. |
 
 `MenuJoin` also exists, but nothing reads it from a stick, so leave it out.

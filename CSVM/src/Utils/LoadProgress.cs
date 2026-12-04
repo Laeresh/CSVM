@@ -68,7 +68,8 @@ public enum LoadStep
 /// so the table, the fill width and the propeller's frame settle without a window;
 /// <c>UI.Screens.LoadBoard</c> supplies the <see cref="Repaint"/> that actually draws.
 /// Ambient like <see cref="StartupProfile"/>: a build reports its steps unconditionally and a
-/// launch with no screen over it leaves <see cref="Current"/> null, so every call is a no-op.
+/// launch with no screen over it leaves <see cref="Current"/> null, so every call draws nothing.
+/// Such a launch run by hand checks the window's messages instead (<see cref="KeepAlive"/>).
 /// Decode: docs/org/loading-screen.md.
 /// </summary>
 public sealed class LoadProgress
@@ -84,6 +85,9 @@ public sealed class LoadProgress
     /// <summary>How many frames the cycle holds. The extraction carries the six range endpoints
     /// the script names, so the cycle is six frames, not the 38 the numbering spans.</summary>
     public const int PropellerFrames = 6;
+
+    // When KeepAlive last ran, a Stopwatch timestamp.
+    private static long _keptAlive;
 
     private readonly Func<double> _seconds;
     private readonly List<StepTrace> _trace = new();
@@ -113,6 +117,10 @@ public sealed class LoadProgress
     /// load screen, so it leaves this null and gains no draw.</summary>
     public static LoadProgress? Current { get; set; }
 
+    /// <summary>What checks the window's messages, input dropped, from a build no screen stands over, or null. An
+    /// interactive command-line launch sets it, so Windows never calls its window hung and ghosts it.</summary>
+    public static Action? KeepAlive { get; set; }
+
     /// <summary>What draws the screen at its current fraction and frame. Null until a board
     /// installs one, which is what keeps a headless walk of the table drawing nothing.</summary>
     public Action? Repaint { get; set; }
@@ -139,12 +147,24 @@ public sealed class LoadProgress
     /// trace's step times to say which step it fell in.</summary>
     public double LongestGapEnd { get; private set; }
 
-    /// <summary>Reports one build step to the screen over it, if there is one.</summary>
-    public static void Report(LoadStep step) => Current?.Reach(step);
+    /// <summary>Reports one build step to the screen over it, or runs <see cref="KeepAlive"/> with none up.</summary>
+    public static void Report(LoadStep step)
+    {
+        if (Current != null)
+            Current.Reach(step);
+        else
+            KeepWindowAlive();
+    }
 
     /// <summary>A throttled pump from inside a long step, so the window keeps answering Windows
-    /// and the propeller keeps turning between milestones. Free when no screen is up.</summary>
-    public static void Tick() => Current?.Pump();
+    /// and the propeller keeps turning between milestones. With no screen up it runs <see cref="KeepAlive"/>, if set.</summary>
+    public static void Tick()
+    {
+        if (Current != null)
+            Current.Pump();
+        else
+            KeepWindowAlive();
+    }
 
     /// <summary>The lit pixels of a fill bitmap <paramref name="fillWidth"/> wide at
     /// <paramref name="fraction"/>: the repaint's own pixel clip against the bitmap's width, which
@@ -202,6 +222,18 @@ public sealed class LoadProgress
         }
 
         Draw(now);
+    }
+
+    // KeepAlive at most once a PumpSeconds. It draws nothing, so a screenless build's frames stay as they were.
+    private static void KeepWindowAlive()
+    {
+        if (KeepAlive is not { } check)
+            return;
+        long now = Stopwatch.GetTimestamp();
+        if (now - _keptAlive < (long)(PumpSeconds * Stopwatch.Frequency))
+            return;
+        _keptAlive = now;
+        check();
     }
 
     private void Draw(double now)

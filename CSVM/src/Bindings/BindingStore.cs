@@ -400,7 +400,7 @@ public sealed class BindingStore
                 foreach (var owner in map.OwnersOf(binding))
                 {
                     if (owner != action && owner != partner && !named.Contains(owner)
-                        && !ActionMap.Shares(action, owner))
+                        && !ActionMap.Shares(action, owner, binding))
                     {
                         map.Unassign(owner, binding);
                     }

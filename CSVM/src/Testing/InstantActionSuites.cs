@@ -400,8 +400,8 @@ internal static class InstantActionSuites
             runtime = new AiVoiceRuntime(voice, sounds, radio, new System.Random(5));
             ctx.Host.AddChild(runtime);
             var speaker = runtime.Dispatcher.Register(900, vo, InstantActionRuntime.EnemyTeam,
-                isPlayer: false, talkerChance: 2f, constitutionChance: 0.5f);
-            var cry = runtime.Dispatcher.DeathCry(speaker.Id, onPlayersTeam: false, now: 10f);
+                isPlayer: false, talkerChance: 2f);
+            var cry = runtime.Dispatcher.DeathCry(speaker.Id, onPlayersTeam: false, bailed: true, now: 10f);
             ctx.Check(cry.Clip != null,
                 $"the registered ace's forced death cry resolves a clip: {cry.Clip ?? "null"} ({cry.Outcome})");
         }

@@ -122,6 +122,19 @@ public sealed partial class SpectatorCamera : Node
     /// (WASD/QE / left stick), so flying off ends the lock while looking keeps it.</summary>
     public Node3D? Follow { get; private set; }
 
+    /// <summary>The eye and the free look's yaw and pitch, read and set exactly. A restart stands the next session's
+    /// camera here with no round trip through a direction.</summary>
+    internal (Vector3 Eye, float Yaw, float Pitch) Pose
+    {
+        get => (_camera.Position, _yaw, _pitch);
+        set
+        {
+            _camera.Position = value.Eye;
+            (_yaw, _pitch) = (value.Yaw, value.Pitch);
+            ApplyOrientation();
+        }
+    }
+
     /// <summary>The desktop mouse mode the look writes while set, standing in for
     /// <c>Input.MouseMode</c> on a display that keeps no mode (<see cref="SeatMouse.ModeForTest"/>'s
     /// pattern). Null, the default, is the real desktop.</summary>

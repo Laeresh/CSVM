@@ -147,12 +147,9 @@ internal static class NetBotSkillSuites
         }
     }
 
-    // The personality rows whose ratings, shifted by tier, are what this bot's pilot was armed on.
-    private static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
-        Enumerable.Range(0, 5).Where(row => ArmedOn(bot, BotSeats.Ratings(BotSeats.Personality((uint)row), tier), skills)).ToArray();
-
-    // Each value PreparePilot derives from a rating, recomputed off the same skill tables.
-    private static bool ArmedOn(FlightController bot, AiSkillVector r, AiSkills skills)
+    // Each value PreparePilot derives from a rating, recomputed off the same skill tables. The
+    // career suite checks its wingmen with it too.
+    internal static bool ArmedOn(FlightController bot, AiSkillVector r, AiSkills skills)
     {
         var gunner = bot.Pilot!.Gunner!;
         var machine = bot.Pilot.Machine!;
@@ -167,6 +164,10 @@ internal static class NetBotSkillSuites
             && machine.SteadyHandExponent == AiModeMachine.ExponentFor(skills.At("steady_hand_chance", r.SteadyHand!.Value))
             && machine.DaredevilChance == dare;
     }
+
+    // The personality rows whose ratings, shifted by tier, are what this bot's pilot was armed on.
+    private static int[] RowsArmed(FlightController bot, NetBotSkill tier, AiSkills skills) =>
+        Enumerable.Range(0, 5).Where(row => ArmedOn(bot, BotSeats.Ratings(BotSeats.Personality((uint)row), tier), skills)).ToArray();
 
     private static string Readout(FlightController bot) =>
         FormattableString.Invariant($"dead-eye {bot.Pilot!.Gunner!.DeadEyeAngleDeg:0.00}, natural touch {bot.Pilot.Machine!.NaturalTouch}, sixth sense {bot.Pilot.Machine.SixthSenseChance:0.00}");

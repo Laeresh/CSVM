@@ -196,9 +196,10 @@ Linux release check gives.
 
 **The complete run is the landing gate, and `-Release` is the whole catalog.** The gate passes the
 harness the `lane:gate` term, which leaves out `SuiteCatalog.ReleaseTier` (long scenarios and the
-longer suites of seldom-used features) and runs the `headlessShaders` suites headless, or
-synthetic when the ci tier holds them, so its windowed shard holds only the suites that need a
-renderer. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
+longer suites of seldom-used features) and runs the `headlessShaders` and `headlessPhotos` suites
+headless, or synthetic when the ci tier holds them, so its windowed shard holds only the suites that
+need a renderer. A `headlessPhotos` suite passes every check headless and takes its photographs for
+the user only in a windowed run: a selection or `-Release`. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
 joins the release tier when it costs the gate more than about 8 seconds and it is not the one
 suite a core path (campaign, combat) depends on. Every network suite (`net-`, `enet-`,
@@ -209,7 +210,7 @@ selection runs what it names, release tier included.
 
 **The engine stage runs its catalog in concurrent Godot processes of three kinds**, which the
 harness's `render:<kind>` term selects (`SuiteRender`). **Windowed** runs every suite the
-`headlessOnly`, `headlessDiffers` and `headlessShaders` maps of `analysis/headless-limits.json` name:
+`headlessOnly`, `headlessDiffers`, `headlessShaders` and `headlessPhotos` maps of `analysis/headless-limits.json` name:
 the suites that need a renderer, every suite that switches graphics modes (a switch makes texts for
 every shader key its process holds, so what it makes depends on the shard), and the ones whose
 shader texts no other windowed suite makes, so a windowed process still compiles every text the
@@ -813,7 +814,33 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   two sibling shapes (`canopytree2`, a tall emergent, and `canopytree3`, a broad low crown), which
   stand over the painted jungle canopy where no card exists: crowns with no trunk, their pivots at
   their lowest points, each rendered beside a 12.8 m swatch of `forest1` (one repeat of the
-  painted canopy) in place of a card.
+  painted canopy) in place of a card. `plainstree.py` builds the Plains' own trees under `PLAINS/`,
+  which no card meets either: `cedar` (stacked ragged cones on a short trunk, a shelterbelt's outer
+  rows) and `deadtree` (a grey trunk forking into bare limbs and twigs), each with a `_far`
+  stand-in (one cone; the trunk and first limbs, drawn from the same limb list) on one atlas, and
+  `cottonwood` with `cottonwood_far`, `citytree.py`'s builders (imported, its `main` runs only as a
+  script) at a broader crown in pale dusty olive on an atlas of its own. Its
+  files were written under Blender 5.3 (`-Blender`), as the Plains models were.
+  `appalachiatree.py` builds the ridge-and-valley forest under `APPALACHIA/`, seven species (oak,
+  maple, hickory, poplar, pine, hemlock and a dead chestnut snag) in three tiers each: a `_hero` near
+  model with a branched skeleton and a crown of alpha-tested leaf-cluster cards, a middle model
+  under the species' bare name, and one `_far` stand-in, a lumpy cap with no trunk. The broadleaf
+  textures are neutral grey and take their crown colour from a per-instance tint; `palette.json`
+  beside the models lists each species' share, where it grows, its models by tier, its tint stops
+  with their weights, and the atlas quarter that holds the wood, which a tint must leave alone.
+  Its snags are weathered grey-brown with grain streaks and cracks, their limbs a step darker
+  (`SNAG_BARK`, `snag_bark`). A rerun wipes every `.glb.bin` in its output folder, the baked
+  stand-ins included, so to change one species run it with `--out` on a scratch folder and copy
+  that species' files across.
+- `impostors.py` bakes each species' forest stand-in, `<mid>_imp.glb.bin` beside its models, from
+  its hero model: a hexagon of side cards and a level card (14 triangles) carrying the crown's
+  neutral albedo and alpha from six sides and from above, the top view closed between leaf
+  clusters so a canopy seen from above has no holes. Run it headless as
+  `blender -b --factory-startup --python impostors.py -- [--out DIR] [--px 256] [--only SPECIES ...]`;
+  `--only` bakes the named species and leaves the other files' bytes alone.
+- `canopytile.py` renders `canopy_tile.png.bin`, the forest canopy surface's leaf picture (crowns
+  seen from above, tiling), from the middle-tier models at the palette's shares. `GeneratedForest` reads its light and shade
+  only; the crown classes give the colour.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
   exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run
@@ -968,6 +995,75 @@ models, the atlas and a night mock; with model names after the folder it draws o
 each original beside every near variant and its far box (`--exposure=K` lifts the light on both so
 dark massing reads, `--scale=S` sets pixels per metre). The previews hold original pixels and are
 never committed.
+
+## Plains models (`MakeVegetationModel.ps1 -Folder plains_models -Species plains`)
+
+The generated Plains biome's buildings and props (farmhouse, gambrel barn, windmill, grain bin, the
+fly-through barn, timber and concrete elevators, three stores, two town houses, wall and bell tents,
+crate, crate stack) are original models built headless in Blender from
+`CSVM/data/plains_models/`: `plains.py` holds the shapes and the export on `city_blender.py`'s
+builder, `plains_textures.py` paints the textures (numpy), `plains_render.py` renders the review
+cells. Output is `CSVM/data/plains_models/models/<model>.glb.bin` with its `<material>.png.bin`
+textures beside it (no embedded images). `plains.py`'s docstring is the contract for the
+destructible path:
+
+- Nodes, unmoved in the model frame, front facing +Z: `near0` and `far` standing, `collision0..n`
+  convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
+  pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
+  34 x 15 m passage open.
+- A wreck and its debris use only the intact model's materials plus `char`. A model with a
+  derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
+  the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins
+  swapped in when the derelict variant dies, so a wreck keeps its parent's paint. `char` is never
+  swapped. `py -I analysis/plains-models/check_materials.py CSVM/data/plains_models/models` checks
+  the rule; `analysis/plains-models/montage.py` lays out the review montage.
+- `*.cutout` materials are alpha-masked and double-sided, as in the city models.
+- A new material goes at the end of `plains.py`'s `MATS`, so every earlier material keeps its index and
+  the other models' files keep their bytes. The concrete elevator's (`silo_concrete`, `band_paint`,
+  `coop_sign`, `ladder.cutout`, then `coop_sign_2` to `_4`) are the last; each name board reads a made-up
+  co-op's or grain company's name, drawn from `plains_textures.py`'s own block letters, on its own file
+  (`elevator_concrete`, `elevator_concrete_2` to `_4`) with the same shape and wreck.
+
+The shared building blocks (faces mapped in metres, boxes, prisms, beams, hulls, the wreck parts,
+windows, doors, stairs, railings, trestle bents, wheels) live in `CSVM/data/model_kit/model_kit.py`,
+lifted out of `plains.py` with the Plains files byte-identical; a generator calls `configure()` with
+its material tiles and its `char` index. `model_bake.py` beside it bakes photo materials in Cycles.
+
+## Coal-town models (`MakeVegetationModel.ps1 -Folder appalachia_models -Species appalachia`)
+
+The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company
+store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/appalachia_models/appalachia.py` on `model_kit`, with the Plains node
+contract above. Its faces wear CC0 Poly Haven photos (`MATERIALS.md` beside the script) read from
+`--photos`, a folder outside the repo; `model_bake.py` unwraps each model's near and far meshes into
+one atlas and its wreck into another, bakes the photos' colour, Cycles ambient occlusion, a ground
+grime band and the photo normals' relief into `ap_<model>.jpg.bin` and `ap_<model>_wreck.jpg.bin`,
+and writes the tangent normal map at half size as `ap_<model>_n.jpg.bin`, scaled for the ground
+normal arm's strength. Only the baked JPEGs and the `.glb.bin` files are in the repo. Original mode
+draws the colour atlas alone, so occlusion and relief are baked into it; Enhanced adds the normal
+map. A JPEG keeps no APP1 or ICC block, which Godot's loader refuses. `--render <dir>` writes the
+contact-sheet cells under a hazy afternoon (`appalachia_render.py`). Rolling stock stands with its
+wheels on y = 0, the rail top, on standard gauge. Stencilled lettering is a material of its own:
+`lettering()` paints invented initials and a number from a built-in 5 by 7 stencil font over a crop
+of the car's paint photo, mapped once over its patch.
+
+The mine is three files placed about one point, so each stands, burns and falls alone: `tipple`
+(the house over three loading tracks along X at z = -4.65, 0 and 4.65, ties 6.4 m and chute lips
+5.6 m over the rails, the covered gallery down to the headframe's bin house and the slate conveyor
+to its dump tower), `headframe` (with its hoist house and bin house) and `powerhouse` (the boiler
+house and its 42 m stack). `MINE` in the script and `GeneratedModels.Complexes["mine"]` hold the
+same offsets; `--debug-models=mine` stands the three together. The powerhouse file carries an empty
+node, `smoke0`, at the stack's mouth, which `GeneratedModels.SmokeOf` returns for a smoke effect.
+
+The farms, lumber camps and hideouts are `farms.py` beside it (`-Species farms`), on the same
+blocks, bake and table (its `MATS` extends `appalachia.py`'s): a farmstead (stone farmhouse in two
+paints, bank barn with its ramp toward -Z, springhouse, corn crib, silo, chicken house, wagon shed,
+pump and trough, a worm fence and a wire fence with a gate), a lumber camp (sawmill with `smoke0` on
+its boiler stack, log deck, lumber stacks, bunkhouse, cookhouse, stable, A-frame loader, a log car on
+standard gauge) and a hideout at a dead mine (collapsed tipple, boarded portal in its hillside, still,
+plane shelter for the Balmoral, fuel dump, lookout, radio mast). `farmhouse_2` holds no wreck and
+reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `GeneratedModels.Complexes`
+(`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds the Plains' tents and
+crates. `--only` names the models to write; the script never writes another generator's files.
 
 ## `tools/` (git-ignored)
 

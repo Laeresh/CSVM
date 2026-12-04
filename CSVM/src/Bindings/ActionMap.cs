@@ -58,6 +58,13 @@ public sealed class ActionMap
             || (left, right) is (InputAction.CycleCockpitViews, InputAction.Headlight)
                 or (InputAction.Headlight, InputAction.CycleCockpitViews));
 
+    /// <summary><see cref="Shares(InputAction, InputAction)"/> for one control. A flight order also
+    /// shares a pad control with any action that is not an order. It reads that control only under the
+    /// held respawn button (<see cref="FlightOrderKeys"/>).</summary>
+    public static bool Shares(InputAction left, InputAction right, Binding binding) =>
+        Shares(left, right) || (binding.Device.Kind == DeviceKind.Joypad
+            && FlightOrderKeys.IsOrder(left) != FlightOrderKeys.IsOrder(right));
+
     /// <summary>Which modifiers this map holds that key under, which is what a bare binding on it
     /// must stand down under. Empty for a key no action names with a modifier.</summary>
     public KeyModifiers ContestedFor(int keyCode)
@@ -84,7 +91,7 @@ public sealed class ActionMap
         var stolenFrom = new List<InputAction>();
         foreach (var pair in _sets)
         {
-            if (pair.Key != action && pair.Key != partner && !Shares(action, pair.Key)
+            if (pair.Key != action && pair.Key != partner && !Shares(action, pair.Key, binding)
                 && RemoveMatching(pair.Value, binding))
                 stolenFrom.Add(pair.Key);
         }

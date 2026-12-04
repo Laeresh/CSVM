@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// A short briefing in the campaign's manner, written from a <see cref="MissionSpec"/>. It names the
+/// job and threat, where the area lies from the start, and the opposition by wave. Then the reserve's
+/// release, the targets with their flak, and the objectives. Engine-free, so the text is
+/// unit-tested; the session logs it and the flight check shows it.
+/// </summary>
+public static class CareerBriefing
+{
+    private static readonly string[] CompassPoints =
+        { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
+
+    /// <summary>The briefing, one sentence a line.</summary>
+    public static IReadOnlyList<string> Lines(MissionSpec spec)
+    {
+        var to = spec.Centre - spec.PlayerStart;
+        float bearing = Bearing(to);
+        float km = new Vector2(to.X, to.Z).Length() / 1000f;
+        int first = spec.Enemies.Count(e => e.Wave == EnemyWave.Initial);
+        int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
+        string ace = spec.Ace is { } rolled
+            ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
+            : spec.Event == EventSortieKind.PilotDuel ? "Your own pilot flies their own plane" : "The ace";
+        var lines = new List<string>
+        {
+            spec.Job switch
+            {
+                JobType.Defence => Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin."),
+                JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
+                JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
+                JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),
+                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines, or its escort and half its engines, until it strikes, then board it from astern. Bring it down and the cargo is lost."),
+                JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
+                JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
+                _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
+            },
+            spec.Job == JobType.Duel
+                ? Inv($"{ace} and waits {2f * km:0.0} km ahead, head-on at your altitude.")
+                : Inv($"The area lies {km:0.0} km {CompassPoint(bearing)} of your start, bearing {bearing:000}."),
+            spec.Job switch
+            {
+                JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
+                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => Inv($"{first} raiders in the first wave."),
+                JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
+                JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
+                JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
+                JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
+                _ => Inv($"{first} enemy aircraft defending the targets."),
+            },
+        };
+        if (reserve > 0)
+        {
+            lines.Add(spec.ReserveTrigger switch
+            {
+                ReserveTrigger.TimeElapsed => Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start, or as soon as the first wave is down."),
+                ReserveTrigger.HalfFirstWaveDown => Inv($"A second wave of {reserve} raiders comes in once half the first is down."),
+                _ => Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."),
+            });
+        }
+
+        var targets = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
+            .GroupBy(t => t.Prefab)
+            .Select(g => Noun(g.Key, g.Count()))
+            .ToList();
+        int flak = spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+        if (targets.Count > 0 && spec.Job == JobType.GroundDefence)
+        {
+            lines.Add(flak > 0
+                ? Inv($"The client's site: {string.Join(", ", targets)}, with {Noun(MissionGenerator.FlakPrefab, flak)} of its own.")
+                : Inv($"The client's site: {string.Join(", ", targets)}."));
+        }
+        else if (targets.Count > 0)
+        {
+            lines.Add(flak > 0
+                ? Inv($"Targets: {string.Join(", ", targets)}, guarded by {Noun(MissionGenerator.FlakPrefab, flak)}.")
+                : Inv($"Targets: {string.Join(", ", targets)}."));
+        }
+
+        // B16: what the event sortie adds to its job.
+        if (spec.Event is { } kind and not (EventSortieKind.MerchantDefence or EventSortieKind.MerchantRaid))
+        {
+            lines.Insert(1, kind switch
+            {
+                EventSortieKind.PilotDuel => "A quarrel in the gang, settled in the air at the first down.",
+                EventSortieKind.Mutiny => Inv($"The deserters are making off with {first} of the gang's planes. Down them before {(int)CareerTunes.Default.DeserterEscapeSeconds / 60} minutes are out, or they are gone."),
+                EventSortieKind.CameraPlane => "The studio's camera plane flies with you; bring it through to a met primary for the studio's bonus.",
+                _ => "Bounty hunters are circling the mooring.",
+            });
+        }
+
+        lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));
+        return lines;
+    }
+
+    /// <summary>A <paramref name="job"/>'s name as a board heads it.</summary>
+    public static string Title(JobType job) => job switch
+    {
+        JobType.Defence => "Base defence",
+        JobType.ClientDefence => "Client defence",
+        JobType.ZeppelinAssault => "Zeppelin assault",
+        JobType.CargoRaid => "Cargo raid",
+        JobType.GroundDefence => "Ground defence",
+        _ => job.ToString(),
+    };
+
+    /// <summary>The primary a <paramref name="job"/> contract asks, the one the debrief names.</summary>
+    public static MissionObjective Primary(JobType job) => new(job switch
+    {
+        JobType.Strike => ObjectiveKind.DestroyTargets,
+        JobType.Bounty or JobType.Duel => ObjectiveKind.DestroyAce,
+        JobType.ZeppelinAssault => ObjectiveKind.DestroyZeppelin,
+        JobType.CargoRaid => ObjectiveKind.CaptureCargo,
+        JobType.Escort => ObjectiveKind.EscortHull,
+        _ => ObjectiveKind.DestroyWave,
+    }, true);
+
+    /// <summary>What <paramref name="objective"/> asks, in the briefing's words.</summary>
+    public static string Objective(MissionObjective objective) => objective.Kind switch
+    {
+        ObjectiveKind.DestroyTargets => "destroy every ground target",
+        ObjectiveKind.DestroyAce => "shoot down the ace",
+        ObjectiveKind.DestroyCannons => "destroy the zeppelin's cannons",
+        ObjectiveKind.DestroyZeppelin => "bring the hull down or capture it",
+        ObjectiveKind.CaptureCargo => "board the transport once it strikes and take its cargo",
+        ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
+        _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
+    };
+
+    /// <summary>What <paramref name="bonus"/> asks, in the board's, the HUD's and the debrief's words.</summary>
+    public static string Bonus(BonusObjective bonus) => bonus.Kind switch
+    {
+        BonusKind.NoTransportLost => "no transport lost",
+        BonusKind.UnderTime => Inv($"finish under {bonus.Seconds / 60}:{bonus.Seconds % 60:00}"),
+        BonusKind.CaptureInsteadOfDestroy => "capture instead of destroy",
+        BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",
+        _ => Inv($"a gun hit rate above {CareerTunes.Default.DuelHitRate * 100:0} %"),
+    };
+
+    // Degrees clockwise from north, which is world -Z: the compass tape's convention.
+    private static float Bearing(Vector3 to) =>
+        Mathf.PosMod(Mathf.RadToDeg(MathF.Atan2(to.X, -to.Z)), 360f);
+
+    private static string CompassPoint(float bearing) =>
+        CompassPoints[(int)MathF.Round(bearing / 45f) % CompassPoints.Length];
+
+    // A prefab id as a counted noun: "supply_dump" twice reads "2 supply dumps".
+    private static string Noun(string prefab, int count)
+    {
+        string name = prefab.Replace('_', ' ');
+        string plural = count == 1 ? name : name.EndsWith('y') ? name[..^1] + "ies" : name + "s";
+        return Inv($"{count} {plural}");
+    }
+
+    private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Utils;
 using Godot;
 
@@ -37,6 +38,18 @@ public sealed record LabSpec
     public bool DebugNetTrace { get; private set; }
     public string? PlayAnim { get; private set; }
     public bool DebugDzPaths { get; private set; }
+
+    /// <summary><c>--debug-models[=name,…]</c>: a generated world stands a row of our generated models at its first
+    /// pad. Null = flag absent; empty = every model; else the comma-separated names, repeats kept (GeneratedModels.Row).</summary>
+    public string? DebugModels { get; private set; }
+
+    /// <summary><c>--debug-lake[=metres]</c>: a generated world floods a lake behind its river's narrowest valley. Its
+    /// level stands that many metres over the water there, 20 by default. Null = flag absent.</summary>
+    public float? DebugLake { get; private set; }
+
+    /// <summary><c>--debug-crops=rows|crossed</c>: a biome profile's crops draw as the crop rows' cards or the crossed
+    /// wheat cards. Null = flag absent, the profile's own look.</summary>
+    public string? DebugCrops { get; private set; }
     /// <summary><c>--debug-ainets[=name,…]</c>: open the AI patrol-net overlay (F13) at
     /// launch. Null = flag absent; empty = every net; else the comma-separated net names to
     /// build.</summary>
@@ -95,6 +108,9 @@ public sealed record LabSpec
     /// <c>SpectatorCamera</c>. The way to watch what the AI does when no player is provoking
     /// it.</summary>
     public bool DebugSpectate { get; private set; }
+    /// <summary><c>--debug-spectate=enemies</c>: <see cref="DebugSpectate"/>, and the humans' AI teammates are taken
+    /// out the same way, so only the enemies fly, undisturbed (a patrol on its route).</summary>
+    public bool DebugSpectateEnemies { get; private set; }
 
     /// <summary><c>--debug-load[=dir]</c>: stand the real load screen over a CLI launch, the way a
     /// menu launch does. It writes one PNG per presented pump frame into that folder. The only way
@@ -136,6 +152,9 @@ public sealed record LabSpec
     /// the lighting lab's twin, filtered through <see cref="Effects.LightingDebug.FilterTokens"/>.
     /// Null outside <c>--freecam</c>, the only mode the lab exists in.</summary>
     public string? DebugLighting { get; private set; }
+    /// <summary>Resolved. <c>--debug-biome=&lt;key&gt;:&lt;value&gt;,...[,apply][,save][,open]</c>: the biome lab's script,
+    /// run in order on the first frame, filtered through <see cref="FilterBiomeScript"/>. Null outside <c>--freecam</c>.</summary>
+    public string? DebugBiome { get; private set; }
 
     /// <summary><c>--debug-wake=speed[,turn]</c>: the wave ocean sails its first wake ship on an arc,
     /// at the speed in m/s and turning the degrees a second. A capture then shows a chosen speed and turn.</summary>
@@ -151,6 +170,16 @@ public sealed record LabSpec
     /// its scroll (<see cref="CSVM.UI.Boards.BoardMarquee"/>), so a shot shows a long caption part
     /// way through. Null = not asked for, and <c>--det</c> then holds the start.</summary>
     public double? DebugMarquee { get; private set; }
+    /// <summary><c>--menu-time=seconds</c>: hold the career logbook's motion that long into the screen's arrival, its loops
+    /// at that phase (<see cref="CSVM.UI.Menu.Original.LogbookMotion"/>). A shot then shows a flight or a drop part way
+    /// through. Null = not asked for, and <c>--det</c> then shows every motion finished.</summary>
+    public double? MenuTime { get; private set; }
+    /// <summary><c>--debug-wide-board</c> (the Original presentation only): compose every screen
+    /// 1067 wide with a coloured frame on its edges. A capture then shows where a wide board ends.</summary>
+    public bool DebugWideBoard { get; private set; }
+    /// <summary><c>--debug-page-overlay</c> (the Original presentation only): the menu shows a test
+    /// board instead, a page laid over a screen's notes and a dialog over both.</summary>
+    public bool DebugPageOverlay { get; private set; }
     public bool MarkersOverlay { get; private set; }
     public bool WeaponLab { get; private set; }
     public string? WeaponSelect { get; private set; }
@@ -306,11 +335,19 @@ public sealed record LabSpec
         else if (arg == "--debug-net") { DebugNet = true; }
         else if (arg == "--debug-net-trace") { DebugNet = true; DebugNetTrace = true; }
         else if (arg == "--debug-dzpaths") { DebugDzPaths = true; }
+        else if (arg == "--debug-models") { DebugModels ??= ""; }
+        else if (arg == "--debug-lake") { DebugLake ??= 20f; }
+        else if (arg.StartsWith("--debug-lake=") && float.TryParse(arg["--debug-lake=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float rise)) { DebugLake = rise; }
+        else if (arg.StartsWith("--debug-models=")) { DebugModels = arg["--debug-models=".Length..]; }
+        else if (arg.StartsWith("--debug-crops=")) { DebugCrops = arg["--debug-crops=".Length..]; }
         else if (arg == "--debug-ainets") { DebugAiNets ??= ""; }
         else if (arg.StartsWith("--debug-ainets=")) { DebugAiNets = arg["--debug-ainets=".Length..]; }
         else if (arg == "--debug-targets") { DebugTargets = true; }
         else if (arg.StartsWith("--debug-join=")) { DebugJoin = int.Parse(arg["--debug-join=".Length..]); }
         else if (arg.StartsWith("--debug-pointer=")) { DebugPointer = ParseDebugPointer(arg["--debug-pointer=".Length..]); }
+        else if (arg == "--debug-wide-board") { DebugWideBoard = true; }
+        else if (arg == "--debug-page-overlay") { DebugPageOverlay = true; }
+        else if (arg.StartsWith("--menu-time=")) { MenuTime = double.TryParse(arg["--menu-time=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double at) ? Math.Max(0d, at) : null; }
         else if (arg.StartsWith("--debug-marquee=")) { DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
         else if (arg == "--debug-scoreboard") { DebugScoreboard = true; }
         else if (arg == "--debug-scores") { DebugScores = true; }
@@ -322,6 +359,7 @@ public sealed record LabSpec
         else if (arg.StartsWith("--debug-wash=")) { DebugWash = int.Parse(arg["--debug-wash=".Length..]); }
         else if (arg == "--debug-markers") { DebugMarkers = true; }
         else if (arg == "--debug-spectate") { DebugSpectate = true; }
+        else if (arg == "--debug-spectate=enemies") { DebugSpectate = DebugSpectateEnemies = true; }
         else if (arg == "--debug-load") { DebugLoad ??= ""; }
         else if (arg.StartsWith("--debug-load=")) { DebugLoad = arg["--debug-load=".Length..]; }
         else if (arg == "--debug-livery") { DebugLivery ??= 0; }
@@ -370,6 +408,8 @@ public sealed record LabSpec
         else if (arg.StartsWith("--debug-ocean=")) { DebugOcean = arg["--debug-ocean=".Length..]; }
         else if (arg == "--debug-lighting") { DebugLighting ??= ""; }
         else if (arg.StartsWith("--debug-lighting=")) { DebugLighting = arg["--debug-lighting=".Length..]; }
+        else if (arg == "--debug-biome") { DebugBiome ??= ""; }
+        else if (arg.StartsWith("--debug-biome=")) { DebugBiome = arg["--debug-biome=".Length..]; }
         else if (arg.StartsWith("--debug-wake=")) { DebugWake = ParseDebugWake(arg["--debug-wake=".Length..]); }
         else if (arg == "--markers") { MarkersOverlay = true; }
         else if (arg == "--weapon-lab") { WeaponLab = true; }
@@ -488,6 +528,11 @@ public sealed record LabSpec
             notes.Add(new SessionSpec.Note("ui", "--debug-lighting is the --freecam lighting lab's twin; ignoring it here"));
             DebugLighting = null;
         }
+        if (DebugBiome != null && mode != SessionMode.Freecam)
+        {
+            notes.Add(new SessionSpec.Note("ui", "--debug-biome is the --freecam biome lab's twin; ignoring it here"));
+            DebugBiome = null;
+        }
     }
 
     /// <summary>The rules that read only this record, run by <see cref="SessionSpec.Parse"/> at the
@@ -504,6 +549,26 @@ public sealed record LabSpec
             "is not open or <field>:<number> over a SeaState field");
         DebugLighting = FilterSpec(notes, DebugLighting, Effects.LightingDebug.FilterTokens, "--debug-lighting token",
             "is not open/off, zone:/plane:<name>, heading:/pitch:/bank:<deg> or <field>:<number> over a ZoneLighting field");
+        DebugBiome = FilterSpec(notes, DebugBiome, FilterBiomeScript, "--debug-biome token",
+            "is not open, apply, save or <key>:<number> over a biome profile number, whole where the key is");
+    }
+
+    /// <summary>The biome lab's script with every token it cannot run dropped into <paramref name="rejected"/>:
+    /// <c>open</c>, <c>apply</c>, <c>save</c> and <c>&lt;key&gt;:&lt;number&gt;</c> over <see cref="Mech3.BiomeProfile.Numbers"/>.</summary>
+    internal static string FilterBiomeScript(string spec, List<string>? rejected)
+    {
+        var kept = new List<string>();
+        foreach (string token in spec.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            bool runs = token is "open" or "apply" or "save"
+                || (token.Split(':') is [var key, var number]
+                    && Mech3.BiomeProfile.Numbers.FirstOrDefault(n => n.Key == key) is { Key: not null } known
+                    && double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    && double.IsFinite(value) && (!known.Whole || value == Math.Floor(value)));
+            (runs ? kept : rejected)?.Add(token);
+        }
+
+        return string.Join(',', kept);
     }
 
     // Runs a lab flag's token grammar over its value and reports each dropped token as a note.

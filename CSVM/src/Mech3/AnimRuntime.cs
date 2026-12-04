@@ -35,6 +35,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <see cref="AnimDefinition.NodeRefs"/>).</summary>
     public static readonly StringName IndexMeta = "cs_index";
 
+    /// <summary>Metadata key SceneBuilder stamps on a node the remake appended (<see cref="GameZNode.Appended"/>). Its
+    /// <see cref="IndexMeta"/> is no compiled pointer, so the runtime indexes it by name alone.</summary>
+    public static readonly StringName AppendedMeta = "cs_appended";
+
     /// <summary>Pool-slot metadata key the effect-template pool stamps on each slot container
     /// (<c>WorldEffectsFactory.BuildWorldEffectsRuntime</c>): every staged template copy lives
     /// under exactly one of them, and the slot is what keeps one call's copy of a template apart
@@ -72,6 +76,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// drops under it and unrelated definitions anchor onto whatever generic child the subtree
     /// owns. Suppressed lifts are counted and reported, never silently dropped.</summary>
     public bool SuppressRootLift;
+
+    /// <summary>A generated world's volcano: the chapter def whose puffers emit at its vent, a world point, in place of the
+    /// chapter's own crater (PLAN-generated-biomes B10). Null everywhere else.</summary>
+    public (string Def, Vector3 At)? PufferMove;
 
     /// <summary>Refuses a COLLISION's damage on a struck destructible while the contact itself
     /// stands. Wired to <c>ZeppelinRuntime.GateCollisionDamage</c> so a rammed gasbag takes
@@ -524,6 +532,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     private readonly HashSet<AnimDefinition> _everStarted = new();
 
     private readonly Dictionary<string, int> _unhandled = new(StringComparer.Ordinal);
+
+    // Each PufferMove event's payload with its offset moved to the vent, by the authored payload.
+    private readonly Dictionary<AnimData, AnimData> _moved = new(ReferenceEqualityComparer.Instance);
 
     // WAIT_FOR_COMPLETION: callee name -> how many holds it took. NAMES, not just a total: a hold's
     // whole effect is to keep a caller's sequence (and therefore its instance) alive longer, so it
@@ -1993,6 +2004,18 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         }
     }
 
+    /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
+    /// <see cref="AnimProgram.AdmittedResets"/> not named in <paramref name="except"/>. That is the
+    /// admitted mission's quiet-stage pose for a hull built here without its definitions. Returns
+    /// how many definitions anchored there.</summary>
+    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> except) =>
+        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Where(d => d.AnimName is not { } name || !except.Contains(name)));
+
+    /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
+    /// <paramref name="defs"/>, another mission's definitions this world did not load. That is the
+    /// quiet-stage pose that mission gives a hull built here. Returns how many anchored there.</summary>
+    internal int ApplyResetsWithin(Node3D subtree, IEnumerable<AnimDefinition> defs) => ApplyResetStatesWithin(subtree, defs);
+
     /// <summary>Indexes one pooled copy of a library-root call template: everything
     /// <see cref="IndexStage"/> does, except the resolver's by-index map.
     /// ⚠ Never add a pooled copy to that map. Every copy carries the same compiled node indices, so
@@ -2663,7 +2686,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         void Walk(Node3D n, Node3D? parent)
         {
             var srcName = n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
-            int? gamezIndex = n.HasMeta(IndexMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
+            // No index at all for an appended node: SoleStagedCopy reads a row's index even off the pointer map.
+            int? gamezIndex = n.HasMeta(IndexMeta) && !n.HasMeta(AppendedMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
             _resolver.Add(n, srcName, parent, gamezIndex, indexByPointer);
             for (int i = 0, count = n.GetChildCount(); i < count; i++)
                 if (n.GetChild(i) is Node3D c)
@@ -2676,8 +2700,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // within a subtree added after the fact, IndexStage's (and IndexPooledCopy's) own tail.
     // ⚠ Keep the name prefilter. Anchors scans the whole node table per definition. Unfiltered, a
     // library copy built mid-flight paid that for every reset definition, about 150 ms.
-    private void ApplyResetStatesWithin(Node3D subtree)
+    private void ApplyResetStatesWithin(Node3D subtree) => ApplyResetStatesWithin(subtree, _program.Defs);
+
+    private int ApplyResetStatesWithin(Node3D subtree, IEnumerable<AnimDefinition> defs)
     {
+        int applied = 0;
         var names = new HashSet<string>(StringComparer.Ordinal);
         void Collect(Node3D n)
         {
@@ -2687,14 +2714,24 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     Collect(c);
         }
         Collect(subtree);
-        foreach (var def in _program.Defs)
+        foreach (var def in defs)
         {
             if (def.ResetState == null || !_resolver.MayAnchorAmong(def, names))
                 continue;
+            bool anchored = false;
             foreach (var a in Anchors(def))
+            {
                 if (a != null && (a == subtree || subtree.IsAncestorOf(a)))
+                {
                     ApplyInstant(def.ResetState.Events, def, a);
+                    anchored = true;
+                }
+            }
+
+            applied += anchored ? 1 : 0;
         }
+
+        return applied;
     }
 
     // Re-applies the RESET_STATE of every def a PlayEffectAt of animName reaches, on the anchors
@@ -3545,7 +3582,21 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // emitter is a no-op and a miss is already counted by name. Read off the director's own
         // total rather than re-deriving the verdict here.
         int built = Emitters.Built;
-        Emitters.Assert(pufferName, host, def, anchor, ev.Data);
+        var data = ev.Data;
+        if (PufferMove is { } move && string.Equals(def.AnimName ?? def.Name, move.Def, StringComparison.OrdinalIgnoreCase))
+        {
+            // The authored offset is a world point off world1 at the origin, so the vent replaces it whole. Kept per
+            // event, since a looping def re-asserts every frame.
+            if (!_moved.TryGetValue(ev.Data, out var moved))
+            {
+                _moved[ev.Data] = moved = new AnimData(new Dictionary<string, object?>(ev.Data.Props)
+                {
+                    ["translate"] = new Dictionary<string, object?> { ["x"] = move.At.X, ["y"] = move.At.Y, ["z"] = move.At.Z },
+                });
+            }
+            data = moved;
+        }
+        Emitters.Assert(pufferName, host, def, anchor, data);
         if (Emitters.Built != built)
             _opsApplied++;
     }

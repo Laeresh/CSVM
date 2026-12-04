@@ -1,0 +1,651 @@
+{
+  "wood_uv": [
+    0.5,
+    0.0,
+    1.0,
+    0.5
+  ],
+  "hero_m": 150.0,
+  "classes": {
+    "green": 0.562,
+    "bronze": 0.221,
+    "red": 0.061,
+    "gold": 0.106,
+    "grey": 0.05
+  },
+  "notes": {
+    "tiers": "hero inside hero_m; mid from hero_m to the 3D band's end; far beyond. The Deck draws mid near and far beyond, no hero. Keep a tree's variant index across tiers: hero[i] and mid[i] are one shape.",
+    "tint": "Pick a tint stop per tree by the weights, biased to upper slopes and to groups; brightness jitter about 10 % for broadleaves and 16 % for pine and hemlock. The tint must not reach wood_uv.",
+    "pine": "Dry crest knobs and rock outcrops, mixed with oaks: about one tree in three to one in two on the driest knobs, thinning fast down the flank. Irregular clumps of a few to a few dozen along the crest, never a continuous stripe.",
+    "hemlock": "Hollows and creek lines as ragged ribbons, and north-facing coves; about half and half with hardwoods at the ribbon's edges.",
+    "chestnut": "The odd snag, scattered, a little more often on upper slopes; never a row along the crest."
+  },
+  "species": [
+    {
+      "name": "oak",
+      "share": 0.4,
+      "where": "everywhere, most on dry flanks and crests",
+      "mid": [
+        "oak",
+        "oak2"
+      ],
+      "hero": [
+        "oak_hero",
+        "oak2_hero"
+      ],
+      "far": "oak_far",
+      "tints": [
+        {
+          "name": "green-dark",
+          "class": "green",
+          "srgb": [
+            0.3149,
+            0.359,
+            0.2538
+          ],
+          "weight": 0.24
+        },
+        {
+          "name": "green",
+          "class": "green",
+          "srgb": [
+            0.3808,
+            0.4251,
+            0.2932
+          ],
+          "weight": 0.2
+        },
+        {
+          "name": "olive",
+          "class": "green",
+          "srgb": [
+            0.4041,
+            0.4264,
+            0.3013
+          ],
+          "weight": 0.16
+        },
+        {
+          "name": "bronze",
+          "class": "bronze",
+          "srgb": [
+            0.4462,
+            0.3936,
+            0.3032
+          ],
+          "weight": 0.2
+        },
+        {
+          "name": "tan",
+          "class": "bronze",
+          "srgb": [
+            0.5031,
+            0.4505,
+            0.3593
+          ],
+          "weight": 0.13
+        },
+        {
+          "name": "brick",
+          "class": "red",
+          "srgb": [
+            0.4695,
+            0.3174,
+            0.2697
+          ],
+          "weight": 0.07
+        }
+      ]
+    },
+    {
+      "name": "maple",
+      "share": 0.15,
+      "where": "moist slopes, hollows, forest edges",
+      "mid": [
+        "maple",
+        "maple2"
+      ],
+      "hero": [
+        "maple_hero",
+        "maple2_hero"
+      ],
+      "far": "maple_far",
+      "tints": [
+        {
+          "name": "green",
+          "class": "green",
+          "srgb": [
+            0.3449,
+            0.3963,
+            0.2712
+          ],
+          "weight": 0.32
+        },
+        {
+          "name": "yellow-green",
+          "class": "bronze",
+          "srgb": [
+            0.4135,
+            0.4357,
+            0.3018
+          ],
+          "weight": 0.2
+        },
+        {
+          "name": "dull-orange",
+          "class": "gold",
+          "srgb": [
+            0.5118,
+            0.3981,
+            0.297
+          ],
+          "weight": 0.22
+        },
+        {
+          "name": "gold",
+          "class": "gold",
+          "srgb": [
+            0.522,
+            0.4723,
+            0.3278
+          ],
+          "weight": 0.08
+        },
+        {
+          "name": "maroon",
+          "class": "red",
+          "srgb": [
+            0.4297,
+            0.2548,
+            0.2412
+          ],
+          "weight": 0.18
+        }
+      ]
+    },
+    {
+      "name": "hickory",
+      "share": 0.1,
+      "where": "middle slopes",
+      "mid": [
+        "hickory",
+        "hickory2"
+      ],
+      "hero": [
+        "hickory_hero",
+        "hickory2_hero"
+      ],
+      "far": "hickory_far",
+      "tints": [
+        {
+          "name": "green",
+          "class": "green",
+          "srgb": [
+            0.3714,
+            0.4156,
+            0.284
+          ],
+          "weight": 0.38
+        },
+        {
+          "name": "yellow-green",
+          "class": "bronze",
+          "srgb": [
+            0.4135,
+            0.4357,
+            0.3018
+          ],
+          "weight": 0.27
+        },
+        {
+          "name": "gold",
+          "class": "gold",
+          "srgb": [
+            0.5317,
+            0.4835,
+            0.3314
+          ],
+          "weight": 0.35
+        }
+      ]
+    },
+    {
+      "name": "poplar",
+      "share": 0.1,
+      "where": "coves, hollows and edges",
+      "mid": [
+        "poplar",
+        "poplar2"
+      ],
+      "hero": [
+        "poplar_hero",
+        "poplar2_hero"
+      ],
+      "far": "poplar_far",
+      "tints": [
+        {
+          "name": "green",
+          "class": "green",
+          "srgb": [
+            0.3902,
+            0.4345,
+            0.2962
+          ],
+          "weight": 0.36
+        },
+        {
+          "name": "yellow-green",
+          "class": "bronze",
+          "srgb": [
+            0.4135,
+            0.4358,
+            0.3043
+          ],
+          "weight": 0.32
+        },
+        {
+          "name": "yellow",
+          "class": "gold",
+          "srgb": [
+            0.535,
+            0.5051,
+            0.349
+          ],
+          "weight": 0.26
+        },
+        {
+          "name": "maroon",
+          "class": "red",
+          "srgb": [
+            0.4212,
+            0.2539,
+            0.2402
+          ],
+          "weight": 0.06
+        }
+      ]
+    },
+    {
+      "name": "pine",
+      "share": 0.12,
+      "where": "dry crests, rocky ground, old fields",
+      "mid": [
+        "pine",
+        "pine2"
+      ],
+      "hero": [
+        "pine_hero",
+        "pine2_hero"
+      ],
+      "far": "pine_far",
+      "tints": [
+        {
+          "name": "deep",
+          "class": "green",
+          "srgb": [
+            0.78,
+            0.79,
+            0.8
+          ],
+          "weight": 0.3
+        },
+        {
+          "name": "plain",
+          "class": "green",
+          "srgb": [
+            0.9,
+            0.91,
+            0.91
+          ],
+          "weight": 0.4
+        },
+        {
+          "name": "light",
+          "class": "green",
+          "srgb": [
+            1.0,
+            1.0,
+            0.93
+          ],
+          "weight": 0.3
+        }
+      ]
+    },
+    {
+      "name": "hemlock",
+      "share": 0.08,
+      "where": "hollows, north faces, creek sides",
+      "mid": [
+        "hemlock"
+      ],
+      "hero": [
+        "hemlock_hero"
+      ],
+      "far": "hemlock_far",
+      "tints": [
+        {
+          "name": "deep",
+          "class": "green",
+          "srgb": [
+            0.78,
+            0.8,
+            0.82
+          ],
+          "weight": 0.35
+        },
+        {
+          "name": "plain",
+          "class": "green",
+          "srgb": [
+            0.9,
+            0.91,
+            0.93
+          ],
+          "weight": 0.35
+        },
+        {
+          "name": "blue",
+          "class": "green",
+          "srgb": [
+            0.97,
+            0.99,
+            1.0
+          ],
+          "weight": 0.3
+        }
+      ]
+    },
+    {
+      "name": "chestnut",
+      "share": 0.05,
+      "where": "scattered, more on upper slopes",
+      "mid": [
+        "chestnut",
+        "chestnut2"
+      ],
+      "hero": [
+        "chestnut_hero",
+        "chestnut2_hero"
+      ],
+      "far": "chestnut_far",
+      "tints": [
+        {
+          "name": "grey",
+          "class": "grey",
+          "srgb": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "weight": 1.0
+        }
+      ]
+    }
+  ],
+  "models": {
+    "oak_hero": {
+      "species": "oak",
+      "tier": "hero",
+      "triangles": 2492,
+      "texture_px": 512,
+      "width_m": 13.87,
+      "height_m": 17.26
+    },
+    "oak": {
+      "species": "oak",
+      "tier": "mid",
+      "triangles": 282,
+      "texture_px": 256,
+      "width_m": 14.54,
+      "height_m": 17.52
+    },
+    "oak2_hero": {
+      "species": "oak",
+      "tier": "hero",
+      "triangles": 2240,
+      "texture_px": 512,
+      "width_m": 10.98,
+      "height_m": 18.4
+    },
+    "oak2": {
+      "species": "oak",
+      "tier": "mid",
+      "triangles": 258,
+      "texture_px": 256,
+      "width_m": 11.39,
+      "height_m": 18.6
+    },
+    "oak_far": {
+      "species": "oak",
+      "tier": "far",
+      "triangles": 63,
+      "texture_px": 256,
+      "width_m": 14.38,
+      "height_m": 6.52
+    },
+    "maple_hero": {
+      "species": "maple",
+      "tier": "hero",
+      "triangles": 2420,
+      "texture_px": 512,
+      "width_m": 11.43,
+      "height_m": 15.29
+    },
+    "maple": {
+      "species": "maple",
+      "tier": "mid",
+      "triangles": 278,
+      "texture_px": 256,
+      "width_m": 11.66,
+      "height_m": 15.63
+    },
+    "maple2_hero": {
+      "species": "maple",
+      "tier": "hero",
+      "triangles": 2160,
+      "texture_px": 512,
+      "width_m": 10.28,
+      "height_m": 16.44
+    },
+    "maple2": {
+      "species": "maple",
+      "tier": "mid",
+      "triangles": 254,
+      "texture_px": 256,
+      "width_m": 9.9,
+      "height_m": 16.51
+    },
+    "maple_far": {
+      "species": "maple",
+      "tier": "far",
+      "triangles": 63,
+      "texture_px": 256,
+      "width_m": 11.76,
+      "height_m": 6.64
+    },
+    "hickory_hero": {
+      "species": "hickory",
+      "tier": "hero",
+      "triangles": 2088,
+      "texture_px": 512,
+      "width_m": 9.11,
+      "height_m": 20.31
+    },
+    "hickory": {
+      "species": "hickory",
+      "tier": "mid",
+      "triangles": 250,
+      "texture_px": 256,
+      "width_m": 9.62,
+      "height_m": 20.09
+    },
+    "hickory2_hero": {
+      "species": "hickory",
+      "tier": "hero",
+      "triangles": 1848,
+      "texture_px": 512,
+      "width_m": 9.43,
+      "height_m": 18.87
+    },
+    "hickory2": {
+      "species": "hickory",
+      "tier": "mid",
+      "triangles": 230,
+      "texture_px": 256,
+      "width_m": 9.97,
+      "height_m": 19.81
+    },
+    "hickory_far": {
+      "species": "hickory",
+      "tier": "far",
+      "triangles": 63,
+      "texture_px": 256,
+      "width_m": 9.67,
+      "height_m": 7.7
+    },
+    "poplar_hero": {
+      "species": "poplar",
+      "tier": "hero",
+      "triangles": 2000,
+      "texture_px": 512,
+      "width_m": 8.26,
+      "height_m": 24.09
+    },
+    "poplar": {
+      "species": "poplar",
+      "tier": "mid",
+      "triangles": 238,
+      "texture_px": 256,
+      "width_m": 8.28,
+      "height_m": 24.94
+    },
+    "poplar2_hero": {
+      "species": "poplar",
+      "tier": "hero",
+      "triangles": 1864,
+      "texture_px": 512,
+      "width_m": 8.72,
+      "height_m": 22.95
+    },
+    "poplar2": {
+      "species": "poplar",
+      "tier": "mid",
+      "triangles": 230,
+      "texture_px": 256,
+      "width_m": 9.23,
+      "height_m": 23.38
+    },
+    "poplar_far": {
+      "species": "poplar",
+      "tier": "far",
+      "triangles": 63,
+      "texture_px": 256,
+      "width_m": 8.34,
+      "height_m": 7.31
+    },
+    "pine_hero": {
+      "species": "pine",
+      "tier": "hero",
+      "triangles": 2294,
+      "texture_px": 512,
+      "width_m": 10.42,
+      "height_m": 17.42
+    },
+    "pine": {
+      "species": "pine",
+      "tier": "mid",
+      "triangles": 244,
+      "texture_px": 256,
+      "width_m": 11.51,
+      "height_m": 17.72
+    },
+    "pine2_hero": {
+      "species": "pine",
+      "tier": "hero",
+      "triangles": 2062,
+      "texture_px": 512,
+      "width_m": 9.45,
+      "height_m": 15.44
+    },
+    "pine2": {
+      "species": "pine",
+      "tier": "mid",
+      "triangles": 220,
+      "texture_px": 256,
+      "width_m": 10.68,
+      "height_m": 16.65
+    },
+    "pine_far": {
+      "species": "pine",
+      "tier": "far",
+      "triangles": 174,
+      "texture_px": 256,
+      "width_m": 10.21,
+      "height_m": 17.02
+    },
+    "hemlock_hero": {
+      "species": "hemlock",
+      "tier": "hero",
+      "triangles": 770,
+      "texture_px": 512,
+      "width_m": 8.44,
+      "height_m": 17.56
+    },
+    "hemlock": {
+      "species": "hemlock",
+      "tier": "mid",
+      "triangles": 238,
+      "texture_px": 256,
+      "width_m": 8.67,
+      "height_m": 17.81
+    },
+    "hemlock_far": {
+      "species": "hemlock",
+      "tier": "far",
+      "triangles": 84,
+      "texture_px": 256,
+      "width_m": 7.89,
+      "height_m": 16.4
+    },
+    "chestnut_hero": {
+      "species": "chestnut",
+      "tier": "hero",
+      "triangles": 216,
+      "texture_px": 512,
+      "width_m": 5.31,
+      "height_m": 17.8
+    },
+    "chestnut": {
+      "species": "chestnut",
+      "tier": "mid",
+      "triangles": 62,
+      "texture_px": 256,
+      "width_m": 4.06,
+      "height_m": 17.8
+    },
+    "chestnut2_hero": {
+      "species": "chestnut",
+      "tier": "hero",
+      "triangles": 188,
+      "texture_px": 512,
+      "width_m": 5.07,
+      "height_m": 14.7
+    },
+    "chestnut2": {
+      "species": "chestnut",
+      "tier": "mid",
+      "triangles": 56,
+      "texture_px": 256,
+      "width_m": 3.28,
+      "height_m": 14.71
+    },
+    "chestnut_far": {
+      "species": "chestnut",
+      "tier": "far",
+      "triangles": 18,
+      "texture_px": 256,
+      "width_m": 4.42,
+      "height_m": 15.01
+    }
+  }
+}

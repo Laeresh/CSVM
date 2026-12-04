@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using static CSVM.UI.Menu.Original.CareerWords;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// What the career's port shows on its ammunition, market and sale pages, pure over the career's state.
+/// That is the shelf's lines and prices, the market's and the sale's table rows with their refusals and
+/// actions, and the port's lines. The sale's prize rows are <see cref="CareerPrizesContent"/>'s; the port
+/// page, <see cref="CareerPortPage"/>, lays them out.
+/// </summary>
+internal static class CareerPortContent
+{
+    /// <summary>The rounds the ammunition page lists down the left page, and the market's and the sale's window.</summary>
+    internal const int ListedShelf = 16;
+
+    // The rockets the ammunition page lists down the right page.
+    private const int ListedRockets = 9;
+
+    /// <summary>What the port offers this gang: the week's specialist rounds in the calibres its planes
+    /// mount, then the week's rockets. Each list is capped to its page.</summary>
+    public static List<(AmmoLine? Rounds, string? Rocket)> ShelfLines(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var calibres = state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().ToHashSet();
+        var shelf = state.Voyage.Shelf;
+        var rounds = shelf.SpecialistStock.Where(p => shelf.PackagesOf(p.Key) > 0 && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
+            .OrderBy(l => l.Calibre).ThenBy(l => l.Kind)
+            .Select(l => ((AmmoLine?)l, (string?)null));
+        var rockets = shelf.RocketStock.Where(p => shelf.RacksOf(p.Key, state.Tunes) > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
+        return rounds.Take(ListedShelf).Concat(rockets.Take(ListedRockets)).ToList();
+    }
+
+    /// <summary>A shelf line's price: a package of rounds, or a rack of rockets.</summary>
+    public static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
+        item.Rounds is { } line ? state.Market.PackageBuyPrice(line) : state.Market.RackBuyPrice(item.Rocket!);
+
+    /// <summary>A shelf line's cells: the packages or racks left, the name and the price.</summary>
+    public static string ShelfText(CareerFeature career, CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
+        ? Cells(state.Voyage.Shelf.PackagesOf(line), RoundsName(career, line), Price(state, item))
+        : Cells(state.Voyage.Shelf.RacksOf(item.Rocket!, state.Tunes), career.RocketLabel(item.Rocket!), Price(state, item));
+
+    /// <summary>A press on a shelf line: one package of its rounds, or one rack.</summary>
+    public static bool Buy(CareerFeature career, (AmmoLine? Rounds, string? Rocket) item) =>
+        item.Rounds is { } line ? career.BuyRounds(line, 1) : career.BuyRockets(item.Rocket!, 1);
+
+    /// <summary>The port's line under the page plaque: its name, region and whether it has a shipyard.</summary>
+    public static string PortLine(CareerState state)
+    {
+        var moored = state.Voyage.Moored;
+        return string.Format(CultureInfo.InvariantCulture, "{0}, {1}: {2}", moored.Name, Words(moored.Region), moored.Shipyard ? "a shipyard" : "no shipyard");
+    }
+
+    /// <summary>The broker's line under the port's while one is in port, else null.</summary>
+    public static string? BrokerLine(CareerState state) => state.Market.BrokerInPort
+        ? string.Format(CultureInfo.InvariantCulture, "Broker in port: parts sell at {0:P0}.", state.Tunes.BrokerSellRate)
+        : null;
+
+    /// <summary>The sale page's line under its heading: what the port pays, and the broker's rate while one is in port.</summary>
+    public static string SalePays(CareerState state) =>
+        string.Format(CultureInfo.InvariantCulture, "Port pays {0:P0}", state.Tunes.SellRate)
+        + (BrokerLine(state) is { } broker ? " " + broker : string.Empty);
+
+    /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
+    /// offers, each the plane it sells as. SELL is the found planes marked PRIZE, then the gang's planes. Each line keeps its
+    /// <see cref="TradeLines"/> key and refusal, a found plane's SELL IT and KEEP IT both, with no found plane asking.</summary>
+    public static List<AircraftLine> AircraftLines(CareerFeature career, CareerState state, bool sell)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<AircraftLine>();
+        var trade = TradeLines(career, state, !sell, null, _ => { });
+        if (!sell)
+        {
+            foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
+            {
+                var fit = career.StockFit(airframe);
+                lines.Add(new(Key(lines.Count), null, Cells(n, career.AirframeLabel(airframe), state.Market.PlaneBuyPrice(airframe, fit)), trade[lines.Count].Why,
+                    new PlaneInstance(CareerState.Starter(airframe, 0, fit))));
+            }
+
+            for (int i = 0; i < state.Voyage.Shelf.Used.Count; i++)
+            {
+                var (plane, price) = Used(career, state, i);
+                lines.Add(new(Key(lines.Count), null, Cells(1, career.AirframeLabel(plane.Build.Airframe) + ", used", price), trade[lines.Count].Why, plane, Used: true));
+            }
+
+            return lines;
+        }
+
+        // The sale's prize rows lead it, two a found plane (SELL IT, KEEP IT); the gang's planes follow them all.
+        var found = state.Spoils.FoundPlanes;
+        for (int i = 0; i < found.Count; i++)
+        {
+            lines.Add(new(Key(2 * i), Key((2 * i) + 1), "PRIZE" + Cells(null, found[i].Build.Name, state.Spoils.FoundPlaneSalePrice(i)), trade[2 * i].Why, found[i]));
+        }
+
+        int planes = CareerPrizesContent.Lines(career, state, null, _ => { }).Count;
+        for (int i = 0; i < state.Planes.Count; i++)
+        {
+            lines.Add(new(Key(planes + i), null, trade[planes + i].Text, trade[planes + i].Why, state.Planes[i]));
+        }
+
+        return lines;
+
+        static string Key(int i) => CareerPortPage.TradeRowPrefix + i.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The market page's or the sale page's table rows, each with why it is refused (null when live) and
+    /// what a press does. A buy is refused when cash does not cover it, and an airframe with the deck full; a
+    /// plane's sale while no other could fly. A row leads with what is left or held. The sale page's prize rows
+    /// lead it, the found plane <paramref name="keeping"/> asks about turning them into the planes to sell.</summary>
+    public static List<(string Text, string? Why, Func<bool> Act)> TradeLines(CareerFeature career, CareerState state, bool market, int? keeping, Action<int?> ask)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<(string Text, string? Why, Func<bool> Act)>();
+        if (market)
+        {
+            foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
+            {
+                int price = state.Market.PlaneBuyPrice(airframe, career.StockFit(airframe));
+                lines.Add((Cells(n, career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
+                    () => career.BuyAirframe(airframe)));
+            }
+
+            for (int i = 0; i < state.Voyage.Shelf.Used.Count; i++)
+            {
+                int index = i;
+                var (plane, price) = Used(career, state, i);
+                lines.Add((Cells(1, career.AirframeLabel(plane.Build.Airframe) + " airframe, used", price), state.HangarFull ? DeckFull : Short(state, price),
+                    () => career.BuyUsedPlane(index)));
+            }
+
+            foreach (var (calibre, n) in state.Voyage.Shelf.Guns)
+            {
+                int price = state.Market.BuyPrice(new GunStock(calibre).CataloguePrice);
+                lines.Add((Cells(n, GunName(new GunStock(calibre)), price), Short(state, price), () => career.BuyGuns(calibre, 1)));
+            }
+
+            foreach (var (engine, n) in state.Voyage.Shelf.Engines)
+            {
+                int price = state.Market.BuyPrice(engine.CataloguePrice);
+                lines.Add((Cells(n, EngineName(engine), price), Short(state, price), () => career.BuyEngine(engine)));
+            }
+        }
+        else
+        {
+            lines.AddRange(CareerPrizesContent.Lines(career, state, keeping, ask).Select(p => (p.Text, p.Why, p.Act)));
+            if (keeping != null)
+            {
+                return lines;
+            }
+
+            for (int i = 0; i < state.Planes.Count; i++)
+            {
+                int index = i;
+                lines.Add((Cells(null, state.Planes[i].Build.Name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) ? null : NoFlier, () => career.SellPlane(index)));
+            }
+
+            foreach (var (guns, n) in state.Hold.Guns)
+            {
+                lines.Add((Cells(n, GunName(guns), state.Market.SellPrice(guns.CataloguePrice, guns.Damaged, part: true)), null, () => career.SellGuns(guns, 1)));
+            }
+
+            foreach (var (engine, n) in state.Hold.Engines)
+            {
+                lines.Add((Cells(n, EngineName(engine), state.Market.SellPrice(engine.CataloguePrice, engine.Damaged, part: true)), null, () => career.SellEngine(engine)));
+            }
+
+            // A line is one package or rack, or the part-package the hold has left.
+            foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug))
+            {
+                int per = PortShelf.RoundsPerPackage(line.Calibre);
+                lines.Add((PackageCells(n, per, RoundsName(career, line), state.Market.RoundsSalePrice(line, Math.Min(n, per))), null, () => career.SellRounds(line, 1)));
+            }
+
+            foreach (var (rocket, n) in state.Hold.Rockets)
+            {
+                int per = state.Tunes.RocketRack(rocket);
+                lines.Add((PackageCells(n, per, career.RocketLabel(rocket), state.Market.RocketsSalePrice(rocket, Math.Min(n, per))), null, () => career.SellRockets(rocket, 1)));
+            }
+        }
+
+        return lines;
+    }
+
+    // Used offer i as it would be bought, and its price.
+    private static (PlaneInstance Plane, int Price) Used(CareerFeature career, CareerState state, int i)
+    {
+        int airframe = state.Voyage.Shelf.Used[i].Airframe;
+        var fit = career.StockFit(airframe);
+        var plane = state.Market.UsedPlane(i, career.AirframeLabel(airframe), fit);
+        return (plane, state.Market.UsedPlaneBuyPrice(plane, fit));
+    }
+
+    /// <summary>One line of the Aircraft tab. Key is the port page's key of its BUY or SELL, KeepKey a prize's KEEP. Text is
+    /// its count, name and price cells, Why its refusal, Plane what its sheet reports on, and Used a used offer's.</summary>
+    internal readonly record struct AircraftLine(string Key, string? KeepKey, string Text, string? Why, PlaneInstance Plane, bool Used = false);
+}

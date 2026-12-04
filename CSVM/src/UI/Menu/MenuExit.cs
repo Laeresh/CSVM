@@ -20,9 +20,9 @@ public sealed record MenuSeatChoice(
 /// <summary>
 /// The one typed way any presentation leaves the menu, handed to <see cref="IMenuHost.Exit"/> and
 /// consumed by <c>Launcher</c>. A presentation names what it wants (<see cref="LaunchExit"/>,
-/// <see cref="CampaignMissionExit"/>, <see cref="QuitExit"/>, <see cref="OptionsApplyExit"/>)
-/// and never constructs a session, hides itself or reads the launch machinery. The hierarchy is
-/// closed: only these four exist.
+/// <see cref="CampaignMissionExit"/>, <see cref="CareerSortieExit"/>, <see cref="QuitExit"/>,
+/// <see cref="OptionsApplyExit"/>) and never constructs a session, hides itself or reads the launch
+/// machinery. The hierarchy is closed: only these five exist.
 /// </summary>
 public abstract record MenuExit
 {
@@ -120,3 +120,33 @@ public sealed record CampaignMissionExit(
     IReadOnlyList<MenuSeatChoice> Seats,
     MenuNetLaunch? Net = null,
     CSVM.Net.CoopWingmanMessage? Wingman = null) : MenuExit;
+
+/// <summary>A career sortie launch: the accepted contract, the wingmen the flight check fills, and
+/// one <see cref="MenuSeatChoice"/> per joined human in seat order, seat 0 the captain's. The
+/// session generates the sortie from the contract. The flight check's whole order rides
+/// <paramref name="Order"/>: per seat the gang plane and its loads, null for a launch without one.
+/// A co-op host's launch carries the door's wire in <paramref name="Net"/>. The wingman seat each joined guest takes
+/// rides <paramref name="GuestSeats"/> in join order (<c>CareerSorties.SeatGuests</c>), null for the seats in order.</summary>
+public sealed record CareerSortieExit(
+    CSVM.Session.Career.Contract Contract,
+    int Wingmen,
+    IReadOnlyList<MenuSeatChoice> Seats,
+    CSVM.Session.Career.SortieOrder? Order = null,
+    MenuNetLaunch? Net = null,
+    IReadOnlyList<int>? GuestSeats = null) : MenuExit;
+
+/// <summary>A Legends act's story mission launch (phase 6 B11): its <c>cm_sequence</c> position and the career seats
+/// (<c>CareerSorties.LegendsOf</c>). Then one <see cref="MenuSeatChoice"/> per joined human, seat 0 the captain's. A co-op
+/// host's launch carries the door's wire in <paramref name="Net"/> and each joined guest's spare in join order in
+/// <paramref name="Spares"/> (<c>CareerSorties.LegendsSpares</c>, B14). The act's mission page's order, with its loads,
+/// rides <paramref name="Order"/> (C22), null for a launch without one.</summary>
+public sealed record LegendsMissionExit(int MissionSeq, CareerSortieSpec Sortie, IReadOnlyList<MenuSeatChoice> Seats,
+    MenuNetLaunch? Net = null, IReadOnlyList<CareerSeatSpec>? Spares = null, CSVM.Session.Career.SortieOrder? Order = null) : MenuExit;
+
+/// <summary>A co-op guest's launch of its host's career sortie: the host's <paramref name="Word"/>, the network
+/// <paramref name="Seat"/> the host gave this machine, and the door's wire. Nothing on this machine keeps a career.</summary>
+public sealed record CareerGuestExit(CSVM.Session.Career.CareerCoopWord Word, int Seat, MenuNetLaunch Net) : MenuExit;
+
+/// <summary>A failed sortie's FLY AGAIN on its debrief (phase 6 B12). The career goes back to its launch's snapshot
+/// and the same sortie flies again. Raised only where <see cref="CareerDebriefReturn.FlyAgain"/> offered it.</summary>
+public sealed record CareerFlyAgainExit : MenuExit;

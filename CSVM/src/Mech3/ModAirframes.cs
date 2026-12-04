@@ -144,7 +144,7 @@ public static class ModAirframes
         if (!own && planes.FindByName(cockpitFrom) is { } donor
             && planes.ChildrenOf(donor).Find(IsInterior) is { } interior)
         {
-            root.Children.Add(Copy(planes, interior));
+            root.Children.Add(planes.CopySubtree(interior));
         }
 
         planes.TablesGrew();
@@ -160,30 +160,6 @@ public static class ModAirframes
     }
 
     private static bool IsInterior(GameZNode node) => node.Name.Equals(Interior, StringComparison.OrdinalIgnoreCase);
-
-    // A copy of `node`'s subtree appended to the tables, sharing its meshes; the copy's index.
-    private static int Copy(GameZ gamez, GameZNode node)
-    {
-        var copy = new GameZNode
-        {
-            Kind = node.Kind,
-            Name = node.Name,
-            MeshIndex = node.MeshIndex,
-            IntersectSurface = node.IntersectSurface,
-            Active = node.Active,
-            ZoneId = node.ZoneId,
-            Local = node.Local,
-            LodRangeMin = node.LodRangeMin,
-            Index = gamez.Nodes.Count,
-        };
-        gamez.Nodes.Add(copy);
-        foreach (var child in gamez.ChildrenOf(node))
-        {
-            copy.Children.Add(Copy(gamez, child));
-        }
-
-        return copy.Index;
-    }
 
     /// <summary>One glTF node as the graft reads it: its name without a repeat suffix, its transform and
     /// its children by file index. Its own mesh's triangles come in the original's winding.</summary>

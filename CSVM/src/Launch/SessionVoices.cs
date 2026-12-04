@@ -118,20 +118,27 @@ internal sealed class SessionVoices
     /// <summary>Gives a spawned AI aircraft its voice. Each chance comes from ai_skill_parameters
     /// at its own override when given, else the session's skill rating, so talker and
     /// constitution read two independent curves. A missing accent or skills table means a silent
-    /// pilot whose mode machine is still watched; no voice runtime means nothing, never an error.
+    /// pilot whose mode machine is still watched. The constitution chance is the aircraft's bail
+    /// chance, set with or without a voice runtime.
     /// </summary>
     public void RegisterAi(FlightController? ai, int? accentId, int? talkerOverride = null,
         int? constitutionOverride = null)
     {
-        if (ai == null || Voice == null)
+        if (ai == null)
         {
-            if (accentId != null && Voice == null)
+            return;
+        }
+        _aiSkills ??= _roster?.AiSkills;
+        float constitution = _aiSkills?.At("constitution_chance", constitutionOverride ?? _spec.Aircraft.AiAttackSkill ?? 5) ?? 0f;
+        if (Voice == null)
+        {
+            ai.BailChance = constitution;
+            if (accentId != null)
             {
                 Log.Info("sound", $"ai voice: accent {accentId} ignored, no voice runtime in this session");
             }
             return;
         }
-        _aiSkills ??= _roster?.AiSkills;
         // ⚠ Hand over every AI, accent or none. The runtime watches an accentless aircraft's mode
         // machine, and the shipped rosters leave nearly every enemy on accentID -1. Dropping those
         // here silences the call-outs the player's own flight speaks about them.
@@ -141,9 +148,7 @@ internal sealed class SessionVoices
             return;
         }
         int talkerRating = talkerOverride ?? _spec.Aircraft.AiAttackSkill ?? 5;
-        int constitutionRating = constitutionOverride ?? _spec.Aircraft.AiAttackSkill ?? 5;
-        Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating),
-            skills.At("constitution_chance", constitutionRating));
+        Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating), constitution);
     }
 
     // One subtitle per pane over the shared radio, on a layer of its own so a cutscene's hidden HUD
@@ -218,7 +223,7 @@ internal sealed class SessionVoices
             int? voId = UI.Menu.PilotVoices.SpeakerFor(seats[seat].Voice);
             if (seats[seat].HasPane)
             {
-                voice.RegisterPlayer(human, voId, talker, constitution);
+                voice.RegisterPlayer(human, voId, talker);
             }
             else
             {

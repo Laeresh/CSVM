@@ -33,6 +33,8 @@ internal sealed class SeatControls
     // The discrete commands read as held last time, so the log carries one line per press.
     private readonly HashSet<InputAction> _pressesLogged = new();
 
+    private readonly FlightOrderKeys _orderKeys = new();
+
     // This seat's keymap, and several views of it. The halves of an attitude action are processed
     // differently here and then summed. The keys ramp through StickRamp, a pad bends through
     // StickCurve, a flight stick passes linearly. A single OR-ed read cannot express that, so the
@@ -103,6 +105,11 @@ internal sealed class SeatControls
     /// <summary>The pad half alone, flight sticks included.</summary>
     public PlayerActions PadHalf => _padActions;
 
+    /// <summary>Whether the held respawn button takes the order actions' pad controls from the flight
+    /// actions sharing them (<see cref="FlightOrderKeys.Mask"/>). Set before each poll: true only on a
+    /// flying seat a career sortie takes orders from.</summary>
+    public bool OrderLayer { get; set; }
+
     /// <summary>Resolves this seat's named actions, at most once per rendered frame. Godot's input
     /// state does not move inside a frame, so one resolve answers every read a frame makes. That
     /// covers the sim step, the draw pass and the landing runtime alike. Whichever of them asks first pays for it,
@@ -134,6 +141,7 @@ internal sealed class SeatControls
         _padAxes.Poll(_padsAlone);
         _stickSide = _sticksAlone;
         _stickAxes.Poll(_stickSide);
+        _orderKeys.Mask(_padActions.Map, _padActions.Current, _actions.Current, OrderLayer);
         // A prompt names the device the seat last took input from, so a handover recomposes it.
         if (_bindings.ObserveDevice(_keyActions.Current, _padActions.Current, _stickAxes.Current))
         {
@@ -155,6 +163,11 @@ internal sealed class SeatControls
         bool down = _reentryLatch.Read(action, held);
         return down && !commandsHeld;
     }
+
+    /// <summary>The flight order pressed this frame, or null; <paramref name="live"/> false reads none
+    /// but still tracks the edges (<see cref="FlightOrderKeys.Pressed"/>).</summary>
+    public FlightOrder? OrderPressed(bool live) =>
+        _orderKeys.Pressed(_keyActions.Current, _padActions.Current, live);
 
     /// <summary>This tick's four selector readings, each side on its own field. One call per tick:
     /// the two key-half reads go through the re-entry latch, which answers once.</summary>

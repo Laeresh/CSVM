@@ -1,0 +1,509 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Session.Career;
+
+namespace CSVM.UI.Menu;
+
+/// <summary>
+/// The career's menu state and operations, engine-free and presentation-neutral: the saved
+/// careers, the one open, and every action a career screen offers. Each action that changes the
+/// career saves it, so a quit never loses a day. The career's own rules are
+/// <see cref="CareerState"/>'s; this feature only opens, starts, saves and deletes careers and hands
+/// the open one's operations to a screen.
+/// </summary>
+public sealed class CareerFeature : IMenuFeature
+{
+    /// <summary>The longest gang name, which is also the save file's name.</summary>
+    public const int NameLimit = 24;
+
+    /// <summary>Why every action of a <see cref="CareerState.Finished"/> career is refused.</summary>
+    public const string Over = "The career is over";
+
+    private readonly Func<CareerStore> _store;
+    // ⚠ Read once. The Market tab asks for a stock fit or label many times a frame, and a read per ask held it near 6 fps.
+    private readonly Lazy<StockLoadouts?> _stock;
+    private readonly Func<ulong> _newSeed;
+    private readonly Lazy<CareerNations> _nations;
+    private readonly Lazy<CareerWeather> _weather;
+    private readonly Lazy<AceNames> _names;
+
+    // Each saved career's Finished by name, read once for the roster; a save or a delete drops it.
+    private readonly Dictionary<string, bool> _finished = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
+    /// stock guns off <paramref name="stock"/> when it answers, read on first ask and kept; <paramref name="newSeed"/> draws a new
+    /// career's seed, the clock's by default. The map's nation polygons, the board's weather table and
+    /// the captives' names come from <paramref name="nations"/>, <paramref name="weather"/> and
+    /// <paramref name="names"/> once a page asks, none by default.</summary>
+    public CareerFeature(
+        Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null, Func<CareerNations>? nations = null,
+        Func<CareerWeather>? weather = null, Func<AceNames>? names = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _stock = new Lazy<StockLoadouts?>(stock ?? (() => null));
+        _newSeed = newSeed ?? (() => (ulong)DateTime.UtcNow.Ticks);
+        _nations = new Lazy<CareerNations>(nations ?? (() => CareerNations.None));
+        _weather = new Lazy<CareerWeather>(weather ?? (() => CareerWeather.None));
+        _names = new Lazy<AceNames>(names ?? (() => AceNames.None));
+    }
+
+    /// <summary>The career open, or null.</summary>
+    public CareerState? Current { get; private set; }
+
+    /// <summary>Whether the open career is a co-op host's, followed on a guest (phase 6 C23). It is never saved here. Every
+    /// action on it is refused.</summary>
+    public bool Following { get; private set; }
+
+    /// <summary>How many saves the open career has had, so a reader can tell a change without comparing the career.</summary>
+    public int Saves { get; private set; }
+
+    /// <summary>The strategic map's nation polygons.</summary>
+    public CareerNations Nations => _nations.Value;
+
+    /// <summary>The worlds' weather table the board rolls its offers' modifiers on.</summary>
+    public CareerWeather Weather => _weather.Value;
+
+    /// <summary>The names a captive's seed picks from (<see cref="Captive.Name"/>).</summary>
+    public AceNames Names => _names.Value;
+
+    /// <summary>The saved careers' names, sorted.</summary>
+    public IReadOnlyList<string> Careers => _store().List();
+
+    /// <summary>Whether the saved career <paramref name="name"/> is over (<see cref="CareerState.Finished"/>); false when it does not read.</summary>
+    public bool IsFinished(string name)
+    {
+        if (!_finished.TryGetValue(name, out bool finished))
+        {
+            _finished[name] = finished = _store().Load(name)?.Finished ?? false;
+        }
+
+        return finished;
+    }
+
+    /// <summary>The saved career <paramref name="name"/> as read, without opening it, and when it was last saved; null when it
+    /// does not read. The roster's picked log shows it.</summary>
+    public (CareerState State, DateTime Saved)? Peek(string name) =>
+        _store().Load(name) is { } state ? (state, _store().SavedAt(name)) : null;
+
+    /// <summary>When the saved career <paramref name="name"/> was last saved, its save file's write time.</summary>
+    public DateTime SavedAt(string name) => _store().SavedAt(name);
+
+    /// <summary>Why <paramref name="name"/> cannot start a career, or null when it can.</summary>
+    public string? NameRefusal(string name)
+    {
+        string trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return "Name the gang first";
+        }
+
+        if (trimmed.Length > NameLimit)
+        {
+            return "That name is too long";
+        }
+
+        string key = CustomPlaneStore.FileKey(trimmed);
+        return Careers.Any(c => string.Equals(CustomPlaneStore.FileKey(c), key, StringComparison.OrdinalIgnoreCase))
+            ? "A gang of that name already flies"
+            : null;
+    }
+
+    /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults
+    /// when null, and opens it. Refused, with nothing written, when <see cref="NameRefusal"/> answers.</summary>
+    public bool Start(string name, CareerOptions? options = null)
+    {
+        if (NameRefusal(name) != null)
+        {
+            return false;
+        }
+
+        var tunes = CareerTunes.Default;
+        var starters = tunes.StartingAirframes.Select((airframe, i) =>
+            CareerState.Starter(airframe, i, StockFit(airframe)));
+        Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
+        Following = false;
+        Save();
+        return true;
+    }
+
+    /// <summary>Opens the saved career <paramref name="name"/>; false when it does not read. A launch it saved and never
+    /// landed, a quit or a crash in flight, is settled as a failed sortie and saved (<see cref="Jobs.SettleLaunch"/>).</summary>
+    public bool Open(string name)
+    {
+        Current = _store().Load(name);
+        Following = false;
+        if (Current?.Jobs.Launch != null)
+        {
+            Current.Jobs.SettleLaunch();
+            Save();
+        }
+
+        return Current != null;
+    }
+
+    /// <summary>Deletes the saved career <paramref name="name"/>, closing it if it is open.</summary>
+    public void Delete(string name)
+    {
+        if (Current != null && string.Equals(CustomPlaneStore.FileKey(Current.Name), CustomPlaneStore.FileKey(name), StringComparison.OrdinalIgnoreCase))
+        {
+            Current = null;
+        }
+
+        _store().Delete(name);
+        _finished.Remove(name);
+    }
+
+    /// <summary>Closes the open career, which is already saved.</summary>
+    public void Close() => (Current, Following) = (null, false);
+
+    /// <summary>Opens a co-op host's career from its <paramref name="snapshot"/> on a guest, which keeps no career, so
+    /// nothing saves it. False, opening nothing, for text that does not read.</summary>
+    public bool Follow(string snapshot)
+    {
+        if (CareerStore.Deserialize(snapshot) is not { } state)
+        {
+            return false;
+        }
+
+        (Current, Following) = (state, true);
+        return true;
+    }
+
+    /// <summary>Lets one day pass, for a gang with nothing better to do. Refused while raiders close
+    /// in or an event waits: the base defence is flown, and the event answered, before any day passes.</summary>
+    public bool Wait() => Change(c =>
+    {
+        if (c.Jobs.PendingDefence != null || c.Jobs.PendingEvent != null)
+        {
+            return false;
+        }
+
+        c.AdvanceDays(1);
+        return true;
+    });
+
+    /// <summary>Travels to port <paramref name="portId"/>, as <see cref="CareerState.Travel"/> rules, and
+    /// saves when the zeppelin leaves. The trip, or null with no career open or a followed one (<see cref="Following"/>).</summary>
+    public Trip? Travel(string portId)
+    {
+        if (Current is not { } state || Following)
+        {
+            return null;
+        }
+
+        var trip = state.Travel(portId);
+        if (trip.Refusal == null)
+        {
+            Save();
+        }
+
+        return trip;
+    }
+
+    /// <summary>Sets the moored shipyard raising <paramref name="module"/> a level, as <see cref="Zeppelin.Upgrade"/> rules.</summary>
+    public bool Upgrade(ZeppelinModule module) => Change(c => c.Zeppelin.Upgrade(module));
+
+    /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="Zeppelin.RepairGasCells"/> rules.</summary>
+    public bool RepairGasCells() => Change(c => c.Zeppelin.RepairGasCells());
+
+    /// <summary>Puts the wrecked gas cells in the mechanic's queue, as <see cref="Workshop.QueueGasCells"/> rules.</summary>
+    public bool QueueGasCells() => Change(c => c.Workshop.QueueGasCells());
+
+    /// <summary>Passes the days to the next event, as <see cref="CareerState.SkipToNextEvent"/> rules.</summary>
+    public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());
+
+    /// <summary>Sets the work of a refit visit to plane <paramref name="plane"/>, which found the career as
+    /// <paramref name="entry"/> (a <see cref="Snapshot"/>), as <see cref="Workshop.QueueRefit"/> rules.</summary>
+    public bool CommitRefit(int plane, string entry) => Change(c =>
+        HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane) && c.Workshop.QueueRefit(plane, before.Planes[plane]) > 0);
+
+    /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
+    public bool Accept(int id) => Change(c => c.Jobs.Accept(id) != null);
+
+    /// <summary>Takes offer <paramref name="id"/> on <paramref name="terms"/>, as
+    /// <see cref="Jobs.Accept(int, Negotiation)"/> rules.</summary>
+    public bool Accept(int id, Negotiation terms) => Change(c => c.Jobs.Accept(id, terms) != null);
+
+    /// <summary>Keeps <paramref name="grid"/> on the active contract's generated world, as <see cref="Jobs.KeepGrid"/> rules.</summary>
+    public bool KeepGrid(Mech3.SavedGrid grid) => Change(c => c.Jobs.KeepGrid(grid));
+
+    /// <summary>Drops the active contract, which pays nothing; a base defence dropped is conceded.</summary>
+    public void Abandon() => Change(c => c.Jobs.AbandonContract());
+
+    /// <summary>Takes the pending base defence as the active contract, as <see cref="Jobs.TakeDefence"/> rules.</summary>
+    public bool TakeDefence() => Change(c => c.Jobs.TakeDefence() != null);
+
+    /// <summary>Takes the pending event sortie as the active contract, as <see cref="Jobs.TakeEventSortie"/> rules (B16).</summary>
+    public bool TakeEventSortie() => Change(c => c.Jobs.TakeEventSortie() != null);
+
+    /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="Workshop.Repair"/> rules.</summary>
+    public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Workshop.Repair(index));
+
+    /// <summary>Puts plane <paramref name="index"/> in the mechanic's queue, as <see cref="Workshop.QueueRepair"/> rules.</summary>
+    public bool QueueRepair(int index) => Change(c => HasPlane(c, index) && c.Workshop.QueueRepair(index));
+
+    /// <summary>Moves plane <paramref name="index"/> one place up the mechanic's queue.</summary>
+    public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.Workshop.MoveRepairUp(index));
+
+    /// <summary>Moves plane <paramref name="index"/> to the front of the mechanic's queue.</summary>
+    public bool MoveRepairFirst(int index) => Change(c => HasPlane(c, index) && c.Workshop.MoveRepairFirst(index));
+
+    /// <summary>Queues every plane the mechanic's queue takes, as <see cref="Workshop.QueueAllRepairs"/> rules.</summary>
+    public bool QueueAllRepairs() => Change(c => c.Workshop.QueueAllRepairs() > 0);
+
+    /// <summary>Takes plane <paramref name="index"/> out of the mechanic's queue.</summary>
+    public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.Workshop.UnqueueRepair(index));
+
+    /// <summary>Applies the result of the sortie flown for <paramref name="flown"/> and saves at once.
+    /// It applies only while <paramref name="flown"/> is still the active contract, which the apply
+    /// closes, so a second delivery of one ending changes nothing. Null when refused.</summary>
+    public SortieOutcome? CompleteSortie(Contract flown, SortieResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (Current is not { } state || flown == null || state.Jobs.ActiveContract != flown)
+        {
+            return null;
+        }
+
+        var outcome = state.CompleteSortie(result, StockFit);
+        Save();
+        return outcome;
+    }
+
+    /// <summary>Applies a flown Legends mission's <paramref name="result"/> to the running act and saves at once
+    /// (<see cref="CareerState.CompleteLegendsMission"/>). Null, saving nothing, when no act runs.</summary>
+    public LegendsResult? CompleteLegends(SortieResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (Current?.CompleteLegendsMission(result.PrimaryMet, result.Objectives, result) is not { } outcome)
+        {
+            return null;
+        }
+
+        Save();
+        return outcome;
+    }
+
+    /// <summary>Buys <paramref name="packages"/> packages of <paramref name="line"/> into the hold.</summary>
+    public bool BuyRounds(AmmoLine line, int packages) => Change(c => c.Market.BuyRounds(line, packages));
+
+    /// <summary>Buys <paramref name="racks"/> racks of <paramref name="weaponId"/> into the hold.</summary>
+    public bool BuyRockets(string weaponId, int racks) => Change(c => c.Market.BuyRockets(weaponId, racks));
+
+    /// <summary>Buys <paramref name="airframe"/> off the market in its <see cref="StockFit"/>, named by its stock type.</summary>
+    public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe), StockFit(airframe)) != null);
+
+    /// <summary>Buys used offer <paramref name="index"/> off the market, the plane its line shows, named by its stock type.</summary>
+    public bool BuyUsedPlane(int index) => Change(c => index >= 0 && index < c.Voyage.Shelf.Used.Count
+        && c.Voyage.Shelf.Used[index].Airframe is var airframe && c.Market.BuyUsedPlane(index, AirframeLabel(airframe), StockFit(airframe)) != null);
+
+    /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
+    public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
+
+    /// <summary>Buys <paramref name="count"/> of <paramref name="engine"/> into the hold.</summary>
+    public bool BuyEngine(EngineStock engine, int count = 1) => Change(c => c.Market.BuyEngine(engine, count));
+
+    /// <summary>Sells <paramref name="packages"/> packages of <paramref name="line"/> out of the hold, the last a part-package.</summary>
+    public bool SellRounds(AmmoLine line, int packages) => Change(c => c.Market.SellRounds(line, packages));
+
+    /// <summary>Sells <paramref name="racks"/> racks of <paramref name="weaponId"/> out of the hold, the last a part-rack.</summary>
+    public bool SellRockets(string weaponId, int racks) => Change(c => c.Market.SellRockets(weaponId, racks));
+
+    /// <summary>Sells <paramref name="count"/> loose guns out of the hold.</summary>
+    public bool SellGuns(GunStock guns, int count) => Change(c => c.Market.SellGuns(guns, count));
+
+    /// <summary>Sells <paramref name="count"/> loose engines out of the hold.</summary>
+    public bool SellEngine(EngineStock engine, int count = 1) => Change(c => c.Market.SellEngine(engine, count));
+
+    /// <summary>Sells plane <paramref name="index"/>, as <see cref="Market.SellPlane"/> rules.</summary>
+    public bool SellPlane(int index) => Change(c => c.Market.SellPlane(index));
+
+    /// <summary>Fits <paramref name="engine"/> from the hold to plane <paramref name="plane"/>, null
+    /// taking its engine off, as <see cref="Workshop.FitEngine"/> rules.</summary>
+    public bool FitEngine(int plane, EngineStock? engine) => Change(c => HasPlane(c, plane) && c.Workshop.FitEngine(plane, engine));
+
+    /// <summary>Mounts <paramref name="gun"/> in a slot of plane <paramref name="plane"/>, as <see cref="Workshop.FitGun"/> rules.</summary>
+    public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Change(c => HasPlane(c, plane) && c.Workshop.FitGun(plane, slot, gun, damaged));
+
+    /// <summary>Takes every gun and the engine off plane <paramref name="plane"/> into the hold, as <see cref="Workshop.Strip"/> rules.</summary>
+    public bool StripPlane(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.Strip(plane));
+
+    /// <summary>Sets a zone's armour presses on plane <paramref name="plane"/>, as <see cref="Workshop.FitArmour"/> rules.</summary>
+    public bool FitArmour(int plane, ArmourZone zone, int presses) => Change(c => HasPlane(c, plane) && c.Workshop.FitArmour(plane, zone, presses));
+
+    /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="Workshop.FitHardpoints"/> rules.</summary>
+    public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.Workshop.FitHardpoints(plane, wing, count));
+
+    /// <summary>Renames plane <paramref name="plane"/>, as <see cref="Workshop.RenamePlane"/> rules.</summary>
+    public bool RenamePlane(int plane, string name) => Change(c => c.Workshop.RenamePlane(plane, name));
+
+    /// <summary>Repaints plane <paramref name="plane"/> through <paramref name="paint"/>, which answers whether it changed the
+    /// build; the plane then flies that paint, not its shipped skins. Paint is free and takes no work hours.</summary>
+    public bool Repaint(int plane, Func<Flight.Hangar.CustomPlaneDef, bool> paint) => Change(c =>
+    {
+        ArgumentNullException.ThrowIfNull(paint);
+        if (!HasPlane(c, plane) || !paint(c.Planes[plane].Build))
+        {
+            return false;
+        }
+
+        c.Planes[plane].ShippedSkins = false;
+        return true;
+    });
+
+    /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
+    public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane));
+
+    /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
+    /// as <see cref="Spoils.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
+    public bool PickSalvage(int index, bool sell) =>
+        Change(c => index >= 0 && index < c.Spoils.Salvage.Count && c.Spoils.PickSalvage(index, sell, AirframeLabel(c.Spoils.Salvage[index].Airframe)));
+
+    /// <summary>Ends the salvage, the employer taking what is left.</summary>
+    public void EndSalvage() => Change(c => c.Spoils.EndSalvage());
+
+    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
+    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
+
+    /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
+    public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
+
+    /// <summary>Sells found plane <paramref name="found"/>, as <see cref="Spoils.SellFoundPlane"/> rules.</summary>
+    public bool SellFoundPlane(int found) => Change(c => c.Spoils.SellFoundPlane(found));
+
+    /// <summary>Keeps found plane <paramref name="found"/>, first selling gang plane <paramref name="sell"/>
+    /// when given, as <see cref="Spoils.KeepFoundPlane"/> rules.</summary>
+    public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.Spoils.KeepFoundPlane(found, sell));
+
+    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="Spoils.RansomCaptive"/> rules.</summary>
+    public bool RansomCaptive(int index) => Change(c => c.Spoils.RansomCaptive(index));
+
+    /// <summary>Enlists captive <paramref name="index"/>, as <see cref="Spoils.RecruitCaptive"/> rules.</summary>
+    public bool RecruitCaptive(int index) => Change(c => c.Spoils.RecruitCaptive(index) != null);
+
+    /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
+    public bool ReleaseCaptive(int index) => Change(c => c.Spoils.ReleaseCaptive(index));
+
+    /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="Jobs.AnswerEvent"/> rules.</summary>
+    public bool AnswerEvent(int choice) => Change(c => c.Jobs.AnswerEvent(choice) != null);
+
+    /// <summary>Signs <paramref name="mode"/> as the Articles, as <see cref="Hands.SetArticles"/> rules.</summary>
+    public bool SetArticles(ArticlesMode mode) => Change(c =>
+    {
+        c.Hands.SetArticles(mode);
+        return true;
+    });
+
+    /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
+    public string AirframeLabel(int airframe) =>
+        StockFit(airframe)?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
+
+    /// <summary>The stock loadout of <paramref name="airframe"/>, which a starting, found or bought plane wears; null without stock loadouts.</summary>
+    public LoadoutDef? StockFit(int airframe) => _stock.Value?.ForModel(StockAirframes.Node(airframe));
+
+    /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="Hands.Hire"/> rules.</summary>
+    public bool Hire(CrewMember candidate) => Change(c => c.Hands.Hire(candidate) != null);
+
+    /// <summary>Dismisses crew member <paramref name="id"/>; the captain is refused.</summary>
+    public bool Fire(int id) => Change(c => c.Hands.Dismiss(id));
+
+    /// <summary>Spends pilot <paramref name="id"/>'s experience on one point of <paramref name="skill"/>,
+    /// as <see cref="Hands.RaiseSkill"/> rules.</summary>
+    public bool RaiseSkill(int id, PilotSkill skill) => Change(c => c.Hands.RaiseSkill(id, skill));
+
+    /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
+    /// without stock loadouts.</summary>
+    public string AmmoLabel(AmmoKind kind) => _stock.Value?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();
+
+    /// <summary>The Ammo Selection dropdown's word for rocket <paramref name="weaponId"/>, or the id
+    /// where the dropdown does not offer it.</summary>
+    public string RocketLabel(string weaponId) =>
+        _stock.Value?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label ?? weaponId;
+
+    /// <summary>Rocket <paramref name="weaponId"/>'s row in the Ammo Selection screen's rocket table, the index its langui
+    /// strings take (<c>docs/formats/campaign-screens.md</c>). It is -1 where the table lacks it or none was read.</summary>
+    public int RocketRow(string weaponId)
+    {
+        var table = _stock.Value?.Options.PylonOrdnance;
+        for (int i = 0; table != null && i < table.Count; i++)
+        {
+            if (table[i].Id == weaponId)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Writes the open career to its save.</summary>
+    public void Save()
+    {
+        Saves++;
+        // A guest's copy of its host's career never reaches this machine's careers.
+        if (Current != null && !Following)
+        {
+            _store().Save(Current);
+            _finished.Remove(Current.Name);
+        }
+    }
+
+    /// <summary>The open career as save text, for <see cref="Restore"/>; null with none open.</summary>
+    public string? Snapshot() => Current == null ? null : CareerStore.Serialize(Current);
+
+    /// <summary>The open career as a sortie's restart puts it back (<see cref="Restore"/>), taken at launch. Null with none
+    /// open or under options with no second chances, Ironman among them (phase 6 decision 21).</summary>
+    public string? RestartSnapshot() => Current is { Options.SecondChances: true } ? Snapshot() : null;
+
+    /// <summary>Saves the launch of <paramref name="order"/>, Legends mission <paramref name="legends"/>'s when given, under
+    /// Ironman, before its world loads, as <see cref="Jobs.MarkLaunch(SortieOrder, int?)"/> rules. A quit or a crash from here on loads as a failed sortie.</summary>
+    public bool MarkLaunch(SortieOrder order, int? legends = null) => Change(c => c.Jobs.MarkLaunch(order, legends));
+
+    /// <summary>Gives up the running Legends act, as <see cref="Legends.GiveUp"/> rules.</summary>
+    public bool GiveUpAct() => Change(c => c.Legends.GiveUp());
+
+    /// <summary>Saves a Legends mission's launch under Ironman before its world loads (B11), as the contract's overload does.</summary>
+    public bool MarkLaunch(int seq, Spec.CareerSortieSpec seats) => Change(c => c.Jobs.MarkLaunch(seq, seats));
+
+    /// <summary>Drops the saved launch of a sortie whose world failed to build, so it never counts as flown.</summary>
+    public void DropLaunch() => Change(c => c.Jobs.DropLaunch());
+
+    /// <summary>Puts the open career back as <paramref name="snapshot"/> held it, and saves it.</summary>
+    public void Restore(string snapshot)
+    {
+        Current = CareerStore.Deserialize(snapshot) ?? Current;
+        Save();
+    }
+
+    /// <inheritdoc/>
+    public void Discard()
+    {
+    }
+
+    private static bool HasPlane(CareerState state, int plane) => plane >= 0 && plane < state.Planes.Count;
+
+    // Every page action passes here, so a finished career refuses them all in one place (Over). So does a co-op guest's
+    // copy of its host's, which it only browses (G68).
+    private bool Change(Func<CareerState, bool> action)
+    {
+        if (Current is not { Finished: false } || Following || !action(Current))
+        {
+            return false;
+        }
+
+        Save();
+        return true;
+    }
+
+    private void Change(Action<CareerState> action)
+    {
+        if (Current is { Finished: false } && !Following)
+        {
+            action(Current);
+            Save();
+        }
+    }
+}

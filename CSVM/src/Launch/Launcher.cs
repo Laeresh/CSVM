@@ -144,6 +144,20 @@ public partial class Launcher : Node3D
     // The reason is the debrief's: the ending arrives inside the session's own step.
     private IaWrapupSnapshot? _pendingWrapup;
 
+    // An ended career sortie, acted on at the top of the next frame for the debrief's reason.
+    private Session.Career.SortieEnding? _pendingCareerEnding;
+
+    // The contract the career sortie in flight was launched for, null once its result is applied.
+    private Session.Career.Contract? _careerFlown;
+
+    // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
+    private bool _legendsFlown;
+
+    // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
+    // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
+    // crash's, so the sortie flies again rather than ending as that failure. Any other menu launch clears it.
+    private (string Snapshot, Session.Career.Contract? Contract, MenuReturnDestination Exit)? _careerLaunch;
+
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
     private bool _pendingLobbyLanding;
@@ -269,6 +283,8 @@ public partial class Launcher : Node3D
         // SessionSpec. What's left here is what a pure value cannot do: process-wide side
         // effects, and the warnings below, emitted before the log so they read in launch order.
         _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
+        // A --career-seed= sortie names its chapter here, so the mip bias below is the chapter it flies.
+        _cli = Session.Career.CareerSorties.ResolveSpec(_cli);
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
@@ -615,6 +631,9 @@ public partial class Launcher : Node3D
         // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
         // every marquee at its start unless the aid names a phase.
         CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.Labs.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
+        // The logbook's motion likewise: those runs show every motion finished unless the aid names a time.
+        CSVM.UI.Menu.Original.LogbookMotion.LaunchPin = _spec.Labs.MenuTime
+            ?? (_spec.Det || _spec.Probes.RunTests ? CSVM.UI.Menu.Original.LogbookMotion.Settled : null);
 
         // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
         // clutter fade, which needs the mode to follow the pushed fog.
@@ -695,6 +714,23 @@ public partial class Launcher : Node3D
         if (_spec.Probes.DumpMoonlit)
         {
             GetTree().Quit(_probeRunner.DumpMoonlit() ? 0 : 1);
+            return;
+        }
+        // --dump-generated-map: the generated stage's map, rendered off-screen and written, no world built. Deferred,
+        // since a render before the first frame reads back blank.
+        if (_spec.Probes.DumpGeneratedMap is { } mapPath)
+        {
+            if (_spec.World.GeneratedSeed is not { } mapSeed || _spec.World.GeneratedBiome is not { } mapBiome)
+            {
+                Log.Error("world", $"--dump-generated-map needs --stage=generated:<biome>[-coast],<seed>");
+                GetTree().Quit(1);
+                return;
+            }
+
+            bool mapCoast = _spec.World.GeneratedCoast;
+            // A career seed's strike pins its airfield, as the flight's world build does.
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return;
         }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
@@ -795,7 +831,10 @@ public partial class Launcher : Node3D
                 cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
                     ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
                     : null,
-                interocular: () => XrEyeFeed.InterocularM);
+                interocular: () => XrEyeFeed.InterocularM,
+                // A board raised in flight is a 4:3 one, whatever the menu last showed.
+                boardWidth: () => !flightLive() && _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original
+                    ? original.BoardWidth : Display.BoardFit.AuthoredWidth);
             AddChild(_theater);
             // The hand controllers' laser pointer on it, since the desktop mouse cannot reach the
             // eye-size layout a stereo root lays its 2D out in.
@@ -1080,6 +1119,19 @@ public partial class Launcher : Node3D
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
 
+        // The same handover for a career sortie, whose result EndCareerSortie already applied, once
+        // the captain has flown out the ending's hold.
+        if (_pendingCareerEnding is { } careerEnding && _session?.Career is not { FlownOut: false })
+        {
+            _pendingCareerEnding = null;
+            Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, {careerEnding.Result.Planes.Count} plane report(s), back at the menu");
+            // A pause-menu quit has already left through ExitSession onto the same landing.
+            if (_session != null)
+            {
+                ReturnToMenu(_exitDestination);
+            }
+        }
+
         // ⚠ Only while the session still flies: a pause-sheet exit in the same frame already left,
         // and ExitSession with no session quits the game.
         if (_pendingLobbyLanding)
@@ -1146,7 +1198,12 @@ public partial class Launcher : Node3D
     // writes it here, ExitSession reads it back, and the rule stands in one place.
     // ⚠ Keep it internal rather than private. Nothing instantiates a Launcher headlessly, so the
     // launch-return suite pins this round trip on the live node or not at all.
-    internal void LaunchedFrom(MenuExit exit) => ExitDestination = MenuReturnDestination.ForLaunch(exit);
+    internal void LaunchedFrom(MenuExit exit)
+    {
+        ExitDestination = MenuReturnDestination.ForLaunch(exit);
+        _careerLaunch = null;
+        _legendsFlown = false;
+    }
 
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
     // there GetCommandLineArgs carries only the host's arguments, not Godot's.
@@ -1360,6 +1417,12 @@ public partial class Launcher : Node3D
         {
             return; // a CLI launch leaves the log to tell the story, as it always did
         }
+        // A sortie that never flew drops its saved launch, so the next open does not settle it as a failure.
+        if (_careerFlown != null || _legendsFlown)
+        {
+            OpenCareer()?.DropLaunch();
+        }
+
         // A refused course goes back to the screen it was picked on, its reason in the box.
         string? refusal = _session?.MenuRefusal;
         var destination = refusal != null ? _exitDestination : MenuReturnDestination.TopLevel;
@@ -1588,27 +1651,41 @@ public partial class Launcher : Node3D
                 ? (profile, result) => _pendingDebrief = (profile, result)
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
+            CareerSortieEnded = _menuDriven ? EndCareerSortie : null,
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
         AddChild(_session);
-        bool built = _session.StartSession();
-        // A CLI launch has no load screen to yield behind. What the build ordered for the load runs
-        // here, inside the same block as the rest of the build. The menu path steps it one a frame
-        // with the screen still up instead (RunOwedLaunch).
-        if (built && _loadLayer == null)
+        // No screen pumps a command-line build, which then holds the window for longer than the 5 s Windows waits
+        // before it ghosts it. A scripted run keeps its build as it was.
+        if (_loadLayer == null && !_spec.Det)
+            LoadProgress.KeepAlive = DisplayServer.ForceProcessAndDropEvents;
+        bool built;
+        try
         {
-            int steps = 0;
-            while (_session.StepOwedLoad())
+            built = _session.StartSession();
+            // A CLI launch has no load screen to yield behind. What the build ordered for the load runs
+            // here, inside the same block as the rest of the build. The menu path steps it one a frame
+            // with the screen still up instead (RunOwedLaunch).
+            if (built && _loadLayer == null)
             {
-                steps++;
-            }
+                int steps = 0;
+                while (_session.StepOwedLoad())
+                {
+                    steps++;
+                }
 
-            if (steps > 0)
-            {
-                Log.Info("world", $"load: {steps} owed build step(s) run inside the build (no load screen on this launch)");
+                if (steps > 0)
+                {
+                    Log.Info("world", $"load: {steps} owed build step(s) run inside the build (no load screen on this launch)");
+                }
             }
         }
+        finally
+        {
+            LoadProgress.KeepAlive = null;
+        }
+
         // A build stalls the frame loop, and the frames either side of it are not neighbours.
         // Every instrument drops its baseline here rather than reporting the build as a hitch.
         _instruments.Rearm();
@@ -2046,6 +2123,21 @@ public partial class Launcher : Node3D
             case CampaignMissionExit mission:
                 StartCampaignFromMenu(mission);
                 break;
+            case CareerSortieExit sortie:
+                StartCareerFromMenu(sortie);
+                break;
+            case CareerGuestExit guest:
+                StartCareerGuest(guest);
+                break;
+            case LegendsMissionExit legends:
+                StartLegendsFromMenu(legends);
+                break;
+            case CareerFlyAgainExit when _careerLaunch != null:
+                RestartSession();
+                break;
+            case CareerFlyAgainExit:
+                ReturnToMenu(_exitDestination);
+                break;
             case QuitExit:
                 BlankAndQuit();
                 break;
@@ -2157,6 +2249,124 @@ public partial class Launcher : Node3D
         BeginLaunch();
     }
 
+    // A career's flight check launching its accepted contract: the campaign's derive-spec-then-build
+    // path. The order seats the open career's planes with their damage and loads; the session
+    // generates the sortie from the contract.
+    private void StartCareerFromMenu(CareerSortieExit sortie)
+    {
+        var (planes, pads, fits, customs) = Unpack(sortie.Seats);
+        LaunchedFrom(sortie);
+        _careerFlown = sortie.Contract;
+        _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, sortie.Contract, _exitDestination) : null;
+        // ⚠ Saved here, before the world's build owed to the next frame, so a crash while loading still counts (decision 18).
+        if (sortie.Order is { } launched)
+        {
+            OpenCareer()?.MarkLaunch(launched);
+        }
+
+        var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
+            ? Session.Career.CareerSorties.SortieOf(order, career)
+            : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
+        // A co-op host seats each joined guest in an AI wingman's place, and tells the guests the sortie it flies.
+        spec = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, spec, sortie.GuestSeats) : spec;
+        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerSorties.ChapterOf(sortie.Contract), spec, planes, fits, customs);
+        _net.TellCareer(_spec);
+        StepSortieSeed();
+        BindMenuPads(pads);
+        BeginLaunch();
+    }
+
+    // A Legends act's story mission from the career (phase 6 B11): the campaign's launch over no profile, in the gang's
+    // seats. Its end comes back through EndCareerSortie.
+    private void StartLegendsFromMenu(LegendsMissionExit legends)
+    {
+        var (planes, pads, fits, customs) = Unpack(legends.Seats);
+        LaunchedFrom(legends);
+        _careerFlown = null;
+        _legendsFlown = true;
+        _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, null, _exitDestination) : null;
+
+        // A co-op host seats each joined guest in its spare (B14), and tells the guests the mission it flies.
+        var sortie = legends.Net != null
+            ? _net.TakeCareerCoopLaunch(legends.Net, planes, fits, customs, legends.Sortie, null, legends.Spares ?? System.Array.Empty<CareerSeatSpec>())
+            : legends.Sortie;
+        // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
+        _ = legends.Order is { } order ? OpenCareer()?.MarkLaunch(order, legends.MissionSeq) : OpenCareer()?.MarkLaunch(legends.MissionSeq, sortie);
+        _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, sortie, planes, fits, customs);
+        _net.TellCareer(_spec);
+        StepSortieSeed();
+        BindMenuPads(pads);
+        BeginLaunch();
+    }
+
+    // A co-op guest's launch of its host's career sortie, in the seat the host gave this machine. Nothing is applied or
+    // saved here: the guest keeps no career, and its flight ends at its host's word.
+    private void StartCareerGuest(CareerGuestExit guest)
+    {
+        LaunchedFrom(guest);
+        _careerFlown = null;
+        _careerLaunch = null;
+        _net.TakeCareerGuestLaunch(guest.Net, guest.Word);
+        if (Session.Career.CareerCoop.GuestSpec(_cli, guest.Word, guest.Seat) is not { } spec)
+        {
+            // The wire goes back to the door, which keeps the guest on its host's boards.
+            Log.Warn("core", $"career: the host's sortie seats no plane for guest seat {guest.Seat}, nothing to fly");
+            ReturnToMenu(MenuReturnDestination.ForLaunch(guest));
+            return;
+        }
+
+        _spec = spec;
+        StepSortieSeed();
+        BindMenuPads(System.Array.Empty<int[]>());
+        BeginLaunch();
+    }
+
+    // The menu's career feature, which keeps the open career across a flight.
+    private CareerFeature? OpenCareer() =>
+        _menu.Host is { } host && host.Features.TryGet<CareerFeature>(out var career) ? career : null;
+
+    // A career sortie's ending, raised inside the session's step or by a pause-menu quit. The result
+    // goes onto the open career and is saved at once, so a crash after this loses nothing. The
+    // flight then lands on the debrief. Clearing the contract makes a second ending apply nothing.
+    private void EndCareerSortie(Session.Career.SortieEnding ending)
+    {
+        var flown = _careerFlown;
+        _careerFlown = null;
+        if (_legendsFlown)
+        {
+            _legendsFlown = false;
+            // An Ironman quit is the saved launch's failure, as a contract's is.
+            ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
+            var legends = OpenCareer()?.CompleteLegends(ending.Result);
+            if (legends is { Flown: { } spent })
+            {
+                // The act's debrief (C22), FLY AGAIN offered on a failure as a contract's is.
+                bool retry = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
+                _exitDestination = new CareerDebriefReturn(null, ending, spent, retry, legends);
+            }
+
+            Log.Info("core", $"legends: {(legends == null ? "no running act took the result" : $"result applied and saved, fee {legends.Fee + legends.Bonus}, {legends.Flown?.Wrecked.Count ?? 0} wreck(s)")}");
+            _pendingCareerEnding = ending;
+            return;
+        }
+
+        // An Ironman quit is the failure its saved launch holds, so the debrief shows what the career applies.
+        ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
+        if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
+        {
+            // A failed sortie's debrief offers FLY AGAIN while the launch's snapshot stands; never past a network flight's door.
+            bool again = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
+            _exitDestination = new CareerDebriefReturn(flown, ending, outcome, again);
+            Log.Info("core", $"career: result applied and saved, paid {outcome.Paid}, {outcome.Wrecked.Count} wreck(s)");
+        }
+        else
+        {
+            Log.Warn("core", $"career: no open career took this sortie's contract, the result is not applied");
+        }
+
+        _pendingCareerEnding = ending;
+    }
+
     // A flown campaign mission is over, won or lost. Free the world and reopen the menu on the
     // flown mission's debrief, which the presentation maps onto its own book. Reached
     // from the session's CampaignMissionEnded by way of _pendingDebrief, one frame later, carrying
@@ -2175,8 +2385,9 @@ public partial class Launcher : Node3D
     // mission and a pinned one (--seed=/--det) still repeats.
     private void RestartSession()
     {
-        // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may.
-        if (_net.RefusesRestart())
+        // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may. Nor a career sortie with no
+        // second chances, whose board offers no Restart (phase 6 decision 21).
+        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false })
         {
             return;
         }
@@ -2193,6 +2404,17 @@ public partial class Launcher : Node3D
         if (!_net.Restart(_spec))
         {
             return;
+        }
+
+        // The ending the old flight raised (a crash's down) is dropped, and a result it applied is put back.
+        _pendingCareerEnding = null;
+        if (_careerLaunch is { } launch && _careerFlown == null && !_legendsFlown)
+        {
+            OpenCareer()?.Restore(launch.Snapshot);
+            _careerFlown = launch.Contract;
+            _legendsFlown = launch.Contract == null;
+            _exitDestination = launch.Exit;
+            Log.Info("core", $"restart: the career sortie's applied result is put back, {(launch.Contract is { } c ? $"contract {c.Id}" : "the Legends mission")} flies again");
         }
 
         StepSortieSeed();
@@ -2416,6 +2638,11 @@ public sealed record LauncherContext
     /// final numbers the ending left. Null when this process was not launched into the menu, and
     /// unused by a presentation whose own board takes the ending inside the flight.</summary>
     public System.Action<IaWrapupSnapshot>? InstantActionWrapup { get; init; }
+
+    /// <summary>A career sortie ended, its objectives met, its captain down or quit, carrying its
+    /// <see cref="Session.Career.SortieResult"/>: the Launcher frees the session and shows the menu.
+    /// Null when this process was not launched into the menu, where the ending is logged.</summary>
+    public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a
     /// frame later, as <see cref="ExitSession"/> does. Null outside a lobby flight whose host lands

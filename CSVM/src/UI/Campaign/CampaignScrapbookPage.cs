@@ -165,8 +165,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
                     tab.Art, tab.X, tab.Y, ComposedBoard.PlaqueFrame(tab.Art.Frames, focused, false)));
             }
 
-            var (cardX, cardY) = Flow.Layout.At(Section, "SB_STATCARD", CardX, CardY);
-            pictures.Add(new BoardPicture(Flow.Layout.Art(Section, "SB_STATCARD", StatCard), cardX, cardY, _bestToDate ? 0 : 1));
+            pictures.Add(CardPicture(_bestToDate, Flow.Layout));
             if (result is { } r)
             {
                 pictures.AddRange(CampaignScrapbookResults.StampPictures(r, _bestToDate, Flow.Layout));
@@ -204,6 +203,22 @@ public sealed class CampaignScrapbookPage : CampaignPage
             int next = Flow.Profile is { } profile ? CampaignProgression.NextMissionSeq(profile) : 0;
             return Math.Clamp(next, 0, CampaignSequence.MissionCount - 1) + 1;
         }
+    }
+
+    /// <summary>The left page's title, <c>SB_T_NAMEANDAREA</c>, reading <paramref name="text"/>.</summary>
+    public static BoardLine TitleLine(string text, CampaignLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var (x, y) = layout.At(Section, "SB_T_NAMEANDAREA", TitleX, TitleY);
+        return new BoardLine(text, x, y, 0f, TitleFont, BoardInk.Heading, Italic: true);
+    }
+
+    /// <summary>The results card, <c>SB_STATCARD</c>, on the frame the selected tab draws it with.</summary>
+    public static BoardPicture CardPicture(bool bestToDate, CampaignLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var (x, y) = layout.At(Section, "SB_STATCARD", CardX, CardY);
+        return new BoardPicture(layout.Art(Section, "SB_STATCARD", StatCard), x, y, bestToDate ? 0 : 1);
     }
 
     /// <summary>Which authored button a row presses. The unselected results tab is not among them:
@@ -451,8 +466,7 @@ public sealed class CampaignScrapbookPage : CampaignPage
             text = Flow.Strings.Has(1215) ? Flow.Strings.Format(1215, name, title) : $"{name} - {title}";
         }
 
-        var (x, y) = Flow.Layout.At(Section, "SB_T_NAMEANDAREA", TitleX, TitleY);
-        return new BoardLine(text, x, y, 0f, TitleFont, BoardInk.Heading, Italic: true);
+        return TitleLine(text, Flow.Layout);
     }
 
     // The browsed (mission, spread), reset to the opened mission's spread 1 whenever the flow has

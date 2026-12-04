@@ -1,0 +1,602 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using CSVM.UI.Campaign;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// The <c>--menu=career[:page]</c> aid on the launcher's scratch store, the state under <see cref="OriginalLogbookScreen.Pose"/>.
+/// The roster shows two gangs and a typed name. Every other page opens the first gang, posed as
+/// <c>docs/org/menu-inventory.md</c> lists, through the screens' own doors.
+/// </summary>
+internal sealed class CareerPoseAid
+{
+    /// <summary>The <c>--menu=</c> aid value of the career screens.</summary>
+    public const string Aid = "career";
+
+    // The aid pages posing a Barstow briefing over an inland and a coastal generated desert, the rendered map on its chart.
+    private const string DesertBriefing = "briefing-desert";
+    private const string CoastBriefing = "briefing-desert-coast";
+
+    // The aid pages mooring at a port of career_ports.json by its id and opening its board.
+    private const string ContractsAt = "contracts-";
+
+    // The most days an aid waits for the board offer it poses.
+    private const int AwaitDays = 120;
+
+    // The aid's gangs, the first the one its pages open.
+    private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
+
+    private readonly OriginalLogbookScreen _router;
+    private readonly CareerFeature _career;
+    private readonly IOriginalScreenHost _host;
+    private readonly CareerRosterPage _roster;
+    private readonly CareerContractsPage _contracts;
+    private readonly CareerSortieHost _sorties;
+
+    /// <summary>The aid over <paramref name="router"/>'s career, host and pages.</summary>
+    public CareerPoseAid(
+        OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CareerRosterPage roster, CareerContractsPage contracts, CareerSortieHost sorties)
+    {
+        _router = router;
+        _career = career;
+        _host = host;
+        _roster = roster;
+        _contracts = contracts;
+        _sorties = sorties;
+    }
+
+    /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value.</summary>
+    public static bool IsAid(string? aid) => aid == Aid || (aid?.StartsWith(Aid + ":", StringComparison.Ordinal) ?? false);
+
+    /// <summary>Poses <paramref name="aid"/>; false when it is not a career aid. Prizes is the Aircraft tab's sale and
+    /// prize-debrief the debrief after <see cref="PrizeHaul"/>'s capture.</summary>
+    public bool Pose(string aid)
+    {
+        if (!IsAid(aid))
+        {
+            return false;
+        }
+
+        string page = aid.Length > Aid.Length ? aid[(Aid.Length + 1)..] : "roster";
+        if (_career.Careers.Count == 0)
+        {
+            _career.Start(AidGangs[1]);
+            _career.Start(AidGangs[0]);
+        }
+
+        _career.Open(AidGangs[0]);
+        var state = _career.Current!;
+        switch (page)
+        {
+            case "bridge":
+                state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
+                _host.Open(OriginalScreen.CareerBridge);
+                break;
+            case "event":
+            case "debt-warning":
+                // A stowaway's three choices naming a rival and the port, or the debt warning's two over a short instalment.
+                state.Jobs.MissedInstalment = page == "event" ? 0 : 400;
+                state.Jobs.PendingEvent = page == "event"
+                    ? new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All.FirstOrDefault()?.Faction)
+                    : new PendingEvent(CareerEvents.DebtWarning, state.Day);
+                _router.OpenBridge();
+                break;
+            case "finished":
+                // The collectors' win with the hull down, after a payday's sortie.
+                state.AdvanceDays(CareerTunes.DaysPerWeek);
+                state.Finished = true;
+                _router.OpenBridge();
+                break;
+            case "contracts":
+                // At La Push's night world, a full radio room and a skilled operator reveal every
+                // hidden item. The offer with the most, a weathered one first, is picked with a fee point.
+                state.Voyage.MoorAt("la-push");
+                state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+                state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+                var shown = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
+                _contracts.Pick(shown.Id, new Negotiation(1, 0, 0));
+
+                // C23: its employer disliked, so the board and THE JOB show the tier and what it does to the terms.
+                state.Standing.Change(shown.EmployerFaction, -30);
+                _host.Open(OriginalScreen.CareerContracts);
+
+                // The other offer with the most hidden focused, so its tag hangs on its pin under the board.
+                var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather).Hidden)!;
+                _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
+                break;
+            case var moor when moor.StartsWith(ContractsAt, StringComparison.Ordinal) && CareerPorts.Of(moor[ContractsAt.Length..]) is { } port:
+                // Any port's board. A port flying a biome, or beside one in its region, waits for a generated offer
+                // and picks it, so THE JOB names its place.
+                state.Voyage.MoorAt(port.Id);
+                if (CareerPorts.All.Any(p => p.Biome != null && p.Region == port.Region)
+                    && AwaitOffer(state, o => o.Generated != null) is { } generated)
+                {
+                    _contracts.Pick(generated.Id, Negotiation.None);
+                }
+
+                _host.Open(OriginalScreen.CareerContracts);
+                break;
+            case "hangar":
+                // Four planes: the third, a wreck, and the first queued in that order, so UP and FIRST
+                // are live. QUEUE ALL takes the worn second; the cash left cannot cover the fourth's engine.
+                FillSeats(state);
+                state.Planes[0].Damage(ArmourZone.Nose, 3);
+                state.Planes[0].DamagedParts = PlaneInstance.GunPart(0);
+                if (state.Planes.Count > 3)
+                {
+                    state.Planes[2].Wreck();
+                    state.Planes[3].DamagedParts = PlaneParts.Engine;
+                    state.Workshop.QueueRepair(2);
+                }
+
+                state.Workshop.QueueRepair(0);
+                state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - 300, "aid");
+                _host.Open(OriginalScreen.CareerHangar);
+                break;
+            case "port":
+            case "market":
+                // A package of the first specialist round on the shelf already in the hold, so BUY and SELL both show stock.
+                if (state.Voyage.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
+                {
+                    _career.BuyRounds(lot.Key, 1);
+                }
+
+                _host.Open(OriginalScreen.CareerPort);
+                break;
+            case "ledger":
+                state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
+
+                _host.Open(OriginalScreen.CareerLedger);
+                break;
+            case "reputation":
+                // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
+                // The hated nation's row is focused, so its tag shows its ports refuse a mooring.
+                (state.Notoriety.Heat, state.Notoriety.Fame, state.Notoriety.HeatRegion) = (80, 14, CareerRegion.Northwest);
+                string nation = CareerPorts.All[1].Nation;
+                state.Standing.Change(nation, -70);
+                foreach (var (kind, standing) in new[] { (FactionKind.Militia, 65), (FactionKind.Corporation, 30), (FactionKind.PirateGang, -30) })
+                {
+                    state.Standing.Change(Factions.Shipped.All.FirstOrDefault(f => f.Kind == kind)?.Id, standing);
+                }
+
+                var aces = state.Rivals.Aces;
+                if (aces.Count > 5)
+                {
+                    (aces[1].State, aces[2].State, aces[4].State, aces[^1].ReturnsOnWeek) = (AceState.Captive, AceState.Dead, AceState.Defected, state.Week + 3);
+                }
+
+                _host.Open(OriginalScreen.CareerReputation);
+                _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
+                break;
+            case "briefing-prose":
+                // At La Push a full radio room reveals the bonuses. The offer with a revealed bonus and the longest story is
+                // taken with a fee and a salvage point.
+                state.Voyage.MoorAt("la-push");
+                state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+                state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+                var told = state.Voyage.Board.Offers.Where(o => o.Job != JobType.Duel)
+                    .OrderByDescending(o => CareerContractsContent.Revealed(state, o, _career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)))
+                    .ThenByDescending(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0).First();
+                state.Jobs.Accept(told.Id, new Negotiation(1, 1, 0));
+                _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                break;
+            case "briefing":
+            case DesertBriefing:
+            case CoastBriefing:
+            case "flightcheck":
+            case "planepick":
+            case "ammo":
+                // A strike, so the map carries pins; at Barstow an inland or a coastal one, else its first coastal offer.
+                // AP rounds and rockets in the hold, so the armourer's chit offers a specialist pick beside slug. The plane
+                // list's gang has every seat and a grounded plane.
+                if (page is DesertBriefing or CoastBriefing)
+                {
+                    state.Voyage.MoorAt("barstow");
+                    bool coast = page == CoastBriefing;
+                    AwaitOffer(state, o => o.Job == JobType.Strike && o.Generated?.Coast == coast);
+                    state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike && o.Generated?.Coast == coast)
+                        ?? state.Voyage.Board.Offers.FirstOrDefault(o => o.Generated?.Coast == coast) ?? state.Voyage.Board.Offers[0]).Id);
+                }
+                else
+                {
+                    state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id);
+                }
+                foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+                {
+                    state.Hold.AddRounds(new AmmoLine(gun, AmmoKind.ArmourPiercing), 1000);
+                }
+
+                state.Hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 40);
+                if (page is "flightcheck" or "planepick")
+                {
+                    FillSeats(state);
+                }
+
+                if (page == "planepick")
+                {
+                    state.Planes[^1].DamagedParts = PlaneParts.Engine;
+                }
+
+                if (page is DesertBriefing or CoastBriefing)
+                {
+                    // Deferred: the map's off-screen render reads back black while the launch is still posing.
+                    Godot.Callable.From(() => _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data))).CallDeferred();
+                    break;
+                }
+
+                if (page == "flightcheck")
+                {
+                    // The captain's plane keeps rockets on its first pylon, so the roster's load cell shows both columns.
+                    state.Planes[0].Rockets[0] = CSVM.Flight.Weapons.Loadout.StockOrdnance;
+                }
+
+                _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                if (page != "briefing")
+                {
+                    _host.Open(OriginalScreen.CareerFlightCheck);
+                }
+
+                break;
+            case "map":
+            case "voyage":
+                // The Chart; OriginalLogbookScreen.Pose picks Hollywood on it, and on voyage presses TRAVEL.
+                _host.Open(OriginalScreen.CareerBridge);
+                break;
+            case "zeppelin":
+                // Every kind of row: $10,000 at a shipyard, the hangar deck at its top and the gun
+                // deck's next level dearer than the cash. The gas cells are wrecked.
+                state.Voyage.MoorAt("hollywood");
+                state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000 - state.Ledger.Cash, "aid");
+                state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
+                state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
+                state.Zeppelin.WreckGasCells();
+                _host.Open(OriginalScreen.CareerZeppelin);
+                break;
+            case "legends-warning":
+            case "legends-act":
+            case "legends-briefing":
+            case "legends-flight-check":
+            case "legends-debrief":
+            case "legends-failed":
+                PoseLegends(state, page["legends-".Length..]);
+                break;
+            case "debrief":
+                PoseDebrief(state);
+                break;
+            case "debrief-fates":
+                PoseFates(state);
+                break;
+            case "last-debrief":
+                // The collectors' win with the hull down, which ends the career on its debrief, FLY AGAIN offered.
+                (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
+                var lost = state.Jobs.TakeDefence()!;
+                var sunk = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 2, ZoneDamage = new[] { 3, 2, 0, 1 } } } };
+                if (_career.CompleteSortie(lost, sunk) is { } last)
+                {
+                    _router.ShowDebrief(new CareerDebriefReturn(lost, new SortieEnding(false, Array.Empty<MissionObjective>(), false, false, 212f, sunk), last, FlyAgain: true));
+                }
+
+                break;
+            case "salvage":
+            case "salvage-long":
+                // The long pool's wrecks fall four times over, so the list runs past its page.
+                PoseDebrief(state, page == "salvage-long" ? 4 : 1);
+                _sorties.LeaveDebrief();
+                break;
+            case "prizes":
+            case "prize-debrief":
+                // Focused on the waiting plane's KEEP IT, so its tag shows the full deck.
+                var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+                var haul = PrizeHaul(state);
+                if (_career.CompleteSortie(contract, haul) is { } outcome)
+                {
+                    _router.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, haul), outcome));
+                }
+
+                // OriginalLogbookScreen.Pose shows the Aircraft tab's SELL over prizes.
+                if (page == "prizes")
+                {
+                    _sorties.LeaveDebrief();
+                }
+
+                break;
+            case "brig":
+                // A corporation's pilot, a pirate gang's hand and a rival's captured ace in the brig; OriginalLogbookScreen.Pose
+                // picks the ace on the Crew tab.
+                state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+                var takers = new[] { FactionKind.Corporation, FactionKind.PirateGang }
+                    .Select(k => Factions.Shipped.All.FirstOrDefault(f => f.Kind == k)?.Id).ToList();
+                state.Spoils.RestoreCaptives(takers.Select((f, i) => Captive.Roll(state.Seed, state.Day, 1, i, 2, state.Tunes, f)));
+                if (state.Rivals.Aces.FirstOrDefault(a => a.State == AceState.Active) is { } caught)
+                {
+                    state.SettleAce(caught.Id, downed: true, bailed: true, threat: 3);
+                }
+
+                _host.Open(OriginalScreen.CareerCrew);
+                break;
+            case "crew":
+            case "crew-scrolled":
+                // Every kind of line. The starting pilot has a trait and just the experience to raise
+                // its lowest skill. A badly hurt pilot has two traits. The week's pool is whole.
+                var pilot = state.Hands.Crew.First(c => c.IsPilot);
+                int lowest = CareerCrewContent.Skills.Min(s => pilot[s]);
+                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, PilotTraits.Gunslinger);
+                var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+                (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Traits) = (15, 3, 1, PilotTraits.Careful | PilotTraits.Hothead);
+                (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
+                _host.Open(OriginalScreen.CareerCrew);
+
+                // Three more pilots run the list long.
+                for (int n = 1; page == "crew-scrolled" && n <= 3; n++)
+                {
+                    state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+                }
+
+                break;
+            case "articles":
+                // Day 3 with shares signed for the next payday. Each member past
+                // the captain wears a morale mark: the pilot angry, a hurt recruit low, the mechanic leaving.
+                state.AdvanceDays(3);
+                state.Hands.SetArticles(ArticlesMode.Shares);
+                var low = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+                (low.Morale, low.Injury, low.InjuryDaysLeft) = (25, InjuryState.Wounded, 4);
+                state.Hands.Crew.First(c => c.IsPilot).Morale = 18;
+                if (state.Hands.Crew.FirstOrDefault(c => c.Role == CrewRole.Mechanic) is { } mechanic)
+                {
+                    mechanic.Morale = 8;
+                }
+
+                _host.Open(OriginalScreen.CareerCrew);
+                break;
+            default:
+                _router.Open();
+                _roster.Draft = "New Gang";
+                break;
+        }
+
+        return true;
+    }
+
+    /// <summary>The flight check aid's gang grown to every seat. Shelf airframes, new and then used (mended), are
+    /// bought on the aid's own credit, on a hangar deck raised to fit them. Each plane
+    /// past the captain's gets a rolled pilot.</summary>
+    internal static void FillSeats(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
+        while (state.Planes.Count < SortieOrder.MaxSeats && state.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
+        {
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.Market.PlaneBuyPrice(offer.Key), "aid");
+            if (state.Market.BuyAirframe(offer.Key, "Spare") == null)
+            {
+                break;
+            }
+        }
+
+        // Then used offers, mended, so every seat still fills with a plane that flies.
+        while (state.Planes.Count < SortieOrder.MaxSeats && state.Voyage.Shelf.Used.Count > 0)
+        {
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.Market.UsedPlaneBuyPrice(state.Market.UsedPlane(0, "Spare")), "aid");
+            if (state.Market.BuyUsedPlane(0, "Spare") is not { } plane)
+            {
+                break;
+            }
+
+            plane.Repair();
+        }
+
+        for (int n = 0; state.Hands.Crew.Count(c => c.IsPilot) < state.Planes.Count - 1; n++)
+        {
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+        }
+    }
+
+    /// <summary>A won sortie's capture for the prize aids. It holds crates two past the hold's room and a
+    /// zeppelin with one captive past the brig's. Transports follow until a fitted plane finds the deck
+    /// full. Pure in the career's seed and day, as <see cref="Cargo.FoundAirframe"/> is.</summary>
+    internal static SortieResult PrizeHaul(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var result = new SortieResult { PrimaryMet = true };
+        result.Crates[GoodsKind.Valuables] = 2;
+        result.Crates[GoodsKind.Fuel] = state.Zeppelin.CargoHoldCap;
+        result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep", state.Zeppelin.BrigCap + 1));
+        int room = Math.Max(0, state.Zeppelin.HangarDeckCap - state.Planes.Count);
+
+        // ponytail: a 5 % find lands within a few hundred transports; capped so a zero chance ends.
+        for (int prize = 1, found = 0; found <= room && prize < 10_000; prize++)
+        {
+            result.Prizes.Add(new CapturedPrize(PrizeKind.Transport, "transport"));
+            found += Cargo.FoundAirframe(state.Seed, state.Day, prize, state.Tunes) != null ? 1 : 0;
+        }
+
+        return result;
+    }
+
+    // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
+    // and one lost at sea.
+    private static List<EnemyDown> PoseDowns()
+    {
+        var guns = new[] { new GunChoice(2, true), new GunChoice(1, false), new GunChoice(3, false), default };
+        var rockets = new Dictionary<string, int> { ["wep_07"] = 4 };
+        return new List<EnemyDown>
+        {
+            new(5, guns, 1, rockets, OverLand: true, Bailed: true, ByGang: true),
+            new(0, guns, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true),
+            new(10, guns, 1, rockets, OverLand: false, Bailed: true, ByGang: true),
+        };
+    }
+
+    // Days pass, at most AwaitDays, until the moored board offers one that is wanted: the first such, else null. The
+    // aid poses the board, so an event or a defence the days raise is dropped, as it would block the days and ACCEPT.
+    private static Contract? AwaitOffer(CareerState state, Func<Contract, bool> wanted)
+    {
+        for (int day = 0; day < AwaitDays && !state.Voyage.Board.Offers.Any(wanted); day++)
+        {
+            state.Jobs.PendingEvent = null;
+            state.AdvanceDays(1);
+        }
+
+        (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        return state.Voyage.Board.Offers.FirstOrDefault(wanted);
+    }
+
+    // The Legends aids (phase 6 C22), the calendar turned on. The Chart shows the Hawaii act's warning, then the act running
+    // with FLY THE ACT focused. Its CM01 briefing and flight check fill every seat. The debrief has CM02 met with Jumping
+    // Jane kept, and CM01 failed with FLY AGAIN.
+    private void PoseLegends(CareerState state, string page)
+    {
+        // Days pass one at a time, each event or defence they raise dropped, as the aid poses the calendar alone.
+        void Quietly(int days)
+        {
+            for (int day = 0; day < days; day++)
+            {
+                state.AdvanceDays(1);
+                (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+            }
+        }
+
+        var first = state.Legends.Acts[0];
+        Quietly(first.Day - state.Tunes.LegendsWarningDays - state.Day);
+        if (page == "warning")
+        {
+            _host.Open(OriginalScreen.CareerBridge);
+            return;
+        }
+
+        Quietly(first.Day - state.Day);
+        if (page == "act")
+        {
+            _host.Open(OriginalScreen.CareerBridge);
+            _host.FocusKey(CareerBridgePage.ActKey);
+            return;
+        }
+
+        FillSeats(state);
+        if (page == "debrief")
+        {
+            state.CompleteLegendsMission(met: true);
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        }
+
+        _router.OpenSortie(CareerSortieDraft.OpenLegends(_career, _host.Data, _host.MenuStrings));
+        if (page == "flight-check")
+        {
+            _host.Open(OriginalScreen.CareerFlightCheck);
+        }
+
+        if (page is not ("debrief" or "failed"))
+        {
+            return;
+        }
+
+        // Every objective bit set, so CM02's reward gate passes and the debrief names the plane kept.
+        bool met = page == "debrief";
+        var result = new SortieResult
+        {
+            PrimaryMet = met,
+            Objectives = met ? int.MaxValue : 0,
+            GunShots = 310,
+            GunHits = 64,
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = met ? 3 : 1, ZoneDamage = new[] { 2, 0, 3, 1 } } },
+        };
+        if (_career.CompleteLegends(result) is { Flown: { } flown } legends)
+        {
+            _router.ShowDebrief(new CareerDebriefReturn(null, new SortieEnding(met, Array.Empty<MissionObjective>(), false, false, met ? 512f : 287f, result),
+                flown, FlyAgain: !met, Legends: legends));
+        }
+    }
+
+
+    // The debrief aid: a strike won with one secondary by a gang grown to every seat. The first plane
+    // is hit in a gun and the rest are wrecks, the longest plane lines. Each plane is flown by the crew
+    // in seating order. It is applied to the gang as a flown sortie's result is. The wrecks fall `downs` times over.
+    private void PoseDebrief(CareerState state, int downs = 1)
+    {
+        FillSeats(state);
+        var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id)!;
+        var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Hands.Captain.Id).ToList();
+        var planes = state.Planes.Select((plane, i) => new PlaneReport
+        {
+            Plane = i,
+
+            // Seated, so the wreck's flier rolls and the debrief shows the injury lines.
+            Pilot = fliers.ElementAtOrDefault(i),
+            ZoneDamage = i == 0 ? new[] { 6, 0, 4, 2 } : new[] { 0, 3, 0, 0 },
+            PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneInstance.GunPart(0) | PlaneInstance.GunPart(1) | PlaneParts.Engine,
+            Crashed = i > 0,
+            Kills = Math.Max(0, 2 - i),
+            // Two kinds and a rocket on the first plane, so the debrief shows its lines per kind.
+            RoundsFired = plane.Build.Guns.Select(g => g.Calibre).OfType<int>().Take(1)
+                .SelectMany(c => i == 0 ? new[] { (new AmmoLine(c, AmmoKind.Slug), 240), (new AmmoLine(c, (AmmoKind)1), 80) }
+                    : new[] { (new AmmoLine(c, AmmoKind.Slug), 140) })
+                .ToDictionary(r => r.Item1, r => r.Item2),
+            RocketsFired = i == 0 ? new Dictionary<string, int> { ["wep_07"] = 2 } : new Dictionary<string, int>(),
+        }).ToList();
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            SecondariesMet = 1,
+            Planes = planes,
+            GunShots = 240,
+            GunHits = 57,
+            EnemyDowns = Enumerable.Repeat(0, downs).SelectMany(_ => PoseDowns()).ToList(),
+        };
+        var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
+        var ending = new SortieEnding(true, met, false, false, 431.5f, result);
+        if (_career.CompleteSortie(contract, result) is { } outcome)
+        {
+            _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
+        }
+    }
+
+    // The debrief-fates aid (C23): a won job whose employer double-crossed the gang, the first offer hiding one on
+    // any port's board. The wingman in seat 2 turned traitor and flew off with his plane. A rival's three aces met
+    // their three fates, and bounty hunters, the rival's gang and the employer's support flight joined.
+    private void PoseFates(CareerState state)
+    {
+        FillSeats(state);
+        state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+        foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Voyage.Board.Offers.Any(o => o.DoubleCross)))
+        {
+            state.Voyage.MoorAt(port.Id);
+        }
+
+        var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Voyage.Board.Offers[0]).Id)!;
+        var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Hands.Captain.Id).ToList();
+        var planes = state.Planes.Take(3).Select((_, i) => new PlaneReport
+        {
+            Plane = i,
+            Pilot = fliers.ElementAtOrDefault(i),
+            Kills = 2 - i,
+            ZoneDamage = new[] { 2, 0, 1, 0 },
+        }).ToList();
+        var aces = state.Rivals.Aces.Where(a => a.Available(state.Week)).Take(3).ToList();
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            Planes = planes,
+            GunShots = 180,
+            GunHits = 41,
+            Turned = fliers.ElementAtOrDefault(1),
+            EnemyDowns = aces.Take(2).Select((a, i) => new EnemyDown(a.Airframe, new GunChoice[4], 0, new Dictionary<string, int>(), true, Bailed: i == 1, ByGang: true, Ace: a.Id)).ToList(),
+            AcesAlive = aces.Skip(2).Select(a => a.Id).ToList(),
+            ThirdParties =
+            {
+                (ThirdParty.Hunters, Factions.Shipped.All.FirstOrDefault(f => f.Kind == FactionKind.SecurityCompany)?.Id),
+                (ThirdParty.Rival, aces.FirstOrDefault()?.Gang),
+                (ThirdParty.Support, contract.EmployerFaction),
+            },
+        };
+        var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 388f, result);
+        if (_career.CompleteSortie(contract, result) is { } outcome)
+        {
+            _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
+        }
+    }
+}

@@ -7,8 +7,8 @@ namespace CSVM.Display;
 /// Where the theater screen stands in front of the seated player and how finely it is drawn,
 /// engine-free. The screen is a flat quad in the XR origin's frame showing the root's whole 2D
 /// layout. It stands <see cref="DistanceM"/> ahead of the seated eye and <see cref="DropM"/> below
-/// it. It is sized so the authored 800x600 board <see cref="BoardFit"/> inscribes in that layout is
-/// <see cref="HeightM"/> tall, each authored pixel drawn <see cref="AuthoredScale"/> texels
+/// it. It is sized so the authored board <see cref="BoardFit"/> inscribes in that layout, 800 or
+/// 1067 by 600, is <see cref="HeightM"/> tall, each authored pixel drawn <see cref="AuthoredScale"/> texels
 /// across. Which canvas layers it shows is <see cref="Hosts"/>. The reasoning behind the
 /// defaults is in docs/architecture/UI.md on TheaterScreen.
 /// </summary>
@@ -45,21 +45,24 @@ public readonly record struct TheaterLayout(float DistanceM, float HeightM, floa
     /// a cinema. The readouts over them never do on their own.</summary>
     public static bool Raises(int layer) => layer == HudLayers.Board || layer == HudLayers.Cinema;
 
-    /// <summary>How many surface texels the root's 2D layout draws per layout pixel, so an authored
-    /// board pixel is <see cref="AuthoredScale"/> texels whatever size the layout is.</summary>
-    public static float SurfaceScale(Vector2 layout) => AuthoredScale / BoardFit.For(layout.X, layout.Y).Scale;
+    /// <summary>How many surface texels the root's 2D layout draws per layout pixel. An authored
+    /// pixel of a board <paramref name="boardWidth"/> wide is then <see cref="AuthoredScale"/>
+    /// texels whatever size the layout is.</summary>
+    public static float SurfaceScale(Vector2 layout, int boardWidth = BoardFit.AuthoredWidth) =>
+        AuthoredScale / BoardFit.For(layout.X, layout.Y, boardWidth).Scale;
 
     /// <summary>The surface's size in texels for a layout of <paramref name="layout"/> pixels.</summary>
-    public static Vector2I SurfaceSize(Vector2 layout)
+    public static Vector2I SurfaceSize(Vector2 layout, int boardWidth = BoardFit.AuthoredWidth)
     {
-        float s = SurfaceScale(layout);
+        float s = SurfaceScale(layout, boardWidth);
         return new Vector2I(Math.Max(1, Mathf.RoundToInt(layout.X * s)), Math.Max(1, Mathf.RoundToInt(layout.Y * s)));
     }
 
     /// <summary>The screen's size in metres for a layout of <paramref name="layout"/> pixels: the
-    /// whole layout, at the scale that makes its inscribed board <see cref="HeightM"/> tall.</summary>
-    public Vector2 SizeM(Vector2 layout) =>
-        layout * (HeightM / (BoardFit.AuthoredHeight * BoardFit.For(layout.X, layout.Y).Scale));
+    /// whole layout, at the scale that makes its inscribed board <see cref="HeightM"/> tall. A wide
+    /// board then stands as tall as a 4:3 one and a third wider.</summary>
+    public Vector2 SizeM(Vector2 layout, int boardWidth = BoardFit.AuthoredWidth) =>
+        layout * (HeightM / (BoardFit.AuthoredHeight * BoardFit.For(layout.X, layout.Y, boardWidth).Scale));
 
     /// <summary>Where a cutscene plays on a screen showing <paramref name="layout"/>, in its (0, 0)
     /// to (1, 1) points: the 800x600 board <see cref="BoardFit"/> inscribes in that layout.</summary>
@@ -81,7 +84,7 @@ public readonly record struct TheaterLayout(float DistanceM, float HeightM, floa
     /// <summary>Where a ray from <paramref name="from"/> along <paramref name="dir"/> meets the screen
     /// showing <paramref name="layout"/>, both in the XR origin's frame. (0, 0) is its top left and
     /// (1, 1) its bottom right. Null for a ray parallel to it, pointing away, or passing beside it.</summary>
-    public Vector2? Hit(Vector3 from, Vector3 dir, Vector2 layout)
+    public Vector2? Hit(Vector3 from, Vector3 dir, Vector2 layout, int boardWidth = BoardFit.AuthoredWidth)
     {
         var centre = Pose.Origin;
         if (MathF.Abs(dir.Z) < 1e-6f)
@@ -96,7 +99,7 @@ public readonly record struct TheaterLayout(float DistanceM, float HeightM, floa
         }
 
         var at = from + (dir * t) - centre;
-        var size = SizeM(layout);
+        var size = SizeM(layout, boardWidth);
         float u = (at.X / size.X) + 0.5f;
         float v = 0.5f - (at.Y / size.Y);
         return u is >= 0f and <= 1f && v is >= 0f and <= 1f ? new Vector2(u, v) : null;
@@ -104,9 +107,9 @@ public readonly record struct TheaterLayout(float DistanceM, float HeightM, floa
 
     /// <summary>Where a screen point <paramref name="uv"/> stands in the XR origin's frame, for a
     /// layout <paramref name="layout"/> in size: the inverse of <see cref="Hit"/>.</summary>
-    public Vector3 PointAt(Vector2 uv, Vector2 layout)
+    public Vector3 PointAt(Vector2 uv, Vector2 layout, int boardWidth = BoardFit.AuthoredWidth)
     {
-        var size = SizeM(layout);
+        var size = SizeM(layout, boardWidth);
         return Pose.Origin + new Vector3((uv.X - 0.5f) * size.X, (0.5f - uv.Y) * size.Y, 0f);
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
@@ -51,6 +52,23 @@ public sealed record WorldSpec
     /// <summary>The <c>:&lt;seq&gt;</c> half of <c>--campaign=</c>. Null when it was omitted or
     /// unparseable, in which case a warning is recorded and only the profile name is kept.</summary>
     public int? CampaignMissionSeq { get; private set; }
+    /// <summary><c>--career-seed=&lt;n&gt;</c>: fly a generated career sortie with no career save,
+    /// the first offer of a contract board seeded with n. Null when the flag was absent. Rolling the
+    /// board is the career director's job, the contract <see cref="IaPath"/> keeps.</summary>
+    public ulong? CareerSeed { get; private set; }
+    /// <summary><c>--career-wingman-skill=&lt;0-9&gt;</c>: a <see cref="CareerSeed"/> sortie's wingmen fly with
+    /// all four skills at this rating, to compare a poor pilot with a top one. Null keeps the fresh
+    /// gang's rolled skills.</summary>
+    public int? CareerWingmanSkill { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.FromCareer"/> and <see cref="WithCareerSortie"/>: the
+    /// sortie a career's flight check launches. Null on every command-line launch, which names a seed instead.</summary>
+    public CareerSortieSpec? CareerSortie { get; private set; }
+    /// <summary>Whether this launch flies a career sortie, from the flag or from the menu.</summary>
+    public bool Career => CareerSeed != null || CareerSortie != null;
+    /// <summary>Set only by <see cref="SessionSpec.FromLegends"/>: the career seats a Legends act's story mission flies
+    /// (phase 6 B11). Seat 0 is the captain's, seat 1 the gang wingman in <c>wingman_1</c>. The mission runs
+    /// as a campaign one with no profile behind it, so <see cref="Career"/> stays false and no contract is generated.</summary>
+    public CareerSortieSpec? Legends { get; private set; }
 
     /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
     /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
@@ -86,6 +104,14 @@ public sealed record WorldSpec
     /// <summary>Resolved. <c>--stage=empty</c> survived: no gamez at all, a generated grid
     /// over a collidable ground plane.</summary>
     public bool EmptyStage { get; private set; }
+    /// <summary>Resolved. <c>--stage=generated:&lt;biome&gt;,&lt;seed&gt;</c> survived: the biome's borrowed chapter's world
+    /// with its ground generated from this seed (<see cref="Mech3.GeneratedWorld"/>). Null otherwise.</summary>
+    public int? GeneratedSeed { get; private set; }
+    /// <summary>Resolved. The generated world has a sea along -z: <c>--stage=generated:&lt;biome&gt;-coast,&lt;seed&gt;</c>.</summary>
+    public bool GeneratedCoast { get; private set; }
+    /// <summary>Resolved. The generated world's biome, a profile's name (<see cref="Mech3.BiomeProfile"/>), set with
+    /// <see cref="GeneratedSeed"/>.</summary>
+    public string? GeneratedBiome { get; private set; }
     public string? NodeName { get; private set; }
     public string? DestroyName { get; private set; }
     /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
@@ -140,7 +166,7 @@ public sealed record WorldSpec
     /// <summary>Whether a flag here asks for content, the world's share of
     /// <see cref="SessionSpec.HasContentArg"/>. Every term only ever turns on during a parse.</summary>
     internal bool HasContentArg =>
-        ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null;
+        ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null || CareerSeed != null;
 
     /// <summary>A copy carrying a launchscreen pick, for <see cref="SessionSpec.FromMenu"/>. A
     /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>.</summary>
@@ -154,6 +180,10 @@ public sealed record WorldSpec
             Scenario = ScenarioExplicit ? Scenario : scenario,
             IaDef = iaDef,
             IaWingmanLoadout = iaWingmanLoadout,
+            // A command line's --career-seed never rides a menu launch: placement stays career-only.
+            CareerSeed = null,
+            CareerSortie = null,
+            Legends = null,
         };
 
     /// <summary>A copy on a campaign profile's story position, for
@@ -167,7 +197,51 @@ public sealed record WorldSpec
             IaDef = null,
             IaWingmanLoadout = null,
             ChapterGiven = true,
+            CareerSeed = null,
+            CareerSortie = null,
+            Legends = null,
         };
+
+    /// <summary>A copy flying story position <paramref name="seq"/> in a career's <paramref name="seats"/>, for
+    /// <see cref="SessionSpec.FromLegends"/>: a campaign launch with an empty profile, which no store stands behind.</summary>
+    internal WorldSpec WithLegends(int seq, CareerSortieSpec seats) => WithCampaign("", seq, null) with { Legends = seats };
+
+    /// <summary>A copy flying a career flight check's <paramref name="sortie"/>, for
+    /// <see cref="SessionSpec.FromCareer"/>. No Instant Action or campaign pick rides along. The stage is the sortie's
+    /// generated world, none for a contract over its chapter, as <c>--stage=generated:</c> would set it.</summary>
+    internal WorldSpec WithCareer(CareerSortieSpec sortie) =>
+        this with
+        {
+            CareerSeed = null,
+            CareerSortie = sortie,
+            IaPath = null,
+            IaDef = null,
+            IaWingmanLoadout = null,
+            CampaignProfile = null,
+            CampaignMissionSeq = null,
+            CampaignWingman = null,
+            Legends = null,
+            GeneratedSeed = sortie.Generated?.Seed,
+            GeneratedCoast = sortie.Generated?.Coast ?? false,
+            GeneratedBiome = sortie.Generated?.Biome,
+        };
+
+    /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
+    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
+    /// launch, <see cref="CareerWingmanSkill"/> sets every seat's pilot past the captain's to its rating.</summary>
+    internal WorldSpec WithCareerSortie(CareerSortieSpec sortie) => this with
+    {
+        CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
+            ? sortie with
+            {
+                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = new[] { skill, skill, skill, skill } } } : s).ToList(),
+            }
+            : sortie,
+    };
+
+    /// <summary>A copy keeping a co-op host's <c>--career-seed=</c>, so a guest resolves the seed's contract and ace as
+    /// its host does.</summary>
+    internal WorldSpec WithCareerSeed(ulong? seed) => this with { CareerSeed = seed };
 
     /// <summary>A copy pointed at <paramref name="chapter"/> and <paramref name="mission"/>, a chapter
     /// world asked for.</summary>
@@ -205,6 +279,30 @@ public sealed record WorldSpec
         else if (arg.StartsWith("--mission=")) { Mission = arg["--mission=".Length..]; }
         else if (arg.StartsWith("--scenario=")) { Scenario = arg["--scenario=".Length..]; ScenarioExplicit = true; }
         else if (arg.StartsWith("--ia=")) { IaPath = arg["--ia=".Length..]; }
+        else if (arg.StartsWith("--career-seed="))
+        {
+            string val = arg["--career-seed=".Length..];
+            if (ulong.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong careerSeed))
+            {
+                CareerSeed = careerSeed;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
+            }
+        }
+        else if (arg.StartsWith("--career-wingman-skill="))
+        {
+            string val = arg["--career-wingman-skill=".Length..];
+            if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int skill) && skill is >= 0 and <= 9)
+            {
+                CareerWingmanSkill = skill;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-wingman-skill={val} is not a rating from 0 to 9, ignoring it"));
+            }
+        }
         else if (arg.StartsWith("--campaign="))
         {
             string val = arg["--campaign=".Length..];
@@ -258,9 +356,26 @@ public sealed record WorldSpec
         // is no gamez to inspect, which is what the static viewer and the anim lab exist for.
         if (Stage != null)
         {
-            if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
+            const string generated = "generated:";
+            if (Stage.StartsWith(generated, StringComparison.OrdinalIgnoreCase))
             {
-                notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not a known stage (only 'empty'); ignoring"));
+                var world = Mech3.GeneratedWorld.Parse(Stage[generated.Length..]);
+                GeneratedSeed = world?.Seed;
+                GeneratedCoast = world?.Coast ?? false;
+                GeneratedBiome = world?.Biome;
+                if (world == null)
+                {
+                    notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not generated:<biome>[-coast][,<seed>] over a known biome ({string.Join(", ", Mech3.BiomeProfile.Known)}) offering that sea; ignoring"));
+                }
+                else
+                {
+                    Chapter = Mech3.BiomeProfile.Named(world.Biome)!.Chapter;
+                    ChapterGiven = true;
+                }
+            }
+            else if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
+            {
+                notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not a known stage (only 'empty' or 'generated:<biome>,<seed>'); ignoring"));
             }
             else if (mode == SessionMode.Viewer || mode == SessionMode.AnimLab || NodeName != null)
             {

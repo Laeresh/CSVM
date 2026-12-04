@@ -231,6 +231,24 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// loopback wire. The first is Ready and the second not, so FLY MISSION waits.</summary>
     public const string CampaignCoopReadyAid = "campaign-coop-ready";
 
+    /// <summary>The aid value that shows the career's flight check with its co-op door open. Two guests on the aids'
+    /// loopback wire each fly a wingman's seat (phase 6 C23).</summary>
+    public const string CareerCoopAid = "career:flight-coop";
+
+    /// <summary>The aid value that shows a co-op guest's page while its host flies a career, after a met sortie.</summary>
+    public const string CareerCoopGuestAid = "career:coop-guest";
+
+    /// <summary>The aid value that shows a co-op guest on its career host's flight check, flying seat 2 beside a Ready
+    /// guest on seat 3. Its colon argument briefing shows the briefing, planes the guest's plane list.</summary>
+    public const string CareerCoopGuestSortieAid = "career:coop-guest-sortie";
+
+    /// <summary>The aid value that shows a co-op guest's page over its career host's last save (G68). Its colon argument
+    /// opens that career's tab by its rail word, such as contracts.</summary>
+    public const string CareerCoopGuestLogAid = "career:coop-guest-log";
+
+    /// <summary>The aid value that shows a co-op guest's debrief of the debrief pose's sortie, the second plane its own (G69).</summary>
+    public const string CareerCoopGuestDebriefAid = "career:coop-guest-debrief";
+
     /// <summary>The aid value that opens the Multiplayer Games list over the session's own door.</summary>
     public const string ConnectionAid = "connection";
 
@@ -329,6 +347,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     private int _debugJoin;
     private CanvasLayer? _layer;
     private ComposedBoardView? _view;
+
+    // The turning leaf's writing, rendered from the faces last captured (CaptureLeaf).
+    private SubViewport? _leafCapture;
+    private BoardLayers? _leafFaces;
     private ShotViewer? _shotViewer;
     // The Modding Folder row's dialog, built on its first ask. While it stands, and the frame it
     // closes on, the seats' commands are dropped: its own B or Y would otherwise reach the page.
@@ -391,6 +413,18 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// stands in for seat 0's own for the run: a rollover and a held plaque are then shot with
     /// nobody at the controls. Null leaves the mouse alone.</summary>
     public (float X, float Y, bool Down, bool Right)? DebugPointer { get; set; }
+
+    /// <summary>The capture aid <c>--debug-wide-board</c>: every screen composes at
+    /// <see cref="BoardFit.WideWidth"/> with a coloured frame on its four edges. A shot then shows
+    /// where a wide board ends.</summary>
+    public bool DebugWideBoard { get; set; }
+
+    /// <summary>The capture aid <c>--debug-page-overlay</c>: <see cref="PageOverlayProbe"/>'s test
+    /// board stands in place of every screen.</summary>
+    public bool DebugPageOverlay { get; set; }
+
+    /// <summary>The authored width of the board on show, which the theater screen sizes its quad by.</summary>
+    public int BoardWidth => _view?.BoardWidth ?? BoardFit.AuthoredWidth;
 
     /// <summary>The pad bookkeeping while built, for the suites that read seat 0's claim back.</summary>
     public MenuSeatDevices? Devices => _devices;
@@ -509,7 +543,8 @@ public sealed class OriginalPresentation : IMenuPresentation
                 controls: host.Features.TryGet<ControlsFeature>(out var controls) ? controls : null,
                 joinRoster: _devices,
                 net: host.Features.TryGet<NetPlayFeature>(out var net) ? net : null,
-                netOptions: OptionsStore.UserOptions);
+                netOptions: OptionsStore.UserOptions,
+                career: host.Features.TryGet<CareerFeature>(out var career) ? career : null);
             _controlsSeats = host.Features.TryGet<ControlsFeature>(out var rebinds) ? new MenuControlsSeats(rebinds) : null;
             _palette = PaletteFor(_shell.Inks);
             _preferencesPalette = PaletteFor(_shell.PreferencesInks, _shell.Inks);
@@ -586,10 +621,18 @@ public sealed class OriginalPresentation : IMenuPresentation
                 Log.Warn("ui", $"original presentation: debrief return could not seat '{debrief.Profile}'; the profile screen shows instead");
             }
         }
+        else if (destination is CareerDebriefReturn sortie)
+        {
+            // The result is already applied and saved; the page only shows it.
+            if (!(_shell.Logbook?.ShowDebrief(sortie) ?? false))
+            {
+                Log.Warn("ui", $"original presentation: career debrief return found no open career; the top level shows instead");
+            }
+        }
         else if (destination is CoopGuestReturn guest)
         {
             // Back onto the host's boards, or onto the games list saying why the link ended.
-            if (!_shell.Campaign.ShowGuestDebrief(guest.Attempt))
+            if (!_shell.ShowCoopGuest(guest.Attempt))
             {
                 _shell.ReturnToConnection();
             }
@@ -606,6 +649,28 @@ public sealed class OriginalPresentation : IMenuPresentation
         else if (aid.Length > 0 && OpenCampaignAid(aid))
         {
             // A campaign aid over the scratch store.
+        }
+        else if (aid is CareerCoopAid or CareerCoopGuestAid && _shell.Logbook is { } book && PoseCareerCoop(book, aid == CareerCoopGuestAid))
+        {
+            // A career co-op aid over the aids' loopback door.
+        }
+        else if (aid.StartsWith(CareerCoopGuestLogAid, StringComparison.Ordinal) && _shell.Logbook is { } logBook
+                 && PoseCareerGuestLog(logBook, aid[CareerCoopGuestLogAid.Length..].TrimStart(':')))
+        {
+            // A guest browsing its career host's last save, sent over the aids' loopback door.
+        }
+        else if (aid == CareerCoopGuestDebriefAid && _shell.Logbook is { } debriefBook && PoseCareerGuestDebrief(debriefBook))
+        {
+            // A guest's debrief, its host's word sent over the aids' loopback door.
+        }
+        else if (aid.StartsWith(CareerCoopGuestSortieAid, StringComparison.Ordinal) && _shell.Logbook is { } guestBook
+                 && PoseCareerGuestSortie(guestBook, aid[CareerCoopGuestSortieAid.Length..].TrimStart(':')))
+        {
+            // A guest on its career host's sortie screens, the host's draft sent over the aids' loopback door.
+        }
+        else if (aid.Length > 0 && (_shell.Logbook?.Pose(aid) ?? false))
+        {
+            // A career aid over the scratch store the launcher gave the feature.
         }
         else
         {
@@ -956,8 +1021,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             SyncControlsSeats();
         }
 
-        var size = _view.GetViewportRect().Size;
-        var fit = BoardFit.For(size.X, size.Y);
+        // The board drawn last frame: on a frame the screen changes width, the next frame corrects it.
+        var fit = _view.Fit;
         changed |= TickBriefing(dt);
         // The network door is stepped every frame whatever shows. A guest arriving, a search
         // answer or a hang-up then lands without waiting for a screen to ask.
@@ -1087,6 +1152,15 @@ public sealed class OriginalPresentation : IMenuPresentation
         changed |= _shell.Screen == OriginalScreen.InstantActionWrapup && _shell.Wrapup.TakeLanded();
         // A plane mod's menu render landing after the screen was composed is a new picture too.
         changed |= Hangar.ModPlaneArt.TakeLanded();
+        // So is the refit blueprint's top view, rendered here on the frame after a page asked for it.
+        if (_layer != null)
+        {
+            Hangar.HangarBlueprint.RenderWanted(_layer, Data);
+        }
+
+        changed |= Hangar.HangarBlueprint.TakeLanded();
+        // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
+        changed |= _shell.Logbook?.Advance(dt) ?? false;
         SyncShotViewer();
         if (changed)
         {
@@ -1153,10 +1227,35 @@ public sealed class OriginalPresentation : IMenuPresentation
         _layer.QueueFree();
         _layer = null;
         _view = null;
+        (_leafCapture, _leafFaces) = (null, null);
         _shotViewer = null;
     }
 
     private static Color ToColor(MenuLayoutColor c) => new(c.R / 255f, c.G / 255f, c.B / 255f, 1f);
+
+    // The --debug-wide-board frame: four 4 px fills on the wide board's edges, over everything.
+    private static ComposedBoard Widened(ComposedBoard board)
+    {
+        const int W = BoardFit.WideWidth, H = BoardFit.AuthoredHeight, T = 4;
+        var frame = new BoardPanel(
+            new[]
+            {
+                new BoardFill(0, 0, W, T, 255, 0, 255), new BoardFill(0, H - T, W, T, 255, 0, 255),
+                new BoardFill(0, 0, T, H, 0, 255, 0), new BoardFill(W - T, 0, T, H, 0, 255, 0),
+            },
+            Array.Empty<BoardPicture>(),
+            Array.Empty<BoardLine>());
+        return new ComposedBoard(board.Pictures, board.Strokes, board.Lines, board.Plaques, board.Notes,
+            board.Backdrop, board.Fills, board.Overlays.Append(frame).ToList())
+        {
+            AuthoredWidth = W,
+        };
+    }
+
+    // The --debug-page-overlay board's plaque strip, the flight check's CHANGE PLANE.
+    private static BoardArt? ProbePlaque(MenuLayout layout) =>
+        layout.Screen("FlightCheck")?.Widget("FC_B_CHANGEPLANE") is { Art.Count: > 0 } row
+            ? new BoardArt(BoardArtLibrary.Ui, row.Art[0], row.Frames) : null;
 
     // An aid's trailing count: the digits after its last colon, else 0 (the lives aid's unlimited
     // reading, the board's empty manifest). Each aid clamps its own, so an out-of-range argument
@@ -1269,7 +1368,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         // Rendered at the picture's drawn size, so it stays sharp at any window size.
-        var fit = BoardFit.For(_view.GetViewportRect().Size.X, _view.GetViewportRect().Size.Y);
+        var fit = _view.Fit;
         _planePreview!.Size = new Vector2I(Math.Max(1, (int)(rect.Width * fit.Scale)), Math.Max(1, (int)(rect.Height * fit.Scale)));
         _planePreview.Show(pose, browsing: hangar!.OpenHangarDropdown == OriginalHangarScreen.AirframeDropKey);
         float dragX = 0f, dragY = 0f;
@@ -1695,6 +1794,119 @@ public sealed class OriginalPresentation : IMenuPresentation
     // The guest as the host's boards leave it, three humans on the wire and this guest the second.
     // The third is Ready on the check, so a shot shows another's mark beside this guest's own. The
     // aid pilot's hangar is named first, so the guest stands on the first plane nobody holds.
+    // The career co-op poses: the host's flight check with Nathan and Sheila on its wire, or a guest's page.
+    private bool PoseCareerCoop(OriginalLogbookScreen book, bool guest)
+    {
+        if (guest)
+        {
+            _shell!.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: true), ready: false));
+            return book.OpenGuest();
+        }
+
+        if (!book.Pose(CareerPoseAid.Aid + ":flight-check"))
+        {
+            return false;
+        }
+
+        var door = NetDoorAid.Host(2, out _, out var named);
+        door.Identity.PlayerName = NetDoorAid.HostName;
+        _shell!.StandInNetDoor(door);
+        NetDoorAid.OpenCoopHost(door, SessionAdvertMessage.NoMission, localPlayers: 1);
+        _shell.StepNet(0.0);
+        NetDoorAid.NameGuests(door, named);
+        _shell.StepNet(0.0);
+        return true;
+    }
+
+    private bool PoseCareerGuestLog(OriginalLogbookScreen book, string tab)
+    {
+        // The hangar pose's career is the host's, packed and sent to a guest door as its last save.
+        if (!book.Pose(CareerPoseAid.Aid + ":hangar") || book.Sortie.Packed() is not { } saved)
+        {
+            return false;
+        }
+
+        _shell!.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: false), ready: false, careerSaved: saved));
+        if (!book.OpenGuest())
+        {
+            return false;
+        }
+
+        _shell.StepNet(0.0);
+        int at = Array.FindIndex(OriginalLogbookScreen.Tabs, t => string.Equals(t.Label, tab, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0)
+        {
+            book.OpenTab(at);
+        }
+
+        return true;
+    }
+
+    private bool PoseCareerGuestDebrief(OriginalLogbookScreen book)
+    {
+        // The debrief pose's word, told once its chart's marks are placed, and the career saved after it, the word's second
+        // plane marked as this guest's. The pose's draft stays the guest's briefed chart.
+        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.Told() is not { } word || book.Sortie.Packed() is not { } saved)
+        {
+            return false;
+        }
+
+        var flow = CareerGuestPage.SampleFlow(result: true);
+        var flight = new List<(string Line, int? Guest)>();
+        int block = -1;
+        foreach (var (line, _) in word.Flight)
+        {
+            block += line.StartsWith("    ", StringComparison.Ordinal) ? 0 : 1;
+            flight.Add((line, block == 1 ? flow.Slot : null));
+        }
+
+        book.LeaveDebrief();
+        string debrief = Session.Career.CareerCoop.WriteDebrief(word with { Flight = flight });
+        _shell!.StandInNetDoor(NetDoorAid.CoopGuest(flow, ready: false, careerSaved: saved, careerDebrief: debrief));
+        if (!book.OpenGuest())
+        {
+            return false;
+        }
+
+        _shell.StepNet(0.0);
+        return true;
+    }
+
+    private bool PoseCareerGuestSortie(OriginalLogbookScreen book, string page)
+    {
+        // The host's career and draft are posed here first, then sent to a guest door as its host's word.
+        if (!book.Pose(CareerPoseAid.Aid + ":flight-check")
+            || book.Sortie.DraftWord(NetDoorAid.HostName, new[]
+            {
+                new Session.Career.CareerDraftGuest(1, 1, NetDoorAid.GuestNames[0], false, 0, null),
+                new Session.Career.CareerDraftGuest(2, 2, NetDoorAid.GuestNames[1], true, 0, null),
+            }) is not { } draft)
+        {
+            return false;
+        }
+
+        var flow = CareerGuestPage.SampleFlow(result: false) with { Screen = page == "briefing" ? NetCoopScreen.Briefing : NetCoopScreen.FlightCheck };
+        _shell!.StandInNetDoor(NetDoorAid.CoopGuest(flow, ready: false, careerDraft: draft));
+        if (!book.OpenGuest())
+        {
+            return false;
+        }
+
+        _shell.StepNet(0.0);
+        if (page != "briefing")
+        {
+            _shell.Open(OriginalScreen.CareerFlightCheck);
+        }
+
+        if (page == "planes")
+        {
+            ((IOriginalScreenHost)_shell).FocusKey(CareerSortieFlightCheck.PlaneKey(1));
+            _shell.Step(new MenuCommands { Accept = true });
+        }
+
+        return true;
+    }
+
     private void PoseCoopGuest(string board)
     {
         var host = CampaignAidProfiles.Store(seeded: true, progressed: true).Load(CampaignAidProfiles.Pilot);
@@ -1798,15 +2010,52 @@ public sealed class OriginalPresentation : IMenuPresentation
             var palette = _shell.Screen is OriginalScreen.InstantAction or OriginalScreen.InstantActionWrapup
                     or OriginalScreen.HangarInventory ? _paperPalette
                 : _shell.Screen == OriginalScreen.InstantActionLoadout ? BoardPalette.Paper
-                : _shell.Screen == OriginalScreen.JoinBoard ? OriginalJoinBoard.Palette
+                : _shell.Screen == OriginalScreen.JoinBoard || (_shell.Logbook?.Owns(_shell.Screen) ?? false) ? OriginalJoinBoard.Palette
                 : _shell.Screen is OriginalScreen.Options or OriginalScreen.GameOptions or OriginalScreen.Audio
                     or OriginalScreen.Video or OriginalScreen.ControlsPrefs or OriginalScreen.Keys ? _preferencesPalette
                 : _shell.IsHangarScreen ? _hangarPalette
                 : _shell.CampaignPage == CampaignScreen.Cabin ? CabinPalette
                 : _shell.CampaignPage is { } campaign ? CampaignBoards.Palette(campaign)
                 : _palette;
-            _view.Show(_shell.Compose(), palette, string.Empty, string.Empty);
+            var board = DebugPageOverlay ? PageOverlayProbe.Compose(ProbePlaque(_layout)) : _shell.Compose();
+            CaptureLeaf();
+            _view.Show(DebugWideBoard ? Widened(board) : board, DebugPageOverlay ? BoardPalette.Paper : palette,
+                string.Empty, string.Empty);
         }
+    }
+
+    // Renders a turning leaf's two faces into the texture its writing is cut from, once a turn. The logbook makes them while
+    // the leaf still lies, so the texture is drawn before the leaf lifts.
+    private void CaptureLeaf()
+    {
+        if (_view == null || _layer == null || _shell?.Logbook?.LeafFaces is not { } faces || ReferenceEquals(faces, _leafFaces))
+        {
+            return;
+        }
+
+        _leafFaces = faces;
+        if (_leafCapture == null)
+        {
+            float texels = OriginalLogbookScreen.LeafTexels;
+            _leafCapture = new SubViewport
+            {
+                Size = new Vector2I((int)(BoardFit.WideWidth * texels), (int)(BoardFit.AuthoredHeight * texels)),
+                TransparentBg = true,
+                Disable3D = true,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+            };
+            _leafCapture.AddChild(ComposedBoardView.Build(_dataRoot, Data.Rimage, grounded: false));
+            _layer.AddChild(_leafCapture);
+            _view.LivePictures[OriginalLogbookScreen.LeafFacesName] = _leafCapture.GetTexture();
+        }
+
+        var board = new ComposedBoard(faces.Pictures, faces.Strokes, faces.Lines, faces.Plaques, faces.Notes,
+            backdrop: faces.Backdrop, fills: faces.Fills, overlays: faces.Overlays)
+        {
+            AuthoredWidth = faces.AuthoredWidth,
+        };
+        _leafCapture.GetChild<ComposedBoardView>(0).Show(board, OriginalJoinBoard.Palette, string.Empty, string.Empty);
+        _leafCapture.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
     }
 
     // The viewer follows the wrap-up page's open photograph, which the page's own rows open and

@@ -2853,7 +2853,7 @@ internal static class AiSuites
             int spokenTrigger = played[0].Trigger;
             int otherSpeaker = ai.PlayerIndex + 1;
             runtime.Dispatcher.Register(otherSpeaker, speaker.VoId, ai.Team,
-                isPlayer: false, talkerChance: 1f, constitutionChance: 1f);
+                isPlayer: false, talkerChance: 1f);
             float armedBefore = speaker.NextAllowedAt(spokenTrigger);
             var over = runtime.Dispatcher.Dispatch(ai.PlayerIndex, spokenTrigger, runtime.Now);
             ctx.Check(over.Clip == null && over.Outcome == "already talking",

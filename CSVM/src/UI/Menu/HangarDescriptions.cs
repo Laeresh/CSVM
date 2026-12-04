@@ -75,6 +75,11 @@ public static class HangarDescriptions
     private const int NoString = 1166;
     private const int YesString = 1167;
 
+    /// <summary>The prose under the GUNS box for calibre id <paramref name="calibre"/> (<c>IDS_GUNDESCRIPTION</c>), empty where
+    /// the strings have none. The Market tab's flavour text for a gun.</summary>
+    public static string GunProse(UiStrings strings, int calibre) =>
+        (strings ?? throw new ArgumentNullException(nameof(strings))).Text(GunProseString + calibre);
+
     /// <summary>The AIRFRAME box over one airframe's stat row and the two star words it is rated
     /// by. The original rates them from a record carrying the airframe and nothing else. A mod
     /// airframe passes its own <paramref name="row"/> (<see cref="HangarEconomy.StatsFor(int, ModPlane)"/>)

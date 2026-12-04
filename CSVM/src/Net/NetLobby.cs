@@ -38,6 +38,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly List<int> _bound = new();
     private readonly Dictionary<int, CoopPickMessage> _picks = new();
     private readonly Dictionary<int, CoopPickMessage?[]> _seatPicks = new();
+    private readonly Dictionary<int, CoopCareerMessage> _careerPicks = new();
     private readonly Dictionary<int, CoopFit> _seatFits = new();
     private readonly Dictionary<int, NetPlaneBuild?[]> _pickBuilds = new();
     private readonly Dictionary<int, NetPlaneBuild?> _seatBuilds = new();
@@ -174,6 +175,22 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// <summary>The campaign wingman's aeroplane as the co-op host last launched it, or null while
     /// no host has named one. Every launch names it again before its opener.</summary>
     public CoopWingmanMessage? Wingman { get; private set; }
+
+    /// <summary>The co-op host's latest career sortie, or null while none has arrived. A career launch
+    /// names it again, under its own round, before its opener.</summary>
+    public CoopCareerMessage? Career { get; private set; }
+
+    /// <summary>The co-op host's latest career sortie draft (<see cref="CoopCareerKind.Draft"/>), or null while none has arrived.</summary>
+    public CoopCareerMessage? CareerDraft { get; private set; }
+
+    /// <summary>The co-op host's career as it last saved it (<see cref="CoopCareerKind.Saved"/>), or null while none has arrived.</summary>
+    public CoopCareerMessage? CareerSaved { get; private set; }
+
+    /// <summary>The co-op host's last debrief (<see cref="CoopCareerKind.Debrief"/>), under the round it was sent in; null while none has arrived.</summary>
+    public CoopCareerMessage? CareerDebrief { get; private set; }
+
+    /// <summary>Each guest's latest career pick (<see cref="CoopCareerKind.Pick"/>) on this host, by peer.</summary>
+    public IReadOnlyDictionary<int, CoopCareerMessage> CareerPicks => _careerPicks;
 
     /// <summary>The co-op host's persist log as its latest launch named it, one state per chapter and
     /// node. A launch's opening word drops the earlier launch's whole log, whatever profile flew it.
@@ -663,6 +680,36 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return true;
         }
 
+        // A guest's career pick is a pick too, heard before the host's own words wait on one.
+        if (CoopCareerMessage.TryRead(payload, out var career))
+        {
+            if (career.Kind == CoopCareerKind.Pick)
+            {
+                if (_hosting)
+                {
+                    _careerPicks[peer] = career;
+                }
+            }
+            else if (career.Kind == CoopCareerKind.Draft)
+            {
+                CareerDraft = career;
+            }
+            else if (career.Kind == CoopCareerKind.Saved)
+            {
+                CareerSaved = career;
+            }
+            else if (career.Kind == CoopCareerKind.Debrief)
+            {
+                CareerDebrief = career;
+            }
+            else if (!_unpicked.Contains(peer))
+            {
+                Career = career;
+            }
+
+            return true;
+        }
+
         if (_unpicked.Contains(peer))
         {
             return false;
@@ -888,6 +935,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     {
         _picks.Remove(peer);
         _seatPicks.Remove(peer);
+        _careerPicks.Remove(peer);
         _pickBuilds.Remove(peer);
     }
 

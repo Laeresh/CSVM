@@ -56,12 +56,12 @@ public sealed partial class ZeppelinRuntime : Node
     /// route at its authored coordinates.</param>
     /// <param name="transformDriven">Whether an animation motion owns a node's transform channel
     /// (<c>MotionSet.DrivesTransform</c>); null until <see cref="WireDamage"/> adopts it.</param>
-    /// <param name="teamOverride">--zep='s side. ⚠ Never stamp it on the part pools instead.</param>
-    /// <param name="seatOverride">--zep='s seat. ⚠ Never place the node instead.</param>
+    /// <param name="teamOverride">--zep='s side, or per record <paramref name="teamOf"/>'s (a career's hulls). ⚠ Never stamp it on the part pools instead.</param>
+    /// <param name="seatOverride">--zep='s seat, or per record <paramref name="seatOf"/>'s (a career's held hulls). ⚠ Never place the node instead.</param>
     public ZeppelinRuntime(IReadOnlyList<ZeppelinDef> defs, Func<string, Node3D?> resolveNode,
         IReadOnlyList<AiNet> chapterNets, Func<AiNet, Func<Vector3?>?>? trailerTarget = null,
         Func<Node3D, bool>? transformDriven = null, int? teamOverride = null,
-        Vector3? seatOverride = null)
+        Vector3? seatOverride = null, Func<ZeppelinDef, Vector3?>? seatOf = null, Func<ZeppelinDef, int?>? teamOf = null)
     {
         Name = "zeppelins";
         _resolveNode = resolveNode;
@@ -100,11 +100,11 @@ public sealed partial class ZeppelinRuntime : Node
             var follower = new AiNetFollower(net, Rng.NewSystemRandom(Rng.Ai), ArrivalFloorM,
                 trailerTarget?.Invoke(net), observesStopPoints: true);
             var motion = new ZeppelinMotion(def, follower);
-            if (seatOverride is { } seat)
+            if ((seatOf?.Invoke(def) ?? seatOverride) is { } seat)
             {
                 motion.ResumeAt(seat, Mathf.DegToRad(def.YawDeg), Mathf.DegToRad(def.PitchDeg));
             }
-            var zep = new LiveZeppelin(def, motion, host, teamOverride);
+            var zep = new LiveZeppelin(def, motion, host, teamOf?.Invoke(def) ?? teamOverride);
             // A start anim's SI script already owns the hull's pose at bootstrap: the follower
             // parks and the record seat is where the script ends, not where the hull starts.
             if (Driven(host))
@@ -138,6 +138,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>Zeppelins placed on a resolved net (a dormant <c>deactivated</c> one counts, it
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
+
+    /// <summary>Whether a round damages no part of a hull on its own team (zeppelin-travel decision 26, living-sky B11). A career's gang
+    /// is refused on its own hull and a client's, an assault's target only by its own side. False blocks nothing.</summary>
+    public bool OwnTeamRefused { get; set; }
 
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
@@ -195,6 +199,14 @@ public sealed partial class ZeppelinRuntime : Node
     /// <summary>Whether this zeppelin's kill has fired (false for an unknown node).</summary>
     public bool IsDead(string node) => Find(node)?.Dead ?? false;
 
+    /// <summary>Whether this zeppelin's last engine has died, <see cref="ZeppelinEnginesDisabled"/> (false for an unknown node).</summary>
+    public bool EnginesDead(string node) => Find(node)?.EnginesDisabled ?? false;
+
+    /// <summary>Whether every record-authored cannon of this zeppelin is destroyed; false for an unknown
+    /// node or one with no cannon pooled.</summary>
+    public bool CannonsDown(string node) =>
+        Find(node) is { CannonZones.Count: > 0 } zep && zep.CannonZones.TrueForAll(c => c.Instance.Status == DestructibleRegistry.State.Destroyed);
+
     /// <summary>The node of the zeppelin placed at <paramref name="index"/>, or null.</summary>
     public string? NodeAt(int index) => index >= 0 && index < _live.Count ? _live[index].Def.Node : null;
 
@@ -217,6 +229,27 @@ public sealed partial class ZeppelinRuntime : Node
         zep.Held = true;
         return true;
     }
+
+    /// <summary>A career prize strikes its colours: held as <see cref="Hold"/> holds it, its broadside
+    /// disengaged and the guns on it switched off. Every round and ram on its parts is refused, so no
+    /// gas bag can burst a captured hull. One-way; false for an unknown node.</summary>
+    public bool Surrender(string node)
+    {
+        if (Find(node) is not { } zep)
+        {
+            return false;
+        }
+
+        zep.Held = true;
+        zep.Surrendered = true;
+        SetCannonsEngaged(node, false, "the surrender");
+        int silenced = Turrets()?.SetActivatedUnder(zep.Host, false) ?? 0;
+        Log.Info("flight", $"zep: '{zep.Def.Node}' surrenders, held, {silenced} turret(s) switched off, every hit on it refused");
+        return true;
+    }
+
+    /// <summary>Whether this zeppelin has struck its colours (<see cref="Surrender"/>); false for an unknown node.</summary>
+    public bool IsSurrendered(string node) => Find(node)?.Surrendered ?? false;
 
     /// <summary>Whether this zeppelin is still out of the world on its record's own
     /// <c>deactivated</c> (false for an unknown node).</summary>
@@ -397,6 +430,37 @@ public sealed partial class ZeppelinRuntime : Node
     public int SurvivorsOf(string node) =>
         Find(node) is { Damage: { } damage } zep ? damage.Survivors(zep.ZoneAlive) : -1;
 
+    /// <summary>Multiplies the hp of every undamaged gas bag pool of <paramref name="node"/> by
+    /// <paramref name="factor"/>, a career base defence's gas cells. Returns how many pools it reached.</summary>
+    public int ScaleGasbags(string node, float factor)
+    {
+        int scaled = 0;
+        foreach (var inst in Find(node)?.GasbagInstances ?? new HashSet<DestructibleRegistry.Instance>())
+        {
+            inst.Reseed(inst.MaxHealth * factor);
+            scaled++;
+        }
+
+        return scaled;
+    }
+
+    /// <summary>Arms self-sealing on the gas bags of <paramref name="node"/>, a career base defence's
+    /// gas cells at level 3: see <see cref="ZeppelinDamage.Sealed"/>. False for an unknown node.</summary>
+    public bool SealGasbags(string node, float ratePerSecond, float delaySeconds)
+    {
+        if (Find(node) is not { } zep)
+        {
+            return false;
+        }
+
+        (zep.SealRate, zep.SealDelay) = (ratePerSecond, delaySeconds);
+        return true;
+    }
+
+    /// <summary>The self-sealing rate armed on <paramref name="node"/>'s gas bags in hp a second, 0
+    /// for none or an unknown node.</summary>
+    public float SealRateOf(string node) => Find(node)?.SealRate ?? 0f;
+
     /// <summary>Appends every live zeppelin's damage zones (gasbags, engines, cannons) to
     /// <paramref name="into"/>, one candidate per part, each carrying its own centre's velocity
     /// rather than zero. A plain list and NOT <see cref="AimCandidateSet"/>'s <c>Structures</c>:
@@ -407,9 +471,9 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
-            if (zep.Dormant)
+            if (zep.Dormant || zep.Surrendered)
             {
-                continue;   // not in the world yet; its script wake-up is what puts it there
+                continue;   // not in the world yet, or a prize no round can hurt
             }
             int zepTeam = zep.Team ?? team;
             foreach (var inst in zep.GasbagZones.Values)
@@ -498,11 +562,14 @@ public sealed partial class ZeppelinRuntime : Node
     }
 
     /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
-    /// weapon without the flag cannot damage a GASBAG zone; every other target passes. The
-    /// impact effect/sound still play, only the damage is refused.</summary>
-    public bool GateWeaponDamage(Node? struck, WeaponDef weapon)
+    /// weapon without the flag cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
+    /// damages no part of a hull on its own team, and no round damages a surrendered hull. The impact
+    /// effect and sound still play, only the damage is refused.</summary>
+    public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
-        if (_runtime == null || ZeppelinDamage.MayDamageGasbag(weapon))
+        // A neutral round owns no side, so no hull is its own.
+        bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
+        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Surrendered)))
         {
             return true;
         }
@@ -512,7 +579,17 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
-            if (zep.GasbagInstances.Contains(inst))
+            if ((zep.Surrendered || (friendly && zep.Team == team)) && OnHull(zep, inst))
+            {
+                if (_gateLogged < 8)
+                {
+                    _gateLogged++;
+                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Surrendered ? "it has surrendered" : "its own side")}");
+                }
+                return false;
+            }
+
+            if (!ZeppelinDamage.MayDamageGasbag(weapon) && zep.GasbagInstances.Contains(inst))
             {
                 if (_gateLogged < 8)
                 {
@@ -534,6 +611,11 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
+            if (zep.Surrendered && OnHull(zep, inst))
+            {
+                return false;
+            }
+
             if (zep.GasbagInstances.Contains(inst))
             {
                 if (_gateLogged < 8)
@@ -608,11 +690,30 @@ public sealed partial class ZeppelinRuntime : Node
                 }
             }
             StepPartVelocities(zep, dt);
+            if (!zep.Dead && zep.SealRate > 0f)
+            {
+                StepSeals(zep, dt);
+            }
+
             PollDamage(zep);
             if (!zep.Dead)
             {
                 StepBroadside(zep, dt);   // F19: a dead zeppelin's cannons go quiet
             }
+        }
+    }
+
+    // A drop in hp since the last step is a hit, and restarts the bag's quiet spell.
+    private static void StepSeals(LiveZeppelin zep, float dt)
+    {
+        foreach (var inst in zep.GasbagInstances)
+        {
+            var (last, quiet) = zep.Seals.TryGetValue(inst, out var seen) ? seen : (inst.Health, 0f);
+            quiet = inst.Health < last ? 0f : quiet + dt;
+            float health = inst.Status == DestructibleRegistry.State.Destroyed ? inst.Health
+                : ZeppelinDamage.Sealed(inst.Health, inst.MaxHealth, quiet, zep.SealDelay, zep.SealRate, dt);
+            inst.Health = health;
+            zep.Seals[inst] = (health, quiet);
         }
     }
 
@@ -799,6 +900,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         return false;
     }
+
+    private static bool OnHull(LiveZeppelin zep, DestructibleRegistry.Instance inst) =>
+        inst.Anchor == zep.Host || zep.Host.IsAncestorOf(inst.Anchor);
 
     private static bool ZoneIsAlive(DestructibleRegistry.Instance? inst) =>
         inst == null || inst.Status != DestructibleRegistry.State.Destroyed;
@@ -1115,12 +1219,24 @@ public sealed partial class ZeppelinRuntime : Node
         /// <c>deactivated</c>.</summary>
         public bool Held { get; set; }
 
+        /// <summary>A career prize that struck its colours (<see cref="Surrender"/>): held, and no hit on it counts.</summary>
+        public bool Surrendered { get; set; }
+
         /// <summary>Pool per distinct healthy node; null = zone not damageable (logged).</summary>
         public Dictionary<string, DestructibleRegistry.Instance?> GasbagZones { get; } =
             new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The gasbag pools as a set, what the DAMAGES_ZEPPELIN gate protects.</summary>
         public HashSet<DestructibleRegistry.Instance> GasbagInstances { get; } = new();
+
+        /// <summary>The gas bags' self-sealing in hp a second, 0 for none, and the quiet seconds
+        /// after a hit before it starts (<see cref="SealGasbags"/>).</summary>
+        public float SealRate { get; set; }
+
+        public float SealDelay { get; set; }
+
+        /// <summary>Each sealing bag's hp at the last step and its seconds since the last hit.</summary>
+        public Dictionary<DestructibleRegistry.Instance, (float Health, float Quiet)> Seals { get; } = new();
 
         public Dictionary<string, DestructibleRegistry.Instance?> EngineZones { get; } =
             new(StringComparer.OrdinalIgnoreCase);

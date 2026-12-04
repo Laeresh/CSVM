@@ -1,11 +1,13 @@
 ---
 name: stop-describing-ui
-description: Strip explanatory copy out of user interfaces. Use when writing, editing, or reviewing any UI text, including headings, empty states, button labels, toggle and setting descriptions, helper text, dialogs, banners, permission notices, and onboarding, and whenever a screen leans on sentences to explain what it does. Replaces descriptions of features, side effects, backend behavior, and missing capabilities with specific verbs, controls, icons, and spacing.
+description: Strip explanatory copy out of user interfaces. Use when writing, editing, or reviewing any UI text, including headings, empty states, button labels, toggle and setting descriptions, helper text, dialogs, banners, permission notices, and onboarding, and whenever a screen leans on sentences to explain what it does. Replaces descriptions of features, side effects, backend behavior, and missing capabilities with specific verbs, controls, and spacing.
 ---
 
 # Stop describing UI
 
 An interface shows what the user can do. It does not explain itself. Every sentence is something the user has to read before acting, so keep a sentence only when the user would make a real mistake without it.
+
+In this repo the rule is PROJECT_CONTEXT.md's coding convention "UI text is labels, figures, and refusals": a refusal stands only where the player would otherwise try and fail, and no sentence explains a feature, a rule, a side effect or what is missing. The rules below apply it. The original game's own labels use colons and plain text lines, so this repo's screens do too.
 
 When writing UI, apply the rules below as you write. When reviewing UI, go through every string, apply each rule, and present the result as before and after.
 
@@ -82,7 +84,7 @@ After
 
 Don't say there are no items yet, that something can't be toggled, or that a feature isn't available, when the screen already shows it. An empty list with a clear action says "nothing here yet". A row without a toggle says "can't be toggled".
 
-The exception is a restriction the user would otherwise try and fail at, such as an action their role can't perform. Keep it, in one short line with an icon, as in rule 9.
+The exception is a restriction the user would otherwise try and fail at, such as an action their role can't perform. Keep it, in one short line.
 
 ### 8. Show how to enable, don't write it
 
@@ -100,11 +102,11 @@ After
 [Upgrade to Pro]
 ```
 
-### 9. Don't rely on text alone
+### 9. Don't write paragraphs
 
-Break prose into short lines, each led by an icon. Use spacing and grouping for structure.
+Break prose into short lines. Use spacing and grouping for structure. A label may end in a colon before its value, as the original game's labels do.
 
-Never use `->`, `>`, `|`, `✔️`, `!`, `→`, or `:` as separators, arrows, bullets, or emphasis. Use an icon or spacing instead.
+Never use `->`, `>`, `|`, `✔️`, `!`, or `→` as separators, arrows, bullets, or emphasis. Use spacing instead.
 
 Before
 
@@ -115,11 +117,10 @@ Searches across all stores and shows the results. Stores you don't belong to are
 After
 
 ```
-(icon) Every action is recorded
-(icon) You can't change applications, payment methods, or plans, or send messages to customers
+You can't change applications, payment methods, or plans, or send messages to customers
 ```
 
-Here "Searches across all stores and shows the results" goes by rule 1, "shown as Operator" by rule 6 because the UI already labels them, and the detailed record format by rule 4.
+Here "Searches across all stores and shows the results" goes by rule 1, "shown as Operator" by rule 6 because the UI already labels them, the record by rule 3, and the detailed record format by rule 4.
 
 ## Checklist
 
@@ -133,6 +134,6 @@ For each string, ask in order.
 6. Does the page title or navigation already say it? Delete it.
 7. Does it say something is missing or unavailable? Delete it, unless the user would otherwise try and fail.
 8. Does it tell the user how to enable something? Replace it with the button or toggle.
-9. Is it a paragraph, or does it use symbols as separators? Split it into icon-led lines and use spacing.
+9. Is it a paragraph, or does it use symbols as separators? Split it into short lines and use spacing.
 
 If nothing is left after the checklist, leave nothing. An empty helper text slot is better than a filler sentence.

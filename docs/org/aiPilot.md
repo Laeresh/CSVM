@@ -512,6 +512,13 @@ torpedo bot's long approach to a gas bag therefore stays in pursue, where its ro
 the dwell counts normally inside the band, so the break-off after a pass is kept. The return-range
 leash is unchanged. Campaign and Instant Action AI keep the decoded dwell.
 
+**Remake-only rule for a freed career wingman.** The decoded escort never pursues, so nothing
+decoded leashes a wingman a career order frees to fight. While its escort releases it
+(`AiModeMachine.LeashedToLeader`, set each step by `AiPilot`), the escort's break-off from the
+captain is its leash: the return cylinder is not tested, and the non-vehicle dwell holds beyond the
+900 m edge as a bot seat's does. Without it a far chase reverted at 1200 m and handed the pilot to
+the formation station for the 5 or 15 s wait, which turned it away from its target mid-chase.
+
 Where it still diverges:
 
 - The per-frame revert during an evasive program is deferred to the moment the program ends.
