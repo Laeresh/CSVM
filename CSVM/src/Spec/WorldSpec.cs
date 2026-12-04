@@ -112,6 +112,15 @@ public sealed record WorldSpec
     /// <summary>Resolved. The generated world's biome, a profile's name (<see cref="Mech3.BiomeProfile"/>), set with
     /// <see cref="GeneratedSeed"/>.</summary>
     public string? GeneratedBiome { get; private set; }
+    /// <summary>The generated biome's own weather state this launch flies, its profile's first. Null over a chapter and
+    /// over a biome naming none, which draw the chapter's weather and dome.</summary>
+    public string? Sky =>
+        GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome) is { Sky.States: { Count: > 0 } states } ? states[0] : null;
+    /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
+    /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>
+    public string SkyChapter => GeneratedBiome?.ToUpperInvariant() ?? Chapter;
+    /// <summary>The mission key beside <see cref="SkyChapter"/>: the state's name over a biome's own weather.</summary>
+    public string SkyMission => Sky?.ToUpperInvariant() ?? Mission;
     public string? NodeName { get; private set; }
     public string? DestroyName { get; private set; }
     /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
@@ -185,6 +194,10 @@ public sealed record WorldSpec
             CareerSortie = null,
             Legends = null,
         };
+
+    /// <summary>A generated biome's own sky file (<see cref="Mech3.BiomeProfile.SkyFile"/>). Null over a chapter,
+    /// whose tunes are the shared tables'.</summary>
+    internal string? SkyFile(string file) => GeneratedBiome is { } biome ? Mech3.BiomeProfile.SkyFile(biome, file) : null;
 
     /// <summary>A copy on a campaign profile's story position, for
     /// <see cref="SessionSpec.FromCampaign"/>. The wizard's Instant Action picks are dropped.</summary>

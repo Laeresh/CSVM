@@ -13,15 +13,42 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), plants, stones, map, the names of its sky states | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
 | `<biome>_*.png.bin` and `hd/` | The ground pictures, 256 px and 1024 px | `python <biome>_ground.py` |
+| `CSVM/data/generated_tiles/<biome>_lighting.json` | The biome's Enhanced lighting tune, in `lighting.json`'s form under the biome's name in capitals | Copied from the borrowed chapter's entry, retuned in the lighting lab, which saves here |
+| `CSVM/data/generated_tiles/<biome>_cloud_shadows.json` | The biome's cloud shadow and volumetric cloud tune, in `cloud_shadows.json`'s form under the same key | Copied from the borrowed chapter's entry, retuned in the cloud lab, which saves here |
+| `CSVM/data/generated_tiles/<biome>_<state>_weather.zrd.json` | One weather state the profile's `sky.states` names: fog, sun and Original light in a chapter weather reader's keys (unzbd's JSON form), plus `CLOUD_LAYER` and `SKY_ZENITH` | Written by hand |
 | `career_ports.json` row, its trade goods (`dear`, `cheap`) among its fields | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
 
 Every profile key is required. A group a biome does not use gets values that lay nothing, in every other profile
 too, so a new group never changes an older biome.
+
+### A biome's sky
+
+No generated biome reads the shared `lighting.json` or `cloud_shadows.json`: its two tune files are its own, and
+the shared tables hold chapters only. A biome whose `sky.states` is empty still draws the borrowed chapter's weather
+(the install's `weather.json` of the borrowed mission) and its dome. A biome naming a state draws that state's
+weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics; the first
+state is the one a stage flies. In a weather file:
+
+| Key | What it does |
+|---|---|
+| `ZONE1` `FOG_COLOR` | The haze colour, 0 to 255, which is also the sky's colour along the horizon |
+| `ZONE1` `FOG_RANGES` | Where the haze starts and where it is complete, metres, as Original draws it. Enhanced doubles both, its shadows reach as far as its near distance times the lighting tune's `shadow_distance`, and the far distance sizes the repeated map edge |
+| `ZONE1` `FOG_ALTITUDE` | The heights between which the haze thins to nothing |
+| `ZONE1` `SUNLIGHT_ORIENTATION` | The sun: minus its elevation, then its bearing turned from +z toward +x, degrees |
+| `ZONE1` `SUNLIGHT_DIFFUSE`, `SUNLIGHT_AMBIENT`, `SUNLIGHT_COLOR_DIFFUSE` | Original's sun and ambient shares and the sun's colour. Enhanced multiplies the shares by the lighting tune's `sun_energy` and `ambient_energy` |
+| `CLOUD_LAYER` | The bottom and top of the scattered volumetric clouds, metres. Their cover and size are the cloud tune's `clouds` layer (`coverage`, `size`) |
+| `SKY_ZENITH` | The sky's colour overhead |
+| `WIND` | As every shipped weather writes it |
+
+A state file names no `CLOUD_COVER` band, so nothing whites out and no cloud deck draws. The lighting tune files a
+state's own values under its name in capitals as the mission key. Where the volumetric clouds do not draw (Original
+graphics, or Volumetric Clouds off), the dome paints a few scattered clouds of its own, fixed to the compass and
+kept below the zenith.
 
 ## Adding a biome, in order
 

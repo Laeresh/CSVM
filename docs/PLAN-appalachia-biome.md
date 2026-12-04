@@ -113,6 +113,7 @@ sky in this plan.
 | 45 | The hazy afternoon, first round | **A second round:** "Pull the gold back on the valley floors" and "Tame the river's sun path". The haze's colour and range stand; a bluer haze was offered and not picked. The round also gives original graphics its few clouds (decision 40) |
 | 46 | Own weather for the Plains, the desert and the islands (decision 43) | **Later, as its own item per biome.** Each gets an authored weather file and a generated dome when that biome is next worked on. Until then they read the borrowed chapter's weather, which is game data and is not copied into the repository. Their lighting and cloud files are their own already |
 | 47 | The hazy afternoon, second round | **One more change:** "River: more sparkle toward the sun". The yellow-green meadows and the dome's painted clouds were offered for change and not picked, so they stand |
+| 48 | The river's sparkle band, third round | **Pass, land the sky.** Whether the fine sparkles shimmer in motion is checked at the controls in the closing batch |
 
 ## ⚠ Read this before implementing anything
 
@@ -235,7 +236,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, the atmosphere
 
-9. ☐ A biome's own sky and light: the hazy afternoon
+9. ☑ A biome's own sky and light: the hazy afternoon
 10. ☐ Morning valley mist, and the sortie's roll
 
 ### Wave E, the models
@@ -1062,30 +1063,79 @@ Subagent captures of forest in one frame may miss streamed cells; confirm in a l
 
 # Wave D, the atmosphere
 
-## D9 ☐ A biome's own sky and light: the hazy afternoon
+## D9 ☑ A biome's own sky and light: the hazy afternoon
 
-**Goal.** A profile can give its biome its own sun, sky, haze and fog, and this biome's default state
-is a warm hazy afternoon in which each ridge pales behind the last, under a few scattered fair-weather
-clouds and no cloud deck (decision 40).
+**Landed.** Every generated biome reads its Enhanced light and its cloud tune from files of its own
+beside its profile, `<biome>_lighting.json` and `<biome>_cloud_shadows.json`, in the shared tables'
+form under the biome's name (decision 43). The shared `lighting.json` and `cloud_shadows.json` are
+unchanged, and the lighting lab and the cloud lab save a biome's retune into the biome's files. The
+Plains', the desert's and the islands' files are copies of the entries they borrowed, so those biomes
+draw as before; their weather and dome stay the borrowed chapter's (decision 46).
 
-**Evidence (confidence: lead-only).** A generated world takes the borrowed chapter's sky and weather
-unchanged, and `BiomeProfile` has no key for them (survey, Sky). #454 asks for a biome's own sky, light
-and weather.
-<TODO: read #454's body; which sky, fog and cloud systems the keys drive (the volumetric clouds and
-their lab, `weather.json`), and what the basic graphics tier shows>
+This biome also names a sky state in its profile (`"sky": { "states": ["afternoon"] }`) and reads
+`appalachia_afternoon_weather.zrd.json`, a weather file in the chapters' reader form: haze of
+`184, 200, 224` from 500 to 8,000 m (Enhanced draws twice the range), thinning between 700 and
+1,200 m of height, a sun 24 degrees up at bearing 166, and two keys of our own, `CLOUD_LAYER`
+(1,900 to 2,700 m) and `SKY_ZENITH`. A state gets a generated dome (`BiomeSky.cs`): a zenith-to-haze
+gradient with a sun glow, and a few painted heaps that draw only while the volumetric pass does not,
+so original graphics has its clouds (decision 40). Under Enhanced the volumetric clouds draw a
+scattered cover of 0.035 from the biome's cloud tune.
 
-**Approach.** Give the profile a sky group that names one or more weather states of its own, each in
-the form the chapters' weather files take, so the existing sky, fog and cloud code draws them and the
-other profiles name none. Tune the afternoon state in the existing labs and save it.
-A biome's weather and lighting are files of its own beside its profile (decision 43), in the chapters'
-form; the shared chapter tables stay as they are, and a lab's retune of a biome saves to the biome's file.
-The sun's disc on calm inland water is a hard bright spot (B5, decisions 25 and 38): soften its
-reflection in `GeneratedWater`'s shader here, with the light this item sets.
+The haze shows the repeated map edge at 16 km, so a border cell's canopy sheet is built once per
+source cell (`GeneratedForest.Copy`) and `MapEdgeExtender` carries it on every edge cell; the hills
+behind the first ridge are forested.
 
-**Model recommendation.** high.
+The river's sun reflection (decisions 38, 45, 47 and 48) is a band of sparkles about the sun's bearing
+from the eye, full within about 2.5 degrees and gone by 10, drawn on the flow picture's cells in both
+tiers; outside the band the water is rough and keeps its colour and sky reflection.
 
-**Verify.** A montage across the ridges at 300 m and down a valley at 80 m against the brief's
-pictures; the user's verdict; a world of each other biome pixel-identical at fixed poses.
+**What later items read.**
+- D10 adds a second name to `sky.states` with its weather file; its Enhanced light goes under the
+  state's name as the mission key in `appalachia_lighting.json`.
+- Nothing picks a state yet: `WorldSpec.Sky` takes the first, and the own-sky branch in `SkyStage`
+  ignores a career sortie's rolled weather mission, so a sortie over this biome flies the afternoon.
+  D10's roll must carry a state name into the spec.
+- The cloud tune is per biome, not per state. Mist with a different cloud cover needs a per-state key.
+- The fog is one colour, one distance ramp and one altitude band. A height-bounded mist over the
+  haze needs new fog keys.
+- A `CLOUD_COVER` band would arm the whiteout and the cloud deck, which decision 40 forbids;
+  `CLOUD_LAYER` only places the scattered clouds.
+- Under `--det` cloud shadows are off; `CloudShadow.PatternStands` keeps the tuned pattern published
+  at no darkness for a sky with a cloud layer, so a `--det` frame shows the tuned cover.
+- The edge's forest sheets share the forest's surface material, which `GeneratedForest.Show` re-bands
+  on a live change of 3D Scenery or Rich vegetation.
+- The water shader is shared by every generated biome's water.
+
+**Verified.** On the merged tree the default unit tier passes (10,082) with the release tier of the
+generated-world, forest, model and career classes (18), and the engine suites `generated-models` and
+`career-zeppelin-heights` with no engine error. The 189-line mesh hash is identical to the rail's
+landing on every line. `EveryBiomeReadsItsSkyFromItsOwnFiles` holds that every profile's files parse,
+that a generated stage resolves to its own files and a chapter to none, that the three copies equal
+the chapter's resolved tune, that this biome's weather file loads with a cloud layer, a zenith and
+no cover band, and that a cloud lab save into a biome's file reads back. Six fixed `--det` frames
+(the islands twice under Enhanced; the Plains, the desert, the islands and C2 under original graphics)
+are pixel-identical before and after. Enhanced frames over C2's sky are not pixel-stable run to run;
+after stays within the spread of two base runs. The user judged the look over three rounds.
+
+**Open.**
+- The user tuned by verdict, not at the controls: the meadows' yellow-green, the sparkle band and the
+  painted clouds are stills. The fine sparkle cells may shimmer in motion; the lever is the facet
+  sample's mip bias in `GeneratedWater`.
+- No picture shows the islands' rivers toward the sun under the changed water shader.
+- The haze is a pale grey-blue. A bluer haze with stronger ridge steps was offered and not picked.
+- The painted clouds are soft blobs, plainer than the volumetric ones, and were not seen from above
+  the cloud layer.
+- No lab save was pressed; the save path is proven by the log's lab lines and the unit round trip.
+- `GeneratedForest.Copy` has no unit test.
+- The edge window grows to 969 built cells with a forest sheet each; its cost is not measured (G20).
+- Not seen in an exported build, in splitscreen, on the Deck or in the headset.
+
+**Original approach (kept for reference).** Give the profile a sky group that names one or more
+weather states of its own, each in the form the chapters' weather files take, so the existing sky,
+fog and cloud code draws them and the other profiles name none. Tune the afternoon state in the
+existing labs and save it. A weather file alone did not make a sky: cloud cover and size live in the
+cloud tune, Enhanced light in the lighting tune, and the dome was chapter art with no key, so the
+state needed a generated dome and two keys of its own.
 
 **⚠ Traps.** A retune made in a lab may not be saved; check the file on disk and the log's lab lines
 before committing on it. The fog's far distance sizes the repeated edge's window, so heavy haze changes

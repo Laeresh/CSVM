@@ -26,6 +26,9 @@ public sealed partial class GeneratedForest : Node3D
     /// <summary>A folder the tour saves each pose's frame to, as name.png.</summary>
     public const string ShotsVar = "CSVM_DEBUG_FOREST_SHOTS";
 
+    /// <summary>The name of a map-edge cell's forest node.</summary>
+    public const string CopyName = "forest";
+
     private const int Hero = 0, Mid = 1, Far = 2, Sparse = 3, L0 = 4, L1 = 5, L2 = 6, Sheet = 7, Litter = 8;
 
     // Leaf litter darkens the ground only this near; the canopy surface closes over it farther out.
@@ -60,6 +63,9 @@ public sealed partial class GeneratedForest : Node3D
     private readonly Tour? _tour;
     private readonly float _x0, _z0, _x1, _z1;
     private readonly HashSet<(int Tier, int X, int Z)> _wanted = new();
+
+    // The map edge's canopy sheets by their source cell's corner, null for a bare cell. A copy shares its source's mesh.
+    private readonly Dictionary<Vector2, ArrayMesh?> _edgeSheets = new();
     private readonly List<(int Tier, int X, int Z)> _keys = new();
     private readonly List<Rect2> _holes = new();
     private readonly Comparison<(int Tier, int X, int Z)> _nearer;
@@ -117,6 +123,27 @@ public sealed partial class GeneratedForest : Node3D
         var forest = new GeneratedForest(grid, cover, Lab.Parse(System.Environment.GetEnvironmentVariable(EnvVar)));
         Log.Info("world", $"generated forest: built in ms={Stopwatch.GetElapsedTime(start).TotalMilliseconds:0}");
         return forest;
+    }
+
+    /// <summary>The canopy sheet over the border cell <paramref name="source"/>, moved by <paramref name="mirror"/> for
+    /// the map edge. The forest then carries on over the repeated ground as far as the haze shows it. Null where the
+    /// cell stands bare.</summary>
+    public Node3D? Copy(Rect2 source, Transform3D mirror)
+    {
+        if (!_edgeSheets.TryGetValue(source.Position, out var mesh))
+        {
+            var built = BuildSurface(Sheet, source.Position.X, source.Position.Y, source.Size.X);
+            _edgeSheets[source.Position] = mesh = built.Uv.Any(u => u.X > 0f) ? SurfaceMesh(built) : null;
+        }
+        return mesh == null ? null : new MeshInstance3D
+        {
+            Name = CopyName,
+            Mesh = mesh,
+            MaterialOverride = _surface ??= SurfaceMaterial(),
+            Transform = mirror,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            GIMode = GeometryInstance3D.GIModeEnum.Disabled,
+        };
     }
 
     /// <inheritdoc/>
@@ -190,6 +217,22 @@ public sealed partial class GeneratedForest : Node3D
     }
 
     private static Vector3 V3(Color c) => new(c.R, c.G, c.B);
+
+    private static ArrayMesh SurfaceMesh(SurfaceCell built)
+    {
+        // Disposed after the call, so the finalizer cannot free the native array while the mesh still reads it.
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = built.Vertices;
+        arrays[(int)Mesh.ArrayType.Normal] = built.Normals;
+        arrays[(int)Mesh.ArrayType.Color] = built.Colours;
+        arrays[(int)Mesh.ArrayType.TexUV] = built.Uv;
+        arrays[(int)Mesh.ArrayType.TexUV2] = built.Lift;
+        arrays[(int)Mesh.ArrayType.Index] = built.Index;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return mesh;
+    }
 
     private static Vector3 V3(IReadOnlyList<float> v) => new(v[0], v[1], v[2]);
 
@@ -671,17 +714,21 @@ public sealed partial class GeneratedForest : Node3D
 
     // One canopy surface cell (worker thread): the ground lifted to the crowns' tops on the level's grid.
     // UV.x carries the forest's density, so the surface frays out where the forest does.
-    private SurfaceCell BuildSurface((int Tier, int X, int Z) key)
+    private SurfaceCell BuildSurface((int Tier, int X, int Z) key) =>
+        BuildSurface(key.Tier, key.X * CellM[key.Tier], key.Z * CellM[key.Tier], CellM[key.Tier]);
+
+    // The surface over a square from (x0, z0) on a level's grid. A map-edge cell's sheet is a level cut to its 1,024 m tile.
+    private SurfaceCell BuildSurface(int tier, float x0, float z0, float size)
     {
         long start = Stopwatch.GetTimestamp();
-        float size = CellM[key.Tier], g = GridM[key.Tier], x0 = key.X * size, z0 = key.Z * size, s = _cover.Spacing;
+        float g = GridM[tier], s = _cover.Spacing;
         int q = (int)(size / g), n = q + 1;
         var height = new float[n * n];
         var lift = new float[n * n];
         var colour = new Color[n * n];
         var redShare = new float[n * n];
         var density = new float[n * n];
-        int window = key.Tier == L0 ? 2 : 1;
+        int window = tier == L0 ? 2 : 1;
         for (int b = 0; b < n; b++)
         {
             for (int a = 0; a < n; a++)
@@ -705,7 +752,7 @@ public sealed partial class GeneratedForest : Node3D
                             best = Math.Max(best, top - (0.22f * mid.Y * (d / r) * (d / r)));
                         sum += top - ground - (0.1f * mid.Y);
                         count++;
-                        float w = key.Tier == L0 ? Math.Max(0.05f, 1f - (d / (r * 1.3f))) : 1f;
+                        float w = tier == L0 ? Math.Max(0.05f, 1f - (d / (r * 1.3f))) : 1f;
                         // A crown's colour is its tint times its own leaves' mean, as the tree draws it. A snag gives the surface none.
                         if (t.Class == "grey")
                             continue;
@@ -720,7 +767,7 @@ public sealed partial class GeneratedForest : Node3D
                     }
                 }
                 // Every level but the sheet keeps the highest dome at its vertex, so a ridge seen edge-on shows a ragged line of crowns.
-                float rise = key.Tier != Sheet && best > float.MinValue ? best - ground : count > 0 ? sum / slots : 0f;
+                float rise = tier != Sheet && best > float.MinValue ? best - ground : count > 0 ? sum / slots : 0f;
                 int at = (b * n) + a;
                 // Narrow stands (a fencerow, brush at an edge) take no surface: the cover is the mask's least over a 10 m cross.
                 density[at] = count == 0 ? 0f : Math.Min(_cover.DensityAt(x, z), Math.Min(Math.Min(_cover.DensityAt(x + 10f, z), _cover.DensityAt(x - 10f, z)),
@@ -729,7 +776,7 @@ public sealed partial class GeneratedForest : Node3D
                 height[at] = ground + lift[at];
                 // The green crowns' mean tint; alpha the turned share, and UV2.y the red share of the turned.
                 var c = weight > 0f ? tint / weight : warm > 0f ? _classMean["green"] : new Color(0.3f, 0.26f, 0.19f);
-                colour[at] = _lab.Tiers ? new Color(TierColours[key.Tier], 0f) : new Color(c.R, c.G, c.B, warm / Math.Max(weight + warm, 1e-3f));
+                colour[at] = _lab.Tiers ? new Color(TierColours[tier], 0f) : new Color(c.R, c.G, c.B, warm / Math.Max(weight + warm, 1e-3f));
                 redShare[at] = warm > 0f ? red / warm : 0f;
             }
         }
@@ -805,21 +852,10 @@ public sealed partial class GeneratedForest : Node3D
 
     private Node3D SurfaceNode((int Tier, int X, int Z) key, SurfaceCell built)
     {
-        // Disposed after the call, so the finalizer cannot free the native array while the mesh still reads it.
-        using var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = built.Vertices;
-        arrays[(int)Mesh.ArrayType.Normal] = built.Normals;
-        arrays[(int)Mesh.ArrayType.Color] = built.Colours;
-        arrays[(int)Mesh.ArrayType.TexUV] = built.Uv;
-        arrays[(int)Mesh.ArrayType.TexUV2] = built.Lift;
-        arrays[(int)Mesh.ArrayType.Index] = built.Index;
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         var node = new MeshInstance3D
         {
             Name = $"s{key.Tier}_{key.X}_{key.Z}",
-            Mesh = mesh,
+            Mesh = SurfaceMesh(built),
             MaterialOverride = _surface ??= SurfaceMaterial(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             GIMode = GeometryInstance3D.GIModeEnum.Disabled,
@@ -827,6 +863,7 @@ public sealed partial class GeneratedForest : Node3D
         node.SetMeta("tris", built.Index.Length / 3);
         return node;
     }
+
 
     // The canopy surface: the baked tile's leaves under the tree-tint field, lit by the trees' own vegetation sun term on the
     // tile's height normal. Over the middle band it dithers in crown by crown as the middle trees go.

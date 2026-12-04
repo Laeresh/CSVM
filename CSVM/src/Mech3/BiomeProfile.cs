@@ -29,6 +29,9 @@ public sealed record BiomeProfile
     /// <summary>The sea layout of an island world: the border all sea and several islands in it.</summary>
     public const string Archipelago = "archipelago";
 
+    /// <summary>A biome's own lighting table and cloud shadow table (<see cref="SkyFile"/>), each in the shared table's form.</summary>
+    public const string LightingFile = "lighting.json", CloudShadowFile = "cloud_shadows.json";
+
     private const string FileSuffix = "_profile.json";
 
     // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
@@ -139,6 +142,8 @@ public sealed record BiomeProfile
 
     public required ForestTune Forest { get; init; }
 
+    public required SkyTune Sky { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -149,6 +154,10 @@ public sealed record BiomeProfile
 
     /// <summary>The profile file of <paramref name="biome"/> in <see cref="Folder"/>.</summary>
     public static string FileOf(string biome) => $"{Folder}/{biome}{FileSuffix}";
+
+    /// <summary>One of <paramref name="biome"/>'s own sky files beside its profile, <c>&lt;biome&gt;_&lt;file&gt;</c>: its
+    /// <c>lighting.json</c>, its <c>cloud_shadows.json</c>, and a <c>&lt;state&gt;_weather.zrd.json</c> a state.</summary>
+    public static string SkyFile(string biome, string file) => $"{Folder}/{biome.ToLowerInvariant()}_{file}";
 
     /// <summary>Puts <paramref name="profile"/> in place of its biome's read profile, so every later <see cref="Named"/>
     /// reader (the next solve, the next session build, a career's sites) lays it. The biome lab's apply.</summary>
@@ -178,6 +187,10 @@ public sealed record BiomeProfile
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
+        }
+        if (p.Sky.States.Any(s => s.Length == 0) || p.Sky.States.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.Sky.States.Count)
+        {
+            throw new JsonException("a sky state has a name of its own");
         }
 
         return p;
@@ -1103,5 +1116,13 @@ public sealed record BiomeProfile
         public required IReadOnlyList<float> SurfaceTint { get; init; }
         public required float LitterDark { get; init; }
         public required float CutPale { get; init; }
+    }
+
+    /// <summary>The biome's own weather states by name, each a weather file beside the profile (<see cref="SkyFile"/>).
+    /// A state stands in for the borrowed chapter's sky, fog, sun and clouds. The first is the one a stage flies. No
+    /// state keeps the chapter's weather. The files are read in docs/generated-biomes.md.</summary>
+    public sealed record SkyTune
+    {
+        public required IReadOnlyList<string> States { get; init; }
     }
 }

@@ -382,7 +382,11 @@ void fragment() {{
     float trail = smoothstep(0.9, 0.98, f1.r) * rapid * (1.0 - churned) * 0.8;
     float foam = max(onrapid * churned * broken, trail) * (1.0 - tongue) * (1.0 - eddy) * smoothstep(0.0, 0.3, depth);
     foam = max(foam, smoothstep(0.55, 0.85, texture(foam_tex, q2 * 2.0).g) * riffle * 0.5 * smoothstep(0.0, 0.25, depth));
-    col = mix(col, col * 0.6, max(tongue, eddy) * onrapid);" + (rich ? $@"
+    col = mix(col, col * 0.6, max(tongue, eddy) * onrapid);
+    // The sun's path lies within a few degrees of its bearing from the eye. A high sun has no bearing to keep to.
+    float sun_path = smoothstep(0.985, 0.999, dot(normalize(v_world.xz - CAMERA_POSITION_WORLD.xz), normalize(csky_sun_dir.xz + vec2(1e-5))) + 2.0 * smoothstep(0.5, 0.9, csky_sun_dir.y));
+    // The facets keep their contrast three mip levels further out, so the far band is sparkles and not a sheen.
+    float facet = texture(foam_tex, q1 * vec2(0.5, 1.0), -3.0).g;" + (rich ? $@"
     // Rocks break the surface along each ledge outside its chute, few elsewhere; white water piles round each one.
     float ledge_rock = (1.0 - smoothstep(2.0, 9.0, abs(below))) * step(0.28, chute);
     float keep = 0.06 * (f1.r - 0.5) + 0.1 * ledge_rock - 0.075 - (1.0 - onrapid) - step(edge, 1.5) - creek;
@@ -416,11 +420,12 @@ void fragment() {{
     alpha = max(alpha, rock);
     EMISSION = refl * fres * (1.0 - foam) * (1.0 - rock);
     alpha = max(alpha, fres * smoothstep(-0.3, 0.1, depth));
-    ROUGHNESS = mix(mix(0.03, 0.14, wind), 0.7, max(foam, rock));
+    // The sun glints off the ripples' facets in a band toward it; the water beside the band keeps its colour.
+    ROUGHNESS = mix(mix(0.9, 0.32, sun_path * smoothstep(0.53, 0.6, facet)), 0.7, max(foam, rock));
     SPECULAR = {F(SceneBuilder.WaterSpecular)};" : $@"
     col *= mix(0.85, 1.15, f1.g);
-    // Rough enough that flat water spreads the sun's highlight instead of drawing a disc.
-    ROUGHNESS = mix(0.5, 0.8, foam);
+    // The same broken band without a normal map: the flow picture's cells stand in for the facets.
+    ROUGHNESS = mix(mix(1.0, 0.24, sun_path * smoothstep(0.52, 0.6, facet)), 0.8, foam);
     SPECULAR = {F(SceneBuilder.WaterSpecular)};
     EMISSION = csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12 * (1.0 - foam);") + $@"
     col = mix(col, vec3(0.62, 0.65, 0.64), foam);

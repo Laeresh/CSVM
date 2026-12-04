@@ -130,5 +130,6 @@
     "grade": [0.88, 1, 0.95, 0.8], "light": [2.8, 0.45, 0.2, 0.8], "bark": [1.35, 1.2, 1.05], "facing": 0.3, "snag_shade": 0.7,
     "bump": 0.35, "tile_gain": 1.18, "tile_metres": 96, "crown_metres": 7.5, "sheen": 0.3, "sink": 0.35,
     "surface_tint": [1.04, 1, 0.94], "litter_dark": 0.5, "cut_pale": 1.2
-  }
+  },
+  "sky": { "states": ["afternoon"] }
 }

@@ -1,0 +1,24 @@
+{
+  "ISLANDS": {
+    "ZONE1": {
+      "sun_energy": 1.2,
+      "ambient_energy": 1.25,
+      "ambient_b": 0.99,
+      "sky_g": 1.07,
+      "sky_b": 1.16,
+      "gi": {
+        "sun_energy": 1.56,
+        "ambient_energy": 1.07,
+        "cloud_r": 0.99,
+        "exposure": 1.01,
+        "shadow_softness": 1.05,
+        "shadow_strength": 0.9,
+        "sdfgi_energy": 1,
+        "ambient_floor": 0.1
+      },
+      "clouds": {
+        "god_rays": 0
+      }
+    }
+  }
+}

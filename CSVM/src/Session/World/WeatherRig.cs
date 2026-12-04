@@ -784,7 +784,7 @@ public sealed class WeatherRig
         if (!_tuned.TryGetValue(zone, out var tune))
         {
             var layers = LightingTable.ActiveLayers(VolumetricCloudsSetting.Enabled, GlobalIlluminationSetting.Enabled);
-            _tuned[zone] = tune = Lighting.For(_spec.World.Chapter, _weatherMission ?? _spec.World.Mission, zone, layers);
+            _tuned[zone] = tune = Lighting.For(_spec.World.SkyChapter, _weatherMission ?? _spec.World.SkyMission, zone, layers);
         }
         return tune;
     }
@@ -1596,11 +1596,11 @@ public sealed class WeatherRig
     private void LoadWeather(ZrdrSet missionZrdr, IReadOnlyList<HorizonZone> horizonZones)
     {
         _weather = WeatherState.Load(missionZrdr);
-        _lighting ??= LightingTable.Load();
+        _lighting ??= LightingTable.Load(_spec.World.SkyFile(Mech3.BiomeProfile.LightingFile) ?? LightingTable.DefaultPath);
         _tuned.Clear();
         if (_weatherMission != null)
             Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} flies {_weatherMission}'s weather.json{(_weather == null ? " (absent)" : "")}, the career contract's roll; the Enhanced tune reads {_spec.World.Chapter}/{_weatherMission}, the night flag {_spec.World.Chapter}/{_spec.World.Mission}");
-        Moonlit = _weather != null && _lighting.Night(_spec.World.Chapter, _spec.World.Mission);
+        Moonlit = _weather != null && _lighting.Night(_spec.World.SkyChapter, _spec.World.SkyMission);
         if (Moonlit)
         {
             _weather!.SetMoonlit(true);

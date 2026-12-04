@@ -1,0 +1,28 @@
+{
+  "APPALACHIA": {
+    "ZONE1": {
+      "sun_energy": 1.8,
+      "sun_r": 1.05,
+      "sun_g": 1.27,
+      "sun_b": 1.05,
+      "ambient_energy": 0.7,
+      "sky_r": 1.01,
+      "grade_saturation": 1.15,
+      "shadow_distance": 4,
+      "gi": {
+        "sun_g": 1.27,
+        "sun_b": 1.05,
+        "sky_r": 1,
+        "sky_b": 1.06,
+        "white": 6.1,
+        "shadow_softness": 0.95,
+        "normal_bias": 1.2,
+        "split2": 0.115,
+        "sdfgi_energy": 1
+      },
+      "clouds": {
+        "god_rays": 1.11
+      }
+    }
+  }
+}

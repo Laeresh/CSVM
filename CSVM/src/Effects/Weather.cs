@@ -27,6 +27,12 @@ public sealed class WeatherState
     /// <summary>The ambient half of <see cref="DefaultDiffuse"/>'s pair.</summary>
     public const float DefaultAmbient = 0.5f;
 
+    /// <summary>The remake's own weather key: a cloud layer's bottom and top, metres, with no whiteout band.</summary>
+    public const string CloudLayerKey = "CLOUD_LAYER";
+
+    /// <summary>The remake's own weather key: the sky's colour overhead on a biome's own dome.</summary>
+    public const string ZenithKey = "SKY_ZENITH";
+
     // A no-op fog (nothing fades) for missions/zones without a FOG_RANGES: near/far so far out
     // that smoothstep is 0 across the whole world. WorldLight 1 = fullbright (no darkening).
     internal const float SunIncidence = 0.46f;
@@ -57,6 +63,13 @@ public sealed class WeatherState
     public float CloudThickness { get; private set; }
 
     public bool HasCloudBand => CloudTop > CloudBottom;
+
+    /// <summary>The altitudes scattered clouds stand between where the weather has no band: a biome's own sky
+    /// (<c>BiomeSky</c>) names them under <see cref="CloudLayerKey"/>. No shipped weather.json does, so null there.</summary>
+    public (float Bottom, float Top)? CloudLayer { get; private set; }
+
+    /// <summary>The sky's colour overhead on a biome's own dome (<c>BiomeSky</c>), under <see cref="ZenithKey"/>. Null in a shipped weather.json.</summary>
+    public Color? Zenith { get; private set; }
 
     /// <summary>The cloud band's midpoint: the altitude the fully-opaque core is centred on
     /// (<see cref="WhiteoutAmount"/>) and the altitude the deck's ceiling/floor regime flips at
@@ -129,6 +142,9 @@ public sealed class WeatherState
             w.CloudTopColor = ParseColor(ListAfter(cc, "TOP_COLOR"));
             w.CloudBottomColor = ParseColor(ListAfter(cc, "BOTTOM_COLOR"));
         }
+        if (dict.List(CloudLayerKey) is { Count: >= 2 } layer && layer[0] is float layerBottom && layer[1] is float layerTop)
+            w.CloudLayer = (layerBottom, layerTop);
+        w.Zenith = ParseColor(dict.List(ZenithKey));
         if (dict.List("WIND") is { } wind)
         {
             w.WindStatic = Vec3After(wind, "STATIC_VELOCITY");

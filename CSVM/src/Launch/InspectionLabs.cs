@@ -408,8 +408,8 @@ internal sealed class InspectionLabs
         var spec = _in.Spec;
         if (!spec.Kind.Freecam || weather == null || weather.ZoneNames.Count == 0)
             return;
-        string? savePath = LightingTable.SourceTreePath();
-        _in.WorldRoot.AddChild(new LightingLab(spec.World.Chapter.ToUpperInvariant(), spec.World.Mission.ToUpperInvariant(),
+        string? savePath = LightingTable.SourceTreePath(spec.World.SkyFile(BiomeProfile.LightingFile) ?? LightingTable.DefaultPath);
+        _in.WorldRoot.AddChild(new LightingLab(spec.World.SkyChapter.ToUpperInvariant(), spec.World.SkyMission.ToUpperInvariant(),
             weather, _in.Camera, savePath, AirframeRegistry.Shared.All.Select(a => a.Node).ToArray(), spec.Aircraft.PlaneName,
             plane => ParkedProp(state, livery, plane).Model)
         {
@@ -427,8 +427,8 @@ internal sealed class InspectionLabs
     {
         if (!_in.Spec.Kind.Freecam)
             return;
-        string? savePath = CloudShadowChapters.SourceTreePath();
-        _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.World.Chapter.ToUpperInvariant(), savePath)
+        string? savePath = CloudShadowChapters.SourceTreePath(_in.Spec.World.SkyFile(BiomeProfile.CloudShadowFile) ?? CloudShadowChapters.DefaultPath);
+        _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.World.SkyChapter.ToUpperInvariant(), savePath)
         {
             SetVolumetric = setVolumetric,
         });

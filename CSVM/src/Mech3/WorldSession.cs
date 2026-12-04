@@ -52,6 +52,9 @@ public sealed class WorldSession
     /// <summary>A generated world's trees (<see cref="GeneratedTrees"/>), null where its profile stands none.</summary>
     public GeneratedTrees? Trees { get; private set; }
 
+    /// <summary>A generated world's forest cover (<see cref="GeneratedForest"/>), null where its profile lays none.</summary>
+    public GeneratedForest? Forest { get; private set; }
+
     /// <summary>A generated world's destructible models (<see cref="GeneratedModels"/>), null where none stands.</summary>
     public GeneratedModels? Models { get; private set; }
 
@@ -268,8 +271,9 @@ public sealed class WorldSession
         if (s.Trees != null)
             root.AddChild(s.Trees.Root);
         // A generated world's forest cover, render-side, where its profile lays one.
-        if (GeneratedForest.Create(gamez) is { } forest)
-            root.AddChild(forest);
+        s.Forest = GeneratedForest.Create(gamez);
+        if (s.Forest != null)
+            root.AddChild(s.Forest);
         // A generated world's farm fences and cattle pens, scenery built once.
         if (GeneratedFences.Create(gamez) is { } fences)
             root.AddChild(fences);

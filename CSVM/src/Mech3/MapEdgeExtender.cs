@@ -123,6 +123,7 @@ public sealed partial class MapEdgeExtender : Node3D
     // The canopy clumps and a generated world's stones each live cell copies from its source cell, null while none stand.
     private CanopyClumps.Field? _clumps;
     private GeneratedStones? _stones;
+    private GeneratedForest? _forest;
 
     // Whether the live copies draw the Rich variant, so a live Vegetation Quality move rebuilds them.
     private bool _rich = VegetationQualitySetting.RichOn;
@@ -490,6 +491,10 @@ public sealed partial class MapEdgeExtender : Node3D
         Recopy(GeneratedStones.CopyName, stones is { } s ? s.Copy : null);
     }
 
+    /// <summary>A generated world's forest, whose canopy sheet each cell built from here on copies past the edge. Set
+    /// before the first <see cref="Update(Vector3)"/>; null for none.</summary>
+    public void SetForest(GeneratedForest? forest) => _forest = forest;
+
     /// <summary>Builds the extender for a world, or null when it carries no usable area/partition
     /// grid. <paramref name="clutter"/> lets the extension grow the same decorations the map
     /// grows, matching the original's continued-terrain clutter.</summary>
@@ -674,6 +679,8 @@ public sealed partial class MapEdgeExtender : Node3D
             AddCopy(cell, ix, iz, _clumps is { } clumps ? clumps.Copy : null);
             AddCopy(cell, ix, iz, _stones is { } stones ? stones.Copy : null);
         }
+        // The forest's sheet goes on the ground-only rings too: it is what the haze shows of them.
+        AddCopy(cell, ix, iz, _forest is { } forest ? forest.Copy : null);
         if (_tinted)
             ApplyTint(cell, ix, iz);
         return cell;

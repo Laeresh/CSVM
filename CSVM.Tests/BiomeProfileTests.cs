@@ -4,7 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Session.World;
+using CSVM.Spec;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -154,5 +158,62 @@ public class BiomeProfileTests
         var edited = desert.With("swell.depth", 30).With("stones.scree_per_ha", 120.5);
         Assert.Equal(new[] { "swell.depth 25 -> 30", "stones.scree_per_ha 100 -> 120.5" }, BiomeProfile.Changes(desert, edited));
         Assert.Empty(BiomeProfile.Changes(desert, BiomeProfile.Load(DesertPath)));
+    }
+
+    /// <summary>Every generated biome reads its lighting and cloud shadow tunes from files of its own, never from the
+    /// shared tables. A biome naming no state starts as a copy of the chapter it borrows. Appalachia's state is a
+    /// weather file of its own: one zone, no whiteout band, a cloud layer, a zenith and a light facing its sun.</summary>
+    [Fact]
+    public void EveryBiomeReadsItsSkyFromItsOwnFiles()
+    {
+        string data = Path.Combine(TestData.RepoRoot, "CSVM", "data");
+        var sharedLight = LightingTable.Parse(File.ReadAllText(Path.Combine(data, "lighting.json")));
+        var sharedCloud = CloudShadowChapters.Parse(File.ReadAllText(Path.Combine(data, "cloud_shadows.json")));
+        Assert.Null(SessionSpec.Parse(new[] { "--chapter=C2" }).World.SkyFile(BiomeProfile.LightingFile));
+        foreach (string biome in BiomeProfile.Known)
+        {
+            var world = SessionSpec.Parse(new[] { $"--stage=generated:{biome},1" }).World;
+            string key = biome.ToUpperInvariant();
+            string lightFile = world.SkyFile(BiomeProfile.LightingFile)!, cloudFile = world.SkyFile(BiomeProfile.CloudShadowFile)!;
+            Assert.Equal((key, BiomeProfile.SkyFile(biome, "lighting.json"), BiomeProfile.SkyFile(biome, "cloud_shadows.json")), (world.SkyChapter, lightFile, cloudFile));
+            var light = LightingTable.Parse(File.ReadAllText(lightFile));
+            var cloud = CloudShadowChapters.Parse(File.ReadAllText(cloudFile));
+            Assert.Empty(light.Warnings);
+            Assert.Empty(cloud.Warnings);
+            Assert.NotEmpty(light.ChapterFields(key, "zone1"));
+            // A cloud lab save into the biome's file keeps its tune under the biome's key.
+            string saved = CloudShadowChapters.WithEntry(File.ReadAllText(cloudFile), key, cloud.For(key, clouds: true), clouds: true);
+            Assert.Equal(cloud.For(key, clouds: true), CloudShadowChapters.Parse(saved).For(key, clouds: true));
+            // The shared tables file nothing under a biome's name.
+            Assert.Empty(sharedLight.ChapterFields(key, "zone1"));
+            Assert.Equal(CloudShadowPattern.Tune.Default, sharedCloud.For(key));
+            if (world.Sky != null)
+            {
+                continue;
+            }
+
+            Assert.Equal(world.Mission, world.SkyMission);
+            Assert.Equal(sharedLight.For(world.Chapter, world.Mission, "zone1", LightingTable.Layers), light.For(key, world.SkyMission, "zone1", LightingTable.Layers));
+            Assert.Equal(sharedLight.For(world.Chapter, world.Mission, "zone1"), light.For(key, world.SkyMission, "zone1"));
+            Assert.Equal((sharedCloud.For(world.Chapter), sharedCloud.For(world.Chapter, clouds: true)), (cloud.For(key), cloud.For(key, clouds: true)));
+        }
+
+        var own = SessionSpec.Parse(new[] { "--stage=generated:appalachia,1" }).World;
+        Assert.Equal(("C2", "afternoon", "AFTERNOON"), (own.Chapter, own.Sky, own.SkyMission));
+        Assert.Equal(new[] { "afternoon" }, BiomeProfile.Known.SelectMany(b => BiomeProfile.Named(b)!.Sky.States));
+        var weather = WeatherState.Load(BiomeSky.Weather("appalachia", own.Sky!))!;
+        Assert.Equal(new[] { "zone1" }, weather.ZoneNames);
+        Assert.False(weather.HasCloudBand);
+        Assert.NotNull(weather.Zenith);
+        var zone = weather.Zone("zone1");
+        Assert.True(zone.FogFar > zone.FogNear && zone.FogHigh > zone.FogLow && weather.CloudLayer is { } layer && layer.Top > layer.Bottom);
+        var facing = WeatherRig.OrientationToward(BiomeSky.SunDirection(zone));
+        Assert.Equal(zone.SunOrientation.X, facing.X, 4);
+        Assert.Equal(1f, Mathf.Cos(zone.SunOrientation.Y - facing.Y), 4);
+
+        // The biome lab's save leaves the states as written, and a state with no name is refused.
+        string text = File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia_profile.json"));
+        Assert.Equal(text, BiomeProfile.Write(text, BiomeProfile.Parse(text)));
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace("\"afternoon\"", "\"\"")));
     }
 }

@@ -243,9 +243,19 @@ internal sealed class SkyStage
         // The horizon's zone children go in with the mission's weather. The zone the fog and the
         // dome share is picked from both, since three chapters ship an empty zone2. A career sortie
         // reads its rolled weather from another mission folder of the same world.
-        var weatherZrdr = state.WeatherMission is { } rolled ? state.Data.LoadMissionZrdr(_spec.World.Chapter, rolled) : state.MissionZrdr;
-        weather.Build(weatherZrdr, _rigs, builder.HorizonZones(),
-            activeZone => BuildDomes(builder, activeZone), state.WeatherMission);
+        if (_spec.World.Sky is { } sky)
+        {
+            // A biome's own state stands in for the chapter's weather.json and horizon, and for a career sortie's roll.
+            var own = BiomeSky.Weather(_spec.World.GeneratedBiome!, sky);
+            Log.Info("world", $"sky state: {own.Archive}, the biome's own weather and dome in place of {_spec.World.Chapter}'s");
+            weather.Build(own, _rigs, Array.Empty<HorizonZone>(), zone => BuildBiomeDomes(weather.Mission!, zone));
+        }
+        else
+        {
+            var weatherZrdr = state.WeatherMission is { } rolled ? state.Data.LoadMissionZrdr(_spec.World.Chapter, rolled) : state.MissionZrdr;
+            weather.Build(weatherZrdr, _rigs, builder.HorizonZones(),
+                activeZone => BuildDomes(builder, activeZone), state.WeatherMission);
+        }
         if (_fogStateBeforeWeather is { } heldFog)
         {
             _fogStateBeforeWeather = null;
@@ -300,6 +310,23 @@ internal sealed class SkyStage
             foreach (var d in built)
                 parts.Add($"{d.Node.Name} (zone_id {d.ZoneId})");
             Log.Info("world", $"horizon: {built.Count} dome(s) per rig, {string.Join(", ", parts)}{(built.Count > 1 ? "; shown by camera weather state" : "")}");
+        }
+    }
+
+    // A biome's own sky: one dome per rig at the far plane's fraction, anchored as a chapter's domes are.
+    private void BuildBiomeDomes(WeatherState sky, string zone)
+    {
+        foreach (var rig in _rigs)
+        {
+            var dome = BiomeSky.Dome(sky, zone);
+            dome.Scale = Vector3.One * (_camera.Far * HorizonFarFraction);
+            var anchor = new Node3D { Name = "horizon" };
+            anchor.AddChild(dome);
+            rig.HorizonDomes.Add(new HorizonDome(dome, -1));
+            if (rig.VisualLayer != 0)
+                SplitScreen.SetVisualLayer(anchor, rig.VisualLayer);
+            _worldRoot.AddChild(anchor);
+            rig.Horizon = anchor;
         }
     }
 
