@@ -424,7 +424,7 @@ public static class GeneratedSettlements
         }
 
         // A barn's approach along v from its middle, 40 m across, out to reach: clear ground no higher than 4 m over the
-        // barn's floor. Past the barn no track comes within 8 m.
+        // barn's floor. No track comes within 8 m of a sample, so none crosses under the barn either.
         public bool Approach(Frame f, float reach, float inside)
         {
             float w = HalfOf("big_barn").X;
@@ -435,9 +435,8 @@ public static class GeneratedSettlements
                 {
                     var p = f.At(a, t);
                     var (qx, qz) = ((int)MathF.Floor((p.X - _low.X) / Q), (int)MathF.Floor((p.Y - _low.Y) / Q));
-                    bool under = MathF.Abs(t) <= inside;
                     if (qx < _border || qz < _border || qx >= _g.Quads - _border || qz >= _g.Quads - _border || !_g.SettleClear(qx, qz)
-                        || _g.HeightAt(p.X, p.Y) > low + 4f || (!under && TrackNear(_g, p, 8f)))
+                        || _g.HeightAt(p.X, p.Y) > low + 4f || TrackNear(_g, p, 8f))
                         return false;
                 }
             }

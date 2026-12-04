@@ -51,6 +51,16 @@ public sealed class GeneratedRail
     // Metres over the river's water the viaduct carries the line at the crossing, and its span's least and most length.
     private const float ViaductAbove = 18f, ViaductMin = 150f, ViaductMax = 400f;
 
+    // The depth under the formation an open route's viaduct reaches somewhere along it, metres: the kit's springing and a
+    // short pier. There an arch reads as a bridge, not as an arcade standing on the ground.
+    private const float ViaductDeep = 25f;
+
+    // The most metres of viaduct and tunnel an open route may need. Land that asks more, or a viaduct deeper than the kit's piers reach, lays no rail.
+    private const float OpenSpansMost = 1200f;
+
+    // The passes of a three-point mean that round an open route's changes of grade into vertical curves of about 200 m.
+    private const int VerticalPasses = 40;
+
     // Metres over the water through a gap, and how far inside the gap floor's edge the formation's edge keeps. The inset
     // lets the 64 m ground carry the bench without notching the wall.
     private const float GapAbove = 6f, GapInset = 48f;
@@ -172,6 +182,19 @@ public sealed class GeneratedRail
         return rail.Plan(river, ridges, h) ? rail : null;
     }
 
+    /// <summary>Lays a rail across open country with no river (<see cref="RailRoute"/>) and grades the solved heights
+    /// <paramref name="h"/> to its formation. A wash it crosses is bridged, a fill deeper than a viaduct's springing is a
+    /// viaduct's span. Null where every route is barred or needs more than OpenSpansMost of viaduct and tunnel.</summary>
+    internal static GeneratedRail? LayOpen(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune tune, float[] h)
+    {
+        if (RailRoute.Plan(grid, lines, tune, h, grid.HalfExtent - grid.BorderMetres - EndMargin) is not { } route)
+        {
+            return null;
+        }
+        var rail = new GeneratedRail(grid, lines, tune);
+        return rail.PlanOpen(route, h) ? rail : null;
+    }
+
     // The radius of the circle through three points, metres; infinite on a straight.
     internal static float Radius(Vector2 a, Vector2 b, Vector2 c)
     {
@@ -228,6 +251,23 @@ public sealed class GeneratedRail
     private static Vector2 Direction(IReadOnlyList<Vector2> p, int k) => (p[Math.Min(k + 1, p.Count - 1)] - p[Math.Max(k - 1, 0)]).Normalized();
 
     private static float Heading(Vector2 d) => Mathf.RadToDeg(MathF.Atan2(d.Y, d.X));
+
+    // Each run of the points 0 to count - 1 over which `inside` holds, first to last.
+    private static List<(int From, int To)> Runs(int count, Func<int, bool> inside)
+    {
+        var runs = new List<(int, int)>();
+        for (int k = 0, start = -1; k <= count; k++)
+        {
+            bool on = k < count && inside(k);
+            start = on && start < 0 ? k : start;
+            if (!on && start >= 0)
+            {
+                runs.Add((start, k - 1));
+                start = -1;
+            }
+        }
+        return runs;
+    }
 
     private GeneratedLines.Nearby Project(int k, Vector2 q)
     {
@@ -462,8 +502,147 @@ public sealed class GeneratedRail
             _viaducts.Add(SpanOf(ks, ke, mid.Water, mid.Width));
         }
 
-        // A tunnel: each run with more than the tunnel depth of ground over the grade. It reaches out to its portals, where
-        // the cut is a third of that.
+        AddTunnels(p, y, alongs, h);
+        Grade(h);
+        foreach (var (creek, along, creekAlong) in creekCrossings.Where(c => !Unbuilt(c.Along)))
+        {
+            AddBridge(creek, along, creekAlong);
+        }
+        LaySidings();
+        return true;
+    }
+
+    // The open route's line from its planned points. It is graded over its washes on bridges, levelled at its sidings and
+    // carried over deep ground on a viaduct. Its tunnels, earthwork and sidings follow as the river's line has them.
+    private bool PlanOpen(List<Vector2> p, float[] h)
+    {
+        int count = p.Count;
+        var alongs = new float[count];
+        for (int k = 1; k < count; k++)
+        {
+            alongs[k] = alongs[k - 1] + p[k].DistanceTo(p[k - 1]);
+        }
+        var g = p.Select(q => _lines.Ground(h, q.X, q.Y)).ToArray();
+        var bed = p.Select(q => _grid.Bed(q.X, q.Y)).ToArray();
+        var washes = Runs(count, k => bed[k] > RailRoute.WashBed);
+
+        // A wash's bridge stands its clearance and a girder's depth over the wash's floor.
+        var low = new float[count];
+        foreach (var (ks, ke) in washes)
+        {
+            float floor = Enumerable.Range(ks, ke - ks + 1).Min(k => g[k]) + _t.RailBridgeClear + 1.5f;
+            for (int k = ks; k <= ke; k++)
+            {
+                low[k] = floor;
+            }
+        }
+        var y = RailRoute.Profile(g, bed.Select(b => b > RailRoute.WashBed ? 0.05f : 1f).ToArray(), low, Step, _t.RailGrade);
+        var level = LevelSidings(p, alongs, g, y, washes);
+        // A vertical curve at each change of grade: the drawn ground's samples cannot follow a sharp sag, which would bury the track.
+        for (int pass = 0; pass < VerticalPasses; pass++)
+        {
+            var was = (float[])y.Clone();
+            for (int k = 1; k + 1 < count; k++)
+            {
+                y[k] = level.Any(r => k >= r.From && k <= r.To) ? was[k] : (was[k - 1] + was[k] + was[k + 1]) / 3f;
+            }
+        }
+        Limit(y, alongs, _t.RailGrade);
+
+        // A run standing more than a viaduct's depth over the ground, ViaductDeep at its deepest and two bays long, is a
+        // viaduct's span. Its grade runs straight from end to end, as the kit's bays need.
+        var spans = Runs(count, k => y[k] - g[k] > RailRoute.SpanDepth)
+            .Where(r => alongs[r.To] - alongs[r.From] >= (2f * SetPieceKit.Pitch) + (2f * SetPieceKit.AbutmentBack)
+                && Enumerable.Range(r.From, r.To - r.From + 1).Max(k => y[k] - g[k]) >= ViaductDeep).ToList();
+        foreach (var (ks, ke) in spans)
+        {
+            for (int k = ks + 1; k < ke; k++)
+            {
+                y[k] = Mathf.Lerp(y[ks], y[ke], (alongs[k] - alongs[ks]) / (alongs[ke] - alongs[ks]));
+            }
+        }
+        for (int k = 0; k < count; k++)
+        {
+            _points.Add(new GeneratedLines.LinePoint(p[k], y[k], _t.RailFormation, Direction(p, k), alongs[k], 0f, false));
+        }
+        Line = new GeneratedLines.Line(_lines.All.Count, GeneratedLines.LineKind.Rail, _points, -1, 0f);
+        Index();
+        foreach (var (ks, ke) in spans)
+        {
+            var under = Enumerable.Range(ks, ke - ks + 1).ToList();
+            float deep = under.Count(k => y[k] - g[k] >= ViaductDeep) * Step;
+            _viaducts.Add(SpanOf(ks, ke, under.Min(k => g[k]), deep));
+        }
+        AddTunnels(p, y, alongs, h);
+        if (_viaducts.Concat(_tunnels).Sum(s => s.To - s.From) > OpenSpansMost || _viaducts.Any(v => MathF.Max(v.Start.Y, v.End.Y) - v.Water > RailRoute.SpanMost))
+        {
+            return false;
+        }
+        foreach (var (ks, ke) in washes.Where(r => !Unbuilt(alongs[r.From]) && !Unbuilt(alongs[r.To])))
+        {
+            AddWashBridge(alongs[ks], alongs[ke]);
+        }
+        Grade(h);
+        LaySidings();
+        return true;
+    }
+
+    // Levels the line over up to SidingsMax sites where LaySidings will look for sidings. Each is a straight reach clear of
+    // washes and deep ground, rising no more than the ruling grade end to end. Each is set to its mean height; the reaches are returned.
+    private List<(int From, int To)> LevelSidings(List<Vector2> p, float[] alongs, float[] g, float[] y, List<(int From, int To)> washes)
+    {
+        int count = p.Count, ease = (int)(200f / Step);
+        float end = alongs[^1];
+        var picks = new List<(float Slope, int From, int To)>();
+        for (int k = ease + 4; k < count; k += 4)
+        {
+            float length = Mathf.Lerp(_t.SidingMin, _t.SidingMax, _grid.Hash(_grid.Seed, 3 + k, 850));
+            float from = alongs[k], to = from + length + (2f * Turnout);
+            int km = Array.FindIndex(alongs, a => a >= to);
+            if (to > end - 400f || from < 400f || km < 0 || km + ease >= count)
+            {
+                continue;
+            }
+            bool straight = Enumerable.Range(k, km - k + 1).All(m => m < 4 || m + 4 >= count || Radius(p[m - 4], p[m], p[m + 4]) > 1500f);
+            bool clear = !washes.Any(w => alongs[w.To] > from - 300f && alongs[w.From] < to + 300f)
+                && !Enumerable.Range(Math.Max(0, k - ease), Math.Min(count, km + ease + 1) - Math.Max(0, k - ease)).Any(m => y[m] - g[m] > 10f);
+            float slope = MathF.Abs(y[km] - y[k]) / (to - from);
+            if (straight && clear && slope <= _t.RailGrade)
+            {
+                picks.Add((slope, k, km));
+            }
+        }
+        var laid = new List<int>();
+        var reaches = new List<(int From, int To)>();
+        // Reaches under half the grade first, up to the most sidings; steeper ones only to make up the fewest.
+        foreach (var (slope, k, km) in picks.OrderBy(q => q.Slope))
+        {
+            if (laid.Count >= (slope <= 0.5f * _t.RailGrade ? _t.SidingsMax : _t.SidingsMin))
+            {
+                break;
+            }
+            if (laid.Any(m => MathF.Abs(alongs[m] - alongs[k]) < 2000f))
+            {
+                continue;
+            }
+            float level = Enumerable.Range(k, km - k + 1).Average(m => y[m]);
+            for (int m = 0; m < count; m++)
+            {
+                // The line is held within the grade's cone of the level reach, which keeps it within the grade throughout.
+                float off = _t.RailGrade * (m < k ? alongs[k] - alongs[m] : m > km ? alongs[m] - alongs[km] : 0f);
+                y[m] = Math.Clamp(y[m], level - off, level + off);
+            }
+            laid.Add(k);
+            reaches.Add((k, km));
+        }
+        return reaches;
+    }
+
+    // A tunnel: each run with more than the tunnel depth of ground over the grade. It reaches out to its portals, where
+    // the cut is a third of that.
+    private void AddTunnels(IReadOnlyList<Vector2> p, float[] y, float[] alongs, float[] h)
+    {
+        int count = p.Count;
         var depth = p.Select((q, k) => _lines.Ground(h, q.X, q.Y) - y[k]).ToArray();
         for (int k = 0; k < count; k++)
         {
@@ -482,14 +661,26 @@ public sealed class GeneratedRail
             }
             _tunnels.Add(SpanOf(ks, ke, 0f, 0f));
         }
+    }
 
-        Grade(h);
-        foreach (var (creek, along, creekAlong) in creekCrossings.Where(c => !Unbuilt(c.Along)))
+    // A bridge over the wash met from `from` to `to` metres along the line, in whole spans with the earthwork's margin either
+    // side. As a creek's bridge, it takes a span more at an end whose ground lies more than 4 m under the formation.
+    private void AddWashBridge(float from, float to)
+    {
+        float end = Line.Points[^1].Along, mid = 0.5f * (from + to);
+        int spans = Math.Max(2, (int)MathF.Ceiling((to - from + (2f * WaterInner) + 4f) / _t.RailSpan));
+        float half = 0.5f * spans * _t.RailSpan;
+        (from, to) = (Math.Max(mid - half, 0f), Math.Min(mid + half, end));
+        bool Low(float a) => a > 0f && a < end && GeneratedLines.At(Line, a) is var q && _grid.HeightAt(q.At.X, q.At.Y) < q.Water - 4f;
+        for (int k = 0; k < 3 && Low(from); k++)
         {
-            AddBridge(creek, along, creekAlong);
+            from = Math.Max(from - _t.RailSpan, 0f);
         }
-        LaySidings();
-        return true;
+        for (int k = 0; k < 3 && Low(to); k++)
+        {
+            to = Math.Min(to + _t.RailSpan, end);
+        }
+        _bridges.Add(new Bridge(-1, from, to, (int)MathF.Round((to - from) / _t.RailSpan)));
     }
 
     // Where the river loops out and back, the line may leave it on a straight chord through the ridge nose between. The
@@ -686,6 +877,11 @@ public sealed class GeneratedRail
         {
             keep *= Mathf.SmoothStep(-32f, 0f, Math.Max(s.From - along, along - s.To));
         }
+        // A wash's bridge stands over the wash as it is, so no fill dams it.
+        foreach (var b in _bridges)
+        {
+            keep *= b.Creek < 0 ? Mathf.SmoothStep(0f, 32f, Math.Max(b.From - along, along - b.To)) : 1f;
+        }
         return keep;
     }
 
@@ -753,7 +949,6 @@ public sealed class GeneratedRail
     // side away from the river.
     private void LaySidings()
     {
-        var river = _lines.River!;
         int want = _t.SidingsMin + (int)(_grid.Hash(_grid.Seed, 2, 850) * (_t.SidingsMax - _t.SidingsMin + 1));
         var p = _points;
         float end = p[^1].Along;
@@ -788,8 +983,9 @@ public sealed class GeneratedRail
             }
             float to = from + length + (2f * Turnout), mid = 0.5f * (from + to);
             var at = GeneratedLines.At(Line, mid);
-            var near = _lines.NearestOn(river, at.At.X, at.At.Y);
-            int side = near is { } r ? (at.At - r.Point.At).Dot(new Vector2(-at.Direction.Y, at.Direction.X)) > 0f ? 1 : -1 : 1;
+            // Away from the river; on open country to the seed's side, where GeneratedTrack stands its poles.
+            var near = _lines.River is { } river ? _lines.NearestOn(river, at.At.X, at.At.Y) : null;
+            int side = _lines.River == null ? (_grid.Hash(_grid.Seed, 6, 850) < 0.5f ? -1 : 1) : near is { } r ? (at.At - r.Point.At).Dot(new Vector2(-at.Direction.Y, at.Direction.X)) > 0f ? 1 : -1 : 1;
             var off = at.At + (new Vector2(-at.Direction.Y, at.Direction.X) * side * SidingOffset);
             _sidings.Add(new Siding(from, to, side, new Vector3(off.X, at.Water, off.Y), Heading(at.Direction), length));
         }

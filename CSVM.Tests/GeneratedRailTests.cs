@@ -17,15 +17,14 @@ public class GeneratedRailTests
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
-    /// <summary>The appalachia profile lays a rail. The other biomes carry the rail keys inert.</summary>
+    /// <summary>The appalachia profile lays its rail beside the river on every world. The islands carry the rail keys inert;
+    /// the Plains and the desert route theirs open (<see cref="GeneratedOpenRailTests"/>).</summary>
     [Fact]
-    public void OnlyTheRidgeAndValleyProfileLaysARail()
+    public void TheRidgeAndValleyProfileLaysARiverRail()
     {
-        Assert.Equal(1.0, Tune.RailShare);
-        foreach (var other in BiomeProfile.Known.Where(b => b != "appalachia").Select(BiomeProfile.Named))
-        {
-            Assert.Equal((0.0, 0f, string.Empty), (other!.Lines.RailShare, other.Lines.RailGrade, other.Lines.RailTexture));
-        }
+        Assert.Equal((1.0, BiomeProfile.LineTune.RiverRoute), (Tune.RailShare, Tune.RailRoute));
+        var islands = BiomeProfile.Named("islands")!.Lines;
+        Assert.Equal((0.0, 0f, string.Empty), (islands.RailShare, islands.RailGrade, islands.RailTexture));
         Assert.NotNull(One.Value.Lines?.Rail);
     }
 

@@ -19,17 +19,19 @@ public class GeneratedLinesTests
 
     private static BiomeProfile.LineTune Tune => ParallelRidgesTests.Profile.Lines;
 
-    /// <summary>The appalachia profile lays lines on every seed. The other biomes carry the group inert and lay none.</summary>
+    /// <summary>The appalachia profile lays its river and creeks on every seed. The other biomes lay no water line. The islands
+    /// carry the group inert; the Plains and the desert use it for an open rail alone.</summary>
     [Fact]
-    public void OnlyTheRidgeAndValleyProfileLaysLines()
+    public void OnlyTheRidgeAndValleyProfileLaysWater()
     {
         Assert.Equal(1.0, Tune.SeedShare);
         foreach (var other in BiomeProfile.Known.Where(b => b != "appalachia").Select(BiomeProfile.Named))
         {
-            Assert.Equal((0.0, 0, string.Empty), (other!.Lines.SeedShare, other.Lines.HollowCreeks, other.Lines.BedTexture));
+            Assert.Equal((0, string.Empty), (other!.Lines.HollowCreeks, other.Lines.BedTexture));
         }
+        Assert.Equal(0.0, BiomeProfile.Named("islands")!.Lines.SeedShare);
         Assert.NotNull(One.Value.Lines?.River);
-        Assert.Null(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Lines);
+        Assert.Empty(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Lines?.All ?? Array.Empty<GeneratedLines.Line>());
     }
 
     /// <summary>Every line's water only falls toward its mouth, and most of the river's fall is in its gaps.</summary>

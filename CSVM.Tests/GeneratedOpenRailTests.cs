@@ -1,0 +1,292 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The open route's rail (<see cref="RailRoute"/>) on solved Plains and desert worlds. It holds its grade and curve
+/// limits, stays out of the sea and off pins and large pads, and is never buried. Every wash it meets is bridged, and a
+/// recorded viaduct leaves its ground alone. Sites keep off its earthwork. Engine-free.</summary>
+[Trait("Tier", "Quick")]
+public class GeneratedOpenRailTests
+{
+    private static readonly Lazy<GeneratedWorld.Grid> Plains = new(() => Solve("plains", 1));
+
+    private static readonly Lazy<GeneratedWorld.Grid> Desert = new(() => Solve("desert", 17));
+
+    /// <summary>The Plains and the desert route open; the islands carry the rail keys inert. Every profile names nine skirt
+    /// tints, and each named track picture and its far twin are on disk.</summary>
+    [Fact]
+    public void TheDryBiomesRouteOpen()
+    {
+        foreach (string biome in new[] { "plains", "desert" })
+        {
+            var t = BiomeProfile.Named(biome)!.Lines;
+            Assert.Equal(BiomeProfile.LineTune.OpenRoute, t.RailRoute);
+            Assert.InRange(t.RailShare, 0.5, 1.0);
+            Assert.True(t.RailCurve >= t.RailRadius, $"{biome} curves under its radius limit");
+        }
+        Assert.Equal((0.0, string.Empty), (BiomeProfile.Named("islands")!.Lines.RailShare, BiomeProfile.Named("islands")!.Lines.RailTexture));
+        foreach (var t in BiomeProfile.Known.Select(b => BiomeProfile.Named(b)!.Lines))
+        {
+            Assert.Equal(9, t.RailSkirt.Count);
+            foreach (string stem in t.RailTexture.Length == 0 ? Array.Empty<string>() : new[] { t.RailTexture, t.RailTexture + "_far" })
+            {
+                Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_ground", stem + ".png.bin")), stem);
+            }
+        }
+    }
+
+    /// <summary>No 16 m step is steeper than the profile's grade and no curve tighter than its radius. The line runs from one
+    /// edge of the map's inner square to the opposite one.</summary>
+    [Fact]
+    public void TheGradeAndCurvesHold()
+    {
+        AssertGeometry(Plains.Value);
+        AssertGeometry(Desert.Value);
+    }
+
+    /// <summary>No built point of the formation, its middle or either edge, stands in the sea or on the beach.</summary>
+    [Fact]
+    public void TheLineKeepsOutOfTheSea() => AssertDry(Solve("desert", 8, true));
+
+    /// <summary>The line keeps its pin margin off every pinned site and passes through no large pad.</summary>
+    [Fact]
+    public void TheLineKeepsOffPinsAndPads()
+    {
+        AssertClear(SolvePinned("plains", 2));
+        AssertPads(Plains.Value);
+    }
+
+    /// <summary>Outside a tunnel's span the drawn ground never stands over the formation, at its middle or either edge.</summary>
+    [Fact]
+    public void TheTrackIsNeverBuried()
+    {
+        AssertUnburied(Plains.Value);
+        AssertUnburied(Desert.Value);
+    }
+
+    /// <summary>Every wash floor the line meets lies on a girder bridge or under a recorded viaduct.</summary>
+    [Fact]
+    public void EveryWashHasABridge() => AssertWashes(Plains.Value);
+
+    /// <summary>A recorded viaduct is at least two of the kit's bays long and stands 25 m to the piers' reach over its
+    /// lowest ground. The ground under its middle is the ground of the same world with no rail.</summary>
+    [Fact]
+    public void AViaductSpansDeepGroundAndLeavesIt()
+    {
+        Assert.NotEmpty(Desert.Value.Lines!.Rail!.Viaducts);
+        AssertViaducts(Desert.Value, "desert", false);
+    }
+
+    /// <summary>Two to four sidings of 200 to 400 m, each with its heading and side, on track never steeper than 0.2 %.</summary>
+    [Fact]
+    public void TheSidingsAreLevel()
+    {
+        AssertSidings(Plains.Value);
+        AssertSidings(Desert.Value);
+    }
+
+    /// <summary>No ground candidate, pad or settlement of the catalogue stands on the formation or in a cutting.</summary>
+    [Fact]
+    public void SitesKeepOffTheEarthwork() => AssertSites(Plains.Value);
+
+    /// <summary>A world that rolls no rail solves to the ground it had before the open route: no lines at all.</summary>
+    [Fact]
+    public void AnUnrailedWorldLaysNothing() => Assert.Null(Solve("plains", 6).Lines);
+
+    /// <summary>About two worlds in three lay a rail, over seeds 1 to 60 of each biome inland.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void AboutTwoWorldsInThreeLayARail()
+    {
+        foreach (string biome in new[] { "plains", "desert" })
+        {
+            int railed = Enumerable.Range(1, 60).Count(seed => Solve(biome, seed).Lines?.Rail != null);
+            Assert.InRange(railed, 35, 47);
+        }
+    }
+
+    /// <summary>The same rules and the sites' over seeds 1 to 20 of the Plains, the desert and the desert's coast.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void TheRailHoldsOverManySeeds()
+    {
+        foreach (var (biome, coast) in new[] { ("plains", false), ("desert", false), ("desert", true) })
+        {
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var g = Solve(biome, seed, coast);
+                if (g.Lines?.Rail == null)
+                {
+                    continue;
+                }
+                AssertGeometry(g);
+                AssertDry(g);
+                AssertPads(g);
+                AssertUnburied(g);
+                AssertWashes(g);
+                AssertViaducts(g, biome, coast);
+                AssertSidings(g);
+                AssertSites(g);
+            }
+        }
+    }
+
+    private static GeneratedWorld.Grid Solve(string biome, int seed, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null) =>
+        GeneratedWorld.Solve(Tiles(biome, BiomeProfile.Named(biome)!), seed, pins, coast)!;
+
+    private static SeamTiles Tiles(string biome, BiomeProfile profile) =>
+        SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile);
+
+    // The first railed seed from `seed` on with a strike contract's pins.
+    private static GeneratedWorld.Grid SolvePinned(string biome, int seed)
+    {
+        for (; ; seed++)
+        {
+            var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)seed);
+            var g = Solve(biome, seed, false, GeneratedSites.PinsFor(strike, Tiles(biome, BiomeProfile.Named(biome)!), false));
+            if (g.Lines?.Rail != null)
+            {
+                return g;
+            }
+        }
+    }
+
+    // The same world with no rail laid.
+    private static GeneratedWorld.Grid Bare(GeneratedWorld.Grid g, string biome, bool coast)
+    {
+        var profile = BiomeProfile.Named(biome)!;
+        profile = profile with { Lines = profile.Lines with { RailShare = 0 } };
+        return GeneratedWorld.Solve(Tiles(biome, profile), g.Seed, null, coast)!;
+    }
+
+    private static void AssertGeometry(GeneratedWorld.Grid g)
+    {
+        var t = g.Profile.Lines;
+        var p = g.Lines!.Rail!.Line.Points;
+        for (int k = 1; k < p.Count; k++)
+        {
+            float grade = MathF.Abs(p[k].Water - p[k - 1].Water) / (p[k].Along - p[k - 1].Along);
+            Assert.True(grade <= t.RailGrade + 1e-4f, $"seed {g.Seed} grade {grade:P2} at {p[k].Along:F0} m");
+        }
+        for (int k = 4; k + 4 < p.Count; k++)
+        {
+            float r = GeneratedRail.Radius(p[k - 4].At, p[k].At, p[k + 4].At);
+            Assert.True(r >= t.RailRadius, $"seed {g.Seed} radius {r:F0} m at {p[k].Along:F0} m");
+        }
+        // Both ends lie near the inner square's rim, on opposite sides of the middle.
+        float inner = g.HalfExtent - g.BorderMetres;
+        var (a, b) = (p[0].At - g.Centre, p[^1].At - g.Centre);
+        Assert.True(Math.Max(MathF.Abs(a.X), MathF.Abs(a.Y)) > inner - 300f && Math.Max(MathF.Abs(b.X), MathF.Abs(b.Y)) > inner - 300f, $"seed {g.Seed} ends inside the map");
+        Assert.True(a.Dot(b) < 0f, $"seed {g.Seed} ends on one side");
+    }
+
+    private static void AssertDry(GeneratedWorld.Grid g)
+    {
+        var rail = g.Lines!.Rail!;
+        foreach (var q in rail.Line.Points.Where(q => Built(rail, q.Along)))
+        {
+            var side = new Vector2(-q.Direction.Y, q.Direction.X) * rail.HalfWidth;
+            foreach (var at in new[] { q.At, q.At + side, q.At - side })
+            {
+                Assert.True(g.HeightAt(at.X, at.Y) > g.Profile.BeachTop, $"seed {g.Seed} bed at {g.HeightAt(at.X, at.Y):F1} m at {q.Along:F0} m");
+            }
+        }
+    }
+
+    private static void AssertClear(GeneratedWorld.Grid g)
+    {
+        Assert.NotEmpty(g.Pinned);
+        var rail = g.Lines!.Rail!;
+        foreach (var p in rail.Line.Points)
+        {
+            foreach (var box in g.Pinned)
+            {
+                float dx = Math.Max(Math.Max(box.Position.X - p.At.X, p.At.X - box.End.X), 0f), dz = Math.Max(Math.Max(box.Position.Y - p.At.Y, p.At.Y - box.End.Y), 0f);
+                Assert.True(MathF.Sqrt((dx * dx) + (dz * dz)) >= g.Profile.Lines.PinMargin + rail.HalfWidth, $"seed {g.Seed} rail passes near a pin at {p.Along:F0} m");
+            }
+        }
+    }
+
+    private static void AssertPads(GeneratedWorld.Grid g)
+    {
+        var rail = g.Lines!.Rail!;
+        foreach (var pad in g.Pads.Where(p => p.Size == GeneratedWorld.PadSize.Large))
+        {
+            Assert.False(rail.Near(pad.Position.X, pad.Position.Z, pad.Radius), $"seed {g.Seed} large pad on the rail's earthwork");
+        }
+    }
+
+    private static void AssertUnburied(GeneratedWorld.Grid g)
+    {
+        var rail = g.Lines!.Rail!;
+        foreach (var q in rail.Line.Points.Where(q => !rail.Tunnels.Any(s => q.Along >= s.From && q.Along <= s.To)))
+        {
+            var side = new Vector2(-q.Direction.Y, q.Direction.X) * rail.HalfWidth;
+            foreach (var at in new[] { q.At, q.At + side, q.At - side })
+            {
+                Assert.True(g.HeightAt(at.X, at.Y) <= q.Water + 0.01f, $"seed {g.Seed} ground {g.HeightAt(at.X, at.Y) - q.Water:F2} m over the rail at {q.Along:F0} m");
+            }
+        }
+    }
+
+    private static void AssertWashes(GeneratedWorld.Grid g)
+    {
+        var rail = g.Lines!.Rail!;
+        foreach (var q in rail.Line.Points.Where(q => g.Bed(q.At.X, q.At.Y) > RailRoute.WashBed))
+        {
+            Assert.False(Built(rail, q.Along), $"seed {g.Seed} line crosses a wash floor off a bridge at {q.Along:F0} m");
+        }
+    }
+
+    private static void AssertViaducts(GeneratedWorld.Grid g, string biome, bool coast)
+    {
+        var rail = g.Lines!.Rail!;
+        if (rail.Viaducts.Count == 0)
+        {
+            return;
+        }
+        var bare = Bare(g, biome, coast);
+        foreach (var v in rail.Viaducts)
+        {
+            Assert.True(v.To - v.From >= (2f * SetPieceKit.Pitch) + (2f * SetPieceKit.AbutmentBack), $"seed {g.Seed} viaduct {v.To - v.From:F0} m");
+            Assert.InRange(MathF.Max(v.Start.Y, v.End.Y) - v.Water, 25f, RailRoute.SpanMost);
+            Assert.True(v.Width > 0f, $"seed {g.Seed} viaduct records no deep run");
+            foreach (var q in rail.Line.Points.Where(q => q.Along > v.From + (0.25f * (v.To - v.From)) && q.Along < v.To - (0.25f * (v.To - v.From))))
+            {
+                Assert.True(MathF.Abs(g.HeightAt(q.At.X, q.At.Y) - bare.HeightAt(q.At.X, q.At.Y)) < 0.01f, $"seed {g.Seed} ground moved under a viaduct at {q.Along:F0} m");
+            }
+        }
+    }
+
+    private static void AssertSidings(GeneratedWorld.Grid g)
+    {
+        var t = g.Profile.Lines;
+        var rail = g.Lines!.Rail!;
+        Assert.InRange(rail.Sidings.Count, t.SidingsMin, t.SidingsMax);
+        foreach (var s in rail.Sidings)
+        {
+            Assert.InRange(s.Length, t.SidingMin, t.SidingMax);
+            Assert.True(float.IsFinite(s.Heading) && Math.Abs(s.Side) == 1, $"seed {g.Seed} siding at {s.From:F0} m");
+            var run = rail.Line.Points.Where(q => q.Along >= s.From && q.Along <= s.To).ToList();
+            Assert.True(run.Zip(run.Skip(1), (a, b) => MathF.Abs(b.Water - a.Water) / (b.Along - a.Along)).All(d => d < 0.002f), $"seed {g.Seed} siding at {s.From:F0} m is not level");
+        }
+    }
+
+    private static void AssertSites(GeneratedWorld.Grid g)
+    {
+        var rail = g.Lines!.Rail!;
+        var catalogue = GeneratedSites.From(g);
+        Assert.All(catalogue.GroundCandidates, c => Assert.False(rail.Near(c.X, c.Z, 0f), $"seed {g.Seed} ground site on the earthwork at {c.X:F0},{c.Z:F0}"));
+        Assert.All(catalogue.Pads, p => Assert.False(rail.Near(p.Position.X, p.Position.Z, p.Radius), $"seed {g.Seed} pad on the earthwork at {p.Position.X:F0},{p.Position.Z:F0}"));
+        Assert.All(catalogue.Settlements, s => Assert.False(rail.Near(s.Position.X, s.Position.Z, 0f), $"seed {g.Seed} settlement on the earthwork at {s.Position.X:F0},{s.Position.Z:F0}"));
+    }
+
+    private static bool Built(GeneratedRail rail, float along) => !rail.Unbuilt(along) && !rail.Bridges.Any(b => along >= b.From && along <= b.To);
+}

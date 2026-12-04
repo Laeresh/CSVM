@@ -2103,9 +2103,10 @@ public static class GeneratedWorld
                     }
                 }
             });
-            _lines?.Carve(_h, _carve!);
             Butte = butte ? LayButte(holdBeyond) : null;
             Mesas = mesas ? LayMesas(holdBeyond) : Array.Empty<ButteSite>();
+            // The lines after the landforms, so an open rail routes round a butte or a mesa. The pads come after them (decision 36).
+            _lines?.Carve(_h, _carve!);
             FieldPads(pads, holdBeyond);
             Highest = _h.Max();
 
@@ -3069,7 +3070,9 @@ public static class GeneratedWorld
                 carved |= _carve != null && _carve[((qz + b) * stride * Samples) + ((qx + a) * stride)] > 1f;
                 pad |= PadAt(x0 + ((qx + a) * MeshMetres), z0 + ((qz + b) * MeshMetres));
             }
-            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !PavedNear(mx, mz, MeshMetres)
+            // An open rail's earthwork is often under a metre deep, so the carve misses it; the quad's corners must keep off it.
+            bool rail = _profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute && (_lines?.Rail?.Near(mx, mz, 0.71f * MeshMetres) ?? false);
+            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !rail && !PavedNear(mx, mz, MeshMetres)
                 && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
         }
 

@@ -102,18 +102,21 @@ public sealed partial class GeneratedTrack : Node3D
     }
 
     /// <summary>The telegraph poles by 1,024 m cell, one every PoleSpacing metres beside the built track. They stand on the
-    /// ground on the side away from the river. None stand on a bridge, a viaduct or in a tunnel.</summary>
+    /// ground on the side away from the river, or on one seeded side with none. None stand on a bridge, a viaduct or in a tunnel.</summary>
     internal static Dictionary<(int, int), List<Transform3D>> Poles(GeneratedWorld.Grid grid)
     {
         var cells = new Dictionary<(int, int), List<Transform3D>>();
-        if (grid.Lines?.Rail is not { } rail || grid.Lines.River is not { } river)
+        if (grid.Lines?.Rail is not { } rail)
             return cells;
+        var river = grid.Lines.River;
+        // With no river the poles keep one seeded side of the line.
+        float open = grid.Hash(grid.Seed, 6, 850) < 0.5f ? -1f : 1f;
         for (float a = 0.5f * PoleSpacing; a < rail.Line.Points[^1].Along; a += PoleSpacing)
         {
             if (rail.Unbuilt(a) || rail.Bridges.Any(b => a > b.From - 6f && a < b.To + 6f))
                 continue;
             var (at, _, dir, side) = Frame(rail, a);
-            float s = grid.Lines.NearestOn(river, at.X, at.Y) is { } r && (at - r.Point.At).Dot(side) < 0f ? -1f : 1f;
+            float s = river == null ? open : grid.Lines.NearestOn(river, at.X, at.Y) is { } r && (at - r.Point.At).Dot(side) < 0f ? -1f : 1f;
             var p = at + (side * s * PoleOffset);
             var basis = new Basis(new Vector3(side.X, 0f, side.Y), Vector3.Up, new Vector3(-dir.X, 0f, -dir.Y));
             var cell = Cell(grid, p);
@@ -235,7 +238,8 @@ public sealed partial class GeneratedTrack : Node3D
             float g = grid.HeightAt(p.X, p.Y);
             float h = r == 0f ? y : wall ? g - 0.5f : g < y ? Math.Max(g - 0.2f, y - (r / 1.5f)) : Math.Min(g - 0.2f, y + r);
             h = r == SkirtRuns[^1] ? Math.Min(h, g - 0.4f) : h;
-            var tint = wall ? Stone : r <= 2f ? new Color(0.45f, 0.4f, 0.33f) : g > y + 0.5f ? new Color(1.45f, 1.5f, 1.25f) : new Color(1.6f, 1.75f, 1.4f);
+            var k = grid.Profile.Lines.RailSkirt;
+            var tint = wall ? Stone : r <= 2f ? new Color(k[0], k[1], k[2]) : g > y + 0.5f ? new Color(k[6], k[7], k[8]) : new Color(k[3], k[4], k[5]);
             pool.Add(new Vertex(new Vector3(p.X, h, p.Y), Vector3.Up, Vector2.Zero, new Vector2(wall ? 2f : 1f, wall ? 1f : 0f), tint));
         }
     }

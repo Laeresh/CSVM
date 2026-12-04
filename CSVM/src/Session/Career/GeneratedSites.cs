@@ -59,6 +59,9 @@ public static class GeneratedSites
     /// aft of the gang's moored hull, so the approach clears the mesas.</summary>
     public const float MooringLook = 1000f;
 
+    /// <summary>The metres a ground site keeps off an open rail's earthwork (<see cref="GeneratedRail.Near"/>): a strike target's half footprint and more.</summary>
+    public const float RailClear = 40f;
+
     /// <summary>The least distance between two zeppelins' starts, metres, so a client's hull never stands in the gang's.</summary>
     public const float HullSpacing = 3000f;
 
@@ -149,7 +152,10 @@ public static class GeneratedSites
         var towns = grid.Settlements.Where(s => s.Kind == GeneratedSettlements.Town).ToList();
         var elevators = towns.SelectMany(t => grid.Objects.Where(o => o.Name == ElevatorModel && t.Area.HasPoint(new Vector2(o.Position.X, o.Position.Z))).Take(1))
             .Select(o => new GeneratedWorld.Landmark(ElevatorKind, o.Position, ElevatorRing, 0f));
-        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
+        // An open rail's earthwork is often too shallow to read as carved or rock, so its formation and cuttings refuse ground sites too.
+        var rail = grid.Profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute ? grid.Lines?.Rail : null;
+        bool Refused(float x, float z) => grid.RockAt(x, z) || (rail?.Near(x, z, RailClear) ?? false);
+        return Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks.Concat(elevators).ToList(), grid.Pads,
             grid.Settlements);
     }

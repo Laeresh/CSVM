@@ -46,7 +46,7 @@
     "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
   },
   "lines": {
-    "seed_share": 0, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 0,
+    "seed_share": 1, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 250,
     "width_min": 0, "width_max": 0, "gap_narrow": 1, "width_swing": 0, "width_metres": 0, "depth": 0, "freeboard": 0,
     "channel_metres": 0, "bank_metres": 0, "fade_metres": 0,
     "pool_fall": 0, "rapid_min": 0, "rapid_max": 0, "regrade_metres": 0,
@@ -55,9 +55,9 @@
     "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0,
     "bed_texture": "", "bank_texture": "",
     "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "pool_speed": 0, "rapid_speed": 0,
-    "rail_share": 0, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 0, "rail_grade": 0, "rail_radius": 0,
-    "rail_core": 0, "rail_ease": 0, "rail_tunnel_depth": 0, "rail_bridge_clear": 0, "rail_span": 0,
-    "sidings_min": 0, "sidings_max": 0, "siding_min": 0, "siding_max": 0, "rail_texture": ""
+    "rail_share": 0.85, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 8, "rail_grade": 0.015, "rail_radius": 400,
+    "rail_core": 32, "rail_ease": 32, "rail_tunnel_depth": 30, "rail_bridge_clear": 2.5, "rail_span": 12,
+    "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track_desert", "rail_route": "open", "rail_curve": 800, "rail_skirt": [0.8, 0.74, 0.64, 1.05, 1.02, 0.98, 0.95, 0.92, 0.88]
   },
   "volcanoes": {
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,

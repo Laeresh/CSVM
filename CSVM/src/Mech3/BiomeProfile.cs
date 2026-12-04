@@ -585,6 +585,12 @@ public sealed record BiomeProfile
     /// A river crosses <see cref="GapsMin"/> to <see cref="GapsMax"/> parallel ridges at water gaps, and creeks join it.</summary>
     public sealed record LineTune
     {
+        /// <summary>The <see cref="RailRoute"/> beside the river.</summary>
+        public const string RiverRoute = "river";
+
+        /// <summary>The <see cref="RailRoute"/> across open country.</summary>
+        public const string OpenRoute = "open";
+
         public required double SeedShare { get; init; }
         public required int GapsMin { get; init; }
         public required int GapsMax { get; init; }
@@ -707,6 +713,16 @@ public sealed record BiomeProfile
 
         /// <summary>The track's picture under data/generated_ground (<c>rail_textures.py</c>); empty draws no track.</summary>
         public required string RailTexture { get; init; }
+
+        /// <summary>How the rail is routed: <see cref="RiverRoute"/> beside the river, or <see cref="OpenRoute"/> across open
+        /// country between two map edges with no river (<see cref="Mech3.RailRoute"/>), which rolls <see cref="RailShare"/> alone.</summary>
+        public required string RailRoute { get; init; }
+
+        /// <summary>The radius an open route's curves take where the land gives room, metres; never under <see cref="RailRadius"/>.</summary>
+        public required float RailCurve { get; init; }
+
+        /// <summary>The tints of the track's shoulders, three numbers each: the ballast's edge, then the ground picture on a fill and in a cut.</summary>
+        public required IReadOnlyList<float> RailSkirt { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its

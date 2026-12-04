@@ -218,7 +218,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☑ The line layer, and the river's course
 5. ☑ Inland water: the river, the creeks and a lake level
 6. ☑ The rail line
-23. ☐ A rail across the Plains and the desert
+23. ☑ A rail across the Plains and the desert
 24. ☐ The sandstone's look: soft edges, talus and ledges
 
 ### Wave C, the forest
@@ -685,7 +685,69 @@ parallel spurs at flat reaches.
 bench for the rail. Rail texture rows are a regular pattern and will shimmer at a distance; fade to the
 far line by distance band.
 
-## B23 ☐ A rail across the Plains and the desert
+## B23 ☑ A rail across the Plains and the desert
+
+**Landed.** The Plains and the desert lay a single-track rail from one map edge to the opposite one on
+about two worlds in three (decision 35), drawn and graded by B6's track, earthwork and girder bridges.
+The islands lay none. A profile's `rail_route` picks the planner: `river` (this biome, B6's route
+along the river), `open` (the Plains and the desert) or `none`. The open route (`RailRoute.cs`,
+`GeneratedRail.PlanOpen`) is a corridor search over a 128 m lattice between two opposite edges,
+simplified to corners and refined at 640, 320 and 160 m. It prices cut, fill, depth, washes and
+corners, and bars pins, large pads, water and the sea. The profile is a grade-held running mean with
+wash floors as low limits, the sidings levelled and vertical curves smoothed in. The Plains' line is
+close to one tangent (`rail_curve` 2,000 m, grade 1.2 %); the desert's bends round the plateau walls
+and buttes (800 m, 1.5 %). Each has its own track picture from `rail_textures.py`: cinder and weeds
+on the Plains, bleached ballast and ties with drifted sand in the desert. The new key `rail_skirt`
+holds the tints of the ballast edge, of a fill and of a cut, and every profile carries it.
+
+**What later items read.**
+- The rail is laid before the pads and after the butte and the mesas (decision 36), so the line
+  routes round a landform and the sites are picked off its earthwork. On an open-route world
+  `GeneratedSites` refuses a ground site within `RailClear` (40 m) of the line, and a field quad or
+  a settlement keeps off the earthwork through `SettleClear`. Both apply to open-route worlds only.
+- A wash or a creek is crossed on B6's girder bridge; on the Plains these run 12 to 17 spans of 12 m.
+- Where the land forces it, a deep run of at most 1,500 m and 25 to 55 m deep is recorded in
+  `Rail.Viaducts` and left without track or fill, as B6 leaves this biome's, and a cut over 30 m deep
+  becomes a tunnel. A course that needs more than 1.2 km of spans or a span over 55 m deep lays no
+  rail, which is why the desert's `rail_share` is 0.85 and the Plains' 0.67. No item places the kit
+  on the desert's recorded spans or opens its tunnels; F17 covers this biome only.
+- Two to four level sidings are recorded per line, on one seeded side shared with the telegraph
+  poles. Nothing stands on them; a settlement item of those biomes reads them.
+- The Plains' dry rivers are too shallow for E13's stone arches: 38 wash crossings over seeds 1 to 20
+  are 128 to 384 m wide and 3.7 to 9.5 m under the formation, and the kit's arch springs at 23 m. A
+  low stone variant would be new models with shorter piers on a pitch of 20 to 25 m. The Plains'
+  breaks are 40 to 80 m deep and would take the kit, but the planner runs along them and crosses none
+  in 60 seeds.
+- `GeneratedSettlements.Site.Approach` refuses a section track anywhere under a barn's passage. The
+  earlier test skipped the barn's own footprint, and a barn stood on a track on Plains seeds 2 and 39.
+
+**Verified.** On the merged tree the default unit tier passes (10,081) with the release tier of the
+generated-world, forest, model and career classes (18), and the engine suites `generated-models` and
+`career-zeppelin-heights` with no engine error. The 189-line mesh hash against the forest's landing:
+the islands identical on all 40 seeds; the Plains differ on 32 railed seeds, on seed 39 (the barn) and
+in seed 26's pinned column; the desert differs on 25 railed seeds and in the pinned columns of 9 whose
+rail is laid only with pins; the desert coast on 15 railed seeds and seed 36's pinned column; every
+other line identical. Railed worlds over seeds 1 to 60: Plains 42, desert 38, desert coast 21.
+`GeneratedOpenRailTests` holds the grade and radius limits, the line out of the sea and off pins and
+large pads, the ground never over the track, a bridge at every wash, a viaduct's ground untouched, the
+sidings level, the sites off the earthwork, and the share. Career's pins pass unchanged
+(`CareerGeneratedWorldsTests`, `CareerCoopTests`, `OriginalLogbookTests`, `GeneratedSitesTests`);
+both raid worlds of `career-zeppelin-heights` are railed and every keel clears. This biome's solved
+state (heights, rail, trees, sites, objects, pads) hashes the same before and after on seeds 1 and 2.
+
+**Open.**
+- The user's verdict on the montage and the maps is owed.
+- The desert coast lays a rail on 21 of 60 worlds, well under two in three: its shorelines and
+  walls decline most courses.
+- A `--det` frame of this biome is not pixel-stable: two runs of one build differ in about 40
+  pixels on tree and water edges, and the frames before and after this item in 182. No golden names a
+  generated stage. The cause is not found; the forest's workers are the first suspect.
+- The Plains' line is faint from 300 m and gone by 1.5 km, and under original graphics the desert's
+  ballast edge is a bright cream against the Enhanced grey.
+- The desert's recorded viaduct spans and tunnels are gaps in the line until an item builds them.
+- Not seen on the Deck or in the headset.
+
+**Original approach (kept for reference).**
 
 **Goal.** The Plains and the desert each lay a single-track rail across open ground on a route of
 their own, drawn and graded by B6's track and earthwork. The islands lay none (decision 29; shipping
@@ -730,7 +792,6 @@ any golden shot over a railed seed change: this item replaces the "other biomes 
 for those two, and Career-Mode is told before it lands, since its ports and sorties stand on those
 worlds. A site, a pad's approach or a zeppelin mooring placed before the rail must not end up in a
 cutting. The many-seed sweeps live in the release tier, which a `Tier!=Release` run does not include.
-
 ## B24 ☐ The sandstone's look: soft edges, talus and ledges
 
 **Goal.** A sandstone face reads as broken rock standing out of forest: ledges and joints in place of

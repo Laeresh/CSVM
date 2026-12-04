@@ -24,7 +24,7 @@ public sealed class GeneratedLines
     private const int Parts = 4;
 
     private readonly GeneratedWorld.Grid _grid;
-    private readonly ParallelRidges _ridges;
+    private readonly ParallelRidges? _field;
     private readonly BiomeProfile.LineTune _t;
     private readonly IReadOnlyList<Rect2> _held;
     private readonly float _fall;
@@ -40,10 +40,10 @@ public sealed class GeneratedLines
     private readonly Dictionary<(int, int), List<(int Line, int Segment)>> _cells = new();
     private readonly List<Lake> _lakes = new();
 
-    private GeneratedLines(GeneratedWorld.Grid grid, ParallelRidges ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
+    private GeneratedLines(GeneratedWorld.Grid grid, ParallelRidges? ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
     {
         _grid = grid;
-        _ridges = ridges;
+        _field = ridges;
         _t = tune;
         _held = held;
         _fall = grid.Profile.ParallelRidges.FloorFall;
@@ -76,6 +76,9 @@ public sealed class GeneratedLines
 
     /// <summary>The metres any line's carve reaches from its middle; past it no line changes the ground.</summary>
     internal float Reach => (0.5f * _t.WidthMax * (1f + _t.WidthSwing)) + _t.ChannelMetres + _t.BankMetres;
+
+    // The ridge field the river is planned over. Only the river's paths read it; a world with no ridges lays no river.
+    private ParallelRidges Ridges => _field ?? throw new InvalidOperationException("no ridge field under the river");
 
     /// <summary>The point <paramref name="along"/> metres down <paramref name="line"/> from its source, its water height,
     /// width and direction interpolated between its points.</summary>
@@ -286,12 +289,22 @@ public sealed class GeneratedLines
             .DefaultIfEmpty(line.Points[line.Points.Count / 2]).Select(p => (p, Span(p))).MinBy(n => n.Item2);
     }
 
-    /// <summary>Plans the lines of <paramref name="grid"/> over its <paramref name="ridges"/>, kept off the
-    /// <paramref name="held"/> boxes, and cuts the river's gaps. Null where the seed lays none or the world has no ridges.
-    /// It runs before the grid solves its heights, so the gaps and the regrade (<see cref="Fall"/>) show in the ground.</summary>
+    /// <summary>Plans the lines of <paramref name="grid"/>, kept off the <paramref name="held"/> boxes. Over its
+    /// <paramref name="ridges"/> it plans the river and cuts its gaps. That runs before the heights solve, so the gaps and
+    /// the regrade (<see cref="Fall"/>) show in the ground. A profile whose rail crosses open country (<c>rail_route</c>)
+    /// plans no water, and lays only a rail once the heights are solved. Null where the seed lays none.</summary>
     internal static GeneratedLines? Plan(GeneratedWorld.Grid grid, ParallelRidges? ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
     {
-        if (ridges == null || grid.Hash(grid.Seed, 0, 800) >= tune.SeedShare)
+        if (grid.Hash(grid.Seed, 0, 800) >= tune.SeedShare)
+        {
+            return null;
+        }
+        if (tune.RailRoute == BiomeProfile.LineTune.OpenRoute)
+        {
+            // The rail's own roll, so a world that lays none keeps its ground exactly.
+            return tune.RailShare > 0d && grid.Hash(grid.Seed, 0, 850) < tune.RailShare ? new GeneratedLines(grid, ridges, tune, held) : null;
+        }
+        if (ridges == null)
         {
             return null;
         }
@@ -350,15 +363,15 @@ public sealed class GeneratedLines
         {
             return fall;
         }
-        var o = _ridges.Folded(x, z);
-        float s = o.Dot(_ridges.Along), t = o.Dot(_ridges.Across);
-        var (lo, hi) = _ridges.Bracket(s, t);
+        var o = Ridges.Folded(x, z);
+        float s = o.Dot(Ridges.Along), t = o.Dot(Ridges.Across);
+        var (lo, hi) = Ridges.Bracket(s, t);
         if (!_valleys.ContainsKey(lo) && !_valleys.ContainsKey(lo - 1) && !_valleys.ContainsKey(hi))
         {
             return fall;
         }
-        float bLo = 1f - Mathf.SmoothStep(0f, _t.RegradeMetres, t - _ridges.Line(lo, s));
-        float bHi = 1f - Mathf.SmoothStep(0f, _t.RegradeMetres, _ridges.Line(hi, s) - t);
+        float bLo = 1f - Mathf.SmoothStep(0f, _t.RegradeMetres, t - Ridges.Line(lo, s));
+        float bHi = 1f - Mathf.SmoothStep(0f, _t.RegradeMetres, Ridges.Line(hi, s) - t);
         float Blend(Func<int, float> f)
         {
             float mid = f(lo);
@@ -368,9 +381,15 @@ public sealed class GeneratedLines
     }
 
     /// <summary>Lays each planned line's water from the solved heights <paramref name="h"/> and carves its bed into them,
-    /// the river first, then the creeks over the carved river. Each metre taken out is added to <paramref name="carved"/>.</summary>
+    /// the river first, then the creeks over the carved river. Each metre taken out is added to <paramref name="carved"/>.
+    /// An open route lays no water and only grades its rail (<see cref="GeneratedRail.LayOpen"/>), so it may get a null <paramref name="carved"/>.</summary>
     internal void Carve(float[] h, float[] carved)
     {
+        if (_t.RailRoute == BiomeProfile.LineTune.OpenRoute)
+        {
+            Rail = GeneratedRail.LayOpen(_grid, this, _t, h);
+            return;
+        }
         foreach (var kind in new[] { LineKind.River, LineKind.Creek })
         {
             int first = _lines.Count;
@@ -401,7 +420,7 @@ public sealed class GeneratedLines
             _gaps.Add(new WaterGap(river.Id, gap.Ridge, river.Points[at].Along, gap.Crossing, gap.Drop, gap.Cut, gap.Bench));
         }
         // The rail is graded last, over the carved beds, so its earthwork can keep off their water.
-        Rail = GeneratedRail.Lay(_grid, this, _ridges, _t, _held, h);
+        Rail = GeneratedRail.Lay(_grid, this, Ridges, _t, _held, h);
     }
 
     /// <summary>Whether the ground at a world point is a water gap's wall, which the grid draws as rock where it is steep.</summary>
@@ -411,12 +430,12 @@ public sealed class GeneratedLines
         {
             return false;
         }
-        var o = _ridges.Folded(x, z);
-        float s = o.Dot(_ridges.Along), t = o.Dot(_ridges.Across);
+        var o = Ridges.Folded(x, z);
+        float s = o.Dot(Ridges.Along), t = o.Dot(Ridges.Across);
         foreach (var g in _gapPlans)
         {
             float ds = MathF.Abs(s - g.Cut.Along), floor = 0.5f * g.Cut.FloorWidth, ramp = g.Cut.HalfWidth - g.Cut.FloorWidth;
-            if (ds > floor - 20f && ds < floor + ramp + 60f && MathF.Abs(t - _ridges.Line(g.RidgeArray, s)) < 700f)
+            if (ds > floor - 20f && ds < floor + ramp + 60f && MathF.Abs(t - Ridges.Line(g.RidgeArray, s)) < 700f)
             {
                 return true;
             }
@@ -498,8 +517,9 @@ public sealed class GeneratedLines
         return keep;
     }
 
-    // A world point folded into the grid as the ridge field folds it, as a world point.
-    internal Vector2 Fold(float x, float z) => _grid.Centre + _ridges.Folded(x, z);
+    // A world point folded into the grid as the ridge field folds it, as a world point. With no ridges, as the ground's noise folds.
+    internal Vector2 Fold(float x, float z) => _grid.Centre + (_field?.Folded(x, z)
+        ?? new Vector2(GeneratedWorld.FoldBorder(x - _grid.Centre.X, _grid.HalfExtent, _grid.BorderMetres), GeneratedWorld.FoldBorder(z - _grid.Centre.Y, _grid.HalfExtent, _grid.BorderMetres)));
 
     // Whether a world point lies in the border block, where the field and the lines are mirrored.
     internal bool Blocked(Vector2 p) => Math.Max(MathF.Abs(p.X - _grid.Centre.X), MathF.Abs(p.Y - _grid.Centre.Y)) > _inner;
@@ -645,7 +665,7 @@ public sealed class GeneratedLines
     private float Fade(LineKind kind) => kind == LineKind.River ? _t.FadeMetres : _t.CreekFadeMetres;
 
     // The world point at s along the strike and t across it.
-    private Vector2 World(float s, float t) => _grid.Centre + (s * _ridges.Along) + (t * _ridges.Across);
+    private Vector2 World(float s, float t) => _grid.Centre + (s * Ridges.Along) + (t * Ridges.Across);
 
     private float H(int k, int layer) => _grid.Hash(_grid.Seed, k, layer);
 
@@ -796,7 +816,7 @@ public sealed class GeneratedLines
     // Whether valley v's floor middle at s lies within `limit` metres of the grid's centre on both axes.
     private bool Within(int v, float s, float limit)
     {
-        var o = World(s, _ridges.FloorAt(v, s).Middle) - _grid.Centre;
+        var o = World(s, Ridges.FloorAt(v, s).Middle) - _grid.Centre;
         return MathF.Abs(o.X) <= limit && MathF.Abs(o.Y) <= limit;
     }
 
@@ -838,7 +858,7 @@ public sealed class GeneratedLines
     // The river's course over the ridge field: valleys in turn, each crossed into the next through a gap.
     private void PlanRiver()
     {
-        int valleys = _ridges.Count - 1;
+        int valleys = Ridges.Count - 1;
         var inside = Enumerable.Range(0, valleys).Select(Inside).ToArray();
         float Length(int v) => inside[v].B - inside[v].A;
         int want = Math.Clamp(_t.GapsMin + (int)(H(1, 801) * (_t.GapsMax - _t.GapsMin + 1)), _t.GapsMin, Math.Max(_t.GapsMin, _t.GapsMax));
@@ -862,9 +882,9 @@ public sealed class GeneratedLines
         for (int k = 0; k < gaps; k++)
         {
             int r = Math.Max(seq[k], seq[k + 1]);
-            var cut = _ridges.Cut(_ridges.IndexOf(r), ats[k], _t.GapFloor, _t.GapSlope);
+            var cut = Ridges.Cut(Ridges.IndexOf(r), ats[k], _t.GapFloor, _t.GapSlope);
             float drop = Mathf.Lerp(_t.RapidMin, _t.RapidMax, H(30 + k, 801));
-            _gapPlans.Add(new GapPlan(_ridges.IndexOf(r), r, cut, World(ends[k], _ridges.Line(r, ends[k])), drop, benches[k] * ((0.5f * cut.FloorWidth) + _t.GapOffset)));
+            _gapPlans.Add(new GapPlan(Ridges.IndexOf(r), r, cut, World(ends[k], Ridges.Line(r, ends[k])), drop, benches[k] * ((0.5f * cut.FloorWidth) + _t.GapOffset)));
         }
         var last = seq[gaps];
         dirs[gaps] = (dirs[gaps] > 0 ? inside[last].B - starts[gaps] : starts[gaps] - inside[last].A) >= 1000f ? dirs[gaps] : -dirs[gaps];
@@ -907,7 +927,7 @@ public sealed class GeneratedLines
             for (int m = 0; m <= steps; m++)
             {
                 float s = s0 + ((s1 - s0) * m / steps);
-                var (mid, floor) = _ridges.FloorAt(v, s);
+                var (mid, floor) = Ridges.FloorAt(v, s);
                 float taper = Mathf.SmoothStep(0f, 800f, Math.Min(MathF.Abs(s - s0), MathF.Abs(s1 - s)));
                 float swing = Math.Min(_t.MeanderMost, _t.Meander * 0.5f * floor) * taper * Math.Clamp((_grid.Fbm(s, v * 977f, _t.MeanderMetres, 80, 2) - 0.5f) / 0.15f, -1f, 1f);
                 points.Add(World(s, mid + swing));
@@ -915,7 +935,7 @@ public sealed class GeneratedLines
             }
             if (k < gaps)
             {
-                float s = ends[k], from = _ridges.FloorAt(v, s).Middle, to = _ridges.FloorAt(seq[k + 1], s).Middle;
+                float s = ends[k], from = Ridges.FloorAt(v, s).Middle, to = Ridges.FloorAt(seq[k + 1], s).Middle;
                 turns.Add(points.Count - 1);
                 int steps2 = Math.Max(1, (int)(MathF.Abs(to - from) / Step));
                 for (int m = 1; m < steps2; m++)
@@ -966,9 +986,9 @@ public sealed class GeneratedLines
             {
                 for (float f = a; f <= b && best >= 1e6f; f += 32f / Math.Max(avail, 32f))
                 {
-                    float s = starts[k] + (dirs[k] * f * avail), shoulder = Math.Min(_ridges.CrestHeight(r, s - 1500f), _ridges.CrestHeight(r, s + 1500f));
+                    float s = starts[k] + (dirs[k] * f * avail), shoulder = Math.Min(Ridges.CrestHeight(r, s - 1500f), Ridges.CrestHeight(r, s + 1500f));
                     float miss = Math.Max(Shortfall(va, vb, s), _grid.Profile.ParallelRidges.HeightMin - shoulder);
-                    float score = _ridges.CrestHeight(r, s) + (miss > 0f ? 1e6f + (10f * miss) : 0f);
+                    float score = Ridges.CrestHeight(r, s) + (miss > 0f ? 1e6f + (10f * miss) : 0f);
                     (best, at, shortfall) = score < best ? (score, s, miss) : (best, at, shortfall);
                 }
             }
@@ -985,9 +1005,9 @@ public sealed class GeneratedLines
     // The valley floor's width at a world point.
     private float FloorWidth(Vector2 p)
     {
-        var o = _ridges.Folded(p.X, p.Y);
-        float s = o.Dot(_ridges.Along), t = o.Dot(_ridges.Across);
-        return _ridges.FloorAt(_ridges.Bracket(s, t).Lo, s).Floor;
+        var o = Ridges.Folded(p.X, p.Y);
+        float s = o.Dot(Ridges.Along), t = o.Dot(Ridges.Across);
+        return Ridges.FloorAt(Ridges.Bracket(s, t).Lo, s).Floor;
     }
 
     // How many metres too near a held box or an earlier gap a crossing from valley a to b at s comes; 0 when clear. The
@@ -996,7 +1016,7 @@ public sealed class GeneratedLines
     {
         var ridge = _grid.Profile.ParallelRidges;
         float walls = (0.5f * _t.GapFloor) + (1.5f * (ridge.HeightMax + ridge.HeightVary) / _t.GapSlope);
-        float from = _ridges.FloorAt(a, s).Middle, to = _ridges.FloorAt(b, s).Middle, worst = 0f;
+        float from = Ridges.FloorAt(a, s).Middle, to = Ridges.FloorAt(b, s).Middle, worst = 0f;
         for (float f = 0f; f <= 1f; f += 0.05f)
         {
             foreach (var (off, margin) in new[] { (0f, _t.PinMargin + Reach + 400f), (-walls, ridge.GapMargin + 64f), (walls, ridge.GapMargin + 64f) })
@@ -1005,8 +1025,8 @@ public sealed class GeneratedLines
                 worst = _held.Aggregate(worst, (w, box) => Math.Max(w, margin - Outside(box, p)));
             }
         }
-        int index = _ridges.IndexOf(Math.Max(a, b));
-        return _ridges.Gaps.Where(g => g.Index == index).Aggregate(worst, (w, g) => Math.Max(w, g.HalfWidth + 1000f - MathF.Abs(g.Along - s)));
+        int index = Ridges.IndexOf(Math.Max(a, b));
+        return Ridges.Gaps.Where(g => g.Index == index).Aggregate(worst, (w, g) => Math.Max(w, g.HalfWidth + 1000f - MathF.Abs(g.Along - s)));
     }
 
     // The points pushed across the strike out of each held box and its margin and carve. A course passes each box on one
@@ -1017,11 +1037,11 @@ public sealed class GeneratedLines
         float clear = _t.PinMargin + Reach;
         foreach (var box in _held)
         {
-            float side = points.Where(p => Outside(box, p) < clear).Sum(p => (p - box.GetCenter()).Dot(_ridges.Across)) >= 0f ? 1f : -1f;
+            float side = points.Where(p => Outside(box, p) < clear).Sum(p => (p - box.GetCenter()).Dot(Ridges.Across)) >= 0f ? 1f : -1f;
             var need = points.Select(p =>
             {
                 float d = 0f;
-                while (d < 5000f && Outside(box, p + (side * d * _ridges.Across)) < clear)
+                while (d < 5000f && Outside(box, p + (side * d * Ridges.Across)) < clear)
                 {
                     d += 8f;
                 }
@@ -1039,7 +1059,7 @@ public sealed class GeneratedLines
                 {
                     push = Math.Max(push, need[m] * (1f - ((float)Math.Abs(k - m) / ease)));
                 }
-                return p + (side * push * _ridges.Across);
+                return p + (side * push * Ridges.Across);
             }).ToList();
         }
         return points;
@@ -1084,7 +1104,7 @@ public sealed class GeneratedLines
         for (int m = 0; m <= steps; m++)
         {
             float s = s0 + ((s1 - s0) * m / steps);
-            var (mid, floor) = _ridges.FloorAt(v, s);
+            var (mid, floor) = Ridges.FloorAt(v, s);
             float swing = Math.Min(0.5f * _t.MeanderMost, _t.Meander * 0.25f * floor) * Math.Clamp((_grid.Fbm(s, (v * 977f) + 500f, 0.6f * _t.MeanderMetres, 80, 2) - 0.5f) / 0.15f, -1f, 1f);
             swing *= Mathf.SmoothStep(0f, 600f, MathF.Abs(s1 - s));
             points.Add(World(s, mid + swing));
@@ -1110,11 +1130,11 @@ public sealed class GeneratedLines
             foreach (bool lower in new[] { true, false })
             {
                 int r = lower ? v : v + 1;
-                bool steep = lower == (_ridges.SteepSign > 0);
+                bool steep = lower == (Ridges.SteepSign > 0);
                 for (int cell = (int)MathF.Floor(lo / t.RavineMetres); cell <= (int)MathF.Floor(hi / t.RavineMetres); cell++)
                 {
-                    var (s, depth, head) = _ridges.HollowAxis(r, steep, cell, 0f);
-                    if (s < lo || s > hi || depth < 1f || _ridges.CrestHeight(r, s) < t.HeightMin * 0.8f)
+                    var (s, depth, head) = Ridges.HollowAxis(r, steep, cell, 0f);
+                    if (s < lo || s > hi || depth < 1f || Ridges.CrestHeight(r, s) < t.HeightMin * 0.8f)
                     {
                         continue;
                     }
@@ -1129,16 +1149,16 @@ public sealed class GeneratedLines
             {
                 break;
             }
-            bool steep = p.Lower == (_ridges.SteepSign > 0);
+            bool steep = p.Lower == (Ridges.SteepSign > 0);
             var points = new List<Vector2>();
             for (float u = p.Head + 0.1f; u <= 1f; u += 0.04f)
             {
-                var (s, _, _) = _ridges.HollowAxis(p.Ridge, steep, p.Cell, 0f);
-                var v = _ridges.Valley(p.Valley, p.Valley + 1, s);
+                var (s, _, _) = Ridges.HollowAxis(p.Ridge, steep, p.Cell, 0f);
+                var v = Ridges.Valley(p.Valley, p.Valley + 1, s);
                 float k = MathF.Sqrt(1f + ((p.Lower ? v.LeanLo : v.LeanHi) * (p.Lower ? v.LeanLo : v.LeanHi)));
                 float run = p.Lower ? v.RunLo : v.RunHi, d = u * run / k;
-                s = _ridges.HollowAxis(p.Ridge, steep, p.Cell, d).S;
-                v = _ridges.Valley(p.Valley, p.Valley + 1, s);
+                s = Ridges.HollowAxis(p.Ridge, steep, p.Cell, d).S;
+                v = Ridges.Valley(p.Valley, p.Valley + 1, s);
                 points.Add(World(s, p.Lower ? v.LineLo + (d * k) : v.LineHi - (d * k)));
             }
             if (points.Count < 4 || laid.Any(l => l.DistanceTo(points[^1]) < 1500f) || _held.Any(b => points.Any(q => Outside(b, q) < _t.PinMargin + Reach)))
