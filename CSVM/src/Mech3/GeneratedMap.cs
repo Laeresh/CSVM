@@ -502,6 +502,32 @@ public static class GeneratedMap
                 }
             }
         }
+        if (lines.Rail is { } rail)
+        {
+            DrawRail(map, rail, extent);
+        }
+    }
+
+    // The rail line as a map's railway: a dark line a pixel wide on a pale edge, broken where a tunnel runs.
+    private static void DrawRail(Image map, GeneratedRail rail, Rect2 extent)
+    {
+        int w = map.GetWidth();
+        float pixel = extent.Size.X / w;
+        var dark = new Color(0.12f, 0.1f, 0.09f);
+        var pale = new Color(0.86f, 0.83f, 0.76f);
+        for (int y = 0; y < w; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float wx = extent.Position.X + ((x + 0.5f) * pixel), wz = extent.Position.Y + ((y + 0.5f) * pixel);
+                if (rail.Nearest(wx, wz, 2f * pixel) is not { } n || rail.Tunnels.Any(s => n.Point.Along >= s.From && n.Point.Along <= s.To))
+                {
+                    continue;
+                }
+                var c = map.GetPixel(x, y).Lerp(pale, Math.Clamp(2f - (n.Distance / pixel), 0f, 1f) * 0.7f);
+                map.SetPixel(x, y, c.Lerp(dark, Math.Clamp(1.1f - (n.Distance / pixel), 0f, 1f)));
+            }
+        }
     }
 
     // The chunks' baked corner shade under the world's fixed sun at vertex (a, b) of a heightfield. Its vertices run

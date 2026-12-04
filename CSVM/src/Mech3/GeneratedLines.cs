@@ -51,12 +51,16 @@ public sealed class GeneratedLines
         _inner = grid.HalfExtent - grid.BorderMetres;
     }
 
-    /// <summary>What a line is: the river, or a creek feeding it or running off the map.</summary>
+    /// <summary>What a line is: the river, a creek feeding it or running off the map, or the rail line (<see cref="Rail"/>).</summary>
     public enum LineKind
     {
         River,
         Creek,
+        Rail,
     }
+
+    /// <summary>The rail line along the river, null where none was laid. It is not one of <see cref="All"/>, which hold water.</summary>
+    public GeneratedRail? Rail { get; private set; }
 
     /// <summary>Every line laid, the river first, then the creeks.</summary>
     public IReadOnlyList<Line> All => _lines;
@@ -120,11 +124,13 @@ public sealed class GeneratedLines
         return found;
     }
 
-    /// <summary>Whether a line's carve or drawn bed comes within <paramref name="margin"/> metres of a world point.</summary>
-    public bool Near(float x, float z, float margin) => Nearest(x, z, margin + Reach) is { } n && n.Distance - (0.5f * n.Point.Width) - Carved(n.Line.Kind) < margin;
+    /// <summary>Whether a line's carve or drawn bed, or the rail's earthwork, comes within <paramref name="margin"/> metres of a world point.</summary>
+    public bool Near(float x, float z, float margin) =>
+        (Nearest(x, z, margin + Reach) is { } n && n.Distance - (0.5f * n.Point.Width) - Carved(n.Line.Kind) < margin) || (Rail?.Near(x, z, margin) ?? false);
 
-    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, or in a lake.</summary>
-    public bool OnBed(float x, float z) => (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n.Line.Kind)) || LakeAt(x, z) != null;
+    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, in a lake, or on the rail's bed.</summary>
+    public bool OnBed(float x, float z) =>
+        (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n.Line.Kind)) || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
 
     /// <summary>The water's height at a world point: a lake's level, else the height of the line whose water covers it.
     /// Null on dry ground.</summary>
@@ -294,6 +300,31 @@ public sealed class GeneratedLines
         return lines;
     }
 
+    // A course resampled every Step metres along it, keeping its ends, and the point of the course each sample came from.
+    internal static (List<Vector2> Points, List<int> From) Even(List<Vector2> points)
+    {
+        var even = new List<Vector2> { points[0] };
+        var from = new List<int> { 0 };
+        float carry = 0f;
+        for (int k = 1; k < points.Count; k++)
+        {
+            var (a, b) = (points[k - 1], points[k]);
+            float len = a.DistanceTo(b);
+            for (float f = Step - carry; f < len; f += Step)
+            {
+                even.Add(a.Lerp(b, f / len));
+                from.Add(f < 0.5f * len ? k - 1 : k);
+            }
+            carry = len <= 0f ? carry : (carry + len) % Step;
+        }
+        if (even[^1].DistanceTo(points[^1]) > 1f)
+        {
+            even.Add(points[^1]);
+            from.Add(points.Count - 1);
+        }
+        return (even, from);
+    }
+
     /// <summary>A line's point nearest a world point, folded, through the index; null past its reach.</summary>
     internal Nearby? NearestOn(Line line, float x, float z)
     {
@@ -369,6 +400,8 @@ public sealed class GeneratedLines
             int at = Nearest(river, gap.Crossing);
             _gaps.Add(new WaterGap(river.Id, gap.Ridge, river.Points[at].Along, gap.Crossing, gap.Drop, gap.Cut, gap.Bench));
         }
+        // The rail is graded last, over the carved beds, so its earthwork can keep off their water.
+        Rail = GeneratedRail.Lay(_grid, this, _ridges, _t, _held, h);
     }
 
     /// <summary>Whether the ground at a world point is a water gap's wall, which the grid draws as rock where it is steep.</summary>
@@ -440,6 +473,58 @@ public sealed class GeneratedLines
                 }
             }
         }
+    }
+
+    /// <summary>1 clear of every line's water, 0 within <paramref name="inner"/> metres past a line's edge, easing between
+    /// that and <paramref name="outer"/>. What the rail's earthwork keeps off, so it never dams a line.</summary>
+    internal float WaterGuard(float x, float z, float inner, float outer)
+    {
+        var q = Fold(x, z);
+        var best = new Dictionary<int, Nearby>();
+        foreach (var (l, k) in Candidates(q))
+        {
+            var n = Project(_lines[l], k, q);
+            if (!best.TryGetValue(l, out var was) || n.Distance < was.Distance)
+            {
+                best[l] = n;
+            }
+        }
+        float keep = 1f;
+        foreach (var n in best.Values)
+        {
+            float edge = 0.5f * n.Point.Width;
+            keep *= Mathf.SmoothStep(edge + inner, edge + outer, n.Distance);
+        }
+        return keep;
+    }
+
+    // A world point folded into the grid as the ridge field folds it, as a world point.
+    internal Vector2 Fold(float x, float z) => _grid.Centre + _ridges.Folded(x, z);
+
+    // Whether a world point lies in the border block, where the field and the lines are mirrored.
+    internal bool Blocked(Vector2 p) => Math.Max(MathF.Abs(p.X - _grid.Centre.X), MathF.Abs(p.Y - _grid.Centre.Y)) > _inner;
+
+    // 0 within a held box and half the pin margin, 1 past the margin.
+    internal float Guard(Vector2 q)
+    {
+        float keep = 1f;
+        foreach (var box in _held)
+        {
+            float d = Outside(box, q);
+            keep *= Mathf.SmoothStep(0.5f * _t.PinMargin, _t.PinMargin, d);
+        }
+        return keep;
+    }
+
+    // A per-sample field at a world point, bilinear between the grid's samples.
+    internal float Ground(float[] h, float x, float z)
+    {
+        int n = _grid.Samples;
+        float u = Math.Clamp((x - _grid.Centre.X + _grid.HalfExtent) / _grid.Spacing, 0f, n - 1.001f), v = Math.Clamp((z - _grid.Centre.Y + _grid.HalfExtent) / _grid.Spacing, 0f, n - 1.001f);
+        int a = (int)u, b = (int)v, k = (b * n) + a;
+        float fu = u - a, fv = v - b;
+        float lo = h[k] + ((h[k + 1] - h[k]) * fu), hi = h[k + n] + ((h[k + n + 1] - h[k + n]) * fu);
+        return lo + ((hi - lo) * fv);
     }
 
     // One polygon at priority 1 over a clipped piece, each corner a vertex of its own.
@@ -523,31 +608,6 @@ public sealed class GeneratedLines
 
     private static Vector2 Direction(IReadOnlyList<Vector2> p, int k) => (p[Math.Min(k + 1, p.Count - 1)] - p[Math.Max(k - 1, 0)]).Normalized();
 
-    // A course resampled every Step metres along it, keeping its ends, and the point of the course each sample came from.
-    private static (List<Vector2> Points, List<int> From) Even(List<Vector2> points)
-    {
-        var even = new List<Vector2> { points[0] };
-        var from = new List<int> { 0 };
-        float carry = 0f;
-        for (int k = 1; k < points.Count; k++)
-        {
-            var (a, b) = (points[k - 1], points[k]);
-            float len = a.DistanceTo(b);
-            for (float f = Step - carry; f < len; f += Step)
-            {
-                even.Add(a.Lerp(b, f / len));
-                from.Add(f < 0.5f * len ? k - 1 : k);
-            }
-            carry = len <= 0f ? carry : (carry + len) % Step;
-        }
-        if (even[^1].DistanceTo(points[^1]) > 1f)
-        {
-            even.Add(points[^1]);
-            from.Add(points.Count - 1);
-        }
-        return (even, from);
-    }
-
     // 1 on a gap's crossing, easing to 0 over 300 m either side of it, so the river narrows into its gaps.
     private static float Narrowing(List<bool> gapAt, int k)
     {
@@ -583,12 +643,6 @@ public sealed class GeneratedLines
     private float Carved(LineKind kind) => kind == LineKind.River ? _t.ChannelMetres + _t.BankMetres : _t.SwaleMetres;
 
     private float Fade(LineKind kind) => kind == LineKind.River ? _t.FadeMetres : _t.CreekFadeMetres;
-
-    // A world point folded into the grid as the ridge field folds it, as a world point.
-    private Vector2 Fold(float x, float z) => _grid.Centre + _ridges.Folded(x, z);
-
-    // Whether a world point lies in the border block, where the field and the lines are mirrored.
-    private bool Blocked(Vector2 p) => Math.Max(MathF.Abs(p.X - _grid.Centre.X), MathF.Abs(p.Y - _grid.Centre.Y)) > _inner;
 
     // The world point at s along the strike and t across it.
     private Vector2 World(float s, float t) => _grid.Centre + (s * _ridges.Along) + (t * _ridges.Across);
@@ -671,18 +725,6 @@ public sealed class GeneratedLines
         return cut * Guard(q);
     }
 
-    // 0 within a held box and half the pin margin, 1 past the margin.
-    private float Guard(Vector2 q)
-    {
-        float keep = 1f;
-        foreach (var box in _held)
-        {
-            float d = Outside(box, q);
-            keep *= Mathf.SmoothStep(0.5f * _t.PinMargin, _t.PinMargin, d);
-        }
-        return keep;
-    }
-
     // A planned course's water from the ground: under its lowest bank by the freeboard, never rising downstream. It is
     // level in the border block, so the mirrored course meets itself. A creek ends at its stem's water and never falls below it.
     private Line Settle(Course c, float[] h)
@@ -744,17 +786,6 @@ public sealed class GeneratedLines
         }
         float intoAlong = c.Into >= 0 ? _lines[c.Into].Points[Nearest(_lines[c.Into], c.Points[^1])].Along : 0f;
         return new Line(_lines.Count, c.Kind, points, c.Into, intoAlong);
-    }
-
-    // A per-sample field at a world point, bilinear between the grid's samples.
-    private float Ground(float[] h, float x, float z)
-    {
-        int n = _grid.Samples;
-        float u = Math.Clamp((x - _grid.Centre.X + _grid.HalfExtent) / _grid.Spacing, 0f, n - 1.001f), v = Math.Clamp((z - _grid.Centre.Y + _grid.HalfExtent) / _grid.Spacing, 0f, n - 1.001f);
-        int a = (int)u, b = (int)v, k = (b * n) + a;
-        float fu = u - a, fv = v - b;
-        float lo = h[k] + ((h[k + 1] - h[k]) * fu), hi = h[k + n] + ((h[k + n + 1] - h[k + n]) * fu);
-        return lo + ((hi - lo) * fv);
     }
 
     // Whether valley v's floor middle at s lies within `limit` metres of the grid's centre on both axes.
