@@ -112,6 +112,7 @@ sky in this plan.
 | 44 | Which direction the biome's own effects take | **Our sprites on the existing effect path, with the baked version's lighting** (the fire lighting the ground, the burst flash, soft edges, bouncing embers), judged on E22's prototype of one house three ways. The user: "reduce the dark outline of the single sprites. It looks more like multiple small explosions". The fluid-simulation flipbooks are not built on; their script and atlases are kept outside the repository |
 | 45 | The hazy afternoon, first round | **A second round:** "Pull the gold back on the valley floors" and "Tame the river's sun path". The haze's colour and range stand; a bluer haze was offered and not picked. The round also gives original graphics its few clouds (decision 40) |
 | 46 | Own weather for the Plains, the desert and the islands (decision 43) | **Later, as its own item per biome.** Each gets an authored weather file and a generated dome when that biome is next worked on. Until then they read the borrowed chapter's weather, which is game data and is not copied into the repository. Their lighting and cloud files are their own already |
+| 47 | The hazy afternoon, second round | **One more change:** "River: more sparkle toward the sun". The yellow-green meadows and the dome's painted clouds were offered for change and not picked, so they stand |
 
 ## ⚠ Read this before implementing anything
 
