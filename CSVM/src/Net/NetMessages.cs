@@ -262,6 +262,9 @@ public enum CoopCareerKind : byte
 
     /// <summary>The host's career packed as it last saved it, which each guest's logbook browses (G68).</summary>
     Saved = 3,
+
+    /// <summary>The host's debrief of the sortie just flown, which each guest opens over its round's debrief flow (G69).</summary>
+    Debrief = 4,
 }
 
 /// <summary>Where a session a host advertises stands, the games list's Status column.</summary>

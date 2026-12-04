@@ -29,6 +29,17 @@ public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Read
     public const int Spare = -1;
 }
 
+/// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
+/// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
+/// The gang's planes and the capture carry null.</summary>
+public sealed record CareerDebriefWord(string Outcome, IReadOnlyList<string> Objectives, IReadOnlyList<(string Line, int? Guest)> Flight,
+    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results)
+{
+    /// <summary>The flight's lines as guest <paramref name="guest"/> reads them: its own planes' first, then the rest in the
+    /// host's order. Null keeps the host's order.</summary>
+    public IEnumerable<string> FlightFor(int? guest) => Flight.OrderBy(f => guest != null && f.Guest == guest ? 0 : 1).Select(f => f.Line);
+}
+
 /// <summary>
 /// A career sortie carried to co-op guests, engine-free. The host's launch spec is the whole input of a sortie. The
 /// director (<see cref="CareerDirector.TryCreate"/>) builds the same mission, placement and spawn order from it anywhere.
@@ -272,6 +283,60 @@ public static class CareerCoop
     /// <summary>The pick <see cref="WriteGuestPick"/> wrote, or null for text that is not one.</summary>
     public static (int Count, SeatPick Pick)? ReadGuestPick(string json) =>
         Parse(json, o => (o.GetProperty("count").GetInt32(), ReadPick(o.GetProperty("pick"))));
+
+    /// <summary><paramref name="word"/> as one line of JSON: each line an array, a flight line's guest after its text.</summary>
+    public static string WriteDebrief(CareerDebriefWord word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("outcome", word.Outcome);
+            WriteStrings(w, "objectives", word.Objectives);
+            w.WriteStartArray("flight");
+            foreach (var (line, guest) in word.Flight)
+            {
+                w.WriteStartArray();
+                w.WriteStringValue(line);
+                if (guest is { } g)
+                {
+                    w.WriteNumberValue(g);
+                }
+
+                w.WriteEndArray();
+            }
+
+            w.WriteEndArray();
+            WritePairs(w, "bill", word.Bill);
+            WritePairs(w, "results", word.Results);
+            w.WriteEndObject();
+        });
+    }
+
+    /// <summary>The word <see cref="WriteDebrief"/> wrote, or null for text that is not one.</summary>
+    public static CareerDebriefWord? ReadDebrief(string json) => Parse(json, o => new CareerDebriefWord(
+        o.GetProperty("outcome").GetString() ?? string.Empty,
+        Strings(o.GetProperty("objectives")),
+        o.GetProperty("flight").EnumerateArray().Select(f => (f[0].GetString() ?? string.Empty, f.GetArrayLength() > 1 ? f[1].GetInt32() : (int?)null)).ToList(),
+        Pairs(o.GetProperty("bill")),
+        Pairs(o.GetProperty("results"))));
+
+    private static void WritePairs(Utf8JsonWriter w, string name, IEnumerable<(string Title, string Value)> pairs)
+    {
+        w.WriteStartArray(name);
+        foreach (var (title, value) in pairs)
+        {
+            w.WriteStartArray();
+            w.WriteStringValue(title);
+            w.WriteStringValue(value);
+            w.WriteEndArray();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<(string Title, string Value)> Pairs(JsonElement array) =>
+        array.EnumerateArray().Select(p => (p[0].GetString() ?? string.Empty, p[1].GetString() ?? string.Empty)).ToList();
 
     private static string Json(Action<Utf8JsonWriter> write)
     {

@@ -57,7 +57,15 @@ public sealed class CareerDebriefPage
     public IReadOnlyList<string> ObjectiveLines => Objectives().ToList();
 
     /// <summary>The left page's flight: each plane's kills, damage, repair and its flier's fate, then the capture.</summary>
-    public IReadOnlyList<string> FlightLines => _ending.Result.Planes.SelectMany(PlaneLines).Concat(CaptureLines()).ToList();
+    public IReadOnlyList<string> FlightLines => FlightBlocks.Select(b => b.Line).ToList();
+
+    /// <summary><see cref="FlightLines"/>, each with the co-op guest whose plane it reports (<see cref="PlaneReport.Guest"/>),
+    /// null for a gang flier's plane and the capture (G69).</summary>
+    public IReadOnlyList<(string Line, int? Guest)> FlightBlocks =>
+        _ending.Result.Planes.SelectMany(p => PlaneLines(p).Select(l => (l, p.Guest))).Concat(CaptureLines().Select(l => (l, (int?)null))).ToList();
+
+    /// <summary>This debrief as the host sends it to its co-op guests (<see cref="CareerCoop.WriteDebrief"/>, G69).</summary>
+    public CareerDebriefWord Word => new(Results.Outcome, ObjectiveLines, FlightBlocks, BillRows, Results.Rows);
 
     /// <summary>The right page's bill: fee and bonus, a defence's plunder and cells, the stock fired one line per kind. Then
     /// the standing, heat and fame moved.</summary>

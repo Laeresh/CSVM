@@ -1669,6 +1669,114 @@ public class OriginalLogbookTests
         }
     }
 
+    // G69: back from a co-op contract the guest opens its host's debrief. Its lines are the host's with the guest's own
+    // plane's block first in the flight. Nothing on it acts or saves, and CO-OP goes back to its page for good.
+    [Fact]
+    public void ACareerHostsGuest_OpensTheHostsDebrief_ItsOwnPlaneFirst_ActingOnNothing()
+    {
+        var shell = Checked(out var career);
+        var guestShell = Shell(out var followed, out var guestStore);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(10);
+            int slot = Assert.Single(shell.Logbook!.Sortie.Guests).Slot;
+            guest.Pick.Set(guest.Pick.Airframe, true);
+            Run(10);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            int seat = Assert.Single(exit.GuestSeats!);
+
+            // The flight: the captain, an AI wingman and the guest, the guest's plane reported last. A wreck over land leaves salvage.
+            Assert.True(host.Reclaim());
+            Assert.True(guestShell.Logbook.OpenGuest());
+            var state = career.Current!;
+            var contract = state.Jobs.ActiveContract!;
+            var seats = exit.Order!.Seats;
+            int wingman = Enumerable.Range(1, seats.Count - 1).First(s => s != seat);
+            int flown = seats[seat].Plane;
+            var result = new SortieResult
+            {
+                PrimaryMet = true,
+                Planes =
+                {
+                    new PlaneReport { Plane = seats[0].Plane, Pilot = state.Hands.Captain.Id, Kills = 3 },
+                    new PlaneReport { Plane = seats[wingman].Plane, Pilot = seats[wingman].Pilot?.Id, Kills = 1, ZoneDamage = new[] { 2, 0, 0, 0 } },
+                    new PlaneReport { Plane = flown, Guest = slot, Kills = 2, ZoneDamage = new[] { 0, 4, 0, 0 }, PartsHit = PlaneParts.Engine },
+                },
+                EnemyDowns = { new EnemyDown(0, new GunChoice[4], 1, new System.Collections.Generic.Dictionary<string, int>(), OverLand: true, Bailed: false, ByGang: true) },
+            };
+            string name = state.Planes[flown].Build.Name;
+            var outcome = career.CompleteSortie(contract, result)!;
+            Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, result), outcome)));
+            Run(10);
+
+            // The guest's report is the host's, the guest's plane's block moved to the head of THE FLIGHT.
+            Assert.Equal(OriginalScreen.CareerDebrief, guestShell.Screen);
+            var hostLines = CareerSortieDebrief.Report(shell.Logbook.Debrief!).ToList();
+            int at = hostLines.FindIndex(l => l.Text.StartsWith(name + ": 2 kill(s)", StringComparison.Ordinal));
+            int end = hostLines.FindIndex(at + 1, l => !l.Text.StartsWith("    ", StringComparison.Ordinal));
+            int flight = hostLines.FindIndex(l => l.Text == "THE FLIGHT") + 1;
+            Assert.True(at > flight);
+            var expected = hostLines.Take(flight).Concat(hostLines.Skip(at).Take(end - at)).Concat(hostLines.Skip(flight).Take(at - flight)).Concat(hostLines.Skip(end)).ToList();
+            var report = guestShell.Logbook.Sortie.Report!.Value;
+            Assert.Equal(expected, report.Lines);
+            Assert.Equal(shell.Logbook.Debrief!.Results.Outcome, report.Outcome);
+            var shown = Lines(guestShell);
+            Assert.Contains("AFTER-ACTION REPORT", shown);
+            Assert.Contains(hostLines[at].Text, shown);
+            Assert.Equal(shown.IndexOf("THE FLIGHT") + 1, shown.IndexOf(hostLines[at].Text));
+
+            // The host's CONTINUE turns to its salvage; the guest's SALVAGE plate and QUEUE ALL are greyed, CO-OP its one way on.
+            Assert.Equal("SALVAGE", Row(shell, CareerSortieDebrief.ContinueKey).Label);
+            Assert.False(Row(guestShell, CareerSortiePage.Key("SALVAGE")).Enabled);
+            Assert.False(Row(guestShell, CareerSortieDebrief.QueueAllKey).Enabled);
+            Assert.DoesNotContain(guestShell.Rows, r => r.Key == CareerSortieDebrief.FlyAgainKey);
+            Assert.Equal("CO-OP", Row(guestShell, CareerSortieDebrief.ContinueKey).Label);
+            foreach (var row in guestShell.Rows.Where(r => r.Key != CareerSortieDebrief.ContinueKey).ToList())
+            {
+                Press(guestShell, row.Key);
+            }
+
+            Assert.Equal(OriginalScreen.CareerDebrief, guestShell.Screen);
+            Assert.True(followed.Following);
+            Assert.Equal(career.Snapshot(), followed.Snapshot());
+            Assert.Empty(guestStore.List());
+
+            // CO-OP lands on the guest's page, and the debrief left does not open again.
+            Press(guestShell, CareerSortieDebrief.ContinueKey);
+            Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
+            Run(10);
+            Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
+            Assert.Empty(guestStore.List());
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     [Fact]
     public void TheFlightCheck_IsTheRosterClipboard_FourSeatsWithTheCaptainsPilotCellClosed()
     {
@@ -2207,6 +2315,19 @@ public class OriginalLogbookTests
 
             Assert.Equal(new[] { "Mission completed", "Kills: 1", "Fee: " + CareerWords.Money(legends.Fee + legends.Bonus) },
                 CareerGuestPage.ResultLines(guest.CoopFlow!.Value));
+
+            // Back from the act, the guest's debrief leads its flight with the spare it flew (G69).
+            Assert.True(guestShell.Logbook.OpenGuest());
+            for (int i = 0; i < 10; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+
+            Assert.Equal(OriginalScreen.CareerDebrief, guestShell.Screen);
+            var lines = guestShell.Logbook.Sortie.Report!.Value.Lines.Select(l => l.Text).ToList();
+            Assert.StartsWith(career.Current!.Planes[spare.Plane].Build.Name + ": 1 kill(s)", lines[lines.IndexOf("THE FLIGHT") + 1], StringComparison.Ordinal);
+            Assert.Equal(CareerSortieDebrief.Report(shell.Logbook.Debrief!).Count, lines.Count);
         }
         finally
         {

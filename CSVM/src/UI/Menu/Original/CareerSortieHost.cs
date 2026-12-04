@@ -45,6 +45,9 @@ internal sealed class CareerSortieHost
     private string? _saved;
     private int _picks;
 
+    // On a guest: the host's debrief word last opened, so a debrief left is not opened again.
+    private string? _debriefHeard;
+
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
     /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
     public CareerSortieHost(OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CampaignLayout layout, Func<IReadOnlyList<int>> captainPads,
@@ -76,6 +79,19 @@ internal sealed class CareerSortieHost
     /// <summary>The last sortie's result its co-op guests are told: whether the primary was met, the fee, and each
     /// guest's kills by network seat. Null from a launch until the next debrief.</summary>
     internal (bool Met, int Fee, IReadOnlyDictionary<int, int> Kills)? GuestResult { get; private set; }
+
+    /// <summary>The last debrief as a co-op host's guests open it (<see cref="CareerCoop.WriteDebrief"/>, G69). Null from a
+    /// launch until the next debrief.</summary>
+    internal string? DebriefWord { get; private set; }
+
+    /// <summary>On a co-op guest: the host's debrief it shows, null once it is left or off one (G69).</summary>
+    internal CareerDebriefWord? HeardDebrief { get; private set; }
+
+    /// <summary>The debrief's outcome line and report as this machine shows them: the host's own, or a guest's
+    /// <see cref="HeardDebrief"/>, its own planes first (G69). Null with no debrief.</summary>
+    internal (string Outcome, IReadOnlyList<(string Text, string Value, bool Head)> Lines)? Report =>
+        _debrief != null ? (_debrief.Results.Outcome, CareerSortieDebrief.Report(_debrief))
+        : HeardDebrief is { } heard ? (heard.Outcome, CareerSortieDebrief.Report(heard, _net()?.CoopFlow?.Slot)) : null;
 
     /// <summary>The host's sortie draft as this co-op guest last heard it, null off a guest's sortie (phase 6 C23).</summary>
     internal CareerDraftWord? HostDraft { get; private set; }
@@ -131,20 +147,44 @@ internal sealed class CareerSortieHost
 
         FlyAgain = debrief.FlyAgain;
         TellGuests(debrief.Ending, debrief.Legends is { } act ? act.Fee + act.Bonus : debrief.Outcome.Paid);
+        DebriefWord = CareerCoop.WriteDebrief(_debrief.Word);
         _host.Open(OriginalScreen.CareerDebrief);
         return true;
     }
 
-    /// <summary>The debrief's way on: the salvage sheet while a pool waits, else the Chart.</summary>
+    /// <summary>The debrief's way on: the salvage sheet while a pool waits, else the Chart. A co-op guest's goes back to its
+    /// CO-OP page.</summary>
     public void LeaveDebrief()
     {
         _debrief = null;
         FlyAgain = false;
+        if (HeardDebrief != null)
+        {
+            HeardDebrief = null;
+            _router.OpenGuest();
+            return;
+        }
+
         _router.OpenBridgeOrSalvage();
     }
 
     /// <summary>A guest's callsign, else its player tag.</summary>
     internal static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : Net.NetSeats.PlayerTag(guest.Slot);
+
+    /// <summary>On a co-op guest back from a flight: takes the host's debrief of the round its flow shows, once. True when
+    /// one arrived that this guest has not opened.</summary>
+    internal bool HearDebrief(NetPlayFeature door)
+    {
+        ArgumentNullException.ThrowIfNull(door);
+        if (door.CoopCareerDebrief is not { } json || json == _debriefHeard)
+        {
+            return false;
+        }
+
+        _debriefHeard = json;
+        HeardDebrief = CareerCoop.ReadDebrief(json);
+        return HeardDebrief != null;
+    }
 
     /// <summary>Who other than this machine's player holds the draft's seat <paramref name="seat"/>, by name, null for none.
     /// On a host that is the guest flying it. On a guest, another guest flying it, the host on the captain's seat, else the
@@ -291,6 +331,7 @@ internal sealed class CareerSortieHost
         }
 
         HostDraft = word;
+        HeardDebrief = null;
         if (word.Legends is { } seq ? _sortie?.Story?.Mission.Seq != seq : _sortie == null || _sortie.Contract?.Id != _career.Current?.Jobs.ActiveContract?.Id)
         {
             // An act's draft is the story mission's, as the host opened it; the followed career may hold a contract too.
@@ -326,7 +367,7 @@ internal sealed class CareerSortieHost
         }
 
         var seats = GuestSeats(order);
-        GuestResult = null;
+        (GuestResult, DebriefWord) = (null, null);
         return _net() is { IsCoopHost: true, Released: false } door
             ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats)
             : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order);
@@ -420,7 +461,7 @@ internal sealed class CareerSortieHost
             return null;
         }
 
-        GuestResult = null;
+        (GuestResult, DebriefWord) = (null, null);
         return spares != null && _net() is { } door
             ? new LegendsMissionExit(seq, sortie, seats, door.BuildLaunch(), spares)
             : new LegendsMissionExit(seq, sortie, seats);

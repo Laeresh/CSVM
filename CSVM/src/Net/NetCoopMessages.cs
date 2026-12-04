@@ -472,7 +472,7 @@ public readonly record struct CoopCareerMessage(byte Epoch, string Json, CoopCar
         byte epoch = reader.ReadByte();
         byte kind = reader.ReadByte();
         string json = reader.ReadString();
-        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Saved)
+        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Debrief)
             return false;
 
         message = new CoopCareerMessage(epoch, json, (CoopCareerKind)kind);

@@ -303,7 +303,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 66. ☑ An empty ammunition line greyed on the chit
 67. ☑ A HANGAR button on the hold's page
 68. ☑ A co-op guest browses the host's career, read-only
-69. ☐ A co-op guest's debrief, its own plane first
+69. ☑ A co-op guest's debrief, its own plane first
 
 ### Wave D, the controls
 
@@ -1327,12 +1327,14 @@ action changes it.
 
 **Landed.** The host sends its career packed as it last saved it (`CoopCareerKind.Saved`, about 7 KB for a new career and 9 KB at day 151) on every board, once per save and once to a guest that joins later, packed as the draft word packs it (`CareerSortieHost.Packed`). Between sorties a guest follows it (`CareerFeature.Follow`), and its CO-OP page's FLIGHT LOG opens the Chart over it: the ten tabs with the rail and spreads as the host sees them, turned freely. The Chart's Back returns to the CO-OP page, which stays the guest's landing and its one way out (LEAVE). Every action is refused at `CareerFeature.Change` while the career is followed, `Travel` too. The logbook greys every row outside a short browse list (the rail, the log, a list's pick, a filter, a sub-tab, the hold's bookmarks), so a new action row is refused by default, and no event box rises and no sortie opens on a guest. The host's briefing still pulls a browsing guest in, the draft's career ruling on the sortie screens and the last save again after. `OriginalLogbookTests.ACareerHostsGuest_BrowsesTheHostsCareerOnEveryTab_ActsOnNothing_AndHearsEachSave` holds it over the loopback, and `career:coop-guest-log[:<tab>]` poses it. After a flight the guest shows the pre-sortie career until the host's first board sends the new save, and a guest the host's sortie screens pulled in lands back on its CO-OP page. The host granting a guest actions (decision 13) stays out of scope.
 
-## G69 ☐ A co-op guest's debrief, its own plane first
+## G69 ☑ A co-op guest's debrief, its own plane first
 
 **Goal.** A guest sees a short result after a sortie (#481). The host sends its settled debrief, and
 each guest opens the same debrief the host sees, its own plane, kills and share first ("theirs
 first"), then the rest of the flight. The guest cannot act on it. A loopback test checks the guest's
 debrief lines against the host's.
+
+**Landed.** The host's debrief goes to its guests in full, not only as a short result. The host sends the report its debrief shows (`CareerDebriefPage.Word`, a `CareerDebriefWord`: the outcome line, the objectives, the flight's lines each tagged with the guest whose plane it reports, the bill and the results, about 0.7 to 1.1 KB) as `CoopCareerKind.Debrief` on the debrief board, under that board's round, and the same text again under a new round. A guest back from the flight opens it once (`CareerSortieHost.HearDebrief`) while its host's flow shows that round, so an earlier sortie's never stands for the one just flown. Its own planes' lines lead THE FLIGHT (`CareerDebriefWord.FlightFor`, by `PlaneReport.Guest`), the rest in the host's order, and a Legends act's spare leads the same way. Nothing on it acts: SALVAGE and QUEUE ALL are greyed, no FLY AGAIN stands, and CONTINUE reads CO-OP and returns to the guest's page; the host's next briefing pulls it in from the debrief. The career gives a guest no share of its own: its kills stand in its plane's line, and the fee in the bill and on its CO-OP page. The guest draws the host's text rather than a rebuilt `CareerDebriefPage`, so its chart is bare paper with no pencil or stamp, and its report is the snapshot taken as the host's debrief opened. `OriginalLogbookTests.ACareerHostsGuest_OpensTheHostsDebrief_ItsOwnPlaneFirst_ActingOnNothing` holds it over the loopback, `ACoopHostsAct_LaunchesItsGuestInASpare_AndTellsTheLegendsFee` holds an act's, and `career:coop-guest-debrief` poses it (#481).
 
 # Wave D, the controls
 

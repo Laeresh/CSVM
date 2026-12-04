@@ -336,13 +336,14 @@ public static class NetDoorAid
     /// boards as <paramref name="flow"/>, so a guest's campaign follows them. When given, the host
     /// has first named its hangar as <paramref name="hangar"/>. With <paramref name="ready"/> the
     /// guest has answered Ready under that round. The host goes by <see cref="HostName"/> and each
-    /// guest by <see cref="GuestNames"/> in player order, this one included. A career host has first sent
-    /// <paramref name="careerDraft"/>, its sortie draft word, and <paramref name="careerSaved"/>, its packed career, when given.</summary>
+    /// guest by <see cref="GuestNames"/> in player order, this one included. A career host has first sent each career
+    /// word given: <paramref name="careerDraft"/>, <paramref name="careerSaved"/> and <paramref name="careerDebrief"/>.</summary>
     public static NetPlayFeature CoopGuest(
-        CoopFlowMessage flow, bool ready, IReadOnlyList<CoopHangarMessage>? hangar = null, string? careerDraft = null, string? careerSaved = null)
+        CoopFlowMessage flow, bool ready, IReadOnlyList<CoopHangarMessage>? hangar = null, string? careerDraft = null, string? careerSaved = null,
+        string? careerDebrief = null)
     {
         var door = Joined(flow.MissionSeq, flow.Humans, out var host);
-        foreach (var (json, kind) in new[] { (careerDraft, CoopCareerKind.Draft), (careerSaved, CoopCareerKind.Saved) })
+        foreach (var (json, kind) in new[] { (careerDraft, CoopCareerKind.Draft), (careerSaved, CoopCareerKind.Saved), (careerDebrief, CoopCareerKind.Debrief) })
         {
             if (json != null)
             {

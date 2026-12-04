@@ -104,7 +104,7 @@ public sealed class NetPlayFeature : IMenuFeature
     private DoorReading _seen;
 
     // The career word of each kind this host last sent and the guests that heard it, and the career pick this guest last sent.
-    private Dictionary<CoopCareerKind, (string Sent, HashSet<int> Told)> _careerSent = new();
+    private Dictionary<CoopCareerKind, (string Sent, byte Round, HashSet<int> Told)> _careerSent = new();
     private string? _pickSent;
 
     /// <summary>A door over the carrier <paramref name="openHost"/> and <paramref name="openJoin"/>
@@ -463,6 +463,11 @@ public sealed class NetPlayFeature : IMenuFeature
     /// <summary>This co-op guest's host's career as it last saved it, packed (G68); null before one arrives.</summary>
     public string? CoopCareerSaved => IsCoopGuest ? _transport?.CareerSaved?.Json : null;
 
+    /// <summary>This co-op guest's host's debrief while the host's flow shows it under the round it was sent in (G69). Null
+    /// otherwise, so an earlier sortie's never stands for the one just flown.</summary>
+    public string? CoopCareerDebrief =>
+        IsCoopGuest && _transport?.CareerDebrief is { } word && CoopFlow is { Screen: NetCoopScreen.Debrief } flow && word.Epoch == flow.Epoch ? word.Json : null;
+
     /// <summary>The persist log as this co-op guest's host launched it, or null off a co-op guest.
     /// </summary>
     public IReadOnlyCollection<CoopPersistMessage>? CoopPersisted => IsCoopGuest ? _transport?.Persisted : null;
@@ -717,9 +722,10 @@ public sealed class NetPlayFeature : IMenuFeature
             return;
         }
 
-        if (!_careerSent.TryGetValue(kind, out var sent) || json != sent.Sent)
+        // A debrief is its round's: the same text under a new round is another sortie's, which each guest hears again.
+        if (!_careerSent.TryGetValue(kind, out var sent) || json != sent.Sent || (kind == CoopCareerKind.Debrief && sent.Round != _epoch))
         {
-            _careerSent[kind] = sent = (json, new HashSet<int>());
+            _careerSent[kind] = sent = (json, _epoch, new HashSet<int>());
         }
 
         var word = new CoopCareerMessage(_epoch, json, kind);

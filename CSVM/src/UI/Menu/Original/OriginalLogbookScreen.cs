@@ -155,7 +155,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public bool IsGuest => _host.Screen == OriginalScreen.CareerGuest;
 
     /// <summary>Whether this co-op guest follows a career host: on its page, the host's career's tabs or its sortie screens.</summary>
-    public bool FollowsHost => IsGuest || _career.Following;
+    public bool FollowsHost => IsGuest || _career.Following || _sortie.HeardDebrief != null;
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
@@ -816,6 +816,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             door.TellCareer(saved, CoopCareerKind.Saved);
         }
 
+        // The debrief goes under the debrief board's round, which each guest's flow checks it against (G69).
+        if (board == NetCoopScreen.Debrief && _sortie.DebriefWord is { } debrief)
+        {
+            door.TellCareer(debrief, CoopCareerKind.Debrief);
+        }
+
         if (board is NetCoopScreen.Briefing or NetCoopScreen.FlightCheck)
         {
             _sortie.StepHost(door);
@@ -1404,18 +1410,27 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     // The guest's page or the host's career's tabs while its host shows no sortie, the host's briefing once it shows one.
+    // The host's debrief of a sortie just flown opens over either (G69).
     private bool StepGuest(NetPlayFeature door)
     {
         var (heard, career) = (_sortie.Heard, _career.Current);
+        bool debrief = _host.Screen == OriginalScreen.CareerDebrief;
         bool sortie = _sortie.StepGuest(door);
-        if (sortie && SortiePage == null)
+        if (sortie && (SortiePage == null || debrief))
         {
             _host.Open(OriginalScreen.CareerBriefing);
             _host.FocusKey(CareerSortiePage.StepKey(1));
             return true;
         }
 
-        if (!sortie && SortiePage != null)
+        if (!sortie && _sortie.HearDebrief(door))
+        {
+            _host.Open(OriginalScreen.CareerDebrief);
+            _host.FocusKey(CareerSortieDebrief.ContinueKey);
+            return true;
+        }
+
+        if (!sortie && SortiePage != null && _sortie.HeardDebrief == null)
         {
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LeaveKey);

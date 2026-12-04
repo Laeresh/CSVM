@@ -246,6 +246,9 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// opens that career's tab by its rail word, such as contracts.</summary>
     public const string CareerCoopGuestLogAid = "career:coop-guest-log";
 
+    /// <summary>The aid value that shows a co-op guest's debrief of the debrief pose's sortie, the second plane its own (G69).</summary>
+    public const string CareerCoopGuestDebriefAid = "career:coop-guest-debrief";
+
     /// <summary>The aid value that opens the Multiplayer Games list over the session's own door.</summary>
     public const string ConnectionAid = "connection";
 
@@ -655,6 +658,10 @@ public sealed class OriginalPresentation : IMenuPresentation
                  && PoseCareerGuestLog(logBook, aid[CareerCoopGuestLogAid.Length..].TrimStart(':')))
         {
             // A guest browsing its career host's last save, sent over the aids' loopback door.
+        }
+        else if (aid == CareerCoopGuestDebriefAid && _shell.Logbook is { } debriefBook && PoseCareerGuestDebrief(debriefBook))
+        {
+            // A guest's debrief, its host's word sent over the aids' loopback door.
         }
         else if (aid.StartsWith(CareerCoopGuestSortieAid, StringComparison.Ordinal) && _shell.Logbook is { } guestBook
                  && PoseCareerGuestSortie(guestBook, aid[CareerCoopGuestSortieAid.Length..].TrimStart(':')))
@@ -1832,6 +1839,36 @@ public sealed class OriginalPresentation : IMenuPresentation
             book.OpenTab(at);
         }
 
+        return true;
+    }
+
+    private bool PoseCareerGuestDebrief(OriginalLogbookScreen book)
+    {
+        // The debrief pose's word and the career saved after it, the word's second plane marked as this guest's.
+        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.DebriefWord is not { } told
+            || Session.Career.CareerCoop.ReadDebrief(told) is not { } word || book.Sortie.Packed() is not { } saved)
+        {
+            return false;
+        }
+
+        var flow = CareerGuestPage.SampleFlow(result: true);
+        var flight = new List<(string Line, int? Guest)>();
+        int block = -1;
+        foreach (var (line, _) in word.Flight)
+        {
+            block += line.StartsWith("    ", StringComparison.Ordinal) ? 0 : 1;
+            flight.Add((line, block == 1 ? flow.Slot : null));
+        }
+
+        book.LeaveDebrief();
+        string debrief = Session.Career.CareerCoop.WriteDebrief(word with { Flight = flight });
+        _shell!.StandInNetDoor(NetDoorAid.CoopGuest(flow, ready: false, careerSaved: saved, careerDebrief: debrief));
+        if (!book.OpenGuest())
+        {
+            return false;
+        }
+
+        _shell.StepNet(0.0);
         return true;
     }
 

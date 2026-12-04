@@ -95,21 +95,33 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     // Whether the salvage sheet shows, and whether a pool waits.
     private bool Salvage => Chrome.Host.Screen == OriginalScreen.CareerSalvage;
 
-    private bool PoolWaits => Career.Current is { Spoils.Salvage.Count: > 0 };
+    // A co-op guest's pool is its host's to settle, so none waits on the guest.
+    private bool PoolWaits => !Guest && Career.Current is { Spoils.Salvage.Count: > 0 };
+
+    // Whether this is a co-op guest's debrief, its host's word (G69).
+    private bool Guest => Router.Debrief == null && Router.Sortie.HeardDebrief != null;
 
     /// <summary>The report's lines: the objectives, the flight, the bill and the results, each under its heading. A line
     /// carries its value, an empty one for none.</summary>
     public static IReadOnlyList<(string Text, string Value, bool Head)> Report(CareerDebriefPage debrief)
     {
         ArgumentNullException.ThrowIfNull(debrief);
+        return Report(debrief.Word, null);
+    }
+
+    /// <summary>The report of a host's debrief <paramref name="word"/> as co-op guest <paramref name="guest"/> reads it, its own
+    /// planes first in the flight (G69); null for the host's order.</summary>
+    public static IReadOnlyList<(string Text, string Value, bool Head)> Report(CareerDebriefWord word, int? guest)
+    {
+        ArgumentNullException.ThrowIfNull(word);
         var lines = new List<(string, string, bool)> { ("OBJECTIVES", string.Empty, true) };
-        lines.AddRange(debrief.ObjectiveLines.Select(l => (l, string.Empty, false)));
+        lines.AddRange(word.Objectives.Select(l => (l, string.Empty, false)));
         lines.Add(("THE FLIGHT", string.Empty, true));
-        lines.AddRange(debrief.FlightLines.Select(l => (l, string.Empty, false)));
+        lines.AddRange(word.FlightFor(guest).Select(l => (l, string.Empty, false)));
         lines.Add(("THE BILL", string.Empty, true));
-        lines.AddRange(debrief.BillRows.Select(r => (r.Title, r.Value, false)));
+        lines.AddRange(word.Bill.Select(r => (r.Title, r.Value, false)));
         lines.Add(("RESULTS", string.Empty, true));
-        lines.AddRange(debrief.Results.Rows.Select(r => (r.Title, r.Value, false)));
+        lines.AddRange(word.Results.Select(r => (r.Title, r.Value, false)));
         return lines;
     }
 
@@ -134,9 +146,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         {
             lists.Add(_clip.List.List(state.Spoils.Salvage.Count, ItemPitch));
         }
-        else if (!Salvage && Router.Debrief is { } debrief)
+        else if (!Salvage && Router.Sortie.Report is { } report)
         {
-            lists.Add(_report.List(Report(debrief).Count, LinePitch));
+            lists.Add(_report.List(report.Lines.Count, LinePitch));
         }
     }
 
@@ -160,13 +172,13 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     public override bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (Salvage || direction == 0 || Router.Debrief is not { } debrief || focus < 0 || focus >= rows.Count
+        if (Salvage || direction == 0 || Router.Sortie.Report is not { } report || focus < 0 || focus >= rows.Count
             || rows[focus].Key is not (FlyAgainKey or QueueAllKey or ContinueKey))
         {
             return false;
         }
 
-        var list = _report.List(Report(debrief).Count, LinePitch);
+        var list = _report.List(report.Lines.Count, LinePitch);
         int top = list.Window.TopAfterWheel(Math.Sign(direction));
         if (top == list.Window.Top)
         {
@@ -178,7 +190,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     }
 
     /// <summary>The report plate while a debrief stands, the salvage plate while a pool waits.</summary>
-    protected override bool StepLive(int step) => step == 0 ? Router.Debrief != null : PoolWaits;
+    protected override bool StepLive(int step) => step == 0 ? Router.Debrief != null || Guest : PoolWaits;
 
     /// <summary>QUEUE ALL and CONTINUE, the report's lines being text that takes no cursor; or each item's TAKE and SELL,
     /// then DONE.</summary>
@@ -190,13 +202,14 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             return;
         }
 
-        if (Router.Debrief == null)
+        if (Router.Debrief == null && !Guest)
         {
             return;
         }
 
-        // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over, as the board's.
-        bool queue = Career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state);
+        // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over, as the board's. A
+        // co-op guest acts on nothing, so its CONTINUE alone is live and goes back to its CO-OP page.
+        bool queue = !Guest && Career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state);
         // ⚠ FLY AGAIN stands on a finished career too: the collectors' fall is offered the restart (decision 21).
         int count = Router.FlyAgain ? 3 : 2, slot = 0;
         if (Router.FlyAgain)
@@ -205,7 +218,7 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         }
 
         rows.Add(CareerClipboard<DebriefSheet>.Plaque(QueueAllKey, "QUEUE ALL", slot++, count, queue));
-        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, PoolWaits ? "SALVAGE" : "TO THE CHART", slot, count, true));
+        rows.Add(CareerClipboard<DebriefSheet>.Plaque(ContinueKey, Guest ? "CO-OP" : PoolWaits ? "SALVAGE" : "TO THE CHART", slot, count, true));
     }
 
     /// <summary>CONTINUE and QUEUE ALL as the debrief board's, FLY AGAIN leaving for the restart; TAKE, SELL and DONE on
@@ -251,9 +264,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         {
             ComposeSalvage(writing, rows);
         }
-        else if (Router.Debrief is { } debrief)
+        else if (Router.Sortie.Report is { } report)
         {
-            ComposeReport(debrief, writing);
+            ComposeReport(report.Outcome, report.Lines, writing);
         }
 
         for (int i = Rail.Count; i < rows.Count; i++)
@@ -351,10 +364,9 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     };
 
     // The report: its heading with the outcome, each line that shows with its value against the right, and the bar.
-    private void ComposeReport(CareerDebriefPage debrief, BoardLayers layers)
+    private void ComposeReport(string outcome, IReadOnlyList<(string Text, string Value, bool Head)> report, BoardLayers layers)
     {
-        var report = Report(debrief);
-        CareerClipboard<DebriefSheet>.Heading(layers, "AFTER-ACTION REPORT", debrief.Results.Outcome);
+        CareerClipboard<DebriefSheet>.Heading(layers, "AFTER-ACTION REPORT", outcome);
         float x = CareerClipboard<DebriefSheet>.WritingX, width = CareerClipboard<DebriefSheet>.WritingWidth;
         foreach (int n in _report.Shown(report.Count, LinePitch))
         {
