@@ -220,7 +220,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, the models
 
-11. ☐ The generator with photo materials, and the coal-town set
+11. ☑ The generator with photo materials, and the coal-town set
 12. ☐ Farm, lumber-camp and hideout models
 13. ☐ Set-piece models: viaduct, tunnel portals, dam
 21. ☐ Our own flak battery and sortie dump (#470)
@@ -885,7 +885,70 @@ the roll's edit is small and is announced to the Career-Mode session before it l
 
 # Wave E, the models
 
-## E11 ☐ The generator with photo materials, and the coal-town set
+## E11 ☑ The generator with photo materials, and the coal-town set
+
+**Landed.** The Plains generator's building blocks are a shared module, `CSVM/data/model_kit/model_kit.py`,
+with new blocks for windows, doors, stairs, railings, trestle bents, wheels and sheaves; `plains.py`
+imports it. `model_kit/model_bake.py` bakes each model in Cycles into one atlas for the near and far
+meshes and one for the wreck: the photo's colour, ambient occlusion, a grime band at the ground and the
+photo's relief, as `ap_<model>.jpg.bin`, `ap_<model>_wreck.jpg.bin` and a half-size normal map
+`ap_<model>_n.jpg.bin`. `CSVM/data/appalachia_models/appalachia.py` writes 15 models into
+`appalachia_models/models/` (58 files, 9.4 MB): the company house in three paints (`company_house`,
+`_2`, `_3`, sharing one wreck), company store, church, depot, water tower, hopper loaded and empty,
+boxcar, caboose, a 2-8-0 locomotive with tender, and the mine as three destructibles (`tipple`,
+`headframe`, `powerhouse`). `GeneratedModels` reads the set from `AppalachiaFolder`, loads an `ap_`
+stem as JPEG with its normal map, and holds each model's hit points; `--debug-models` stands them, a
+complex's name stands its parts, and `model@dx:dz` stands one model off the row. No town is placed.
+`MATERIALS.md` in the models' folder lists the 13 Poly Haven CC0 assets with page and licence; the
+downloads are kept outside the repository in `Z:\CSVM\.scratchKeep\appalachia-brief\e11\polyhaven\`.
+
+**The two questions the item opened with.** The material path takes a normal map and no roughness map:
+`TextureArchive.AddGenerated` stores a normal, and only the Enhanced world-lit arm of `SceneBuilder`
+draws it, with roughness, metallic and specular fixed. The original graphics mode lights per vertex, so
+occlusion, grime and relief are baked into the colour atlas. The normal map's y is negated in the bake,
+which a decode of a baked test wall through `SceneBuilder.GroundNormalLines`' math confirms. The
+generator script's default Blender is 5.3: every committed Plains file carries the 5.3 exporter's stamp.
+
+**What F14, F17, E12, E13 and E22 read.**
+- The mine is placed about one point: `GeneratedModels.Complexes["mine"]` holds the headframe at
+  (-8, -84) and the powerhouse at (26, -112) from the tipple, and `appalachia.py`'s `MINE` holds the
+  same offsets. The tipple's house is 44 m by 14 m on bents, its floor 9 m up, over three tracks along
+  x at z = -4.65, 0 and 4.65 with 6.4 m of clearance; a 70 m gallery runs to the headframe's bin house
+  and a 41 m slate conveyor points toward the spoil heap. The headframe's sheaves top out at 30 m. The
+  powerhouse's stack is 42 m, and `GeneratedModels.SmokeOf("powerhouse")` answers its mouth
+  (the file's `smoke0` node). The whole mine spans about 150 m.
+- Rolling stock stands with its wheels on y = 0 at 1.435 m gauge; the locomotive with tender is 21.7 m.
+- Hit points: houses, store, church, depot and water tower 60, tipple 120, headframe 100, powerhouse
+  80, a car 20, the locomotive 40 with a 20 m blast of 15. All are TUNE.
+- No model is built to be flown through. The largest plane spans about 27 m.
+
+**Verified.** Regenerated through the shared module, the Plains' 69 files are byte-identical to a run of
+the generator before the split, and the committed Plains files are untouched. (Sixty of that run's files
+match the committed ones; nine differ only in mesh datablock names, which follow run order and which
+the loader does not read.) Triangles near, far and wreck: tipple 10,530 / 440 / 3,314; headframe 2,420 / 260 /
+1,757; powerhouse 2,006 / 48 / 566; a car 2,500 to 2,916 / 26 to 58 / 622 to 807; locomotive 6,506 /
+78 / 2,405; a house 1,690 / 34 / 217; store 1,956 / 30 / 360; church 1,280 / 34 / 287; depot 1,402 /
+26 / 165; water tower 1,078 / 94 / 514. Far meshes have no end range: the mine draws at 3 km, where at
+2,560 px its stack is about 2 px wide and 17 px tall. `AppalachiaModelsTests` holds the file list, the
+mine's parts and the `smoke0` point. On the merged tree the default unit tier passes
+(10,050), as do the release-tier sweeps of the generated-world classes (15) and the engine suite
+`generated-models`, which stands every model in `Names`, with no engine error. The orchestrator reviewed two
+rounds of sheets and sent the first back: a tipple barely twice a house and gone by 1.5 km, cars and
+locomotive nearly black with little detail, a sawtooth store wreck, car wrecks that were the body on
+its side. No frame time was measured; nothing was run on the Deck, in a headset or against a plane's
+collision. Pictures are in `Z:\CSVM\.scratchKeep\appalachia-brief\e11\` (`sheet.jpg`, `montage.jpg`,
+`mine.jpg`, `pairs.jpg`).
+
+**Open, for the verdict or a later item.**
+- The user's verdict on the sheets is owed.
+- At 3 km the headframe's legs are about a pixel wide; thicker legs on its far mesh would hold it.
+- The hopper and boxcar wrecks read as sagged burnt tubs more than as cars.
+- The mine's offsets are held in the generator and in `GeneratedModels`, with no test that they agree.
+- A part's debris and death effects start at its own origin: for the tipple that is the house's middle,
+  not the gallery or the slate tower.
+- The models were shot on flat ground. F14 checks the mine on a hillside and against a siding's room.
+
+**Original approach (kept for reference).**
 
 **Goal.** A generator pipeline that builds models with CC0 photo materials and more geometry than the
 Plains', and with it the coal-town set: mine head and tipple, company house, company store, church,
@@ -893,9 +956,6 @@ depot, water tower, and static rolling stock. Each has a wreck and a far stand-i
 
 **Evidence (confidence: lead-only).** The Plains pipeline is `CSVM/data/plains_models/plains.py` with a
 destructible definition built in code (`GeneratedModels`); decision 4 picks Poly Haven materials.
-<TODO: whether the game's material path for generated models takes normal and roughness maps, or the
-detail has to be baked into the colour texture; the Poly Haven asset list and where the downloads are
-kept>
 
 **Approach.** Extend the Plains generator into a shared module and write `appalachia.py` on it. Fetch
 the chosen CC0 materials once, record their names and licence in the models' folder, and bake them with

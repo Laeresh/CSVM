@@ -201,7 +201,7 @@ public static class GeneratedWorld
             grid.YardEdge = (Enumerable.Range(0, rgba.Length / 4).Select(k => rgba[(4 * k) + 3] / 255f).ToArray(), edge.GetWidth(), edge.GetHeight());
         }
         if (grid.ModelStems.Count > 0)
-            Log.Info("world", $"generated world: {GeneratedModels.AddTextures(archive, grid.ModelStems)} of {grid.ModelStems.Count} model textures from {GeneratedModels.Folder}");
+            Log.Info("world", $"generated world: {GeneratedModels.AddTextures(archive, grid.ModelStems)} of {grid.ModelStems.Count} model textures from {GeneratedModels.Folder} and {GeneratedModels.AppalachiaFolder}");
         return added;
     }
 

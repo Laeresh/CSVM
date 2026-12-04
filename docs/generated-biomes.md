@@ -79,6 +79,11 @@ too, so a new group never changes an older biome.
   chapter's sky or sea state.
 - What no chapter has is generated, never copied: ground pictures from `ground_textures.py` recipes, plants and
   objects from the Blender generators beside the vegetation and city models.
+- A biome's own model set is a generator folder `CSVM/data/<biome>_models/` on `model_kit` (`docs/tooling.md`,
+  "Coal-town models"), its files read from a folder of their own: `GeneratedModels` gives each model a `Spec` that
+  names its set, and `FolderOf` reads that set's folder. Each model needs a wreck, a far stand-in and hit points
+  from a comparable chapter destructible before a world places it; `--debug-models=<names>` stands a row of them
+  at the first pad for the game shots before any settlement lays them.
 
 ## How a biome is built
 

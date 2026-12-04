@@ -48,6 +48,7 @@ public static class TestData
         // chapter, and initializers run in no promised order. Every one of them reads RepoRoot first.
         Mech3.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
         Mech3.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "plains_models", "models");
+        Mech3.GeneratedModels.AppalachiaFolder = Path.Combine(RepoRoot, "CSVM", "data", "appalachia_models", "models");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;
         MovieRoot = FindMovies();

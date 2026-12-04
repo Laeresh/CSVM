@@ -1011,6 +1011,36 @@ destructible path:
   co-op's or grain company's name, drawn from `plains_textures.py`'s own block letters, on its own file
   (`elevator_concrete`, `elevator_concrete_2` to `_4`) with the same shape and wreck.
 
+The shared building blocks (faces mapped in metres, boxes, prisms, beams, hulls, the wreck parts,
+windows, doors, stairs, railings, trestle bents, wheels) live in `CSVM/data/model_kit/model_kit.py`,
+lifted out of `plains.py` with the Plains files byte-identical; a generator calls `configure()` with
+its material tiles and its `char` index. `model_bake.py` beside it bakes photo materials in Cycles.
+
+## Coal-town models (`MakeVegetationModel.ps1 -Folder appalachia_models -Species appalachia`)
+
+The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company
+store, church, depot, water tower, two hoppers, boxcar, caboose and a 2-8-0 with its tender) is built by `CSVM/data/appalachia_models/appalachia.py` on `model_kit`, with the Plains node
+contract above. Its faces wear CC0 Poly Haven photos (`MATERIALS.md` beside the script) read from
+`--photos`, a folder outside the repo; `model_bake.py` unwraps each model's near and far meshes into
+one atlas and its wreck into another, bakes the photos' colour, Cycles ambient occlusion, a ground
+grime band and the photo normals' relief into `ap_<model>.jpg.bin` and `ap_<model>_wreck.jpg.bin`,
+and writes the tangent normal map at half size as `ap_<model>_n.jpg.bin`, scaled for the ground
+normal arm's strength. Only the baked JPEGs and the `.glb.bin` files are in the repo. Original mode
+draws the colour atlas alone, so occlusion and relief are baked into it; Enhanced adds the normal
+map. A JPEG keeps no APP1 or ICC block, which Godot's loader refuses. `--render <dir>` writes the
+contact-sheet cells under a hazy afternoon (`appalachia_render.py`). Rolling stock stands with its
+wheels on y = 0, the rail top, on standard gauge. Stencilled lettering is a material of its own:
+`lettering()` paints invented initials and a number from a built-in 5 by 7 stencil font over a crop
+of the car's paint photo, mapped once over its patch.
+
+The mine is three files placed about one point, so each stands, burns and falls alone: `tipple`
+(the house over three loading tracks along X at z = -4.65, 0 and 4.65, ties 6.4 m and chute lips
+5.6 m over the rails, the covered gallery down to the headframe's bin house and the slate conveyor
+to its dump tower), `headframe` (with its hoist house and bin house) and `powerhouse` (the boiler
+house and its 42 m stack). `MINE` in the script and `GeneratedModels.Complexes["mine"]` hold the
+same offsets; `--debug-models=mine` stands the three together. The powerhouse file carries an empty
+node, `smoke0`, at the stack's mouth, which `GeneratedModels.SmokeOf` returns for a smoke effect.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use

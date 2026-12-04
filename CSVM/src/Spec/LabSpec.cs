@@ -40,7 +40,7 @@ public sealed record LabSpec
     public bool DebugDzPaths { get; private set; }
 
     /// <summary><c>--debug-models[=name,…]</c>: a generated world stands a row of our generated models at its first
-    /// pad. Null = flag absent; empty = every model; else the comma-separated model names, repeats kept.</summary>
+    /// pad. Null = flag absent; empty = every model; else the comma-separated names, repeats kept (GeneratedModels.Row).</summary>
     public string? DebugModels { get; private set; }
 
     /// <summary><c>--debug-lake[=metres]</c>: a generated world floods a lake behind its river's narrowest valley. Its

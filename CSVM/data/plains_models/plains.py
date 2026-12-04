@@ -39,8 +39,13 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "city_models"))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "model_kit"))
 import city_blender as cb  # noqa: E402
+import model_kit as K  # noqa: E402
 import plains_textures as T  # noqa: E402
+from model_kit import (V, Model, beam, box, col_box, col_cyl, col_frustum, col_prism, cylinder, disc,  # noqa: E402
+                       far_plate, gable_roof, low_walls, moved, objects, patch, plank, poly, prism, put, rot,
+                       rubble, scatter, scorch, sides, slab, wall_run)
 
 bpy = cb.bpy
 vb = cb.vb
@@ -106,6 +111,7 @@ MATS = [
 M = {name.split(".")[0]: i for i, (name, _, _) in enumerate(MATS)}
 TILE = [t for _, t, _ in MATS]
 CH = M["char"]
+K.configure(TILE, CH)
 
 
 def mat(name, der=False):
@@ -113,271 +119,7 @@ def mat(name, der=False):
     return M[name + "_derelict"] if der and name + "_derelict" in M else M[name]
 
 
-# ---- geometry on city_blender.Mesh (faces in the gamez frame, the class a material index)
-
-def V(p):
-    return np.asarray(p, dtype=float)
-
-
-def poly(m, pts, k, out=None, size=None):
-    """A planar face. A tiling material is mapped in metres over its tile, anchored in the world
-    (u along the face's horizontal, v up it), so boards line up round a building; a face-normalised
-    one spans 0..1 across the face, or across size when given."""
-    pts = [V(p) for p in pts]
-    n = sum(np.cross(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts)))
-    if out is not None and np.dot(n, out) < 0:
-        n = -n
-    n = n / np.linalg.norm(n)
-    h = np.cross(UP, n)
-    u = h / np.linalg.norm(h) if np.linalg.norm(h) > 1e-6 else np.array((1.0, 0.0, 0.0))
-    w = np.cross(n, u)
-    d = [(float(np.dot(p, u)), float(np.dot(p, w))) for p in pts]
-    if TILE[k] is not None and size is None:
-        uvs = [(a / TILE[k], b / TILE[k]) for a, b in d]
-    else:
-        a0, b0 = min(a for a, _ in d), min(b for _, b in d)
-        su = size[0] if size else max(a for a, _ in d) - a0
-        sv = size[1] if size else max(b for _, b in d) - b0
-        uvs = [((a - a0) / su, (b - b0) / sv) for a, b in d]
-    m.face(pts, uvs, k, n)
-
-
-def patch(m, k, c, out, w, h, lift=0.03):
-    """A face-normalised rectangle (a window, a door, a hole) w by h centred on c, lifted off the
-    surface whose outward normal is out; its v runs up the surface."""
-    out = V(out) / np.linalg.norm(out)
-    u = np.cross(UP, out)
-    u = u / np.linalg.norm(u) if np.linalg.norm(u) > 1e-6 else np.array((1.0, 0.0, 0.0))
-    v = np.cross(out, u)
-    c = V(c) + out * lift
-    pts = [c - u * w / 2 - v * h / 2, c + u * w / 2 - v * h / 2, c + u * w / 2 + v * h / 2, c - u * w / 2 + v * h / 2]
-    m.face(pts, [(0, 0), (1, 0), (1, 1), (0, 1)], k, out)
-
-
-def box(m, x0, x1, y0, y1, z0, z1, k, top=True, bottom=False, sides=True):
-    if sides:
-        poly(m, [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)], k, (-1, 0, 0))
-        poly(m, [(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)], k, (1, 0, 0))
-        poly(m, [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], k, (0, 0, -1))
-        poly(m, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], k, (0, 0, 1))
-    if top:
-        poly(m, [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], k, (0, 1, 0))
-    if bottom:
-        poly(m, [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], k, (0, -1, 0))
-
-
-def rot(rx=0.0, ry=0.0, rz=0.0):
-    a, b, c = (math.radians(t) for t in (rx, ry, rz))
-    X = np.array(((1, 0, 0), (0, math.cos(a), -math.sin(a)), (0, math.sin(a), math.cos(a))))
-    Y = np.array(((math.cos(b), 0, math.sin(b)), (0, 1, 0), (-math.sin(b), 0, math.cos(b))))
-    Z = np.array(((math.cos(c), -math.sin(c), 0), (math.sin(c), math.cos(c), 0), (0, 0, 1)))
-    return Y @ X @ Z
-
-
-def put(dst, src, R=None, t=(0, 0, 0), pivot=(0, 0, 0)):
-    """src's faces into dst, turned by R about pivot, then moved by t."""
-    R = np.eye(3) if R is None else R
-    pv, t = V(pivot), V(t)
-    for pts, uvs, k in src.faces:
-        dst.faces.append(([R @ (p - pv) + pv + t for p in pts], uvs, k))
-    return dst
-
-
-def moved(src, R=None, t=(0, 0, 0), pivot=(0, 0, 0)):
-    return put(Mesh(), src, R, t, pivot)
-
-
-def prism(m, prof, z0, z1, wall, roof, end=None, ends=(True, True), bottom=False):
-    """A cross-section prof [(x, y), ...] (convex) extruded from z0 to z1: vertical sides take
-    wall, sloped or flat ones roof, the end polygons end (wall when None). The lowest flat side is
-    left out unless bottom."""
-    c = np.mean(prof, axis=0)
-    low = min(p[1] for p in prof)
-    for i in range(len(prof)):
-        a, b = prof[i], prof[(i + 1) % len(prof)]
-        if not bottom and abs(a[1] - low) < 1e-6 and abs(b[1] - low) < 1e-6:
-            continue
-        k = wall if abs(a[0] - b[0]) < 1e-6 else roof
-        if k is None:
-            continue
-        mid = ((a[0] + b[0]) / 2 - c[0], (a[1] + b[1]) / 2 - c[1], 0)
-        poly(m, [(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1)], k, mid)
-    for z, on, s in ((z0, ends[0], -1), (z1, ends[1], 1)):
-        if on:
-            poly(m, [(x, y, z) for x, y in prof], wall if end is None else end, (0, 0, s))
-
-
-def cylinder(m, cx, cz, r, y0, y1, n, wall, top=None, cone=0.0, phase=0.0, inner=None, tops=None, bottom=None):
-    """An n-sided cylinder: a cone cap of rise cone (or a flat one) in top, inner faces in inner
-    (an open stub, seen from above), per-corner wall heights tops (a torn top)."""
-    ang = [math.radians(phase) + 2 * math.pi * i / n for i in range(n)]
-    ring = [(cx + r * math.cos(a), cz + r * math.sin(a)) for a in ang]
-    hs = tops or [y1] * n
-    for i in range(n):
-        j = (i + 1) % n
-        (ax, az), (bx, bz) = ring[i], ring[j]
-        pts = [(ax, y0, az), (bx, y0, bz), (bx, hs[j], bz), (ax, hs[i], az)]
-        out = ((ax + bx) / 2 - cx, 0, (az + bz) / 2 - cz)
-        poly(m, pts, wall, out)
-        if inner is not None:
-            s = 0.94
-            ipts = [(cx + (p[0] - cx) * s, p[1], cz + (p[2] - cz) * s) for p in pts]
-            poly(m, ipts, inner, (-out[0], 0, -out[2]))
-    if top is not None:
-        if cone > 0:
-            apex = (cx, y1 + cone, cz)
-            for i in range(n):
-                j = (i + 1) % n
-                (ax, az), (bx, bz) = ring[i], ring[j]
-                poly(m, [(ax, y1, az), (bx, y1, bz), apex], top, ((ax + bx) / 2 - cx, r * 0.6, (az + bz) / 2 - cz))
-        else:
-            poly(m, [(x, y1, z) for x, z in ring], top, (0, 1, 0))
-    if bottom is not None:
-        poly(m, [(x, y0, z) for x, z in ring], bottom, (0, -1, 0))
-
-
-def beam(m, p, q, k, t=0.1):
-    """A square timber t thick from p to q."""
-    p, q = V(p), V(q)
-    d = q - p
-    L = np.linalg.norm(d)
-    x = d / L
-    y = UP - x * np.dot(UP, x)
-    y = y / np.linalg.norm(y) if np.linalg.norm(y) > 1e-6 else np.array((0.0, 0.0, 1.0))
-    R = np.column_stack((x, y, np.cross(x, y)))
-    b = Mesh()
-    box(b, 0, L, -t / 2, t / 2, -t / 2, t / 2, k, bottom=True)
-    return put(m, b, R, p)
-
-
-# ---- collision hulls: closed convex solids
-
-def col_box(x0, x1, y0, y1, z0, z1, R=None, t=(0, 0, 0), pivot=(0, 0, 0)):
-    m = Mesh()
-    box(m, x0, x1, y0, y1, z0, z1, 0, bottom=True)
-    return moved(m, R, t, pivot)
-
-
-def col_prism(prof, z0, z1):
-    m = Mesh()
-    prism(m, prof, z0, z1, 0, 0, bottom=True)
-    return m
-
-
-def col_cyl(cx, cz, r, y0, y1, n=8, cone=0.0):
-    m = Mesh()
-    cylinder(m, cx, cz, r, y0, y1, n, 0, top=0, cone=cone, bottom=0)
-    return m
-
-
-def col_frustum(b0, b1, y0, y1):
-    m = Mesh()
-    lo = [(-b0, -b0), (b0, -b0), (b0, b0), (-b0, b0)]
-    hi = [(-b1, -b1), (b1, -b1), (b1, b1), (-b1, b1)]
-    for i in range(4):
-        j = (i + 1) % 4
-        pts = [(lo[i][0], y0, lo[i][1]), (lo[j][0], y0, lo[j][1]), (hi[j][0], y1, hi[j][1]), (hi[i][0], y1, hi[i][1])]
-        poly(m, pts, 0, ((lo[i][0] + lo[j][0]) / 2, 0, (lo[i][1] + lo[j][1]) / 2))
-    poly(m, [(x, y1, z) for x, z in hi], 0, (0, 1, 0))
-    poly(m, [(x, y0, z) for x, z in lo], 0, (0, -1, 0))
-    return m
-
-
-class Model:
-    def __init__(self):
-        self.near, self.far, self.cols = Mesh(), Mesh(), []
-        self.wreck, self.wreck_far, self.debris, self.wreck_cols = Mesh(), Mesh(), [], []
-
-    def turn(self, deg):
-        for m in [self.near, self.far, self.wreck, self.wreck_far] + self.cols + self.debris + self.wreck_cols:
-            cb.turn(m, deg)
-        return self
-
-
-# ---- wreck parts. Every piece takes an intact material or char (the rule in the docstring).
-
-def scorch(m, rect, s=1.2, y=0.05):
-    """The burnt ground plate: the footprint grown s times about its centre."""
-    x0, x1, z0, z1 = rect
-    cx, cz, hx, hz = (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 * s, (z1 - z0) / 2 * s
-    poly(m, [(cx - hx, y, cz - hz), (cx + hx, y, cz - hz), (cx + hx, y, cz + hz), (cx - hx, y, cz + hz)], CH, UP)
-
-
-def sides(rect):
-    """The footprint's four walls as (start, end, outward), round from the -Z side."""
-    x0, x1, z0, z1 = rect
-    return [((x0, 0, z0), (x1, 0, z0), (0, 0, -1)), ((x1, 0, z0), (x1, 0, z1), (1, 0, 0)),
-            ((x1, 0, z1), (x0, 0, z1), (0, 0, 1)), ((x0, 0, z1), (x0, 0, z0), (-1, 0, 0))]
-
-
-def wall_run(m, p, q, out, hs, wallk, rng, t=0.25, burnt=0.4):
-    """A torn wall from p to q, its top at the heights hs (evenly spaced), the outer face the
-    wall's paint or char, the inner face and the top char."""
-    p, q, out = V(p), V(q), V(out)
-    n = len(hs) - 1
-    for i in range(n):
-        a, b = p + (q - p) * i / n, p + (q - p) * (i + 1) / n
-        ha, hb = hs[i], hs[i + 1]
-        poly(m, [a, b, b + UP * hb, a + UP * ha], CH if rng.uniform() < burnt else wallk, out)
-        ai, bi = a - out * t, b - out * t
-        poly(m, [ai, bi, bi + UP * hb, ai + UP * ha], CH, -out)
-        poly(m, [a + UP * ha, b + UP * hb, bi + UP * hb, ai + UP * ha], CH, UP)
-
-
-def low_walls(m, rect, lo, hi, wallk, rng, skip=(), segs=4):
-    for i, (p, q, out) in enumerate(sides(rect)):
-        if i not in skip:
-            wall_run(m, p, q, out, rng.uniform(lo, hi, segs + 1).tolist(), wallk, rng)
-
-
-def rubble(m, cx, cz, r, h, rng):
-    ring = [(cx + r * rng.uniform(0.7, 1.2) * math.cos(a), cz + r * rng.uniform(0.7, 1.2) * math.sin(a))
-            for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
-    apex = (cx + rng.uniform(-0.3, 0.3) * r, h, cz + rng.uniform(-0.3, 0.3) * r)
-    for i in range(6):
-        (ax, az), (bx, bz) = ring[i], ring[(i + 1) % 6]
-        poly(m, [(ax, 0.06, az), (bx, 0.06, bz), apex], CH, ((ax + bx) / 2 - cx, 0.5, (az + bz) / 2 - cz))
-
-
-def slab(m, k, sx, sz, R, at, t=0.24):
-    """A fallen roof or wall panel: its face in k, its underside char."""
-    s = Mesh()
-    box(s, -sx / 2, sx / 2, -t / 2, t / 2, -sz / 2, sz / 2, k, top=True, bottom=False)
-    poly(s, [(-sx / 2, -t / 2, -sz / 2), (sx / 2, -t / 2, -sz / 2), (sx / 2, -t / 2, sz / 2), (-sx / 2, -t / 2, sz / 2)], CH, -UP)
-    return put(m, s, R, at)
-
-
-def plank(k, length, width, thick, R, at):
-    m = Mesh()
-    box(m, -length / 2, length / 2, -thick / 2, thick / 2, -width / 2, width / 2, k, bottom=True)
-    return moved(m, R, at)
-
-
-def scatter(rng, rect, mats, count, big=1.0):
-    """Loose pieces round a footprint: planks and sheets lying on the ground, some propped at one end."""
-    x0, x1, z0, z1 = rect
-    cx, cz, reach = (x0 + x1) / 2, (z0 + z1) / 2, max(x1 - x0, z1 - z0) / 2
-    out = []
-    for i in range(count):
-        a = 2 * math.pi * (i + rng.uniform(0.1, 0.9)) / count
-        r = reach * rng.uniform(0.35, 1.0) + rng.uniform(0.3, 1.5) * big
-        k = mats[int(rng.integers(len(mats)))]
-        if rng.uniform() < 0.55:
-            dims = (rng.uniform(2.0, 4.5) * big, 0.25 * big, 0.10 * big)
-        else:
-            dims = (rng.uniform(1.2, 2.2) * big, rng.uniform(0.8, 1.3) * big, 0.06 * big)
-        tilt = rng.uniform(-14, 14)
-        lift = abs(math.sin(math.radians(tilt))) * dims[0] / 2 + dims[2] / 2
-        out.append(plank(k, *dims, rot(rng.uniform(-6, 6), rng.uniform(0, 360), tilt), (cx + r * math.cos(a), lift, cz + r * math.sin(a))))
-    return out
-
-
-def far_plate(md, rect, h):
-    """The wreck's far box: the burnt plate and one low box."""
-    x0, x1, z0, z1 = rect
-    scorch(md.wreck_far, rect)
-    box(md.wreck_far, x0 + 0.2, x1 - 0.2, 0, h, z0 + 0.2, z1 - 0.2, CH)
-
+# ---- the Plains' wrecks (the shared blocks are model_kit's)
 
 def corner_wreck(md, rect, eave, wk, rk, rng, chimney):
     """A house burnt out: one corner of wall standing nearly to the eave, the chimney whole, the
@@ -430,16 +172,6 @@ def caved_barn(md, hw, L, eave, wk, rk, rng, big=1.0):
 
 
 # ---- the farmstead
-
-def gable_roof(m, hd, eave, ridge, z0, z1, k, over=0.4):
-    """Two roof slabs overhanging the walls by over, each with its underside."""
-    s = (ridge - eave) / hd
-    for side in (-1, 1):
-        lo = (side * (hd + over), eave - over * s)
-        pts = [(lo[0], lo[1], z0 - over), (0, ridge, z0 - over), (0, ridge, z1 + over), (lo[0], lo[1], z1 + over)]
-        poly(m, pts, k, (side * s, 1, 0))
-        poly(m, [(p[0], p[1] - 0.12, p[2]) for p in pts], k, (-side * s, -1, 0))
-
 
 def house(der=False, seed="house", w=9.0, d=7.0, eave=5.0, ridge=7.8, wall="white_boards", porch=False):
     """A frame farmhouse, one and a half storeys, the ridge along its width and the door on the
@@ -584,14 +316,6 @@ def tower(b0, b1, H, bays, k, whole=False):
                       [(0, 0), (1, 0), (1, j - i), (0, j - i)], k, V((0, 0.1, 1)))
         put(m, face, rot(ry=90 * f))
     return m
-
-
-def disc(m, k, c, r, n=12):
-    """A face-normalised disc in the XY plane facing +Z (a wheel), centred on c."""
-    cx, cy, cz = c
-    pts = [V((cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n), cz)) for i in range(n)]
-    uvs = [(0.5 + 0.5 * math.cos(2 * math.pi * i / n), 0.5 + 0.5 * math.sin(2 * math.pi * i / n)) for i in range(n)]
-    m.face(pts, uvs, k, V((0, 0, 1)))
 
 
 def windmill(der=False, seed="windmill"):
@@ -1054,16 +778,6 @@ def materials(out_dir):
             m.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         mats.append(m)
     return mats
-
-
-def objects(md, mats, col_mat, wreck=True):
-    objs = [cb.to_object("near0", md.near, 0, mats), cb.to_object("far", md.far, 0, mats)]
-    objs += [cb.to_object("collision%d" % i, c, 0, col_mat) for i, c in enumerate(md.cols)]
-    if wreck:
-        objs += [cb.to_object("wreck_near0", md.wreck, 0, mats), cb.to_object("wreck_far", md.wreck_far, 0, mats)]
-        objs += [cb.to_object("debris%d" % i, d, 0, mats) for i, d in enumerate(md.debris)]
-        objs += [cb.to_object("wreck_collision%d" % i, c, 0, col_mat) for i, c in enumerate(md.wreck_cols)]
-    return objs
 
 
 def parse_args():

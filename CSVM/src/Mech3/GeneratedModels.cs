@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CSVM.Utils;
 using Godot;
@@ -7,7 +8,8 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// Our own generated models standing in a world as destructible gamez objects, from <c>data/plains_models</c>.
+/// Our own models from <c>data/plains_models</c> and the coal-town <c>data/appalachia_models</c> as destructible
+/// gamez objects.
 /// <see cref="Builder"/> appends each placed model's nodes at world build. A root holds a healthy group and an
 /// inactive destroyed group, each solid through its hulls. After the bootstrap, <see cref="Wire"/> registers a
 /// definition built in code on each root. This node throws the wreck's debris and passes blast damage to
@@ -27,6 +29,13 @@ public sealed partial class GeneratedModels : Node
     /// <summary>The concrete elevator's painted names: <c>elevator_concrete</c> is the first, <c>elevator_concrete_2</c>
     /// on the others, each its own file with the same shape and wreck.</summary>
     public const int ElevatorNames = 4;
+
+    /// <summary>The company house's paints: <c>company_house</c> is the first, <c>company_house_2</c> and on the others,
+    /// each its own file sharing the first's wreck.</summary>
+    public const int HouseNames = 3;
+
+    // The texture stem prefix of the coal-town set, whose textures are JPEG with a normal map beside each.
+    private const string AppalachiaStem = "ap_";
 
     // The empty node a death's burst is called at. It is never hidden, as a chapter wreck's dbase is shown.
     private const string SiteName = "pm_site";
@@ -68,6 +77,19 @@ public sealed partial class GeneratedModels : Node
         ["big_barn"] = new(60f, 0f, 0f, Building),
         ["elevator_timber"] = new(60f, 0f, 0f, Building),
         ["elevator_concrete"] = new(120f, 0f, 0f, Building),
+        ["company_house"] = new(60f, 0f, 0f, Building, true),
+        ["company_store"] = new(60f, 0f, 0f, Building, true),
+        ["church"] = new(60f, 0f, 0f, Building, true),
+        ["depot"] = new(60f, 0f, 0f, Building, true),
+        ["water_tower"] = new(60f, 0f, 0f, Building, true),
+        ["tipple"] = new(120f, 0f, 0f, Building, true),
+        ["headframe"] = new(100f, 0f, 0f, Building, true),
+        ["powerhouse"] = new(80f, 0f, 0f, Building, true, new Vector3(14.5f, 42f, 0f)),
+        ["hopper_loaded"] = new(20f, 0f, 0f, Prop, true),
+        ["hopper_empty"] = new(20f, 0f, 0f, Prop, true),
+        ["boxcar"] = new(20f, 0f, 0f, Prop, true),
+        ["caboose"] = new(20f, 0f, 0f, Prop, true),
+        ["locomotive"] = new(40f, 20f, 15f, Building, true),
     };
 
     private readonly AnimRuntime _runtime;
@@ -89,10 +111,22 @@ public sealed partial class GeneratedModels : Node
     /// <c>res://</c>, which reads no model, since the glTF loader needs the engine.</summary>
     public static string Folder { get; internal set; } = "res://data/plains_models/models";
 
+    /// <summary>Where the coal-town set's files and textures are read from, bound as <see cref="Folder"/> is.</summary>
+    public static string AppalachiaFolder { get; internal set; } = "res://data/appalachia_models/models";
+
     /// <summary>Every model a world can place, intact and derelict, in a stable order.</summary>
     public static IReadOnlyList<string> Names { get; } = Specs.Keys
         .Concat(new[] { "barn", "grain_bin", "house", "windmill" }.Select(n => n + DerelictSuffix))
-        .Concat(Enumerable.Range(2, ElevatorNames - 1).Select(k => $"elevator_concrete_{k}")).ToArray();
+        .Concat(Enumerable.Range(2, ElevatorNames - 1).Select(k => $"elevator_concrete_{k}"))
+        .Concat(Enumerable.Range(2, HouseNames - 1).Select(k => $"company_house_{k}")).ToArray();
+
+    /// <summary>The models placed as several files about one point: each part and its (x, z) offset in metres. The parts
+    /// share one frame, so each stands, burns and falls alone. <c>appalachia.py</c>'s MINE holds the same offsets.</summary>
+    public static IReadOnlyDictionary<string, (string Model, Vector2 Offset)[]> Complexes { get; } =
+        new Dictionary<string, (string Model, Vector2 Offset)[]>(StringComparer.Ordinal)
+        {
+            ["mine"] = new[] { ("tipple", Vector2.Zero), ("headframe", new Vector2(-8f, -84f)), ("powerhouse", new Vector2(26f, -112f)) },
+        };
 
     /// <summary>Each model wired here, in registration order.</summary>
     public IReadOnlyList<Live> Models => _live;
@@ -100,8 +134,16 @@ public sealed partial class GeneratedModels : Node
     /// <summary>The effects a model calls: the two damage stages and the death burst, in call order.</summary>
     public static ModelEffects EffectsOf(string model) => Specs[BaseOf(model)].Effects;
 
+    /// <summary>The folder <paramref name="model"/>'s file is read from.</summary>
+    public static string FolderOf(string model) =>
+        Specs.TryGetValue(BaseOf(model), out var spec) && spec.Appalachia ? AppalachiaFolder : Folder;
+
     /// <summary>The hit points a model is registered with.</summary>
     public static float HealthOf(string model) => Specs[BaseOf(model)].Health;
+
+    /// <summary>The point in <paramref name="model"/>'s frame a standing smoke effect rises from (the powerhouse stack's
+    /// mouth, its file's <c>smoke0</c> node), or null.</summary>
+    public static Vector3? SmokeOf(string model) => Specs[BaseOf(model)].Smoke;
 
     /// <summary>The intact model a placed name stands for: <c>barn_derelict</c> is a <c>barn</c>, and a numbered
     /// variant such as <c>elevator_concrete_2</c> is its <c>elevator_concrete</c>.</summary>
@@ -113,25 +155,43 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>A row of <paramref name="names"/> standing side by side from <paramref name="at"/> along +x, each
-    /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>.</summary>
+    /// clear of the last by its footprint plus <paramref name="gap"/> metres, on <paramref name="ground"/>. A complex's
+    /// name stands its parts at their offsets (<see cref="Complexes"/>). <c>model@dx:dz</c> stands off the row, at the
+    /// last entry's point plus (dx, dz).</summary>
     public static List<GeneratedWorld.PlacedObject> Row(IEnumerable<string> names, Vector2 at, float gap,
         Func<float, float, float> ground)
     {
         var row = new List<GeneratedWorld.PlacedObject>();
         float x = at.X;
-        foreach (string name in names)
+        var last = at;
+        foreach (string entry in names)
         {
-            if (!Specs.ContainsKey(BaseOf(name)) || Footprint(name) is not { } box)
+            string name = entry.Split('@')[0];
+            if (entry.Contains('@', StringComparison.Ordinal))
+            {
+                var d = entry[(name.Length + 1)..].Split(':');
+                if (d.Length == 2 && float.TryParse(d[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float dx)
+                    && float.TryParse(d[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float dz) && Specs.ContainsKey(BaseOf(name)))
+                    row.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name, new Vector3(last.X + dx, ground(last.X + dx, last.Y + dz), last.Y + dz), 0f, 8f));
                 continue;
-            float half = box.Size.X / 2f;
-            x += half;
-            row.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name,
-                new Vector3(x, ground(x, at.Y), at.Y), 0f, Math.Max(half, box.Size.Z / 2f)));
-            x += half + gap;
+            }
+            var parts = (Complexes.TryGetValue(name, out var complex) ? complex : new[] { (Model: name, Offset: Vector2.Zero) })
+                .Where(p => Specs.ContainsKey(BaseOf(p.Model)) && Footprint(p.Model) is not null)
+                .Select(p => (p.Model, p.Offset, Box: Footprint(p.Model)!.Value)).ToList();
+            if (parts.Count == 0)
+                continue;
+            x -= parts.Min(p => p.Offset.X + p.Box.Position.X);
+            last = new Vector2(x, at.Y);
+            foreach (var (model, offset, box) in parts)
+            {
+                float px = x + offset.X, pz = at.Y + offset.Y;
+                float reach = Math.Max(Math.Max(-box.Position.X, box.End.X), Math.Max(-box.Position.Z, box.End.Z));
+                row.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(px, ground(px, pz), pz), 0f, reach));
+            }
+            x += parts.Max(p => p.Offset.X + p.Box.End.X) + gap;
         }
         return row;
     }
-
     /// <summary>Registers a destructible on each placed root under <paramref name="root"/> and hides its hull meshes.
     /// Adds the node that steps them, or returns null when none is placed. Debris throws are drawn from
     /// <paramref name="seed"/> and each model's index, never the clock.</summary>
@@ -161,18 +221,21 @@ public sealed partial class GeneratedModels : Node
         GeneratedWorld.Stand(Footprint(model) ?? new Aabb(), new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, at, heading, 0f), (_, _) => at.Y);
 
     /// <summary>Puts every texture <paramref name="stems"/> names into <paramref name="archive"/> under its gamez
-    /// name; a missing file warns and draws the archive's fallback.</summary>
+    /// name; a missing file warns and draws the archive's fallback. A coal-town stem's baked atlas is JPEG and takes
+    /// its <c>_n</c> normal map, which only the Enhanced world-lit arm draws.</summary>
     public static int AddTextures(TextureArchive archive, IEnumerable<string> stems)
     {
         int added = 0;
         foreach (string stem in stems)
         {
-            if (GeneratedWorld.ReadPng($"{Folder}/{stem}.png.bin") is not { } image)
+            bool ap = stem.StartsWith(AppalachiaStem, StringComparison.Ordinal);
+            string path = ap ? $"{AppalachiaFolder}/{stem}.jpg.bin" : $"{Folder}/{stem}.png.bin";
+            if ((ap ? ReadJpg(path) : GeneratedWorld.ReadPng(path)) is not { } image)
             {
-                Log.Warn("world", $"generated models: no readable {Folder}/{stem}.png.bin");
+                Log.Warn("world", $"generated models: no readable {path}");
                 continue;
             }
-            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image);
+            archive.AddGenerated(TextureOf(stem), TextureOf(stem), image, ap ? ReadJpg($"{AppalachiaFolder}/{stem}_n.jpg.bin") : null);
             added++;
         }
         return added;
@@ -263,6 +326,15 @@ public sealed partial class GeneratedModels : Node
         return models;
     }
 
+    // A JPEG file as an image, or null where it is missing or unreadable.
+    private static Image? ReadJpg(string path)
+    {
+        if (!FileAccess.FileExists(path))
+            return null;
+        var image = new Image();
+        return image.LoadJpgFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
+    }
+
     // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
     private static string TextureOf(string stem) => "pm_" + stem;
 
@@ -286,9 +358,9 @@ public sealed partial class GeneratedModels : Node
     {
         if (Files.TryGetValue(model, out var cached))
             return cached;
-        string path = $"{Folder}/{model}.glb.bin";
+        string folder = FolderOf(model), path = $"{folder}/{model}.glb.bin";
         Dictionary<string, List<Part>>? parts = null;
-        if (!Folder.StartsWith("res://", StringComparison.Ordinal))
+        if (!folder.StartsWith("res://", StringComparison.Ordinal))
             return Files[model] = null;
         var state = new GltfState();
         if (FileAccess.FileExists(path) && new GltfDocument().AppendFromBuffer(FileAccess.GetFileAsBytes(path), string.Empty, state) == Error.Ok)
@@ -620,8 +692,9 @@ public sealed partial class GeneratedModels : Node
         }
     }
 
-    /// <summary>A model's hit points, the radius and damage of the blast its death passes on, and its effects.</summary>
-    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects);
+    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its set, and its smoke point
+    /// (<see cref="SmokeOf"/>).</summary>
+    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, bool Appalachia = false, Vector3? Smoke = null);
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.
     private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);

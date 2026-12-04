@@ -1,6 +1,6 @@
 # Regenerates one vegetation model with its comparison renders, headless in the pinned Blender.
 #
-# Runs CSVM/data/vegetation_models/<Species>.py in Blender 5.2 with --background (never a window,
+# Runs CSVM/data/vegetation_models/<Species>.py in Blender 5.3 with --background (never a window,
 # never Godot), which writes CSVM/data/vegetation_models/<Chapter>/<Species>.glb.bin, a forest
 # species' clump tiles beside it (<Species>.clump.png.bin, .clump.side.png.bin, .clump.json) and, unless
 # -NoRender, the model beside the original card into .scratch/vegetation/. The card is read from
@@ -10,7 +10,8 @@
 # -Folder city_models runs a city generator from CSVM/data/city_models instead (docs/tooling.md,
 # "City models"); it writes its own files and prints CITY lines. -Folder plains_models runs the
 # Plains model generator (CSVM/data/plains_models/plains.py, PLAINS lines; renders go to
-# .scratch/vegetation/plains/).
+# .scratch/vegetation/plains/). -Folder appalachia_models -Species appalachia runs the coal-town
+# generator (APPALACHIA lines), which reads the Poly Haven photos named in its MATERIALS.md.
 #
 # Pure ASCII on purpose (CLAUDE.md): PowerShell 5.1 mangles a BOM-less non-ASCII script.
 #
@@ -23,14 +24,14 @@ param(
     [Parameter(Mandatory = $true)][string]$Species,
     [string]$Chapter,
     [switch]$NoRender,
-    [ValidateSet('vegetation_models', 'city_models', 'plains_models')][string]$Folder = 'vegetation_models',
-    [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+    [ValidateSet('vegetation_models', 'city_models', 'plains_models', 'appalachia_models')][string]$Folder = 'vegetation_models',
+    [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $script = Join-Path $root "CSVM\data\$Folder\$Species.py"
 if (-not (Test-Path -LiteralPath $script)) { throw "No generator at $script" }
-if (-not (Test-Path -LiteralPath $Blender)) { throw "Blender 5.2 not found at $Blender (pass -Blender)" }
+if (-not (Test-Path -LiteralPath $Blender)) { throw "Blender 5.3 not found at $Blender (pass -Blender)" }
 
 $dataRoot = $env:CSVM_DATA_ROOT
 if (-not $dataRoot) {
@@ -52,7 +53,7 @@ $log = Join-Path $scratch "$Species.log"
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|PLAINS) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|PLAINS|APPALACHIA) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"

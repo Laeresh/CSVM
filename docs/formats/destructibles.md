@@ -426,7 +426,7 @@ Two death-sequence shapes the registry's per-instance state has to track beyond 
 
 ## Generated models
 
-Our generated models (`data/plains_models`) are no chapter object, so no shipped definition binds
+Our generated models (`data/plains_models`, and the coal town in `data/appalachia_models`) are no chapter object, so no shipped definition binds
 them. `GeneratedModels.Wire` registers a definition built in code on each placed root with
 `Destructibles.Register`, after the bootstrap, as `ZeppelinRuntime` registers a zone it has no def
 for. The definition is a reader-shaped `AnimDefinition` parsed from the compiled schema above, with
@@ -458,11 +458,18 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | house, town houses, stores, barn, big_barn | 60 | C1 `s_build`/`m_build` |
 | elevator_timber | 60 | C1 `ap_transmitter`, `ap_h2otwr` |
 | elevator_concrete | 120 | twice the strongest chapter building (TUNE) |
+| company_house, company_store, church, depot | 60 | C1 `s_build`/`m_build` |
+| water_tower | 60 | C1 `ap_h2otwr` |
+| tipple | 120 | as elevator_concrete (TUNE) |
+| headframe | 100 | (TUNE), steel |
+| powerhouse | 80 | (TUNE); the stack falls with it |
+| hopper_loaded, hopper_empty, boxcar, caboose | 20 | four times C1 `trcargo` (TUNE) |
+| locomotive | 40 | (TUNE); a building's burst and a 20 m blast of 15, its boiler |
 
 Two things no chapter definition authors are done in code on the definition's death
 (`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the
 model's height to where they lie, on an arc and a spin drawn from the world seed and the model's
-index, and a crate, crate stack or grain bin passes blast damage to every other generated model
+index, and a crate, crate stack, grain bin or locomotive passes blast damage to every other generated model
 within its radius 0.3 s later (full inside half the radius, none at its edge), so a stack sets off
 the crates beside it. The blast spends through `DamageAt`, which credits the shooter of the first
 kill and does nothing on a machine that replicates damage.
