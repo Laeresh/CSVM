@@ -109,6 +109,7 @@ sky in this plan.
 | 41 | Do the farm, lumber-camp and hideout models pass | **Pass, keep building.** Judged on E12's game shots of the three groups on test ground. They are judged again placed in the valleys by F15 and F16 |
 | 42 | Does the rail on the Plains and the desert pass | **Pass, with three follow-ups** (item B25): bend the Plains line; "there are two tracks that merge, but that does not look right" (desert 17 and desert 8, where a siding leaves the line); and "there are some bright patches around the track" (desert 17, at the edge). The user: "file an issue or if its small do it now" |
 | 43 | Where a biome's weather and lighting live | **In files of the biome's own, not shared with a chapter.** The user: "They independent biomes should get their own weather and lighting files not share it with a chapter". No generated biome's values sit in a chapter-keyed table. The Plains, the desert and the islands get their own files too, starting as a copy of what each borrows |
+| 44 | Which direction the biome's own effects take | **Our sprites on the existing effect path, with the baked version's lighting** (the fire lighting the ground, the burst flash, soft edges, bouncing embers), judged on E22's prototype of one house three ways. The user: "reduce the dark outline of the single sprites. It looks more like multiple small explosions". The fluid-simulation flipbooks are not built on; their script and atlases are kept outside the repository |
 
 ## ⚠ Read this before implementing anything
 
