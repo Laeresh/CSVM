@@ -194,7 +194,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the land and its lines
 
-3. ☐ Profile and tiles: parallel ridges, valleys and gaps
+3. ☑ Profile and tiles: parallel ridges, valleys and gaps
 4. ☐ The line layer, and the river's course
 5. ☐ Inland water: the river, the creeks and a lake level
 6. ☐ The rail line
@@ -366,7 +366,49 @@ eye.
 
 # Wave B, the land and its lines
 
-## B3 ☐ Profile and tiles: parallel ridges, valleys and gaps
+## B3 ☑ Profile and tiles: parallel ridges, valleys and gaps
+
+**Landed.** `--stage=generated:appalachia,<seed>` lays the land. `ParallelRidges` (new, under `Mech3`)
+is a world-space field read by `GeneratedWorld` when the profile's `parallel_ridges` group is live: one
+strike per world, ridge lines spaced by a jittered period and bent by their own noise, asymmetric
+flanks with the steep side one way round, floors capped by the spacing, up to two saddles a ridge,
+noses, crest knobs, a ledge under the crest on the steep side, hollows with spurs and fans, and a
+rolling terraced floor whose middle line stays smooth. The ridge set shifts and bends so that large
+pads and pins fall on floors, and a ridge that still meets one takes a gap through
+`ParallelRidges.Cut(index, along, floor)`. The field folds at the border as `FoldBorder` does, rounded
+over `fold_round`. One valley tile class at 200 m (`appalachia_tiles.py`, 29 tiles). The host chapter's
+plants are dropped. `rock_turn` turns the rock picture's UV to the strike. Every new key is required in
+every profile and inert in the other three.
+
+**What B4 reads** on `GeneratedWorld.Grid`: `ParallelRidges.Along`, `Heading`, `Across`, `SteepSign`;
+`RidgeLines` (index, crest points every 64 m, saddles with position and depth); `ValleyLines` (the ridge
+below, floor points every 64 m running downhill, the fall); `RidgeGaps` (index, position, floor width,
+half-height width); and `ParallelRidges.Cut` to open a gap for the river.
+
+**Verified.** Seeds 1 to 8 on the 64 m grid with A1's measuring definitions: crest over floor 276 to
+320 m at the median, spacing 2.9 to 3.8 km, gentle flank 0.19 to 0.22, steep flank 0.30 to 0.41 (inside
+decision 5's range, steeper than A1's real 0.21 to 0.31), crest width 192 to 256 m, rock 0.9 to 2.1 %
+of the land, highest over lowest ground 375 to 421 m. The desert's, islands' and Plains' meshes are
+unchanged: 189 mesh hashes identical before and after. The default unit tier passes with the ridge
+tests in it. The orchestrator reviewed two rounds of in-game montages and hillshades and sent the first
+back for square notches where a pad's held box crossed a ridge, sandstone drawn as hard-edged slabs, and
+land too smooth at low level. **The user's verdict on the land is owed**; it was landed so that the
+river and the forest can be built on real ridges. No frame time was measured and no battery was run.
+Pictures are in `Z:\CSVM\.scratchKeep\appalachia-brief\b3\`.
+
+**Open, for the verdict or a later item.**
+- The sandstone still reads as pale patches about 250 m across with a chevron in the picture where the
+  turned UV meets itself. It lies where it should (the ledge face and the deepest steep hollows).
+- No talus lies under the rock band: laying `appalachia_talus` needs a sixth ground role or a fade
+  overlay, a new mechanism either way. The same holds for every waiting world-layer ground.
+- A gap asked for with floor 0 is 240 m wide at the floor and 1,000 to 1,240 m at half height with
+  `gap_slope` 0.6, wider than decision 20's 600 to 900 m; that width needs a slope near 0.8, steeper
+  than the steep flanks. A gap forced by a large pad is about 2 km wide (seeds 7 and 8).
+- By A1's measuring definition 3 to 22 floors of about 50 exceed the cap, most on seeds 4 and 6 where
+  ridges pinch; by the field's own floor none do.
+- Faint rings remain in the border block's corners. C2's fog hides the next ridge; D9 owns the sky.
+
+**Original approach (kept for reference).**
 
 **Goal.** `--stage=generated:appalachia,1` lays four to six parallel ridges at the brief's height,
 spacing and slope, with rounded crests, level valley floors, and low points where a river can cross.

@@ -74,6 +74,10 @@ public sealed record BiomeProfile
     /// <summary>The tile tool's rock rule: a 64 m quad whose corners spread more than this a metre is rock.</summary>
     public required float RockSlope { get; init; }
 
+    /// <summary>Degrees the rock's texture turns from world x. A world with <see cref="ParallelRidges"/> adds its strike's
+    /// heading, so the beds run along the contour. A turn of 0 with no ridges maps rock unturned.</summary>
+    public required float RockTurn { get; init; }
+
     /// <summary>Sand or scrub whose lowest corner stands below this, metres, is beach.</summary>
     public required float BeachTop { get; init; }
 
@@ -98,6 +102,8 @@ public sealed record BiomeProfile
     public required HillTune Hills { get; init; }
 
     public required RidgeTune Ridges { get; init; }
+
+    public required ParallelRidgeTune ParallelRidges { get; init; }
 
     public required VolcanoTune Volcanoes { get; init; }
 
@@ -473,6 +479,102 @@ public sealed record BiomeProfile
         public required float RegionMetres { get; init; }
         public required float RegionAbove { get; init; }
         public required float RegionSoft { get; init; }
+    }
+
+    /// <summary>The parallel ridges of a ridge-and-valley world (<see cref="Mech3.ParallelRidges"/>), on <see cref="SeedShare"/>
+    /// of the seeds; 0 lays none. Crest lines run along one strike per world, <see cref="SpacingMin"/> to
+    /// <see cref="SpacingMax"/> apart. Each bends <see cref="Meander"/> metres over <see cref="BendMetres"/>, and the border
+    /// fold rounds over <see cref="FoldRound"/>.</summary>
+    public sealed record ParallelRidgeTune
+    {
+        public required double SeedShare { get; init; }
+        public required float SpacingMin { get; init; }
+        public required float SpacingMax { get; init; }
+        public required float Meander { get; init; }
+        public required float BendMetres { get; init; }
+        public required float FoldRound { get; init; }
+
+        /// <summary>A ridge's crest over the floor, drawn between these peaking midway, varying
+        /// <see cref="HeightVary"/> along it over <see cref="VaryMetres"/>.</summary>
+        public required float HeightMin { get; init; }
+        public required float HeightMax { get; init; }
+        public required float HeightVary { get; init; }
+        public required float VaryMetres { get; init; }
+
+        /// <summary>The flanks. The steep one takes <see cref="SteepShare"/> of the two flanks' run, at a mean slope of
+        /// <see cref="SteepSlope"/> where the valley has room. The two flanks never run under <see cref="FlankPerMetre"/>
+        /// metres a metre of crest, and a floor is <see cref="FloorMin"/> wide at least. The concave foot takes
+        /// <see cref="ToeShare"/> of a flank, and flanks that meet round into one another over <see cref="Smooth"/> metres.</summary>
+        public required float SteepShare { get; init; }
+        public required float SteepSlope { get; init; }
+        public required float FlankPerMetre { get; init; }
+        public required float FloorMin { get; init; }
+        public required float ToeShare { get; init; }
+        public required float Smooth { get; init; }
+
+        /// <summary>The crest's width within 20 m of its top, <see cref="CrestWidth"/> typically, between
+        /// <see cref="CrestMin"/> and <see cref="CrestMax"/> by a noise of <see cref="CrestMetres"/> along it.</summary>
+        public required float CrestWidth { get; init; }
+        public required float CrestMin { get; init; }
+        public required float CrestMax { get; init; }
+        public required float CrestMetres { get; init; }
+
+        /// <summary>Up to <see cref="SaddlesMax"/> saddles a ridge within <see cref="SaddleReach"/> of the middle along the
+        /// strike, each <see cref="SaddleDepthMin"/> to <see cref="SaddleDepthMax"/> deep and <see cref="SaddleWidth"/>
+        /// wide at half its depth.</summary>
+        public required int SaddlesMax { get; init; }
+        public required float SaddleDepthMin { get; init; }
+        public required float SaddleDepthMax { get; init; }
+        public required float SaddleWidth { get; init; }
+        public required float SaddleReach { get; init; }
+
+        /// <summary><see cref="NoseShare"/> of the ridges end within the saddles' reach, plunging over
+        /// <see cref="NoseMetres"/>.</summary>
+        public required double NoseShare { get; init; }
+        public required float NoseMetres { get; init; }
+
+        /// <summary>The floor's rise along the strike, metres a metre, so a valley falls one way.</summary>
+        public required float FloorFall { get; init; }
+
+        /// <summary>Two low terraces <see cref="BenchHeight"/> high each, stepping down toward the middle of a floor wider
+        /// than <see cref="BenchAbove"/>. The floor rolls <see cref="RollHeight"/> at its sides over
+        /// <see cref="RollMetres"/>; its middle line stays smooth.</summary>
+        public required float BenchHeight { get; init; }
+        public required float BenchAbove { get; init; }
+        public required float RollHeight { get; init; }
+        public required float RollMetres { get; init; }
+
+        /// <summary>Hollows down the flanks every <see cref="RavineMetres"/> or so along the strike, warped
+        /// <see cref="RavineWarp"/>, <see cref="RavineDepth"/> deep on the gentle side and <see cref="RavineSteep"/> of
+        /// that on the steep one. The spurs between them stand <see cref="SpurHeight"/> of a hollow's depth, and each hollow
+        /// spreads a fan <see cref="FanHeight"/> high above its foot.</summary>
+        public required float RavineMetres { get; init; }
+        public required float RavineWarp { get; init; }
+        public required float RavineDepth { get; init; }
+        public required float RavineSteep { get; init; }
+        public required float SpurHeight { get; init; }
+        public required float FanHeight { get; init; }
+
+        /// <summary>Knobs and sags along a crest, <see cref="KnobHeight"/> either way over <see cref="KnobMetres"/>.</summary>
+        public required float KnobHeight { get; init; }
+        public required float KnobMetres { get; init; }
+
+        /// <summary>On <see cref="LedgeShare"/> of the ridges, a ledge just under the crest on the steep side drops
+        /// <see cref="LedgeHeight"/> over <see cref="LedgeWidth"/>. A noise of <see cref="LedgeMetres"/> breaks it along
+        /// the ridge. The rock draws there and on the steep hollows' walls only.</summary>
+        public required double LedgeShare { get; init; }
+        public required float LedgeHeight { get; init; }
+        public required float LedgeWidth { get; init; }
+        public required float LedgeMetres { get; init; }
+
+        /// <summary>A gap through a ridge where a held box sits on it. It is at least <see cref="GapFloor"/> wide at the
+        /// floor, or the box and <see cref="GapMargin"/> each side. Its walls are no steeper than <see cref="GapSlope"/>.</summary>
+        public required float GapFloor { get; init; }
+        public required float GapMargin { get; init; }
+        public required float GapSlope { get; init; }
+
+        /// <summary>The share of the relief taken out at the middle of each border corner, where both axes fold.</summary>
+        public required float CornerFade { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its
