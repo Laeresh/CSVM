@@ -1105,7 +1105,8 @@ tiers; outside the band the water is rough and keeps its colour and sky reflecti
   at no darkness for a sky with a cloud layer, so a `--det` frame shows the tuned cover.
 - The edge's forest sheets share the forest's surface material, which `GeneratedForest.Show` re-bands
   on a live change of 3D Scenery or Rich vegetation.
-- The water shader is shared by every generated biome's water.
+- Only this biome lays inland water: a river needs a ridge field, an open rail route plans none and
+  the islands' line share is 0. A later biome with a river gets this sparkle band with it.
 
 **Verified.** On the merged tree the default unit tier passes (10,082) with the release tier of the
 generated-world, forest, model and career classes (18), and the engine suites `generated-models` and
@@ -1122,7 +1123,6 @@ after stays within the spread of two base runs. The user judged the look over th
 - The user tuned by verdict, not at the controls: the meadows' yellow-green, the sparkle band and the
   painted clouds are stills. The fine sparkle cells may shimmer in motion; the lever is the facet
   sample's mip bias in `GeneratedWater`.
-- No picture shows the islands' rivers toward the sun under the changed water shader.
 - The haze is a pale grey-blue. A bluer haze with stronger ridge steps was offered and not picked.
 - The painted clouds are soft blobs, plainer than the volumetric ones, and were not seen from above
   the cloud layer.
