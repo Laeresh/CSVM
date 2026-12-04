@@ -242,6 +242,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// guest on seat 3. Its colon argument briefing shows the briefing, planes the guest's plane list.</summary>
     public const string CareerCoopGuestSortieAid = "career:coop-guest-sortie";
 
+    /// <summary>The aid value that shows a co-op guest's page over its career host's last save (G68). Its colon argument
+    /// opens that career's tab by its rail word, such as contracts.</summary>
+    public const string CareerCoopGuestLogAid = "career:coop-guest-log";
+
     /// <summary>The aid value that opens the Multiplayer Games list over the session's own door.</summary>
     public const string ConnectionAid = "connection";
 
@@ -646,6 +650,11 @@ public sealed class OriginalPresentation : IMenuPresentation
         else if (aid is CareerCoopAid or CareerCoopGuestAid && _shell.Logbook is { } book && PoseCareerCoop(book, aid == CareerCoopGuestAid))
         {
             // A career co-op aid over the aids' loopback door.
+        }
+        else if (aid.StartsWith(CareerCoopGuestLogAid, StringComparison.Ordinal) && _shell.Logbook is { } logBook
+                 && PoseCareerGuestLog(logBook, aid[CareerCoopGuestLogAid.Length..].TrimStart(':')))
+        {
+            // A guest browsing its career host's last save, sent over the aids' loopback door.
         }
         else if (aid.StartsWith(CareerCoopGuestSortieAid, StringComparison.Ordinal) && _shell.Logbook is { } guestBook
                  && PoseCareerGuestSortie(guestBook, aid[CareerCoopGuestSortieAid.Length..].TrimStart(':')))
@@ -1799,6 +1808,30 @@ public sealed class OriginalPresentation : IMenuPresentation
         _shell.StepNet(0.0);
         NetDoorAid.NameGuests(door, named);
         _shell.StepNet(0.0);
+        return true;
+    }
+
+    private bool PoseCareerGuestLog(OriginalLogbookScreen book, string tab)
+    {
+        // The hangar pose's career is the host's, packed and sent to a guest door as its last save.
+        if (!book.Pose(CareerPoseAid.Aid + ":hangar") || book.Sortie.Packed() is not { } saved)
+        {
+            return false;
+        }
+
+        _shell!.StandInNetDoor(NetDoorAid.CoopGuest(CareerGuestPage.SampleFlow(result: false), ready: false, careerSaved: saved));
+        if (!book.OpenGuest())
+        {
+            return false;
+        }
+
+        _shell.StepNet(0.0);
+        int at = Array.FindIndex(OriginalLogbookScreen.Tabs, t => string.Equals(t.Label, tab, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0)
+        {
+            book.OpenTab(at);
+        }
+
         return true;
     }
 

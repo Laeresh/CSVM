@@ -71,6 +71,18 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private const float LeafRest = 9f;
     private const int LeafSteps = 400;
     private const int LeafStrips = 48;
+
+    // The row keys, or their prefixes, a co-op guest presses to look round its host's career. They are the rail and the
+    // log, a list's pick, a filter, a sub-tab and the hold's bookmarks. Every other row acts.
+    private static readonly string[] Browsing =
+    {
+        TabKeyPrefix, LogCoverKey, ClosedLogKey, CareerChartPage.ComingKey, CareerChartPage.PortRowPrefix, CareerContractsPage.OfferRowPrefix,
+        CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
+        CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerMarketSpread.FilterPrefix, CareerMarketSpread.ItemRowPrefix,
+        CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
+        CareerZeppelinSpread.CellsRowPrefix, CareerLedgerSpread.EntryRowPrefix, CareerStandingSpread.StandingRowPrefix,
+    };
+
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerLogbookChrome _chrome;
@@ -142,8 +154,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Whether the co-op guest's page shows.</summary>
     public bool IsGuest => _host.Screen == OriginalScreen.CareerGuest;
 
-    /// <summary>Whether this co-op guest follows a career host: on its page or on the host's sortie screens.</summary>
-    public bool FollowsHost => IsGuest || _sortie.Following;
+    /// <summary>Whether this co-op guest follows a career host: on its page, the host's career's tabs or its sortie screens.</summary>
+    public bool FollowsHost => IsGuest || _career.Following;
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
@@ -508,7 +520,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _ = _chrome.Visit();
         if (IsGuest)
         {
-            _guest.BuildRows(rows);
+            _guest.BuildRows(rows, _career.Following);
             return;
         }
 
@@ -531,6 +543,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         page.BuildRows(rows);
+
+        // A co-op guest's copy of its host's career only browses: every row that acts greys, as a refused one does (G68).
+        for (int i = 0; _career.Following && i < rows.Count; i++)
+        {
+            if (!Array.Exists(Browsing, key => rows[i].Key.StartsWith(key, StringComparison.Ordinal)))
+            {
+                rows[i] = rows[i] with { Enabled = false };
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -570,6 +591,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (IsGuest && row.Key == CareerGuestPage.LogKey)
+        {
+            OpenTab(0);
+            return null;
+        }
+
         if (IsGuest)
         {
             _guest.Activate(row);
@@ -617,6 +644,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (Tab > 0)
         {
             OpenTab(0);
+        }
+        else if (_career.Following)
+        {
+            // A guest's Chart closes onto its CO-OP page, where LEAVE leaves the session.
+            _host.Open(OriginalScreen.CareerGuest);
+            _host.FocusKey(CareerGuestPage.LogKey);
         }
         else
         {
@@ -776,6 +809,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _ => _sortie.GuestResult != null ? NetCoopScreen.Debrief : NetCoopScreen.Cabin,
         };
         door.ShowCoop(board, SessionAdvertMessage.NoMission, 0, 0);
+
+        // Every guest browses the career as it was last saved (G68); a guest that joins later hears it on its first step.
+        if (_sortie.Packed() is { } saved)
+        {
+            door.TellCareer(saved, CoopCareerKind.Saved);
+        }
+
         if (board is NetCoopScreen.Briefing or NetCoopScreen.FlightCheck)
         {
             _sortie.StepHost(door);
@@ -839,8 +879,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
     internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
 
-    /// <summary>Opens the sortie's briefing over a fresh draft.</summary>
-    internal void OpenSortie(Campaign.CareerSortieDraft draft) => _sortie.Open(draft);
+    /// <summary>Opens the sortie's briefing over a fresh draft; a co-op guest opens none of its own.</summary>
+    internal void OpenSortie(Campaign.CareerSortieDraft draft)
+    {
+        if (!_career.Following)
+        {
+            _sortie.Open(draft);
+        }
+    }
 
     /// <summary>Leaves with the sortie's order, the flight check's LAUNCH; null while the picks make none.</summary>
     internal MenuExit? Launch() => _sortie.Launch();
@@ -1357,12 +1403,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
-    // The guest's page while its host shows no sortie, the host's briefing once it shows one.
+    // The guest's page or the host's career's tabs while its host shows no sortie, the host's briefing once it shows one.
     private bool StepGuest(NetPlayFeature door)
     {
-        string? heard = _sortie.Heard;
+        var (heard, career) = (_sortie.Heard, _career.Current);
         bool sortie = _sortie.StepGuest(door);
-        if (sortie && IsGuest)
+        if (sortie && SortiePage == null)
         {
             _host.Open(OriginalScreen.CareerBriefing);
             _host.FocusKey(CareerSortiePage.StepKey(1));
@@ -1376,6 +1422,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        return !ReferenceEquals(heard, _sortie.Heard);
+        return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current);
     }
 }

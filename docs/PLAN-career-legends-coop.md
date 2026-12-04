@@ -302,7 +302,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 65. ☑ Zeppelins fly at their route's height
 66. ☑ An empty ammunition line greyed on the chit
 67. ☑ A HANGAR button on the hold's page
-68. ☐ A co-op guest browses the host's career, read-only
+68. ☑ A co-op guest browses the host's career, read-only
 69. ☐ A co-op guest's debrief, its own plane first
 
 ### Wave D, the controls
@@ -1314,7 +1314,7 @@ is hidden.
 
 **Landed.** On the hold's spread the HOLD bookmark gives way to a HANGAR bookmark (`CareerHangarSpread.HangarKey`), a tab plate out of the log's left edge level with the headings. A press turns the leaf back to the deck, as the rail's HANGAR plate and Back do, and the cursor on one bookmark goes to the other as the leaf turns. `OriginalLogbookTests.TheHold_HidesItsBookmark_AndAHangarBookmarkOnTheLeftTurnsBackToTheDeck` holds it, and `career:hold` poses it.
 
-## G68 ☐ A co-op guest browses the host's career, read-only
+## G68 ☑ A co-op guest browses the host's career, read-only
 
 **Goal.** Between sorties a guest sees only its one CO-OP page. The user: "have a look in bringing the
 coop partner into the career ui, (debriefings, chart, hangar, etc)". The host's career reaches each
@@ -1324,6 +1324,8 @@ guest turns the tabs freely, not following the host's page, and acts on nothing:
 refused on a guest ("read only for now"). The host granting a guest actions (decision 13) stays out
 of scope. A loopback test opens each tab on a guest and checks it shows the host's career and that no
 action changes it.
+
+**Landed.** The host sends its career packed as it last saved it (`CoopCareerKind.Saved`, about 7 KB for a new career and 9 KB at day 151) on every board, once per save and once to a guest that joins later, packed as the draft word packs it (`CareerSortieHost.Packed`). Between sorties a guest follows it (`CareerFeature.Follow`), and its CO-OP page's FLIGHT LOG opens the Chart over it: the ten tabs with the rail and spreads as the host sees them, turned freely. The Chart's Back returns to the CO-OP page, which stays the guest's landing and its one way out (LEAVE). Every action is refused at `CareerFeature.Change` while the career is followed, `Travel` too. The logbook greys every row outside a short browse list (the rail, the log, a list's pick, a filter, a sub-tab, the hold's bookmarks), so a new action row is refused by default, and no event box rises and no sortie opens on a guest. The host's briefing still pulls a browsing guest in, the draft's career ruling on the sortie screens and the last save again after. `OriginalLogbookTests.ACareerHostsGuest_BrowsesTheHostsCareerOnEveryTab_ActsOnNothing_AndHearsEachSave` holds it over the loopback, and `career:coop-guest-log[:<tab>]` poses it. After a flight the guest shows the pre-sortie career until the host's first board sends the new save, and a guest the host's sortie screens pulled in lands back on its CO-OP page. The host granting a guest actions (decision 13) stays out of scope.
 
 ## G69 ☐ A co-op guest's debrief, its own plane first
 

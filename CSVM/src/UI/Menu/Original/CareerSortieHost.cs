@@ -39,8 +39,10 @@ internal sealed class CareerSortieHost
     // On a co-op host: the career packed for the draft word, at the save count it was packed on.
     private (int Saves, string Packed)? _packed;
 
-    // On a guest: the host's draft word's text as last read, and how many picks this guest has sent.
+    // On a guest: the host's draft word's text as last read, its saved career's as last followed, and how many picks this
+    // guest has sent.
     private string? _heard;
+    private string? _saved;
     private int _picks;
 
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
@@ -226,26 +228,32 @@ internal sealed class CareerSortieHost
 
         if (DraftWord(door.Identity.PlayerName, seated) is { } word)
         {
-            door.TellCareerDraft(word);
+            door.TellCareer(word, Net.CoopCareerKind.Draft);
         }
     }
 
-    /// <summary>The open sortie as a draft word's text, sent by <paramref name="host"/> with <paramref name="guests"/> seated;
-    /// null off a sortie. The career packs again only after a save.</summary>
-    internal string? DraftWord(string host, IReadOnlyList<CareerDraftGuest> guests)
+    /// <summary>The open career packed for the wire (<see cref="CareerCoop.Pack"/>), null with none open. It packs again
+    /// only after a save, so the draft word and the saved word carry the same text.</summary>
+    internal string? Packed()
     {
         if (_packed?.Saves != _career.Saves && _career.Snapshot() is { } snapshot)
         {
             _packed = (_career.Saves, CareerCoop.Pack(snapshot));
         }
 
-        return _sortie != null && _packed is { } packed
-            ? CareerCoop.WriteDraft(new CareerDraftWord(packed.Packed, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
-            : null;
+        return _packed?.Packed;
     }
 
-    /// <summary>One frame of a co-op guest whose host shows its sortie screens. The host's career opens unsaved, and its
-    /// settled picks replace this machine's. False, dropping the sortie, while the host shows none.</summary>
+    /// <summary>The open sortie as a draft word's text, sent by <paramref name="host"/> with <paramref name="guests"/> seated;
+    /// null off a sortie.</summary>
+    internal string? DraftWord(string host, IReadOnlyList<CareerDraftGuest> guests) =>
+        _sortie != null && Packed() is { } packed
+            ? CareerCoop.WriteDraft(new CareerDraftWord(packed, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
+            : null;
+
+    /// <summary>One frame of a co-op guest. On its host's sortie screens the host's draft opens the host's career unsaved,
+    /// and its settled picks replace this machine's. Between sorties the sortie drops and the career followed is the
+    /// host's last saved one (G68). False while the host shows no sortie.</summary>
     internal bool StepGuest(NetPlayFeature door)
     {
         ArgumentNullException.ThrowIfNull(door);
@@ -255,6 +263,12 @@ internal sealed class CareerSortieHost
             {
                 (_sortie, _ammo, HostDraft, _heard) = (null, null, null, null);
                 _career.Close();
+            }
+
+            if (door.CoopCareerSaved is { } saved && (saved != _saved || !_career.Following))
+            {
+                _saved = saved;
+                _ = CareerCoop.Unpack(saved) is { } unpacked && _career.Follow(unpacked);
             }
 
             return false;

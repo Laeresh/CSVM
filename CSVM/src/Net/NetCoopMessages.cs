@@ -438,7 +438,7 @@ public readonly record struct CoopWingmanMessage(byte Airframe, CoopFit Fit)
 /// <summary>
 /// A co-op career's text under a round, as the career's own JSON. The host's launch spec goes to every guest before the
 /// session's opener, since each guest generates the sortie from it. The host's sortie draft and a guest's pick go on
-/// each change while the flight check is open (<see cref="CoopCareerKind"/>). Kept in the lobby, its width following its
+/// each change while the flight check is open. The host's career goes after each save (<see cref="CoopCareerKind"/>). Kept in the lobby, its width following its
 /// text up to <see cref="MaxSize"/>. Nothing here reads the text.
 /// </summary>
 public readonly record struct CoopCareerMessage(byte Epoch, string Json, CoopCareerKind Kind = CoopCareerKind.Launch) : INetMessage<CoopCareerMessage>
@@ -472,7 +472,7 @@ public readonly record struct CoopCareerMessage(byte Epoch, string Json, CoopCar
         byte epoch = reader.ReadByte();
         byte kind = reader.ReadByte();
         string json = reader.ReadString();
-        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Pick)
+        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Saved)
             return false;
 
         message = new CoopCareerMessage(epoch, json, (CoopCareerKind)kind);

@@ -12,13 +12,16 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// A co-op guest's page while its host flies a career (phase 6 C23, decision 13): the logbook's table and one clipboard.
 /// It names the session and, once the host has flown a sortie, this guest's result: the kills and the fee. Everything
-/// comes off the door's latest flow (<see cref="NetPlayFeature.FollowsCareer"/>); the guest keeps no career. LEAVE, or
-/// Back, asks before the guest leaves the session, as the campaign's guest boards do.
+/// comes off the door's latest flow (<see cref="NetPlayFeature.FollowsCareer"/>). FLIGHT LOG opens the host's career
+/// read-only on its tabs, whose Chart closes back here (G68). LEAVE, or Back, asks before the guest leaves the session.
 /// </summary>
 internal sealed class CareerGuestPage
 {
-    /// <summary>The page's one plaque, which leaves the session.</summary>
+    /// <summary>The plaque that leaves the session.</summary>
     public const string LeaveKey = "LB_GUEST_LEAVE";
+
+    /// <summary>The plaque that opens the host's career on the Chart, live once its first save has arrived (G68).</summary>
+    public const string LogKey = "LB_GUEST_LOG";
 
     // The result's line pitch under the heading, and the gap above the result's block.
     private const float LinePitch = 24f;
@@ -84,11 +87,12 @@ internal sealed class CareerGuestPage
     public static CoopFlowMessage SampleFlow(bool result) =>
         new(result ? NetCoopScreen.Debrief : NetCoopScreen.Cabin, SessionAdvertMessage.NoMission, 0, 1, 0, 3, 0, result, 0, result ? 4 : 0, result ? 12_000 : 0);
 
-    /// <summary>LEAVE under the board.</summary>
-    public void BuildRows(List<OriginalRow> rows)
+    /// <summary>FLIGHT LOG, live while <paramref name="log"/>, and LEAVE under the board.</summary>
+    public void BuildRows(List<OriginalRow> rows, bool log)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        rows.Add(CareerClipboard<GuestSheet>.Plaque(LeaveKey, "LEAVE", 0, 1, true));
+        rows.Add(CareerClipboard<GuestSheet>.Plaque(LogKey, "FLIGHT LOG", 0, 2, log));
+        rows.Add(CareerClipboard<GuestSheet>.Plaque(LeaveKey, "LEAVE", 1, 2, true));
     }
 
     /// <summary>LEAVE asks first (<see cref="Back"/>).</summary>

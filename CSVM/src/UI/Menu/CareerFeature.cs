@@ -53,7 +53,8 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The career open, or null.</summary>
     public CareerState? Current { get; private set; }
 
-    /// <summary>Whether the open career is a co-op host's, followed on a guest (phase 6 C23): it is never saved here.</summary>
+    /// <summary>Whether the open career is a co-op host's, followed on a guest (phase 6 C23). It is never saved here. Every
+    /// action on it is refused.</summary>
     public bool Following { get; private set; }
 
     /// <summary>How many saves the open career has had, so a reader can tell a change without comparing the career.</summary>
@@ -185,10 +186,10 @@ public sealed class CareerFeature : IMenuFeature
     });
 
     /// <summary>Travels to port <paramref name="portId"/>, as <see cref="CareerState.Travel"/> rules, and
-    /// saves when the zeppelin leaves. The trip, or null with no career open.</summary>
+    /// saves when the zeppelin leaves. The trip, or null with no career open or a followed one (<see cref="Following"/>).</summary>
     public Trip? Travel(string portId)
     {
-        if (Current is not { } state)
+        if (Current is not { } state || Following)
         {
             return null;
         }
@@ -484,10 +485,11 @@ public sealed class CareerFeature : IMenuFeature
 
     private static bool HasPlane(CareerState state, int plane) => plane >= 0 && plane < state.Planes.Count;
 
-    // Every page action passes here, so a finished career refuses them all in one place (Over).
+    // Every page action passes here, so a finished career refuses them all in one place (Over). So does a co-op guest's
+    // copy of its host's, which it only browses (G68).
     private bool Change(Func<CareerState, bool> action)
     {
-        if (Current is not { Finished: false } || !action(Current))
+        if (Current is not { Finished: false } || Following || !action(Current))
         {
             return false;
         }
@@ -498,7 +500,7 @@ public sealed class CareerFeature : IMenuFeature
 
     private void Change(Action<CareerState> action)
     {
-        if (Current is { Finished: false })
+        if (Current is { Finished: false } && !Following)
         {
             action(Current);
             Save();

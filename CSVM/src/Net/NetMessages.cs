@@ -259,6 +259,9 @@ public enum CoopCareerKind : byte
 
     /// <summary>A guest's pick for its seat, sent to the host on each change.</summary>
     Pick = 2,
+
+    /// <summary>The host's career packed as it last saved it, which each guest's logbook browses (G68).</summary>
+    Saved = 3,
 }
 
 /// <summary>Where a session a host advertises stands, the games list's Status column.</summary>

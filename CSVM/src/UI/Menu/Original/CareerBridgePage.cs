@@ -83,10 +83,11 @@ internal sealed class CareerBridgePage : CareerActionPage
     }
 
     /// <summary>Raises a pending event as the message box, one button a choice, unless a box already stands.
-    /// The answer saves through CareerFeature.AnswerEvent. Back takes the last choice, as the box's Escape does.</summary>
+    /// The answer saves through CareerFeature.AnswerEvent. Back takes the last choice, as the box's Escape does. A co-op
+    /// guest answers nothing, so none rises there.</summary>
     public void AskEvent()
     {
-        if (Host.DialogOpen || Career.Current is not { } state || CareerBridgeContent.EventBox(state, EventSlots.Length) is not { } box)
+        if (Host.DialogOpen || Career.Following || Career.Current is not { } state || CareerBridgeContent.EventBox(state, EventSlots.Length) is not { } box)
         {
             return;
         }

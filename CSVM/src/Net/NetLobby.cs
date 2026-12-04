@@ -183,6 +183,9 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// <summary>The co-op host's latest career sortie draft (<see cref="CoopCareerKind.Draft"/>), or null while none has arrived.</summary>
     public CoopCareerMessage? CareerDraft { get; private set; }
 
+    /// <summary>The co-op host's career as it last saved it (<see cref="CoopCareerKind.Saved"/>), or null while none has arrived.</summary>
+    public CoopCareerMessage? CareerSaved { get; private set; }
+
     /// <summary>Each guest's latest career pick (<see cref="CoopCareerKind.Pick"/>) on this host, by peer.</summary>
     public IReadOnlyDictionary<int, CoopCareerMessage> CareerPicks => _careerPicks;
 
@@ -687,6 +690,10 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             else if (career.Kind == CoopCareerKind.Draft)
             {
                 CareerDraft = career;
+            }
+            else if (career.Kind == CoopCareerKind.Saved)
+            {
+                CareerSaved = career;
             }
             else if (!_unpicked.Contains(peer))
             {

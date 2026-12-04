@@ -1562,6 +1562,113 @@ public class OriginalLogbookTests
         Assert.Equal(CoopDoorText.LeaveQuestion, shell.Dialog?.Message);
     }
 
+    // G68: between sorties a co-op guest opens its host's career on all ten tabs from its CO-OP page and sees what the host
+    // sees. Every row that acts is greyed and every action refused, nothing saved on the guest, and a host's save reaches it.
+    [Fact]
+    public void ACareerHostsGuest_BrowsesTheHostsCareerOnEveryTab_ActsOnNothing_AndHearsEachSave()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out var guestStore);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+
+            // The host's saved career has arrived, so FLIGHT LOG opens it on the Chart.
+            var state = career.Current!;
+            Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
+            Assert.True(followed.Following);
+            Assert.Equal(career.Snapshot(), followed.Snapshot());
+            Press(guestShell, CareerGuestPage.LogKey);
+            Assert.Equal(OriginalScreen.CareerBridge, guestShell.Screen);
+
+            for (int tab = 0; tab < OriginalLogbookScreen.Tabs.Length; tab++)
+            {
+                Press(shell, OriginalLogbookScreen.TabKey(tab));
+                Press(guestShell, OriginalLogbookScreen.TabKey(tab));
+                Assert.Equal(OriginalLogbookScreen.Tabs[tab].Screen, guestShell.Screen);
+                var lines = Lines(guestShell);
+                Assert.Equal(Lines(shell), lines);
+                Assert.Contains(CareerWords.Money(state.Ledger.Cash), lines);
+                Assert.Equal(shell.Rows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
+
+                // Every live row of the host's that acts is greyed on the guest, and pressing what is live there changes nothing.
+                var acting = shell.Rows.Where(r => r.Enabled && !guestShell.Rows.Single(g => g.Key == r.Key).Enabled).Select(r => r.Key).ToList();
+                Assert.DoesNotContain(acting, k => k.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
+                Assert.True(tab != 0 || acting.Contains(CareerBridgePage.WaitKey));
+                foreach (var row in guestShell.Rows.Where(r => r.Enabled && r.Visible && !r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal)).ToList())
+                {
+                    guestShell.Logbook.OpenTab(tab);
+                    if (guestShell.Rows.Any(r => r.Key == row.Key && r.Enabled))
+                    {
+                        Press(guestShell, row.Key);
+                    }
+                }
+
+                guestShell.Logbook.OpenTab(tab);
+                Assert.Equal(career.Snapshot(), followed.Snapshot());
+            }
+
+            // The tabs show the host's gang, its crew and its offers, and the actions on them are refused at the career.
+            Press(guestShell, OriginalLogbookScreen.TabKey(3));
+            Assert.Contains(state.Hands.Crew[0].Name, guestShell.Rows.Select(r => r.Label));
+            Press(guestShell, OriginalLogbookScreen.TabKey(1));
+            var offer = state.Voyage.Board.Offers[0];
+            Press(guestShell, CareerContractsPage.OfferRowPrefix + "0");
+            Press(shell, OriginalLogbookScreen.TabKey(1));
+            Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+            Assert.True(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+            Assert.False(Row(guestShell, CareerContractsPage.AcceptKey).Enabled);
+            Assert.Equal(state.Name, followed.Current!.Name);
+            Assert.False(followed.Accept(offer.Id));
+            Assert.False(followed.Wait());
+            Assert.Null(followed.Travel("hollywood"));
+            Assert.Equal(career.Snapshot(), followed.Snapshot());
+            Assert.Empty(guestStore.List());
+
+            // A host's save reaches the guest on the tab it shows, the host's day and cash with it.
+            Assert.True(career.Wait());
+            Run(5);
+            Assert.Equal(OriginalScreen.CareerContracts, guestShell.Screen);
+            Assert.Equal(career.Current!.Day, followed.Current!.Day);
+            Assert.Equal(career.Snapshot(), followed.Snapshot());
+            Assert.Empty(guestStore.List());
+
+            // Back closes the spread onto the Chart, and the Chart onto the CO-OP page; the career stays followed.
+            guestShell.Logbook.Back();
+            guestShell.Logbook.Back();
+            Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
+            Assert.True(followed.Following);
+            Assert.True(guest.IsCoopGuest);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     [Fact]
     public void TheFlightCheck_IsTheRosterClipboard_FourSeatsWithTheCaptainsPilotCellClosed()
     {

@@ -337,16 +337,20 @@ public static class NetDoorAid
     /// has first named its hangar as <paramref name="hangar"/>. With <paramref name="ready"/> the
     /// guest has answered Ready under that round. The host goes by <see cref="HostName"/> and each
     /// guest by <see cref="GuestNames"/> in player order, this one included. A career host has first sent
-    /// <paramref name="careerDraft"/>, its sortie draft word, when given.</summary>
-    public static NetPlayFeature CoopGuest(CoopFlowMessage flow, bool ready, IReadOnlyList<CoopHangarMessage>? hangar = null, string? careerDraft = null)
+    /// <paramref name="careerDraft"/>, its sortie draft word, and <paramref name="careerSaved"/>, its packed career, when given.</summary>
+    public static NetPlayFeature CoopGuest(
+        CoopFlowMessage flow, bool ready, IReadOnlyList<CoopHangarMessage>? hangar = null, string? careerDraft = null, string? careerSaved = null)
     {
         var door = Joined(flow.MissionSeq, flow.Humans, out var host);
-        if (careerDraft != null)
+        foreach (var (json, kind) in new[] { (careerDraft, CoopCareerKind.Draft), (careerSaved, CoopCareerKind.Saved) })
         {
-            var told = new CoopCareerMessage(flow.Epoch, careerDraft, CoopCareerKind.Draft);
-            var text = new byte[told.Size];
-            told.Write(text);
-            host.Send(host.Peers[0], text, NetReliability.Reliable);
+            if (json != null)
+            {
+                var told = new CoopCareerMessage(flow.Epoch, json, kind);
+                var text = new byte[told.Size];
+                told.Write(text);
+                host.Send(host.Peers[0], text, NetReliability.Reliable);
+            }
         }
 
         Span<byte> word = stackalloc byte[CoopHangarMessage.Size];

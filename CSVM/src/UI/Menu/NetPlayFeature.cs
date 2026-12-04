@@ -103,9 +103,8 @@ public sealed class NetPlayFeature : IMenuFeature
     private double _joining;
     private DoorReading _seen;
 
-    // The career draft this host last sent and the guests that heard it, and the career pick this guest last sent.
-    private string? _draftSent;
-    private HashSet<int> _draftTold = new();
+    // The career word of each kind this host last sent and the guests that heard it, and the career pick this guest last sent.
+    private Dictionary<CoopCareerKind, (string Sent, HashSet<int> Told)> _careerSent = new();
     private string? _pickSent;
 
     /// <summary>A door over the carrier <paramref name="openHost"/> and <paramref name="openJoin"/>
@@ -461,6 +460,9 @@ public sealed class NetPlayFeature : IMenuFeature
     /// before one arrives.</summary>
     public string? CoopCareerDraft => IsCoopGuest ? _transport?.CareerDraft?.Json : null;
 
+    /// <summary>This co-op guest's host's career as it last saved it, packed (G68); null before one arrives.</summary>
+    public string? CoopCareerSaved => IsCoopGuest ? _transport?.CareerSaved?.Json : null;
+
     /// <summary>The persist log as this co-op guest's host launched it, or null off a co-op guest.
     /// </summary>
     public IReadOnlyCollection<CoopPersistMessage>? CoopPersisted => IsCoopGuest ? _transport?.Persisted : null;
@@ -704,9 +706,10 @@ public sealed class NetPlayFeature : IMenuFeature
     public string? CareerPickOf(int peer) =>
         IsCoopHost && _transport != null && _transport.CareerPicks.TryGetValue(peer, out var pick) ? pick.Json : null;
 
-    /// <summary>Sends every seated co-op guest this host's career sortie draft as <paramref name="json"/>. Each guest hears a
-    /// text once, a guest seated later on its next call. Nothing goes from a door that is not a co-op host's.</summary>
-    public void TellCareerDraft(string json)
+    /// <summary>Sends every seated co-op guest this host's career word <paramref name="json"/> of <paramref name="kind"/>, its
+    /// sortie draft or its saved career. Each guest hears a text once, a guest seated later on its next call. Nothing goes
+    /// from a door that is not a co-op host's.</summary>
+    public void TellCareer(string json, CoopCareerKind kind)
     {
         ArgumentNullException.ThrowIfNull(json);
         if (_transport == null || !IsCoopHost)
@@ -714,12 +717,12 @@ public sealed class NetPlayFeature : IMenuFeature
             return;
         }
 
-        if (json != _draftSent)
+        if (!_careerSent.TryGetValue(kind, out var sent) || json != sent.Sent)
         {
-            (_draftSent, _draftTold) = (json, new HashSet<int>());
+            _careerSent[kind] = sent = (json, new HashSet<int>());
         }
 
-        var word = new CoopCareerMessage(_epoch, json, CoopCareerKind.Draft);
+        var word = new CoopCareerMessage(_epoch, json, kind);
         if (!word.Fits)
         {
             return;
@@ -727,7 +730,7 @@ public sealed class NetPlayFeature : IMenuFeature
 
         foreach (int peer in _admission.Admitted)
         {
-            if (_draftTold.Add(peer))
+            if (sent.Told.Add(peer))
             {
                 _transport.Tell(peer, word);
             }
@@ -1455,7 +1458,8 @@ public sealed class NetPlayFeature : IMenuFeature
         // Dogfight host's.
         _localSeats = 1;
         _flownFlow = false;
-        (_draftSent, _draftTold, _pickSent) = (null, new HashSet<int>(), null);
+        _careerSent.Clear();
+        _pickSent = null;
     }
 
     private bool HostGone() =>
