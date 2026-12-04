@@ -758,7 +758,7 @@ Extreme and Off, with the present frames beside it; the other biomes' meshes byt
 forest's tests; the user's verdict.
 
 **⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it. The
-ridge sweep and the forest's rock margin read the rock mask, so a changed mask moves trees. Rock
+forest's rock margin reads where rock stands, so a changed rock mask moves trees. Rock
 steepness was passed as it is (decision 22); this item changes the look, not the land.
 # Wave C, the forest
 
