@@ -1701,6 +1701,13 @@ public class OriginalLogbookTests
             Run(40);
             Assert.True(guestShell.Logbook!.OpenGuest());
             Run(10);
+
+            // Both are briefed on one charted strike, as both machines build the same draft from the host's career (G70).
+            var (map, charted) = ChartedStrike();
+            shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, charted, map, _ => 0));
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            guestShell.Logbook!.Sortie.Open(new CSVM.UI.Campaign.CareerSortieDraft(followed, charted, map, _ => 0));
+            Run(10);
             int slot = Assert.Single(shell.Logbook!.Sortie.Guests).Slot;
             guest.Pick.Set(guest.Pick.Airframe, true);
             Run(10);
@@ -1724,7 +1731,8 @@ public class OriginalLogbookTests
                     new PlaneReport { Plane = seats[wingman].Plane, Pilot = seats[wingman].Pilot?.Id, Kills = 1, ZoneDamage = new[] { 2, 0, 0, 0 } },
                     new PlaneReport { Plane = flown, Guest = slot, Kills = 2, ZoneDamage = new[] { 0, 4, 0, 0 }, PartsHit = PlaneParts.Engine },
                 },
-                EnemyDowns = { new EnemyDown(0, new GunChoice[4], 1, new System.Collections.Generic.Dictionary<string, int>(), OverLand: true, Bailed: false, ByGang: true) },
+                EnemyDowns = { new EnemyDown(0, new GunChoice[4], 1, new System.Collections.Generic.Dictionary<string, int>(), OverLand: true, Bailed: false, ByGang: true, At: (400f, -200f)) },
+                Ambush = (300f, 300f),
             };
             string name = state.Planes[flown].Build.Name;
             var outcome = career.CompleteSortie(contract, result)!;
@@ -1746,6 +1754,12 @@ public class OriginalLogbookTests
             Assert.Contains("AFTER-ACTION REPORT", shown);
             Assert.Contains(hostLines[at].Text, shown);
             Assert.Equal(shown.IndexOf("THE FLIGHT") + 1, shown.IndexOf(hostLines[at].Text));
+
+            // The guest's chart is the host's: its title card, the cross where the enemy fell, the ambush ring and both stamps.
+            var marks = ChartMarks(shell);
+            Assert.Equal(new[] { 2, 16, 1, 1, 1 }, new[] { "cross", "ring", "AMBUSH", "MET", "MISSED" }.Select(k => marks.Count(m => m.StartsWith(k + " ", StringComparison.Ordinal))));
+            Assert.Contains(marks, m => m.StartsWith("title ", StringComparison.Ordinal));
+            Assert.Equal(marks, ChartMarks(guestShell));
 
             // The host's CONTINUE turns to its salvage; the guest's SALVAGE plate and QUEUE ALL are greyed, CO-OP its one way on.
             Assert.Equal("SALVAGE", Row(shell, CareerSortieDebrief.ContinueKey).Label);
@@ -4779,20 +4793,38 @@ public class OriginalLogbookTests
     {
         var shell = Briefed(out career);
         var contract = career.Current!.Jobs.ActiveContract!;
-        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
-        var mission = Sortie(JobType.Strike) with
-        {
-            PlayerStart = new Godot.Vector3(300f, 900f, 1400f),
-            Targets = new[] { new TargetPlacement("supply_dump", -600f, 300f, 1), new TargetPlacement("supply_dump", -500f, 500f, 1) },
-            Enemies = new[] { new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(1200f, 900f, -1500f), 0f, null, EnemyWave.Initial, 1) },
-            Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) },
-        };
+        var (map, mission) = ChartedStrike();
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0));
         var result = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = career.Current.Hands.Captain.Id, Kills = 2 } } };
         record(result);
         var outcome = career.CompleteSortie(contract, result)!;
         Assert.True(shell.Logbook!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, new[] { mission.Objectives[0] }, false, false, 200f, result), outcome)));
         return (shell, map);
+    }
+
+    // A strike on a C2-sized chart, two dumps and a fighter pinned, its primary the dumps and its secondary the fighter.
+    private static (EscapeMap Map, MissionSpec Mission) ChartedStrike() =>
+        (new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000)),
+            Sortie(JobType.Strike) with
+            {
+                PlayerStart = new Godot.Vector3(300f, 900f, 1400f),
+                Targets = new[] { new TargetPlacement("supply_dump", -600f, 300f, 1), new TargetPlacement("supply_dump", -500f, 500f, 1) },
+                Enemies = new[] { new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(1200f, 900f, -1500f), 0f, null, EnemyWave.Initial, 1) },
+                Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) },
+            });
+
+    // The debrief chart's marks as drawn: the kill crosses, the ambush ring and word, the title card and each stamp's pivot.
+    private static System.Collections.Generic.List<string> ChartMarks(OriginalShell shell)
+    {
+        var overlays = shell.Compose().Overlays.ToList();
+        var sheet = Assert.Single(overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        string At(float x, float y) => FormattableString.Invariant($"{x:0.##},{y:0.##}");
+        return sheet.Strokes.Where(s => Math.Abs(Math.Abs(s.X2 - s.X1) - 10f) < 0.01f && Math.Abs(Math.Abs(s.Y2 - s.Y1) - 10f) < 0.01f).Select(s => "cross " + At(s.X1, s.Y1) + " " + At(s.X2, s.Y2))
+            .Concat(sheet.Strokes.Where(s => s.R == CareerLogbookChrome.Alarm.R && s.G == CareerLogbookChrome.Alarm.G).Select(s => "ring " + At(s.X1, s.Y1)))
+            .Concat(sheet.Lines.Where(l => l.Text == "AMBUSH").Select(l => "AMBUSH " + At(l.X, l.Y)))
+            .Concat(TitleCard(shell).Lines.Select(l => "title " + l.Text))
+            .Concat(overlays.SelectMany(o => o.Lines.Where(l => l.Text is "MET" or "MISSED").Select(l => l.Text + " " + At(o.Pivot.X, o.Pivot.Y))))
+            .ToList();
     }
 
     // An enemy down at sea, by no one of the gang, so it leaves no salvage, fallen at `at` or nowhere recorded.

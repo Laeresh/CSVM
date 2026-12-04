@@ -31,14 +31,19 @@ public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Read
 
 /// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
 /// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
-/// The gang's planes and the capture carry null.</summary>
+/// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.</summary>
 public sealed record CareerDebriefWord(string Outcome, IReadOnlyList<string> Objectives, IReadOnlyList<(string Line, int? Guest)> Flight,
-    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results)
+    IReadOnlyList<(string Title, string Value)> Bill, IReadOnlyList<(string Title, string Value)> Results, CareerDebriefChart? Chart = null)
 {
     /// <summary>The flight's lines as guest <paramref name="guest"/> reads them: its own planes' first, then the rest in the
     /// host's order. Null keeps the host's order.</summary>
     public IEnumerable<string> FlightFor(int? guest) => Flight.OrderBy(f => guest != null && f.Guest == guest ? 0 : 1).Select(f => f.Line);
 }
+
+/// <summary>The marks on a co-op host's debrief chart, which each guest draws over the chart it was briefed on (G70). The
+/// flown contract's id and seed are null for a Legends act's. Then where each enemy fell, the ambush and each stamp.</summary>
+public sealed record CareerDebriefChart((int Id, ulong Seed)? Contract, IReadOnlyList<(float X, float Z)> Downs, (float X, float Z)? Ambush,
+    IReadOnlyList<bool> Stamps);
 
 /// <summary>
 /// A career sortie carried to co-op guests, engine-free. The host's launch spec is the whole input of a sortie. The
@@ -309,6 +314,38 @@ public static class CareerCoop
             w.WriteEndArray();
             WritePairs(w, "bill", word.Bill);
             WritePairs(w, "results", word.Results);
+            if (word.Chart is { } chart)
+            {
+                w.WriteStartObject("chart");
+                if (chart.Contract is { } contract)
+                {
+                    w.WriteNumber("contract", contract.Id);
+                    w.WriteNumber("seed", contract.Seed);
+                }
+
+                w.WriteStartArray("downs");
+                foreach (var (x, z) in chart.Downs)
+                {
+                    WritePoint(w, x, z);
+                }
+
+                w.WriteEndArray();
+                if (chart.Ambush is { } ambush)
+                {
+                    w.WritePropertyName("ambush");
+                    WritePoint(w, ambush.X, ambush.Z);
+                }
+
+                w.WriteStartArray("stamps");
+                foreach (bool met in chart.Stamps)
+                {
+                    w.WriteBooleanValue(met);
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+
             w.WriteEndObject();
         });
     }
@@ -319,7 +356,22 @@ public static class CareerCoop
         Strings(o.GetProperty("objectives")),
         o.GetProperty("flight").EnumerateArray().Select(f => (f[0].GetString() ?? string.Empty, f.GetArrayLength() > 1 ? f[1].GetInt32() : (int?)null)).ToList(),
         Pairs(o.GetProperty("bill")),
-        Pairs(o.GetProperty("results"))));
+        Pairs(o.GetProperty("results")),
+        o.TryGetProperty("chart", out var c)
+            ? new CareerDebriefChart(c.TryGetProperty("contract", out var id) ? (id.GetInt32(), c.GetProperty("seed").GetUInt64()) : null,
+                c.GetProperty("downs").EnumerateArray().Select(Point).ToList(), c.TryGetProperty("ambush", out var a) ? Point(a) : null,
+                c.GetProperty("stamps").EnumerateArray().Select(s => s.GetBoolean()).ToList())
+            : null));
+
+    private static void WritePoint(Utf8JsonWriter w, float x, float z)
+    {
+        w.WriteStartArray();
+        w.WriteNumberValue(x);
+        w.WriteNumberValue(z);
+        w.WriteEndArray();
+    }
+
+    private static (float X, float Z) Point(JsonElement p) => (p[0].GetSingle(), p[1].GetSingle());
 
     private static void WritePairs(Utf8JsonWriter w, string name, IEnumerable<(string Title, string Value)> pairs)
     {

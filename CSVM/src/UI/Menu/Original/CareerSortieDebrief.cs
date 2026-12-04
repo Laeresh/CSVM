@@ -135,6 +135,21 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
         return mission.Objectives.Select(o => o.Primary ? ending.PrimaryMet : met.Remove(o)).ToList();
     }
 
+    /// <summary>The marks <paramref name="debrief"/>'s chart draws over <paramref name="mission"/>, the flown contract's (none for
+    /// a Legends act): where each enemy fell, the ambush and each objective's stamp. A co-op host's guests draw them too (G70).</summary>
+    public static CareerDebriefChart Marks(CareerDebriefPage debrief, MissionSpec? mission)
+    {
+        var result = debrief.Ending.Result;
+        return new(debrief.Contract is { } c ? (c.Id, c.Seed) : null, result.EnemyDowns.Where(d => d.At != null).Select(d => d.At!.Value).ToList(),
+            result.Ambush, mission != null ? Stamps(mission, debrief.Ending) : Array.Empty<bool>());
+    }
+
+    /// <summary><paramref name="draft"/> when the contract <paramref name="flown"/> was briefed on it, matched by id and seed.
+    /// With no contract flown, a Legends draft. Else null.</summary>
+    public static CareerSortieDraft? ChartOf(CareerSortieDraft? draft, (int Id, ulong Seed)? flown) => flown is { } c
+        ? draft is { Contract: { } d } && d.Id == c.Id && d.Seed == c.Seed ? draft : null
+        : draft is { Story: not null } ? draft : null;
+
     /// <inheritdoc/>
     public override bool Shows(OriginalScreen screen) => screen is OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage;
 
@@ -301,22 +316,23 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             return;
         }
 
-        if (Chart()?.Mission is not { } mission || Router.Debrief is not { } debrief)
+        // A co-op guest draws its host's marks (G70).
+        if (Chart()?.Mission is not { } mission
+            || (Router.Debrief is { } debrief ? Marks(debrief, mission) : Router.Sortie.HeardDebrief?.Chart) is not { } marks)
         {
             return;
         }
 
-        var result = debrief.Ending.Result;
-        foreach (var down in result.EnemyDowns)
+        foreach (var fell in marks.Downs)
         {
-            if (down.At is { } fell && window.TryProject(fell.X, fell.Z, out var at))
+            if (window.TryProject(fell.X, fell.Z, out var at))
             {
                 CareerSortieBriefing.Pencil(layers, at.X - CrossHalf, at.Y - CrossHalf, at.X + CrossHalf, at.Y + CrossHalf);
                 CareerSortieBriefing.Pencil(layers, at.X - CrossHalf, at.Y + CrossHalf, at.X + CrossHalf, at.Y - CrossHalf);
             }
         }
 
-        if (result.Ambush is { } ambush && window.TryProject(ambush.X, ambush.Z, out var came))
+        if (marks.Ambush is { } ambush && window.TryProject(ambush.X, ambush.Z, out var came))
         {
             for (int s = 0; s < RingSegments; s++)
             {
@@ -328,11 +344,10 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
             Write(layers, "AMBUSH", came.X + RingRadius + 3f, came.Y - 6f, 80f, DetailSize, bold: true, Alarm);
         }
 
-        var stamps = Stamps(mission, debrief.Ending);
         var pins = CareerSortieBriefing.ComposePins(window, layers, mission, Chrome.Motion);
-        for (int i = 0; i < pins.Count; i++)
+        for (int i = 0; i < pins.Count && pins[i].Objective < marks.Stamps.Count; i++)
         {
-            Stamp(layers, pins[i].X, pins[i].Y + StampDrop, stamps[pins[i].Objective], card => Chrome.Motion.Stamp(card, i));
+            Stamp(layers, pins[i].X, pins[i].Y + StampDrop, marks.Stamps[pins[i].Objective], card => Chrome.Motion.Stamp(card, i));
         }
     }
 
@@ -355,13 +370,11 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     }
 
     // The draft the flown contract was briefed on, which the router's sortie host keeps; null for another contract's. A
-    // Legends debrief takes the story mission's draft.
-    private CareerSortieDraft? Chart() => Router.Debrief switch
-    {
-        { Contract: null } when Router.Draft is { Story: not null } legends => legends,
-        { Contract: { } c } when Router.Draft is { Contract: { } flown } draft && flown.Id == c.Id && flown.Seed == c.Seed => draft,
-        _ => null,
-    };
+    // Legends debrief takes the story mission's draft. A co-op guest's is the one it was briefed on, under its host's marks.
+    private CareerSortieDraft? Chart() =>
+        Router.Debrief is { } debrief ? ChartOf(Router.Draft, debrief.Contract is { } c ? (c.Id, c.Seed) : null)
+        : Router.Sortie.HeardDebrief?.Chart is { } heard ? ChartOf(Router.Sortie.Briefed, heard.Contract)
+        : null;
 
     // The report: its heading with the outcome, each line that shows with its value against the right, and the bar.
     private void ComposeReport(string outcome, IReadOnlyList<(string Text, string Value, bool Head)> report, BoardLayers layers)

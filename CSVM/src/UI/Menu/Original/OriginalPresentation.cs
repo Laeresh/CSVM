@@ -1844,9 +1844,9 @@ public sealed class OriginalPresentation : IMenuPresentation
 
     private bool PoseCareerGuestDebrief(OriginalLogbookScreen book)
     {
-        // The debrief pose's word and the career saved after it, the word's second plane marked as this guest's.
-        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.DebriefWord is not { } told
-            || Session.Career.CareerCoop.ReadDebrief(told) is not { } word || book.Sortie.Packed() is not { } saved)
+        // The debrief pose's word, told once its chart's marks are placed, and the career saved after it, the word's second
+        // plane marked as this guest's. The pose's draft stays the guest's briefed chart.
+        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.Told() is not { } word || book.Sortie.Packed() is not { } saved)
         {
             return false;
         }

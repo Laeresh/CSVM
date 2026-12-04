@@ -48,6 +48,9 @@ internal sealed class CareerSortieHost
     // On a guest: the host's debrief word last opened, so a debrief left is not opened again.
     private string? _debriefHeard;
 
+    // On a guest: the draft of the host's briefing it last left, whose chart its debrief draws (G70).
+    private CareerSortieDraft? _briefed;
+
     /// <summary>The sortie state of <paramref name="router"/>'s over <paramref name="career"/>, its pages laid out by
     /// <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>; <paramref name="net"/> is the co-op door.</summary>
     public CareerSortieHost(OriginalLogbookScreen router, CareerFeature career, IOriginalScreenHost host, CampaignLayout layout, Func<IReadOnlyList<int>> captainPads,
@@ -86,6 +89,9 @@ internal sealed class CareerSortieHost
 
     /// <summary>On a co-op guest: the host's debrief it shows, null once it is left or off one (G69).</summary>
     internal CareerDebriefWord? HeardDebrief { get; private set; }
+
+    /// <summary>The sortie this machine was last briefed on: the open one, else on a co-op guest the host's last (G70).</summary>
+    internal CareerSortieDraft? Briefed => _sortie ?? _briefed;
 
     /// <summary>The debrief's outcome line and report as this machine shows them: the host's own, or a guest's
     /// <see cref="HeardDebrief"/>, its own planes first (G69). Null with no debrief.</summary>
@@ -147,7 +153,7 @@ internal sealed class CareerSortieHost
 
         FlyAgain = debrief.FlyAgain;
         TellGuests(debrief.Ending, debrief.Legends is { } act ? act.Fee + act.Bonus : debrief.Outcome.Paid);
-        DebriefWord = CareerCoop.WriteDebrief(_debrief.Word);
+        DebriefWord = CareerCoop.WriteDebrief(Told()!);
         _host.Open(OriginalScreen.CareerDebrief);
         return true;
     }
@@ -170,6 +176,14 @@ internal sealed class CareerSortieHost
 
     /// <summary>A guest's callsign, else its player tag.</summary>
     internal static string GuestName(CoopGuest guest) => guest.Name.Length > 0 ? guest.Name : Net.NetSeats.PlayerTag(guest.Slot);
+
+    /// <summary>The debrief as a co-op host's guests open it, with its chart's marks while a chart stands; null with none.</summary>
+    internal CareerDebriefWord? Told() => _debrief is not { } debrief ? null
+        : debrief.Word with
+        {
+            Chart = CareerSortieDebrief.ChartOf(_sortie, debrief.Contract is { } c ? (c.Id, c.Seed) : null) is { } chart
+                ? CareerSortieDebrief.Marks(debrief, chart.Mission) : null,
+        };
 
     /// <summary>On a co-op guest back from a flight: takes the host's debrief of the round its flow shows, once. True when
     /// one arrived that this guest has not opened.</summary>
@@ -301,7 +315,7 @@ internal sealed class CareerSortieHost
         {
             if (HostDraft != null)
             {
-                (_sortie, _ammo, HostDraft, _heard) = (null, null, null, null);
+                (_briefed, _sortie, _ammo, HostDraft, _heard) = (_sortie, null, null, null, null);
                 _career.Close();
             }
 
