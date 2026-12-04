@@ -282,8 +282,14 @@ public class ParallelRidgesTests
                 Assert.Equal(g.HeightAt(p.X, p.Z), p.Y, 0.01f);
                 foreach (var sign in new[] { -1f, 1f })
                 {
-                    float side = g.HeightAt(p.X + (sign * 160f * f.Across.X), p.Z + (sign * 160f * f.Across.Y));
-                    Assert.True(side >= p.Y - 12f, $"ground {p.Y - side:F1} m under valley {v.Below}'s line at {p}");
+                    var (sx, sz) = (p.X + (sign * 160f * f.Across.X), p.Z + (sign * 160f * f.Across.Y));
+                    // A river or creek carves its bed below the floor's middle line.
+                    if (g.Lines?.Near(sx, sz, 0f) ?? false)
+                    {
+                        continue;
+                    }
+                    float side = g.HeightAt(sx, sz);
+                    Assert.True(side >= p.Y - 12f,$"ground {p.Y - side:F1} m under valley {v.Below}'s line at {p}");
                 }
             }
             float length = AlongOf(f, g, v.Floor[^1]) - AlongOf(f, g, v.Floor[0]);
