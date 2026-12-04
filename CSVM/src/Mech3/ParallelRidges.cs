@@ -140,17 +140,21 @@ public sealed class ParallelRidges
     /// where a point of it or its margin has relief over 30 m.</summary>
     public (int Before, int After) Steered { get; private set; }
 
+    /// <summary>How many ridges the field lays, past the grid both ways; an array index counts 0 to this less 1.</summary>
+    internal int Count => _ridges.Length;
+
     /// <summary>Cuts a gap through ridge <paramref name="index"/> (a <see cref="RidgeLine.Index"/>) at
     /// <paramref name="along"/> metres along the strike from the grid's middle, <paramref name="floor"/> wide at the floor
     /// or GapFloor if wider. The crest falls to the floor at the gap's wall slope. The flanks narrow with it, so each
-    /// side ends in a nose. Only a cut made before the grid solves its heights shows in the ground.</summary>
-    public Gap Cut(int index, float along, float floor = 0f)
+    /// side ends in a nose. A <paramref name="slope"/> above 0 replaces GapSlope. Only a cut made before the grid solves
+    /// its heights shows in the ground.</summary>
+    public Gap Cut(int index, float along, float floor = 0f, float slope = 0f)
     {
         int r = Array.FindIndex(_ridges, x => x.Index == index);
         var ridge = _ridges[r];
         floor = Math.Max(floor, _t.GapFloor);
         // A smooth step's steepest slope is 1.5 times its mean.
-        float ramp = 1.5f * (ridge.Height + _t.HeightVary) / _t.GapSlope;
+        float ramp = 1.5f * (ridge.Height + _t.HeightVary) / (slope > 0f ? slope : _t.GapSlope);
         ridge.Gaps.Add((along, floor, ramp));
         float t = Line(r, along);
         var at = _grid.Centre + (along * Along) + (t * Across);
@@ -302,6 +306,32 @@ public sealed class ParallelRidges
             flanks * shareLo * (0.4f + (0.6f * pLo)), flanks * (1f - shareLo) * (0.4f + (0.6f * pHi)), span);
     }
 
+    /// <summary>The <see cref="RidgeLine.Index"/> of the ridge at array index <paramref name="r"/>.</summary>
+    internal int IndexOf(int r) => _ridges[r].Index;
+
+    /// <summary>The middle line of the floor between ridges <paramref name="lo"/> and lo + 1 (array indices) at
+    /// <paramref name="s"/>, metres across the strike, and the floor's width.</summary>
+    internal (float Middle, float Floor) FloorAt(int lo, float s)
+    {
+        var v = Valley(lo, lo + 1, s);
+        float floor = v.Span - v.RunLo - v.RunHi;
+        return (v.LineLo + v.RunLo + (0.5f * floor), floor);
+    }
+
+    /// <summary>Hollow <paramref name="cell"/> on ridge <paramref name="r"/>'s steep or gentle flank, <paramref name="d"/>
+    /// metres down it. It gives the axis in metres along the strike, the depth's draw and the head as a share of the run.
+    /// The axis is where the hollow's warped cell meets the cell's offset, found by fixed-point steps.</summary>
+    internal (float S, float Depth, float Head) HollowAxis(int r, bool steep, int cell, float d)
+    {
+        int side = (_ridges[r].Index * 2) + (steep ? 1 : 0);
+        float target = (cell + 0.35f + (0.3f * _grid.Hash(cell, side, 724))) * _t.RavineMetres, s = target;
+        for (int k = 0; k < 6; k++)
+        {
+            s = target - (_t.RavineWarp * (Noise(_ridges[r].Index, s, d, 3f * _t.RavineMetres, 75) - 0.5f) / 0.15f);
+        }
+        return (s, 0.4f + (1.2f * _grid.Hash(cell, side, 723)), 0.05f + (0.4f * _grid.Hash(cell, side, 725)));
+    }
+
     // The two ridges either side of (s, t), as array indices; the lines never cross, so the first above t closes it.
     internal (int Lo, int Hi) Bracket(float s, float t)
     {
@@ -312,6 +342,54 @@ public sealed class ParallelRidges
             (lo, hi) = Line(mid, s) <= t ? (mid, hi) : (lo, mid);
         }
         return (lo, hi);
+    }
+
+    // A ridge's line across the strike at s, its base bent by a noise along the strike. The bend is held to 1.5 meanders
+    // either way, so two lines a least spacing apart never cross.
+    internal float Line(int r, float s)
+    {
+        float line = _ridges[r].Base + (_t.Meander * Math.Clamp((Noise(_ridges[r].Index, s, 0f, _t.BendMetres, 70) - 0.5f) / 0.15f, -1.5f, 1.5f));
+        // Bent away from a held box: the whole push across the box, eased back over the ramp past it.
+        foreach (var (at, push, half) in _ridges[r].Bends)
+        {
+            line += push * (1f - Mathf.SmoothStep(half, half + BendRamp, MathF.Abs(s - at)));
+        }
+        return line;
+    }
+
+    internal float Lean(int r, float s) => (Line(r, s + 16f) - Line(r, s - 16f)) / 32f;
+
+    internal float CrestHeight(int r, float s)
+    {
+        var ridge = _ridges[r];
+        float vary = _t.HeightVary * Math.Clamp((Noise(ridge.Index, s, 0f, _t.VaryMetres, 71) - 0.5f) / 0.15f, -1.5f, 1.5f) / 1.5f;
+        float dip = 0f;
+        foreach (var (at, depth) in ridge.Saddles)
+        {
+            float u = (s - at) / _t.SaddleWidth;
+            dip += MathF.Abs(u) < 2f ? depth * MathF.Exp(-4f * MathF.Log(2f) * u * u) : 0f;
+        }
+        // Knobs and sags along the crest, from two octaves so none is narrower than the knob metres' half.
+        float knob = _t.KnobHeight * Math.Clamp((Noise(ridge.Index, s, 0f, _t.KnobMetres, 73, 2) - 0.5f) / 0.15f, -1.5f, 1.5f) / 1.5f;
+        return Math.Max(((ridge.Height + vary + knob) * Presence(ridge, s)) - dip, 0f);
+    }
+
+    // The grid's offset from its middle, folded at the border as GeneratedWorld.FoldBorder folds it. The fold is rounded over
+    // _round metres either side of the block's middle, so a flank crossing it bends there instead of creasing.
+    internal Vector2 Folded(float x, float z)
+    {
+        float half = _grid.HalfExtent, block = _grid.BorderMetres, middle = half - (0.5f * block);
+        float Fold(float offset)
+        {
+            float a = MathF.Abs(offset);
+            if (a <= half - block)
+            {
+                return offset;
+            }
+            float u = MathF.Abs(a - middle);
+            return MathF.CopySign(middle - (u >= _round ? u : (u * u / (2f * _round)) + (0.5f * _round)), offset);
+        }
+        return new Vector2(Fold(x - _grid.Centre.X), Fold(z - _grid.Centre.Y));
     }
 
     // The two flanks' height at a point, rounded where they meet, with the ledge, hollows and spurs; and the hollows' fans.
@@ -449,19 +527,6 @@ public sealed class ParallelRidges
     private IEnumerable<(float X, float Z)> Points(Rect2 box, int n) =>
         Enumerable.Range(0, n * n).Select(k => (box.Position.X + (box.Size.X * (k % n) / (n - 1)), box.Position.Y + (box.Size.Y * (k / n) / (n - 1))));
 
-    // A ridge's line across the strike at s, its base bent by a noise along the strike. The bend is held to 1.5 meanders
-    // either way, so two lines a least spacing apart never cross.
-    private float Line(int r, float s)
-    {
-        float line = _ridges[r].Base + (_t.Meander * Math.Clamp((Noise(_ridges[r].Index, s, 0f, _t.BendMetres, 70) - 0.5f) / 0.15f, -1.5f, 1.5f));
-        // Bent away from a held box: the whole push across the box, eased back over the ramp past it.
-        foreach (var (at, push, half) in _ridges[r].Bends)
-        {
-            line += push * (1f - Mathf.SmoothStep(half, half + BendRamp, MathF.Abs(s - at)));
-        }
-        return line;
-    }
-
     // The ridge (array index) whose flank holds the highest point of a box's 5 by 5 lattice, and that point's relief. With
     // a ridge given, the highest of the points that ridge holds.
     private (int Ridge, float Relief) Worst(Rect2 box, int only = -1)
@@ -469,23 +534,6 @@ public sealed class ParallelRidges
         int Holder(Spot g) => g.DLo / Math.Max(g.RunLo, 1f) <= g.DHi / Math.Max(g.RunHi, 1f) ? g.Lo : g.Hi;
         var points = Points(box, 5).Select(p => (R: Holder(Place(p.X, p.Z)), H: At(p.X, p.Z).Relief)).Where(p => only < 0 || p.R == only).ToList();
         return points.Count == 0 ? (only, 0f) : points.MaxBy(p => p.H);
-    }
-
-    private float Lean(int r, float s) => (Line(r, s + 16f) - Line(r, s - 16f)) / 32f;
-
-    private float CrestHeight(int r, float s)
-    {
-        var ridge = _ridges[r];
-        float vary = _t.HeightVary * Math.Clamp((Noise(ridge.Index, s, 0f, _t.VaryMetres, 71) - 0.5f) / 0.15f, -1.5f, 1.5f) / 1.5f;
-        float dip = 0f;
-        foreach (var (at, depth) in ridge.Saddles)
-        {
-            float u = (s - at) / _t.SaddleWidth;
-            dip += MathF.Abs(u) < 2f ? depth * MathF.Exp(-4f * MathF.Log(2f) * u * u) : 0f;
-        }
-        // Knobs and sags along the crest, from two octaves so none is narrower than the knob metres' half.
-        float knob = _t.KnobHeight * Math.Clamp((Noise(ridge.Index, s, 0f, _t.KnobMetres, 73, 2) - 0.5f) / 0.15f, -1.5f, 1.5f) / 1.5f;
-        return Math.Max(((ridge.Height + vary + knob) * Presence(ridge, s)) - dip, 0f);
     }
 
     private float CrestWidth(int r, float s)
@@ -503,24 +551,6 @@ public sealed class ParallelRidges
             p *= Mathf.SmoothStep(0.5f * floor, (0.5f * floor) + ramp, MathF.Abs(s - at));
         }
         return p;
-    }
-
-    // The grid's offset from its middle, folded at the border as GeneratedWorld.FoldBorder folds it. The fold is rounded over
-    // _round metres either side of the block's middle, so a flank crossing it bends there instead of creasing.
-    private Vector2 Folded(float x, float z)
-    {
-        float half = _grid.HalfExtent, block = _grid.BorderMetres, middle = half - (0.5f * block);
-        float Fold(float offset)
-        {
-            float a = MathF.Abs(offset);
-            if (a <= half - block)
-            {
-                return offset;
-            }
-            float u = MathF.Abs(a - middle);
-            return MathF.CopySign(middle - (u >= _round ? u : (u * u / (2f * _round)) + (0.5f * _round)), offset);
-        }
-        return new Vector2(Fold(x - _grid.Centre.X), Fold(z - _grid.Centre.Y));
     }
 
     // A ridge's own value noise at s along the strike and an offset across it.

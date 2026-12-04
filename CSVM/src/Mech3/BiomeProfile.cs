@@ -105,6 +105,8 @@ public sealed record BiomeProfile
 
     public required ParallelRidgeTune ParallelRidges { get; init; }
 
+    public required LineTune Lines { get; init; }
+
     public required VolcanoTune Volcanoes { get; init; }
 
     public required ReefTune Reefs { get; init; }
@@ -575,6 +577,76 @@ public sealed record BiomeProfile
 
         /// <summary>The share of the relief taken out at the middle of each border corner, where both axes fold.</summary>
         public required float CornerFade { get; init; }
+    }
+
+    /// <summary>The world's lines (<see cref="Mech3.GeneratedLines"/>), on <see cref="SeedShare"/> of the seeds; 0 lays none.
+    /// A river crosses <see cref="GapsMin"/> to <see cref="GapsMax"/> parallel ridges at water gaps, and creeks join it.</summary>
+    public sealed record LineTune
+    {
+        public required double SeedShare { get; init; }
+        public required int GapsMin { get; init; }
+        public required int GapsMax { get; init; }
+
+        /// <summary>The share of gaps after which the river turns back along the next valley; the rest carry on its way.</summary>
+        public required double TurnShare { get; init; }
+
+        /// <summary>A valley the river follows runs at least <see cref="ReachMin"/> inside the fold. A gap stands
+        /// <see cref="EndMargin"/> in from that, and the course keeps <see cref="PinMargin"/> plus its carve off a held box.</summary>
+        public required float ReachMin { get; init; }
+        public required float EndMargin { get; init; }
+        public required float PinMargin { get; init; }
+
+        /// <summary>The river widens from <see cref="WidthMin"/> to <see cref="WidthMax"/> downstream, and narrows to
+        /// <see cref="GapNarrow"/> of that through a gap. Its bed lies <see cref="Depth"/> under the water, the water
+        /// <see cref="Freeboard"/> under its lowest bank.</summary>
+        public required float WidthMin { get; init; }
+        public required float WidthMax { get; init; }
+        public required float GapNarrow { get; init; }
+        public required float Depth { get; init; }
+        public required float Freeboard { get; init; }
+
+        /// <summary>The river's carved bed runs <see cref="ChannelMetres"/> past its water each side, then its banks ease
+        /// into the ground over <see cref="BankMetres"/>. The drawn bed fades out over <see cref="FadeMetres"/> past the water.</summary>
+        public required float ChannelMetres { get; init; }
+        public required float BankMetres { get; init; }
+        public required float FadeMetres { get; init; }
+
+        /// <summary>Between gaps the water falls <see cref="PoolFall"/> a metre; each gap drops it <see cref="RapidMin"/> to
+        /// <see cref="RapidMax"/>. The river's valleys are regraded to it, blended across each ridge over
+        /// <see cref="RegradeMetres"/> either side of its crest.</summary>
+        public required float PoolFall { get; init; }
+        public required float RapidMin { get; init; }
+        public required float RapidMax { get; init; }
+        public required float RegradeMetres { get; init; }
+
+        /// <summary>On a floor the river swings up to <see cref="Meander"/> of its half-width, at most
+        /// <see cref="MeanderMost"/>, over <see cref="MeanderMetres"/>. Its turns into and out of a gap round over
+        /// <see cref="TurnMetres"/>.</summary>
+        public required float Meander { get; init; }
+        public required float MeanderMost { get; init; }
+        public required float MeanderMetres { get; init; }
+        public required float TurnMetres { get; init; }
+
+        /// <summary>A water gap is <see cref="GapFloor"/> wide at its floor, its walls no steeper than
+        /// <see cref="GapSlope"/>. The river runs <see cref="GapOffset"/> off its middle, leaving a bench on one side.</summary>
+        public required float GapFloor { get; init; }
+        public required float GapSlope { get; init; }
+        public required float GapOffset { get; init; }
+
+        /// <summary>Creeks run down valleys at least <see cref="CreekMin"/> long, <see cref="CreekWidthMin"/> to
+        /// <see cref="CreekWidthMax"/> wide. Each lies in a swale <see cref="SwaleMetres"/> each side, its bed
+        /// <see cref="CreekDepth"/> under the water. <see cref="HollowCreeks"/> more run down the deepest hollows.</summary>
+        public required float CreekMin { get; init; }
+        public required float CreekWidthMin { get; init; }
+        public required float CreekWidthMax { get; init; }
+        public required float CreekDepth { get; init; }
+        public required float SwaleMetres { get; init; }
+        public required float CreekFadeMetres { get; init; }
+        public required int HollowCreeks { get; init; }
+
+        /// <summary>The ground pictures the bed draws in, and its fade onto the bank; empty lays no material.</summary>
+        public required string BedTexture { get; init; }
+        public required string BankTexture { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its

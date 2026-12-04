@@ -171,7 +171,9 @@ public static class GeneratedMap
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
-        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson())}.png");
+        // The lines' own drawing joins the key, so a course that keeps the ground's heights still draws anew.
+        string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => $"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}"));
+        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines)}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
@@ -224,6 +226,10 @@ public static class GeneratedMap
 
         Tone(map, grid, drawn, tile);
         Mark(map, grid.Objects, ExtentOf(grid));
+        if (grid.Lines is { } drawnLines)
+        {
+            Draw(map, drawnLines, ExtentOf(grid), grid.Profile.Map.SeaColour);
+        }
         map.SavePng(file);
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         Log.Info("world", $"generated map: seed {grid.Seed}, {keys.Distinct().Count()} tile pictures of {keys.Count} cells, {missing.Count} rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(rendered, assembled).TotalMilliseconds:0} ms, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, rendered).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled, end).TotalMilliseconds:0} ms, to {file}");
@@ -468,6 +474,31 @@ public static class GeneratedMap
                     {
                         map.SetPixel(x, y, ink);
                     }
+                }
+            }
+        }
+    }
+
+    // Each line's water over the assembled map in the sea's colour, folded at the border as the ground is. A line narrower
+    // than a pixel draws a pixel wide, its edge eased over one.
+    private static void Draw(Image map, GeneratedLines lines, Rect2 extent, IReadOnlyList<float> water)
+    {
+        int w = map.GetWidth();
+        float pixel = extent.Size.X / w;
+        var ink = new Color(water[0], water[1], water[2]);
+        for (int y = 0; y < w; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float wx = extent.Position.X + ((x + 0.5f) * pixel), wz = extent.Position.Y + ((y + 0.5f) * pixel);
+                if (lines.Nearest(wx, wz, lines.Reach) is not { } n)
+                {
+                    continue;
+                }
+                float half = Math.Max(0.5f * n.Point.Width, 0.6f * pixel), cover = Math.Clamp(1f + ((half - n.Distance) / pixel), 0f, 1f);
+                if (cover > 0f)
+                {
+                    map.SetPixel(x, y, map.GetPixel(x, y).Lerp(ink, cover));
                 }
             }
         }

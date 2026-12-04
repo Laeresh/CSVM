@@ -269,6 +269,10 @@ public static class GeneratedWorld
             Shallows = shallows,
             ShallowsTint = WaterLook(gamez, shallows).Tint,
         };
+        if (terrain.Lines != null && profile.Lines.BedTexture.Length > 0)
+        {
+            palette = palette with { Bed = AddMaterial(gamez, profile.Lines.BedTexture, sand), Bank = AddMaterial(gamez, profile.Lines.BankTexture, sand) };
+        }
         if (terrain.Fielded)
         {
             palette = palette with
@@ -511,7 +515,8 @@ public static class GeneratedWorld
                 // A reef biome keeps plants off its sea, where the brush stood palms on the surf strips, and off its lagoon islets.
                 // A blended beach keeps them off its sand, as C3's beaches are bare below the forest's edge. A base pad and a yard's gravel are clearings.
                 float h = grid.HeightAt(x, z);
-                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop) || grid.PadAt(x, z) || grid.YardField(x, z) > -YardEdgeMetres;
+                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop) || grid.PadAt(x, z) || grid.YardField(x, z) > -YardEdgeMetres
+                    || (grid.Lines?.OnBed(x, z) ?? false);
                 bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * VegetationMask.NeutralByte));
             }
         }
@@ -867,7 +872,7 @@ public static class GeneratedWorld
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Yard?.Texture,
-            g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
+            g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
     // The corners of one kind joined through 4-neighbours to that kind in row `from`.
@@ -1067,13 +1072,7 @@ public static class GeneratedWorld
                         // corners, as C3's volcano1 lays crateredge.
                         poly.UvCoords.Add(vent is { } at ? new Vector2(1f - (MathF.Abs(v.X - at.X) / t.CraterLip), 1f - (MathF.Abs(v.Z - at.Y) / t.CraterLip))
                             : painted?.Invoke(v.X, v.Z) ?? (pieceTurned ? new Vector2(plain.Y, plain.X) : plain));
-                        float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
-                        float g = ShadeFloor + ((1f - ShadeFloor) * shade);
-                        // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
-                        // a cooler shift reads as a blue cast.
-                        var (tone, hue) = ToneAt(t, v.X, v.Z);
-                        g *= tone;
-                        poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
+                        poly.VertexColors.Add(Shade(t, v, mesh.Normals[c]));
                     }
                     AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
                     if (strip.Texture.Length > 0 && pieceGround == Ground.Beach)
@@ -1120,6 +1119,11 @@ public static class GeneratedWorld
                     }
                     mesh.Polygons.Add(poly);
                 }
+                if (palette.Bed >= 0)
+                {
+                    t.Lines!.AddBed(mesh, corners.Select(c => mesh.Vertices[c]).ToArray(), corners.Select(c => mesh.Normals[c]).ToArray(), (v, n) => Shade(t, v, n),
+                        palette.Bed, palette.Bank, MetresPerRepeat, UvOffset);
+                }
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
                 if (shore)
                 {
@@ -1131,6 +1135,17 @@ public static class GeneratedWorld
         }
 
         return mesh;
+    }
+
+    // A ground vertex's baked colour: the sun's shade on its normal, then the world's tone. Vertex colours top out at 1, so
+    // the tone only darkens. The hue only warms, since a cooler shift reads as a blue cast.
+    private static Color Shade(Grid t, Vector3 v, Vector3 normal)
+    {
+        float shade = Math.Clamp(normal.Dot(SunDir) / SunDir.Y, 0f, 1f);
+        float g = ShadeFloor + ((1f - ShadeFloor) * shade);
+        var (tone, hue) = ToneAt(t, v.X, v.Z);
+        g *= tone;
+        return new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue));
     }
 
     // A quad's two triangles, split low corner to high as HeightAt reads it.
@@ -1813,6 +1828,11 @@ public static class GeneratedWorld
         public int TrackEdge { get; init; }
 
         public int TrackJunction { get; init; }
+
+        /// <summary>A line's bed and its fade onto the bank (<see cref="GeneratedLines.AddBed"/>), -1 on a world with no lines.</summary>
+        public int Bed { get; init; } = -1;
+
+        public int Bank { get; init; } = -1;
     }
 
     // A polygon corner being cut: its position, normal and shore distance (the surf ring's U).
@@ -1856,6 +1876,9 @@ public static class GeneratedWorld
 
         // The parallel ridges on a seed that lays them, null elsewhere.
         private readonly ParallelRidges? _ridged;
+
+        // The rivers and creeks on a seed that lays them, null elsewhere.
+        private readonly GeneratedLines? _lines;
 
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
@@ -2017,6 +2040,8 @@ public static class GeneratedWorld
             }
             // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
             _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges, RidgeHolds(pinned.Count)) : null;
+            // The lines plan over the ridge field and cut their gaps before the heights solve; they draw on layers 800 and up.
+            _lines = GeneratedLines.Plan(this, _ridged, _profile.Lines, RidgeHolds(pinned.Count));
             _carve = _breaks != null || butte || mesas || _ridged != null ? new float[Samples * Samples] : null;
 
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
@@ -2054,6 +2079,7 @@ public static class GeneratedWorld
                         // Held off its own holds (RidgeHolds) and faded toward the sea as the swell is. The relief alone counts
                         // as carved, so the rock rule finds the flanks and the floor stays settleable.
                         var (relief, fall) = _ridged.At(x, z);
+                        fall = _lines?.Fall(x, z, fall, Swell(x, z)) ?? fall;
                         float keep = Mathf.SmoothStep(0f, aboveSea, tile) * _ridged.Keep(x, z);
                         _h[(j * Samples) + i] += (relief + fall) * keep;
                         _carve![(j * Samples) + i] += relief * keep;
@@ -2072,6 +2098,7 @@ public static class GeneratedWorld
                     }
                 }
             });
+            _lines?.Carve(_h, _carve!);
             Butte = butte ? LayButte(holdBeyond) : null;
             Mesas = mesas ? LayMesas(holdBeyond) : Array.Empty<ButteSite>();
             FieldPads(pads, holdBeyond);
@@ -2102,7 +2129,7 @@ public static class GeneratedWorld
                     {
                         g = (byte)Ground.Rock;
                     }
-                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f || (carved && (_ridged == null || _ridged.Rock(mx, mz)))))
+                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && cone == 0 && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f || (carved && (_ridged == null || _ridged.Rock(mx, mz) || (_lines?.Rock(mx, mz) ?? false)))))
                     {
                         g = (byte)Ground.Rock;
                         SteepQuads++;
@@ -2258,6 +2285,9 @@ public static class GeneratedWorld
 
         /// <summary>The parallel ridges' field on a seed that lays them (its strike and steep side), null elsewhere.</summary>
         public ParallelRidges? ParallelRidges => _ridged;
+
+        /// <summary>The world's rivers and creeks, carved into the ground and drawn as bed ribbons; null on a seed with none.</summary>
+        public GeneratedLines? Lines => _lines;
 
         /// <summary>Each parallel ridge's crest line and saddles as the solved ground carries them, for the line layers and
         /// placers to read. Empty on a seed with no ridges.</summary>
@@ -3375,6 +3405,7 @@ public static class GeneratedWorld
                         || _cones.Exists(c => new Vector2(c.X - x, c.Z - z).Length() < Foot(c) + outer)
                         || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + outer)
                         || Mesas.Any(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + outer)
+                        || (_lines?.Near(x, z, outer) ?? false)
                         || PadLevel(x, z, metres, outer, t.Relief) is not { } level)
                     {
                         continue;

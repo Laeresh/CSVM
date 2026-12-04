@@ -51,6 +51,16 @@
     "knob_height": 0, "knob_metres": 1, "ledge_share": 0, "ledge_height": 0, "ledge_width": 1, "ledge_metres": 1,
     "gap_floor": 0, "gap_margin": 0, "gap_slope": 1, "corner_fade": 0
   },
+  "lines": {
+    "seed_share": 0, "gaps_min": 0, "gaps_max": 0, "turn_share": 0, "reach_min": 0, "end_margin": 0, "pin_margin": 0,
+    "width_min": 0, "width_max": 0, "gap_narrow": 1, "depth": 0, "freeboard": 0,
+    "channel_metres": 0, "bank_metres": 0, "fade_metres": 0,
+    "pool_fall": 0, "rapid_min": 0, "rapid_max": 0, "regrade_metres": 0,
+    "meander": 0, "meander_most": 0, "meander_metres": 1, "turn_metres": 0,
+    "gap_floor": 0, "gap_slope": 1, "gap_offset": 0,
+    "creek_min": 0, "creek_width_min": 0, "creek_width_max": 0, "creek_depth": 0, "swale_metres": 0, "creek_fade_metres": 0, "hollow_creeks": 0,
+    "bed_texture": "", "bank_texture": ""
+  },
   "volcanoes": {
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
     "active_share": 0, "caldera_share": 0.5, "anim": "", "crater_texture": "", "pad_metres": 0

@@ -13,7 +13,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 
 | File | What it holds | How it is made |
 |---|---|---|
-| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
+| `CSVM/data/generated_tiles/<biome>_profile.json` | Every runtime value: the borrowed chapter, ground kinds and their textures, sea layouts, surf, hills, fields (ridges, parallel ridges, lines, volcanoes, reefs, jungle, pads), plants, stones, map | Written by hand, retuned in the biome lab |
 | `CSVM/data/generated_tiles/<biome>_tiles.py` | The landforms: corner classes, seam crossings and profiles, interior features, ground rule, weights, objects, paint | Written by hand on `tile_core.py`'s interface (its docstring lists the names) |
 | `CSVM/data/generated_tiles/<biome>.json` | The tile set the solver lays | `python <biome>_tiles.py` |
 | `CSVM/data/generated_ground/<biome>_ground.py` | The ground pictures' recipe: `BIOME`, `SEED`, `GROUNDS`, `RELIEF`, `PALETTES`, `EDGE`, `GROUPS`, optional `ROWS` and `ROW_FADE` | Written by hand on `ground_textures.py` |
@@ -112,6 +112,10 @@ too, so a new group never changes an older biome.
   (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
   cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
   other biomes set to 0.
+- Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
+  seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
+  field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
+  bank textures, never painted ground quads. The other biomes carry the group inert and lay no line.
 - Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
   (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
   as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
@@ -131,6 +135,8 @@ too, so a new group never changes an older biome.
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.
 - A pinned set piece (the airfield) stays level: every field is held off pins.
+- A river a mission can follow: its course, water height and width (`GeneratedLines.River`, `At`), the water gaps
+  it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`).
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a

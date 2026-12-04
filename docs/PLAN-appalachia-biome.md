@@ -195,7 +195,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the land and its lines
 
 3. ☑ Profile and tiles: parallel ridges, valleys and gaps
-4. ☐ The line layer, and the river's course
+4. ☑ The line layer, and the river's course
 5. ☐ Inland water: the river, the creeks and a lake level
 6. ☐ The rail line
 
@@ -438,7 +438,49 @@ byte-identical; `RunTests.ps1 -Quick`.
 them. Spawn is over the grid centre at 600 m, which a 350 m ridge on a 250 m floor reaches; raise
 `spawn_altitude` or keep the centre in a valley.
 
-## B4 ☐ The line layer, and the river's course
+## B4 ☑ The line layer, and the river's course
+
+**Landed.** `GeneratedLines` (new, under `Mech3`) is the world-space line layer, driven by the profile
+group `lines` and inert in the other three biomes. A line is a list of points 16 m apart, each with a
+position, water height, width, flow direction, metres from source, valley-floor width and a gap flag; a
+creek records the line it joins and where. On this biome the planner lays one main river as a trellis:
+it follows a valley, turns through a water gap, and follows the next valley, turning back after most
+gaps. Each gap sits at the lowest crest of its window and is cut by `ParallelRidges.Cut` with a 300 m
+floor and rock walls at slope 1.4. In the river's valleys the floor is regraded to pools with an 8 to
+14 m rapid at each gap. The ground is carved to a bed 2.5 m under the water, and a creek gets a
+shallow swale. The bed draws as a ribbon in 16 m parts that lie exactly on the ground mesh and are
+clipped to the distance from the line, in river gravel fading into bank mud. `--dump-generated-map`
+draws the lines.
+
+**What B5, B6 and F17 read** on the grid's `Lines`: `All`, `River`, `Gaps`; `WaterGap` (ridge, metres
+along the river, crossing point, drop, the cut, and `Bench`, the room left for a rail beside the water);
+`Nearest`, `DistanceTo`, `At(line, along)` for water height, width, direction and floor width;
+`Crossings(a, b)`; `Narrowest(line, rise)` for a dam site; `Near` and `OnBed` for placers.
+
+**Verified.** Seeds 1 to 8: the main river is 19 to 31 km long with two gaps on every seed; total fall
+21 to 31 m, 73 to 86 % of it within 300 m of the gaps; water never rises downstream; width 46 to 120 m,
+0.7 times that in a gap; 8 to 10 creeks a world. A gap is 200 to 240 m wide at river level and 624 to
+792 m at half height (decision 20: 180 to 300 m and 600 to 900 m), cut 250 to 333 m deep; one gap on
+seed 3 reads 1,312 m at half height where its shoulder is low. The other biomes' 189 mesh hashes are
+identical before and after. The line and ridge tests pass in both tiers, and the default unit tier
+passes on the merged tree. The orchestrator reviewed the map views, hillshades and in-game shots of
+seeds 1 and 2. **The user's verdict on the layout is owed**, with one fork to decide: the trellis as
+built, or a staircase that crosses each ridge in turn on a shorter course with more gaps and less river
+along the valleys. No frame time was measured, the ribbon's build cost per chunk is unknown, and no
+battery was run. Pictures and the full table are in `Z:\CSVM\.scratchKeep\appalachia-brief\b4\`.
+
+**Open, for B5 and later.**
+- With no water the ribbon reads as a gravel road; B5 owns the surface.
+- In the river's valleys `ParallelRidges`' `ValleyLines` still take their direction from the field's
+  own floor fall, so they can point upstream there. Readers of a valley's fall use `Lines` on a river
+  valley until that is reconciled.
+- One or two creeks a world run off the map down valleys that never meet the river.
+- No three-gap course passes the rule that a gap needs a full ridge 1,500 m either side.
+- Placers of ground cover and trees must keep off the bed with `OnBed`.
+- A gap's bench is 190 m from the river's middle to the floor's far edge by the plan, not measured on
+  the ground.
+
+**Original approach (kept for reference).**
 
 **Goal.** A world-space line layer exists as a generic profile group, and on this biome it lays a
 river course that runs down a main valley, crosses two or three ridges at water gaps and takes creeks
