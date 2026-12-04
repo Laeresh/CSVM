@@ -86,7 +86,11 @@ sky in this plan.
 
 | # | Question | Decision |
 |---|---|---|
-| 21 | Which effects E22 replaces | **Only the effects of the biome's own models.** The user: "only the effects for the models now. Planes i would do globally for enhanced graphics later". A shot-down plane's explosion and the weapon effects stay the original game's over this biome |
+| 21 | Which effects E22 replaces | **Only the effects of the biome's own models.** The user: "only the effects for the models now. Planes i would do globally for enhanced graphics later". A shot-down plane's explosion and the weapon effects stay the original game's over this biome; #495 holds the global rework |
+| 22 | Does the ridge land's shape pass | **Pass, keep building.** Judged on B3's montage and relief maps, bare of forest and water. The steep flanks stay at 0.30 to 0.41 against the real 0.21 to 0.31 |
+| 23 | What happens with the sandstone patches and the missing talus | **Decide once the forest stands.** The rock is judged in the forested shots (C8), and a fade layer over the ground squares is built only if it still reads as slabs |
+| 24 | The river's layout: trellis or staircase | **Keep the trellis:** long valley reaches and two water gaps a world |
+| 25 | Does the inland water pass | **Pass for now, judge again with forest.** The sun's disc on calm water is fixed in passing; the final verdict comes with the forested banks |
 
 ## ⚠ Read this before implementing anything
 
@@ -392,8 +396,8 @@ of the land, highest over lowest ground 375 to 421 m. The desert's, islands' and
 unchanged: 189 mesh hashes identical before and after. The default unit tier passes with the ridge
 tests in it. The orchestrator reviewed two rounds of in-game montages and hillshades and sent the first
 back for square notches where a pad's held box crossed a ridge, sandstone drawn as hard-edged slabs, and
-land too smooth at low level. **The user's verdict on the land is owed**; it was landed so that the
-river and the forest can be built on real ridges. No frame time was measured and no battery was run.
+land too smooth at low level. The user passed the shape of the land on the montage and the relief maps
+(decision 22), steep flanks included. No frame time was measured and no battery was run.
 Pictures are in `Z:\CSVM\.scratchKeep\appalachia-brief\b3\`.
 
 **Open, for the verdict or a later item.**
@@ -464,9 +468,8 @@ along the river, crossing point, drop, the cut, and `Bench`, the room left for a
 seed 3 reads 1,312 m at half height where its shoulder is low. The other biomes' 189 mesh hashes are
 identical before and after. The line and ridge tests pass in both tiers, and the default unit tier
 passes on the merged tree. The orchestrator reviewed the map views, hillshades and in-game shots of
-seeds 1 and 2. **The user's verdict on the layout is owed**, with one fork to decide: the trellis as
-built, or a staircase that crosses each ridge in turn on a shorter course with more gaps and less river
-along the valleys. No frame time was measured, the ribbon's build cost per chunk is unknown, and no
+seeds 1 and 2. The user keeps the trellis as built, long valley reaches and two gaps a world, over a
+staircase that crosses each ridge in turn (decision 24). No frame time was measured, the ribbon's build cost per chunk is unknown, and no
 battery was run. Pictures and the full table are in `Z:\CSVM\.scratchKeep\appalachia-brief\b4\`.
 
 **Open, for B5 and later.**
@@ -541,7 +544,8 @@ build of the commit before differ by 0 pixels. The other biomes' 189 mesh hashes
 water, line and ridge tests pass and the default unit tier passes on the merged tree. The water adds
 about 30 to 40 thousand primitives and 30 to 60 draw calls at a low pose on seed 1. The orchestrator
 reviewed two rounds of montages and sent the first back: it read as a canal of constant width in one
-grey-blue, with rapids as long straight stripes. **The user's verdict on the water is owed.** No frame
+grey-blue, with rapids as long straight stripes. The user passed it as a first version, to be judged
+again once the forest stands on the banks (decision 25). No frame
 time was measured, nothing was run on the Deck, and no battery was run. Pictures are in
 `Z:\CSVM\.scratchKeep\appalachia-brief\b5\`.
 
