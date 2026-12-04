@@ -117,6 +117,9 @@ internal sealed class Mooring
     /// Read by the suites.</summary>
     internal Node3D? Trapeze { get; private set; }
 
+    /// <summary>Whether a plane still hangs on the trapeze, until its drop.</summary>
+    internal bool Hanging => _hanging.Count > 0;
+
     /// <summary>The last hang's length in seconds, 0 before any. Read by the suites.</summary>
     internal float TrapezeHang { get; private set; }
 

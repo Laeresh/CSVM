@@ -91,6 +91,9 @@ public sealed class CareerDirector
     private const int LaunchFilmWord = 1;
     private const int DockingFilmWord = 2;
 
+    // How near the trapeze a guest's reported plane must be for its copy to join (G62): past its slot, short of the start.
+    private const float JoinedM = 500f;
+
     private readonly SessionSpec _session;
     private readonly HashSet<int> _met = new();
 
@@ -119,6 +122,9 @@ public sealed class CareerDirector
 
     // The objective markers as the host last sent them, or as a guest last took them.
     private int _marks;
+
+    // G62: each guest's plane held out of play while the captain hangs on the trapeze, with its wingman seat.
+    private List<(FlightController Plane, int Wing)> _waiting = new();
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
@@ -540,6 +546,9 @@ public sealed class CareerDirector
         };
     }
 
+    /// <summary>Whether a guest's plane still waits out the captain's trapeze launch, out of play (G62).</summary>
+    internal bool Waits(FlightController plane) => _waiting.Exists(w => w.Plane == plane);
+
     /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
     internal void HookUp()
@@ -623,7 +632,7 @@ public sealed class CareerDirector
         }
 
         // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
-        // A guest's hulls and AI are its host's, and its own plane starts in its seat's formation slot.
+        // A guest's hulls and AI are its host's. Its plane waits out the trapeze launch out of play, on every machine.
         if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
         {
             Mooring.Moor(hull, GangHull);
@@ -642,6 +651,8 @@ public sealed class CareerDirector
             {
                 Mooring.HangOnTrapeze(hanging);
             }
+
+            HoldGuests();
         }
 
         // G63: a hull borrowed from another mission is posed here on every machine, a guest's copy too, before it is armed.
@@ -749,6 +760,7 @@ public sealed class CareerDirector
         }
 
         Mooring.StepTrapeze(dt);
+        JoinGuests();
         GangFlight.StepParts();
         _elapsed += dt;
         if (Replicated)
@@ -1199,6 +1211,76 @@ public sealed class CareerDirector
 
             Log.Info("core", $"career: guest seat {guest} flies plane {Seats[i].Plane} ({Seats[i].Build.Name}) in wingman seat {i}'s place");
         }
+    }
+
+    // A near sortie plays one launch, the captain's. Each guest's plane, its own and every copy, waits it out of play
+    // until the captain drops (JoinGuests). Its own waits in its slot off the drop, so no frame shows it at the start.
+    private void HoldGuests()
+    {
+        if (Mooring.Trapeze is not { } trapeze)
+        {
+            return;
+        }
+
+        for (int i = 1; i < Seats.Count && i <= Mission.WingmanSeats; i++)
+        {
+            if (Seats[i].Guest is { } guest && SeatAircraft?.Invoke(guest) is { } plane)
+            {
+                plane.Inert = true;
+                _waiting.Add((plane, i));
+                if (!plane.RemoteOwned)
+                {
+                    PlaceOffDrop(plane, i, trapeze.GlobalPosition);
+                }
+            }
+        }
+    }
+
+    // Each machine plays the captain's launch (G64). As it drops, a guest's own plane joins in its slot off the drop, as a
+    // story co-op guest flies out after the intro. A copy joins once its owner's reports put it there.
+    // ⚠ Place nothing in the captain's path: the airframe body reaches the physics space a step late (G62). The slot stands
+    // 100 m off the drop, beside the captain's line out.
+    private void JoinGuests()
+    {
+        if (_waiting.Count == 0 || Mooring.Hanging || Mooring.Trapeze is not { } trapeze)
+        {
+            return;
+        }
+
+        var drop = trapeze.GlobalPosition;
+        foreach (var (plane, wing) in _waiting.ToList())
+        {
+            if (!plane.RemoteOwned && !plane.Held)
+            {
+                // Again: the film lets the plane go at the speed and heading it had at the spawn.
+                PlaceOffDrop(plane, wing, drop);
+            }
+            else if (plane.RemotePoses?.TrySample(double.MaxValue, out var newest) == true && newest.Position.DistanceTo(drop) < JoinedM)
+            {
+                // Samples from before the owner's own wait began stand at the start: forgotten, so the copy draws from its join on.
+                plane.RemotePoses.Clear();
+                var nose = new Basis(newest.Attitude) * Vector3.Forward;
+                plane.WarpTo(newest.Position, Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), newest.Velocity.Length());
+            }
+            else
+            {
+                continue;
+            }
+
+            plane.Inert = false;
+            _waiting.Remove((plane, wing));
+            Log.Info("core", $"career: {plane.Name} joins in wingman seat {wing}'s slot off the captain after {_elapsed:0.0} s");
+        }
+    }
+
+    // A wingman seat's slot off the trapeze's drop, level and nosed towards the start, the way the captain flies out.
+    private void PlaceOffDrop(FlightController plane, int wing, Vector3 drop)
+    {
+        var ahead = new Vector3(Start.Position.X - drop.X, 0f, Start.Position.Z - drop.Z);
+        ahead = ahead.LengthSquared() > 1f ? ahead.Normalized() : Start.Forward;
+        var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
+        plane.WarpTo(drop + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut),
+            Mathf.RadToDeg(Mathf.Atan2(-ahead.X, -ahead.Z)), plane.WorldVelocity.Length());
     }
 
     // A guest's ask on the host. The grant rebuilds its copy in the spare and tells every guest; a refusal tells it alone.

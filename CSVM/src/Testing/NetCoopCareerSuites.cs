@@ -81,6 +81,12 @@ internal static class NetCoopCareerSuites
     private const float MovedM = 10f;
     private const float FlyingSpeed = 20f;
 
+    // How far a near sortie's guest may stand off its slot by the captain a few steps on: the captain falls as it flies level.
+    private const float JoinSlackM = 40f;
+
+    // How far from the sortie's start a near sortie's guest must join: its wait there is not where it flies from.
+    private const float NearFromStartM = 1000f;
+
     [Suite("net-coop-career",
         "the --career-seed=14136 C3 patrol flown as a co-op career by a host and one guest over a lossy loopback: the "
         + "guest's door hears the host's sortie and builds the same mission, AI spawn order and zeppelin from it with no "
@@ -277,8 +283,9 @@ internal static class NetCoopCareerSuites
             }
 
             // The launch at the release, which the guest skips.
-            ctx.Check(Plays(hc, Mooring.LaunchFilm) && Plays(gc, Mooring.LaunchFilm) && gc.EpisodeOrdinal == hc.EpisodeOrdinal && own is { Held: true, Inert: true },
-                $"at the release both machines play the captain's launch as one episode (host '{hc.Anim}' #{hc.EpisodeOrdinal}, guest '{gc.Anim}' #{gc.EpisodeOrdinal}), the guest's own plane out of flight (held {own.Held})");
+            ctx.Check(Plays(hc, Mooring.LaunchFilm) && Plays(gc, Mooring.LaunchFilm) && gc.EpisodeOrdinal == hc.EpisodeOrdinal && own is { Held: true, Inert: true }
+                      && hostEnd.Session.SeatRigs[1].Controller is { Inert: true },
+                $"at the release both machines play the captain's launch as one episode (host '{hc.Anim}' #{hc.EpisodeOrdinal}, guest '{gc.Anim}' #{gc.EpisodeOrdinal}), the guest's own plane out of flight (held {own.Held}) and the host's copy of it out of play (G62)");
             bool asked = gc.Skip();
             var launch = Watch(Mooring.LaunchFilm, SettleSteps * 2, hostEnd, guestEnd, ends, doors);
             ctx.Check(asked && launch.HostOff is >= 0 and <= SettleSteps && launch.GuestOff >= launch.HostOff && launch.GuestOff <= launch.HostOff + SettleSteps,
@@ -516,18 +523,42 @@ internal static class NetCoopCareerSuites
         }
     }
 
-    // G62: at each machine's release of the start, the guest's plane and its host's copy stand in the guest's wingman slot,
-    // clear of the captain. Nothing touches in the first seconds.
+    // G62: on a far sortie the guest's plane and its host's copy stand in the guest's slot off the start at each release.
+    // On a near one both wait out of play through the trapeze launch. They then join in the slot off each machine's captain.
+    // Either way they stand clear of the captain and nothing touches.
     private static void SpawnClear(TestContext ctx, CareerSortieSpec seated, CareerDirector host, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
     {
         int wing = seated.Seats!.ToList().FindIndex(s => s.Guest == 1);
         var slot = InstantActionRuntime.WingmanSlotFor(wing - 1);
-        var at = host.Start.Position + (host.Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
+        bool near = host.Mooring.Trapeze != null;
+        var start = host.Start.Position;
+        Vector3 SlotOff(FlightController lead)
+        {
+            var ahead = new Vector3(start.X - lead.WorldPosition.X, 0f, start.Z - lead.WorldPosition.Z).Normalized();
+            return lead.WorldPosition + (ahead.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
+        }
+
+        var offStart = start + (host.Start.Forward.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
         var captain = hostEnd.Session.Rigs[0].Controller!;
         var own = guestEnd.Session.Rigs[0].Controller!;
         var copy = hostEnd.Session.SeatRigs[1].Controller!;
-        Vector3? copyAt = null;
-        Vector3? ownAt = null;
+        var guestCareer = guestEnd.Session.Career!;
+        float slack = near ? JoinSlackM : SlotSlackM;
+        bool? ownHeld = null;
+        bool? copyHeld = null;
+
+        // Near: whether each plane stayed out of play, or in its director's wait, while that machine's captain hung.
+        bool ownOut = true;
+        bool copyOut = true;
+
+        // Steps each plane has flown in play, read two on from a join. Moves, not released steps: a skip's handoff holds the world.
+        // ⚠ A join reads the pose alone: this harness steps no scene tree, so a moved airframe body does not reach the physics space.
+        int ownLive = 0;
+        int copyLive = 0;
+        var ownWas = own.WorldPosition;
+        var copyWas = copy.WorldPosition;
+        (Vector3 At, float Miss)? ownAt = null;
+        (Vector3 At, float Miss)? copyAt = null;
         float apart = 0f;
         var touches = new List<string>();
         using (Log.PushConsoleSink(line =>
@@ -538,27 +569,51 @@ internal static class NetCoopCareerSuites
             }
         }))
         {
-            for (int i = 0; i < OpenerSteps && (copyAt == null || ownAt == null); i++)
+            for (int i = 0; i < OpenerSteps + DropSteps && (copyAt == null || ownAt == null); i++)
             {
                 FlyOnce(ends, doors);
-                if (copyAt == null && !hostEnd.Session.StartHeld)
+                copyOut &= !host.Mooring.Hanging || copy.Inert || host.Waits(copy);
+                ownOut &= !guestCareer.Mooring.Hanging || own.Inert || guestCareer.Waits(own);
+                if (!hostEnd.Session.StartHeld)
                 {
-                    copyAt = Farther(copy, at);
-                    apart = copyAt.Value.DistanceTo(captain.WorldPosition);
+                    copyHeld ??= copy.Inert;
+                    copyLive = copy.Inert || copy.Held || host.Waits(copy) ? 0 : copyLive + (copy.WorldPosition != copyWas ? 1 : 0);
+                    copyWas = copy.WorldPosition;
+                    if (copyAt == null && copyLive > (near ? 2 : 0))
+                    {
+                        var to = near ? SlotOff(captain) : offStart;
+                        var stood = near ? copy.WorldPosition : Farther(copy, to);
+                        copyAt = (stood, stood.DistanceTo(to));
+                        apart = stood.DistanceTo(captain.WorldPosition);
+                    }
                 }
 
-                if (ownAt == null && !guestEnd.Session.StartHeld)
+                if (!guestEnd.Session.StartHeld)
                 {
-                    ownAt = Farther(own, at);
+                    ownHeld ??= own.Inert;
+                    ownLive = own.Inert || own.Held || guestCareer.Waits(own) ? 0 : ownLive + (own.WorldPosition != ownWas ? 1 : 0);
+                    ownWas = own.WorldPosition;
+                    if (ownAt == null && ownLive > (near ? 2 : 0))
+                    {
+                        // Off the captain itself, which the guest's copy of it trails by the wire's delay.
+                        var to = near ? SlotOff(captain) : offStart;
+                        var stood = near ? own.WorldPosition : Farther(own, to);
+                        ownAt = (stood, stood.DistanceTo(to));
+                    }
                 }
             }
 
             Fly(SpawnSteps, ends, doors);
         }
 
-        static string Show(Vector3? v) => v is { } p ? Log.Format($"({p.X:0},{p.Y:0},{p.Z:0})") : "held";
-        ctx.Check(ownAt?.DistanceTo(at) < SlotSlackM && copyAt?.DistanceTo(at) < SlotSlackM && apart >= slot.MetresOut - SlotSlackM,
-            $"{host.Contract.Job}: at the release the guest's plane and the host's copy, poses and airframe bodies, stand in wingman seat {wing}'s slot {Show(at)}, {apart:0} m off the captain (guest {Show(ownAt)}, host's copy {Show(copyAt)})");
+        static string Show((Vector3 At, float Miss)? v) => v is { } p ? Log.Format($"({p.At.X:0},{p.At.Y:0},{p.At.Z:0}) {p.Miss:0} m off") : "held";
+        float fromStart = Math.Min(ownAt?.At.DistanceTo(start) ?? 0f, copyAt?.At.DistanceTo(start) ?? 0f);
+        string where = near
+            ? Log.Format($"wait out of play while the captain hangs on the trapeze (guest {ownOut}, host's copy {copyOut}), then join within {slack:0} m of wingman seat {wing}'s slot off the captain, at least {fromStart:0} m off the start,")
+            : Log.Format($"stand in wingman seat {wing}'s slot {Log.Format($"({offStart.X:0},{offStart.Y:0},{offStart.Z:0})")} at the release,");
+        ctx.Check((near ? ownOut && copyOut : ownHeld == false && copyHeld == false) && ownAt?.Miss < slack && copyAt?.Miss < slack && apart >= slot.MetresOut - slack
+                  && (!near || fromStart > NearFromStartM),
+            $"{host.Contract.Job}: the guest's plane and the host's copy, {(near ? "poses" : "poses and airframe bodies")}, {where} {apart:0} m off the captain (guest {Show(ownAt)}, host's copy {Show(copyAt)})");
         ctx.Check(touches.Count == 0 && !captain.Crashed && !own.Crashed && !copy.Crashed,
             $"{host.Contract.Job}: nothing touches in the first {SpawnSteps / 60} s ({string.Join(" | ", touches)})");
     }
