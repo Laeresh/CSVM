@@ -115,8 +115,18 @@ internal sealed class PackIndex : IDisposable
     public byte[]? Read(string key) => Read(_byKey, key);
 
     /// <summary>The bytes of the file at <paramref name="relativePath"/> within its pack, matched
-    /// without case but with its extension, or null.</summary>
-    public byte[]? ReadPath(string relativePath) => Read(_byPath, PathKeyOf(relativePath));
+    /// without case but with its extension, or null. Null too when a later pack offers the name
+    /// under another extension. Pack order outranks the extension, and the caller's key lookup
+    /// reaches that pack's file.</summary>
+    public byte[]? ReadPath(string relativePath)
+    {
+        string path = PathKeyOf(relativePath);
+        return _byPath.TryGetValue(path, out var exact)
+            && _byKey.TryGetValue(KeyOf(relativePath), out var winner)
+            && exact.Pack == winner.Pack
+            ? Read(_byPath, path)
+            : null;
+    }
 
     public void Dispose()
     {
