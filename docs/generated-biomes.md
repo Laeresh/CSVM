@@ -120,6 +120,14 @@ too, so a new group never changes an older biome.
   edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
   `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
   plane, bullets, AI and altimeter read as the sea. The other biomes carry the group inert and lay no line.
+- A rail line is a second kind of line (`GeneratedRail`, the `rail_*` and `siding*` keys in `lines`), laid once the
+  beds are carved: beside the river at `rail_clear` metres off its water, `rail_above` over it, through each gap on its
+  bench on the wall side, held to `rail_grade` and `rail_radius`. Its earthwork cuts and fills the coarse ground toward
+  the grade but keeps off every line's water, so it never dams one; a ribbon (`GeneratedTrack`) carries the exact grade,
+  the track picture, earthwork skirts and a telegraph pole line, and each creek it meets takes a plate girder bridge.
+  The line crosses the river once, just below a gap, on a viaduct of 150 to 400 m (`Viaducts`); on about two seeds in
+  three it takes a tunnel through a ridge nose where the river loops (`Tunnels`). Both are recorded spans with no
+  track, and the sidings are recorded with place and heading for later placers. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
 - Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
   (`GeneratedTrees`), outside the deterministic world, so they cannot move a hash. They show with Rich off too,
   as a chapter's original trees do: the far stand-in at every distance, the near model inside the 3D Scenery band
@@ -142,6 +150,8 @@ too, so a new group never changes an older biome.
 - A river a mission can follow: its course, water height and width (`GeneratedLines.River`, `At`), the water gaps
   it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
   floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
+- A rail line a mission can follow or strike: its course and grade (`GeneratedLines.Rail`), its creek bridges, its
+  sidings with place and heading (`Sidings`), and the viaduct and tunnel spans a later item builds.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a

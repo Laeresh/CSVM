@@ -203,7 +203,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Profile and tiles: parallel ridges, valleys and gaps
 4. ☑ The line layer, and the river's course
 5. ☑ Inland water: the river, the creeks and a lake level
-6. ☐ The rail line
+6. ☑ The rail line
 
 ### Wave C, the forest
 
@@ -592,7 +592,56 @@ default sky; frame time at those poses on both machines; the islands' sea pixel-
 from a live launch on the Plains. A sea-level assumption may sit in code that reads "water" (surf,
 stones' `DryAbove`, the beach rule); grep for y = 0 uses before placing water higher.
 
-## B6 ☐ The rail line
+## B6 ☑ The rail line
+
+**Landed.** A rail is a second kind of line on the line layer (`LineKind.Rail`, `GeneratedLines.Rail`),
+planned by `GeneratedRail` at the end of the carve and drawn by `GeneratedTrack`. A single track runs
+beside the river's longest run, 90 m off the water's edge and 3 m over the water, within a 1.5 % grade
+and a 300 m radius. Through a gap it keeps to the wall side of the floor, 6 m over the water. It changes
+bank once a world, about 450 m below a gap, and that crossing is the viaduct's span; on a seeded two
+worlds in three it cuts a straight chord through a ridge nose where the river loops, which is the
+tunnel's span. Both spans are recorded and left without track for F17. The ground within 92 m is cut
+and filled toward the grade and never stands over the rail outside a tunnel; a fill keeps 64 m off any
+line's water so it cannot dam a creek. Creeks are crossed on deck-girder bridges of 12 m spans: an open
+timber deck on two dark plate girders, on battered stone piers and abutments, built from boxes in
+`GeneratedTrack`. The track is a ribbon with a dark tie-and-cinder middle, pale ballast slopes and two
+rails drawn at least a pixel wide past 300 m; the ties fade into an averaged far picture once a pixel
+spans a fifth of the tie spacing, and the ribbon widens with distance so the line holds a pixel.
+Telegraph poles stand every 45 m on the side away from the river, visible to 1,500 m. Two to four level
+sidings of 200 to 400 m a world are recorded for F14. `rail_textures.py` generates the two pictures. 17
+keys (`rail_*`, `siding*`, `rail_texture`) join the `lines` group, inert outside appalachia.
+
+**What F14, F17, E13 and C8 read.** `Rail.Sidings` (middle, heading, length); `Rail.Viaducts` (ends,
+headings, the rail's height, the water's height, the river's width; every one is 400 m long with the
+rail about 20 m over the water); `Rail.Tunnels` (both portals' positions, headings and heights, 544 to
+1,376 m); `Rail.OnBed`, `Near` and `Nearest`, folded into `GeneratedLines.OnBed` and `Near`, so trees
+and stones keep off the formation. The track's collider carries the ground's surface id.
+
+**Verified.** The other biomes' 189 mesh hashes are identical. Seeds 1 to 8: 15 to 29 km of rail, grade
+1.50 %, radius 305 m or more, no point under water, one viaduct on every seed, a tunnel on six (seed 5
+offers no chord, seed 7's roll fell no), two to three sidings, three to five creek bridges.
+`GeneratedRailTests` holds the limits, the dry bed, the dam check against a rail-free world, a bridge
+or span at every crossing, the ground never over the rail, and the viaduct's bounds in the default
+tier, with a sweep of seeds 1 to 8 in the release tier. The default unit tier passes on the merged tree.
+On seed 1 the track is 49 thousand triangles and 432 poles, and adds about 30 draw calls and 50 to 63
+thousand primitives at a low pose. The orchestrator reviewed two rounds of montages and sent the first
+back: no viaduct on any seed, the track on the flat floor in the gaps, a track that read as a grey
+road and vanished by 1.5 km, pale concrete bridges. **The user's verdict on the rail is owed.** No frame
+time was measured, nothing was run on the Deck or in a headset, and no battery was run. Pictures are in
+`Z:\CSVM\.scratchKeep\appalachia-brief\b6\`.
+
+**Open, for the verdict or a later item.**
+- The viaduct and tunnel spans are gaps in the track until F17. A viaduct's ends stand 10 to 22 m over
+  the ground and draw as raw earth banks; where a portal has only about 10 m of cover (seed 1's far
+  portal) the track stops in a meadow.
+- Every viaduct is exactly 400 m: the cap sets it, not the land.
+- The stone-retained drop toward the river in a gap barely shows; the line sits well up from the water.
+- No telegraph wire. The piers are plain grey stone.
+- The bridges are boxes built in code, not models from the generator; E11's pipeline can replace them.
+- A plane meeting the track, trees and stones keeping off the bed in a drawn world, and the original
+  graphics mode were not checked.
+
+**Original approach (kept for reference).**
 
 **Goal.** A single-track rail line follows the river through the gaps on a graded bed with ballast,
 ties and rails, bridges the creeks, and leaves sidings where F14's towns will stand, built on the line

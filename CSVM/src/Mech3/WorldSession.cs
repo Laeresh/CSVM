@@ -273,6 +273,9 @@ public sealed class WorldSession
         // A generated world's rivers, creeks and lakes, with water colliders.
         if (GeneratedWater.Create(gamez) is { } water)
             root.AddChild(water);
+        // A generated world's rail line, its bridges and its ground collider.
+        if (GeneratedTrack.Create(gamez) is { } track)
+            root.AddChild(track);
         // The transparency census a draw-order question is read against. It says which classes this
         // chapter carries, and which of them an isolation run left out.
         string hidden = o.HiddenAlpha == SceneBuilder.TransparencyClass.None

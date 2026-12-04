@@ -666,6 +666,45 @@ public sealed record BiomeProfile
         public required float BarShare { get; init; }
         public required float PoolSpeed { get; init; }
         public required float RapidSpeed { get; init; }
+
+        /// <summary>A rail line (<see cref="Mech3.GeneratedRail"/>) follows the river on <see cref="RailShare"/> of the seeds
+        /// that lay one; 0 lays none. Its formation, <see cref="RailFormation"/> wide, runs <see cref="RailAbove"/> over the
+        /// river's water, never under <see cref="RailAboveMin"/>, <see cref="RailClear"/> from the water's edge to its middle.</summary>
+        public required double RailShare { get; init; }
+
+        public required float RailAbove { get; init; }
+        public required float RailAboveMin { get; init; }
+        public required float RailClear { get; init; }
+        public required float RailFormation { get; init; }
+
+        /// <summary>The steepest grade, rise over run, and the tightest curve's radius, metres.</summary>
+        public required float RailGrade { get; init; }
+
+        public required float RailRadius { get; init; }
+
+        /// <summary>The ground is graded to the formation <see cref="RailCore"/> past its edge, easing back over
+        /// <see cref="RailEase"/>. A cut deeper than <see cref="RailTunnelDepth"/> is a tunnel's place.</summary>
+        public required float RailCore { get; init; }
+
+        public required float RailEase { get; init; }
+        public required float RailTunnelDepth { get; init; }
+
+        /// <summary>A creek bridge's deck stands <see cref="RailBridgeClear"/> over the creek's water, on spans of
+        /// <see cref="RailSpan"/> metres.</summary>
+        public required float RailBridgeClear { get; init; }
+
+        public required float RailSpan { get; init; }
+
+        /// <summary><see cref="SidingsMin"/> to <see cref="SidingsMax"/> sidings, each <see cref="SidingMin"/> to
+        /// <see cref="SidingMax"/> metres long, on straight level reaches.</summary>
+        public required int SidingsMin { get; init; }
+
+        public required int SidingsMax { get; init; }
+        public required float SidingMin { get; init; }
+        public required float SidingMax { get; init; }
+
+        /// <summary>The track's picture under data/generated_ground (<c>rail_textures.py</c>); empty draws no track.</summary>
+        public required string RailTexture { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its

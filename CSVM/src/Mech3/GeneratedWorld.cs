@@ -122,6 +122,9 @@ public static class GeneratedWorld
         Stubble,
     }
 
+    /// <summary>The ground picture's UV offset, so the rail's skirts draw the same picture in the same place.</summary>
+    internal static Vector2 GroundUvOffset => UvOffset;
+
     /// <summary>The cells of the outer strip the map edge repeats over <paramref name="profile"/>'s borrowed chapter, where no
     /// multi-cell tile stands.</summary>
     public static int BorderCells(BiomeProfile profile) => MapEdgeExtender.DefaultBlockCells(profile.Chapter);
