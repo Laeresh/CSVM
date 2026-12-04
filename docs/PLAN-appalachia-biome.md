@@ -91,6 +91,8 @@ sky in this plan.
 | 23 | What happens with the sandstone patches and the missing talus | **Decide once the forest stands.** The rock is judged in the forested shots (C8), and a fade layer over the ground squares is built only if it still reads as slabs |
 | 24 | The river's layout: trellis or staircase | **Keep the trellis:** long valley reaches and two water gaps a world |
 | 25 | Does the inland water pass | **Pass for now, judge again with forest.** The sun's disc on calm water is fixed in passing; the final verdict comes with the forested banks |
+| 26 | Is the forest's look in the game good enough to build on | **"Yes, build the forest cover on it."** Judged on the prototype's game frames at 5120x1440 (along a valley, banked at 300 m, straight down from 400 m) beside the Blender renders C7 was passed on. C7's pass, given on renders only, stands |
+| 27 | How the forest behaves on the Steam Deck | **It follows the 3D Scenery option, and the Deck's default for this forest is Off:** canopy surface and flat card trees, aimed at 60 fps. Near and above add the 3D trees, at about 40 fps low in a valley on the Deck. The Deck's default for 3D Scenery in the chapters stays Near |
 
 ## ⚠ Read this before implementing anything
 
@@ -689,7 +691,38 @@ canopy does from its mask, against instanced trees with stand-ins throughout. Th
 forest is A2's leaf-litter picture, darkened where the canopy is dense. Cut-over slopes are mask holes
 with their own ground, stumps and brush. The reduced tier shortens the near band and thins the near
 trees.
-<TODO: the technique and the tier numbers, settled by the prototype and the Deck measurement>
+
+**Settled by the prototype** (uncommitted in the worktree `ap-c8p`, behind `CSVM_DEBUG_FOREST`; pictures,
+the quiet-run logs and the Deck kit are in `Z:\CSVM\.scratchKeep\appalachia-brief\c8p\`). The item is
+built from it, and decisions 26 and 27 bind it.
+- **Technique.** `_hero` models to 120 m, middle models to 350 m in 256 m cells, then baked impostors
+  to 2 km (3 km on cells holding a crest point), thinned to 30 % past 550 m, over a canopy surface that
+  runs under and beyond them. An impostor is three upright hexagon cards and a level card baked from
+  the hero model by `impostors.py` (14 triangles, neutral albedo so the palette tint colours it, alpha
+  closed so a crown keeps its cover down the mips). Trees keep off rock with a wobbled margin; colour
+  follows a patch field with class odds matched to `palette.json`'s shares and the red class turned by
+  -13 degrees of hue.
+- **What the cost depends on.** One instance per tree past 600 m costs 30 ms; cells must be small so
+  nothing is submitted and discarded; the depth pre-pass stays on (without it the forest costs 3 ms
+  more); the forest draws with GI off; a tree vertex takes one cloud-shadow tap, where the stock
+  vegetation shader marches the clouds per vertex and cost the forest 2.6 ms.
+- **Desktop, measured** on a quiet machine under the user's options (5120x1440, Enhanced, shadows
+  ultra and far, GI, view distance veryfar, 3D Scenery extreme, SMAA), three rounds within 0.1 ms: the
+  forest adds 4.4 ms of GPU time along a valley at 60 m and 4.3 ms toward a skyline (7.0 to 11.4 ms,
+  6.8 to 11.1 ms), 2.4 ms over a crest, and costs less than bare ground from above (top-down from 400
+  m: 8.8 to 7.3 ms). A flight line at 100 m/s runs at a 9.0 ms median with a p99 of 10.8 ms.
+- **Steam Deck, measured** once, forced to Enhanced with the 3D trees on: 10.6 ms without forest; with
+  the lightest tier (no hero, middle to 275 m, impostors to 900 m) 23.7 ms along a valley, 24.5 ms
+  toward a skyline, 17.1 ms median on the flight line. The cost is the middle band. The tier with no
+  3D trees was not measured on the Deck.
+- **Tiers follow the 3D Scenery option** (decision 27): Off draws the canopy surface and impostors
+  with no 3D tree, Near and above add the middle and hero bands and lengthen the reach. On the Deck
+  the option's default for this forest is Off, and that tier must hold 60 fps low in a valley there.
+- **The snags are wrong.** The user, on the frames from above: "the dead trees read nearly white and a
+  bit like an anomaly or error. Can they be more grey/darker or have more texture to them instead of
+  uniform". The snag models and their impostors take a darker weathered grey with bark texture.
+- **Open.** From 400 m straight down about a fifth of the view is canopy surface between crowns. The prototype's `ForestProbe` has a comment over cap and no architecture
+  entry. Screenshots work only under `--det`, so look and cost come from different runs.
 
 **Model recommendation.** max.
 
