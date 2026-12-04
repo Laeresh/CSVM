@@ -105,6 +105,7 @@ sky in this plan.
 | 37 | The sandstone, judged with forest round it (decision 23) | **Rework the rock's look** (item B24): a soft edge into the forest, talus at the foot, broken ledges where one striped sheet stands, and no stepped strip under 3D Scenery Off |
 | 38 | The inland water, judged with forested banks (decision 25) | **Pass, with the sun-disc fix still to do.** The fix moves to D9, the sky and light item. The water is judged again with the dam's lake and the morning mist |
 | 39 | How 3D Scenery Off behaves | **One Off tier on every machine, as cut for the Deck** (stand-ins to 700 m, thinned from 150 m). The user judges it on the Deck in the closing batch, and it is retuned then if it reads too bare |
+| 40 | Clouds in this biome's sky | **A few scattered clouds, no cloud deck.** The user: "Add a few clouds to the sky too, no clouddeck". Both sky states (the hazy afternoon and the morning mist) keep the sky open above the ridges |
 
 ## ⚠ Read this before implementing anything
 
@@ -956,7 +957,8 @@ Subagent captures of forest in one frame may miss streamed cells; confirm in a l
 ## D9 ☐ A biome's own sky and light: the hazy afternoon
 
 **Goal.** A profile can give its biome its own sun, sky, haze and fog, and this biome's default state
-is a warm hazy afternoon in which each ridge pales behind the last.
+is a warm hazy afternoon in which each ridge pales behind the last, under a few scattered fair-weather
+clouds and no cloud deck (decision 40).
 
 **Evidence (confidence: lead-only).** A generated world takes the borrowed chapter's sky and weather
 unchanged, and `BiomeProfile` has no key for them (survey, Sky). #454 asks for a biome's own sky, light
