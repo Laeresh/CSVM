@@ -99,6 +99,9 @@ sky in this plan.
 | 31 | The rail tunnel's bore | **Both sizes, rolled per world, about half each.** A 40 m bore passes every plane (the Balmoral, 27.2 m of span, with 6.4 m a side); a 24 m bore passes the fighters and not the Firebrand, the Warhawk or the Balmoral. The user, asked to pick one: "Can we do both?". The portal's size tells a pilot which it is |
 | 32 | The viaduct's height | **The rail crosses 30 m over the river** on stone arches of 40 m clear span, the Balmoral with 6.3 m a side. F17 raises the rail from B6's 20 m: about 670 m more approach at each end at the 1.5 % grade |
 | 33 | Does the forest cover pass | **Pass, keep building.** Judged on C8's game frames at 5120x1440 with river, rail and rock in view, 3D Scenery on Extreme. It is judged again with towns, sky and mist, and on the Deck |
+| 34 | Do the set-piece models pass | **Pass, keep building.** Judged on E13's game sheets on test ground. They are judged again placed in the land by F17 |
+| 35 | How many Plains and desert worlds get a rail | **About two in three.** A world without one keeps today's ground |
+| 36 | Rail or sites first on those worlds | **Rail first, sites after,** picked off its earthwork, as the Career-Mode session recommended. Sites on a railed world may move, and career's fixed-seed tests are re-pinned where the new site is sound |
 
 ## ⚠ Read this before implementing anything
 
@@ -699,10 +702,9 @@ desert's track takes a ballast and tie tone of its own from its profile. A profi
 keeps the rail off a share of worlds.
 The rail is laid first and sites are harvested after it, off its earthwork: `GeneratedSites` reads flat
 pads, settlements and landmarks from the built world, so a rail that yielded to sites would need them
-before the terrain is final. That order is Career-Mode's recommendation and the user has not ruled on
-it. The rail is not kept off the seeds career pins; those tests should cover railed worlds.
-<TODO: the user's ruling on the order, and whether every Plains and desert world gets a rail or a
-share of them>
+before the terrain is final (decision 36). About two worlds in three lay a rail (decision 35); a world
+whose roll lays none keeps its ground. The rail is not kept off the seeds career pins; those tests
+should cover railed worlds.
 
 **Model recommendation.** high.
 
@@ -1126,8 +1128,8 @@ measured; nothing was run on the Deck or in a headset. Pictures are in
 `Z:\CSVM\.scratchKeep\appalachia-brief\e13\` (`sheet.jpg`, `montage.jpg`, `pairs.jpg`, `reference.jpg`).
 
 **Open, for the verdict or a later item.**
-- The user's verdict on the sheets is owed, and the flight through an arch and each bore in a live
-  session (the suite has ray probes only).
+- The user passed the models as a first version (decision 34). The flight through an arch and each
+  bore in a live session is owed (the suite has ray probes only).
 - A dam block is 460 to 766 triangles, under the detail of the works; the detail is in the spillway,
   abutment and intake.
 - The bore's walls read reddish brown, and from 150 m a mouth shows a dim lit inside, not a black hole.
