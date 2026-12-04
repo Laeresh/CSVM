@@ -96,6 +96,8 @@ sky in this plan.
 | 28 | Does the rail line pass | **Pass, keep building.** Judged on B6's game sheets with no forest. The viaduct, the tunnel portals and the dam come with the set-piece items, and the track's look is judged again once forest and towns stand around it |
 | 29 | Which other biomes get a rail | **The Plains and the desert** (item B23). The user: "Island doesn't need rails (could be shipping lanes later)" |
 | 30 | Do the coal-town models pass | **Pass, keep building.** Judged on E11's game sheets on flat test ground with no town placed. They are judged again standing in a town with forest, track and smoke around them |
+| 31 | The rail tunnel's bore | **Both sizes, rolled per world, about half each.** A 40 m bore passes every plane (the Balmoral, 27.2 m of span, with 6.4 m a side); a 24 m bore passes the fighters and not the Firebrand, the Warhawk or the Balmoral. The user, asked to pick one: "Can we do both?". The portal's size tells a pilot which it is |
+| 32 | The viaduct's height | **The rail crosses 30 m over the river** on stone arches of 40 m clear span, the Balmoral with 6.3 m a side. F17 raises the rail from B6's 20 m: about 670 m more approach at each end at the 1.5 % grade |
 
 ## ⚠ Read this before implementing anything
 
