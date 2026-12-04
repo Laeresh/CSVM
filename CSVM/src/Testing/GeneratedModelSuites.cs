@@ -18,7 +18,7 @@ internal static class GeneratedModelSuites
         + "damage plays its smoke then its fire stage, and death routes its burst, shows the wreck, hides the standing model "
         + "and swaps the colliders; a derelict wreck draws the _derelict material twins and never a swapped char; a dead "
         + "crate stack's blast kills a crate beside it; the debris comes to rest; the fly-through barn's passage meets no "
-        + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; and every effect a model names is a bound world effect in C2's and C3's programs")]
+        + "collider; the near and wreck meshes hand over to their far ones at the LOD distance; a set piece's landmark stands unregistered with its hulls solid and hidden and its bore self-lit; a viaduct bay's arch and a tunnel lining's bore meet no collider; every chapter effect a model names is a bound world effect in C2's and C3's programs, and every effect of our own has its anchor root in the gamez; a stack and a stood heap smoke again every few seconds, and a dead model's stack stops; and two stages killed alike, a model of each class on them, throw their debris and pass their blasts alike")]
     internal static void GeneratedModelsDie(TestContext ctx)
     {
         ctx.RequireData(ProjectSettings.GlobalizePath($"{GeneratedModels.Folder}/crate.glb.bin"), $"the generated model files (a repo checkout's)");
@@ -28,6 +28,8 @@ internal static class GeneratedModelSuites
         var roots = new List<int>();
         for (int i = 0; i < names.Count; i++)
             roots.Add(Place(builder, names[i], new Vector3(i * Spacing, 0f, 0f), i));
+        // A second powerhouse near the stage's origin: the row's own stands past the standing smoke's range.
+        roots.Add(Place(builder, "powerhouse", new Vector3(0f, 0f, 900f), names.Count + 2));
         int stack = Place(builder, "crate_stack", new Vector3(0f, 0f, 600f), names.Count);
         roots.Add(stack);
         roots.Add(Place(builder, "crate", new Vector3(8f, 0f, 600f), names.Count + 1));
@@ -62,14 +64,24 @@ internal static class GeneratedModelSuites
             }
             int landmarks = builder.Placed.Count(p => GeneratedModels.Stands(p.Model));
             ctx.Same(builder.Placed.Count - landmarks, models.Models.Count, $"models registered as destructibles, {landmarks} landmark(s) not");
+            int stacks = Standing(ctx, models, routed);
             foreach (var live in models.Models.Where(l => l.Placed.Index < names.Count))
                 Die(ctx, runtime, models, live, routed);
+            runtime.DamageAt(models.Models[^3].Pool.Anchor, 1000f);
+            routed.Clear();
+            models.Step(GeneratedEffects.StandingEvery + 1f);
+            ctx.Check(!routed.Contains(GeneratedEffects.StackSmoke) && routed.Contains(GeneratedEffects.HeapSmoke),
+                $"the {stacks} dead models' stacks smoke no more and the heap still does [{string.Join(",", routed.Distinct())}]");
             foreach (var placed in builder.Placed.Where(p => GeneratedModels.Stands(p.Model)))
                 Landmark(ctx, (Node3D)stage.FindChild(placed.Root, recursive: true, owned: false), placed.Model);
             Openings(ctx, stage, builder);
             Derelict(ctx, gamez, builder);
             Chain(ctx, runtime, models);
             Passage(ctx, models);
+            var ours = names.Select(GeneratedModels.EffectsOf).SelectMany(Named).Where(GeneratedEffects.Owns).Distinct().ToList();
+            ctx.Check(ours.Count > 0 && GeneratedEffects.Names.All(n => gamez.FindByName(n) != null),
+                $"each of our own effects has its anchor root in the gamez, {ours.Count} of {GeneratedEffects.Names.Count} named by a model [{string.Join(",", ours)}]");
+            Twice(ctx, textures);
         }
         finally
         {
@@ -117,6 +129,9 @@ internal static class GeneratedModelSuites
         runtime.DamageAt(anchor, hp);
         for (int i = 0; i < 30; i++)
             runtime.Advance(1f / 60f);
+
+        // An effect of our own is called on the models' next step, at the first place the model burns.
+        models.Step(0.01f);
         int at = -1;
         bool inOrder = fx.Death.All(d => (at = routed.IndexOf(d, at + 1)) >= 0);
         ctx.Check(live.Pool.Status == DestructibleRegistry.State.Destroyed && inOrder,
@@ -129,6 +144,99 @@ internal static class GeneratedModelSuites
         models.Step(5f);
         ctx.Check(flying && live.Debris.All(d => d.Node.Transform.IsEqualApprox(d.Pose)),
             $"{name}'s {live.Debris.Count} debris piece(s) fly and come to rest where the wreck lays them");
+    }
+
+    // Each stack smokes from the first step and again once its call has stopped emitting, as a stood heap does.
+    private static int Standing(TestContext ctx, GeneratedModels models, List<string> routed)
+    {
+        // A stack past the standing range from the camera is not kept up, so the row's far end stays out.
+        var eye = ctx.Host.GetViewport()?.GetCamera3D()?.GlobalPosition;
+        var smoking = models.Models.Where(l => GeneratedModels.SmokeOf(l.Placed.Model) != null).ToList();
+        int stacks = smoking.Count(l => eye is not { } e || e.DistanceTo(l.Pool.Anchor.GlobalTransform * GeneratedModels.SmokeOf(l.Placed.Model)!.Value) < GeneratedModels.StandingRange);
+        ctx.Note($"{smoking.Count} model(s) with a stack, {stacks} within {GeneratedModels.StandingRange} m of the camera");
+        int Calls(string effect) => routed.Count(n => n == effect);
+        models.Stand(GeneratedEffects.HeapSmoke, new Vector3(0f, 0f, -300f));
+        routed.Clear();
+        models.Step(0.1f);
+        int first = Calls(GeneratedEffects.StackSmoke), heaps = Calls(GeneratedEffects.HeapSmoke);
+        models.Step(GeneratedEffects.StandingEvery - 1f);
+        int held = Calls(GeneratedEffects.StackSmoke);
+        models.Step(1.5f);
+        ctx.Check(stacks > 0 && first == stacks && heaps == 1 && held == stacks && Calls(GeneratedEffects.StackSmoke) == 2 * stacks
+                && Calls(GeneratedEffects.HeapSmoke) == 2,
+            $"{stacks} stack(s) and a stood heap smoke at once ({first}, {heaps}), hold for {GeneratedEffects.StandingEvery} s ({held}) and are called again ({Calls(GeneratedEffects.StackSmoke)}, {Calls(GeneratedEffects.HeapSmoke)})");
+        return stacks;
+    }
+
+    // Every effect name a set holds.
+    private static IEnumerable<string> Named(GeneratedModels.ModelEffects fx) =>
+        fx.Death.Append(fx.Smoke).Append(fx.Fire).Concat(fx.Landing is { } landing ? new[] { landing } : Array.Empty<string>());
+
+    // A fuel dump, a crate in its blast and a model of each other class, killed the same way on two stages of one
+    // seed. Every step's debris poses, hit points and routed effects must agree, and the dump's blast must kill the crate.
+    private static void Twice(TestContext ctx, TextureArchive textures)
+    {
+        var runs = new List<(List<Transform3D> Poses, List<string> Events)>();
+        for (int run = 0; run < 2; run++)
+        {
+            var gamez = new GameZ();
+            var builder = new GeneratedModels.Builder(gamez);
+            var classes = new[] { "company_house", "tipple", "boxcar", "locomotive", "log_deck", "radio_mast", "tool_house", "powerhouse" };
+            var roots = new List<int> { Place(builder, "fuel_dump", Vector3.Zero, 0), Place(builder, "crate", new Vector3(12f, 0f, 0f), 1) };
+            for (int i = 0; i < classes.Length; i++)
+                roots.Add(Place(builder, classes[i], new Vector3(0f, 0f, 200f * (i + 1)), i + 2));
+            var stage = new Node3D { Name = $"generated_models_twice_{run}" };
+            var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true };
+            ctx.Host.AddChild(stage);
+            ctx.Host.AddChild(runtime);
+            try
+            {
+                var scene = new SceneBuilder(gamez, textures, generateCollision: true);
+                foreach (int r in roots.Where(r => r >= 0))
+                {
+                    if (scene.BuildSubtree(gamez.Nodes[r], collisionSkip: n => WorldBuilder.NoCollisionNode(gamez, n), applyActive: true) is { } built)
+                        stage.AddChild(built);
+                }
+                runtime.Bind(stage, new AnimProgram());
+                var poses = new List<Transform3D>();
+                var events = new List<string>();
+                runtime.ExternalEffect = (name, at, _, _) =>
+                {
+                    events.Add($"{name}@{at}");
+                    return true;
+                };
+                if (GeneratedModels.Wire(runtime, stage, builder.Placed, 7) is not { } models || models.Models.Count != roots.Count)
+                {
+                    ctx.Check(false, $"the {roots.Count} models of run {run} wire");
+                    return;
+                }
+                foreach (var live in models.Models.Where(l => l.Placed.Model != "crate"))
+                    runtime.DamageAt(live.Pool.Anchor, 1000f);
+                for (int i = 0; i < 60; i++)
+                {
+                    runtime.Advance(0.1f);
+                    models.Step(0.1f);
+                    foreach (var live in models.Models)
+                    {
+                        events.Add($"{i} {live.Placed.Model} {live.Pool.Status} {live.Pool.Health}");
+                        poses.AddRange(live.Debris.Select(d => d.Node.Transform));
+                    }
+                }
+                runs.Add((poses, events));
+            }
+            finally
+            {
+                runtime.Free();
+                stage.Free();
+            }
+        }
+        var (a, b) = (runs[0], runs[1]);
+        int Calls(string effect) => a.Events.Count(e => e.StartsWith(effect + "@", StringComparison.Ordinal));
+        int dust = Calls(GeneratedEffects.DebrisDust), blasts = Calls(GeneratedEffects.LargeBlast), pops = Calls(GeneratedEffects.SmallBlast);
+        ctx.Check(a.Poses.SequenceEqual(b.Poses) && a.Events.SequenceEqual(b.Events) && a.Poses.Count > 0 && dust > 0
+                && blasts == 5 && pops == 5 && Calls(GeneratedEffects.CollapseDust) > 0
+                && a.Events.Contains($"59 crate {DestructibleRegistry.State.Destroyed} 0"),
+            $"two stages of one seed agree on {a.Poses.Count} debris poses and {a.Events.Count} events over 6 s; the dump's blast kills the crate, {dust} piece(s) raise dust, the tipple and the powerhouse burn at {blasts} places, {pops} small blasts go off (2 models, 3 drums) and the mast's pieces land in dust");
     }
 
     // A derelict variant's wreck takes every material twin and leaves char alone; the intact variant's takes none.
@@ -232,7 +340,7 @@ internal static class GeneratedModelSuites
     // Every effect a model names, in the program of each chapter a biome borrows, as the world-effects runtime binds it.
     private static void Bound(TestContext ctx)
     {
-        var wanted = GeneratedModels.Names.Select(GeneratedModels.EffectsOf).SelectMany(fx => fx.Death.Append(fx.Smoke).Append(fx.Fire))
+        var wanted = GeneratedModels.Names.Select(GeneratedModels.EffectsOf).SelectMany(Named).Where(n => !GeneratedEffects.Owns(n))
             .Distinct().ToList();
         foreach (string chapter in new[] { "C2", "C3" })
         {
@@ -244,7 +352,7 @@ internal static class GeneratedModelSuites
             }
             var program = AnimProgram.Load(ctx.Zrdr, data.ChapterZrdr, data.MissionZrdr, data.ChapterAnim, data.MissionAnim);
             var missing = wanted.Where(n => !EffectCatalogue.EffectAnimNames.Contains(n) || program.ByAnimName(n).Count == 0).ToList();
-            ctx.Check(missing.Count == 0, $"{chapter} binds every generated model's effect ({wanted.Count}), missing [{string.Join(",", missing)}]");
+            ctx.Check(missing.Count == 0, $"{chapter} binds every chapter effect a generated model names ({wanted.Count}), missing [{string.Join(",", missing)}]");
         }
     }
 

@@ -427,6 +427,9 @@ clear 1.0 and the tail stays under it. The sprites deliberately left out reach 1
 would halo on every gun strike or pole lamp (`magnesiumtip` 1.000, `poleflare` 1.000, `exp_yel01`
 0.981, `fireflare1` 0.911), and luminance alone cannot be the gate because `smoke101` peaks at
 1.000 against `fire_f03`'s 0.540. The faithful presentation compiles the shader with no gain term.
+Our own flame sprites (`pm_fx_burst1` … `6`, `pm_fx_flame1` … `4`, `GeneratedEffects.IsFire`) take
+the same gain, and our smoke sprites (`pm_fx_smoke1` … `3`, `GeneratedEffects.IsSmoke`) the sun
+grade below.
 
 The same seam names the sprites Enhanced Graphics grades by the sun:
 `MultiMeshEmitterRenderer.IsSmokeSprite` names `smoke101` … `smoke103` and

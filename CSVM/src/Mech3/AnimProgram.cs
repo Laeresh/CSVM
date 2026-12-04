@@ -293,6 +293,18 @@ public sealed class AnimProgram
         return leaf;
     }
 
+    /// <summary>A program of this one's definitions and then <paramref name="extra"/>, which are built in code.
+    /// This program is left as it is, since other runtimes bind it.</summary>
+    internal AnimProgram Plus(IEnumerable<AnimDefinition> extra)
+    {
+        var sum = new AnimProgram { ScriptPoolCount = ScriptPoolCount };
+        foreach (var def in _defs)
+            sum.Add(def, compiled: def.Archive != null);
+        foreach (var def in extra)
+            sum.Add(def, compiled: false);
+        return sum;
+    }
+
     /// <summary>The shared-scope reader files a mission sees, by stem: the closure of the shared
     /// <c>anim.zrd</c> index plus the shared entries of the chapter's <c>cam_anim.zrd</c> and the
     /// mission's <c>mis_anim.zrd</c>. Null when the index is absent, which leaves the scope

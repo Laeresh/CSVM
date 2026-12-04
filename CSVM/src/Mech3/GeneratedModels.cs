@@ -34,6 +34,9 @@ public sealed partial class GeneratedModels : Node
     /// each its own file sharing the first's wreck.</summary>
     public const int HouseNames = 3;
 
+    /// <summary>TUNE. Metres from the camera within which a standing smoke is kept up, where its puffs have faded out.</summary>
+    internal const float StandingRange = 3200f;
+
     // The texture stem prefix of the coal-town set, whose textures are JPEG with a normal map beside each.
     private const string AppalachiaStem = "ap_";
 
@@ -42,6 +45,11 @@ public sealed partial class GeneratedModels : Node
 
     // A placed model's name ending in this is the derelict variant, standing from its own file.
     private const string DerelictSuffix = "_derelict";
+
+    // A placed model's name ending in this stands the same model with the chapter effects its own set replaced.
+    // The debug models row stands the two side by side with it.
+    private const string BorrowedSuffix = "_borrowed";
+
 
     // The far meshes' node names, the standing model's and the wreck's.
     private const string FarName = "pm_far", WreckFarName = "pm_wreck_far";
@@ -52,6 +60,9 @@ public sealed partial class GeneratedModels : Node
     // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
     private const float BlastDelay = 0.3f;
 
+    // TUNE. A model at least this long burns at two places along it, and at three from the second length.
+    private const float TwoSites = 24f, ThreeSites = 60f;
+
     private static readonly Dictionary<string, Dictionary<string, List<Part>>?> Files = new(StringComparer.Ordinal);
 
     // The original's standard stage pair and the mineshack's death burst (docs/formats/destructibles.md).
@@ -59,6 +70,33 @@ public sealed partial class GeneratedModels : Node
         new[] { "large_fireball", "great_balls_of_fire", "large_black_smokeball" });
 
     private static readonly ModelEffects Prop = Building with { Death = new[] { "small_fireball", "large_black_smokeball" } };
+
+    // The coal-town models' deaths by class, in effects of our own (GeneratedEffects). The damage stages stay the
+    // original's. A house, a store or a barn burns as House, a mine's or a mill's building as Works.
+    private static readonly ModelEffects House = Ours(Building, GeneratedEffects.DebrisDust,
+        GeneratedEffects.HouseBlast, GeneratedEffects.HouseFire, GeneratedEffects.HouseSmoke);
+
+    private static readonly ModelEffects Works = Ours(Building, GeneratedEffects.DebrisDust,
+        GeneratedEffects.LargeBlast, GeneratedEffects.LargeFire, GeneratedEffects.LargeSmoke);
+
+    // A car of a train, a shed and every small prop.
+    private static readonly ModelEffects Small = Ours(Prop, GeneratedEffects.DebrisDust,
+        GeneratedEffects.SmallBlast, GeneratedEffects.SmallFire, GeneratedEffects.SmallSmoke);
+
+    // A locomotive: its boiler bursts as a house does, and little of it burns.
+    private static readonly ModelEffects Engine = Ours(Building, GeneratedEffects.DebrisDust,
+        GeneratedEffects.HouseBlast, GeneratedEffects.SmallFire, GeneratedEffects.HouseSmoke);
+
+    // Fuel and the still: an oil fire under black smoke, and drums going off after the first blast.
+    private static readonly ModelEffects Fuel = Ours(Building, GeneratedEffects.DebrisDust,
+        GeneratedEffects.OilBlast, GeneratedEffects.OilFire, GeneratedEffects.OilSmoke) with
+    { Pops = 3 };
+
+    // Stacked timber and fences catch without a fireball and smoulder long.
+    private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
+
+    // A mast or a tower tips over whole (StartTopple), throws dust where it lands and burns little.
+    private static readonly ModelEffects Mast = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.SmallFire) with { Topple = true };
 
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building, true);
@@ -83,53 +121,53 @@ public sealed partial class GeneratedModels : Node
         ["big_barn"] = new(60f, 0f, 0f, Building),
         ["elevator_timber"] = new(60f, 0f, 0f, Building),
         ["elevator_concrete"] = new(120f, 0f, 0f, Building),
-        ["company_house"] = new(60f, 0f, 0f, Building, true),
-        ["company_store"] = new(60f, 0f, 0f, Building, true),
-        ["church"] = new(60f, 0f, 0f, Building, true),
-        ["depot"] = new(60f, 0f, 0f, Building, true),
-        ["water_tower"] = new(60f, 0f, 0f, Building, true),
-        ["tipple"] = new(120f, 0f, 0f, Building, true),
-        ["headframe"] = new(100f, 0f, 0f, Building, true),
-        ["powerhouse"] = new(80f, 0f, 0f, Building, true, new Vector3(14.5f, 42f, 0f)),
-        ["hopper_loaded"] = new(20f, 0f, 0f, Prop, true),
-        ["hopper_empty"] = new(20f, 0f, 0f, Prop, true),
-        ["boxcar"] = new(20f, 0f, 0f, Prop, true),
-        ["caboose"] = new(20f, 0f, 0f, Prop, true),
-        ["locomotive"] = new(40f, 20f, 15f, Building, true),
+        ["company_house"] = new(60f, 0f, 0f, House, true),
+        ["company_store"] = new(60f, 0f, 0f, House, true),
+        ["church"] = new(60f, 0f, 0f, House, true),
+        ["depot"] = new(60f, 0f, 0f, House, true),
+        ["water_tower"] = new(60f, 0f, 0f, Mast, true),
+        ["tipple"] = new(120f, 0f, 0f, Works, true),
+        ["headframe"] = new(100f, 0f, 0f, Works, true),
+        ["powerhouse"] = new(80f, 0f, 0f, Works, true, new Vector3(14.5f, 42f, 0f)),
+        ["hopper_loaded"] = new(20f, 0f, 0f, Small, true),
+        ["hopper_empty"] = new(20f, 0f, 0f, Small, true),
+        ["boxcar"] = new(20f, 0f, 0f, Small, true),
+        ["caboose"] = new(20f, 0f, 0f, Small, true),
+        ["locomotive"] = new(40f, 20f, 15f, Engine, true),
         // The set pieces' works, all TUNE; the landmarks they serve stand.
-        ["hydro_powerhouse"] = new(150f, 0f, 0f, Building, true),
-        ["transformer_yard"] = new(60f, 25f, 15f, Building, true),
-        ["pylon"] = new(40f, 0f, 0f, Building, true),
-        ["signal_box"] = new(40f, 0f, 0f, Building, true),
-        ["tool_house"] = new(20f, 0f, 0f, Prop, true),
-        ["vent_house"] = new(60f, 0f, 0f, Building, true, new Vector3(-3.2f, 16f, -5.4f)),
-        ["tie_stack"] = new(15f, 0f, 0f, Prop, true),
+        ["hydro_powerhouse"] = new(150f, 0f, 0f, Works, true),
+        ["transformer_yard"] = new(60f, 25f, 15f, Works, true),
+        ["pylon"] = new(40f, 0f, 0f, Mast, true),
+        ["signal_box"] = new(40f, 0f, 0f, House, true),
+        ["tool_house"] = new(20f, 0f, 0f, Small, true),
+        ["vent_house"] = new(60f, 0f, 0f, House, true, new Vector3(-3.2f, 16f, -5.4f)),
+        ["tie_stack"] = new(15f, 0f, 0f, Timber, true),
         // The farms, lumber camps and hideouts (farms.py), all TUNE.
-        ["farmhouse"] = new(60f, 0f, 0f, Building, true),
-        ["bank_barn"] = new(80f, 0f, 0f, Building, true),
-        ["springhouse"] = new(20f, 0f, 0f, Prop, true),
-        ["corn_crib"] = new(15f, 0f, 0f, Prop, true),
-        ["silo"] = new(30f, 0f, 0f, Building, true),
-        ["chicken_house"] = new(15f, 0f, 0f, Prop, true),
-        ["wagon_shed"] = new(20f, 0f, 0f, Prop, true),
-        ["pump_trough"] = new(5f, 0f, 0f, Prop, true),
-        ["fence_split"] = new(5f, 0f, 0f, Prop, true),
-        ["fence_wire"] = new(5f, 0f, 0f, Prop, true),
-        ["sawmill"] = new(60f, 0f, 0f, Building, true, new Vector3(19.6f, 15.7f, -0.4f)),
-        ["log_deck"] = new(15f, 0f, 0f, Prop, true),
-        ["lumber_stacks"] = new(15f, 0f, 0f, Prop, true),
-        ["bunkhouse"] = new(40f, 0f, 0f, Building, true),
-        ["cookhouse"] = new(40f, 0f, 0f, Building, true),
-        ["camp_stable"] = new(20f, 0f, 0f, Building, true),
-        ["log_loader"] = new(20f, 0f, 0f, Prop, true),
-        ["log_car"] = new(20f, 0f, 0f, Prop, true),
-        ["tipple_ruin"] = new(60f, 0f, 0f, Building, true),
-        ["mine_portal"] = new(30f, 0f, 0f, Prop, true),
-        ["still"] = new(15f, 12f, 10f, Prop, true),
-        ["plane_shelter"] = new(40f, 0f, 0f, Building, true),
-        ["fuel_dump"] = new(20f, 25f, 20f, Building, true),
-        ["lookout"] = new(15f, 0f, 0f, Prop, true),
-        ["radio_mast"] = new(20f, 0f, 0f, Prop, true),
+        ["farmhouse"] = new(60f, 0f, 0f, House, true),
+        ["bank_barn"] = new(80f, 0f, 0f, House, true),
+        ["springhouse"] = new(20f, 0f, 0f, Small, true),
+        ["corn_crib"] = new(15f, 0f, 0f, Small, true),
+        ["silo"] = new(30f, 0f, 0f, Mast, true),
+        ["chicken_house"] = new(15f, 0f, 0f, Small, true),
+        ["wagon_shed"] = new(20f, 0f, 0f, Small, true),
+        ["pump_trough"] = new(5f, 0f, 0f, Small, true),
+        ["fence_split"] = new(5f, 0f, 0f, Timber, true),
+        ["fence_wire"] = new(5f, 0f, 0f, Timber, true),
+        ["sawmill"] = new(60f, 0f, 0f, Works, true, new Vector3(19.6f, 15.7f, -0.4f)),
+        ["log_deck"] = new(15f, 0f, 0f, Timber, true),
+        ["lumber_stacks"] = new(15f, 0f, 0f, Timber, true),
+        ["bunkhouse"] = new(40f, 0f, 0f, House, true),
+        ["cookhouse"] = new(40f, 0f, 0f, House, true),
+        ["camp_stable"] = new(20f, 0f, 0f, House, true),
+        ["log_loader"] = new(20f, 0f, 0f, Small, true),
+        ["log_car"] = new(20f, 0f, 0f, Small, true),
+        ["tipple_ruin"] = new(60f, 0f, 0f, Works, true),
+        ["mine_portal"] = new(30f, 0f, 0f, Small, true),
+        ["still"] = new(15f, 12f, 10f, Fuel, true),
+        ["plane_shelter"] = new(40f, 0f, 0f, House, true),
+        ["fuel_dump"] = new(20f, 25f, 20f, Fuel, true),
+        ["lookout"] = new(15f, 0f, 0f, Mast, true),
+        ["radio_mast"] = new(20f, 0f, 0f, Mast, true),
         ["viaduct_bay"] = Landmark,
         ["viaduct_pier_4"] = Landmark,
         ["viaduct_pier_8"] = Landmark,
@@ -165,7 +203,13 @@ public sealed partial class GeneratedModels : Node
     private readonly Dictionary<DestructibleRegistry.Instance, Live> _byPool = new();
     private readonly List<(float Due, Live Source)> _blasts = new();
     private readonly List<Throw> _throws = new();
+    private readonly List<Fall> _falls = new();
+    private readonly List<Topple> _topples = new();
+    private readonly List<(float Due, string Effect, Vector3 At)> _later = new();
+    private readonly List<Standing> _standing = new();
+    private readonly Dictionary<string, Queue<float>> _landed = new(StringComparer.Ordinal);
     private float _clock;
+    private float _standingDue;
 
     private GeneratedModels(AnimRuntime runtime, int seed)
     {
@@ -221,7 +265,11 @@ public sealed partial class GeneratedModels : Node
     public IReadOnlyList<Live> Models => _live;
 
     /// <summary>The effects a model calls: the two damage stages and the death burst, in call order.</summary>
-    public static ModelEffects EffectsOf(string model) => Specs[BaseOf(model)].Effects;
+    public static ModelEffects EffectsOf(string model)
+    {
+        var fx = Specs[BaseOf(model)].Effects;
+        return model.EndsWith(BorrowedSuffix, StringComparison.Ordinal) ? fx.Borrowed ?? fx : fx;
+    }
 
     /// <summary>The folder <paramref name="model"/>'s file is read from.</summary>
     public static string FolderOf(string model) =>
@@ -242,7 +290,8 @@ public sealed partial class GeneratedModels : Node
     /// variant such as <c>elevator_concrete_2</c> is its <c>elevator_concrete</c>.</summary>
     public static string BaseOf(string model)
     {
-        string m = model.EndsWith(DerelictSuffix, StringComparison.Ordinal) ? model[..^DerelictSuffix.Length] : model;
+        string m = FileOf(model);
+        m = m.EndsWith(DerelictSuffix, StringComparison.Ordinal) ? m[..^DerelictSuffix.Length] : m;
         int cut = m.LastIndexOf('_');
         return cut > 0 && int.TryParse(m.AsSpan(cut + 1), out _) && Specs.ContainsKey(m[..cut]) ? m[..cut] : m;
     }
@@ -337,7 +386,8 @@ public sealed partial class GeneratedModels : Node
         foreach (string stem in stems)
         {
             bool ap = stem.StartsWith(AppalachiaStem, StringComparison.Ordinal);
-            string path = ap ? $"{AppalachiaFolder}/{stem}.jpg.bin" : $"{Folder}/{stem}.png.bin";
+            string path = ap ? $"{AppalachiaFolder}/{stem}.jpg.bin"
+                : $"{(GeneratedEffects.IsStem(stem) ? GeneratedEffects.Folder : Folder)}/{stem}.png.bin";
             if ((ap ? ReadJpg(path) : GeneratedWorld.ReadPng(path)) is not { } image)
             {
                 Log.Warn("world", $"generated models: no readable {path}");
@@ -349,10 +399,52 @@ public sealed partial class GeneratedModels : Node
         return added;
     }
 
+    /// <summary>Stands a smoke of our own at a world point for the session: <see cref="GeneratedEffects.StackSmoke"/>
+    /// or <see cref="GeneratedEffects.HeapSmoke"/>. It is kept up while the camera is near (StepStanding).
+    /// A model's stack needs no call, its <see cref="SmokeOf"/> point smokes while it stands.</summary>
+    public void Stand(string effect, Vector3 at) => _standing.Add(new Standing(effect, null, at, null));
+
     /// <summary>Advances the debris throws and passes on every blast due by now. The fixed step calls it.</summary>
     public void Step(float dt)
     {
         _clock += dt;
+        for (int i = 0; i < _later.Count; i++)
+        {
+            if (_later[i].Due > _clock)
+                continue;
+            var (_, effect, at) = _later[i];
+            _later.RemoveAt(i--);
+            _runtime.ExternalEffect?.Invoke(effect, at, null, false);
+        }
+
+        StepStanding();
+
+        for (int i = _topples.Count - 1; i >= 0; i--)
+        {
+            var f = _topples[i];
+            float t = _clock - f.Start;
+            if (IsInstanceValid(f.Falling) && t < f.Seconds)
+            {
+                f.Falling.Transform = new Transform3D(new Basis(f.Axis, Tip(t, f.Seconds)), Vector3.Zero);
+                continue;
+            }
+
+            // It lies: the wreck's own drawing takes over under the dust.
+            _topples.RemoveAt(i);
+            foreach (var (mesh, home, pose) in f.Borrowed.Where(b => IsInstanceValid(b.Mesh) && IsInstanceValid(b.Home)))
+            {
+                mesh.GetParent()?.RemoveChild(mesh);
+                home.AddChild(mesh);
+                mesh.Transform = pose;
+            }
+            if (IsInstanceValid(f.Falling))
+                f.Falling.QueueFree();
+            foreach (var mesh in f.Hidden.Where(m => IsInstanceValid(m)))
+                mesh.Visible = true;
+            if (IsInstanceValid(f.Frame) && f.Frame.IsInsideTree())
+                _runtime.ExternalEffect?.Invoke(GeneratedEffects.CollapseDust, f.Frame.GlobalTransform * f.Lands, null, false);
+        }
+
         for (int i = _throws.Count - 1; i >= 0; i--)
         {
             var t = _throws[i];
@@ -366,6 +458,33 @@ public sealed partial class GeneratedModels : Node
             t.Node.Transform = new Transform3D(t.Rest.Basis * new Basis(t.Axis, t.Turn * (1f - s)), at);
             if (s >= 1f)
                 _throws.RemoveAt(i);
+        }
+
+        for (int i = _falls.Count - 1; i >= 0; i--)
+        {
+            var f = _falls[i];
+            float t = _clock - f.Start;
+            if (!IsInstanceValid(f.Node))
+            {
+                _falls.RemoveAt(i);
+                continue;
+            }
+            f.Node.Transform = f.Arc.At(t);
+            if (!f.Landed && t >= f.Arc.Flight)
+            {
+                f.Landed = true;
+                if (f.Node.GetParent() is Node3D frame && frame.IsInsideTree() && Free(f.Dust))
+                    _runtime.ExternalEffect?.Invoke(f.Dust, frame.GlobalTransform * f.Arc.At(f.Arc.Flight).Origin, null, false);
+            }
+            if (t < f.Arc.Seconds)
+                continue;
+            _falls.RemoveAt(i);
+            if (!_falls.Any(o => ReferenceEquals(o.Owner, f.Owner)))
+            {
+                // The pieces' summed place is the line a second run of the seed must print again.
+                var sum = f.Owner.Debris.Aggregate(Vector3.Zero, (a, d) => a + d.Node.GlobalPosition);
+                Log.Info("world", $"generated models: {f.Owner.Placed.Root}'s {f.Owner.Debris.Count} debris piece(s) at rest at {_clock:0.000} s, places sum {sum.X:0.000} {sum.Y:0.000} {sum.Z:0.000}");
+            }
         }
 
         // A blast can kill a neighbour, whose own blast joins the list, so it is walked by index.
@@ -399,6 +518,10 @@ public sealed partial class GeneratedModels : Node
     /// <summary>Removes this node's sink from the runtime it registered on.</summary>
     public override void _ExitTree() => _runtime.DestructibleDamaged -= OnDamaged;
 
+    /// <summary>The angle a toppling model has tipped through <paramref name="t"/> seconds into a fall of
+    /// <paramref name="seconds"/>. It gains speed as it leans, and lies flat at the end.</summary>
+    internal static float Tip(float t, float seconds) => Mathf.Pi * 0.5f * MathF.Pow(Math.Clamp(t / seconds, 0f, 1f), 2.4f);
+
     private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
     {
         if (anchored.Count == 0)
@@ -413,7 +536,7 @@ public sealed partial class GeneratedModels : Node
             if (spec.Health <= 0f)
                 continue;
             if (!defs.TryGetValue(p.Model, out var def))
-                defs[p.Model] = def = DefinitionFor(p.Model, spec, Footprint(p.Model)?.Size.Y ?? 4f);
+                defs[p.Model] = def = DefinitionFor(p.Model, spec, EffectsOf(p.Model), Footprint(p.Model)?.Size.Y ?? 4f);
             var pool = runtime.Destructibles.Register(def, anchor, spec.Health);
             var debris = new List<(Node3D Node, Transform3D Pose)>();
             if (anchor.FindChild(DestroyedName, recursive: false, owned: false) is Node3D destroyed)
@@ -425,9 +548,13 @@ public sealed partial class GeneratedModels : Node
                 }
             }
 
-            var live = new Live(p, pool, spec, debris);
+            var live = new Live(p, pool, spec, debris, anchor);
             models._live.Add(live);
             models._byPool[pool] = live;
+
+            // A stack smokes while its model stands.
+            if (spec.Smoke is { } mouth)
+                models._standing.Add(new Standing(GeneratedEffects.StackSmoke, anchor, mouth, live));
         }
 
         runtime.DestructibleDamaged += models.OnDamaged;
@@ -462,10 +589,15 @@ public sealed partial class GeneratedModels : Node
         return box;
     }
 
+    // The model whose file a placed name is read from: the name without its borrowed-effects suffix.
+    private static string FileOf(string model) =>
+        model.EndsWith(BorrowedSuffix, StringComparison.Ordinal) ? model[..^BorrowedSuffix.Length] : model;
+
     // A model file's mesh nodes by name, read once. Each part is one surface with its material and triangles.
     // Triangles are wound outward the gamez way: (b - a) x (c - a) points along the vertex normals.
     private static Dictionary<string, List<Part>>? Read(string model)
     {
+        model = FileOf(model);
         if (Files.TryGetValue(model, out var cached))
             return cached;
         string folder = FolderOf(model), path = $"{folder}/{model}.glb.bin";
@@ -549,22 +681,30 @@ public sealed partial class GeneratedModels : Node
 
     // The code-built definition. The reset state and the death swap name the two role groups. The damage stages call
     // the stage pair at 0.6 and 0.3 of the hit points, lowest first. The death calls its burst 0.1 s apart.
-    private static AnimDefinition DefinitionFor(string model, Spec spec, float height)
+    private static AnimDefinition DefinitionFor(string model, Spec spec, ModelEffects fx, float height)
     {
-        var fx = spec.Effects;
         var mid = new Dictionary<string, object?> { ["x"] = 0f, ["y"] = height * 0.4f, ["z"] = 0f };
+        // A set of our own plays no stage on the hit that kills: the chapter's fire puff would hang over our blast.
         var damage = new List<object?>
         {
-            Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = spec.Health * 0.3f } }),
+            Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = fx.Borrowed == null ? spec.Health * 0.3f : 0f } }),
+        };
+        if (fx.Borrowed != null)
+            damage.Add(Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = spec.Health * 0.3f } }));
+        damage.AddRange(new object?[]
+        {
             Call(fx.Fire, HealthyName, mid),
             Event("Elseif", new() { ["condition"] = new Dictionary<string, object?> { ["AnimHealth"] = spec.Health * 0.6f } }),
             Call(fx.Smoke, HealthyName, mid),
             Event("Else", new()),
             Event("Endif", new()),
-        };
+        });
         var death = new List<object?> { Active(HealthyName, false), Active(DestroyedName, true) };
-        for (int i = 0; i < fx.Death.Count; i++)
-            death.Add(Call(fx.Death[i], SiteName, mid, i == 0 ? 0f : 0.1f));
+
+        // An effect of our own is called when the model dies, at each place it burns (OnDamaged).
+        var calls = fx.Death.Where(n => !GeneratedEffects.Owns(n)).ToArray();
+        for (int i = 0; i < calls.Length; i++)
+            death.Add(Call(calls[i], SiteName, mid, i == 0 ? 0f : 0.1f));
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + model,
@@ -610,16 +750,98 @@ public sealed partial class GeneratedModels : Node
         return (h >> 8) / 16777216f;
     }
 
+    // A set of our own over the chapter set it replaces: the death's effects and the one a debris piece lands in.
+    private static ModelEffects Ours(ModelEffects borrowed, string landing, params string[] death) =>
+        new(borrowed.Smoke, borrowed.Fire, death, landing, borrowed);
+
+    // Whether a copy of a landing effect is free. A piece landing past its pool goes without, since taking a
+    // copy would end another piece's dust in mid air.
+    private bool Free(string effect)
+    {
+        if (!GeneratedEffects.Owns(effect))
+            return true;
+        if (!_landed.TryGetValue(effect, out var recent))
+            _landed[effect] = recent = new Queue<float>();
+        while (recent.Count > 0 && _clock - recent.Peek() > GeneratedEffects.SecondsOf(effect))
+            recent.Dequeue();
+        if (recent.Count >= GeneratedEffects.SlotsOf(effect))
+            return false;
+        recent.Enqueue(_clock);
+        return true;
+    }
+
+    // Keeps the standing smokes near the camera up: each is called again as its last call stops emitting. Two calls
+    // of one smoke overlap, so half an effect's pool can stand at once, the nearest first.
+    private void StepStanding()
+    {
+        if (_standing.Count == 0 || _clock < _standingDue)
+            return;
+        _standingDue = _clock + 0.5f;
+        _standing.RemoveAll(s => s.Owner is { Died: true });
+        var eye = GetViewport()?.GetCamera3D()?.GlobalPosition;
+        foreach (var group in _standing.GroupBy(s => s.Effect))
+        {
+            var near = group.Select(s => (Smoke: s, At: s.Place)).Where(p => p.At != null)
+                .Select(p => (p.Smoke, At: p.At!.Value, Far: eye is { } e ? e.DistanceTo(p.At!.Value) : 0f))
+                .Where(p => p.Far < StandingRange).OrderBy(p => p.Far).Take(GeneratedEffects.SlotsOf(group.Key) / 2);
+            foreach (var (smoke, at, _) in near)
+            {
+                if (smoke.Due > _clock)
+                    continue;
+                smoke.Due = _clock + GeneratedEffects.StandingEvery;
+                _runtime.ExternalEffect?.Invoke(smoke.Effect, at, null, false);
+            }
+        }
+    }
+
     private void OnDamaged(DestructibleRegistry.Instance pool)
     {
         if (pool.Status != DestructibleRegistry.State.Destroyed || !_byPool.TryGetValue(pool, out var live) || live.Died)
             return;
         live.Died = true;
-        float height = Footprint(live.Placed.Model)?.Size.Y ?? 4f;
+        var box = Footprint(live.Placed.Model) ?? new Aabb(new Vector3(-4f, 0f, -4f), new Vector3(8f, 4f, 8f));
+        float height = box.Size.Y;
         var from = new Vector3(0f, height * 0.6f, 0f);
+        var fx = EffectsOf(live.Placed.Model);
+        string? dust = fx.Landing;
+        Log.Info("world", $"generated models: {live.Placed.Root} died at {_clock:0.000} s, {live.Debris.Count} debris piece(s) thrown");
+
+        if (live.Anchor.IsInsideTree())
+        {
+            // A long model burns at two or three places along it, each lit a quarter second after the last.
+            bool alongX = box.Size.X >= box.Size.Z;
+            float length = alongX ? box.Size.X : box.Size.Z;
+            int sites = length >= ThreeSites ? 3 : length >= TwoSites ? 2 : 1;
+            var middle = new Vector3(box.GetCenter().X, 0f, box.GetCenter().Z);
+            for (int s = 0; s < sites; s++)
+            {
+                float along = (s - ((sites - 1) * 0.5f)) * length / sites;
+                var at = live.Anchor.GlobalTransform * (middle + (alongX ? new Vector3(along, 0f, 0f) : new Vector3(0f, 0f, along)));
+                foreach (string name in fx.Death.Where(GeneratedEffects.Owns))
+                    _later.Add((_clock + (s * 0.25f), name, at));
+            }
+
+            // Drums going off: small blasts about the wreck in the two seconds after the first.
+            for (int p = 0; p < fx.Pops; p++)
+            {
+                float U(int k) => Unit(_seed, live.Placed.Index, 900 + (p * 4) + k);
+                var at = middle + new Vector3((U(0) - 0.5f) * box.Size.X, 0f, (U(1) - 0.5f) * box.Size.Z);
+                _later.Add((_clock + 0.45f + (0.6f * p) + (0.3f * U(2)), GeneratedEffects.SmallBlast, live.Anchor.GlobalTransform * at));
+            }
+        }
+
         for (int i = 0; i < live.Debris.Count; i++)
         {
             var (node, rest) = live.Debris[i];
+            if (dust != null)
+            {
+                // A piece's weight is its longest side, read off the mesh it draws.
+                float size = node.GetChildren().OfType<MeshInstance3D>().Select(m => m.GetAabb().GetLongestAxisSize()).DefaultIfEmpty(2f).Max();
+                var arc = Arc.Draw(_seed, live.Placed.Index, i, rest, height, size);
+                _falls.Add(new Fall(node, arc, _clock, dust, live));
+                node.Transform = arc.At(0f);
+                continue;
+            }
             int draw = i * 8;
             var axis = new Vector3(Unit(_seed, live.Placed.Index, draw) - 0.5f, Unit(_seed, live.Placed.Index, draw + 1) - 0.5f,
                 Unit(_seed, live.Placed.Index, draw + 2) - 0.5f);
@@ -628,8 +850,51 @@ public sealed partial class GeneratedModels : Node
                 axis.LengthSquared() > 1e-6f ? axis.Normalized() : Vector3.Up, Mathf.Tau * (1f + (2f * Unit(_seed, live.Placed.Index, draw + 5)))));
             node.Transform = new Transform3D(rest.Basis, from);
         }
+        if (fx.Topple)
+            StartTopple(live, height);
         if (live.Spec.BlastRadius > 0f && live.Spec.BlastDamage > 0f)
             _blasts.Add((_clock + BlastDelay, live));
+    }
+
+    // Tips the standing model's drawn meshes over from its foot, toward where its wreck lies. The wreck's meshes
+    // stay hidden until it is down. Only a picture: the hulls swapped at the death. The meshes go home at the
+    // landing. ponytail: not solid while it falls, and the stump pops back under the dust.
+    private void StartTopple(Live live, float height)
+    {
+        var anchor = live.Anchor;
+        if (!anchor.IsInsideTree() || anchor.FindChild(HealthyName, recursive: false, owned: false) is not Node3D healthy
+            || anchor.FindChild(DestroyedName, recursive: false, owned: false) is not Node3D destroyed)
+        {
+            return;
+        }
+
+        static IEnumerable<MeshInstance3D> Drawn(Node3D group) => group.GetChildren().OfType<Node3D>()
+            .Where(n => !n.Name.ToString().StartsWith("pm_debris", StringComparison.Ordinal))
+            .SelectMany(n => n.GetChildren().OfType<MeshInstance3D>()).Where(m => m.Visible);
+
+        var inverse = anchor.GlobalTransform.AffineInverse();
+        var falling = new Node3D { Name = "pm_falling" };
+        var borrowed = Drawn(healthy).Select(m => (Mesh: m, Home: m.GetParent(), Pose: m.Transform)).ToList();
+        foreach (var (mesh, home, _) in borrowed)
+        {
+            // A holder each, so no mesh is renamed beside another of its name.
+            var holder = new Node3D { Transform = inverse * mesh.GlobalTransform };
+            home.RemoveChild(mesh);
+            mesh.Transform = Transform3D.Identity;
+            holder.AddChild(mesh);
+            falling.AddChild(holder);
+        }
+
+        var hidden = Drawn(destroyed).ToList();
+        var lies = hidden.Aggregate(Vector3.Zero, (a, m) => a + ((inverse * m.GlobalTransform) * m.GetAabb().GetCenter())) / Math.Max(hidden.Count, 1);
+        var flat = new Vector3(lies.X, 0f, lies.Z);
+        float bearing = Unit(_seed, live.Placed.Index, 800) * Mathf.Tau;
+        var away = flat.LengthSquared() > 1f ? flat.Normalized() : new Vector3(MathF.Cos(bearing), 0f, MathF.Sin(bearing));
+        foreach (var mesh in hidden)
+            mesh.Visible = false;
+        anchor.AddChild(falling);
+        _topples.Add(new Topple(falling, borrowed, hidden, anchor, _clock, Math.Clamp(0.9f + (0.42f * MathF.Sqrt(height)), 1.2f, 3.6f),
+            Vector3.Up.Cross(away).Normalized(), away * (height * 0.5f)));
     }
 
     // Full damage inside half the radius, falling to none at its edge, on every other standing model.
@@ -648,9 +913,65 @@ public sealed partial class GeneratedModels : Node
         }
     }
 
+    /// <summary>One debris piece's fall from inside the dying model to the pose the wreck lays it in. It flies
+    /// under gravity, bounces once and rests. A function of the seed and the piece alone, so two runs throw alike.</summary>
+    internal readonly record struct Arc(Transform3D Rest, Vector3 From, float Lift, float Flight, float Hop, Vector3 Axis, float Turn)
+    {
+        /// <summary>Metres per second squared.</summary>
+        public const float Gravity = 9.8f;
+
+        // The share of the way a piece has covered when it first lands, and of its spin it still carries there.
+        private const float Reach = 0.88f, Carry = 0.15f;
+
+        /// <summary>Seconds from the throw to rest.</summary>
+        public float Seconds => Flight + Hop;
+
+        /// <summary>The arc of piece <paramref name="piece"/> of the model at <paramref name="index"/>. It starts
+        /// inside a body <paramref name="height"/> metres tall, on the side it will lie. A piece
+        /// <paramref name="size"/> metres long rises less and turns less the longer it is.</summary>
+        public static Arc Draw(int seed, int index, int piece, Transform3D rest, float height, float size)
+        {
+            float U(int k) => Unit(seed, index, (piece * 8) + k);
+            float weight = Math.Clamp(size / 4.5f, 0.25f, 1f);
+            var from = new Vector3((rest.Origin.X * 0.3f) + ((U(0) - 0.5f) * 2f), height * (0.3f + (0.4f * U(1))), (rest.Origin.Z * 0.3f) + ((U(2) - 0.5f) * 2f));
+            float lift = MathF.Sqrt(2f * Gravity * (2.5f + (5.5f * U(3))) * (1.25f - (0.5f * weight)));
+            float impact = MathF.Sqrt((lift * lift) + (2f * Gravity * Math.Max(from.Y - rest.Origin.Y, 0f)));
+            var axis = new Vector3(U(4) - 0.5f, U(5) - 0.5f, U(6) - 0.5f);
+            return new Arc(rest, from, lift, (lift + impact) / Gravity, 2f * Math.Min(0.28f * impact, 4f) / Gravity,
+                axis.LengthSquared() > 1e-6f ? axis.Normalized() : Vector3.Up, Mathf.Tau * (0.6f + (1.6f * U(7))) * (1.3f - (0.8f * weight)));
+        }
+
+        /// <summary>The piece's pose <paramref name="t"/> seconds after the throw, its rest pose from
+        /// <see cref="Seconds"/> on.</summary>
+        public Transform3D At(float t)
+        {
+            if (t >= Seconds)
+                return Rest;
+            t = Math.Max(t, 0f);
+            float along, y, turn;
+            if (t < Flight)
+            {
+                float s = t / Flight;
+                (along, y, turn) = (Reach * s, From.Y + (Lift * t) - (0.5f * Gravity * t * t), Turn * (1f - ((1f - Carry) * s)));
+            }
+            else
+            {
+                // The bounce leaves the ground at the speed that lands it again after Hop seconds.
+                float h = t - Flight, left = 1f - (h / Hop);
+                (along, y, turn) = (1f - ((1f - Reach) * left * left), Rest.Origin.Y + (0.5f * Gravity * h * (Hop - h)), Turn * Carry * left * left);
+            }
+            var flat = From.Lerp(Rest.Origin, along);
+            return new Transform3D(Rest.Basis * new Basis(Axis, turn), new Vector3(flat.X, y, flat.Z));
+        }
+    }
+
     /// <summary>A model's effect names, the one place each is written. Smoke plays at 0.6 of its hit points, fire
-    /// at 0.3, and the death burst at zero.</summary>
-    public sealed record ModelEffects(string Smoke, string Fire, IReadOnlyList<string> Death);
+    /// at 0.3, and the death burst at zero. With <paramref name="Landing"/> the debris falls under gravity
+    /// (<see cref="Arc"/>) and each piece calls that effect where it lands. The chapter set a set of our own
+    /// replaced is <paramref name="Borrowed"/>. With <paramref name="Topple"/> the model tips over whole from its
+    /// foot before its wreck shows. <paramref name="Pops"/> small blasts follow the death about the wreck.</summary>
+    public sealed record ModelEffects(string Smoke, string Fire, IReadOnlyList<string> Death, string? Landing = null, ModelEffects? Borrowed = null,
+        bool Topple = false, int Pops = 0);
 
     /// <summary>One model a world placed: its name, the root node it was built as and its index among the world's
     /// objects, which seeds its throws.</summary>
@@ -659,8 +980,8 @@ public sealed partial class GeneratedModels : Node
     /// <summary>One wired model: what was placed, its pool and its debris pieces at rest.</summary>
     public sealed class Live
     {
-        internal Live(Placed placed, DestructibleRegistry.Instance pool, Spec spec, List<(Node3D Node, Transform3D Pose)> debris) =>
-            (Placed, Pool, Spec, Debris) = (placed, pool, spec, debris);
+        internal Live(Placed placed, DestructibleRegistry.Instance pool, Spec spec, List<(Node3D Node, Transform3D Pose)> debris, Node3D anchor) =>
+            (Placed, Pool, Spec, Debris, Anchor) = (placed, pool, spec, debris, anchor);
 
         public Placed Placed { get; }
 
@@ -670,6 +991,9 @@ public sealed partial class GeneratedModels : Node
         public IReadOnlyList<(Node3D Node, Transform3D Pose)> Debris { get; }
 
         internal Spec Spec { get; }
+
+        // The model's root node, whose frame its effects are placed in.
+        internal Node3D Anchor { get; }
 
         internal bool Died { get; set; }
     }
@@ -719,6 +1043,12 @@ public sealed partial class GeneratedModels : Node
             root.Children.AddRange(new[] { healthy, destroyed, site });
             _gamez.Nodes.Add(root);
             Placed.Add(new Placed(o.Name, name, index));
+            var fx = EffectsOf(o.Name);
+            if (fx.Death.Append(fx.Smoke).Append(fx.Fire).Append(fx.Landing ?? string.Empty).Any(GeneratedEffects.Owns))
+            {
+                GeneratedEffects.Stage(_gamez);
+                Stems.UnionWith(GeneratedEffects.Stems);
+            }
             return root.Index;
         }
 
@@ -815,4 +1145,48 @@ public sealed partial class GeneratedModels : Node
     private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);
 
     private sealed record Throw(Node3D Node, Transform3D Rest, Vector3 From, float Start, float Seconds, float Apex, Vector3 Axis, float Turn);
+
+    // One piece on its arc: when it was thrown, the effect it calls where it lands, and the model it came off.
+    private sealed class Fall
+    {
+        public Fall(Node3D node, Arc arc, float start, string dust, Live owner) =>
+            (Node, Arc, Start, Dust, Owner) = (node, arc, start, dust, owner);
+
+        public Node3D Node { get; }
+
+        public Arc Arc { get; }
+
+        public float Start { get; }
+
+        public string Dust { get; }
+
+        public Live Owner { get; }
+
+        public bool Landed { get; set; }
+    }
+
+    // One model tipping over. The node that falls holds the standing meshes, listed with their homes.
+    // The wreck's meshes are hidden until it lies, and the dust rises at Lands.
+    private sealed record Topple(Node3D Falling, List<(MeshInstance3D Mesh, Node Home, Transform3D Pose)> Borrowed, List<MeshInstance3D> Hidden,
+        Node3D Frame, float Start, float Seconds, Vector3 Axis, Vector3 Lands);
+
+    // One standing smoke: its effect, the node and the point in that node's frame it rises from, and the model
+    // whose death ends it. With no node the point is the world's.
+    private sealed class Standing
+    {
+        public Standing(string effect, Node3D? frame, Vector3 at, Live? owner) => (Effect, Frame, At, Owner) = (effect, frame, at, owner);
+
+        public string Effect { get; }
+
+        public Node3D? Frame { get; }
+
+        public Vector3 At { get; }
+
+        public Live? Owner { get; }
+
+        public float Due { get; set; }
+
+        // The world point now, or null while the node is out of the tree.
+        public Vector3? Place => Frame == null ? At : IsInstanceValid(Frame) && Frame.IsInsideTree() ? Frame.GlobalTransform * At : null;
+    }
 }

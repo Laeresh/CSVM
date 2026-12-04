@@ -49,6 +49,7 @@ public static class TestData
         Mech3.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
         Mech3.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "plains_models", "models");
         Mech3.GeneratedModels.AppalachiaFolder = Path.Combine(RepoRoot, "CSVM", "data", "appalachia_models", "models");
+        Mech3.GeneratedEffects.Folder = Path.Combine(RepoRoot, "CSVM", "data", "appalachia_models", "effects");
         Mech3.ForestCover.ModelsFolder = Path.Combine(RepoRoot, "CSVM", "data", "vegetation_models");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;

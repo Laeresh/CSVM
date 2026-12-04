@@ -114,6 +114,7 @@ sky in this plan.
 | 46 | Own weather for the Plains, the desert and the islands (decision 43) | **Later, as its own item per biome.** Each gets an authored weather file and a generated dome when that biome is next worked on. Until then they read the borrowed chapter's weather, which is game data and is not copied into the repository. Their lighting and cloud files are their own already |
 | 47 | The hazy afternoon, second round | **One more change:** "River: more sparkle toward the sun". The yellow-green meadows and the dome's painted clouds were offered for change and not picked, so they stand |
 | 48 | The river's sparkle band, third round | **Pass, land the sky.** Whether the fine sparkles shimmer in motion is checked at the controls in the closing batch |
+| 49 | The biome's own effect set | **Pass, land it.** A smaller blast flash, differing columns in a burning row and a calmer fireball under original graphics were offered and not picked. Everything in motion is checked at the controls in the closing batch |
 
 ## ⚠ Read this before implementing anything
 
@@ -245,7 +246,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ Farm, lumber-camp and hideout models
 13. ☑ Set-piece models: viaduct, tunnel portals, dam
 21. ☐ Our own flak battery and sortie dump (#470)
-22. ☐ Our own explosion, fire, smoke and debris effects (#455)
+22. ☑ Our own explosion, fire, smoke and debris effects (#455)
 
 ### Wave F, the settlement
 
@@ -1443,34 +1444,87 @@ chapters and the other biomes place the same models at the same seeds as before.
 **⚠ Traps.** The career branch owns `CareerSorties.cs`; announce the change to the Career-Mode session
 before it lands. A changed model table moves no draw only if the fallback path draws exactly as today.
 
-## E22 ☐ Our own explosion, fire, smoke and debris effects (#455)
+## E22 ☑ Our own explosion, fire, smoke and debris effects (#455)
 
-**Goal.** The biome's models die with effects of our own: fireballs, fire, smoke columns and debris
-thrown from the wreck pieces, named in one place per model, with the standing smoke of a spoil heap
-and a stack built from the same parts. No chapter's effect shows over this biome.
+**Landed.** Every destructible of this biome dies with effects of our own, named by class in
+`GeneratedModels`, one place per model. The effects are sprite emitters on the engine's existing
+effect path (decision 44): `GeneratedEffects.cs` builds their definitions in code over the compiled
+`PUFFER_STATE` schema under `apfx_` names, from 14 sprites painted by `effects.py`
+(`CSVM/data/appalachia_models/effects/`, 0.27 MB), and stages them only on a world that places a
+model naming them. The Plains' models, the landmarks and every chapter keep the original's effects
+(decision 21).
 
-**Evidence (confidence: lead-only).** Decision 19. #455 asks for generated effects a destructible
-definition names in place of a chapter's `large_fireball` or `large_black_smokeball`, death animations
-beyond the chapters' set (debris from wreck pieces the generator exports, collapses, blast damage passed
-to neighbours), and one place per model that names its effects, which the Plains' destructible
-definitions already have with the borrowed names.
-Decision 21 limits this to the biome's own models: plane, weapon and zeppelin effects stay the
-original game's.
-<TODO: how the chapters' effects are drawn and named (the effects decode in `docs/formats/`), and what
-the Plains' definitions name today>
+| Class | Models | What plays | Smoke gone at |
+|---|---|---|---|
+| House | houses, store, church, depot, signal box, vent house, farmhouse, bank barn, camp buildings, plane shelter | blast, fire for 21 s, a dark leaning column | 33.5 s |
+| Works | tipple, headframe, powerhouses, transformer yard, sawmill, tipple ruin | 1.8 times a house's, at two or three sites along a long model | 56.5 s |
+| Small | train cars, sheds, small props, mine portal | half a house's | 22.5 s |
+| Engine | locomotive | a house's blast and smoke over a small fire | 33.5 s |
+| Fuel | fuel dump, still | an oil blast, three small blasts after it, a tall fire for 85 s under a black column | 105.5 s |
+| Timber | log deck, lumber stacks, tie stack, fences | no fireball; a long fire with sparks, a pale column, a smoulder | 100.5 s |
+| Mast | pylon, radio mast, lookout, water tower, silo | the model tips over whole, collapse dust, a small fire | 15 s |
+| Standing | the powerhouse's, the sawmill's and the vent house's stacks | 8 s stretches called again as they stop | while it stands |
 
-**Approach.** Start with a prototype of one fireball, one smoke column and one debris throw on a coal
-house, shown beside the original effect at the same framing for the user's verdict. Then build the set
-and point this biome's definitions at it. The chapters and the other biomes keep the borrowed effects.
+The fireball is one body: lumps born together out of one hot core, hot to the edge, with the soot
+arriving in the first smoke ball. Debris is the wreck pieces a model's file exports, thrown on a
+closed-form arc (`GeneratedModels.Arc`) and landing in `apfx_debris_dust`. Under Enhanced a blast adds
+a burst light and a heat shimmer and a fire lights the ground through `WorldLights`; original graphics
+plays the same sprites as painted.
 
-**Model recommendation.** max. A new effects path, judged against the original game's look.
+Four emitter keys are ours, each defaulting to the original's behaviour: a spawn-shape multiply,
+`near_soft` (our sprites fade in between 12 and 40 m of view depth, where the original's `NEAR_FADE`
+culls at 70 m), `bounce` (embers off the level plane through the emitter) and `soft_particles` on
+smoke (the depth fade the chapters' flames already use).
 
-**Verify.** A montage of each effect beside the original's; the user's verdict; debris and chain damage
-deterministic across two runs of one seed; frame time on both machines with several models burning; the
-chapters' goldens unchanged.
+**What later items read.**
+- F14 calls `GeneratedEffects.Stand()` for a spoil heap's smoke (`apfx_heap_smoke`); no model uses
+  it yet. Standing smoke keeps the nearest 6 sources within 3.2 km of the camera.
+- Standing smoke needs the effects runtime, which a flight session builds at start. A `--freecam`
+  stage without `--destroy` builds none and its stacks do not smoke.
+- Pools: 16 houses burn at once; a 17th death inside 33.5 s takes the copy called longest ago and
+  that house's fire and column vanish. The timber pool covers 4 fences, so a strafed fence line
+  recycles. Landing dust is never recycled: a piece landing with all 24 copies busy lands without it.
+- A mast's wreck holds the fallen structure as static mesh, so the standing model's own meshes are
+  turned about the foot and handed back at the landing. The falling model is not solid.
+- Effect sites and the ember bounce sit on the level plane through a model's anchor, not on a slope.
+- The killing hit plays no damage stage for our sets; gradual damage still plays the chapter's smoke
+  and fire stages.
+- The engine gives a burst light and shimmer to weapon impacts only;
+  `WorldEffectsFactory.RouteGenerated` registers both for our blasts.
+- A fluid-simulation flipbook path (six-way lit smoke) was prototyped and not built on. Its bake
+  script and atlases are outside the repository.
 
-**⚠ Traps.** The original game's effects are the look reference. Debris and chain damage are simulation
-state and must stay deterministic. Effects that reach a chapter move its goldens.
+**Verified.** On the merged tree the default unit tier passes (10,088) with the release tier of the
+generated-world, forest, model and career classes (18), and the engine suites `generated-models` and
+`career-zeppelin-heights` with no engine error. `GeneratedEffectsTests` holds the definitions against
+the schema and every model's class. A chapter's and a Plains model's death are pixel-identical before
+and after at two moments each. Two `--det` runs of one model of every class killed at once, and of a
+fuel dump's chain through a tool house, a boxcar and a still, print the same death, at-rest and
+damage lines. The user judged the prototype and the set from stills.
+
+**Open.**
+- Twelve houses killed in one frame cost about 0.2 ms a frame on the desktop at 1920x1080 (2.37 ms in
+  the second after the blasts against 2.14 ms as the smoke clears). The first second shares its
+  window with the world's load and is not measured, and the Deck's cost is G20's.
+- Nothing was judged in motion: the near fade, the masts tipping, the embers, a pool recycle.
+- A blast lights the meadow orange out to about 180 m for most of a second; twelve at once is a lot
+  of light. It is the engine's large-fireball shape.
+- The columns of a burning row are copies with one flat top.
+- Under original graphics every lump of the fireball shows its yellow core.
+- The stack plume is about 30 m tall and ends abruptly.
+- A wreck's standing stump pops back as a toppled mast lands, and a topple was not seen on a
+  multiplayer client.
+- Not seen on the Deck or in the headset; the depth fade's stereo view rests on the chapters' flames
+  using the same term.
+
+**Original approach (kept for reference).** Start with a prototype of one fireball, one smoke column
+and one debris throw on a coal house, shown beside the original effect at the same framing for the
+user's verdict. Then build the set and point this biome's definitions at it. The prototype showed the
+house dying three ways (borrowed, sprites, baked flipbooks) and the user chose the sprites.
+
+**⚠ Traps.** Debris and chain damage are simulation state and must stay deterministic. `Puffer.cs`,
+`EmitterRenderer.cs`, `PufferState.cs` and `AnimProgram.cs` are shared with every chapter, so a new
+emitter key defaults to the original's behaviour and a change there is proved on a chapter's frame.
 
 # Wave F, the settlement
 

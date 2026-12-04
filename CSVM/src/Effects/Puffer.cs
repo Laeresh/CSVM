@@ -56,6 +56,9 @@ public sealed partial class Puffer : Node3D
     // above it under 0.12. See docs/org/puffer.md.
     private const float SmokeLuminance = 16f / 255f;
 
+    // TUNE. The share of its speed along the ground a bouncing particle keeps (PufferState.Bounce).
+    private const float BounceGrip = 0.6f;
+
     // Life-fade envelope (a render nicety, not in the reader): ease the additive glow in
     // and out so particles don't pop at spawn/death. The flipbook itself already dims.
     private const float FadeIn = 0.12f, FadeOutStart = 0.6f;
@@ -149,6 +152,7 @@ public sealed partial class Puffer : Node3D
     private bool _sustaining;      // continuous TIME_INTERVAL mode (AnimRuntime's PUFFER_STATE)
     private float _sustainCarry;   // seconds carried into the next emission interval
     private Vector3 _sustainPrevOrigin; // last frame's emitter origin, for sub-frame interpolation
+    private float _floorY;         // the world height of the emitter's node, the plane a bouncing particle lands on
 
     // A teleport is supposed to be rare, so the first occurrence per emitter
     // logs with its numbers and the rest are counted silently. The suppression is announced in
@@ -252,7 +256,7 @@ public sealed partial class Puffer : Node3D
 
         var puffer = new Puffer();
         puffer.Init(state, new MultiMeshEmitterRenderer(atlas, frameNames.Count, additive,
-            softParticles ?? !(state.Colors.Count > 0 || diesDark), fire, smoke),
+            softParticles ?? state.SoftParticles ?? !(state.Colors.Count > 0 || diesDark), fire, smoke),
             activeDuration, sustained, ambience, fireColumns: fire, stream: stream);
         return puffer;
     }
@@ -472,6 +476,13 @@ public sealed partial class Puffer : Node3D
             if (_state.Friction != 0f)
             {
                 p.Vel = ((p.Vel - windTarget) * damp) + windTarget;
+            }
+
+            // An ember of our own rebounds off the level plane through its emitter (PufferState.Bounce).
+            if (_state.Bounce > 0f && p.Pos.Y < _floorY && p.Vel.Y < 0f)
+            {
+                p.Pos.Y = _floorY;
+                p.Vel = new Vector3(p.Vel.X * BounceGrip, -p.Vel.Y * _state.Bounce, p.Vel.Z * BounceGrip);
             }
 
             // A negative-age particle is still drawn on the frame it's born, pinned to ramp stop 0
@@ -694,7 +705,12 @@ public sealed partial class Puffer : Node3D
             if (_nearCull && d <= _state.NearFadeStart)
                 return false;
             if (_state.NearFadeEnd <= d || !_distanceFade)
+            {
+                // A puffer of our own fades in past its cull depth (PufferState.NearSoft, 0 in every chapter).
+                if (_state.NearSoft > 0f)
+                    alpha = Math.Min(1f, (d - _state.NearFadeStart) / _state.NearSoft);
                 return true;                    // the engine's `goto`: alpha 1, past the >0 gate
+            }
             alpha = (d - _state.FarFadeStart) * _nearRecip;   // ⚠ FarFadeStart, the cross-wire
         }
         else
@@ -799,6 +815,7 @@ public sealed partial class Puffer : Node3D
     private void SustainAt(Vector3 worldPos, Basis worldBasis, float dt)
     {
         var origin = worldPos + worldBasis * _state.AtNodeOffset;
+        _floorY = worldPos.Y;
         if (!_sustaining)
         {
             TopLevel = true;                 // world-space particles, like the trail mode
@@ -830,7 +847,7 @@ public sealed partial class Puffer : Node3D
         if (fires > 0)
         {
             FireCentroid = sum / fires;
-            FireMeanSize = size / fires;
+            FireMeanSize = _state.FireLightSize > 0f ? _state.FireLightSize : size / fires;
         }
         if ((fires > 0) == _burning)
             return;
@@ -913,7 +930,8 @@ public sealed partial class Puffer : Node3D
                 break;
             // ⚠ The draw order (pos → vel → size → life) and the ±0.5·d half-width offset are both
             // load-bearing: changing either re-scatters every sustained emitter (c1-waterfall golden).
-            var offset = new Vector3(Rand(-0.5f * d, 0.5f * d), Rand(-0.5f * d, 0.5f * d), Rand(-0.5f * d, 0.5f * d));
+            var offset = new Vector3(Rand(-0.5f * d, 0.5f * d), Rand(-0.5f * d, 0.5f * d), Rand(-0.5f * d, 0.5f * d))
+                * _state.DeviationShape;
             // Scales the lateral component alone, after the three draws, so the draw order and the
             // default scale's spawn point both stay exactly what they were.
             if (widen != 0f)
