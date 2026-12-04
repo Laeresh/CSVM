@@ -108,6 +108,7 @@ sky in this plan.
 | 40 | Clouds in this biome's sky | **A few scattered clouds, no cloud deck.** The user: "Add a few clouds to the sky too, no clouddeck". Both sky states (the hazy afternoon and the morning mist) keep the sky open above the ridges |
 | 41 | Do the farm, lumber-camp and hideout models pass | **Pass, keep building.** Judged on E12's game shots of the three groups on test ground. They are judged again placed in the valleys by F15 and F16 |
 | 42 | Does the rail on the Plains and the desert pass | **Pass, with three follow-ups** (item B25): bend the Plains line; "there are two tracks that merge, but that does not look right" (desert 17 and desert 8, where a siding leaves the line); and "there are some bright patches around the track" (desert 17, at the edge). The user: "file an issue or if its small do it now" |
+| 43 | Where a biome's weather and lighting live | **In files of the biome's own, not shared with a chapter.** The user: "They independent biomes should get their own weather and lighting files not share it with a chapter". No generated biome's values sit in a chapter-keyed table. The Plains, the desert and the islands get their own files too, starting as a copy of what each borrows |
 
 ## ⚠ Read this before implementing anything
 
@@ -1072,6 +1073,8 @@ their lab, `weather.json`), and what the basic graphics tier shows>
 **Approach.** Give the profile a sky group that names one or more weather states of its own, each in
 the form the chapters' weather files take, so the existing sky, fog and cloud code draws them and the
 other profiles name none. Tune the afternoon state in the existing labs and save it.
+A biome's weather and lighting are files of its own beside its profile (decision 43), in the chapters'
+form; the shared chapter tables stay as they are, and a lab's retune of a biome saves to the biome's file.
 The sun's disc on calm inland water is a hard bright spot (B5, decisions 25 and 38): soften its
 reflection in `GeneratedWater`'s shader here, with the light this item sets.
 
