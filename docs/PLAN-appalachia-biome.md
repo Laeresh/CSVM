@@ -102,6 +102,9 @@ sky in this plan.
 | 34 | Do the set-piece models pass | **Pass, keep building.** Judged on E13's game sheets on test ground. They are judged again placed in the land by F17 |
 | 35 | How many Plains and desert worlds get a rail | **About two in three.** A world without one keeps today's ground |
 | 36 | Rail or sites first on those worlds | **Rail first, sites after,** picked off its earthwork, as the Career-Mode session recommended. Sites on a railed world may move, and career's fixed-seed tests are re-pinned where the new site is sound |
+| 37 | The sandstone, judged with forest round it (decision 23) | **Rework the rock's look** (item B24): a soft edge into the forest, talus at the foot, broken ledges where one striped sheet stands, and no stepped strip under 3D Scenery Off |
+| 38 | The inland water, judged with forested banks (decision 25) | **Pass, with the sun-disc fix still to do.** The fix moves to D9, the sky and light item. The water is judged again with the dam's lake and the morning mist |
+| 39 | How 3D Scenery Off behaves | **One Off tier on every machine, as cut for the Deck** (stand-ins to 700 m, thinned from 150 m). The user judges it on the Deck in the closing batch, and it is retuned then if it reads too bare |
 
 ## ⚠ Read this before implementing anything
 
@@ -214,6 +217,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☑ Inland water: the river, the creeks and a lake level
 6. ☑ The rail line
 23. ☐ A rail across the Plains and the desert
+24. ☐ The sandstone's look: soft edges, talus and ledges
 
 ### Wave C, the forest
 
@@ -250,7 +254,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 A1 blocks everything. A2 then B3 is a chain, each waiting for the user's verdict. B4 needs B3; B5 and
 B6 need B4. B23 needs B6, touches the line layer and the rail planner, and is announced to Career-Mode
-because it moves the Plains' and the desert's ground. C7 and E11 need only A1 and run beside wave B (Blender and the vegetation generator, no
+because it moves the Plains' and the desert's ground. B24 needs C8, edits the ground's pictures and the
+forest's rock margin, and runs beside no other item that edits the profiles. C7 and E11 need only A1 and run beside wave B (Blender and the vegetation generator, no
 world code). C8 needs B3 and C7, and should follow B4 so the forest keeps off the lines. D9 needs B3 for
 something to look at and touches no world code, so it runs beside B4 to B6; D10 needs D9 and B5 (the
 mist lies over the water). E12 and E13 need E11's pipeline. F14 needs B6 and E11; F15 needs B5; F16
@@ -724,6 +729,37 @@ for those two, and Career-Mode is told before it lands, since its ports and sort
 worlds. A site, a pad's approach or a zeppelin mooring placed before the rail must not end up in a
 cutting. The many-seed sweeps live in the release tier, which a `Tier!=Release` run does not include.
 
+## B24 ☐ The sandstone's look: soft edges, talus and ledges
+
+**Goal.** A sandstone face reads as broken rock standing out of forest: ledges and joints in place of
+one striped sheet, a ragged edge that trees and brush grow into, talus at the foot, and no straight or
+stepped edge at any 3D Scenery setting (decision 37).
+
+**Evidence (confidence: lead-only).** The faces are ground pictures laid on 64 m quads where the slope
+passes a limit (B3, A2), so a face's outline follows the quad grid. C8's forest thins along rock by a
+soft margin (`ForestCover.RockMargin`), which hides the outline under Near and above; under Off the
+stand-ins thin from 150 m and the outline shows as olive strips with stepped edges
+(`Z:\CSVM\.scratchKeep\appalachia-brief\c8\frames\off-valley1.png`, the near flank). The user judged
+the gap walls on `extreme-gap1.png` in the same folder. Decision 23 foresaw a fade layer over the
+ground squares.
+<TODO: how a quad takes its rock picture and where a blend between two ground pictures could be drawn
+(the ground shader's inputs, a second layer, or a decal mesh as the track is); what talus needs
+(B3's stones, a scree picture, or models)>
+
+**Approach.** Blend rock into the forest floor across a noise-shaped band and not at a quad's edge.
+Break a large face into ledges with forest on the benches between. Lay talus below a face: a scree
+ground with stones thinning downslope. Give the faces relief the low sun can read. Show it at the gap
+walls and on a flank, under Extreme and under Off.
+
+**Model recommendation.** high.
+
+**Verify.** A montage of both gap walls and a flank's outcrop against the brief's pictures, under
+Extreme and Off, with the present frames beside it; the other biomes' meshes byte-identical; the
+forest's tests; the user's verdict.
+
+**⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it. The
+ridge sweep and the forest's rock margin read the rock mask, so a changed mask moves trees. Rock
+steepness was passed as it is (decision 22); this item changes the look, not the land.
 # Wave C, the forest
 
 ## C7 ☑ Tree models for an early-autumn forest
@@ -931,6 +967,8 @@ their lab, `weather.json`), and what the basic graphics tier shows>
 **Approach.** Give the profile a sky group that names one or more weather states of its own, each in
 the form the chapters' weather files take, so the existing sky, fog and cloud code draws them and the
 other profiles name none. Tune the afternoon state in the existing labs and save it.
+The sun's disc on calm inland water is a hard bright spot (B5, decisions 25 and 38): soften its
+reflection in `GeneratedWater`'s shader here, with the light this item sets.
 
 **Model recommendation.** high.
 
@@ -1370,9 +1408,11 @@ forest cover and the sky group and what this run learned.
 **Evidence (confidence: lead-only).** Decision 6 and the recipe's step 6.
 
 **Approach.** Measure both sky states at the forest, river, town and set-piece poses, interleaved, on
-both machines. Hash the three other biomes over seeds 1 to 40. Update the recipe and `Mech3.md`, close
+both machines. The user looks at the forest's Off tier on the Deck itself (decision 39). Hash the three
+other biomes over seeds 1 to 40. Update the recipe and `Mech3.md`, close
 #454, and comment on #452 with what remains (roads, moving trains).
-<TODO: where the seeds 1 to 40 hash harness lives; it is not in the repo>
+The hash harness is kept outside the repository, at
+`Z:\CSVM\.scratchKeep\appalachia-brief\harness\A1LiftHashTests.plains.cs.txt`; it writes 189 lines.
 
 **Model recommendation.** high.
 
