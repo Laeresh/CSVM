@@ -782,6 +782,9 @@ public partial class FlightController : Node3D
     /// so does the shooter's own subtraction to relative velocity.</summary>
     public Vector3 WorldVelocity => _model.VelocityDir * _model.Speed;
 
+    /// <summary>Whether <see cref="Setup"/> has given it a flight model; a bare harness pilot has none.</summary>
+    public bool HasModel => _model != null;
+
     /// <summary>The nose axis off the SIM attitude (the render half may hold an interpolated
     /// frame), what the AI gunner's quick-draw cones project fore and aft from.</summary>
     public Vector3 NoseDirection => -_model.Attitude.Z;

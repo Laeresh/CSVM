@@ -1290,7 +1290,7 @@ public sealed partial class CutsceneController : Node
         {
             // A plane flying as the film takes it flies on at its own speed after (G64), where a bare release would
             // let it go stalled. One already held is the film's own, whose caller lets it go.
-            if (on && !pilot.Held && !pilot.Crashed)
+            if (on && !pilot.Held && !pilot.Crashed && pilot.HasModel)
             {
                 _flying.TryAdd(pilot, (pilot.WorldVelocity, pilot.Throttle));
             }
