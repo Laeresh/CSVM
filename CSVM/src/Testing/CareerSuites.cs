@@ -4415,6 +4415,9 @@ internal static class CareerSuites
         }
 
         PhotographClient(ctx, session, career, session.ZeppelinHulls!.HullPositionAt(index)!.Value, "career-escort");
+        var rocketeers = career.Opposition.Enemies.Select(e => e.Aircraft.Pilot?.Rocketeer).ToList();
+        ctx.Check(rocketeers.Count > 0 && rocketeers.All(r => r is { FiresOnFailedRoll: true }),
+            $"every raider launches on a lost roll, so a low rating still torpedoes ({rocketeers.Count(r => r?.FiresOnFailedRoll == true)} of {rocketeers.Count})");
         foreach (var raider in career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).Where(a => a.InPlay).ToList())
         {
             raider.DebugForceCrash(captain.PlayerIndex);
