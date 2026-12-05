@@ -39,17 +39,29 @@ public class CareerMarketContentTests
     }
 
     [Fact]
-    public void ACrate_IsNeverOnTheShelf_AndSellsAtThePortsPrice()
+    public void ThePortsCheapGoods_AreOnTheShelf_AndAHeldCrateSellsAtThePortsPrice()
     {
         var (career, state) = Gang();
-        state.Spoils.StowCrates(GoodsKind.Fuel, 3);
-        var crate = Assert.Single(CareerMarketContent.Items(career, state, MarketFilter.Cargo));
-        Assert.Null(CareerMarketContent.BuyPrice(state, crate));
+        var cheap = state.Voyage.Moored.Cheap![0];
+        state.Spoils.StowCrates(GoodsKind.Fuel, state.Zeppelin.CargoHoldCap);
+        var items = CareerMarketContent.Items(career, state, MarketFilter.Cargo);
+        var crate = Assert.Single(items, i => i.Crate == GoodsKind.Fuel);
         Assert.Equal(state.Market.CargoPrice(GoodsKind.Fuel), CareerMarketContent.Price(state, crate));
-        Assert.Equal(string.Empty, CareerMarketContent.Cells(state, crate)[2]);
+        Assert.Equal("-", CareerMarketContent.Cells(state, crate)[2]);
+
+        // The port's own goods stand on the shelf at the buy price; a full hold refuses them.
+        var goods = Assert.Single(items, i => i.Crate == cheap);
+        Assert.Equal((0, state.Voyage.Shelf.CratesOf(cheap)), (goods.Held, goods.Shelf));
+        Assert.Equal(state.Market.CargoBuyPrice(cheap), CareerMarketContent.Price(state, goods));
+        Assert.Equal(0, CareerMarketContent.BuyCount(state, goods, CareerMarketContent.Ten));
+        Assert.Equal("The cargo hold is full", CareerMarketContent.BuyRefusal(state, goods));
 
         Assert.True(CareerMarketContent.Sell(career, crate, CareerMarketContent.Ten));
-        Assert.Empty(CareerMarketContent.Items(career, state, MarketFilter.Cargo));
+        goods = Assert.Single(CareerMarketContent.Items(career, state, MarketFilter.Cargo));
+        int n = Math.Min(goods.Shelf, state.Zeppelin.CargoHoldCap);
+        Assert.Equal(n, CareerMarketContent.BuyCount(state, goods, CareerMarketContent.Ten));
+        Assert.True(CareerMarketContent.Buy(career, state, goods, CareerMarketContent.Ten));
+        Assert.Equal(n, state.Spoils.Crates[cheap]);
     }
 
     [Fact]

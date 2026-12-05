@@ -7,6 +7,7 @@ using CSVM.Flight;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
+using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Roster;
@@ -189,11 +190,20 @@ internal static class NetSessionSuites
     [Suite("net-pause-overlay",
         "a host and then a guest open the pause sheet mid-flight in a network match: the sheet is "
         + "up, the clock is not halted, the pauser's aeroplane flies on with its stick centred, and "
-        + "its states keep crossing the wire to the far peer; neither end switches its graphics mode "
-        + "live; an offline flight, the control, still halts the clock and stops the aeroplane dead "
-        + "under its pause, and switches its graphics mode live and back")]
+        + "its states keep crossing the wire to the far peer, and the game's sound and score play on; "
+        + "neither end switches its graphics mode live; an offline flight, the control, still halts "
+        + "the clock and stops the aeroplane dead under its pause, holds the game's sound and score "
+        + "while the menu's plays, resumes both, and switches its graphics mode live and back")]
     internal static void PauseSheetLeavesANetworkFlightRunning(TestContext ctx)
     {
+        // One score channel for every session here, outside them all as the process's is, playing a
+        // track that never runs out.
+        var music = new MusicPlayer(new Dictionary<string, SoundDef> { ["score"] = new() { Name = "score", WavName = "score.wav" } })
+        {
+            Loader = (_, _) => new AudioStreamGenerator(),
+        };
+        ctx.Host.AddChild(music);
+        music.Cue("score", new Random(1));
         var spec = NetCombatSuites.MatchSpec(ctx, out _, TrackedFlight);
         var airframes = NetCombatSuites.AirframesFor(spec);
 
@@ -214,8 +224,8 @@ internal static class NetSessionSuites
         Ends? offline = null;
         try
         {
-            host = Open(ctx, spec, mesh[0], isHost: true, HostSeed, roster);
-            guest = Open(ctx, spec, mesh[1], isHost: false, GuestSeed, null);
+            host = Open(ctx, spec, mesh[0], isHost: true, HostSeed, roster, music);
+            guest = Open(ctx, spec, mesh[1], isHost: false, GuestSeed, null, music);
             ctx.Check(host.Built && guest.Built,
                 $"both sessions build in one process (host {host.Built}, guest {guest.Built})");
             if (!host.Built || !guest.Built)
@@ -224,8 +234,8 @@ internal static class NetSessionSuites
             }
 
             Lockstep(host.Session, guest.Session);
-            SheetOverNetFlight(ctx, "host", host.Session, guest.Session, host.Session, guest.Session);
-            SheetOverNetFlight(ctx, "guest", guest.Session, host.Session, host.Session, guest.Session);
+            SheetOverNetFlight(ctx, "host", host.Session, guest.Session, host.Session, guest.Session, music);
+            SheetOverNetFlight(ctx, "guest", guest.Session, host.Session, host.Session, guest.Session, music);
             ctx.Check(!TrySwitch(host.Session) && !TrySwitch(guest.Session),
                 $"neither end switches its graphics mode live, which stays {GraphicsMode.Key}={(GraphicsMode.Enhanced ? "enhanced" : "original")}");
             guest.Close();
@@ -234,11 +244,11 @@ internal static class NetSessionSuites
             host = null;
 
             var offlineSpec = SessionSpec.Parse(new[] { "--stage=empty", "--mute", "--no-pads", TrackedFlight });
-            offline = Open(ctx, offlineSpec, null, isHost: false, HostSeed, null);
+            offline = Open(ctx, offlineSpec, null, isHost: false, HostSeed, null, music);
             ctx.Check(offline.Built, $"the offline control's session builds");
             if (offline.Built)
             {
-                SheetOverOfflineFlight(ctx, offline.Session);
+                SheetOverOfflineFlight(ctx, offline.Session, music);
                 bool switched = TrySwitch(offline.Session);
                 bool back = switched && TrySwitch(offline.Session);
                 ctx.Check(switched && back,
@@ -253,6 +263,8 @@ internal static class NetSessionSuites
             StartupProfile.Current = profileWas;
             GameClock.Current = clockWas;
             Rng.Reset(master, pinned);
+            ctx.Host.RemoveChild(music);
+            music.Free();
         }
     }
 
@@ -372,7 +384,7 @@ internal static class NetSessionSuites
     // One end opens the sheet the way its pause key does, and both ends are stepped with it up.
     // The harness renders no frame, so the poll the key would reach is called here directly.
     private static void SheetOverNetFlight(TestContext ctx, string name, GameSession pauser,
-        GameSession far, GameSession host, GameSession guest)
+        GameSession far, GameSession host, GameSession guest, MusicPlayer music)
     {
         int seat = pauser.Wire.Link!.LocalSeat;
         var pilot = pauser.SeatRigs[seat].Controller!;
@@ -382,6 +394,7 @@ internal static class NetSessionSuites
         ctx.Check(pause.Overlay && Mathf.Abs(stick.Pitch) + Mathf.Abs(stick.Roll) > 0.1f,
             $"the {name}'s pause is an overlay, and its pilot is flying the scripted stick ({stick.Pitch:0.0},{stick.Roll:0.0})");
 
+        var sound = PlantSound(pauser);
         pause.TryToggle(pilot.PlayerIndex);
         bool halted = pilot.PollPauseForTest(clock);
         var own = pilot.WorldPosition;
@@ -394,6 +407,9 @@ internal static class NetSessionSuites
             $"the {name}'s sheet is up over a clock that is not halted (paused {pause.Paused}, halted {clock.Halted})");
         ctx.Check(flown > 10f,
             $"…and its aeroplane flies on under the sheet ({flown:0.0} m over {LockstepSteps} steps)");
+        ctx.Check(sound.Playing && !sound.StreamPaused && !music.Paused,
+            $"…and its game sound plays on under the sheet (playing {sound.Playing}, paused {sound.StreamPaused}), the score too (paused {music.Paused})");
+        sound.Free();
         stick = pilot.LastCommand;
         ctx.Check(stick.Pitch == 0f && stick.Roll == 0f && stick.Yaw == 0f,
             $"…on a centred stick, so the sheet's keys fly nothing ({stick.Pitch:0.0},{stick.Roll:0.0},{stick.Yaw:0.0})");
@@ -405,6 +421,16 @@ internal static class NetSessionSuites
         pilot.PollPauseForTest(clock);
         ctx.Check(!pause.Paused && !pilot.Pause.SheetOverFlight,
             $"…and the resume hands the {name}'s seat back");
+    }
+
+    // A sounding player under <paramref name="parent"/>: a muted run builds none of its own. A
+    // generator never runs out, so it is still playing whenever a check reads it.
+    private static AudioStreamPlayer PlantSound(Node parent)
+    {
+        var player = new AudioStreamPlayer { Stream = new AudioStreamGenerator() };
+        parent.AddChild(player);
+        player.Play();
+        return player;
     }
 
     // The live graphics switch the launcher runs, on this session, toward the other mode. A loose sun
@@ -425,7 +451,7 @@ internal static class NetSessionSuites
 
     // ABLE-TO-FAIL CONTROL. The same toggle and the same poll on a flight with no wire. A sheet
     // that halted nothing anywhere would pass every network check above and fail this one.
-    private static void SheetOverOfflineFlight(TestContext ctx, GameSession session)
+    private static void SheetOverOfflineFlight(TestContext ctx, GameSession session, MusicPlayer music)
     {
         var pilot = session.Rigs[0].Controller!;
         var clock = session.SimClock!;
@@ -433,6 +459,17 @@ internal static class NetSessionSuites
         Step(session);
         float before = pilot.WorldPosition.DistanceTo(start);
 
+        var sound = PlantSound(session);
+        // A positional emitter deep in the world, since most of the game's sound is one.
+        var emitter = new AudioStreamPlayer3D { Stream = new AudioStreamGenerator() };
+        session.Rigs[0].Controller!.AddChild(emitter);
+        emitter.Play();
+        // A positional player starts on its next physics tick, which a frameless harness never runs.
+        emitter.Notification((int)Node.NotificationInternalPhysicsProcess);
+        ctx.Check(sound.Playing && emitter.Playing && music.Current.Length > 0 && !music.Paused,
+            $"offline the game's sound plays before the pause (playing {sound.Playing}, emitter {emitter.Playing}), the score too ({music.Current})");
+        // The menu's player stands where MenuAudioService does: beside the session, not under it.
+        var menu = PlantSound(session.GetParent());
         session.Pause!.TryToggle(pilot.PlayerIndex);
         bool halted = pilot.PollPauseForTest(clock);
         var held = pilot.WorldPosition;
@@ -440,8 +477,17 @@ internal static class NetSessionSuites
         float during = pilot.WorldPosition.DistanceTo(held);
         ctx.Check(before > 1f && !session.Pause.Overlay && halted && clock.Halted && during == 0f,
             $"ABLE-TO-FAIL CONTROL: offline the same sheet halts the clock ({clock.Halted}) and stops an aeroplane that had flown {before:0.0} m dead ({during:0.0} m)");
+        ctx.Check(sound.StreamPaused && !sound.Playing && emitter.StreamPaused && music.Paused,
+            $"…and holds the game's sound through {LockstepSteps} steps (paused {sound.StreamPaused}, playing {sound.Playing}, emitter paused {emitter.StreamPaused}) and the score (paused {music.Paused})");
+        ctx.Check(menu.Playing && !menu.StreamPaused,
+            $"…while the menu's own sound plays (playing {menu.Playing}, paused {menu.StreamPaused})");
         session.Pause.ForceResume();
         pilot.PollPauseForTest(clock);
+        ctx.Check(sound.Playing && !sound.StreamPaused && !emitter.StreamPaused && !music.Paused,
+            $"…and the resume plays them on from where they held (playing {sound.Playing}, emitter paused {emitter.StreamPaused}, score paused {music.Paused})");
+        sound.Free();
+        emitter.Free();
+        menu.Free();
 
         static void Step(GameSession session)
         {
@@ -585,7 +631,7 @@ internal static class NetSessionSuites
     // One end of the match: its own pane, its own world, its own session node. The pane renders
     // nothing, the suite reads poses and counters rather than pixels.
     private static Ends Open(TestContext ctx, SessionSpec spec, INetTransport? transport,
-        bool isHost, ulong seed, IReadOnlyList<NetSeat>? roster)
+        bool isHost, ulong seed, IReadOnlyList<NetSeat>? roster, MusicPlayer? music = null)
     {
         var pane = new SubViewport
         {
@@ -621,6 +667,7 @@ internal static class NetSessionSuites
             NetSeats = isHost ? roster : null,
             NetTransport = transport,
             NetHost = isHost,
+            Music = music,
         });
         pane.AddChild(session);
         return new Ends(pane, session, session.StartSession());

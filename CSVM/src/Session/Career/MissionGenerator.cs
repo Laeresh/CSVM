@@ -873,7 +873,10 @@ public static class MissionGenerator
     // checkpoint is a primary, and leaving the last the final one. Null with fewer checkpoints than the least.
     private static MissionSpec? Recon(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        if (Checkpoints(catalogue, draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max), tunes.ReconCheckpoints.Min, Array.Empty<Vector3>(), tunes, draw)
+        // Every checkpoint out of the mooring's leave ring, so the flight home to the gang's hull also leaves the last one.
+        float ring = tunes.ReconLeave + tunes.CheckpointRadius;
+        if (Checkpoints(catalogue, draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max), tunes.ReconCheckpoints.Min, Array.Empty<Vector3>(), tunes, draw,
+            catalogue.Mooring is { } mooring ? p => new Vector2(p.X - mooring.Position.X, p.Z - mooring.Position.Z).Length() >= ring : null)
             is not var (route, start, heading, bearing))
         {
             return null;
@@ -927,10 +930,11 @@ public static class MissionGenerator
     // the first drawn. Each later one lies within SiteReach of it, SiteSpacing from every other and clear of the launch; all are flown
     // nearest first. With ends, one of them free is drawn after the first and flown last. Null with fewer than least.
     private static (List<Vector3> Route, Vector3 Start, float Heading, float Bearing)? Checkpoints(SiteCatalogue catalogue, int wanted, int least,
-        IReadOnlyList<Vector3> ends, CareerTunes tunes, Draws draw)
+        IReadOnlyList<Vector3> ends, CareerTunes tunes, Draws draw, Func<Vector3, bool>? allowed = null)
     {
-        var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).ToList();
-        var ground = catalogue.GroundCandidates.Select(c => new Vector3(c.X, c.Altitude, c.Z)).ToList();
+        allowed ??= _ => true;
+        var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).Where(allowed).ToList();
+        var ground = catalogue.GroundCandidates.Select(c => new Vector3(c.X, c.Altitude, c.Z)).Where(allowed).ToList();
         float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
         var sites = new List<Vector3>();
         bool end = false;

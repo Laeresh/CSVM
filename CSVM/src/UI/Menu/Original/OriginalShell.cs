@@ -743,6 +743,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// </summary>
     public CopyWay CopyWay => _copyWay;
 
+    /// <summary>The first seat's control hints (<see cref="MenuInput.Hint"/>) on the side it last pressed, which the
+    /// presentation hands over; null names no control.</summary>
+    public Func<string, Bindings.InputAction, Display.ControlLine>? Hints { get; set; }
+
     // The campaign's table where one is open, the hangar's otherwise, empty with neither: the words
     // the messagebox answers and the per-seat screen's ratings take. Either family may have loaded one.
     /// <inheritdoc/>
@@ -1268,7 +1272,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             && Logbook is { } logbook && logbook.StepTab(commands.NextTab ? 1 : -1);
         bool filtered = !tabbed && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousFilter != commands.NextFilter
             && Logbook is { } book && book.StepFilter(commands.NextFilter ? 1 : -1);
-        if (tabbed || filtered)
+        // The contents binding (P, the pad's X) replays a career Legends briefing, as its REPLAY plaque does (#474).
+        bool replayed = !tabbed && !filtered && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.Contents
+            && _screen == OriginalScreen.CareerBriefing && Logbook is { } briefed && briefed.ReplayBriefing();
+        if (tabbed || filtered || replayed)
         {
             cues.Add(OriginalCues.Click);
             changed = true;
@@ -2143,6 +2150,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     int IOriginalScreenHost.HoveredRow => _hover;
 
     CopyWay IOriginalScreenHost.CopyWay => _copyWay;
+
+    Display.ControlLine IOriginalScreenHost.Hint(Bindings.InputAction action) => Hints?.Invoke("%1", action) ?? Display.ControlLine.Empty;
 
     int IOriginalScreenHost.FocusBeforeDialog => _box.FocusBefore;
 

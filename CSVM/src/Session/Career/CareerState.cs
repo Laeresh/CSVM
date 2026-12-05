@@ -195,7 +195,7 @@ public sealed class CareerState
         state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
         foreach (var port in state.Voyage.Ports)
         {
-            port.Shelf.Restock(port.Seed, 0, tunes);
+            port.Shelf.Restock(port.Seed, 0, tunes, cheap: port.Port.Cheap);
             port.Recruits.Restock(port.Seed, 0, tunes);
             port.Board.Refresh(port.Seed, 0, tunes, state.Standing, rivals: state.Rivals);
         }
@@ -251,9 +251,9 @@ public sealed class CareerState
 
     /// <summary>
     /// Travels to <paramref name="portId"/>: pays <see cref="Voyage.TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
-    /// passes its days through <see cref="AdvanceDays"/> with the queue at the trip's rate, and moors there. The
-    /// trip rolls an ambush at departure, which sets <see cref="Jobs.PendingDefence"/>. Without one it rolls the trip's
-    /// event on mooring, then the arrival's. Refused, changing nothing, for any refusal, which the returned trip names.
+    /// passes its days through <see cref="AdvanceDays"/> with the queue at the trip's rate, and moors there. An ambush rolled at
+    /// departure sets <see cref="Jobs.PendingDefence"/> and holds the trip (<see cref="Voyage.Held"/>) until <see cref="ContinueTravel"/>.
+    /// Without one it rolls the trip's event on mooring, then the arrival's. Refused, changing nothing, for any refusal.
     /// </summary>
     public Trip Travel(string portId)
     {
@@ -263,8 +263,8 @@ public sealed class CareerState
             return trip;
         }
 
-        var to = CareerPorts.Of(portId)!;
-        var met = CareerTravel.Crossing(Voyage.Moored, to) ? DefenceKind.Crossing : CareerPorts.BiomeOf(to.Region) != null ? DefenceKind.Overland : DefenceKind.Ambush;
+        var (from, to) = (Voyage.Moored, CareerPorts.Of(portId)!);
+        var met = CareerTravel.Crossing(from, to) ? DefenceKind.Crossing : CareerPorts.BiomeOf(to.Region) != null ? DefenceKind.Overland : DefenceKind.Ambush;
         double tipped = Hands.TippedOff() ? Tunes.TipOffAmbushRise : 0;
         bool ambush = Voyage.Ambushes(to, tipped);
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
@@ -285,7 +285,23 @@ public sealed class CareerState
             Jobs.RollEvent(EventTrigger.Arrival);
         }
 
-        return trip with { Ambush = raiders };
+        trip = trip with { Ambush = raiders };
+        Voyage.Held = raiders ? (from, trip) : null;
+        return trip;
+    }
+
+    /// <summary>CONTINUE TRAVEL: lands the trip its raiders held (<see cref="Voyage.Held"/>) once their fight is over, won,
+    /// lost or conceded. The days, fuel and mooring were the trip's at departure, so nothing else changes. False, changing
+    /// nothing, with no trip held or the raiders still waiting.</summary>
+    public bool ContinueTravel()
+    {
+        if (Voyage.Held == null || Jobs.PendingDefence != null)
+        {
+            return false;
+        }
+
+        Voyage.Held = null;
+        return true;
     }
 
     /// <summary>The first thing that happens as days pass, a tie going in <see cref="CareerEventKind"/>'s
@@ -630,7 +646,7 @@ public sealed class CareerState
         Hands.WeighWeek(wagesMet);
         foreach (var port in Voyage.Ports)
         {
-            port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)]);
+            port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)], port.Port.Cheap);
             port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
         }
 

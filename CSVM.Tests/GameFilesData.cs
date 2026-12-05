@@ -36,6 +36,19 @@ public sealed class GameFilesFactAttribute : FactAttribute
             Skip = GameFilesData.NoSourceReason;
         }
     }
+
+    /// <summary>Set for a fact that reads today's extraction beside the install, which then skips without one too.</summary>
+    public bool AlsoExtracted
+    {
+        get => TestData.ExtractedRoot != null;
+        set
+        {
+            if (value && Skip == null && TestData.ExtractedRoot == null)
+            {
+                Skip = TestData.NoDataReason;
+            }
+        }
+    }
 }
 
 /// <summary>The data-driven twin of <see cref="GameFilesFactAttribute"/>; a skip covers the whole

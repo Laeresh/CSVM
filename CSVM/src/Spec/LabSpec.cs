@@ -180,6 +180,9 @@ public sealed record LabSpec
     /// <summary><c>--debug-page-overlay</c> (the Original presentation only): the menu shows a test
     /// board instead, a page laid over a screen's notes and a dialog over both.</summary>
     public bool DebugPageOverlay { get; private set; }
+    /// <summary><c>--debug-pad-hints</c>: the menu's first seat names its pad's controls in its hints, so a capture shows
+    /// the pad's glyphs with no button pressed.</summary>
+    public bool DebugPadHints { get; private set; }
     public bool MarkersOverlay { get; private set; }
     public bool WeaponLab { get; private set; }
     public string? WeaponSelect { get; private set; }
@@ -347,6 +350,7 @@ public sealed record LabSpec
         else if (arg.StartsWith("--debug-pointer=")) { DebugPointer = ParseDebugPointer(arg["--debug-pointer=".Length..]); }
         else if (arg == "--debug-wide-board") { DebugWideBoard = true; }
         else if (arg == "--debug-page-overlay") { DebugPageOverlay = true; }
+        else if (arg == "--debug-pad-hints") { DebugPadHints = true; }
         else if (arg.StartsWith("--menu-time=")) { MenuTime = double.TryParse(arg["--menu-time=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double at) ? Math.Max(0d, at) : null; }
         else if (arg.StartsWith("--debug-marquee=")) { DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
         else if (arg == "--debug-scoreboard") { DebugScoreboard = true; }

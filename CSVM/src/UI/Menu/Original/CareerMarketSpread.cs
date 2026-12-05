@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
@@ -231,7 +232,7 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     /// <summary>BUY, then SELL.</summary>
     public override IEnumerable<string> PickActions() => new[] { BuyKey, SellKey };
 
-    /// <summary>The filter tabs, THE MARKET's table under its column heads; the pick's name, text, figures, facts and the
+    /// <summary>The filter commands' controls either side of the tabs. THE MARKET's table under its column heads; the pick's name, text, figures, facts and the
     /// port's lines on the right.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
@@ -243,6 +244,9 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
 
         float left = TextX(right: false), right = TextX(right: true);
         var items = Items(state);
+        float filterTop = BoardLine.InkCentredTop(SubTabY, SubTabHeight, DetailSize);
+        ComposeHint(layers, Chrome.Host.Hint(InputAction.MenuPreviousFilter), left - SubTabGap, filterTop, DetailSize, leftEnd: true);
+        ComposeHint(layers, Chrome.Host.Hint(InputAction.MenuNextFilter), left + TextWidth + SubTabGap, filterTop, DetailSize, leftEnd: false);
         ComposeHeading(layers, "THE MARKET", right: false);
         _table.ComposeCount(layers, items.Count, RowPitch);
         _table.ComposeBar(layers, items.Count, RowPitch);
@@ -375,9 +379,10 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         string unit = item.Rounds != null ? "rounds" : item.Rocket != null ? "rockets" : string.Empty;
         string Of(int n) => unit.Length == 0 ? string.Empty : string.Format(CultureInfo.InvariantCulture, " ({0:N0} {1})", n, unit);
         yield return "In the hold: " + (item.Held > 0 ? CareerWords.Packages(item.Held, item.Per) + Of(item.Held) : "none");
-        if (item.Crate == null)
+        yield return "On the shelf: " + (item.ShelfPackages > 0 ? item.ShelfPackages.ToString(CultureInfo.InvariantCulture) + Of(item.Shelf) : "none");
+        if (item.Crate != null)
         {
-            yield return "On the shelf: " + (item.ShelfPackages > 0 ? item.ShelfPackages.ToString(CultureInfo.InvariantCulture) + Of(item.Shelf) : "none");
+            yield return string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap);
         }
 
         if (CareerMarketContent.BuyPrice(state, item) is { } price && item.ShelfPackages > 0)

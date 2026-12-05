@@ -33,11 +33,22 @@ public sealed class Voyage
     /// <summary>The moored port's shelf.</summary>
     public PortShelf Shelf => _moored.Shelf;
 
-    /// <summary>This week's candidates for hire at the moored port.</summary>
-    public RecruitPool Recruits => _moored.Recruits;
+    /// <summary>This week's candidates for hire at the moored port; none while a <see cref="Held"/> trip is between ports.</summary>
+    public RecruitPool Recruits => Held == null ? _moored.Recruits : new();
 
-    /// <summary>The moored port's board.</summary>
-    public ContractBoard Board => _moored.Board;
+    /// <summary>The moored port's board; an empty one while a <see cref="Held"/> trip is between ports.</summary>
+    public ContractBoard Board => Held == null ? _moored.Board : new();
+
+    /// <summary>The trip its raiders hold part way (#501): its port of departure and the trip as taken. Its fuel, days and
+    /// mooring were settled at departure, so <see cref="CareerState.ContinueTravel"/> only lands it. Null while moored.</summary>
+    public (Port From, Trip Trip)? Held { get; internal set; }
+
+    /// <summary>The departure day of the last trip raiders ambushed, null before any. No raiders roll within
+    /// <see cref="CareerTunes.AmbushCooldownDays"/> of it; the law's hunters neither wait for it nor set it.</summary>
+    public int? LastAmbushDay { get; internal set; }
+
+    /// <summary>The pirate gangs whose standing is at or below <see cref="CareerTunes.AmbushHostileTier"/>, each adding its share to a trip's raiders.</summary>
+    public int HostileGangs => Factions.Shipped.All.Count(f => f.Kind == FactionKind.PirateGang && _career.Standing.TierOf(f.Id, _career.Tunes) <= _career.Tunes.AmbushHostileTier);
 
     /// <summary>The remembered state of the port with <paramref name="portId"/>, or null.</summary>
     public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
@@ -61,6 +72,7 @@ public sealed class Voyage
         {
             Refusal = c.Finished ? "The career is over"
                 : c.Jobs.PendingDefence != null ? "Raiders are closing in"
+                : Held != null ? "The zeppelin is under way"
                 : c.Jobs.PendingEvent != null ? "An event waits for an answer"
                 : c.Jobs.ActiveContract != null ? "Fly the contract or abandon it first"
                 : c.Legends.Running is { } act && to.Region != act.Act.Region ? "The act keeps the zeppelin in " + act.Act.Region
@@ -85,12 +97,15 @@ public sealed class Voyage
         return true;
     }
 
-    /// <summary>Whether a trip to <paramref name="to"/> leaving today is ambushed. Raiders roll at the destination's
-    /// threat floor less the navigator's cut, plus <paramref name="rise"/>. A trip into the hunted region also rolls the law's hunters.</summary>
+    /// <summary>Whether a trip to <paramref name="to"/> leaving today is ambushed. Out of the cooldown, raiders roll at the
+    /// destination's threat floor and the hostile gangs' shares, less the navigator's cut, plus <paramref name="rise"/>.
+    /// A trip into the hunted region also rolls the law's hunters.</summary>
     internal bool Ambushes(Port to, double rise)
     {
         var c = _career;
-        return CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.Hands.NavigatorAmbushCut, c.Tunes) + rise)
-            || (to.Region == c.Notoriety.HuntedRegion && HeatRules.Hunted(c.Seed, c.Day, to, c.Tunes));
+        bool raiders = !(LastAmbushDay is { } last && c.Day - last < c.Tunes.AmbushCooldownDays)
+            && CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.Hands.NavigatorAmbushCut, c.Tunes, HostileGangs) + rise);
+        LastAmbushDay = raiders ? c.Day : LastAmbushDay;
+        return raiders || (to.Region == c.Notoriety.HuntedRegion && HeatRules.Hunted(c.Seed, c.Day, to, c.Tunes));
     }
 }

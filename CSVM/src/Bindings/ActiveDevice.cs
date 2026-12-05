@@ -46,14 +46,13 @@ public sealed class ActiveDevice
     /// </summary>
     public bool OnStick { get; private set; }
 
-    /// <summary>The binding a prompt names: the active side's first, else the other side's. A key
-    /// beats a mouse button, and on the pad side a stick's binding beats a gamepad's while
-    /// <paramref name="onStick"/> is set, and loses otherwise. A hand controller's comes last on the
-    /// pad side.
+    /// <summary>The binding a prompt names: the active side's first, else the other side's unless
+    /// <paramref name="otherSide"/> is off. A key beats a mouse button, and on the pad side a stick's binding beats a
+    /// gamepad's while <paramref name="onStick"/> is set, and loses otherwise. A hand controller's comes last on the pad side.
     /// ⚠ Without <paramref name="readsKeyboard"/> keys and the mouse are skipped. A pad-only
     /// splitscreen seat must not be told to press a key that does nothing for it.</summary>
     public static Binding? PromptBinding(
-        IReadOnlyList<Binding> bindings, DeviceSide side, bool readsKeyboard, bool onStick = false)
+        IReadOnlyList<Binding> bindings, DeviceSide side, bool readsKeyboard, bool onStick = false, bool otherSide = true)
     {
         Binding? key = null;
         Binding? mouse = null;
@@ -93,7 +92,7 @@ public sealed class ActiveDevice
 
         var keyboard = key ?? mouse;
         var pad = (onStick ? stick ?? gamepad : gamepad ?? stick) ?? xr;
-        return side == DeviceSide.Pad ? pad ?? keyboard : keyboard ?? pad;
+        return side == DeviceSide.Pad ? pad ?? (otherSide ? keyboard : null) : keyboard ?? (otherSide ? pad : null);
     }
 
     /// <summary>Takes this tick's two resolved halves and answers whether the side moved, which is a

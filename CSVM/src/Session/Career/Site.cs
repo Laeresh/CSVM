@@ -513,7 +513,7 @@ internal sealed class Site
 
     /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
     /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
-    /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
+    /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every human-piloted plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
     /// counts one more, the leaving.</summary>
     internal void StepRoute(IEnumerable<FlightController> gang)
     {
@@ -528,8 +528,9 @@ internal sealed class Site
             Reached++;
         }
 
-        // Every plane, so the one that passed the last checkpoint has flown on and not merely a wingman left behind.
-        if (_director.Mission.Job == JobType.Recon && Reached == route.Count && flying.Count > 0 && flying.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
+        // Every person's plane, not merely one of them; a wingman's AI may stay to fight, and no order of the player's holds it.
+        var people = flying.Where(a => a.IsHumanPiloted).ToList();
+        if (_director.Mission.Job == JobType.Recon && Reached == route.Count && people.Count > 0 && people.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
         {
             Log.Info("core", $"career: the recon leaves its last checkpoint after {_elapsed():0.0} s");
             Reached++;

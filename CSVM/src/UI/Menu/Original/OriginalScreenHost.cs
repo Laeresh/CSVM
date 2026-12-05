@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
@@ -59,6 +61,10 @@ public interface IOriginalScreenHost
 
     /// <summary>Whether a build can be made at all: a hangar feature and a build store together.</summary>
     bool CanBuildPlane { get; }
+
+    /// <summary>The first seat's control for <paramref name="action"/> as its hints name it (<see cref="MenuInput.Hint"/>).
+    /// It is a pad's glyph or a key's words, empty where the seat reaches none.</summary>
+    ControlLine Hint(InputAction action) => ControlLine.Empty;
 
     /// <summary>Opens a screen directly, the shell's own graph switch.</summary>
     void Open(OriginalScreen screen);

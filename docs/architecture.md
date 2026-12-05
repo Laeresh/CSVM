@@ -930,6 +930,7 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 - `src/Launch/SessionProbes.cs`, the build's scripted probes that report and quit, and the `--destroy=`/`--debug-objective=` build-time forces.
 - `src/Launch/InspectionLabs.cs`, the build's inspection steps: the parked-plane view and its labs, freecam, anim lab, selection labs, the ocean and vegetation labs, flight labs and debug overlays.
 - `src/Launch/SessionBoards.cs`, the whole-window boards over a flight: the pause board and options leaf, the results boards, the menu readers and photo mode.
+- `src/Launch/SessionSoundPause.cs`, the game's sound and score held where they stopped while the pause menu halts the clock, and left running under a network match's overlay pause.
 - `src/Launch/SessionNet.cs`, the session's end of the wire: the join, the seat list, the state relay, combat, chat, the clock and start gate, and the world links.
 - `src/Launch/ProjectileStage.cs`, the flight's shared projectile pool build step and its world, crater, scorch and wash sinks.
 - `src/Launch/SessionVoices.cs`, the mission radio and combat voice build step, with the AI skills table the voice and the activation floor read.
@@ -1067,7 +1068,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Jobs.cs`, the gang's work as an owned module of the career state: the contract taken and its negotiation and reveals, the pending events and their answers, base defences, the moneylender's collectors, and event sorties with their rebels.
 - `src/Session/Career/Spoils.cs`, what sorties bring home as an owned module of the career state: the salvage pool and its picks, the cargo hold's crates, found planes, captured zeppelins, and the brig's captives with their ransom, recruiting and release.
 - `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
-- `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.
+- `src/Session/Career/PortShelf.cs`, one port's shelf: weekly-rolled specialist rounds and rockets, the market's planes and parts, and crates of the port's cheap goods.
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
 - `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded offers on the port's world within its region's threat floor, each naming an employer and a target faction.
 - `src/Session/Career/ContractModifiers.cs`, a contract's weather, night, hidden ambush and hidden bonus objectives, pure in its seed, and the committed per-world weather table.

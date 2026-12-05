@@ -84,13 +84,13 @@ public sealed record ControlLine
     }
 
     /// <summary>The control of <paramref name="action"/> a seat on <paramref name="side"/> would be
-    /// told to press, filled into <paramref name="template"/>, or an empty line where that seat can
-    /// reach no binding for it.</summary>
+    /// told to press, filled into <paramref name="template"/>. It is empty where that seat can reach
+    /// no binding for it. Without <paramref name="otherSide"/> only a binding on <paramref name="side"/> is named.</summary>
     public static ControlLine For(string template, ActionMap map, InputAction action, DeviceSide side,
-        bool readsKeyboard, bool onStick = false)
+        bool readsKeyboard, bool onStick = false, bool otherSide = true)
     {
         var bindings = map?.Bindings(action);
-        return bindings != null && ActiveDevice.PromptBinding(bindings, side, readsKeyboard, onStick) is { } binding
+        return bindings != null && ActiveDevice.PromptBinding(bindings, side, readsKeyboard, onStick, otherSide) is { } binding
             ? Compose(template, binding)
             : Empty;
     }

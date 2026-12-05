@@ -32,9 +32,9 @@ internal static class CareerTravel
         Math.Clamp((int)Math.Ceiling(km / tunes.KmPerTravelDay), tunes.TravelDays.Min, tunes.TravelDays.Max);
 
     /// <summary>The ambush chance of a trip to a region of <paramref name="threatFloor"/>. It is the
-    /// tunes' base plus their step per floor point above 1, less the navigator's cut, never below 0.</summary>
-    public static double AmbushChance(int threatFloor, double navigatorCut, CareerTunes tunes) =>
-        Math.Max(0, tunes.AmbushChance + (tunes.AmbushChancePerThreatFloor * (threatFloor - 1)) - navigatorCut);
+    /// tunes' base, their step per floor point above 1 and their share per hostile gang. The navigator's cut comes off, never below 0.</summary>
+    public static double AmbushChance(int threatFloor, double navigatorCut, CareerTunes tunes, int hostileGangs = 0) =>
+        Math.Max(0, tunes.AmbushChance + (tunes.AmbushChancePerThreatFloor * (threatFloor - 1)) + (tunes.AmbushChancePerHostileGang * hostileGangs) - navigatorCut);
 
     /// <summary>Whether raiders ambush a trip leaving on <paramref name="day"/> for <paramref name="to"/>,
     /// on the destination's own <c>ambush-</c> stream. One trip leaves a day, so the day keys the trip.</summary>

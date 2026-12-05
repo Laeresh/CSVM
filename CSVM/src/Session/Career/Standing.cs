@@ -77,4 +77,14 @@ public sealed class Standing
         Change(contract.EmployerFaction, tunes.StandingGain);
         Change(contract.TargetFaction, -tunes.StandingTargetLoss);
     }
+
+    /// <summary>Applies an abandoned <paramref name="contract"/> (#504): the employer loses half of what a met one gains in
+    /// <see cref="Weigh"/>, rounded away from zero. A double-cross is not counted, as the board may hide it. No
+    /// other faction moves, and a contract naming no employer moves nothing.</summary>
+    public void Abandon(Contract contract, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(tunes);
+        Change(contract.EmployerFaction, -(int)Math.Round(tunes.StandingGain / 2.0, MidpointRounding.AwayFromZero));
+    }
 }

@@ -114,6 +114,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private BoardLayers? _shown;
     private BoardLayers? _leaving;
 
+    // The Legends briefing the presentation's clock last ran, null off the briefing step, so an arrival plays it afresh.
+    private CampaignBriefing? _playing;
+
     /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
     /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
     /// default. The Hangar tab's REFIT and STRIP ALL stand only where <paramref name="canRefit"/>. The co-op door is <paramref name="net"/>'s,
@@ -163,6 +166,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>Whether this co-op guest follows a career host: on its page, the host's career's tabs or its sortie screens.</summary>
     public bool FollowsHost => IsGuest || _career.Following || _sortie.HeardDebrief != null;
+
+    /// <summary>How many times the Legends briefing on the sortie's briefing step has asked for its narration, 0 elsewhere.
+    /// The presentation starts playback whenever this rises, as on the campaign's briefing (#474).</summary>
+    public int NarrationStarts => _playing?.NarrationStarts ?? 0;
+
+    /// <summary>The playing Legends briefing's narration wav, "" elsewhere.</summary>
+    public string NarrationWav => _playing?.NarrationWav ?? string.Empty;
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
@@ -294,6 +304,20 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             if (roster == "scuttle")
             {
                 _shelf.Activate(Press(CareerRosterShelf.ScuttleKey));
+            }
+
+            return true;
+        }
+
+        // legends-briefing:<seconds> holds the playing briefing's reveal that far in, as campaign-briefing:<seconds> does.
+        const string Reveal = CareerPoseAid.Aid + ":legends-briefing:";
+        if (aid.StartsWith(Reveal, StringComparison.Ordinal) && double.TryParse(aid[Reveal.Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
+            && _aid.Pose(CareerPoseAid.Aid + ":legends-briefing"))
+        {
+            AdvanceBriefing(0d);
+            for (double t = 0d; t < seconds; t += 0.05)
+            {
+                AdvanceBriefing(0.05);
             }
 
             return true;
@@ -481,6 +505,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // Hollywood picked on the chart, TRAVEL focused; voyage presses it. The hunted chart has heat past the closed line
         // over the Northwest, so COMING EVENTS names the hunted region. On chart-cursor B has closed the pin, the cursor on its port.
         bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage", cursor = aid == CareerPoseAid.Aid + ":chart-cursor";
+        bool continued = aid == CareerPoseAid.Aid + ":voyage-continued", held = continued || aid == CareerPoseAid.Aid + ":voyage-held";
+        if (held && _aid.Pose(CareerPoseAid.Aid + ":map"))
+        {
+            PoseHeld(continued);
+            return true;
+        }
+
         if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage && !cursor) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
         {
             return _aid.Pose(aid);
@@ -531,7 +562,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        OpenTab((tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length);
+        do
+        {
+            tab = (tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length;
+        }
+        while (Closed(tab));
+
+        OpenTab(tab);
         return true;
     }
 
@@ -562,7 +599,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _last = Tab > 0 ? Tab : _last;
         for (int i = 0; i < Tabs.Length; i++)
         {
-            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i));
+            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i) with { Enabled = !Closed(i) });
         }
 
         if (page.Spread)
@@ -723,7 +760,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return;
         }
 
-        CareerLogbookChrome.ComposeTable(_career.Current, layers, Tab == 0 ? Chart.Day : null);
+        CareerLogbookChrome.ComposeTable(_career.Current, layers, (Tab == 0 ? Chart.Day : null) ?? CareerChartPage.HeldDay(_career.Current));
+        CareerLogbookChrome.ComposeRailHints(layers, _host.Hint(Bindings.InputAction.MenuPreviousTab), _host.Hint(Bindings.InputAction.MenuNextTab));
         SortiePage?.Compose(rows, focus, layers);
         if (Page is not { } page)
         {
@@ -778,6 +816,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         bool moved = Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;
         Chart.Settle();
         return moved;
+    }
+
+    /// <summary>The Legends briefing's clock, run once a frame by the presentation: arriving on the briefing step plays
+    /// the reveal and the narration from the start. True while the reveal runs.</summary>
+    public bool AdvanceBriefing(double seconds)
+    {
+        var showing = _host.Screen == OriginalScreen.CareerBriefing ? Draft?.Story?.Playing : null;
+        if (showing != _playing)
+        {
+            _playing = showing;
+            showing?.Restart();
+        }
+        else
+        {
+            showing?.Advance(seconds);
+        }
+
+        return showing is { Complete: false };
     }
 
     /// <summary>Opens the gang roster, the career's door from the main menu.</summary>
@@ -921,6 +977,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
     internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
 
+    /// <summary>REPLAY on the briefing step, or its key or pad binding: the reveal and the narration start over. False
+    /// where no briefing plays.</summary>
+    internal bool ReplayBriefing()
+    {
+        _playing?.Restart();
+        return _playing != null;
+    }
+
     /// <summary>Opens the sortie's briefing over a fresh draft; a co-op guest opens none of its own.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft)
     {
@@ -970,12 +1034,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
-    internal void OpenLast() => OpenTab(_last);
+    internal void OpenLast() => OpenTab(Closed(_last) ? 1 : _last);
 
     /// <summary>Opens tab <paramref name="tab"/> with the cursor on its plate. The chart raises a pending
     /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
+        if (Closed(tab))
+        {
+            return;
+        }
+
         // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would, asking first when it changed. Its
         // plate on the hold turns back.
         if (Tab == 2 && tab != 2)
@@ -1046,6 +1115,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The rail index of tab `screen`, -1 off the tabs.
     private static int TabOf(OriginalScreen screen) => Array.FindIndex(Tabs, t => t.Screen == screen);
+
+    // Whether tab `tab` is closed: the market's and the trader's while raiders hold the trip between ports (#501). CONTRACTS, CREW
+    // and ZEPPELIN stay open for the gang's own business, the port's board, recruits and shipyard offering nothing then.
+    private bool Closed(int tab) => _career.Current?.Voyage.Held != null && Tabs[tab].Screen is OriginalScreen.CareerPort or OriginalScreen.CareerAircraft;
 
     // Composes the screen showing once, settled as at rest, so a pose's next motion leaves from what it showed.
     private void ComposeOnce()
@@ -1229,6 +1302,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         layers.AddPage(cover, 0f);
     }
 
+    // Voyage-held: the map aid's trip to Hollywood held halfway by raiders, FIGHT THE RAIDERS offered (#501). The hold is laid on
+    // the trip rather than rolled, so the pose holds on any seed. Voyage-continued: the fight over, CONTINUE TRAVEL pressed.
+    private void PoseHeld(bool continued)
+    {
+        var state = _career.Current!;
+        var from = state.Voyage.Moored;
+        var trip = state.Travel("hollywood");
+        state.Jobs.PendingEvent = null;
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, CareerTravel.Crossing(from, state.Voyage.Moored) ? DefenceKind.Crossing : DefenceKind.Ambush);
+        state.Voyage.Held = (from, trip with { Ambush = true });
+        OpenTab(0);
+        if (continued)
+        {
+            state.Jobs.PendingDefence = null;
+            _pages[0].Activate(new OriginalRow(CareerBridgePage.SkipKey, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+    }
+
     // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the
     // first plane's third gun off and arms its nose a press more, so the work order shows changes. Refit-parts lifts its
     // first gun slot's parts, refit-armour the presses and refit-paint the paint. Refit-leave is refit after RB, under its
@@ -1345,11 +1436,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // a sheet, one of them hurt, and lifts wingman 1's pilot list. Flight-planes sends the last plane to the shop before the
     // sortie opens again, and lifts wingman 1's plane list. Flight-chit lifts the captain's armourer's chit, the hold
     // holding one full load of magnesium for its first gun and a rocket short of a rack. Ammo and planepick lift the captain's chit
-    // and plane list over their own aids. Flight-chit-pad is flight-chit with the pad stepped down to the second mount.
+    // and plane list over their own aids. Flight-chit-pad steps its pad a mount down; flight-rearm's planes keep
+    // armour-piercing past the hold, the captain's a rocket the shelf lacks.
     private bool PoseFlightCheck(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "flight-chit-pad" or "ammo" or "planepick")
+        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "flight-chit-pad" or "flight-rearm" or "ammo" or "planepick")
             || !_aid.Pose(CareerPoseAid.Aid + ":" + (page is "ammo" or "planepick" ? page : "flightcheck")))
         {
             return false;
@@ -1387,12 +1479,27 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
         }
 
+        if (page == "flight-rearm")
+        {
+            foreach (var plane in state.Planes)
+            {
+                Array.Fill(plane.GunAmmo, AmmoKind.ArmourPiercing);
+            }
+
+            if (state.Tunes.RocketPrices.Keys.FirstOrDefault(k => state.Voyage.Shelf.RacksOf(k, state.Tunes) == 0) is { } unstocked)
+            {
+                state.Planes[0].Rockets[1] = unstocked;
+            }
+
+            OpenSortie(Campaign.CareerSortieDraft.Open(_career, _host.Data));
+        }
+
         _host.Open(OriginalScreen.CareerFlightCheck);
         string? lift = page switch
         {
             "flight-pilots" => CareerSortieFlightCheck.PilotKeyPrefix + "1",
             "flight-planes" => CareerSortieFlightCheck.PlaneKey(1),
-            "flight-chit" or "flight-chit-pad" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
+            "flight-chit" or "flight-chit-pad" or "flight-rearm" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
             "planepick" => CareerSortieFlightCheck.PlaneKey(0),
             _ => null,
         };
@@ -1458,16 +1565,29 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The Market spread's poses over the port aid. Market-buy picks the first part and leaves the cash a dollar short of
     // it, so its BUY greys over the refusal. Market-sell stocks the hold with a package and a part of rounds, guns,
-    // an engine, rockets and crates, the rounds picked.
+    // an engine, rockets and crates, the rounds picked. Market-goods is CARGO with a captured crate in the hold and the port's
+    // first cheap good picked (#465). Market-goods-bought has bought up to two of it.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
-        if ((!sell && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
+        bool bought = aid == CareerPoseAid.Aid + ":market-goods-bought";
+        bool goods = bought || aid == CareerPoseAid.Aid + ":market-goods";
+        if ((!sell && !goods && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
         {
             return false;
         }
 
         var state = _career.Current!;
+        if (goods)
+        {
+            var cheap = state.Voyage.Moored.Cheap![0];
+            state.Spoils.StowCrates(GoodsKind.Valuables, 1);
+            _ = bought && _career.BuyCargo(cheap, Math.Min(2, state.Voyage.Shelf.CratesOf(cheap)));
+            var cargo = CareerMarketContent.Items(_career, state, MarketFilter.Cargo);
+            ((CareerMarketSpread)_pages[4]).Show(MarketFilter.Cargo, Math.Max(0, cargo.FindIndex(i => i.Crate == cheap)));
+            return true;
+        }
+
         var line = state.Voyage.Shelf.SpecialistStock.FirstOrDefault().Key;
         if (sell)
         {

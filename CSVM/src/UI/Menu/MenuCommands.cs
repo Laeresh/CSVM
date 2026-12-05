@@ -67,7 +67,7 @@ public sealed record MenuCommands
     /// <summary>Open the loadout for whatever the screen is about (edge).</summary>
     public bool Loadout { get; init; }
 
-    /// <summary>Open the screen's contents list, the Instant Action presets today (edge).</summary>
+    /// <summary>Open the screen's contents list, the Instant Action presets (edge). A career Legends briefing replays on it.</summary>
     public bool Contents { get; init; }
 
     /// <summary>Step to the previous tab of a tabbed screen (edge). Never raised while the seat
