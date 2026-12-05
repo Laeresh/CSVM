@@ -1106,7 +1106,7 @@ public class OriginalLogbookTests
         state.Hands.Captain.Injury = InjuryState.Wounded;
         state.Hands.Captain.InjuryDaysLeft = 3;
         Assert.StartsWith("Contract: ", CareerChartContent.Orders(state)[0], StringComparison.Ordinal);
-        Assert.Contains("Captain hurt: fit to fly in 3 day(s)", CareerChartContent.Coming(state));
+        Assert.Contains("Captain hurt: fit to fly in 3 days", CareerChartContent.Coming(state));
         Assert.Contains(CareerChartContent.Orders(state)[1], Lines(shell));
     }
 
@@ -2051,7 +2051,7 @@ public class OriginalLogbookTests
 
         Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
         Assert.False(Row(shell, Pick(hurtAt)).Enabled);
-        Assert.Contains("Wounded, 6 day(s) left", Lines(shell));
+        Assert.Contains("Wounded, 6 days left", Lines(shell));
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieFlightCheck.RosterKey);

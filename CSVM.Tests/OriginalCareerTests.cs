@@ -40,7 +40,7 @@ public class OriginalCareerTests
         Press(shell, CareerContractsPage.AcceptKey);
 
         Assert.False(Row(shell, CareerContractsPage.FlyKey).Enabled);
-        Assert.Contains("The captain is hurt, fit in 3 day(s).", Lines(shell));
+        Assert.Contains("The captain is hurt, fit in 3 days.", Lines(shell));
         Press(shell, OriginalLogbookScreen.TabKey(0));
         Assert.Equal("SKIP TO CAPTAIN FIT (3 DAYS)", Row(shell, CareerBridgePage.SkipKey).Label);
 
@@ -277,7 +277,7 @@ public class OriginalCareerTests
         foreach (var (injury, text) in new[]
         {
             (new CrewInjury(captain, InjuryOutcome.Unhurt, 0, null), "    Captain: unhurt"),
-            (new CrewInjury(captain, InjuryOutcome.Wounded, 4, null), "    Captain: wounded, 4 day(s)"),
+            (new CrewInjury(captain, InjuryOutcome.Wounded, 4, null), "    Captain: wounded, 4 days"),
             (new CrewInjury(captain, InjuryOutcome.BadlyHurt, 21, null), "    Captain: badly hurt, 21 days"),
             (new CrewInjury(pilot, InjuryOutcome.Killed, 0, null), "    " + pilot.Name + ": killed"),
             (new CrewInjury(pilot, InjuryOutcome.BadlyHurt, 28, PilotSkill.Airmanship), "    Airmanship down a point"),

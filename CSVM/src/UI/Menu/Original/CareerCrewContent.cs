@@ -77,8 +77,7 @@ internal static class CareerCrewContent
 
         if (!member.IsFit)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0}, {1} day(s) left",
-                member.Injury == InjuryState.Wounded ? "Wounded" : "Badly hurt", member.InjuryDaysLeft));
+            lines.Add((member.Injury == InjuryState.Wounded ? "Wounded, " : "Badly hurt, ") + CareerWords.Days(member.InjuryDaysLeft) + " left");
         }
 
         return lines;

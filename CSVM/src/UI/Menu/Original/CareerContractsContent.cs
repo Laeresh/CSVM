@@ -99,7 +99,7 @@ internal static class CareerContractsContent
         }
         else if (state.Jobs.ActiveContract != null && !state.Jobs.CaptainMayFly)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "The captain is hurt, fit in {0} day(s).", state.Hands.CaptainDaysToFit));
+            lines.Add("The captain is hurt, fit in " + CareerWords.Days(state.Hands.CaptainDaysToFit) + ".");
         }
 
         return lines;

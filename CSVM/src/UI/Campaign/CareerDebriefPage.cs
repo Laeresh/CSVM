@@ -131,7 +131,7 @@ public sealed class CareerDebriefPage
         {
             InjuryOutcome.Unhurt => who + ": unhurt",
             InjuryOutcome.Killed => who + ": killed",
-            InjuryOutcome.Wounded => string.Create(CultureInfo.InvariantCulture, $"{who}: wounded, {injury.Days} day(s)"),
+            InjuryOutcome.Wounded => string.Create(CultureInfo.InvariantCulture, $"{who}: wounded, {injury.Days} day{(injury.Days == 1 ? "" : "s")}"),
             _ => string.Create(CultureInfo.InvariantCulture, $"{who}: badly hurt, {injury.Days} days"),
         };
     }

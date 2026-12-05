@@ -263,7 +263,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
 
         if (career.Hands.CaptainDaysToFit > 0 && (legends || !career.Jobs.CaptainMayFly))
         {
-            return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.Hands.CaptainDaysToFit} day(s)");
+            return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.Hands.CaptainDaysToFit} day{(career.Hands.CaptainDaysToFit == 1 ? "" : "s")}");
         }
 
         if (seats.Count is 0 or > MaxSeats)
