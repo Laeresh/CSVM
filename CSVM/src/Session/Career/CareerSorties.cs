@@ -109,11 +109,12 @@ public static class CareerSorties
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
-    /// defence need a model for every target prefab. A base defence is never offered. Every other job flies
-    /// on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// defence need a model for every target prefab. A recon needs the ground candidates, which <see cref="Generate"/> keeps
+    /// only on such a world. A base defence is never offered. Every other job flies on every world, whose <c>IA1</c>
+    /// authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
-        JobType.Strike or JobType.GroundDefence => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.Strike or JobType.GroundDefence or JobType.Recon => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
         JobType.Defence => false,
         _ => true,
     };

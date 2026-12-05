@@ -173,6 +173,7 @@ public class CareerFactionsTests
     [InlineData(9UL, JobType.Escort, 3, 16307479332434564481UL)]
     [InlineData(51UL, JobType.GroundDefence, 3, 16791610379300194332UL)]
     [InlineData(46UL, JobType.Patrol, 2, 9253810349974942533UL)]
+    [InlineData(63UL, JobType.Recon, 2, 7374302895180970713UL)]
     public void EveryPinnedSuiteSeed_KeepsItsJobThreatAndSeed(ulong careerSeed, JobType job, int threat, ulong seed)
     {
         var offer = ContractBoard.FirstOffer(careerSeed);

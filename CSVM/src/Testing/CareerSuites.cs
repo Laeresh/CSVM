@@ -44,6 +44,9 @@ internal static class CareerSuites
     // D31: the board's first offer, a single-site C3 strike flown from the launch point that leaves a crate to hook.
     private const ulong CrateSeed = 136;
 
+    // A threat 2 C3 recon far from the mooring naming two checkpoints, two flak and two of the first wave at each.
+    private const ulong ReconSeed = 63;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
@@ -270,6 +273,24 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, CrateSeed, (c, session, career, captain) => HookTheCrate(c, session, career, captain, carry: true));
         FlySortie(ctx, CrateSeed, (c, session, career, captain) => HookTheCrate(c, session, career, captain, carry: false));
+    }
+
+    [Suite("career-recon",
+        "the --career-seed=63 recon on C3 names two checkpoints, each with its flak standing by it. A pass over a checkpoint above its ceiling "
+        + "counts nothing and one under it meets it; every checkpoint passed leaves the sortie open until the flight leaves, which wins it with "
+        + "every objective stamped MET and no enemy down. On a second flight the captain shot down loses it")]
+    internal static void CareerRecon(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, ReconSeed, (c, session, career, captain) => FlyRecon(c, session, career, captain));
+        FlySortie(ctx, ReconSeed, (c, session, career, captain) =>
+        {
+            PastTheLaunch(session);
+            captain.DebugForceCrash();
+            career.Step(1f / 60f);
+            c.Check(career.Ending is { PrimaryMet: false, CaptainDown: true } && !career.Mission.Objectives.Any(career.Site.IsMet),
+                $"the captain shot down before any checkpoint loses the recon: {career.Ending?.ToString() ?? "no ending"}");
+        });
     }
 
     [Suite("career-ground-ties",
@@ -3283,6 +3304,76 @@ internal static class CareerSuites
         ctx.Check(result != null && result.SecondariesMet == objectives.Count(o => !o.Primary && o.Kind != ObjectiveKind.HookCrate)
                 && result.Crates.Count == cargo.Count && result.Crates.All(c => cargo.GetValueOrDefault(c.Key) == c.Value),
             $"the result carries the crate as cargo and pays no secondary for it: {result?.SecondariesMet} secondaries, crates [{string.Join(", ", result?.Crates.Select(c => $"{c.Key} {c.Value}") ?? Array.Empty<string>())}]");
+    }
+
+    // A recon: each checkpoint met only under its ceiling, in order, then leaving the last wins with no enemy down.
+    private static void FlyRecon(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var tunes = CareerTunes.Default;
+        var route = career.Mission.Waypoints;
+        var points = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.ReachWaypoint).ToList();
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        ctx.Check(route.Count >= tunes.ReconCheckpoints.Min && points.Select(o => o.Site).SequenceEqual(Enumerable.Range(0, route.Count)) && points.All(o => o.Primary)
+                && career.Mission.Objectives[^1] == new MissionObjective(ObjectiveKind.LeaveArea, true),
+            $"the recon names {route.Count} checkpoints, each its own primary, then leaving");
+        ctx.Check(flak.Count == career.Mission.Targets.Count && flak.All(f => f.Copy.IsInsideTree() && f.Guns.All(g => g.Activated))
+                && flak.All(f => new Vector2(f.Copy.GlobalPosition.X - route[f.Site].X, f.Copy.GlobalPosition.Z - route[f.Site].Z).Length() < 400f),
+            $"{flak.Count} of {career.Mission.Targets.Count} flak copies stand armed by their checkpoints");
+        ctx.Check(career.Site.Ground != null && Enumerable.Range(0, route.Count).All(k => career.Site.Ceiling(k) > tunes.CheckpointCeiling - 1f),
+            $"each ceiling stands {tunes.CheckpointCeiling:0} m over the built ground: {string.Join(", ", Enumerable.Range(0, route.Count).Select(k => $"{career.Site.Ceiling(k):0} m"))}");
+        if (route.Count < tunes.ReconCheckpoints.Min)
+        {
+            return;
+        }
+
+        void Pass(int k, float over)
+        {
+            var at = route[k] with { Y = career.Site.Ceiling(k) + over };
+            captain.WarpTo(at, MissionGenerator.HeadingTo(at, route[Math.Min(k + 1, route.Count - 1)]), 60f);
+            career.Step(1f / 60f);
+        }
+
+        Pass(0, 100f);
+        ctx.Check(career.Site.Reached == 0 && !career.Site.IsMet(points[0]), $"a pass 100 m over the first checkpoint's ceiling counts nothing ({career.Site.Reached} reached)");
+        Pass(0, -50f);
+        ctx.Check(career.Site.IsMet(points[0]) && !points.Skip(1).Any(career.Site.IsMet) && career.Ending == null,
+            $"a pass 50 m under it meets the first checkpoint alone and the sortie flies on ({career.Site.Reached} reached)");
+        for (int k = 1; k < route.Count; k++)
+        {
+            Pass(k, -50f);
+        }
+
+        var leave = career.Mission.Objectives[^1];
+        ctx.Check(points.All(career.Site.IsMet) && !career.Site.IsMet(leave) && career.Ending == null,
+            $"every checkpoint passed leaves the sortie open until the flight leaves (ending {career.Ending?.ToString() ?? "none"})");
+        var away = new Vector3(route[^1].X - route[0].X, 0f, route[^1].Z - route[0].Z).Normalized();
+        var gone = route[^1] + (away * (tunes.ReconLeave + 200f)) + new Vector3(0f, 300f, 0f);
+        // The wingmen held over the last checkpoint while the captain alone flies clear.
+        var wingmen = career.GangFlight.Flying.Where(p => p != captain).ToList();
+        int abreast = 0;
+        foreach (var plane in wingmen)
+        {
+            plane.WarpTo(route[^1] + new Vector3(200f * ++abreast, 300f, 0f), 0f, 60f);
+        }
+
+        captain.WarpTo(gone, MissionGenerator.HeadingTo(route[^1], gone), 60f);
+        career.Step(1f / 60f);
+        ctx.Check(wingmen.Count > 0 && career.Ending == null && !career.Site.IsMet(leave),
+            $"the captain clear while {wingmen.Count} wingman(s) stay over the last checkpoint leaves nothing (ending {career.Ending?.ToString() ?? "none"})");
+
+        // The whole flight away, 200 m abreast.
+        abreast = 0;
+        foreach (var plane in career.GangFlight.Flying.ToList())
+        {
+            plane.WarpTo(gone + new Vector3(-away.Z, 0f, away.X) * (200f * abreast++), MissionGenerator.HeadingTo(route[^1], gone), 60f);
+        }
+
+        career.Step(1f / 60f);
+        var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
+        ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && won.Count == career.Mission.Objectives.Count && won.All(met => met)
+                && career.Ending.Result.EnemyDowns.Count == 0,
+            $"leaving {tunes.ReconLeave + 200f:0} m past the last checkpoint wins the recon with no enemy down and every objective stamped MET: [{string.Join(", ", won)}]");
     }
 
     // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.

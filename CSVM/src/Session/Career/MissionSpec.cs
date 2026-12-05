@@ -84,12 +84,17 @@ public enum ObjectiveKind
     EscortHull,
 
     /// <summary>Fly within <see cref="CareerTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
-    /// <see cref="MissionObjective.Site"/> names, every earlier one reached first.</summary>
+    /// <see cref="MissionObjective.Site"/> names, every earlier one reached first. A recon's checkpoint is also flown under
+    /// <see cref="CareerTunes.CheckpointCeiling"/> and within <see cref="CareerTunes.CheckpointRadius"/>.</summary>
     ReachWaypoint,
 
     /// <summary>Hook the loose crate a strike leaves by its first site's dump and carry it to the sortie's end, a secondary
     /// (D31, <see cref="CrateHook"/>). It pays no bonus: the crate goes into the hold. It never holds the ending.</summary>
     HookCrate,
+
+    /// <summary>Fly <see cref="CareerTunes.ReconLeave"/> clear of the last of <see cref="MissionSpec.Waypoints"/> once every
+    /// one is reached, a recon's last primary.</summary>
+    LeaveArea,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -150,7 +155,7 @@ public sealed record MissionSpec
     public string? Route { get; init; }
 
     /// <summary>The waypoints the flight flies in order from its start, each at its flying height; empty on a sortie with
-    /// none (<see cref="MissionGenerator.WithWaypoints"/>).</summary>
+    /// none (<see cref="MissionGenerator.WithWaypoints"/>). A recon's are its checkpoints.</summary>
     public IReadOnlyList<Vector3> Waypoints { get; init; } = Array.Empty<Vector3>();
 
     public required IReadOnlyList<EnemyFlight> Enemies { get; init; }

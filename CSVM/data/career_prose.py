@@ -38,6 +38,7 @@ JOBS = {  # JobType -> what the job is, for the prompt. Defence is never on a bo
     "CargoRaid": "force an enemy cargo zeppelin to strike its colours and board it for its crates",
     "Escort": "keep the employer's zeppelin alive along its route against raider waves",
     "GroundDefence": "defend the employer's ground site against raider waves",
+    "Recon": "fly low over each of the target's marked sites to see what stands there, then leave; shooting down fighters is not asked",
 }
 EVENTS = {  # EventSortieKind -> what happens; told by the player's own crew, not an employer.
     "PilotDuel": "two of the player's own gang settle a quarrel in the air, first down loses",

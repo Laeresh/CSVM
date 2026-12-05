@@ -27,9 +27,9 @@ public class CareerWorldsTests
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
-            // Thin worlds ship no target model, so no strike and no ground defence. Every world rolls every other job.
-            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence };
-            Assert.Equal(thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence)).ToArray() : every, jobs.Order().ToArray());
+            // Thin worlds ship no target model, so no strike, ground defence or recon. Every world rolls every other job.
+            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon };
+            Assert.Equal(thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence or JobType.Recon)).ToArray() : every, jobs.Order().ToArray());
         }
     }
 

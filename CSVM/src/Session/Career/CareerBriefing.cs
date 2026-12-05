@@ -25,6 +25,7 @@ public static class CareerBriefing
         float km = new Vector2(to.X, to.Z).Length() / 1000f;
         int first = spec.Enemies.Count(e => e.Wave == EnemyWave.Initial);
         int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
+        var tunes = CareerTunes.Default;
         string ace = spec.Ace is { } rolled
             ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
             : spec.Event == EventSortieKind.PilotDuel ? "Your own pilot flies their own plane" : "The ace";
@@ -39,6 +40,7 @@ public static class CareerBriefing
                 JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines, or its escort and half its engines, until it strikes, then board it from astern. Bring it down and the cargo is lost."),
                 JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
                 JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
+                JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -52,6 +54,7 @@ public static class CareerBriefing
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
                 JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
+                JobType.Recon => Inv($"{first} enemy aircraft on the route."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
@@ -118,6 +121,7 @@ public static class CareerBriefing
         JobType.ZeppelinAssault => ObjectiveKind.DestroyZeppelin,
         JobType.CargoRaid => ObjectiveKind.CaptureCargo,
         JobType.Escort => ObjectiveKind.EscortHull,
+        JobType.Recon => ObjectiveKind.LeaveArea,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -132,6 +136,7 @@ public static class CareerBriefing
         ObjectiveKind.CaptureCargo => "board the transport once it strikes and take its cargo",
         ObjectiveKind.ReachWaypoint => Inv($"reach waypoint {objective.Site + 1}"),
         ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
+        ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
         ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };

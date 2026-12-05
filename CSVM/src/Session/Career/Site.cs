@@ -109,6 +109,9 @@ internal sealed class Site
     // The waypoint the first pane's plane last had selected, so each next one is selected once.
     private int _waypointMarked = -1;
 
+    // A recon checkpoint's ground height under its middle, sampled once the world stands.
+    private float[]? _floors;
+
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
     /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
     /// <paramref name="post"/> a line on every pane's HUD.</summary>
@@ -256,7 +259,7 @@ internal sealed class Site
             }
         }
 
-        if (!_targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab))
+        if (_director.Mission.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab) && !_targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab))
         {
             // ponytail: the sortie still flies but cannot be won; the generator retrying another cluster is the upgrade.
             Log.Warn("core", $"career: every strike target was dropped, the primary cannot be met");
@@ -270,7 +273,7 @@ internal sealed class Site
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
     /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
     /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
-    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol its next waypoint.</summary>
+    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol or a recon its next waypoint.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -297,6 +300,10 @@ internal sealed class Site
             keys.Add(WaypointSite);
         }
 
+        // A recon's checkpoint is marked at its ceiling, the height to pass under.
+        bool recon = _director.Mission.Job == JobType.Recon;
+        int Next() => Math.Min(Reached, route.Count - 1);
+
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
         string dock = messages.Get(DockLabel);
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : null)
@@ -314,8 +321,8 @@ internal sealed class Site
                                 ? new SiteSide(AimAssist.PlayerTeam, "Way Out", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
                                     Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
                                 : key == WaypointSite
-                                    ? new SiteSide(AimAssist.PlayerTeam, $"Waypoint {Math.Min(Reached, route.Count - 1) + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
-                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: route[Math.Min(Reached, route.Count - 1)])
+                                    ? new SiteSide(AimAssist.PlayerTeam, $"{(recon ? "Checkpoint" : "Waypoint")} {Next() + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
+                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = Ceiling(Next()) } : route[Next()])
                                     : null,
         };
     }
@@ -334,6 +341,7 @@ internal sealed class Site
         ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
         ObjectiveKind.ReachWaypoint => Reached > objective.Site,
         ObjectiveKind.HookCrate => Crate?.Carried == true,
+        ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -465,16 +473,41 @@ internal sealed class Site
     }
 
     /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
-    /// it on the ground plane, the earlier ones first.</summary>
+    /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
+    /// <see cref="Ceiling"/>. Past the last, every plane flying <see cref="CareerTunes.ReconLeave"/> clear of it counts one more, the leaving.</summary>
     internal void StepRoute(IEnumerable<FlightController> gang)
     {
         var route = _director.Mission.Waypoints;
-        float radius = CareerTunes.Default.WaypointRadius;
-        while (Reached < route.Count && gang.Any(a => a.InPlay && new Vector2(a.WorldPosition.X - route[Reached].X, a.WorldPosition.Z - route[Reached].Z).Length() <= radius))
+        var tunes = CareerTunes.Default;
+        bool recon = _director.Mission.Job == JobType.Recon;
+        float radius = recon ? tunes.CheckpointRadius : tunes.WaypointRadius;
+        var flying = gang.Where(a => a.InPlay).ToList();
+        while (Reached < route.Count && flying.Any(a => Off(a, route[Reached]) <= radius && (!recon || a.WorldPosition.Y <= Ceiling(Reached))))
         {
             Log.Info("core", $"career: waypoint {Reached + 1} of {route.Count} reached after {_elapsed():0.0} s");
             Reached++;
         }
+
+        // Every plane, so the one that passed the last checkpoint has flown on and not merely a wingman left behind.
+        if (recon && Reached == route.Count && flying.Count > 0 && flying.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
+        {
+            Log.Info("core", $"career: the recon leaves its last checkpoint after {_elapsed():0.0} s");
+            Reached++;
+        }
+
+        static float Off(FlightController a, Vector3 p) => new Vector2(a.WorldPosition.X - p.X, a.WorldPosition.Z - p.Z).Length();
+    }
+
+    /// <summary>The highest a plane passes recon checkpoint <paramref name="index"/>: <see cref="CareerTunes.CheckpointCeiling"/> over the
+    /// built world's ground under its middle, else over 0. Read by the suites.</summary>
+    internal float Ceiling(int index)
+    {
+        if (_floors == null && Ground != null)
+        {
+            _floors = _director.Mission.Waypoints.Select(p => Ground.Sample(p.X, p.Z)?.Height ?? 0f).ToArray();
+        }
+
+        return (_floors?[index] ?? 0f) + CareerTunes.Default.CheckpointCeiling;
     }
 
     /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>

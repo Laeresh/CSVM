@@ -34,6 +34,9 @@ internal sealed class CareerPoseAid
     // The --career-seed= whose first offer is a C3 patrol along three waypoints (CareerSuites' WaypointSeed).
     private const ulong WaypointsSeed = 179;
 
+    // The --career-seed= whose first offer is a C3 recon over two checkpoints (CareerSuites' ReconSeed).
+    private const ulong ReconSeed = 63;
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -281,6 +284,10 @@ internal sealed class CareerPoseAid
             case "briefing-waypoints":
             case "debrief-waypoints":
                 PoseSites(state, WaypointsSeed, debrief: page == "debrief-waypoints");
+                break;
+            case "briefing-recon":
+            case "debrief-recon":
+                PoseSites(state, ReconSeed, debrief: page == "debrief-recon");
                 break;
             case "debrief-fates":
                 PoseFates(state);
@@ -569,9 +576,9 @@ internal sealed class CareerPoseAid
         }
     }
 
-    // The sites and waypoints aids: the board's first offer taken as seed's C3 sortie. That is the strike career-multi-site-strike
-    // flies, or the patrol career-waypoint-patrol flies. Its debrief has the first site or waypoint met and the rest missed, so
-    // each pin takes its own stamp.
+    // The sites, waypoints and recon aids: the board's first offer taken as seed's C3 sortie. That is the strike career-multi-site-strike
+    // flies, the patrol career-waypoint-patrol flies, or the recon career-recon flies. Its debrief has the first site, waypoint or
+    // checkpoint met and the rest missed, so each pin takes its own stamp.
     private void PoseSites(CareerState state, ulong seed, bool debrief)
     {
         FillSeats(state);

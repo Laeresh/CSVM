@@ -38,8 +38,10 @@ public class CareerClientDefenceTests
         var counts = BoardDays(CareerPorts.Start, 1000).GroupBy(o => o.Job).ToDictionary(g => g.Key, g => g.Count());
         int total = counts.Values.Sum();
         _out.WriteLine($"C3 over 1,000 board days: {total} offers, {string.Join(", ", counts.OrderBy(c => c.Key).Select(c => $"{c.Key} {c.Value} ({100.0 * c.Value / total:0.0} %)"))}");
-        Assert.Equal(new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence }, counts.Keys.Order());
-        Assert.All(counts.Values, n => Assert.InRange(n, total * 0.09, total * 0.16));
+        Assert.Equal(new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon }, counts.Keys.Order());
+        // About an even share each: 0.81 to 1.44 of it, the 9 to 16 % this band held over nine jobs.
+        double even = (double)total / counts.Count;
+        Assert.All(counts.Values, n => Assert.InRange(n, even * 0.81, even * 1.44));
     }
 
     [Theory]

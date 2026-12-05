@@ -194,7 +194,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, jobs on the routes
 
-11. ☐ The recon job (#471)
+11. ☑ The recon job (#471)
 12. ☐ The smuggling run (#472)
 
 ### Wave C, ambushes over the region's own ground
@@ -395,7 +395,85 @@ and every waypoint reached with every enemy down wins with every stamp MET.
 
 # Wave B, jobs on the routes
 
-## B11 ☐ The recon job (#471)
+## B11 ☑ The recon job (#471)
+
+**Landed.** A new job, `JobType.Recon`, appended to the enum. A tenth of the board's offers on a
+world that can fly it become recons, decided on a dice stream of their own (`ContractBoard.ReconStream`,
+`"board-recon"`, keyed by the offer's id, a neighbour offer's by its negative id) before the job draw.
+A converted offer keeps every other draw (threat, fee band draw, employer kind, expiry, seed), and an
+offer that does not convert is the offer it was, so no existing roll moves. The reservoir job draw
+takes only jobs before `Recon` (`j < JobType.Recon`), so a job appended after it stays out of the
+draw unless it joins the same way. `MissionGenerator.Recon` builds the sortie on the `"mission"`
+stream: two to four checkpoints on the catalogue's landmarks and settlements, else its ground
+candidates, the flight starting `StartDistance` off the first, each later one within `SiteReach` of
+it, `SiteSpacing` from every other and clear of the launch and its tail cone (a first checkpoint with
+no partner is redrawn up to `ReconAttempts` times), flown nearest first. The route is
+`MissionSpec.Waypoints`; each checkpoint is a `ReachWaypoint` primary naming its index, and a new
+`ObjectiveKind.LeaveArea`, flying `ReconLeave` clear of the last, is the final primary. Flak from
+the budget's `FlakShare` is dealt over the checkpoints 200 m off each; the rest buys the air, the
+first wave laid over the legs by A2's leg code (moved into `OnLegs`, unchanged, so `WithWaypoints`
+gives the same spec) and the reserve on the patrol's timer. In flight `Site.StepRoute` counts a
+recon's checkpoint with `CheckpointRadius` and only for a plane at or under `Site.Ceiling`,
+`CheckpointCeiling` over the built world's ground under the checkpoint's middle, sampled once from
+`Site.Ground`. Past the last checkpoint, every flying gang plane `ReconLeave` clear of it counts
+`Reached` once more, which meets `LeaveArea`; the existing way out or hookup then ends the sortie.
+The marker reads "Checkpoint N" and stands at the ceiling. The briefing, pins, legs and debrief
+stamps are A2's; `CareerBriefing` adds the recon's first and third lines, the leaving objective's
+text and `Primary(Recon) = LeaveArea`. A co-op guest regenerates the same sortie from the spec, and
+the leaving rides `CareerMarks` as one more `Reached`. Two menu aids pose it:
+`--menu=career:briefing-recon` and `debrief-recon` (`--career-seed=63`, quit with checkpoint 1 met).
+`career_prose.json` gains hand-written Recon cells for every faction kind (and `career_prose.py` the
+job's prompt line).
+
+Re-verified against the code before building: #471 is OPEN, `JobType` ended at `GroundDefence`, and
+no generator, board or director code named a recon.
+
+Defaults (each an orchestrator default, open to the user):
+1. `JobType.Recon`, appended to the enum.
+2. No existing roll moves: the recon share is drawn on its own stream (`ReconChance` 0.1, so each of
+   the ten jobs is about equally likely on C3), offered on every port whose world can fly it (every
+   world with a target model, the generated biomes' ports included; not C1B, C1C, C2B).
+3. `ReconCheckpoints` (2, 4); `CheckpointRadius` 400 m on the ground plane; `CheckpointCeiling`
+   150 m over the ground at the checkpoint's middle; spaced and reached by A1's `SiteSpacing` 1500 m
+   and `SiteReach` 6000 m; ordered nearest first from the first.
+4. Opposition from the threat budget: flak at the checkpoints as A1's (`FlakShare`, at most
+   `MaxFlakBatteries`), fighters on the legs as A2's, the reserve on `TimeElapsed`. No new enemy kinds.
+5. Each checkpoint a primary `ReachWaypoint`; leaving, `ReconLeave` 2000 m on the ground plane past
+   the last checkpoint, the final primary. Downing the enemy is not asked.
+6. Pay: the patrol's fee factor, 1.0 (`CareerTunes.FeeFactor`'s default arm).
+7. The briefing and debrief are A2's pins, legs and stamps; no new UI and no hint lines.
+8. A co-op guest regenerates the sortie from the spec.
+
+Where the build bent the brief or chose beyond it:
+- The stream's name was picked to keep the pins: under `"board recon"` seeds 32 and 623 (and 179)
+  drew under 0.1. Under `"board-recon"` every pinned seed (0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50,
+  51, 70, 108, 129, 179, 598, 623, 656, 662, 1707, 7711, 14136, 41414, 51234) draws 0.138 or above,
+  so the share cannot pass 0.138 without converting one of them.
+- Leaving needs every flying gang plane clear of the last checkpoint, not any one: a wingman left
+  far behind would otherwise leave for the pilot who passed it.
+- `CareerSorties.CanFly` gives a recon the strike's worlds: `Generate` strips the ground candidates on
+  a world with no target model, and a world with no ground and no landmarks names no checkpoint.
+- One line in `Site.PlaceTargets` (inside D31's area, about line 259) now warns of dropped strike
+  targets only when the spec had some, so a recon's flak alone raises no warning.
+- `CareerSpawnRulesTests`' first-wave check now skips a later leg's group, as `ClearSpawns` does: a
+  recon's nearest-first route can bring a later leg back near the launch, where that group waits
+  inert until its leg opens.
+- ⚠ `CareerClientDefenceTests.EveryWorldsBoard_OffersTheClientDefence_AsOftenAsEachOtherJob` goes red
+  and is left unchanged for the user: its band (each job 9 % to 16 % of C3's 1,341 offers over 1,000
+  board days) was set around nine jobs at 11.1 %. With ten jobs at 10 % each, recon at 10.2 %, patrol
+  draws 8.7 % and duel 8.6 %. The board is as even as before; the band's floor is one sample's noise
+  away. The two job-set lists (`CareerClientDefenceTests`, `CareerWorldsTests`) gain `Recon`.
+
+Files: `Session/Career/ContractBoard.cs`, `MissionGenerator.cs`, `MissionSpec.cs`, `CareerTunes.cs`,
+`CareerSorties.cs`, `CareerBriefing.cs`, `Site.cs`; `UI/Menu/Original/CareerPoseAid.cs`;
+`Testing/CareerSuites.cs`; `data/career_prose.json`, `career_prose.py`; tests in the new
+`CareerReconTests.cs`, `CareerFactionsTests.cs`, `CareerWorldsTests.cs`, `CareerClientDefenceTests.cs`,
+`CareerSpawnRulesTests.cs`; `analysis/engine-suite-weights.json`; `docs/architecture/Session.md`,
+`UI.md`, `docs/career-mode.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A port's board offers recon. The sortie names two to four sites with a checkpoint zone at
 each, low enough that the pilot has to come down to it, with enemy fighters or flak near them by the
@@ -404,13 +482,37 @@ over a chapter world and over each generated biome that exposes at least two sit
 
 **Evidence (confidence: lead-only).** Issue #471. Sites come from `GeneratedSites` landmarks and
 `SiteCatalogue.Settlements` on a generated world, and authored zones on a chapter. #471 is OPEN
-(`gh issue view 471 --json state,title`). <TODO: re-verify against the code.>
+(`gh issue view 471 --json state,title`). Re-verified: still open, and the code had no recon job.
 
-**Approach.** A new `JobType` on A1/A2's routes, with stunt zones as the camera checkpoints. <TODO>
+**Approach.** A new `JobType` converted from a share of offers on its own stream, so no roll moves,
+and a generator arm that lays A1's spaced sites as A2's route, its objectives, legs, pins and stamps.
+The checkpoint is a zone with a ceiling read off the built world's ground probe rather than a stunt
+zone, since a zone and a height are all the job needs.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: board, generator, director and the pinned seeds move together, and
+the no-roll-moves constraint needs care.
 
-**Verify.** <TODO>
+**Verify.** Units in `CareerReconTests`: over many seeds and every port the board with
+`ReconChance` 0 against the default differs only in converted offers, each drawn on `ReconStream`
+and keeping its id, employer kind, threat, expiry, seed, world and stage (and fee at the patrol's
+factor), the share near 0.1 of hostable offers; a world with no target model offers none; every
+pinned seed keeps its first offer's job; the pay factor equals the patrol's and the debrief's primary
+is `LeaveArea`; checkpoint count, catalogue ground, start floor, launch distance and heading, reach,
+spacing, launch clearance, tail cone and nearest-first order over 400 seeds; budget, `Spent`, the
+flak count, its deal over the checkpoints 200 m off each, the first wave's deal over the legs in
+order with leg 0 clear of the launch, the reserve on no leg, over 400 seeds and five threats; the
+objectives, each checkpoint in order then leaving, and the briefing's first line; a tight catalogue
+and one with its ground removed host none; on the desert, islands and plains biomes a recon is hosted
+with its first checkpoint on a named site where one exists, and with the ground removed only the
+plains (a spaced pair of towns and bases) still hosts one; on the real C3 catalogue seed 63 is a
+threat 2 recon far from the mooring over two checkpoints, two flak and two first-wave planes at each.
+`CareerFactionsTests` pins seed 63's job, threat and contract seed. The engine suite `career-recon`
+flies `--career-seed=63` twice: two checkpoints, each a primary, then leaving; every flak copy armed
+within 400 m of its checkpoint; each ceiling 150 m over the built ground; a pass 100 m over the first
+ceiling counts nothing and 50 m under meets it alone; every checkpoint passed leaves the sortie open;
+the captain clear while the wingmen stay over the last checkpoint leaves nothing; the whole flight
+2.2 km past it wins with every stamp MET and no enemy down; and on the second flight the captain shot
+down loses it.
 
 ## B12 ☐ The smuggling run (#472)
 

@@ -58,6 +58,9 @@ public static class MissionGenerator
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
+    /// <summary>How many first checkpoints a recon draws before it gives up on a world (<see cref="CareerTunes.ReconCheckpoints"/>).</summary>
+    public const int ReconAttempts = 8;
+
     /// <summary>The most wingman seats a sortie offers.</summary>
     public const int MaxWingmen = 3;
 
@@ -159,6 +162,7 @@ public static class MissionGenerator
                 ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client, Objectives = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) } }
                 : null,
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
+            JobType.Recon => Recon(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }
@@ -417,32 +421,8 @@ public static class MissionGenerator
             return spec;
         }
 
-        // The first wave in its bought order: the first leg's group the leading share, each later leg the next.
-        int n = route.Count;
-        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
-        var enemies = spec.Enemies.ToList();
-        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
-        int next = 0;
-        for (int k = 0; k < n; k++)
-        {
-            var from = k == 0 ? spec.PlayerStart : route[k - 1];
-            var leg = Flat(route[k] - from);
-            float length = leg.Length();
-            var dir = leg / length;
-            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
-            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
-            int group = Share(first.Count, k);
-            for (int j = 0; j < group; j++)
-            {
-                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
-                int index = first[next++];
-                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
-                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
-                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
-            }
-        }
-
-        var objectives = Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).Concat(spec.Objectives).ToList();
+        var enemies = OnLegs(spec.Enemies, spec.PlayerStart, route, tunes);
+        var objectives = Enumerable.Range(0, route.Count).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).Concat(spec.Objectives).ToList();
         return ClearSpawns(spec with { Waypoints = route, Enemies = enemies, Objectives = objectives }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes);
 
         static Vector2 At(Vector3 p) => new(p.X, p.Z);
@@ -830,6 +810,122 @@ public static class MissionGenerator
         }
 
         return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
+    }
+
+    // The first wave in its bought order over the legs from start through route, the first leg's group the leading share. A
+    // group waits LegPlace along its leg, on that leg's index, and the rest of the enemies stay as placed.
+    private static List<EnemyFlight> OnLegs(IReadOnlyList<EnemyFlight> placed, Vector3 start, IReadOnlyList<Vector3> route, CareerTunes tunes)
+    {
+        int n = route.Count;
+        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
+        var enemies = placed.ToList();
+        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int next = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var from = k == 0 ? start : route[k - 1];
+            var leg = Flat(route[k] - from);
+            float length = leg.Length();
+            var dir = leg / length;
+            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
+            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
+            int group = Share(first.Count, k);
+            for (int j = 0; j < group; j++)
+            {
+                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
+                int index = first[next++];
+                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
+                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
+            }
+        }
+
+        return enemies;
+    }
+
+    // ReconCheckpoints checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts
+    // StartDistance off the first drawn. Each later one lies within SiteReach of it, SiteSpacing from every other and clear of the
+    // launch; all are flown nearest first. Flak is shared over the checkpoints and the first wave over the legs. Every checkpoint
+    // is a primary, and leaving the last the final one. Null with fewer checkpoints than the least.
+    private static MissionSpec? Recon(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).ToList();
+        var ground = catalogue.GroundCandidates.Select(c => new Vector3(c.X, c.Altitude, c.Z)).ToList();
+        int wanted = draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max);
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var sites = new List<Vector3>();
+        var (start, heading, bearing) = (Vector3.Zero, 0f, 0f);
+        var forward = Vector2.Zero;
+        // A first checkpoint with no partner in reach is drawn again, a few times, on the same dice.
+        for (int attempt = 0; attempt < ReconAttempts && sites.Count < tunes.ReconCheckpoints.Min; attempt++)
+        {
+            sites.Clear();
+            while (sites.Count < wanted && (named.Where(Free).ToList() is { Count: > 0 } known ? known : ground.Where(Free).ToList()) is { Count: > 0 } open)
+            {
+                var p = open[draw.Range(0, open.Count - 1)];
+                sites.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+                if (sites.Count == 1)
+                {
+                    (start, heading, bearing) = Approach(sites[0], tunes, draw);
+                    float h = Mathf.DegToRad(heading);
+                    forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+                }
+            }
+        }
+
+        if (sites.Count < tunes.ReconCheckpoints.Min)
+        {
+            return null;
+        }
+
+        var route = new List<Vector3> { sites[0] };
+        var rest = sites.Skip(1).ToList();
+        while (rest.Count > 0)
+        {
+            var near = rest.MinBy(p => Flat(p - route[^1]).LengthSquared());
+            route.Add(near);
+            rest.Remove(near);
+        }
+
+        int n = route.Count;
+        int Share(int total, int k) => (total / n) + (k < total % n ? 1 : 0);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
+        var targets = new List<TargetPlacement>();
+        for (int k = 0; k < n; k++)
+        {
+            for (int i = 0; i < Share(flak, k); i++)
+            {
+                float side = (float)(draw.Unit() * Math.Tau);
+                targets.Add(new TargetPlacement(FlakPrefab, route[k].X + (200f * MathF.Sin(side)), route[k].Z + (200f * MathF.Cos(side)), tunes.FlakBatteryValue, k));
+            }
+        }
+
+        var centre = route.Aggregate(Vector3.Zero, (sum, p) => sum + p) / n;
+        var placed = BuyAir(budget - (flak * tunes.FlakBatteryValue), contract, tunes, draw)
+            .Select(b => b.Wave == EnemyWave.Initial ? new EnemyFlight(b.Airframe, b.Skill, centre, 0f, null, b.Wave, b.Value) : Reserve(b.Airframe, b.Skill, b.Value, centre, bearing, tunes))
+            .ToList();
+        var objectives = Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k))
+            .Append(new MissionObjective(ObjectiveKind.LeaveArea, true)).ToList();
+        return Spec(contract, centre, start, heading, wingmen, null, OnLegs(placed, start, route, tunes), targets, objectives, ReserveTrigger.TimeElapsed, budget, tunes)
+            with
+        { Waypoints = route };
+
+        static Vector2 At(Vector3 p) => new(p.X, p.Z);
+
+        // Within reach of the first checkpoint, spaced from every one so far, and out of the launch's bubble and tail cone.
+        bool Free(Vector3 p)
+        {
+            if (sites.Count == 0)
+            {
+                return true;
+            }
+
+            var off = At(p) - At(start);
+            float d = off.Length();
+            return At(p).DistanceTo(At(sites[0])) <= tunes.SiteReach && d >= tunes.SpawnClearance && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone)
+                && sites.All(s => At(p).DistanceTo(At(s)) >= tunes.SiteSpacing);
+        }
     }
 
     // B19: the strike's cluster inside GroundDefenceRadius, with the flak the budget's FlakShare buys, on

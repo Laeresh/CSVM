@@ -892,6 +892,21 @@ public sealed record CareerTunes
     /// <summary>TUNE. Metres from the crate's sensor within which a level plane's hook swings out.</summary>
     public float CrateHookOutRadius { get; init; } = 300f;
 
+    /// <summary>TUNE. The share of board offers a recon takes (<see cref="ContractBoard.ReconStream"/>) and how many checkpoints
+    /// one names. Its checkpoints are spaced and reached as a strike's sites are. Provisional, the user to confirm.</summary>
+    public double ReconChance { get; init; } = 0.1;
+
+    public (int Min, int Max) ReconCheckpoints { get; init; } = (2, 4);
+
+    /// <summary>TUNE. A recon checkpoint's zone: its radius on the ground plane and its ceiling over the ground under its middle,
+    /// metres. Passing it means flying inside both. Provisional, the user to confirm.</summary>
+    public float CheckpointRadius { get; init; } = 400f;
+
+    public float CheckpointCeiling { get; init; } = 150f;
+
+    /// <summary>TUNE. How far, in metres on the ground plane, a recon flies from its last checkpoint to leave.</summary>
+    public float ReconLeave { get; init; } = 2000f;
+
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
 
