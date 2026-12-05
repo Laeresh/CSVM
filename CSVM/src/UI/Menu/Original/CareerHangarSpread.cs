@@ -138,6 +138,17 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         return true;
     }
 
+    /// <summary>The picked plane's row on the deck; none on the hold or a refit, which keep their own ways back.</summary>
+    public override string? PickKey() =>
+        _refit == null && !_hold && Career.Current is { } state && Pick(state) is { } pick ? PlaneRowPrefix + pick.ToString(CultureInfo.InvariantCulture) : null;
+
+    /// <summary>QUEUE REPAIR, then REFIT (orchestrator default, open to the user).</summary>
+    public override IEnumerable<string> PickActions()
+    {
+        string of = (Career.Current is { } state ? Pick(state) ?? 0 : 0).ToString(CultureInfo.InvariantCulture);
+        return new[] { CareerHangarPage.QueueRowPrefix + of, CareerHangarPage.RefitRowPrefix + of };
+    }
+
     /// <summary>A click on no row closes the refit's open paint list.</summary>
     public override bool ClickOff() => _refit?.ClickOff() ?? false;
 

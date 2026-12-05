@@ -110,6 +110,9 @@ public class OriginalCoverageTests : IDisposable
 
     // Back closes a spread onto the Chart, which LeaveChart leaves.
     private static readonly string[] LeaveSpread = Then(new[] { SeatBackStep }, LeaveChart);
+
+    // Back on a right page's action returns to the left page's picked row, then LeaveSpread (PLAN-career-logbook F70).
+    private static readonly string[] LeavePick = Then(new[] { SeatBackStep }, LeaveSpread);
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
     private static readonly string[] Hub = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey, TypeStep + BuildName, OriginalHangarScreen.NameOkKey };
 
@@ -162,7 +165,7 @@ public class OriginalCoverageTests : IDisposable
         new("career-refit", OriginalScreen.CareerHangar,
             Then(LogbookChart, OriginalLogbookScreen.TabKey(2), CareerHangarPage.RefitRowPrefix + "0", CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
                 CareerRefitPage.PaintKey(0), CareerRefitPage.ItemKey(1), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
-            LeaveSpread, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
+            LeavePick, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
 
         // Back from the briefing walks the Contracts spread and the Chart out of the career.
         new("career-briefing", OriginalScreen.CareerBriefing, LogbookBriefing, Then(new[] { SeatBackStep, SeatBackStep }, LeaveChart)),

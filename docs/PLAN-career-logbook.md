@@ -151,7 +151,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 67. ☐ CREW: crashes in the statistics, a tooltip on traits
 68. ☐ Refit: the leave dialog and the paint page
 69. ☑ B or Esc on the Chart asks, then returns to the roster shelf
-70. ☐ The pad rule: A on a list focuses the page's action, B returns
+70. ☑ The pad rule: A on a list focuses the page's action, B returns
 71. ☑ STANDING without tooltips, LEDGER summed and plain
 72. ☑ The briefing names its objectives, employer and target
 
@@ -4433,7 +4433,44 @@ log onto the roster shelf.
 
 **Verify.** A logbook test of both answers.
 
-## F70 ☐ The pad rule: A on a list focuses the page's action, B returns
+## F70 ☑ The pad rule: A on a list focuses the page's action, B returns
+
+**Landed.** One rule in `CareerLogbookPage`, which the router applies to every spread. A page with a list on the left and
+the pick's actions on the right names its picked row (`PickKey`, scrolled into view) and those actions best first
+(`PickActions`). A key's or a pad's press on the picked row moves the focus to the first live action (`ActionAfter`), and
+stays on the row when none is live; a click only picks, as before (`IOriginalScreenHost.Press`). Back with the focus on a
+row of the right page returns it to the picked row while that row is live (`BackTo`), ahead of the page's own Back, so it
+is not the tab and not the Chart; Back on the list is as it was (the Chart, which asks per F69). The pages and their
+actions (orchestrator defaults, open to the user):
+
+- ZEPPELIN: UPGRADE, then the wrecked cells' REPAIR AT YARD and REPAIR IN SHOP. The row Back returns to is the one
+  pressed, a repair row included, so a greyed UPGRADE on the cells goes on to the live repair.
+- AIRCRAFT, both sub-pages: the line's BUY or SELL, then a prize's KEEP. None while the full deck's question asks, whose
+  Back still puts it away.
+- CONTRACTS: ACCEPT, then FLY. ABANDON is never reached for. A taken contract greys the offers, so Back from FLY then
+  closes onto the Chart as before.
+- HANGAR: QUEUE REPAIR, then REFIT (QUEUE ALL and STRIP ALL are not reached for). The hold and a refit have no pick, so
+  F68's refit keeps its own Back chain and leave dialog untouched; after BOOK THE WORK the cursor stands on REFIT, and Back
+  from there returns to the plane.
+- CREW, included: the member list is the left page and the file's buttons the right. A pilot's first live RAISE, then FIRE
+  (which asks first); a captive's RANSOM, RECRUIT, RELEASE. Back from the file returns to the member's row; Back there
+  closes the file as before, then the Chart. The recruits' HIRE has no pick, so Back on it is as before.
+- MARKET, included: it already went on to BUY and back on its own (C39), and now does so through the rule: BUY, then SELL.
+  One change: where neither moves one, A stays on the line instead of landing on a greyed BUY.
+- STANDING, LEDGER and TIMELINE have no list of this shape and are left out.
+
+`OriginalCoverageTests`' `career-refit` journey ends on REFIT after BOOK THE WORK, so its Back chain takes one more Back
+(`LeavePick`). The others keep `LeaveSpread`: `career-hangar`'s QUEUE ALL and `career-zeppelin`'s UPGRADE grey once
+pressed, which moves the shell's cursor to the first live row, the CHART tab, as before.
+`--menu=career:aircraft-pad` poses AIRCRAFT after a pad's A on the first line, the cursor on BUY. Capture:
+`.scratchKeep/f70/aircraft-pad-buy.png`. Files: `CareerLogbookPage.cs`, `OriginalLogbookScreen.cs` (`Activate`, `Back`,
+`BackToPick`, the pose), `CareerZeppelinSpread.cs`, `CareerAircraftSpread.cs`, `CareerContractsSpread.cs`,
+`CareerHangarSpread.cs`, `CareerCrewSpread.cs`, `CareerMarketSpread.cs`, `OriginalLogbookTests.cs`,
+`OriginalCoverageTests.cs`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** On every page with a list on the left and actions on the right (ZEPPELIN, AIRCRAFT,
 CONTRACTS, HANGAR), A on a list row focuses the right page's action button and B returns the focus

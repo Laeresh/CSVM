@@ -103,6 +103,23 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     /// <inheritdoc/>
     public override void Activate(OriginalRow row) => _board.Activate(row);
 
+    /// <summary>The picked offer's row.</summary>
+    public override string? PickKey()
+    {
+        var offers = Career.Current?.Voyage.Board.Offers.ToList() ?? new();
+        int at = offers.FindIndex(o => o.Id == _board.Bargain.Pick);
+        if (_board.Bargain.Pick == null || at < 0)
+        {
+            return null;
+        }
+
+        _offers.Reveal(at, offers.Count, OfferPitch);
+        return CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>ACCEPT, then FLY; ABANDON is left to a deliberate press.</summary>
+    public override IEnumerable<string> PickActions() => new[] { CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey };
+
     /// <summary>The board with each offer's two lines, and THE JOB with its lines. A pick adds its points, its terms
     /// and ACCEPT's refusal; the focused other offer wears a tag.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)

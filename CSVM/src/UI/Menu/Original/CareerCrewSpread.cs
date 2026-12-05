@@ -280,6 +280,47 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         }
     }
 
+    /// <summary>The row of the member or captive whose file lies open; none while the recruits show.</summary>
+    public override string? PickKey()
+    {
+        if (Career.Current is not { } state)
+        {
+            return null;
+        }
+
+        if (CaptivePick(state) is { } held)
+        {
+            return CaptiveRowPrefix + held.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (Pick(state) is not { } at)
+        {
+            return null;
+        }
+
+        _members.Reveal(at, state.Hands.Crew.Count, MemberPitch);
+        return MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A pilot's RAISEs, then FIRE, which asks first; a captive's RANSOM, RECRUIT and RELEASE.</summary>
+    public override IEnumerable<string> PickActions()
+    {
+        if (Career.Current is not { } state)
+        {
+            return Array.Empty<string>();
+        }
+
+        if (CaptivePick(state) is { } held)
+        {
+            int top = CaptiveTop(state) + (3 * held);
+            return Enumerable.Range(top, CaptiveControls.Length).Select(k => CareerPortPage.TradeRowPrefix + k.ToString(CultureInfo.InvariantCulture));
+        }
+
+        int at = Pick(state) ?? 0;
+        return Enumerable.Range(at * Skills.Length, Skills.Length).Select(s => CareerCrewPage.RaiseRowPrefix + s.ToString(CultureInfo.InvariantCulture))
+            .Append(CareerCrewPage.FireRowPrefix + at.ToString(CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Back closes the open choice, signing nothing, then the open file; otherwise it is the router's.</summary>
     public override bool Back()
     {

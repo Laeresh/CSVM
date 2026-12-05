@@ -5253,6 +5253,139 @@ public class OriginalLogbookTests
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void ThePadRule_OnZeppelin_AFocusesUpgrade_BReturnsToTheRow_AndBOnTheRowClosesOntoTheChart()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        string row = CareerZeppelinSpread.ModuleRowPrefix + "0", upgrade = CareerPortPage.ModuleRowPrefix + "0";
+        Assert.True(Row(shell, upgrade).Enabled);
+
+        PadPick(shell, row);
+        Assert.Equal(upgrade, shell.FocusedKey);
+        AssertBackChain(shell, row, OriginalScreen.CareerZeppelin);
+    }
+
+    [Fact]
+    public void ThePadRule_OnZeppelin_AGreyedUpgradeGoesOnToTheFirstLiveRepair_AndNoneLiveStaysOnTheRow()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.False(state.Voyage.Moored.Shipyard);
+        state.Zeppelin.WreckGasCells();
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+
+        // Away from a yard the hangar deck's UPGRADE is its only action and greys, so A stays on the row.
+        string deck = CareerZeppelinSpread.ModuleRowPrefix + "0";
+        PadPick(shell, deck);
+        Assert.False(Row(shell, CareerPortPage.ModuleRowPrefix + "0").Enabled);
+        Assert.Equal(deck, shell.FocusedKey);
+
+        // The shop's repair row: UPGRADE and the yard's repair grey, the shop's stays live; B comes back to the row pressed.
+        string shop = CareerZeppelinSpread.CellsRowPrefix + "1";
+        PadPick(shell, shop);
+        Assert.False(Row(shell, CareerPortPage.CellsYardKey).Enabled);
+        Assert.Equal(CareerPortPage.CellsQueueKey, shell.FocusedKey);
+        AssertBackChain(shell, shop, OriginalScreen.CareerZeppelin);
+    }
+
+    [Fact]
+    public void ThePadRule_OnAircraft_AFocusesBuy_OrSellOnTheSellPage_AndBReturnsToTheRow()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Press(shell, OriginalLogbookScreen.TabKey(5));
+        string item = CareerAircraftSpread.ItemRowPrefix + "1";
+        PadPick(shell, item);
+        string buy = CareerPortContent.AircraftLines(career, state, sell: false)[1].Key;
+        Assert.Equal("BUY", Row(shell, buy).Label);
+        Assert.Equal(buy, shell.FocusedKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(item, shell.FocusedKey);
+
+        Press(shell, CareerAircraftSpread.SellKey);
+        PadPick(shell, item);
+        string sell = CareerPortContent.AircraftLines(career, state, sell: true)[1].Key;
+        Assert.Equal("SELL", Row(shell, sell).Label);
+        Assert.Equal(sell, shell.FocusedKey);
+        AssertBackChain(shell, item, OriginalScreen.CareerAircraft);
+    }
+
+    [Fact]
+    public void ThePadRule_OnContracts_AFocusesAccept_AndBReturnsToTheOffer()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        string offer = CareerContractsPage.OfferRowPrefix + "1";
+        PadPick(shell, offer);
+        Assert.Equal(CareerContractsPage.AcceptKey, shell.FocusedKey);
+        AssertBackChain(shell, offer, OriginalScreen.CareerContracts);
+    }
+
+    [Fact]
+    public void ThePadRule_OnHangar_AFocusesQueueRepair_OrRefitWhileNoRepairQueues_AndBReturnsToThePlane()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        string plane = CareerHangarSpread.PlaneRowPrefix + "1", queue = CareerHangarPage.QueueRowPrefix + "1";
+        PadPick(shell, plane);
+        Assert.True(Row(shell, queue).Enabled, "the starter carries wear");
+        Assert.Equal(queue, shell.FocusedKey);
+
+        // Queued, the repair greys, so the next A goes on to REFIT.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.True(state.Workshop.QueuedForRepair(1));
+        PadPick(shell, plane);
+        Assert.Equal(CareerHangarPage.RefitRowPrefix + "1", shell.FocusedKey);
+        AssertBackChain(shell, plane, OriginalScreen.CareerHangar);
+    }
+
+    [Fact]
+    public void ThePadRule_OnCrew_AFocusesTheFilesFirstLiveAction_BReturnsToTheMember_ThenClosesTheFile()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        string member = CareerCrewSpread.MemberRowPrefix + "1";
+        Assert.NotEqual(CrewRole.Captain, state.Hands.Crew[1].Role);
+        PadPick(shell, member);
+        string fire = CareerCrewPage.FireRowPrefix + "1";
+        string expected = shell.Rows.FirstOrDefault(r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal) && r.Enabled)?.Key ?? fire;
+        Assert.Equal(expected, shell.FocusedKey);
+
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(member, shell.FocusedKey);
+        Assert.Contains(shell.Rows, r => r.Key == fire);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == fire);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+    }
+
+    // A click on `key`, which picks the row and leaves the focus on it, then the pad's A.
+    private static void PadPick(OriginalShell shell, string key)
+    {
+        Press(shell, key);
+        Assert.Equal(key, shell.FocusedKey);
+        shell.Step(new MenuCommands { Accept = true });
+    }
+
+    // B from the right page's action comes back to `row` on the same spread, then B there closes the spread onto the Chart.
+    private static void AssertBackChain(OriginalShell shell, string row, OriginalScreen spread)
+    {
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal((spread, row), (shell.Screen, shell.FocusedKey));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Null(shell.Dialog);
+    }
+
     // The Aircraft spread's table rows.
     private static System.Collections.Generic.List<OriginalRow> AircraftRows(OriginalShell shell) =>
         shell.Rows.Where(r => r.Key.StartsWith(CareerAircraftSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();

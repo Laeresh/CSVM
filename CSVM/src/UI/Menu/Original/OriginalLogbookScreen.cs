@@ -655,6 +655,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             (Page ?? Shelf)?.Activate(row);
         }
 
+        // A key's or a pad's pick goes on to the right page's action; a click only picks.
+        if (!_host.Press.Pointer && Page is { } page && page.ActionAfter(row, ShownRows()) is { } action)
+        {
+            _host.FocusKey(action);
+        }
+
         return null;
     }
 
@@ -666,7 +672,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return _guest.Back();
         }
 
-        if ((Tab == 0 && Chart.Skip()) || (Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
+        if ((Tab == 0 && Chart.Skip()) || BackToPick() || (Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
         {
             return true;
         }
@@ -1049,6 +1055,34 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         BuildRows(rows);
         Compose(rows, -1, new BoardLayers());
         Motion.Pin = pin;
+    }
+
+    // The rows as the shell sees them, the guest's greying included.
+    private List<OriginalRow> ShownRows()
+    {
+        var rows = new List<OriginalRow>();
+        BuildRows(rows);
+        return rows;
+    }
+
+    // Back from the right page to the picked row (CareerLogbookPage.BackTo).
+    private bool BackToPick()
+    {
+        // The focused key is read before the pick scrolls into view, which may shift the list's rows under the focus.
+        string focused = _host.FocusedKey;
+        if (Page?.PickKey() is not { } pick)
+        {
+            return false;
+        }
+
+        var rows = ShownRows();
+        if (CareerLogbookPage.BackTo(pick, rows.Find(r => r.Key == focused), rows) is not { } to)
+        {
+            return false;
+        }
+
+        _host.FocusKey(to);
+        return true;
     }
 
     // Leaves the career: onto the roster with the cursor on `gang`'s spine, else to the main menu. Leaving shuts the
@@ -1456,13 +1490,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     // The Aircraft spread's poses. Aircraft-buy is the port aid's shelf with the cash for its first plane, aircraft-used for its
-    // first used offer, picked. Aircraft-sell is the
+    // first used offer, picked. Aircraft-pad is aircraft-buy after a pad's A on the first line, the cursor on BUY.
+    // Aircraft-sell is the
     // prizes aid's capture on SELL, its waiting prize picked, as is prizes; aircraft-full presses that prize's KEEP on the full deck.
     private bool PoseAircraft(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        bool buy = page is "aircraft-buy" or "aircraft-used";
-        if (page is not ("aircraft-buy" or "aircraft-used" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (buy ? ":port" : ":prizes")))
+        bool buy = page is "aircraft-buy" or "aircraft-used" or "aircraft-pad";
+        if (page is not ("aircraft-buy" or "aircraft-used" or "aircraft-pad" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (buy ? ":port" : ":prizes")))
         {
             return false;
         }
@@ -1483,6 +1518,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (page == "aircraft-full" && CareerPortContent.AircraftLines(_career, state, sell: true).FirstOrDefault().KeepKey is { } keep)
         {
             spread.Activate(new OriginalRow(keep, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
+        if (page == "aircraft-pad")
+        {
+            _ = Activate(new OriginalRow(CareerAircraftSpread.ItemRowPrefix + "0", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
         }
 
         return true;
