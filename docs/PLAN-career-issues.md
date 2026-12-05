@@ -96,7 +96,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, co-op and Legends
 
-41. ☐ A downed co-op player with no relaunch gets a free camera (#480)
+41. ☑ A downed co-op player with no relaunch gets a free camera (#480)
 42. ☑ The co-op guest sees the full debrief (#481)
 43. ☐ The co-op guest picks which AI wingman's seat it takes (#482)
 44. ☐ A Legends briefing plays its narration and timed reveal (#474)
@@ -651,7 +651,35 @@ with no binding sees none.
 
 # Wave E, co-op and Legends
 
-## E41 ☐ A downed co-op player with no relaunch gets a free camera (#480)
+## E41 ☑ A downed co-op player with no relaunch gets a free camera (#480)
+
+**Landed.** The view a downed co-op player gets was two paths. A Legends (story) mission runs the
+campaign's co-op loss rule on every machine, a net guest's included: `CampaignDirector.OnPlayerDown`
+hands a downed seat's pane to `SpectateHandoff`, whose `SpectatorCamera` already follows a plane still
+up, flies free on any move key and locks back on with the target key. That path needed nothing. A
+contract sortie's guest did not: its last down (`CareerDirector.HoldDown`, the relaunch used, refused or
+expired) only held the wreck, leaving the pane on the crash camera. `HoldDown` now calls the session's
+`BeginSpectate`, the same `BeginCampaignSpectate` hand-off, so the guest watches its copy of the captain
+and gets the same free camera. The spectator is a local node with no reference to the wire, and the
+wreck stays pinned, so nothing it does reaches the host or the sortie. Binding (orchestrator default,
+open to the user): the spectator's existing camera map, a move key (WASD/QE, the left stick or the
+shoulders) to go free and the target key (`F`, pad `X`) to lock back onto the nearest plane up and step
+outward; no legend is drawn there today, so none was added. Files: `Session/Career/CareerDirector.cs`,
+`Launch/GameSession.cs`, `Flight/Camera/SpectatorCamera.cs` (a test seam, `KeysForTest`),
+`Testing/NetCoopCareerSuites.cs`, `Testing/CareerSuites.cs` (`Settle` made internal),
+`analysis/headless-limits.json` (a `headlessPhotos` entry), `analysis/engine-suite-weights.json`
+(`net-coop-career` measured 15 to 23 s alone, already release tier), `docs/architecture/Session.md`.
+The test is `net-coop-career`'s `FreeCamera` leg: after the spare's crash, the guest's pane follows its copy
+of the captain and the host's pane takes nothing; two seconds of the move keys (through `KeysForTest`, the
+in-process stand-in for the keyboard) free it 360 m off; the guest sends the same 42 payloads it sends
+in two idle seconds, and both directors' endings, the host's row for the guest's plane, the guest's report
+words, the enemies and the wrecks read the same before and after; the target key then locks it back,
+centred, onto a plane still up. With the `HoldDown` call removed the first check fails. A Legends guest's
+path is the campaign's, unchanged and not re-tested here.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A downed co-op player with no relaunch can switch to a free camera and back to following a
 plane; the camera sends nothing to the host.

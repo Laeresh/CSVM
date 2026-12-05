@@ -747,6 +747,7 @@ public partial class GameSession : Node3D
                 _career.LocalSeat = careerNet.LocalSeat;
                 _career.SeatAircraft = seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null;
                 _career.SwapSeat = SwapCareerSeat;
+                _career.BeginSpectate = BeginCampaignSpectate;
                 _career.SendWord = word => _wire.World?.SendCareerWord(word);
             }
         }
@@ -3856,8 +3857,8 @@ public partial class GameSession : Node3D
         Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) and {pinnedAllies} AI teammate(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
     }
 
-    // A co-op campaign human whose aircraft is lost while the others fly on uses the same
-    // hand-off Instant Action's last life runs, with the campaign's own loss rule deciding when.
+    // Instant Action's last-life hand-off, for a co-op campaign human lost while the others fly on.
+    // The campaign's loss rule decides when. A co-op career guest down with no relaunch left takes it too.
     private void BeginCampaignSpectate(FlightController pilot)
     {
         foreach (var rig in _rigs)
