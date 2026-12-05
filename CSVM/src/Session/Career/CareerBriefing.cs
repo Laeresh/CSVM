@@ -33,7 +33,12 @@ public static class CareerBriefing
         {
             spec.Job switch
             {
-                JobType.Defence => Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin."),
+                JobType.Defence => spec.OnTheWay switch
+                {
+                    DefenceKind.Crossing => Inv($"Ambush, threat {spec.Threat} of 5: raiders jump the flight over the open sea."),
+                    DefenceKind.Overland => Inv($"Ambush, threat {spec.Threat} of 5: raiders jump the flight over open country."),
+                    _ => Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin."),
+                },
                 JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
                 JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
                 JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),

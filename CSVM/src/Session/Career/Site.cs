@@ -130,6 +130,10 @@ internal sealed class Site
     /// <summary>Every target standing in the world. Read by the suites.</summary>
     internal IReadOnlyList<CareerTarget> Targets => _targets;
 
+    /// <summary>Each target where the placer stood it and where it stands, after a dump moved to clear ground (D31). Read
+    /// by the suites.</summary>
+    internal IReadOnlyList<(PlacedTarget Drawn, PlacedTarget Standing)> Moves { get; private set; } = Array.Empty<(PlacedTarget, PlacedTarget)>();
+
     /// <summary>The session's zeppelin runtime holding the sortie's hulls, found as each hull is armed; null before or without one.</summary>
     internal ZeppelinRuntime? Zeppelins { get; private set; }
 
@@ -243,9 +247,35 @@ internal sealed class Site
             Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
         }
 
-        // Our own dumps stand on one ground each, never across a yard's or a field's edge.
+        // Our own dumps stand on one ground each, never across a yard's or a field's edge. On a chapter world they stand
+        // clear of its painted rails, roads and water, and of the city's streets.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var chapter = gamez.Generated == null
+            ? ClearGround.Of(gamez, scene.Ground is { } city ? CityTraffic.Streets(gamez, city) : Array.Empty<CityTraffic.Run>()) : null;
+        double indexed = clock.Elapsed.TotalMilliseconds;
         var standing = gamez.Generated is { } grid && SupplyDump.Buildable(gamez)
-            ? SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default) : placement.Placed;
+            ? SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default)
+            : chapter != null ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, (x, z) => chapter.Clear(x, z, SupplyDump.PenReach), Ground!, CareerTunes.Default, ClearGround.DumpReach, spaced: true), Ground!, CareerTunes.Default)
+            : placement.Placed;
+        Moves = placement.Placed.Zip(standing).ToList();
+        if (chapter != null)
+        {
+            // The search runs once in the world build, under the loading screen, never in a flown frame.
+            Log.Info("core", $"career: clear ground indexed in {indexed:0} ms, dumps searched in {clock.Elapsed.TotalMilliseconds - indexed:0} ms");
+        }
+        for (int k = 0; k < standing.Count && chapter != null; k++)
+        {
+            var (from, to) = (placement.Placed[k].Position, standing[k].Position);
+            if (from != to)
+            {
+                Log.Info("core", $"career: {standing[k].Prefab} moved {new Vector2(to.X - from.X, to.Z - from.Z).Length():0} m from ({from.X:0},{from.Z:0}) {(standing[k].Prefab == MissionGenerator.FlakPrefab ? "with its dump" : "to clear ground")}");
+            }
+            else if (standing[k].Prefab != MissionGenerator.FlakPrefab && !chapter.Clear(to.X, to.Z, SupplyDump.PenReach))
+            {
+                Log.Info("core", $"career: {standing[k].Prefab} at ({to.X:0},{to.Z:0}) kept, no clear ground within {ClearGround.DumpReach:0} m");
+            }
+        }
+
         var clutter = parent.GetNodeOrNull<Node3D>("clutter");
         foreach (var placed in standing)
         {
@@ -274,7 +304,7 @@ internal sealed class Site
             Log.Warn("core", $"career: every strike target was dropped, the primary cannot be met");
         }
 
-        PlaceCrate(world, parent, scene, gamez);
+        PlaceCrate(world, parent, scene, gamez, standing, chapter);
         return $" + {_targets.Count} career targets{(Crate != null ? " and a crate to hook" : "")}";
     }
 
@@ -777,26 +807,39 @@ internal sealed class Site
         return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>(), placed.Site);
     }
 
-    // D31: a strike with a crate to hook stands it CrateOffset off its first site's first dump, along the dump's heading, on
-    // the ground. Every machine places it, so a co-op guest sees it.
-    private void PlaceCrate(AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez)
+    // D31: a strike with a crate to hook stands it by its first site's first dump on clear, flat, dry ground
+    // (ClearGround.CrateSpot). Every machine places it from the same world and spec, so a co-op guest sees it. Where no
+    // spot is clear, each machine drops its secondary alike.
+    private void PlaceCrate(AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, IReadOnlyList<PlacedTarget> placed, ClearGround? chapter)
     {
         if (!_director.Mission.Objectives.Any(o => o.Kind == ObjectiveKind.HookCrate)
-            || _targets.FirstOrDefault(t => t.Prefab != MissionGenerator.FlakPrefab && t.Site <= 0) is not { } dump
-            || SupplyDump.Crate(gamez, scene) is not { } crate)
+            || _targets.FirstOrDefault(t => t.Prefab != MissionGenerator.FlakPrefab && t.Site <= 0) is not { } dump)
         {
             return;
         }
 
         var holder = dump.Copy;
         var tunes = CareerTunes.Default;
-        // ponytail: the ground at the offset is not checked for water or a building; the placer's ring search is the upgrade.
-        var at = holder.Position + (holder.Basis * new Vector3(tunes.CrateOffset, 0f, 0f));
-        at.Y = Ground?.Sample(at.X, at.Z) is { } ground ? ground.Height : holder.Position.Y;
+        Func<float, float, bool> clear = chapter != null ? (x, z) => chapter.Clear(x, z, ClearGround.CrateReach)
+            : gamez.Generated is { } grid ? (x, z) => !GeneratedSettlements.TrackNear(grid, new Vector2(x, z), ClearGround.CrateReach) : (_, _) => true;
+        if (Ground is not { } probe
+            || ClearGround.CrateSpot(new Vector2(holder.Position.X, holder.Position.Z), new Vector2(holder.Basis.X.X, holder.Basis.X.Z).Normalized(), clear, probe, placed, tunes) is not { } spot)
+        {
+            _director.DropCrate();
+            Log.Info("core", $"career: no clear ground for the loose crate within {2f * tunes.CrateOffset:0} m of {KeyOf(dump)}, the strike has no crate");
+            return;
+        }
+
+        if (SupplyDump.Crate(gamez, scene) is not { } crate)
+        {
+            return;
+        }
+
+        var at = new Vector3(spot.X, probe.Sample(spot.X, spot.Y)?.Height ?? holder.Position.Y, spot.Y);
         crate.Position = at;
         parent.AddChild(crate);
         Crate = new CrateHook(crate, world, tunes);
-        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {tunes.CrateOffset:0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
+        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
     }
 
     // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team

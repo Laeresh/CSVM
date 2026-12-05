@@ -504,8 +504,10 @@ public class MissionGeneratorTests
         Assert.False(Crate(CareerSorties.Generate("C3", ContractBoard.FirstOffer(108), harvested, 1)!));
         Assert.True(Crate(CareerSorties.Generate("C3", ContractBoard.FirstOffer(1707), harvested, 1)!));
 
-        // career-crate-hook's seed: a far single-site strike on Hawaii with a crate.
-        var offer = ContractBoard.FirstOffer(136);
+        // career-crate-hook's seed: a far single-site strike on Hawaii with a crate, its dump drawn on clear ground. Seed 136
+        // rolls one too, but its dump is drawn in the shallows and moves 300 m.
+        Assert.True(Crate(CareerSorties.Generate("C3", ContractBoard.FirstOffer(136), harvested, 1)!));
+        var offer = ContractBoard.FirstOffer(2198);
         var crate = CareerSorties.Generate("C3", offer, harvested, 1)!;
         Assert.Equal(("C3", JobType.Strike), (offer.Chapter, offer.Job));
         Assert.Null(crate.Zeppelin);
