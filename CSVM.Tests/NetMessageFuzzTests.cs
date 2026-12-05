@@ -203,6 +203,7 @@ public sealed class NetMessageFuzzTests
     // A guest's lobby first, holding what arrives before a session binds, then the guest session it
     // replays into and every payload again. The join's own two readers reach this session's seats.
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_lobby_and_the_guest_session_behind_it_take_every_payload_and_keep_their_seats_in_range()
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(FuzzSeed));
