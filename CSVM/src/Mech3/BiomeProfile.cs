@@ -90,6 +90,8 @@ public sealed record BiomeProfile
 
     public required GroundEdgeTune GroundEdges { get; init; }
 
+    public required RockFaceTune RockFace { get; init; }
+
     public required ShallowsTune Shallows { get; init; }
 
     public required SurfTune Surf { get; init; }
@@ -381,6 +383,24 @@ public sealed record BiomeProfile
         public required float Metres { get; init; }
         public required float Noise { get; init; }
         public required float Fade { get; init; }
+    }
+
+    /// <summary>How a rock face breaks up into a frayed edge, ledges and talus (<see cref="Mech3.RockFace"/>, whose keys
+    /// docs/architecture/Mech3.md lists). A <see cref="CutMetres"/> of 0 draws rock as <see cref="GroundEdgeTune"/> alone.</summary>
+    public sealed record RockFaceTune
+    {
+        public required float CutMetres { get; init; }
+        public required float Fray { get; init; }
+        public required float FrayMetres { get; init; }
+        public required float LedgeHeight { get; init; }
+        public required float BenchShare { get; init; }
+        public required float BenchKeep { get; init; }
+        public required float KnotMetres { get; init; }
+        public required float LipShade { get; init; }
+        public required float LipTilt { get; init; }
+        public required float TalusMetres { get; init; }
+        public required string TalusTexture { get; init; }
+        public required float TalusPerHa { get; init; }
     }
 
     /// <summary>The sea's shallows. Its vertex tint lightens to white within <see cref="NearMetres"/> of the coast and over a

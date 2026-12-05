@@ -21,6 +21,9 @@ public sealed class ForestCover
     // The open floor's least cover: about one lone tree in two hectares.
     private const float LoneTrees = 0.002f;
 
+    // The cover a rock face's bench keeps: scattered trees on a ledge of scrub.
+    private const float BenchKeep = 0.12f;
+
     private static readonly ConditionalWeakTable<GeneratedWorld.Grid, ForestCover?> Covers = new();
 
     private readonly GeneratedWorld.Grid _grid;
@@ -519,10 +522,16 @@ public sealed class ForestCover
         }
         if (clear <= 0f)
             return 0f;
-        // Rock ground is whole 64 m quads: its edge is wobbled by noise, and trees thin across a margin of it.
-        var (wx, wz) = Wobble(x, z);
-        if (_grid.RockAt(wx, wz))
+        // Rock ground is whole 64 m quads: its edge is wobbled by noise, and trees thin across a margin of it. A rock face
+        // keeps them off the rock it draws, its ledges' benches left to them.
+        var (wx, wz) = _grid.Face == null ? Wobble(x, z) : (x, z);
+        if (_grid.Face?.RockAt(x, z) ?? _grid.RockAt(wx, wz))
             return 0f;
+        if (_grid.Face is { } face && face.RockWithin(x, z, face.Tune.TalusMetres))
+        {
+            // A bench holds a few trees, never a stand, and the upper talus is open scree.
+            clear *= face.Outer(x, z) >= 0f ? BenchKeep : Math.Clamp(2f * (1f - face.TalusShare(x, z)), 0f, 1f);
+        }
         return clear * Mathf.Lerp(1f, _t.RockKeep, SmoothStep(0f, 0.75f, RockMargin(x, z)));
     }
 
@@ -533,13 +542,17 @@ public sealed class ForestCover
     // at a radius the noise varies. A share, not a yes, so the thinning and the canopy surface fade with no quad edge.
     private float RockMargin(float x, float z)
     {
-        var (wx, wz) = Wobble(x, z);
+        var face = _grid.Face;
+        var (wx, wz) = face != null ? (x, z) : Wobble(x, z);
         float m = _t.RockMargin * (0.4f + (1.2f * Noise(x / 70f, z / 70f, _seed + 43)));
+        // A face's own outline is frayed already, so it is read unwobbled, and only where a rock quad is near.
+        if (face != null && !face.RockWithin(x, z, m))
+            return 0f;
         int hits = 0;
         for (int k = 0; k < 8; k++)
         {
-            float a = k * MathF.PI / 4f;
-            hits += _grid.RockAt(wx + (m * MathF.Cos(a)), wz + (m * MathF.Sin(a))) ? 1 : 0;
+            float a = k * MathF.PI / 4f, px = wx + (m * MathF.Cos(a)), pz = wz + (m * MathF.Sin(a));
+            hits += (face != null ? face.Outer(px, pz) >= 0f : _grid.RockAt(px, pz)) ? 1 : 0;
         }
         return hits / 8f;
     }

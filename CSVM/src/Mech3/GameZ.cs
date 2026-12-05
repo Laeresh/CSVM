@@ -986,6 +986,10 @@ public sealed class GameZPolygonPass
 {
     public int MaterialIndex = -1;
     public List<Vector2>? UvCoords;
+
+    /// <summary>The pass's own vertex alpha per corner, over the polygon's vertex colours; null keeps theirs. A
+    /// generated world's scree fades by it under its picture's alpha cutout.</summary>
+    public List<float>? Alphas;
 }
 
 public sealed class GameZMaterial

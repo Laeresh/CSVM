@@ -1373,7 +1373,7 @@ void light() {{
     // authored value once rather than squaring it.
     // ⚠ flagColors is per polygon, never an instance tint: the no_clutter flag varies WITHIN a mesh.
     private static void EmitPolygon(SurfaceTool st, GameZMesh mesh, GameZPolygon poly, Vector3 offset,
-        List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null)
+        List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null, List<float>? alphas = null)
     {
         int n = poly.VertexIndices.Count;
         if (n < 3)
@@ -1384,20 +1384,20 @@ void light() {{
             {
                 // alternate winding so all triangles of the strip face the same way
                 if ((i & 1) == 0)
-                    EmitTriangle(st, mesh, poly, i, i + 1, i + 2, offset, uvs, flatColorRestated, flagColors, uv2);
+                    EmitTriangle(st, mesh, poly, i, i + 1, i + 2, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
                 else
-                    EmitTriangle(st, mesh, poly, i, i + 2, i + 1, offset, uvs, flatColorRestated, flagColors, uv2);
+                    EmitTriangle(st, mesh, poly, i, i + 2, i + 1, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
             }
         }
         else
         {
             for (int i = 1; i + 1 < n; i++)
-                EmitTriangle(st, mesh, poly, 0, i, i + 1, offset, uvs, flatColorRestated, flagColors, uv2);
+                EmitTriangle(st, mesh, poly, 0, i, i + 1, offset, uvs, flatColorRestated, flagColors, uv2, alphas);
         }
     }
 
     private static void EmitTriangle(SurfaceTool st, GameZMesh mesh, GameZPolygon poly, int a, int b, int c,
-        Vector3 offset, List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null)
+        Vector3 offset, List<Vector2>? uvs, bool flatColorRestated = false, bool flagColors = false, Vector2? uv2 = null, List<float>? alphas = null)
     {
         Vector3 Pos(int corner) => mesh.Vertices[poly.VertexIndices[corner]] - offset;
         // flat normal fallback for polygons without normal data
@@ -1414,11 +1414,15 @@ void light() {{
                     normal = mesh.Normals[ni].Normalized();
             }
             st.SetNormal(normal);
-            st.SetColor(flagColors
+            var color = flagColors
                 ? poly.NoClutter ? FlaggedColor : ClearColor
                 : !flatColorRestated && poly.VertexColors != null && corner < poly.VertexColors.Count
                     ? poly.VertexColors[corner]
-                    : Colors.White);
+                    : Colors.White;
+            // An overlay pass's own alpha (GameZPolygonPass.Alphas) replaces the corner's.
+            if (alphas != null && corner < alphas.Count)
+                color.A = alphas[corner];
+            st.SetColor(color);
             if (uvs != null && corner < uvs.Count)
                 st.SetUV(uvs[corner]);
             if (uv2 is { } second)
@@ -2309,7 +2313,8 @@ void light() {{
                 && materialIndex >= 0 && materialIndex < _gamez.Materials.Count && Ground.Paints(_gamez.Materials[materialIndex].TextureName);
             foreach (var poly in polys)
                 EmitPolygon(st, mesh, poly, offset, PassUvs(poly, pass),
-                    _gamez.VertexColorsRestateMaterialColor(poly, materialIndex), DebugClutterFlag, floor ? Ground!.Uv2Of(node, poly) : null);
+                    _gamez.VertexColorsRestateMaterialColor(poly, materialIndex), DebugClutterFlag, floor ? Ground!.Uv2Of(node, poly) : null,
+                    pass > 0 ? poly.OverlayPasses![pass - 1].Alphas : null);
             // Wrapping is what produces the hairline seams on a surface mapped once (see ClampFor).
             var (clampUv, edgeClamp) = ClampFor(UvAxesWithinUnitSquare(polys, pass), scroll);
 

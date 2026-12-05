@@ -79,7 +79,9 @@ kept below the zenith.
      carved the ground (hills, highlands, breaks, a butte, parallel ridges), so flat tiles never turn. A rule on whole
      64 m quads draws hard polygons wherever the threshold crosses a gentle slope; the desert hides this because its rock
      lies only on walls steep everywhere. A field that rock should mark in bands names where (`ParallelRidges.Rock`), and
-     a high `rock_slope` with ragged `ground_edges` keeps the rest off.
+     a high `rock_slope` with ragged `ground_edges` keeps the rest off. A biome whose rock stands as faces in its forest
+     turns on `rock_face` (`RockFace`, appalachia's sandstone): the quads at rock are cut finer, the outline frays off
+     the quads, a face breaks into uneven ledges with narrow benches of scrub, and open talus with its stones lies below.
    - A landlocked biome still names a beach; keep the land well over `beach_top` everywhere, deepest cut included.
    - A recipe's `OVERLAYS` draw on generators seeded after its groups, so a group added after them moves their bytes.
      Borrow a picture rather than add a group to a recipe that has overlays.

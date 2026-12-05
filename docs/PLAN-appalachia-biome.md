@@ -227,7 +227,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☑ Inland water: the river, the creeks and a lake level
 6. ☑ The rail line
 23. ☑ A rail across the Plains and the desert
-24. ☐ The sandstone's look: soft edges, talus and ledges
+24. ◐ The sandstone's look: soft edges, talus and ledges
 25. ◐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
 
 ### Wave C, the forest
@@ -801,33 +801,76 @@ any golden shot over a railed seed change: this item replaces the "other biomes 
 for those two, and Career-Mode is told before it lands, since its ports and sorties stand on those
 worlds. A site, a pad's approach or a zeppelin mooring placed before the rail must not end up in a
 cutting. The many-seed sweeps live in the release tier, which a `Tier!=Release` run does not include.
-## B24 ☐ The sandstone's look: soft edges, talus and ledges
+## B24 ◐ The sandstone's look: soft edges, talus and ledges
 
-**Goal.** A sandstone face reads as broken rock standing out of forest: ledges and joints in place of
-one striped sheet, a ragged edge that trees and brush grow into, talus at the foot, and no straight or
-stepped edge at any 3D Scenery setting (decision 37).
+**Landed, the user's verdict owed.** A sandstone face is its own piece of ground (`RockFace.cs`),
+turned on by the profile group `rock_face`, which the other three profiles carry at zero.
+- **The outline leaves the quads.** A 64 m quad the rock's outline crosses is cut into cells of
+  `cut_metres` (21 m, three a side), and the outline is frayed by noise (`fray`, `fray_metres`), so
+  no drawn run of it follows a quad line for more than 66 m on seeds 1 and 2. This holds at every 3D
+  Scenery setting, since it is ground and not trees.
+- **A face breaks into ledges.** Tiers of unequal height (0.5 to 2.1 times `ledge_height`, 15 m)
+  step at knots every `knot_metres` along the strike and pinch out on a quarter of them, so bands
+  never run parallel for long. A share of knots (`bench_keep`) carries a narrow bench
+  (`bench_share` of the tier) drawn as rock under a scrub fringe; the forest keeps a bench to 0.12 of
+  its cover, so a bench holds a few trees and never a stand.
+- **The rock is mapped on a tilted plane down the fall.** `RockFace.Fall` picks, per quad, which of the
+  strike's four headings the land drops along, and `RockFace.Map` projects on a 45-degree plane facing
+  that way, so the picture's stretch stays between 1 and 1.41 within a heading and 2.13 at worst on
+  seed 1. A riser's lip is shaded and tilted (`lip_shade`, `lip_tilt`) for the low sun.
+- **Talus lies below a face.** For `talus_metres` (48 m) below a face the ground shows a tiling scree
+  picture (`appalachia_talus_scree`, from `appalachia_scree.py`) on the same map. The fade travels
+  as vertex alpha (`GameZPolygonPass.Alphas`) and the picture's stone-sized noise alpha cuts it out,
+  so the talus ends in stones. Stones stand on it at `talus_per_ha`, and the forest opens over its
+  upper half.
 
-**Evidence (confidence: lead-only).** The faces are ground pictures laid on 64 m quads where the slope
-passes a limit (B3, A2), so a face's outline follows the quad grid. C8's forest thins along rock by a
-soft margin (`ForestCover.RockMargin`), which hides the outline under Near and above; under Off the
-stand-ins thin from 150 m and the outline shows as olive strips with stepped edges
-(`Z:\CSVM\.scratchKeep\appalachia-brief\c8\frames\off-valley1.png`, the near flank). The user judged
-the gap walls on `extreme-gap1.png` in the same folder. Decision 23 foresaw a fade layer over the
-ground squares.
-<TODO: how a quad takes its rock picture and where a blend between two ground pictures could be drawn
-(the ground shader's inputs, a second layer, or a decal mesh as the track is); what talus needs
-(B3's stones, a scree picture, or models)>
+**What later items read.**
+- A texture coordinate cannot be laid along a fade that is interpolated over uncut 64 m triangles:
+  a strip mapped that way smears along whatever direction the fade changes slowly. Carry a fade as
+  vertex alpha under a tiling picture's own alpha.
+- Within a face's reach (two quads) no rock-edge strip is drawn; the cut outline and the talus draw
+  that border. Elsewhere the edge strips are as before.
+- `GameZPolygonPass.Alphas` is null for every pass but the scree's, and `SceneBuilder.EmitTriangle`
+  then keeps the polygon's own vertex alpha, so chapters draw as before.
+- The ground mesh on seed 1 grows from 251,554 to 396,268 triangles and the overlays from 103,613
+  to 163,305; seed 2 stands at 434,459 and 173,471. `cut_metres` rounds to whole cells a side, so the
+  next cheaper step is 32 m (two cells), at half the outline's resolution. The overlay draws one
+  more material.
+- The forest's open share rises on worlds with much rock: `ForestCoverTests` bounds it at 0.46,
+  set from seed 7's measured 0.454 with the earlier bound's margin.
+- A face changes trees and stones near it, never heights: the solved heights of seeds 1 and 2 hash
+  as before.
 
-**Approach.** Blend rock into the forest floor across a noise-shaped band and not at a quad's edge.
-Break a large face into ledges with forest on the benches between. Lay talus below a face: a scree
-ground with stones thinning downslope. Give the faces relief the low sun can read. Show it at the gap
-walls and on a flank, under Extreme and under Off.
+**Verified.** On the merged tree the default unit tier passes (10,173) with the release tier of the
+generated-world, forest, model, island and career classes (31), and the engine suites
+`generated-models`, `career-zeppelin-heights` and `career-worlds` with no engine error. The 189-line
+mesh hash is identical to the rail follow-ups' landing on every line, so the Plains, the desert and
+the islands did not move, and their frames before and after are identical. `RockFaceTests` holds that
+only this profile draws faces, the outline off the quad lines, talus below a face, trees off the drawn
+rock with the benches held, and the map's stretch at 2.25 or less. The solved heights of this
+biome's seeds 1 and 2 hash as before.
 
-**Model recommendation.** high.
+**Open.**
+- The user has judged none of it. The pictures are `gap.jpg`, `flank.jpg`, `close.jpg`, `talus.jpg`
+  and `original.jpg`, with the earlier rounds beside them.
+- The rock under Enhanced is olive and fairly dark, not pale sandstone; the rock picture itself was
+  not retuned.
+- From 60 m the talus reads as large pale blotches more than as stones, soft at grazing angles, and
+  under original graphics the blotches are coarse.
+- Where the talus reaches a 64 m quad edge outside its two-quad reach it can end on a straight line.
+- A straight seam shows where `Fall` flips between neighbouring quads, at a crest, a gap corner or on
+  flat ground.
+- Seed 2's ground mesh is 434,459 triangles; the cost on the Deck is not measured (G20).
+- Not seen in motion, on the Deck or in the headset.
 
-**Verify.** A montage of both gap walls and a flank's outcrop against the brief's pictures, under
-Extreme and Off, with the present frames beside it; the other biomes' meshes byte-identical; the
-forest's tests; the user's verdict.
+**Original approach (kept for reference).** Blend rock into the forest floor across a noise-shaped
+band and not at a quad's edge. Break a large face into ledges with forest on the benches between. Lay
+talus below a face: a scree ground with stones thinning downslope. Give the faces relief the low sun
+can read. Show it at the gap walls and on a flank, under Extreme and under Off. Five rounds changed
+this: benches of half a face with full trees read as thinned forest, so benches became narrow rock
+with a scrub fringe; a top-down map streaked on steep ground, so the rock is mapped on a tilted plane
+down the fall; and a talus strip mapped along its fade smeared, so the talus became a tiling picture
+cut out by alpha.
 
 **⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it. The
 forest's rock margin reads where rock stands, so a changed rock mask moves trees. Rock
