@@ -989,14 +989,14 @@ and nothing else: the player's music level is the Music bus's gain (`Utils/Audio
 selection rules, the fade rates and the tracks that ship with no trigger are docs/org/music.md.
 
 ## src/Mech3/MissionRadio.cs
-The mission radio queue, the flat Voice channel beside `MusicPlayer` and `WorldSounds`' 3D emitters.
-`Cue(name)` queues an objective callout (a radio definition or a VO dialogue chain) and returns its
-line count, 0 for a name this channel does not own. `Speak(name, rng, speakerId)` queues a combat
-voice line on the same queue without the cue delay; `IsSpeaking(speakerId)` answers the voice gate
-whether that pilot's own line still holds the channel. One call speaks at a time: a chain runs back
-to back, a later call queues behind rather than cutting in, `Cancel` is `STOP_QUEUED_SOUNDS`, and a
-call waiting past its `QUEUE` tolerance is dropped. `LateBy` (a guest's catch-up) joins a call where the host's is, through `LateStart.cs`. Streams come from `WorldSounds.StreamFor`. Cue
-delay: docs/formats/objectives.md; the queue, classes and tolerance: docs/formats/sounds.md.
+The flat Voice channel beside `MusicPlayer` and `WorldSounds`' emitters. `Cue(name)` queues an
+objective callout (a radio line or a VO chain) and returns its line count, 0 for a name it does not
+own; `Speak` queues a combat line without the cue delay, and `IsSpeaking` answers the voice gate.
+One call speaks at a time, every line (a chain's too) starting `QueueGapSeconds` after the last
+stopped; `Cancel` is `STOP_QUEUED_SOUNDS`, a call reached past its `QUEUE` deadline is dropped, and
+`Idle` says the channel is at rest. `LateBy` joins a guest's late call where the host's
+is, via `LateStart.cs`. Streams: `WorldSounds.StreamFor`. Cue delay: docs/formats/objectives.md;
+the queue, classes and tolerance: docs/formats/sounds.md.
 
 ## src/Mech3/LateStart.cs
 Engine-free: where a run of back-to-back clips stands once started a given time late, as the clip

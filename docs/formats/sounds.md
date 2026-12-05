@@ -71,9 +71,13 @@ VO, 85 s for C5/M04's. The parser (`FUN_00592c90`) reads the key into the defini
 and then **adds 0.3 s**; a definition with no `QUEUE` key keeps that field's initial **5.0 s**.
 `QPRIORITY` writes a 3-bit priority (bits 10–12) over the file header's `DEFAULT_QUEUE_PRIORITY 3`,
 on three definitions in `c3m05` and nowhere else; ⚠ which direction is more urgent is undecoded, so
-nothing reads it. ⚠ The tolerance is a wait rule, not a deadline on the cue's own 1 s start delay:
-charging the delay against it drops every 0.5 s bark before it can speak. The cue delay and the
-`STOP_QUEUED_SOUNDS` cancellation are [objectives.md](objectives.md).
+nothing reads it. ⚠ The tolerance is a deadline on the queue clock, not a budget of busy time:
+`FUN_00593a70` stamps the item `clock + wait` (item `+0x38`) the moment it is queued, and the pump
+drops it once the clock reaches the stamp (`clock >= stamp`, the `FCOMP` at 0x00593283 with the
+`JZ` at 0x0059328b), whether the channel was speaking, in its gap, or idle.
+`MissionRadio` starts that clock when a call's own start delay has run out, since the cue delay is
+the remake's model of when a cue reaches the queue. The cue delay and the `STOP_QUEUED_SOUNDS`
+cancellation are [objectives.md](objectives.md).
 
 ⚠ **There is one queue, and combat voice speaks on it.** A combat line's play call
 (`FUN_004afc90`, reached from the talker gate `FUN_004afd00`) is `FUN_00593590(def, 1.0)`, which
@@ -82,10 +86,41 @@ definition's queued bit (flag word `+0x0c`, bit `0x200`, the `QUEUE` key) routes
 `FUN_00593a70`, which builds a queue item stamped `now + wait` and inserts it into the single
 global list `DAT_00639eac`. The pump `FUN_00593110` holds one item on air at a time
 (`DAT_00639eb4`), starts the next only after the current voice stops plus 0.3 s, and skips an item
-whose stamp has passed. The position pointer is null on this path, so a combat line is flat, never
+whose stamp the clock has reached. The position pointer is null on this path, so a combat line is flat, never
 placed at the speaker. The remake's `MissionRadio` is that queue: objective cues enter it through
-`Cue` with their 1 s delay, and combat lines through `Speak` with none. ⚠ The 0.3 s gap between
-items is not modelled; `MissionRadio` starts a waiting call on the step after the last line ends.
+`Cue` with their 1 s delay, and combat lines through `Speak` with none.
+
+⚠ **Every line ends in 0.3 s of silence, a chain's own lines included.** When the pump finds the
+voice on air stopped (`FUN_00593c90` returns 0), it frees the item and sets the earliest next start
+to the queue clock plus 0.3 (`_DAT_00639eb8 = _DAT_00639ea8 + [0x006034ac]`, 0x0059322a, the float
+`0x3e99999a`), and selects nothing before that clock. The pump does not ask why the voice stopped;
+in the remake a line only ever stops by running out, since `MissionRadio.Stop` is a teardown that
+clears the gap with everything else. A chain is no single
+item: the group player (`FUN_0059a5d0`, ticked from the pump through `FUN_0059a970`) plays each line
+through `FUN_00593590`, so each `QUEUE` line becomes its own queue item, and the gap falls between
+the lines of one chain exactly as between two calls. The group player queues a whole chain in one
+frame: an entry waits for the line before it to stop only under `PLAY_SOLO` (entry `+0xc`, copied
+to the instance's bit `0x20`, read by `FUN_0059a7d0`) or after a `DELAY_PLAY` time (entry `+4`),
+and the group parser `FUN_00599f70` reads both, but `sounds.zrd` authors neither. So a call raised
+during a chain queues behind all of it, as `MissionRadio` has it. ⚠ What the remake does not keep:
+each of the chain's items carries its own `QUEUE` deadline from that frame, so a line behind more
+than its tolerance of speech drops alone, where `MissionRadio` judges a chain once, at its start.
+`STOP_QUEUED_SOUNDS` (`FUN_005920f0`) walks only
+the waiting list, never the item on air, so it neither cuts a line nor skips the gap; `QPRIORITY`
+(bits 10 to 12, compared by the insert at 0x00593b50) only places an item in the list, and nothing
+preempts the line on air. An item whose stamp the clock has reached is not removed silently: the pump puts it
+on air unplayed, frees it a step later, and charges it the same 0.3 s. `MissionRadio` drops a stale
+call likewise only on reaching it, and opens the gap for it.
+
+⚠ **The pause screen does not stop the queue.** The queue clock advances by the frame step whenever
+the pump's second argument is set, and every caller passes `DAT_0071d558 == 0`: the mission frame
+(0x004a0276), the pause screen's frame `0x004a1510` (it updates the dialog the open method
+`0x004a13f0` stored at `+0x8`, 0x004a14cd) at 0x004a152a, and the load screen's at 0x004a207e. The
+same flag holds `FUN_0045e410`'s timers; its meaning is undecoded. So under the pause screen the
+voice on air plays on and the queue keeps moving. ⚠ The remake differs: `MissionRadio` steps on the
+mission step, which stops under the pause sheet, while its player is not paused. The line on air
+plays out under the sheet, and after the resume the channel stays silent for what was left of it.
+
 While an item is on air the engine slots of every aircraft duck ([vehicle.md](vehicle.md), "A
 voice line ducks every engine").
 

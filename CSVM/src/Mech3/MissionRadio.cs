@@ -28,6 +28,11 @@ public sealed partial class MissionRadio : Node
     /// key and then adds this.</summary>
     public const float ToleranceBias = 0.3f;
 
+    /// <summary>Seconds of silence after every line, and after every call dropped as stale, before
+    /// the next may start. A chain's lines are spaced too: the library queues each as its own item
+    /// (docs/formats/sounds.md).</summary>
+    public const float QueueGapSeconds = 0.3f;
+
     /// <summary>The speaker id of a call no pilot owns (every objective callout), which
     /// <see cref="IsSpeaking"/> answers false for.</summary>
     public const int NoSpeaker = -1;
@@ -40,6 +45,7 @@ public sealed partial class MissionRadio : Node
 
     private RadioCall? _onAir;
     private float _lineLeft;
+    private float _gapLeft;
 
     public MissionRadio(IReadOnlyDictionary<string, SoundDef> defs,
         IReadOnlyDictionary<string, SoundGroup> groups,
@@ -86,6 +92,11 @@ public sealed partial class MissionRadio : Node
 
     /// <summary>How many calls are waiting for the channel.</summary>
     public int Pending => _queue.Count;
+
+    /// <summary>Whether the channel is at rest: nothing is on air, waiting, left in a chain, or in a
+    /// gap.</summary>
+    public bool Idle => _lineLeft <= 0f && _gapLeft <= 0f && _queue.Count == 0
+        && (_onAir == null || _onAir.Next >= _onAir.Lines.Count);
 
     /// <summary>Queues one cue and returns how many lines it will speak, or 0 when the name is not
     /// a radio cue at all. A cue naming a positional or music definition returns 0 so the caller
@@ -170,16 +181,28 @@ public sealed partial class MissionRadio : Node
     /// the mission layer.</summary>
     public void Tick(float dt)
     {
-        bool busy = _lineLeft > 0f;
-        Age(dt, busy);
-        if (busy)
+        Age(dt, _lineLeft > 0f || _gapLeft > 0f);
+        if (_lineLeft > 0f)
         {
             _lineLeft -= dt;
+            if (_lineLeft <= 0f)
+            {
+                _gapLeft = QueueGapSeconds;
+            }
+
             return;
         }
 
-        // A chain is one call: its remaining lines follow back to back, since the delay the data
-        // authors is per cue and nothing in it spaces the lines of one script.
+        if (_gapLeft > 0f)
+        {
+            _gapLeft -= dt;
+            if (_gapLeft > 0f)
+            {
+                return;
+            }
+        }
+
+        // A chain is one call: its remaining lines follow after the same gap as separate calls.
         if (_onAir != null && StartNextLine(_onAir))
         {
             return;
@@ -193,6 +216,15 @@ public sealed partial class MissionRadio : Node
 
         var call = _queue[0];
         _queue.RemoveAt(0);
+        if (call.Waited >= call.Tolerance)
+        {
+            // The library drops a stale item only on reaching it, and charges it the gap.
+            Dropped++;
+            _gapLeft = QueueGapSeconds;
+            Log.Debug("sound", $"radio dropped cue={call.Cue} waited={call.Waited:0.#}s");
+            return;
+        }
+
         if (StartNextLine(call))
         {
             _onAir = call;
@@ -207,6 +239,7 @@ public sealed partial class MissionRadio : Node
         _queue.Clear();
         _onAir = null;
         _lineLeft = 0f;
+        _gapLeft = 0f;
     }
 
     public override void _Ready() => AddChild(_player);
@@ -260,11 +293,17 @@ public sealed partial class MissionRadio : Node
     }
 
     // Starts the call's next playable line, skipping lines whose WAV never decoded. False once the
-    // call has nothing left to say.
+    // call has nothing left to say. A late call joining in the host's gap waits out its rest first.
     private bool StartNextLine(RadioCall call)
     {
-        double offset = call.Late ? SkipOverdue(call) : 0.0;
+        var (offset, gapLeft) = call.Late ? SkipOverdue(call) : (0.0, 0.0);
         call.Late = false;
+        if (gapLeft > 0.0)
+        {
+            _gapLeft = (float)gapLeft;
+            return true;
+        }
+
         while (call.Next < call.Lines.Count)
         {
             string line = call.Lines[call.Next++];
@@ -287,55 +326,58 @@ public sealed partial class MissionRadio : Node
         return false;
     }
 
-    // A late call's overdue is how far past its delay it starts. The lines inside it are skipped,
-    // and the offset into the next one is returned.
-    private double SkipOverdue(RadioCall call)
+    // A late call's overdue is how far past its delay it starts. The lines the host already said are
+    // skipped. Returns the offset into the next line, or the gap left before it when the overdue
+    // lands in the silence after a line.
+    private (double Offset, double GapLeft) SkipOverdue(RadioCall call)
     {
         var lengths = new List<double>(call.Lines.Count - call.Next);
+        var held = new List<double>(lengths.Capacity);
         for (int i = call.Next; i < call.Lines.Count; i++)
         {
-            lengths.Add(_stream(call.Lines[i]) is { } s && _defs.ContainsKey(call.Lines[i]) ? s.GetLength() : 0.0);
+            double length = _stream(call.Lines[i]) is { } s && _defs.ContainsKey(call.Lines[i]) ? s.GetLength() : 0.0;
+            lengths.Add(length);
+
+            // A line that never decoded is skipped on the spot: it holds the channel for no time
+            // and leaves no gap.
+            held.Add(length > 0.0 ? length + QueueGapSeconds : 0.0);
         }
 
-        var (index, offset) = LateStart.Into(lengths, -call.Delay);
+        var (index, into) = LateStart.Into(held, -call.Delay);
+        double gapLeft = 0.0;
+        if (index < held.Count && into >= lengths[index])
+        {
+            (index, into, gapLeft) = (index + 1, 0.0, held[index] - into);
+        }
+
         for (int i = 0; i < index; i++)
         {
             SkippedLate += lengths[i] > 0.0 ? 1 : 0;
         }
 
         call.Next += index;
-        return offset;
+        return (into, gapLeft);
     }
 
-    // ⚠ The tolerance clock runs only while the channel is busy: QUEUE is how long a line will wait
-    // for a channel someone else holds, not a deadline on its own start delay. Age a call while it
-    // is merely serving that delay and every 0.5 s combat bark is dropped before it can speak.
+    // ⚠ QUEUE is a deadline, not a busy-time budget. The library stamps an item when it is queued and
+    // drops it once the clock passes the stamp, channel busy or not. Here a call counts as queued
+    // once its start delay has run out.
     private void Age(float dt, bool busy)
     {
-        for (int i = _queue.Count - 1; i >= 0; i--)
+        foreach (var call in _queue)
         {
-            var call = _queue[i];
             call.Delay -= dt;
-            if (!busy)
-            {
-                continue;
-            }
 
             // A late call is not overdue while the channel is held: the host's copy waited too.
-            if (call.Late)
+            if (busy && call.Late)
             {
                 call.Delay = Math.Max(0f, call.Delay);
             }
 
-            call.Waited += dt;
-            if (call.Waited <= call.Tolerance)
+            if (call.Delay <= 0f)
             {
-                continue;
+                call.Waited += dt;
             }
-
-            _queue.RemoveAt(i);
-            Dropped++;
-            Log.Debug("sound", $"radio dropped cue={call.Cue} waited={call.Waited:0.#}s");
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Hud;
@@ -147,7 +148,9 @@ internal static class CampaignHudSuites
         "the mission radio queue over the first story mission's own callout vocabulary: every "
         + "wake/complete cue the mission authors is a queued radio line or a chain of them and "
         + "none is a positional definition, a chain speaks all of its lines in order, a second "
-        + "cue queues behind the one speaking instead of cutting in, the whole queue drains "
+        + "cue queues behind the one speaking instead of cutting in, every line after the first "
+        + "starts 0.3 s after the previous one stopped, a QUEUE 0.5 bark queued with 0.25 s of a "
+        + "line left plays and one queued with 0.6 s left drops, the whole queue drains "
         + "without starting a positional player, STOP_QUEUED_SOUNDS drops a call that has "
         + "not begun, a line queued for a named speaker reports that one speaker as talking "
         + "for its length and nobody else, and a subtitle captions the line on air by its WAV "
@@ -180,7 +183,12 @@ internal static class CampaignHudSuites
                 $"{mission.MissionFolder} authors no chain/line pair to A/B (chain={chainCue} line={lineCue})");
         }
 
-        ctx.ExtraPrewarmSoundNames = cues;
+        // A few combat barks (QUEUE 0.5) besides, for the deadline check. The id sets carry WAVs;
+        // several named ones do not (docs/formats/combat-voice.md).
+        var barks = defs.Values
+            .Where(d => d.Queued && d.QueueSeconds is 0.5f && d.Name.StartsWith("snd_id", System.StringComparison.OrdinalIgnoreCase))
+            .Select(d => d.Name).Take(8).ToList();
+        ctx.ExtraPrewarmSoundNames = cues.Concat(barks).ToList();
         ctx.WithWorld(ctx.Chapter, collision: false, mission.MissionFolder, world =>
         {
             var sounds = world.Runtime.Sounds;
@@ -193,6 +201,7 @@ internal static class CampaignHudSuites
             var radio = new MissionRadio(defs, groups, sounds.StreamFor);
             ctx.Host.AddChild(radio);
             DriveRadio(ctx, radio, sounds, chainCue, lineCue, report);
+            CheckBarkDeadline(ctx, radio, sounds, lineCue, barks);
             radio.QueueFree();
         });
 
@@ -257,9 +266,12 @@ internal static class CampaignHudSuites
             $"the second call waits its turn rather than cutting in on '{speaking}'");
         ctx.Same(1, radio.Pending, $"it is holding in the queue");
 
-        Pump(radio, 240f);
+        var silences = PumpTimed(radio, 240f);
         ctx.Same(expected + 1, radio.LinesStarted,
             $"every line of the chain and the line behind it spoke got={radio.LinesStarted}");
+        ctx.Same(expected, silences.Count, $"a silence stands before every line after the first");
+        ctx.Check(silences.All(s => s >= MissionRadio.QueueGapSeconds - 1e-3f && s <= MissionRadio.QueueGapSeconds + AiSuites.RadioStep + 1e-3f),
+            $"each line, chained or the next call's, starts {MissionRadio.QueueGapSeconds} s after the last stopped, to the {AiSuites.RadioStep} s step: [{string.Join(", ", silences.Select(s => s.ToString("0.00")))}]");
         ctx.Same(0, radio.Dropped, $"nothing waited past its QUEUE tolerance");
         ctx.Check(radio.OnAir == null, $"the channel falls silent once the queue drains");
         caption._Process(0);
@@ -291,6 +303,42 @@ internal static class CampaignHudSuites
             + $"{sounds.OneShotsStarted - queuedBefore} positional one-shots");
     }
 
+    // The QUEUE deadline spans the gap. A bark (0.8 s) queued with R s of a line left waits R plus
+    // 0.3 s. So it plays at R = 0.25 and drops at R = 0.6, where a busy-time budget plays both.
+    private static void CheckBarkDeadline(
+        TestContext ctx, MissionRadio radio, WorldSounds sounds, string lineCue, List<string> barks)
+    {
+        string? bark = barks.FirstOrDefault(b => sounds.StreamFor(b) != null);
+        ctx.Check(bark != null, $"a QUEUE 0.5 bark decoded among [{string.Join(", ", barks)}]");
+        if (bark == null)
+        {
+            return;
+        }
+
+        foreach (var (left, drops) in new[] { (0.25f, false), (0.6f, true) })
+        {
+            int dropped = radio.Dropped;
+            string? line = radio.Speak(lineCue, new System.Random(5));
+            float length = line != null && sounds.StreamFor(line) is { } s ? (float)s.GetLength() : 0f;
+            if (length < 1f)
+            {
+                ctx.Check(false, $"a line of 1 s or more to queue behind: '{line}' {length:0.00} s");
+                return;
+            }
+
+            radio.Tick(AiSuites.RadioStep);
+            for (int i = Mathf.RoundToInt((length - left) / AiSuites.RadioStep); i > 0; i--)
+            {
+                radio.Tick(AiSuites.RadioStep);
+            }
+
+            radio.Speak(bark, new System.Random(6));
+            AiSuites.PumpRadio(radio);
+            ctx.Same(drops ? dropped + 1 : dropped, radio.Dropped,
+                $"a bark queued with {left:0.00} s of '{line}' left {(drops ? "drops" : "plays")}");
+        }
+    }
+
     // A subtitle over the radio, from a table in the run's scratch folder naming the line on air.
     private static SubtitleLine Caption(TestContext ctx, MissionRadio radio)
     {
@@ -307,12 +355,38 @@ internal static class CampaignHudSuites
         return caption;
     }
 
-    private static void Pump(MissionRadio radio, float seconds)
+    private static void Pump(MissionRadio radio, float seconds) => PumpTimed(radio, seconds);
+
+    // Steps the radio for the given time and returns the silence before each line that started,
+    // from the step the previous line stopped.
+    private static List<float> PumpTimed(MissionRadio radio, float seconds)
     {
-        for (float t = 0f; t < seconds; t += 0.1f)
+        var silences = new List<float>();
+        string? before = radio.OnAir;
+        int seen = radio.LinesStarted;
+        int? quietAt = null;
+        for (int t = 1; t * AiSuites.RadioStep <= seconds; t++)
         {
-            radio.Tick(0.1f);
+            radio.Tick(AiSuites.RadioStep);
+            if (radio.LinesStarted > seen)
+            {
+                if (quietAt is { } q)
+                {
+                    silences.Add((t - q) * AiSuites.RadioStep);
+                }
+
+                quietAt = null;
+                seen = radio.LinesStarted;
+            }
+            else if (before != null && radio.OnAir == null)
+            {
+                quietAt = t;
+            }
+
+            before = radio.OnAir;
         }
+
+        return silences;
     }
 
     private static bool ChainOrGroupIs3D(
