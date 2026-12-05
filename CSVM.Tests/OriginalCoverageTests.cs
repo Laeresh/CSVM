@@ -397,6 +397,7 @@ public class OriginalCoverageTests : IDisposable
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void EveryScreenAndEdgeOfTheFixtureGraphIsReachableAndEscapableByEveryInputFamily()
     {
         Cover(MenuLayoutReaderTests.OriginalLayout(), FixtureMeasure, null, "fixture");
