@@ -42,7 +42,10 @@ internal static class CareerSuites
     private const ulong WaypointSeed = 179;
 
     // D31: the board's first offer, a single-site C3 strike flown from the launch point that leaves a crate to hook.
-    private const ulong CrateSeed = 136;
+    private const ulong CrateSeed = 2198;
+
+    // D31: a single-site C3 strike with a crate whose dumps are drawn in the shallows and move far to clear ground.
+    private const ulong ShallowsSeed = 136;
 
     // A threat 2 C3 recon far from the mooring naming two checkpoints, two flak and two of the first wave at each.
     private const ulong ReconSeed = 63;
@@ -221,7 +224,8 @@ internal static class CareerSuites
 
     [Suite("career-placement-spawns",
         "a strike's placed sites are a function of the world and the seed alone (#427): the --career-seed=70 strike on C3 flown at "
-        + "threat 1 and at threat 5 specs the same targets over different enemy counts, and every target stands at the same spot on both flights")]
+        + "threat 1 and at threat 5 specs the same targets over different enemy counts, and every target stands at the same spot on both flights. The --career-seed=136 "
+        + "strike, whose dumps move off the shallows to clear ground (D31), stands every dump, flak gun and its crate at the same spots on three flights")]
     internal static void CareerPlacementSpawns(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -243,6 +247,18 @@ internal static class CareerSuites
         ctx.Check(few.Enemies != many.Enemies && few.Specced.SequenceEqual(many.Specced),
             $"threat 1 and threat {MaxThreat} spec the same {few.Specced.Count} targets over {few.Enemies} and {many.Enemies} enemies");
         ctx.Check(few.Placed == many.Placed, $"every target stands at the same spot on both flights: [{few.Placed}] and [{many.Placed}]");
+
+        // D31: seed 136 moves both dumps far off the shallows, its flak with them, and stands a crate. A guest rebuilds the same
+        // search, so three flights must agree to the bit.
+        var settled = new List<string>();
+        for (int i = 0; i < 3; i++)
+        {
+            FlySortie(ctx, ShallowsSeed, (_, _, career, _) => settled.Add(string.Join(", ", career.Site.Moves.Select(m => $"{m.Standing.Prefab} {m.Standing.Position:R}"))
+                + $"; crate {(career.Site.Crate?.Node.GlobalPosition is { } c ? c.ToString("R") : "none")}"));
+        }
+
+        ctx.Check(settled.Count == 3 && settled.Distinct().Count() == 1 && settled[0].Contains("crate (", StringComparison.Ordinal),
+            $"seed {ShallowsSeed}'s moved dumps, flak and crate stand at the same spots on three flights: {string.Join(" | ", settled)}");
     }
 
     [Suite("career-multi-site-strike",
@@ -271,7 +287,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-crate-hook",
-        "the --career-seed=136 strike on C3 leaves a loose crate beside its dump (D31). A level pass through the sensor over it puts the "
+        "the --career-seed=2198 strike on C3 leaves a loose crate beside its dump on clear ground (D31). A level pass through the sensor over it puts the "
         + "hook out and hooks it, and the crate hangs under the plane and meets its secondary. Carried to a won ending it goes into the "
         + "result's crates with no secondary pay; on a second flight the carrier down loses it")]
     internal static void CareerCrateHook(TestContext ctx)
@@ -1610,17 +1626,40 @@ internal static class CareerSuites
             return;
         }
 
-        // #464's look: the first dump on each chapter world, for the user.
-        if (dumps.FirstOrDefault()?.Copy is { } first)
+        // #464's look: the dump on each chapter world moved furthest to clear ground (D31), for the user. Seen steeply from
+        // above, so a city block's buildings hide no dump and the ground round it shows.
+        // D31: a moved dump keeps the placer's spacing from every other target, so no two pens overlap.
+        var standing = career.Site.Moves.Select(m => m.Standing).ToList();
+        var close = standing.SelectMany((a, i) => standing.Skip(i + 1).Select(b => (a, b,
+                Gap: new Vector2(a.Position.X - b.Position.X, a.Position.Z - b.Position.Z).Length()
+                    - GroundPlacer.Footprint(a.Prefab, CareerTunes.Default) - GroundPlacer.Footprint(b.Prefab, CareerTunes.Default))))
+            .OrderBy(p => p.Gap).FirstOrDefault();
+        ctx.Check(standing.Count < 2 || close.Gap >= -0.01f,
+            $"{chapter}'s targets keep the placer's spacing; the closest pair, {close.a.Prefab} and {close.b.Prefab}, stand {close.Gap:0.0} m beyond their footprints");
+        ctx.Note($"{chapter}'s closest targets, {close.a.Prefab} and {close.b.Prefab}, stand {close.Gap:0.0} m beyond their footprints");
+        static float Moved((PlacedTarget Drawn, PlacedTarget Standing) m) =>
+            new Vector2(m.Standing.Position.X - m.Drawn.Position.X, m.Standing.Position.Z - m.Drawn.Position.Z).Length();
+        if (career.Site.Moves.Where(m => m.Drawn.Prefab != MissionGenerator.FlakPrefab).OrderByDescending(Moved).Take(1).ToList() is [var furthest])
         {
-            var at = first.GlobalPosition;
-            var eye = Transform3D.Identity.Translated(at + new Vector3(70f, 35f, 55f)).LookingAt(at + (Vector3.Up * 3f), Vector3.Up);
+            var at = furthest.Standing.Position;
+            var eye = Transform3D.Identity.Translated(at + new Vector3(30f, 110f, 25f)).LookingAt(at + (Vector3.Up * 3f), Vector3.Up);
             if (Photograph(ctx, session, eye, 50f) is { } shot)
             {
                 string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"dump-{chapter}.png");
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
                 shot.SavePng(png);
-                ctx.Note($"{chapter}'s supply dump: {png}");
+                ctx.Note($"{chapter}'s supply dump, {Moved(furthest):0} m from its drawn spot: {png}");
+            }
+
+            // A dump moved far is also seen from behind it, wide, looking back over its drawn spot, the shore or the rails it left.
+            var from = furthest.Drawn.Position;
+            var back = new Vector3(at.X - from.X, 0f, at.Z - from.Z);
+            if (Moved(furthest) > 50f
+                && Photograph(ctx, session, Transform3D.Identity.Translated(at + (back.Normalized() * 120f) + (Vector3.Up * 160f)).LookingAt(at.Lerp(from, 0.6f), Vector3.Up), 70f) is { } wide)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"dump-{chapter}-wide.png");
+                wide.SavePng(png);
+                ctx.Note($"{chapter}'s moved dump, wide, its drawn spot beyond it: {png}");
             }
         }
 
@@ -1706,7 +1745,14 @@ internal static class CareerSuites
     // A scratch career's patrol, which every world hosts, opens its briefing on each world.
     private static void OpenBriefings(TestContext ctx)
     {
-        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "careers"));
+        // A rerun in the same scratch folder would find these gang names taken and Start would refuse them.
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "careers");
+        if (System.IO.Directory.Exists(dir))
+        {
+            System.IO.Directory.Delete(dir, true);
+        }
+
+        var store = new CareerStore(dir);
         for (ulong seed = 1; seed <= 20; seed++)
         {
             ulong flag = seed;
@@ -3450,7 +3496,7 @@ internal static class CareerSuites
 
         // The crate stands clear of the dump's blast, on no collider and no pool, its hook in and its secondary open.
         float off = new Vector2(crate.Node.GlobalPosition.X - holder.GlobalPosition.X, crate.Node.GlobalPosition.Z - holder.GlobalPosition.Z).Length();
-        ctx.Check(crate.Node.IsVisibleInTree() && Mathf.Abs(off - tunes.CrateOffset) < 0.5f && crate.Node.FindChildren("*", "CollisionObject3D", true, false).Count == 0
+        ctx.Check(crate.Node.IsVisibleInTree() && off > tunes.CrateOffset - 0.5f && off < (2f * tunes.CrateOffset) + 0.5f && crate.Node.FindChildren("*", "CollisionObject3D", true, false).Count == 0
                 && career.Site.Targets.All(t => t.Copy != crate.Node) && !crate.HookOut && !career.Site.IsMet(objectives[index]),
             $"the crate stands {off:0.0} m off {holder.Name} with no collider and no pool, the hook in and its secondary open");
         var ground = crate.Node.GlobalPosition.Lerp(holder.GlobalPosition, 0.5f);

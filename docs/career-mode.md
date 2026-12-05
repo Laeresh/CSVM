@@ -1147,7 +1147,7 @@ phase builds on it.
 7. **Generated worlds (exploratory).** A single desert-mesa biome as a prototype outside the
    career, judged at the controls beside a chapter world. Only if it holds up: the generator's
    flight data and site catalogue, then new regions on the strategic map, one biome at a time.
-8. **Polish.** The sortie ideas are PLAN-career-sorties: missions with several waypoints, the recon
+8. **Polish.** The sortie ideas are built (PLAN-career-sorties): missions with several waypoints, the recon
    job (#471) and the smuggling run (#472) on those routes, ambushes over the region's own ground,
    a crate pickup hook with our own crate models (#464), a bomb weapon type, and nation against
    nation contracts (#477). The other ideas are backlog issues, each planned when it is picked:

@@ -256,6 +256,7 @@ public static class SuiteCatalog
         "career-hangar-shots",
         "career-multi-site-strike",
         "career-overland",
+        "career-placement-spawns",
         "career-relaunch",
         "career-smuggling",
         "career-waypoint-patrol",
