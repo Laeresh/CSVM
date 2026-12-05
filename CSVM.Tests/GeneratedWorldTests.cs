@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,6 +13,9 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedWorldTests
 {
+    // Islands seed 1, built once for the edge overlay tests.
+    private static readonly Lazy<GameZ> IslandSeedOne = new(() => IslandWorld(TileSolverTests.Islands, 1));
+
     /// <summary>The Plains: breaks and mesas on seed 1 with breaks earth on walls and cliffs alone, and a butte on seed 3.
     /// Every top is level. Seed 2 lays none and draws no breaks earth. No ground is steeper than 0.7 or under the beach top.</summary>
     [Fact]
@@ -135,6 +138,104 @@ public class GeneratedWorldTests
     [Fact]
     [Trait("Tier", "Release")]
     public void TheGravelEdgeOverlayFadesAcrossItsPiecesOverManySeeds() => GravelEdgeFades(1, 2, 3, 4, 5);
+
+    /// <summary>An island's edge overlays keep their patches round where they draw. Seed 1 stretched 1.5 million square
+    /// metres past 8 times the overlay's own rate with u on one fixed diagonal. With u along the diagonal nearer the edge it
+    /// stretches about 11 thousand.</summary>
+    [Fact]
+    public void AnIslandsEdgeOverlaysAreNotStretchedAlongTheirEdges()
+    {
+        var gz = IslandSeedOne.Value;
+        var edges = gz.Materials.Select((m, k) => (m, k)).Where(p => p.m.TextureName?.EndsWith("_edge.tif") == true).Select(p => p.k).ToHashSet();
+        float stretched = 0f;
+        int drawn = 0;
+        foreach (var mesh in gz.Meshes)
+        {
+            foreach (var p in mesh.Polygons)
+            {
+                foreach (var pass in p.OverlayPasses?.Where(o => edges.Contains(o.MaterialIndex)) ?? Enumerable.Empty<GameZPolygonPass>())
+                {
+                    for (int k = 1; k + 1 < p.VertexIndices.Count; k++)
+                    {
+                        var w = new[] { 0, k, k + 1 }.Select(i => mesh.Vertices[p.VertexIndices[i]]).ToArray();
+                        var uv = new[] { 0, k, k + 1 }.Select(i => pass.UvCoords![i]).ToArray();
+                        float ax = w[1].X - w[0].X, az = w[1].Z - w[0].Z, bx = w[2].X - w[0].X, bz = w[2].Z - w[0].Z, det = (ax * bz) - (az * bx);
+                        // Partly drawn triangles only: a wholly opaque or wholly clear one shows no stretch.
+                        if (uv.All(q => q.Y <= 0.02f) || uv.All(q => q.Y >= 0.98f) || MathF.Abs(det) < 1e-3f)
+                        {
+                            continue;
+                        }
+                        drawn++;
+                        Vector2 du = uv[1] - uv[0], dv = uv[2] - uv[0];
+                        Vector2 ddx = ((du * bz) - (dv * az)) / det, ddz = ((dv * ax) - (du * bx)) / det;
+                        // The uv map's smaller singular value, against u's own rate of one repeat per mesh quad's diagonal.
+                        float sum = ddx.LengthSquared() + ddz.LengthSquared(), d = MathF.Abs((ddx.X * ddz.Y) - (ddz.X * ddx.Y));
+                        float big = MathF.Sqrt((sum / 2f) + MathF.Sqrt(MathF.Max((sum * sum / 4f) - (d * d), 0f)));
+                        float stretch = MathF.Sqrt(2f) / GeneratedWorld.MeshMetres / MathF.Max(d / MathF.Max(big, 1e-9f), 1e-9f);
+                        stretched += stretch > 8f && MathF.Abs(det) > 100f ? MathF.Abs(det) / 2f : 0f;
+                    }
+                }
+            }
+        }
+        Assert.True(drawn > 10000, $"{drawn} partly drawn edge overlay triangles");
+        Assert.True(stretched < 50000f, $"{stretched:F0} square metres of edge overlay stretched past 8 times");
+    }
+
+    /// <summary>A plateau with no contour in reach takes no rock or jungle overlay. The noise's clamp holds plateaus under 0,
+    /// and read over the field's slope their rims drew the overlay as pale blades.</summary>
+    [Fact]
+    public void APlateauWithNoEdgeInReachTakesNoOverlay()
+    {
+        var gz = IslandSeedOne.Value;
+        var g = gz.Generated!;
+        float q = GeneratedWorld.MeshMetres, x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        // Reach: the fade, plus a triangle's diagonal on each side, as a cut piece's corner lies within one of the contour.
+        float reach = TileSolverTests.Islands.Profile!.GroundEdges.Fade + (3f * q);
+        // Whether any lattice corner within reach of a point lies on the overlay's side of its field.
+        bool InReach(float x, float z, bool rock)
+        {
+            for (float dz = -reach; dz <= reach; dz += q)
+            {
+                for (float dx = -reach; dx <= reach; dx += q)
+                {
+                    if (g.EdgeField(x0 + (MathF.Round((x + dx - x0) / q) * q), z0 + (MathF.Round((z + dz - z0) / q) * q), rock) >= 0f)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        int overlaid = 0;
+        foreach (var (texture, rock) in new[] { ("island_rock_edge.tif", true), ("island_jungle_edge.tif", false) })
+        {
+            int material = gz.Materials.FindIndex(m => m.TextureName == texture);
+            foreach (var mesh in gz.Meshes)
+            {
+                foreach (var p in mesh.Polygons.Where(p => p.OverlayPasses?.Any(o => o.MaterialIndex == material) == true))
+                {
+                    overlaid++;
+                    var c = p.VertexIndices.Aggregate(Vector3.Zero, (a, i) => a + mesh.Vertices[i]) / p.VertexIndices.Count;
+                    Assert.True(InReach(c.X, c.Z, rock), $"{texture} on a plateau at {c.X:F0},{c.Z:F0}");
+                }
+            }
+        }
+        // The plateaus exist: corners with no contour in reach that the field over its slope put inside the fade.
+        int plateau = 0;
+        for (float z = z0 + q; z < z0 + (2f * g.HalfExtent) - q; z += 2f * q)
+        {
+            for (float x = x0 + q; x < x0 + (2f * g.HalfExtent) - q; x += 2f * q)
+            {
+                foreach (bool rock in new[] { true, false })
+                {
+                    float f = g.EdgeField(x, z, rock), gx = g.EdgeField(x + q, z, rock) - g.EdgeField(x - q, z, rock), gz2 = g.EdgeField(x, z + q, rock) - g.EdgeField(x, z - q, rock);
+                    float slope = MathF.Sqrt((gx * gx) + (gz2 * gz2)) / (2f * q);
+                    plateau += f < 0f && slope > 0f && f / slope > -TileSolverTests.Islands.Profile!.GroundEdges.Fade && !InReach(x, z, rock) ? 1 : 0;
+                }
+            }
+        }
+        Assert.True(overlaid > 1000 && plateau > 100, $"{overlaid} rock and jungle overlays, {plateau} plateau corners");
+    }
 
     /// <summary>A lot's mesh draws its run-in field, or its scour, just where the grid runs it in.</summary>
     [Fact]

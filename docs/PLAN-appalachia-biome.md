@@ -135,6 +135,7 @@ sky in this plan.
 | 67 | How a creek looks on a hillside | **Narrow, under the trees.** A few metres wide on a slope, trees to its banks, the far canopy closed over it, wider on the valley floor (C28) |
 | 68 | The ground blades after the first fix (C27) | **Land it, fix the rest too.** This biome is clean; the islands' and the Plains' remaining streaks are fixed next and shown before they land |
 | 69 | The narrow hillside creek (C28, first round) | **Land it, fix the meadow stretch.** The forest slope is good; the pale line across the meadow at the hill's foot and the swinging width are fixed next |
+| 70 | The islands' and the Plains' edges after the diagonal fix (C27, part 2) | **Land it, close C27.** The streaks along edges become a short ragged fringe in both shipped biomes |
 
 ## ⚠ Read this before implementing anything
 
@@ -255,7 +256,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☑ Tree models for an early-autumn forest
 8. ☑ The forest cover, and the cut-over slopes
 26. ☑ The creek-side vegetation's jagged outline
-27. ◐ Stretched ground edge strips on flat ground, in every biome
+27. ☑ Stretched ground edge strips on flat ground, in every biome
 28. ◐ Narrow hillside creeks under the trees
 
 ### Wave D, the atmosphere
@@ -1206,10 +1207,9 @@ the line layer's creeks) and why its outline steps. The first round fixed the va
 user meant the creek down a hillside, where the cause was the canopy surface's per-vertex edge.
 
 **⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it.
-## C27 ◐ Stretched ground edge strips on flat ground, in every biome
+## C27 ☑ Stretched ground edge strips on flat ground, in every biome
 
-**Partly landed (decision 68): this biome's blades are gone; the islands' and the Plains' remaining
-streaks are in work.** The user, shown the blades at a sortie site and near the coal heaps: "yes add it,
+**Landed, passed by the user (decisions 68 and 70).** The user, shown the blades at a sortie site and near the coal heaps: "yes add it,
 and look in the other biomes i've seen such streaks too perhaps its a general problem" (decision 63).
 - **The cause.** The blades were B11's rock and scrub edge fades (`AddFade`) on triangles whose
   across-edge texture coordinate barely changes over 64 m, so the picture varies only along the strip and
@@ -1222,7 +1222,13 @@ and look in the other biomes i've seen such streaks too perhaps its a general pr
 - **A corner clamped at the fade's end.** A triangle with one corner inside the ramp spread the
   picture's first rows over itself. `Ramped` and `Ramp` now cut each soft piece where each of its fades
   (rock, scrub, blended beach) begins and ends before the polygons are made, and `AddFade` reads the
-  values stored at the cut corners.
+  values stored at the cut corners. `FieldMetres` reads a triangle's diagonal (96 m) past the fade, so a
+  piece is also cut where the fade ends.
+- **The strip's picture ran along one fixed world diagonal.** Where an edge lay near the other diagonal
+  the corners along it shared one texture column, so the strip drew one column of its picture along the
+  edge: the streaks beside the islands' beaches, the hatching at their jungle edges and the Plains'
+  comb of tips at the breaks. `AddFade` now runs the picture along whichever diagonal lies nearer the
+  edge, per piece (`AcrossSign`), as the heap fade does.
 
 **What later items read.**
 - An edge overlay's distance comes from `Grid.EdgeMetres`, never from a field value over its slope: a
@@ -1230,28 +1236,33 @@ and look in the other biomes i've seen such streaks too perhaps its a general pr
 - The cut and the overlay share one eligibility rule (`RanIn`, `Edged` in `GeneratedWorld`).
 - The Plains' and the islands' `mesh` hashes moved on every seed (their edge overlays and cuts changed);
   the desert's are identical. The proof's baseline from here on is
-  `.scratchKeep\appalachia-brief\c27\hashes_c27merged.txt`.
+  `.scratchKeep\appalachia-brief\c27\hashes_c27p2merged.txt`.
+- `Grid.EdgeMetres` costs world build time: the islands' meshes take about 1.4 to 1.5 s against 0.9 to
+  1.0 s, this biome's about 7.1 to 7.3 s against 6.6 s. It skips cells the contour misses; without that
+  the wider reach cost seconds.
 - The culm fringe at a spoil heap's foot is the heap's own fade (F14), a different overlay.
 
-**Verified.** On the merged tree the default unit tier passes (10,202) with the release tier of the
-generated-world, ridge, biome, forest, rock, tile, island-site and career classes (32) and the engine
-suites `generated-models`, `career-worlds`, `career-overland` and `career-zeppelin-heights` with no engine
-error. The mesh hash proof: the desert's 80 lines are identical, and the Plains' 40 and the islands' 40 move in the mesh field only. This biome's meadow and spoil-heap views on seeds 1 and 2 show no
-blade in either graphics mode, before beside after; its overlay passes fall by about 70 %. A probe test
-of every overlay triangle's stretch (kept outside the tree) measured the Plains' breaks' stretched area
-on seed 1 falling from 3.3 to 0.8 million square metres.
+**Verified.** On the merged tree, with main merged in, the default unit tier passes (10,234) with the
+release tier of the generated-world, ridge, biome, forest, rock, tile, island-site, career and logbook
+classes (32) and the engine suites `generated-models`, `career-worlds`, `career-overland`,
+`career-zeppelin-heights`, `career-weather` and `fog-state` with no engine error. The mesh hash proof:
+the desert's 80 lines are identical, and the Plains' 40 and the islands' 40 move in the mesh field only.
+`AnIslandsEdgeOverlaysAreNotStretchedAlongTheirEdges` holds the stretched area on the islands' seed 1
+under 50,000 square metres (about 1.48 million before the diagonal fix, about 11,000 after), and
+`APlateauWithNoEdgeInReachTakesNoOverlay` holds that no rock or jungle overlay lies without a contour in
+reach. This biome's meadow and spoil-heap views on seeds 1 and 2 show no blade in either graphics mode;
+the islands' streaks beside a beach and at a jungle edge on a hill, and the Plains' comb of tips at the
+breaks, are a short ragged fringe after, before beside after in both modes.
 
 **Open.**
-- The islands keep horizontal streaks in the grass beside a beach and hatching on hills, and the Plains'
-  breaks edge keeps small stretched tips: the strip's picture runs along one fixed world diagonal, so an
-  edge lying along it stretches. The fix picks the diagonal nearer the edge per piece, as the heap fade
-  does, and changes every such edge's look on the Plains and the islands; the user sees those before it
-  lands (decision 68).
-- No unit test holds the fix; the stretch probe is not in the tree.
-- The world's build time with `EdgeMetres` (up to 3 by 3 cells per vertex) is not measured.
+- The islands' base grass still stretches down steep hillsides; that is the ground's own top-down
+  mapping and no edge overlay.
+- A few short dark dashes remain on one island beach, and the lagoon shallows' streaky picture is not
+  this item's.
 - The sortie site where the user first saw the blades was not re-shot; seeds past 1 and 2 were not
-  surveyed.
-
+  surveyed in pictures.
+- The Plains' and the islands' goldens, if any frame an edge, move with this; the complete battery has
+  not run on genworld.
 **Original approach (kept for reference).** Survey the four biomes for the blades first, then fix the
 mapping or the fade where the edge field's gradient is near zero; B24's talus went from scissored to
 blended for the same reason.

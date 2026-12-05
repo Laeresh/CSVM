@@ -1274,7 +1274,8 @@ public static class GeneratedWorld
     }
 
     // An edge overlay over a piece beside another ground: opaque where `field` (of a vertex) reaches 0, gone at -`fade`.
-    // Along the diagonal, so no edge direction reads one texel column; a 64 m repeat keeps its patches round.
+    // U runs along whichever world diagonal lies nearer the edge here, at a mesh quad a repeat. One fixed diagonal read
+    // one texel column along an edge parallel to the other, which drew streaks. A 64 m repeat keeps the patches round.
     private static void AddFade(GameZPolygon poly, GameZMesh mesh, int material, Func<int, float> field, float fade, Func<int, float>? along = null)
     {
         var values = fade > 0f ? poly.VertexIndices.Select(field).ToList() : null;
@@ -1282,9 +1283,24 @@ public static class GeneratedWorld
         {
             return;
         }
-        // U along the edge: the world diagonal at a mesh quad a repeat, or the caller's, in repeats.
-        var uv = poly.VertexIndices.Select((c, k) => new Vector2(along?.Invoke(c) ?? ((mesh.Vertices[c].X + mesh.Vertices[c].Z) / MeshMetres), Math.Clamp(1f + (values[k] / fade), 0f, 1f))).ToList();
+        float sign = along == null ? AcrossSign(mesh, poly.VertexIndices, values) : 1f;
+        var uv = poly.VertexIndices.Select((c, k) => new Vector2(along?.Invoke(c) ?? ((mesh.Vertices[c].X + (sign * mesh.Vertices[c].Z)) / MeshMetres), Math.Clamp(1f + (values[k] / fade), 0f, 1f))).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
+    // The z sign of the diagonal a fade's u runs along, the one across the values' climb on the piece's first triangle.
+    // A flat triangle keeps x + z.
+    private static float AcrossSign(GameZMesh mesh, IReadOnlyList<int> piece, IReadOnlyList<float> values)
+    {
+        Vector3 a = mesh.Vertices[piece[0]], b = mesh.Vertices[piece[1]], c = mesh.Vertices[piece[2]];
+        float ax = b.X - a.X, az = b.Z - a.Z, bx = c.X - a.X, bz = c.Z - a.Z, det = (ax * bz) - (az * bx);
+        if (MathF.Abs(det) < 1e-3f)
+        {
+            return 1f;
+        }
+        float du = values[1] - values[0], dv = values[2] - values[0];
+        float gx = ((du * bz) - (dv * az)) / det, gz = ((dv * ax) - (du * bx)) / det;
+        return MathF.Abs(gx + gz) > MathF.Abs(gx - gz) ? -1f : 1f;
     }
 
     // A piece cut where each of its fades begins and ends, so each part's ramp is linear and none is clamped at a corner.
@@ -1368,8 +1384,10 @@ public static class GeneratedWorld
     }
 
     // An edge field as metres off its contour. A fade in field units packed or stretched the overlay's patches with the
-    // field's slope, which drew as a comb. A rock face's frayed outline never comes in reach: its quads take no rock fade.
-    private static float FieldMetres(Grid t, Vector3 v, bool rock) => t.EdgeMetres(v.X, v.Z, rock, t.Profile.GroundEdges.Fade);
+    // field's slope, which drew as a comb. It reads a triangle's diagonal past the fade, so Ramped
+    // cuts where the fade ends. Held at the fade, a far corner spread a sliver of the ramp over the whole triangle.
+    private static float FieldMetres(Grid t, Vector3 v, bool rock) =>
+        t.EdgeMetres(v.X, v.Z, rock, t.Profile.GroundEdges.Fade + (1.5f * MeshMetres));
 
     // The ground's rise per metre across it at a normal, held above a fiftieth so flat ground does not divide by 0.
     private static float Steepness(Vector3 normal) =>
@@ -2818,6 +2836,15 @@ public static class GeneratedWorld
             {
                 for (int a = a0; a <= a1; a++)
                 {
+                    // A cell the contour misses, or wholly farther than the nearest crossing yet, cannot be nearer.
+                    bool up = f[(b * n) + a] >= 0f;
+                    float ox = MathF.Max(0f, MathF.Max(x0 + (a * MeshMetres) - x, x - x0 - ((a + 1) * MeshMetres)));
+                    float oz = MathF.Max(0f, MathF.Max(z0 + (b * MeshMetres) - z, z - z0 - ((b + 1) * MeshMetres)));
+                    if ((up == f[(b * n) + a + 1] >= 0f && up == f[((b + 1) * n) + a] >= 0f && up == f[((b + 1) * n) + a + 1] >= 0f)
+                        || (ox * ox) + (oz * oz) >= best * best)
+                    {
+                        continue;
+                    }
                     // The two triangles Lattice splits the cell into, (0,0) (0,1) (1,1) and (0,0) (1,0) (1,1).
                     foreach (var (da, db) in new[] { (0, 1), (1, 0) })
                     {
