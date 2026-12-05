@@ -124,6 +124,7 @@ sky in this plan.
 | 56 | The mist's strength | **A sight distance of 450 m** inside the mist, picked from 260 (judged too strong), 450, 700 and 1100 m |
 | 57 | The coal towns and spoil heaps (F14) | **Pass, land and close.** Tidy house rows, towns on the flat floor, a short plume in the stills and the older brown hatched streaks near the heaps were named and not picked |
 | 58 | The desert's rail share | **Leave it.** The desert lays a rail on 35 of 60 worlds, a little under two in three; `rail_share` stays, so no career-pinned seed moves |
+| 59 | The mist's straight patches on the valley floor | **A floor layer, 20 m deep and 2.5 times as dense at the river.** The fog is even on every surface; the patches are ground kinds with straight borders seen through thin mist. Picked from three columns over no layer, a 25 m layer at 4 times, and softening the ground's own borders |
 
 ## ⚠ Read this before implementing anything
 
