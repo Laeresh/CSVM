@@ -734,6 +734,10 @@ public sealed record BiomeProfile
         /// <summary>The radius an open route's curves take where the land gives room, metres; never under <see cref="RailRadius"/>.</summary>
         public required float RailCurve { get; init; }
 
+        /// <summary>The seeded bends an open route takes where its land asks fewer. Half the seeds take this many, the rest one
+        /// fewer; 0 keeps the land's route.</summary>
+        public required int RailBends { get; init; }
+
         /// <summary>The tints of the track's shoulders, three numbers each: the ballast's edge, then the ground picture on a fill and in a cut.</summary>
         public required IReadOnlyList<float> RailSkirt { get; init; }
     }

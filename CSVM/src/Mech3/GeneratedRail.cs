@@ -78,6 +78,9 @@ public sealed class GeneratedRail
     // How far inside the border block the line stops, metres.
     private const float EndMargin = 200f;
 
+    // Metres an open route is held level either side of each mirror, so it meets its image without a crease.
+    private const float MirrorLevel = 200f;
+
     // Metres past a line's water edge a cut keeps off entirely, and where it is whole again.
     private const float WaterInner = 8f, WaterOuter = 32f;
 
@@ -94,6 +97,9 @@ public sealed class GeneratedRail
     private readonly List<Bridge> _bridges = new();
     private readonly List<Siding> _sidings = new();
     private readonly Dictionary<(int, int), List<int>> _cells = new();
+
+    // Metres along the line inside the map's inner square, where sidings may lie (Inside).
+    private (float From, float To) _inside;
 
     private GeneratedRail(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune tune)
     {
@@ -124,6 +130,9 @@ public sealed class GeneratedRail
     // Metres from the middle the earthwork reaches: a cut reaches farther than a fill (CutCore).
     private float Reach => HalfWidth + Math.Max(_t.RailCore, CutCore) + _t.RailEase;
 
+    // The least radius a siding's reach counts as straight on: past the route's own curves, so a siding lies on a tangent.
+    private float Tangent => Math.Max(1500f, 2f * _t.RailCurve);
+
     /// <summary>Whether metres <paramref name="along"/> the line fall in a viaduct's or a tunnel's span, where no track is drawn.</summary>
     public bool Unbuilt(float along) => _viaducts.Concat(_tunnels).Any(s => along >= s.From && along <= s.To);
 
@@ -152,11 +161,14 @@ public sealed class GeneratedRail
     /// <summary>Whether the rail's earthwork comes within <paramref name="margin"/> metres of a world point.</summary>
     public bool Near(float x, float z, float margin) => Nearest(x, z, Reach + margin) is { } n && n.Distance - Reach < margin;
 
-    /// <summary>The line's point nearest a world point, folded as the ground is: the distance, and the side, +1 right
-    /// looking downstream. Null past <paramref name="within"/>, or past the earthwork's reach.</summary>
+    /// <summary>The line's point nearest a world point, folded about the border block's middle: the distance, and the side, +1
+    /// right looking downstream. Null past <paramref name="within"/>, or past the earthwork's reach.</summary>
     public GeneratedLines.Nearby? Nearest(float x, float z, float within)
     {
-        var q = _lines.Fold(x, z);
+        // A plain mirror, not the ridge field's rounded fold. The line is laid in world space up to the mirror and meets it
+        // square, so its image is the line itself carried on (CarryBesideRiver).
+        var q = _grid.Centre + new Vector2(GeneratedWorld.FoldBorder(x - _grid.Centre.X, _grid.HalfExtent, _grid.BorderMetres),
+            GeneratedWorld.FoldBorder(z - _grid.Centre.Y, _grid.HalfExtent, _grid.BorderMetres));
         if (!_cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list))
         {
             return null;
@@ -187,12 +199,16 @@ public sealed class GeneratedRail
     /// viaduct's span. Null where every route is barred or needs more than OpenSpansMost of viaduct and tunnel.</summary>
     internal static GeneratedRail? LayOpen(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune tune, float[] h)
     {
-        if (RailRoute.Plan(grid, lines, tune, h, grid.HalfExtent - grid.BorderMetres - EndMargin) is not { } route)
+        // The routes in RailRoute's order, the first one that plans. A failed plan grades nothing.
+        foreach (var route in RailRoute.Plan(grid, lines, tune, h))
         {
-            return null;
+            var rail = new GeneratedRail(grid, lines, tune);
+            if (rail.PlanOpen(route, h))
+            {
+                return rail;
+            }
         }
-        var rail = new GeneratedRail(grid, lines, tune);
-        return rail.PlanOpen(route, h) ? rail : null;
+        return null;
     }
 
     // The radius of the circle through three points, metres; infinite on a straight.
@@ -503,13 +519,248 @@ public sealed class GeneratedRail
         }
 
         AddTunnels(p, y, alongs, h);
+        _inside = (0f, alongs[^1]);
+        float carried = CarryBesideRiver(rp, source, ridges.Round, h);
+        // The planned run's crossings move with it; the carried ends' are found on the whole line.
+        creekCrossings = creekCrossings.Select(c => (c.Creek, c.Along + carried, c.CreekAlong)).ToList();
+        foreach (var creek in _lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            creekCrossings.AddRange(GeneratedLines.Crossings(Line, creek).Where(c => c.AlongA < _inside.From || c.AlongA > _inside.To).Select(c => (creek, c.AlongA, c.AlongB)));
+        }
         Grade(h);
         foreach (var (creek, along, creekAlong) in creekCrossings.Where(c => !Unbuilt(c.Along)))
         {
             AddBridge(creek, along, creekAlong);
         }
         LaySidings();
+        AddImages();
         return true;
+    }
+
+    // The line carried on beside the river through the border block past each end of its planned run. Returns the metres
+    // it adds before the start. It keeps its offset from the river, eased in from the planned end, and the river's height
+    // over the water within the grade. Near the block's middle the ridge field's fold rounds the ground over `round`
+    // metres. There the line is laid where its folded place shows, so it meets the mirror square and level.
+    private float CarryBesideRiver(IReadOnlyList<GeneratedLines.LinePoint> rp, IReadOnlyList<int> source, float round, float[] h)
+    {
+        var head = Carry(rp, _points[0], source[0], -1, round);
+        var tail = Carry(rp, _points[^1], source[^1], 1, round);
+        head.Reverse();
+        var at = head.Select(q => q.At).Concat(_points.Select(q => q.At)).Concat(tail.Select(q => q.At)).ToList();
+        var ys = head.Select(q => q.Y).Concat(_points.Select(q => q.Water)).Concat(tail.Select(q => q.Y)).ToArray();
+        var floors = head.Select(q => q.Floor).Concat(_points.Select(q => q.Floor)).Concat(tail.Select(q => q.Floor)).ToArray();
+        var gaps = head.Select(_ => false).Concat(_points.Select(q => q.Gap)).Concat(tail.Select(_ => false)).ToArray();
+        Ease(at, head.Count, tail.Count);
+        var alongs = new float[at.Count];
+        for (int k = 1; k < at.Count; k++)
+        {
+            alongs[k] = alongs[k - 1] + at[k].DistanceTo(at[k - 1]);
+        }
+        float carried = alongs[head.Count];
+        // The river's water steps at rapids; the carried ends keep the grade between neighbours, as the planned run does.
+        Limit(ys, alongs, _t.RailGrade);
+        Rebuild(at, ys, alongs, floors, gaps, carried);
+        // A carried end that runs under a ridge nose is a tunnel's place, as on the planned run.
+        AddTunnels(at, ys, alongs, h);
+        return carried;
+    }
+
+    // Eases the carried ends' bends tighter than the rail's radius. A river may cross the block aslant, and the rounded
+    // fold then bends the line hard at the mirror. Each such point moves toward its neighbours' mean. An end on the mirror
+    // takes its own image for its outer neighbour, so it stays on the mirror and square to it.
+    private void Ease(List<Vector2> at, int headCount, int tailCount)
+    {
+        float middle = _grid.HalfExtent - (0.5f * _grid.BorderMetres);
+        float Rim(Vector2 e) => Math.Max(MathF.Abs(e.X - _grid.Centre.X), MathF.Abs(e.Y - _grid.Centre.Y));
+        Vector2 Image(Vector2 q, Vector2 e)
+        {
+            var o = e - _grid.Centre;
+            return MathF.Abs(o.X) >= MathF.Abs(o.Y) ? new Vector2((2f * e.X) - q.X, q.Y) : new Vector2(q.X, (2f * e.Y) - q.Y);
+        }
+        bool first = MathF.Abs(Rim(at[0]) - middle) < 1f, last = MathF.Abs(Rim(at[^1]) - middle) < 1f;
+        int n = at.Count;
+        // Point k, or past an end on the mirror, the image of the point as far inside it.
+        Vector2 P(int k) => k < 0 && first ? Image(at[-k], at[0]) : k >= n && last ? Image(at[(2 * (n - 1)) - k], at[^1]) : at[Math.Clamp(k, 0, n - 1)];
+        // The carried points and the planned run's last 128 m, which bends to meet them.
+        bool Moves(int k) => k < headCount + 8 || k >= n - tailCount - 8;
+        float limit = 1.05f * _t.RailRadius;
+        for (int pass = 0; pass < 2000; pass++)
+        {
+            var tight = Enumerable.Range(0, n).Where(k => (k < headCount + 12 || k >= n - tailCount - 12) && Radius(P(k - 4), P(k), P(k + 4)) < limit).ToList();
+            if (tight.Count == 0)
+            {
+                break;
+            }
+            var eased = new HashSet<int>(tight.SelectMany(k => Enumerable.Range(k - 4, 9)).Where(k => k >= 0 && k < n && Moves(k)));
+            var moved = eased.ToDictionary(k => k, k => (0.5f * at[k]) + (0.25f * (P(k - 1) + P(k + 1))));
+            foreach (var (k, q) in moved)
+            {
+                at[k] = q;
+            }
+        }
+        // An end on the mirror slides along it to its neighbour's place across, so the first step is square.
+        at[0] = first ? Image(at[1], at[0]).Lerp(at[1], 0.5f) : at[0];
+        at[^1] = last ? Image(at[^2], at[^1]).Lerp(at[^2], 0.5f) : at[^1];
+    }
+
+    // One end carried on beside the river from the line's point `end`, whose river point is `s`, stepping `dir`. It
+    // returns the points after `end`, outward, each with its height and the river's floor.
+    private List<(Vector2 At, float Y, float Floor)> Carry(IReadOnlyList<GeneratedLines.LinePoint> rp, GeneratedLines.LinePoint end, int s, int dir, float round)
+    {
+        static Vector2 Normal(Vector2 d) => new(-d.Y, d.X);
+        float offset = (end.At - rp[s].At).Dot(Normal(rp[s].Direction));
+        var beside = new List<(Vector2 At, int River)>();
+        for (int i = s + dir; i >= 0 && i < rp.Count; i += dir)
+        {
+            beside.Add((rp[i].At + (Normal(rp[i].Direction) * offset), i));
+        }
+        var folded = new List<(Vector2 At, float Y, float Floor)> { (end.At, end.Water, end.Floor) };
+        if (beside.Count == 0)
+        {
+            return new List<(Vector2, float, float)>();
+        }
+
+        // The river's line averaged over 200 m either way, eased in from the end's own heading over 256 m.
+        const int Window = 12, EaseIn = 16;
+        var heading = end.Direction * dir;
+        var path = new List<Vector2> { end.At };
+        for (int j = 0; j < beside.Count; j++)
+        {
+            int a = Math.Max(0, j - Window), b = Math.Min(beside.Count - 1, j + Window);
+            var mean = Enumerable.Range(a, b - a + 1).Aggregate(Vector2.Zero, (sum, m) => sum + beside[m].At) / (b - a + 1);
+            path.Add((end.At + (heading * Step * (j + 1))).Lerp(mean, Mathf.SmoothStep(0f, 1f, (j + 1f) / EaseIn)));
+        }
+        var (even, from) = GeneratedLines.Even(path);
+        float run = 0f;
+        for (int k = 1; k < even.Count; k++)
+        {
+            run += even[k].DistanceTo(even[k - 1]);
+            var river = rp[beside[Math.Max(from[k], 1) - 1].River];
+            float y = Math.Clamp(river.Water + _t.RailAbove, end.Water - (_t.RailGrade * run), end.Water + (_t.RailGrade * run));
+            folded.Add((even[k], y, river.Floor));
+        }
+        var shown = round > 0f ? Unfold(folded, round) : folded;
+        return shown.Skip(1).ToList();
+    }
+
+    // A folded run from the line's end, laid where the ridge field's rounded fold shows it. Each world point's folded
+    // place is on the run. From `round` metres short of the block's middle it is sampled every Step metres. At the
+    // middle it meets its mirror square and level.
+    private List<(Vector2 At, float Y, float Floor)> Unfold(List<(Vector2 At, float Y, float Floor)> run, float round)
+    {
+        float middle = _grid.HalfExtent - (0.5f * _grid.BorderMetres);
+        var last = run[^1].At - _grid.Centre;
+        bool alongX = MathF.Abs(last.X) >= MathF.Abs(last.Y);
+        float sign = MathF.Sign(alongX ? last.X : last.Y);
+        float Axis(Vector2 v) => sign * (alongX ? v.X - _grid.Centre.X : v.Y - _grid.Centre.Y);
+        float Lateral(Vector2 v) => alongX ? v.Y - _grid.Centre.Y : v.X - _grid.Centre.X;
+        Vector2 World(float a, float l) => _grid.Centre + (alongX ? new Vector2(sign * a, l) : new Vector2(l, sign * a));
+        // The world offset on the line's side whose rounded fold is f; past the fold's reach, the middle.
+        float Open(float f)
+        {
+            float w = middle - MathF.Abs(f);
+            return w >= round ? f : MathF.CopySign(middle - MathF.Sqrt(Math.Max(0f, 2f * round * (w - (0.5f * round)))), f);
+        }
+        float start = middle - round;
+        var shown = run.TakeWhile(q => Axis(q.At) <= start).Select(q => (World(Axis(q.At), Open(Lateral(q.At))), q.Y, q.Floor)).ToList();
+        int k = Math.Max(shown.Count - 1, 0);
+        int steps = (int)MathF.Ceiling(round / Step);
+        for (int i = 1; i <= steps; i++)
+        {
+            float a = start + (round * i / steps);
+            float u = Math.Max(middle - a, 0f), folded = middle - (u >= round ? u : (u * u / (2f * round)) + (0.5f * round));
+            while (k + 2 < run.Count && Axis(run[k + 1].At) < folded)
+            {
+                k++;
+            }
+            var (p, q) = (run[Math.Min(k, run.Count - 2)], run[Math.Min(k + 1, run.Count - 1)]);
+            float span = Axis(q.At) - Axis(p.At), f = span > 1e-3f ? Math.Clamp((folded - Axis(p.At)) / span, 0f, 1f) : 0f;
+            shown.Add((World(Math.Min(a, middle), Open(Mathf.Lerp(Lateral(p.At), Lateral(q.At), f))), Mathf.Lerp(p.Y, q.Y, f), q.Floor));
+        }
+        return shown;
+    }
+
+    // Replaces the line's points, every record moved `by` metres along it, and indexes them again.
+    private void Rebuild(List<Vector2> at, float[] ys, float[] alongs, float[] floors, bool[] gaps, float by)
+    {
+        _points.Clear();
+        for (int k = 0; k < at.Count; k++)
+        {
+            _points.Add(new GeneratedLines.LinePoint(at[k], ys[k], _t.RailFormation, Direction(at, k), alongs[k], floors[k], gaps[k]));
+        }
+        Line = Line with { Points = _points };
+        for (int k = 0; k < _viaducts.Count; k++)
+        {
+            _viaducts[k] = _viaducts[k] with { From = _viaducts[k].From + by, To = _viaducts[k].To + by };
+        }
+        for (int k = 0; k < _tunnels.Count; k++)
+        {
+            _tunnels[k] = _tunnels[k] with { From = _tunnels[k].From + by, To = _tunnels[k].To + by };
+        }
+        for (int k = 0; k < _bridges.Count; k++)
+        {
+            _bridges[k] = _bridges[k] with { From = _bridges[k].From + by, To = _bridges[k].To + by };
+        }
+        for (int k = 0; k < _sidings.Count; k++)
+        {
+            _sidings[k] = _sidings[k] with { From = _sidings[k].From + by, To = _sidings[k].To + by };
+        }
+        _inside = (_inside.From + by, _inside.To + by);
+        _cells.Clear();
+        Index();
+    }
+
+    // The line carried on past each end to the grid's edge as its image in the border block's mirror. Each end lies on the
+    // mirror, square and level, so the image continues it. The bridges and spans of the mirrored reach are mirrored with it.
+    private void AddImages()
+    {
+        var p = _points.ToList();
+        float end = p[^1].Along;
+        // Point k reflected through the end point e, across the edge e lies nearest.
+        Vector2 Image(int k, Vector2 e)
+        {
+            var o = e - _grid.Centre;
+            var q = p[k].At;
+            return MathF.Abs(o.X) >= MathF.Abs(o.Y) ? new Vector2((2f * e.X) - q.X, q.Y) : new Vector2(q.X, (2f * e.Y) - q.Y);
+        }
+        // Only an end on the mirror has an image.
+        float middle = _grid.HalfExtent - (0.5f * _grid.BorderMetres);
+        float Rim(Vector2 e) => Math.Max(MathF.Abs(e.X - _grid.Centre.X), MathF.Abs(e.Y - _grid.Centre.Y));
+        bool OnMirror(Vector2 e) => MathF.Abs(Rim(e) - middle) < 1f;
+        // The mirrored reach runs back to the inner square, so its image runs to the grid's edge.
+        float inner = _grid.HalfExtent - _grid.BorderMetres;
+        // A point's offset from the centre across the mirror end e lies on.
+        float Across(Vector2 q, Vector2 e) => MathF.Abs(e.X - _grid.Centre.X) >= MathF.Abs(e.Y - _grid.Centre.Y) ? MathF.Abs(q.X - _grid.Centre.X) : MathF.Abs(q.Y - _grid.Centre.Y);
+        var head = Enumerable.Range(1, p.Count - 1).TakeWhile(k => OnMirror(p[0].At) && Across(p[k].At, p[0].At) >= inner).Reverse().ToList();
+        var tail = Enumerable.Range(0, p.Count - 1).Reverse().TakeWhile(k => OnMirror(p[^1].At) && Across(p[k].At, p[^1].At) >= inner).ToList();
+        float headReach = head.Count > 0 ? p[head[0]].Along : 0f, tailReach = tail.Count > 0 ? end - p[tail[^1]].Along : 0f;
+        float by = head.Count > 0 ? p[head[0]].Along : 0f;
+        var points = head.Select(k => p[k] with { At = Image(k, p[0].At), Along = by - p[k].Along })
+            .Concat(p.Select(q => q with { Along = by + q.Along }))
+            .Concat(tail.Select(k => p[k] with { At = Image(k, p[^1].At), Along = by + end + (end - p[k].Along) })).ToList();
+        var viaducts = _viaducts.SelectMany(s => Mirrored(s.From, s.To, end, headReach, tailReach).Select(m => (s, m.From + by, m.To + by))).ToList();
+        var tunnels = _tunnels.SelectMany(s => Mirrored(s.From, s.To, end, headReach, tailReach).Select(m => (s, m.From + by, m.To + by))).ToList();
+        var bridges = _bridges.SelectMany(b => Mirrored(b.From, b.To, end, headReach, tailReach).Select(m => b with { From = m.From + by, To = m.To + by })).ToList();
+        Rebuild(points.Select(q => q.At).ToList(), points.Select(q => q.Water).ToArray(), points.Select(q => q.Along).ToArray(),
+            points.Select(q => q.Floor).ToArray(), points.Select(q => q.Gap).ToArray(), by);
+        int Nearest(float along) => Enumerable.Range(0, _points.Count).MinBy(k => MathF.Abs(_points[k].Along - along));
+        _viaducts.AddRange(viaducts.Select(v => SpanOf(Nearest(v.Item2), Nearest(v.Item3), v.s.Water, v.s.Width)));
+        _tunnels.AddRange(tunnels.Select(v => SpanOf(Nearest(v.Item2), Nearest(v.Item3), v.s.Water, v.s.Width)));
+        _bridges.AddRange(bridges);
+    }
+
+    // The images, in metres along, of the stretch from `from` to `to` where it lies within an end's mirrored reach. An image
+    // before the start is negative; one past `end` lies beyond it.
+    private IEnumerable<(float From, float To)> Mirrored(float from, float to, float end, float headReach, float tailReach)
+    {
+        if (from < headReach)
+        {
+            yield return (-to, -from);
+        }
+        if (to > end - tailReach)
+        {
+            yield return ((2f * end) - to, (2f * end) - from);
+        }
     }
 
     // The open route's line from its planned points. It is graded over its washes on bridges, levelled at its sidings and
@@ -536,8 +787,15 @@ public sealed class GeneratedRail
                 low[k] = floor;
             }
         }
-        var y = RailRoute.Profile(g, bed.Select(b => b > RailRoute.WashBed ? 0.05f : 1f).ToArray(), low, Step, _t.RailGrade);
+        var y = RailRoute.Profile(RailRoute.HeldAtEdge(_grid, p, g), bed.Select(b => b > RailRoute.WashBed ? 0.05f : 1f).ToArray(), low, Step, _t.RailGrade);
+        _inside = Inside(p, alongs);
         var level = LevelSidings(p, alongs, g, y, washes);
+        // Level at each mirror, so the line and its image meet without a crease.
+        foreach (var reach in new[] { (0, Array.FindLastIndex(alongs, a => a <= MirrorLevel)), (Array.FindIndex(alongs, a => a >= alongs[^1] - MirrorLevel), count - 1) })
+        {
+            Level(y, alongs, reach.Item1, reach.Item2);
+            level.Add(reach);
+        }
         // A vertical curve at each change of grade: the drawn ground's samples cannot follow a sharp sag, which would bury the track.
         for (int pass = 0; pass < VerticalPasses; pass++)
         {
@@ -574,7 +832,10 @@ public sealed class GeneratedRail
             _viaducts.Add(SpanOf(ks, ke, under.Min(k => g[k]), deep));
         }
         AddTunnels(p, y, alongs, h);
-        if (_viaducts.Concat(_tunnels).Sum(s => s.To - s.From) > OpenSpansMost || _viaducts.Any(v => MathF.Max(v.Start.Y, v.End.Y) - v.Water > RailRoute.SpanMost))
+        // Spans in the border block count once toward the length: the block mirrors the map's edge, so its lead repeats
+        // the one inside. Every viaduct, the block's included, keeps within the piers' reach.
+        float Inner(Span s) => Math.Max(0f, Math.Min(s.To, _inside.To) - Math.Max(s.From, _inside.From));
+        if (_viaducts.Concat(_tunnels).Sum(Inner) > OpenSpansMost || _viaducts.Any(v => MathF.Max(v.Start.Y, v.End.Y) - v.Water > RailRoute.SpanMost))
         {
             return false;
         }
@@ -584,6 +845,7 @@ public sealed class GeneratedRail
         }
         Grade(h);
         LaySidings();
+        AddImages();
         return true;
     }
 
@@ -594,16 +856,18 @@ public sealed class GeneratedRail
         int count = p.Count, ease = (int)(200f / Step);
         float end = alongs[^1];
         var picks = new List<(float Slope, int From, int To)>();
-        for (int k = ease + 4; k < count; k += 4)
+        // The seed's draws count from the first point inside the map, as LaySidings' do, so it finds these reaches.
+        int k0 = Array.FindIndex(alongs, a => a >= _inside.From);
+        for (int k = k0 + ease + 4; k < count; k += 4)
         {
-            float length = Mathf.Lerp(_t.SidingMin, _t.SidingMax, _grid.Hash(_grid.Seed, 3 + k, 850));
+            float length = Mathf.Lerp(_t.SidingMin, _t.SidingMax, _grid.Hash(_grid.Seed, 3 + k - k0, 850));
             float from = alongs[k], to = from + length + (2f * Turnout);
             int km = Array.FindIndex(alongs, a => a >= to);
-            if (to > end - 400f || from < 400f || km < 0 || km + ease >= count)
+            if (to > _inside.To - 400f || from < _inside.From + 400f || km < 0 || km + ease >= count)
             {
                 continue;
             }
-            bool straight = Enumerable.Range(k, km - k + 1).All(m => m < 4 || m + 4 >= count || Radius(p[m - 4], p[m], p[m + 4]) > 1500f);
+            bool straight = Enumerable.Range(k, km - k + 1).All(m => m < 4 || m + 4 >= count || Radius(p[m - 4], p[m], p[m + 4]) > Tangent);
             bool clear = !washes.Any(w => alongs[w.To] > from - 300f && alongs[w.From] < to + 300f)
                 && !Enumerable.Range(Math.Max(0, k - ease), Math.Min(count, km + ease + 1) - Math.Max(0, k - ease)).Any(m => y[m] - g[m] > 10f);
             float slope = MathF.Abs(y[km] - y[k]) / (to - from);
@@ -625,17 +889,31 @@ public sealed class GeneratedRail
             {
                 continue;
             }
-            float level = Enumerable.Range(k, km - k + 1).Average(m => y[m]);
-            for (int m = 0; m < count; m++)
-            {
-                // The line is held within the grade's cone of the level reach, which keeps it within the grade throughout.
-                float off = _t.RailGrade * (m < k ? alongs[k] - alongs[m] : m > km ? alongs[m] - alongs[km] : 0f);
-                y[m] = Math.Clamp(y[m], level - off, level + off);
-            }
+            Level(y, alongs, k, km);
             laid.Add(k);
             reaches.Add((k, km));
         }
         return reaches;
+    }
+
+    // Sets points k to km to their mean height. The rest is held within the grade's cone of that level reach, which keeps
+    // the line within the grade throughout.
+    private void Level(float[] y, float[] alongs, int k, int km)
+    {
+        float level = Enumerable.Range(k, km - k + 1).Average(m => y[m]);
+        for (int m = 0; m < y.Length; m++)
+        {
+            float off = _t.RailGrade * (m < k ? alongs[k] - alongs[m] : m > km ? alongs[m] - alongs[km] : 0f);
+            y[m] = Math.Clamp(y[m], level - off, level + off);
+        }
+    }
+
+    // Metres along the line inside the map's inner square, first and last, where its sidings may lie.
+    private (float From, float To) Inside(IReadOnlyList<Vector2> p, float[] alongs)
+    {
+        float inner = _grid.HalfExtent - _grid.BorderMetres + 1f;
+        var inside = Enumerable.Range(0, p.Count).Where(k => Math.Max(MathF.Abs(p[k].X - _grid.Centre.X), MathF.Abs(p[k].Y - _grid.Centre.Y)) <= inner).ToList();
+        return (alongs[inside[0]], alongs[inside[^1]]);
     }
 
     // A tunnel: each run with more than the tunnel depth of ground over the grade. It reaches out to its portals, where
@@ -951,24 +1229,25 @@ public sealed class GeneratedRail
     {
         int want = _t.SidingsMin + (int)(_grid.Hash(_grid.Seed, 2, 850) * (_t.SidingsMax - _t.SidingsMin + 1));
         var p = _points;
-        float end = p[^1].Along;
         var picks = new List<(float Rank, float From, float Length)>();
-        for (int k = 0; k < p.Count; k += 4)
+        // The seed's draws count from the first point inside the map, so a line carried on past its ends keeps its sidings.
+        int k0 = p.FindIndex(q => q.Along >= _inside.From);
+        for (int k = k0; k < p.Count; k += 4)
         {
-            float length = Mathf.Lerp(_t.SidingMin, _t.SidingMax, _grid.Hash(_grid.Seed, 3 + k, 850));
+            float length = Mathf.Lerp(_t.SidingMin, _t.SidingMax, _grid.Hash(_grid.Seed, 3 + k - k0, 850));
             float from = p[k].Along, to = from + length + (2f * Turnout);
-            if (to > end - 200f || from < 200f)
+            if (to > _inside.To - 200f || from < _inside.From + 200f)
             {
                 continue;
             }
             var run = p.Where(q => q.Along >= from && q.Along <= to).ToList();
             bool level = run.Zip(run.Skip(1), (a, b) => MathF.Abs(b.Water - a.Water) / Math.Max(b.Along - a.Along, 1f)).All(g => g < 0.002f);
-            bool straight = run.Count > 8 && Enumerable.Range(4, run.Count - 8).All(m => Radius(run[m - 4].At, run[m].At, run[m + 4].At) > 1500f);
+            bool straight = run.Count > 8 && Enumerable.Range(4, run.Count - 8).All(m => Radius(run[m - 4].At, run[m].At, run[m + 4].At) > Tangent);
             bool clear = !run.Any(q => q.Gap) && !_bridges.Any(b => b.To > from - 200f && b.From < to + 200f)
                 && !_viaducts.Concat(_tunnels).Any(s => s.To > from - 300f && s.From < to + 300f);
             if (level && straight && clear)
             {
-                picks.Add((_grid.Hash(_grid.Seed, 1000 + k, 850), from, length));
+                picks.Add((_grid.Hash(_grid.Seed, 1000 + k - k0, 850), from, length));
             }
         }
         foreach (var (_, from, length) in picks.OrderBy(q => q.Rank))

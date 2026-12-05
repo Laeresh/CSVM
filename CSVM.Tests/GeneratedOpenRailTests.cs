@@ -51,9 +51,37 @@ public class GeneratedOpenRailTests
         AssertGeometry(Desert.Value);
     }
 
+    /// <summary>The Plains' line takes at least two broad curves between its square leads, within the grade and radius limits.</summary>
+    [Fact]
+    public void ThePlainsLineBends()
+    {
+        AssertGeometry(Plains.Value);
+        Assert.True(Curves(Plains.Value) >= 2, $"plains 1 takes {Curves(Plains.Value)} curves");
+    }
+
+    /// <summary>The line runs on through the border block to the grid's edge and meets its image at the mirror, square and level.</summary>
+    [Fact]
+    public void TheLineMeetsItsImageAtTheMirror()
+    {
+        AssertMirrors(Plains.Value);
+        AssertMirrors(Desert.Value);
+    }
+
+    /// <summary>Each siding leaves the main line at a switch at both ends, its diverging rails drawn over the shared ballast.</summary>
+    [Fact]
+    public void EachSidingLeavesOnATurnout()
+    {
+        AssertTurnouts(Plains.Value);
+        AssertTurnouts(Desert.Value);
+    }
+
+    /// <summary>No buried skirt shows through the 64 m ground's creases as a pale patch.</summary>
+    [Fact]
+    public void NoBuriedSkirtIsDrawn() => AssertNoBuriedSkirt(Desert.Value);
+
     /// <summary>No built point of the formation, its middle or either edge, stands in the sea or on the beach.</summary>
     [Fact]
-    public void TheLineKeepsOutOfTheSea() => AssertDry(Solve("desert", 8, true));
+    public void TheLineKeepsOutOfTheSea() => AssertDry(Enumerable.Range(8, 20).Select(seed => Solve("desert", seed, true)).First(g => g.Lines?.Rail != null));
 
     /// <summary>The line keeps its pin margin off every pinned site and passes through no large pad.</summary>
     [Fact]
@@ -134,6 +162,76 @@ public class GeneratedOpenRailTests
                 AssertViaducts(g, biome, coast);
                 AssertSidings(g);
                 AssertSites(g);
+                AssertMirrors(g);
+            }
+        }
+    }
+
+    /// <summary>Each end reaches the grid's edge. Where it crosses the border block's middle the line meets it square. It runs
+    /// level over 128 m either side and goes on as its own mirror image.</summary>
+    internal static void AssertMirrors(GeneratedWorld.Grid g)
+    {
+        var p = g.Lines!.Rail!.Line.Points;
+        float middle = g.HalfExtent - (0.5f * g.BorderMetres);
+        float Rim(Vector2 at) => Math.Max(MathF.Abs(at.X - g.Centre.X), MathF.Abs(at.Y - g.Centre.Y));
+        foreach (bool first in new[] { true, false })
+        {
+            var end = first ? p[0] : p[^1];
+            Assert.True(Rim(end.At) > g.HalfExtent - 40f, $"seed {g.Seed} line ends {g.HalfExtent - Rim(end.At):F0} m short of the grid's edge");
+            var near = Enumerable.Range(8, p.Count - 16).Where(k => MathF.Abs(p[k].Along - end.Along) < 4000f).ToList();
+            int m = near.MinBy(k => MathF.Abs(Rim(p[k].At) - middle));
+            Assert.True(MathF.Abs(Rim(p[m].At) - middle) < 1f, $"seed {g.Seed} has no point on the mirror");
+            var o = p[m].At - g.Centre;
+            var axis = MathF.Abs(o.X) >= MathF.Abs(o.Y) ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
+            for (int j = 1; j <= 8; j++)
+            {
+                var (a, b) = (p[m - j], p[m + j]);
+                // Square at the mirror: a rounded fold's line turns square only as it reaches it, so its first step is judged.
+                Assert.True(j > 1 || MathF.Abs((a.At - p[m].At).Normalized().Dot(axis)) > 0.9998f, $"seed {g.Seed} meets the mirror askew at {a.Along:F0} m");
+                Assert.True(MathF.Abs(a.Water - p[m].Water) < 0.05f && MathF.Abs(b.Water - p[m].Water) < 0.05f, $"seed {g.Seed} not level at the mirror");
+                var image = p[m].At + (p[m].At - a.At).Dot(axis) * axis + (a.At - p[m].At - ((a.At - p[m].At).Dot(axis) * axis));
+                Assert.True(b.At.DistanceTo(image) < 0.5f, $"seed {g.Seed} image {b.At.DistanceTo(image):F2} m off at {b.Along:F0} m");
+            }
+        }
+    }
+
+    /// <summary>Within 6 m of each siding's switch, at both ends, the track draws its two diverging rails' steel.</summary>
+    internal static void AssertTurnouts(GeneratedWorld.Grid g)
+    {
+        var rail = g.Lines!.Rail!;
+        Assert.NotEmpty(rail.Sidings);
+        var steel = GeneratedTrack.Build(g).Values.SelectMany(piece => piece.Vertices).Where(v => v.Part.X == 2f && v.Normal == Vector3.Up).ToList();
+        foreach (var s in rail.Sidings)
+        {
+            foreach (float a in new[] { s.From, s.To })
+            {
+                var at = GeneratedLines.At(rail.Line, a).At;
+                int count = steel.Count(v => new Vector2(v.Position.X, v.Position.Z).DistanceTo(at) < 6f);
+                Assert.True(count >= 8, $"seed {g.Seed} siding at {s.From:F0} m has {count} rail corners at its switch at {a:F0} m");
+            }
+        }
+    }
+
+    /// <summary>No skirt triangle with every corner under the ground rises more than 0.25 m through it.</summary>
+    internal static void AssertNoBuriedSkirt(GeneratedWorld.Grid g)
+    {
+        foreach (var piece in GeneratedTrack.Build(g).Values)
+        {
+            for (int k = 0; k < piece.Indices.Count; k += 3)
+            {
+                var v = Enumerable.Range(k, 3).Select(i => piece.Vertices[piece.Indices[i]]).ToList();
+                if (v.All(q => q.Part.X == 1f) && v.All(q => q.Position.Y < g.HeightAt(q.Position.X, q.Position.Z)))
+                {
+                    // A buried triangle's face, sampled across it, stays under the ground.
+                    for (int a = 0; a <= 6; a++)
+                    {
+                        for (int b = 0; a + b <= 6; b++)
+                        {
+                            var p = (v[0].Position * ((6 - a - b) / 6f)) + (v[1].Position * (a / 6f)) + (v[2].Position * (b / 6f));
+                            Assert.True(p.Y < g.HeightAt(p.X, p.Z) + 0.25f, $"seed {g.Seed} buried skirt stands {p.Y - g.HeightAt(p.X, p.Z):F2} m through the ground at {p}");
+                        }
+                    }
+                }
             }
         }
     }
@@ -289,4 +387,20 @@ public class GeneratedOpenRailTests
     }
 
     private static bool Built(GeneratedRail rail, float along) => !rail.Unbuilt(along) && !rail.Bridges.Any(b => along >= b.From && along <= b.To);
+
+    // The curves inside the map's inner square: runs of points over 100 m long bending tighter than 20 km.
+    private static int Curves(GeneratedWorld.Grid g)
+    {
+        var p = g.Lines!.Rail!.Line.Points;
+        float inner = g.HalfExtent - g.BorderMetres;
+        int curves = 0, run = 0;
+        for (int k = 4; k + 4 < p.Count; k++)
+        {
+            var o = p[k].At - g.Centre;
+            bool bent = Math.Max(MathF.Abs(o.X), MathF.Abs(o.Y)) < inner && GeneratedRail.Radius(p[k - 4].At, p[k].At, p[k + 4].At) < 20000f;
+            run = bent ? run + 1 : 0;
+            curves += run == 7 ? 1 : 0;
+        }
+        return curves;
+    }
 }

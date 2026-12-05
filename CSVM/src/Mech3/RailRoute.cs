@@ -7,9 +7,10 @@ namespace CSVM.Mech3;
 
 /// <summary>
 /// The plan of a rail across open country with no river (<see cref="BiomeProfile.LineTune.OpenRoute"/>). It runs between
-/// two opposite map edges as long tangents joined by broad curves through up to three waypoints. A least-cost path over a
-/// 128 m lattice finds the corridor, off held boxes, the sea and the beach. Its corners become the waypoints, moved to the
-/// cheapest earthwork, viaducts and washes under <see cref="GeneratedRail"/>'s grade. Module entry: docs/architecture/Mech3.md on src/Mech3/RailRoute.cs.
+/// two opposite map edges as long tangents joined by broad curves through its waypoints, and on square to each border
+/// block's mirror. A least-cost path over a 128 m lattice finds the corridor, off held boxes, the sea and the beach. Its
+/// corners become the waypoints, moved to the cheapest earthwork, viaducts and washes under <see cref="GeneratedRail"/>'s
+/// grade. A profile may ask seeded bends of a straighter route. Module entry: docs/architecture/Mech3.md on src/Mech3/RailRoute.cs.
 /// </summary>
 internal static class RailRoute
 {
@@ -30,8 +31,12 @@ internal static class RailRoute
     // The lattice the corridor is found on, metres.
     private const float Cell = 128f;
 
-    // The straight run the line keeps at each map edge before its first curve, metres.
-    private const float Lead = 400f;
+    // The straight run the line keeps before each border block's mirror, metres. It turns square at a corner on the map
+    // edge and runs on square to the mirror, so it meets its own image.
+    private const float Lead = 200f;
+
+    // How far a seeded bend's waypoint may move off its seeded place to find cheaper ground, metres.
+    private const float Tether = 500f;
 
     // Metres between the points a route is judged at.
     private const float Sample = 64f;
@@ -49,13 +54,14 @@ internal static class RailRoute
     // What each waypoint costs, so a bend must save its own length in earthwork: about 2 km of open line.
     private const float WaypointCost = 2000f;
 
-    /// <summary>The line's points every 16 m from one map edge to the other, null where every route crosses barred ground.
-    /// The heights <paramref name="h"/> are the solved ground's samples. The line ends <paramref name="inner"/> metres from
-    /// the grid's middle along its axis.</summary>
-    internal static List<Vector2>? Plan(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, float inner)
+    /// <summary>The routes to try in turn, each as points every 16 m between the border block's mirrors on opposite sides.
+    /// None where every route crosses barred ground. The heights <paramref name="h"/> are the solved ground's samples. The
+    /// cheapest comes first, with seeded bends before it where <see cref="BiomeProfile.LineTune.RailBends"/> asks them.</summary>
+    internal static List<List<Vector2>> Plan(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h)
     {
+        float inner = grid.HalfExtent - grid.BorderMetres;
         // Both axes are tried, the seed's first, so it keeps a tie.
-        (List<Vector2> Points, float Cost)? best = null;
+        var refined = new List<(List<Vector2> Points, float Cost, bool AlongX)>();
         foreach (bool alongX in grid.Hash(grid.Seed, 5, 850) < 0.5f ? new[] { true, false } : new[] { false, true })
         {
             if (Corridor(grid, lines, t, h, inner, alongX) is not { } corridor)
@@ -67,18 +73,24 @@ internal static class RailRoute
             float cheapest = starts.Min(s => s.Cost);
             foreach (var (start, _) in starts.Where(s => s.Cost <= (2f * cheapest) + 20000f))
             {
-                var route = Refine(grid, lines, t, h, inner, alongX, start);
-                if (best == null || route.Cost < best.Value.Cost)
-                {
-                    best = route;
-                }
+                var route = Refine(grid, lines, t, h, inner, alongX, start, null);
+                refined.Add((route.Points, route.Cost, alongX));
             }
         }
-        if (best is not { } chosen || Shape(chosen.Points, t, out _) is not { } path || path.Any(p => Barring(grid, lines, h, p)))
+        // The cheapest first, bent where the profile asks; the dearer ones follow in case the line cannot take it.
+        var routes = new List<List<Vector2>>();
+        foreach (var (points, _, alongX) in refined.OrderBy(r => r.Cost))
         {
-            return null;
+            if (routes.Count == 0 && Bent(grid, lines, t, h, inner, alongX, points) is { } bent)
+            {
+                routes.Add(bent);
+            }
+            if (Path(grid, lines, t, h, alongX, points) is { } plain)
+            {
+                routes.Add(plain);
+            }
         }
-        return GeneratedLines.Even(path).Points;
+        return routes;
     }
 
     /// <summary>The formation's heights over the ground <paramref name="g"/> sampled every <paramref name="step"/> metres.
@@ -123,6 +135,17 @@ internal static class RailRoute
         return Raise(y, grade * step);
     }
 
+    /// <summary>The ground <paramref name="g"/> under the points <paramref name="p"/> as the grade should follow it: past the
+    /// map's inner square, the ground at its edge. The border block's own relief would otherwise lift or sink the grade
+    /// kilometres into the map.</summary>
+    internal static float[] HeldAtEdge(GeneratedWorld.Grid grid, IReadOnlyList<Vector2> p, float[] g)
+    {
+        float inner = grid.HalfExtent - grid.BorderMetres;
+        bool In(int k) => Math.Max(MathF.Abs(p[k].X - grid.Centre.X), MathF.Abs(p[k].Y - grid.Centre.Y)) <= inner;
+        int first = Enumerable.Range(0, p.Count).FirstOrDefault(In), last = Enumerable.Range(0, p.Count).LastOrDefault(In);
+        return g.Select((v, k) => k < first ? g[first] : k > last ? g[last] : v).ToArray();
+    }
+
     /// <summary>The heights raised until no step between neighbours, <paramref name="rise"/> apart in height at most, is steeper.</summary>
     internal static float[] Raise(float[] y, float rise)
     {
@@ -137,6 +160,41 @@ internal static class RailRoute
         }
         return o;
     }
+
+    // A route's points every 16 m from mirror to mirror. Null where it crosses barred ground, or where `broad` and a curve
+    // falls short of the profile's least radius.
+    private static List<Vector2>? Path(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, bool alongX, List<Vector2> points, bool broad = false) =>
+        Shape(points, t, Axis(alongX), Reach(grid), out float shortfall) is { } path && !(broad && shortfall > 0f) && !path.Any(p => Barring(grid, lines, h, p))
+            ? GeneratedLines.Even(path).Points : null;
+
+    // The land's route with the profile's seeded bends where it has fewer corners. They are waypoints at even steps along the
+    // axis on alternate sides. Each is refined to the cheapest ground within Tether of its place. Null where none is wanted or it is barred.
+    private static List<Vector2>? Bent(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, float inner, bool alongX, List<Vector2> land)
+    {
+        int bends = t.RailBends - (grid.Hash(grid.Seed, 7, 850) < 0.5f ? 1 : 0);
+        if (bends <= 0 || land.Count - 2 >= bends)
+        {
+            return null;
+        }
+        var across = alongX ? new Vector2(0f, 1f) : new Vector2(1f, 0f);
+        float side = grid.Hash(grid.Seed, 8, 850) < 0.5f ? -1f : 1f;
+        var seeded = new List<Vector2> { land[0] };
+        for (int i = 1; i <= bends; i++)
+        {
+            float f = ((float)i / (bends + 1)) + (0.08f * (grid.Hash(grid.Seed, 10 + i, 850) - 0.5f));
+            float off = side * (i % 2 == 0 ? -1f : 1f) * Mathf.Lerp(700f, 1400f, grid.Hash(grid.Seed, 20 + i, 850));
+            seeded.Add(land[0].Lerp(land[^1], f) + (across * off));
+        }
+        seeded.Add(land[^1]);
+        var route = Refine(grid, lines, t, h, inner, alongX, seeded, seeded);
+        return Path(grid, lines, t, h, alongX, route.Points, true);
+    }
+
+    // The unit axis the line runs along, from its first map edge to its last.
+    private static Vector2 Axis(bool alongX) => alongX ? new Vector2(1f, 0f) : new Vector2(0f, 1f);
+
+    // Metres from the map edge to the border block's mirror.
+    private static float Reach(GeneratedWorld.Grid grid) => 0.5f * grid.BorderMetres;
 
     // The mean of the raised and the lowered heights: within the grade both ways, about the heights themselves.
     private static float[] Both(float[] y, float rise)
@@ -275,23 +333,28 @@ internal static class RailRoute
         return p.DistanceTo(a + (f * d));
     }
 
-    // The route moved point by point, in halving steps, while its cost falls: the ends along their edges, the waypoints anywhere
-    // inside the line's square.
-    private static (List<Vector2> Points, float Cost) Refine(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, float inner, bool alongX, List<Vector2> start)
+    // The route moved point by point, in halving steps, while its cost falls. The ends move along their edges. The waypoints
+    // keep inside the square short of the square leads, and within Tether of their anchors where given.
+    private static (List<Vector2> Points, float Cost) Refine(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, float inner, bool alongX, List<Vector2> start, List<Vector2>? anchors)
     {
         var p = start.ToList();
         var across = alongX ? new Vector2(0f, 1f) : new Vector2(1f, 0f);
         float Clamp(float v, float edge) => Math.Clamp(v, -edge, edge);
         Vector2 Bound(Vector2 q, int i)
         {
-            var o = q - grid.Centre;
-            float edge = i == 0 || i == p.Count - 1 ? inner - 600f : inner - 400f;
-            o = new Vector2(Clamp(o.X, edge), Clamp(o.Y, edge));
-            // The ends stay on their map edges.
-            if (i == 0 || i == p.Count - 1)
+            if (anchors != null && i > 0 && i < p.Count - 1)
             {
-                float end = i == 0 ? -inner : inner;
-                o = alongX ? new Vector2(end, o.Y) : new Vector2(o.X, end);
+                q = new Vector2(Math.Clamp(q.X, anchors[i].X - Tether, anchors[i].X + Tether), Math.Clamp(q.Y, anchors[i].Y - Tether, anchors[i].Y + Tether));
+            }
+            var o = q - grid.Centre;
+            bool end = i == 0 || i == p.Count - 1;
+            float side = end ? inner - 600f : inner - 400f, ahead = end ? inner : inner - 400f;
+            o = alongX ? new Vector2(Clamp(o.X, ahead), Clamp(o.Y, side)) : new Vector2(Clamp(o.X, side), Clamp(o.Y, ahead));
+            // The ends stay on their map edges.
+            if (end)
+            {
+                float edge = i == 0 ? -inner : inner;
+                o = alongX ? new Vector2(edge, o.Y) : new Vector2(o.X, edge);
             }
             return grid.Centre + o;
         }
@@ -331,7 +394,7 @@ internal static class RailRoute
     // A route's cost along its shaped line, judged every Sample metres against the grade profile it would take.
     private static float Cost(GeneratedWorld.Grid grid, GeneratedLines lines, BiomeProfile.LineTune t, float[] h, List<Vector2> points, float inner, bool alongX)
     {
-        if (Shape(points, t, out float shortfall) is not { } path)
+        if (Shape(points, t, Axis(alongX), Reach(grid), out float shortfall) is not { } path)
         {
             return float.MaxValue;
         }
@@ -340,7 +403,7 @@ internal static class RailRoute
         var q = even.Where((_, k) => k % stride == 0).ToArray();
         var g = q.Select(p => lines.Ground(h, p.X, p.Y)).ToArray();
         var wash = q.Select(p => grid.Bed(p.X, p.Y)).ToArray();
-        var y = Profile(g, wash.Select(b => b > WashBed ? 0.05f : 1f).ToArray(), new float[g.Length], Sample, t.RailGrade);
+        var y = Profile(HeldAtEdge(grid, q, g), wash.Select(b => b > WashBed ? 0.05f : 1f).ToArray(), new float[g.Length], Sample, t.RailGrade);
         float sum = 1e4f * shortfall;
         for (int k = 0; k < q.Length; k++)
         {
@@ -355,11 +418,14 @@ internal static class RailRoute
         return sum;
     }
 
-    // The polyline through the points as tangents and circular curves, as points no more than 8 m apart on a curve. Each
-    // corner's curve takes the profile's curve radius, less where its legs are short. Shortfall is the metres of radius
+    // The polyline through the points as tangents and circular curves, as points no more than 8 m apart on a curve. Its ends
+    // are corners on the map edges, from which it runs on square `reach` metres to the mirror. Each corner's curve takes the profile's curve radius, less where its legs are short. Shortfall is the metres of radius
     // short of the least allowed, summed; null where a corner has no room at all.
-    private static List<Vector2>? Shape(List<Vector2> points, BiomeProfile.LineTune t, out float shortfall)
+    private static List<Vector2>? Shape(List<Vector2> route, BiomeProfile.LineTune t, Vector2 axis, float reach, out float shortfall)
     {
+        var points = new List<Vector2> { route[0] - (axis * reach) };
+        points.AddRange(route);
+        points.Add(route[^1] + (axis * reach));
         shortfall = 0f;
         int n = points.Count;
         var tangent = new float[n];
@@ -406,8 +472,8 @@ internal static class RailRoute
         return path;
     }
 
-    // The room for corner i's curve on its leg to neighbour j. Between two corners it is half the leg; at an end it is the
-    // whole leg less the edge's straight lead.
+    // The room for corner i's curve on its leg to neighbour j. Between two corners it is half the leg; toward a mirror it is
+    // the whole leg less the straight lead.
     private static float Room(List<Vector2> points, int j, int i)
     {
         float leg = points[i].DistanceTo(points[j]);

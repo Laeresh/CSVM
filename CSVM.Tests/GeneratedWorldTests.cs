@@ -1058,8 +1058,13 @@ public class GeneratedWorldTests
             GeneratedWorld.Apply(gz, seed, plains);
             int edge = gz.Materials.FindIndex(m => m.TextureName == "plains_yard_edge.tif"), yard = gz.Materials.FindIndex(m => m.TextureName == "plains_yard.tif");
             int passes = 0;
-            // Pieces of a square metre and more: a cut leaves slivers no texel shows on.
-            static float Area(IList<Vector3> v) => MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
+            // Pieces of a square metre and more: a cut leaves slivers no texel shows on. Measured from the first corner, as
+            // float products of world coordinates give a millimetre sliver metres of area.
+            static float Area(IList<Vector3> w)
+            {
+                var v = w.Select(q => q - w[0]).ToList();
+                return MathF.Abs(Enumerable.Range(0, v.Count).Sum(k => (v[k].X * v[(k + 1) % v.Count].Z) - (v[(k + 1) % v.Count].X * v[k].Z))) / 2f;
+            }
             foreach (var p in gz.Meshes.SelectMany(m => m.Polygons.Where(p => Area(p.VertexIndices.Select(i => m.Vertices[i]).ToList()) >= 1f)))
             {
                 foreach (var pass in p.OverlayPasses?.Where(o => o.MaterialIndex == edge) ?? Enumerable.Empty<GameZPolygonPass>())

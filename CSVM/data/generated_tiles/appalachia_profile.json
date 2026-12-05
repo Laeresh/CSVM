@@ -57,7 +57,7 @@
     "water_edge_metres": 8, "creek_water_edge_metres": 2, "shelf_share": 0.3, "bar_share": 1.6, "pool_speed": 0.8, "rapid_speed": 3.5,
     "rail_share": 1, "rail_above": 3, "rail_above_min": 2, "rail_clear": 90, "rail_formation": 8, "rail_grade": 0.015, "rail_radius": 300,
     "rail_core": 32, "rail_ease": 32, "rail_tunnel_depth": 30, "rail_bridge_clear": 2.5, "rail_span": 12,
-    "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track", "rail_route": "river", "rail_curve": 0, "rail_skirt": [0.45, 0.4, 0.33, 1.6, 1.75, 1.4, 1.45, 1.5, 1.25]
+    "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track", "rail_route": "river", "rail_curve": 0, "rail_bends": 0, "rail_skirt": [0.45, 0.4, 0.33, 1.6, 1.75, 1.4, 1.45, 1.5, 1.25]
   },
   "volcanoes": {
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,

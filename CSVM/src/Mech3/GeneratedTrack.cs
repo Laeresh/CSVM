@@ -24,8 +24,14 @@ public sealed partial class GeneratedTrack : Node3D
     // Metres from the middle to each rail's head (half the 1.435 m gauge and half a head).
     private const float RailOffset = 0.7525f;
 
+    // Half a rail head's width, metres: the diverging rails drawn over a turnout's shared ballast.
+    private const float RailHead = 0.05f;
+
     // Metres between telegraph poles, out from the middle on the side away from the river, and how far they are drawn.
     private const float PoleSpacing = 45f, PoleOffset = 11f, PoleRange = 1500f;
+
+    // A worn rail head's steel, as the track picture draws it: the diverging rails over a turnout.
+    private static readonly Color RailSteel = new(0.34f, 0.32f, 0.3f);
 
     // Metres past the formation's edge the earthwork skirt's columns stand.
     private static readonly float[] SkirtRuns = { 0f, 2f, 5f, 9f, 14f, 20f, 28f, GeneratedRail.Skirt };
@@ -217,9 +223,11 @@ public sealed partial class GeneratedTrack : Node3D
             Strip(piece, pool, ra[0], rb[0], cols.Length);
             if (!bridge)
             {
-                // The left skirt runs outward to the -1 side, so its columns are wound the other way round.
-                Strip(piece, pool, ra[1], rb[1], SkirtRuns.Length, reverse: true);
-                Strip(piece, pool, ra[2], rb[2], SkirtRuns.Length);
+                // The left skirt runs outward to the -1 side, so its columns are wound the other way round. A skirt triangle
+                // wholly under the ground is left out: its 16 m chords cross the 64 m ground's creases and would show through.
+                bool Shows(int[] q) => q.Any(c => pool[c].Position.Y > grid.HeightAt(pool[c].Position.X, pool[c].Position.Z));
+                Strip(piece, pool, ra[1], rb[1], SkirtRuns.Length, reverse: true, Shows);
+                Strip(piece, pool, ra[2], rb[2], SkirtRuns.Length, keep: Shows);
             }
         }
     }
@@ -251,18 +259,27 @@ public sealed partial class GeneratedTrack : Node3D
         return new Vertex(new Vector3(p.X, y + dy, p.Y), Vector3.Up, new Vector2(0.5f + (o / TextureAcross), along), Vector2.Zero, carry);
     }
 
-    // Quads between two rows of `cols` columns from pool indices a and b.
-    private static void Strip(Piece piece, List<Vertex> pool, int a, int b, int cols, bool reverse = false)
+    // Quads between two rows of `cols` columns from pool indices a and b. With `keep`, each triangle that passes it.
+    private static void Strip(Piece piece, List<Vertex> pool, int a, int b, int cols, bool reverse = false, Func<int[], bool>? keep = null)
     {
         for (int c = 0; c + 1 < cols; c++)
         {
             var q = new[] { a + c, b + c, b + c + 1, a + c + 1 };
-            piece.AddQuad(pool, reverse ? new[] { q[0], q[3], q[2], q[1] } : q);
+            q = reverse ? new[] { q[0], q[3], q[2], q[1] } : q;
+            if (keep == null)
+            {
+                piece.AddQuad(pool, q);
+                continue;
+            }
+            foreach (var t in new[] { new[] { q[0], q[1], q[2] }, new[] { q[0], q[2], q[3] } }.Where(keep))
+            {
+                piece.AddTriangle(pool, t);
+            }
         }
     }
 
-    // A siding's track beside the main line, its offset easing out over each turnout. Drawn only where its ballast crest
-    // has cleared the main line's ties, a little higher than the main line's toe it overlaps.
+    // A siding's track beside the main line, its offset easing out over each turnout from a switch at each end. Where its
+    // ballast overlaps the main line's crest it lies a little under it. There its two rails are drawn over the shared ballast.
     private static void AddSiding(Dictionary<(int, int), Piece> pieces, List<Vertex> pool, GeneratedWorld.Grid grid, GeneratedRail rail, GeneratedRail.Siding s)
     {
         float Offset(float a) => GeneratedRail.SidingOffset * Mathf.SmoothStep(0f, 1f, (a - s.From) / GeneratedRail.Turnout) * Mathf.SmoothStep(0f, 1f, (s.To - a) / GeneratedRail.Turnout);
@@ -271,21 +288,46 @@ public sealed partial class GeneratedTrack : Node3D
         for (float a = s.From; a <= s.To; a += 8f)
         {
             float o = Offset(a);
-            if (o < 2.8f)
-            {
-                last = null;
-                continue;
-            }
             var (at, y, dir, side) = Frame(rail, a);
+            // Under the main crest while the siding's crest overlaps it, so the main line's ties show at the switch.
+            float dy = Mathf.Lerp(-0.1f, 0.02f, Mathf.SmoothStep(2.8f, 3.8f, o));
             int row = pool.Count;
             foreach (float c in cols)
             {
-                var v = TrackVertex(at + (side * s.Side * o), y + 0.02f, dir, side, c, MathF.Abs(c) <= Crest ? CrestHeight : 0f, a);
+                var v = TrackVertex(at + (side * s.Side * o), y + dy, dir, side, c, MathF.Abs(c) <= Crest ? CrestHeight : 0f, a);
                 pool.Add(v);
             }
             if (last is { } prev)
                 Strip(PieceAt(pieces, Cell(grid, at)), pool, prev, row, cols.Length);
             last = row;
+        }
+
+        // The diverging rails over the main line's crest, every 2 m through each turnout.
+        foreach (float start in new[] { s.From, s.To - GeneratedRail.Turnout })
+        {
+            foreach (float r in new[] { -RailOffset, RailOffset })
+            {
+                int? prev = null;
+                for (float a = start; a <= start + GeneratedRail.Turnout; a += 2f)
+                {
+                    float o = (s.Side * Offset(a)) + r;
+                    if (MathF.Abs(o) > Crest + 0.1f)
+                    {
+                        prev = null;
+                        continue;
+                    }
+                    var (at, y, _, side) = Frame(rail, a);
+                    int row = pool.Count;
+                    foreach (float w in new[] { -RailHead, RailHead })
+                    {
+                        var p = at + (side * (o + w));
+                        pool.Add(new Vertex(new Vector3(p.X, y + CrestHeight + 0.04f, p.Y), Vector3.Up, Vector2.Zero, new Vector2(2f, 0f), RailSteel));
+                    }
+                    if (prev is { } before)
+                        Strip(PieceAt(pieces, Cell(grid, at)), pool, before, row, 2);
+                    prev = row;
+                }
+            }
         }
     }
 
@@ -459,6 +501,9 @@ void fragment() {{
             var local = corners.Select(c => _from.TryGetValue(c, out int i) ? i : Add(pool, c)).ToArray();
             Indices.AddRange(new[] { local[0], local[1], local[2], local[0], local[2], local[3] });
         }
+
+        public void AddTriangle(List<Vertex> pool, int[] corners) =>
+            Indices.AddRange(corners.Select(c => _from.TryGetValue(c, out int i) ? i : Add(pool, c)));
 
         /// <summary>Every triangle, as collision faces.</summary>
         public Vector3[] Collider() => Indices.Select(i => Vertices[i].Position).ToArray();

@@ -228,7 +228,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 6. ☑ The rail line
 23. ☑ A rail across the Plains and the desert
 24. ☐ The sandstone's look: soft edges, talus and ledges
-25. ☐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
+25. ◐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
 
 ### Wave C, the forest
 
@@ -745,7 +745,7 @@ both raid worlds of `career-zeppelin-heights` are railed and every keel clears. 
 state (heights, rail, trees, sites, objects, pads) hashes the same before and after on seeds 1 and 2.
 
 **Open.**
-- The user passed the rail with three follow-ups (decision 42, item B25).
+- The user passed the rail with three follow-ups (decision 42), which B25 built.
 - The desert coast lays a rail on 21 of 60 worlds, well under two in three: its shorelines and
   walls decline most courses.
 - A `--det` frame of this biome is not pixel-stable: two runs of one build differ in about 40
@@ -832,42 +832,72 @@ forest's tests; the user's verdict.
 **⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it. The
 forest's rock margin reads where rock stands, so a changed rock mask moves trees. Rock
 steepness was passed as it is (decision 22); this item changes the look, not the land.
-## B25 ☐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
+## B25 ◐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
 
-**Goal.** The Plains' line swings in a few broad curves, a line meets the map's edge as one track, and
-no pale ground patch lies beside the track (decision 42).
+**Landed, the user's verdict owed.** The four parts of decision 42 are built on all three railed biomes.
+- **The Plains' line bends.** A profile's new key `rail_bends` (the Plains 3, every other profile 0)
+  gives a straight course two or three seeded waypoints on alternate sides, each moved to cheaper
+  ground within 500 m. The bent course is kept only when every curve holds `rail_radius` and it needs
+  no span or tunnel the straight one did not; otherwise the straight course stands. Over seeds 1 to 60
+  the railed Plains worlds carry 3 to 5 curves on 38 of 41, and one stays straight (seed 7).
+- **A rail runs on to the mirror.** An open route's ends are corners on the map edge; from there the
+  line runs square through the border block to the block's mirror, straight and level for its last
+  200 m, and its image carries it to the grid's edge. This biome's line is carried on beside the
+  river, laid where the rounded fold shows its folded place, with bends tighter than `rail_radius`
+  eased (`GeneratedRail.Ease`).
+- **A siding leaves on a turnout.** Its ribbon starts at the switch, sunk under the main line's
+  ballast and rising to full height between 2.8 and 3.8 m of offset, with the diverging rails drawn
+  over the shared ballast.
+- **The pale patches are gone.** They were the earthwork skirt's own triangles, not ground quads:
+  a skirt triangle lying wholly under the ground rose through the creases of the 64 m ground mesh on
+  its 16 m chords, in the sand picture with the `rail_skirt` tint. The strip now draws no skirt
+  triangle without a corner above the ground. On desert 17 that was 574 triangles standing up to
+  4.4 m out of the ground.
 
-**Evidence (confidence: traced for the edge and the siding, lead-only for the patches).** B23's
-frames are kept in `Z:\CSVM\.scratchKeep\appalachia-brief\b23\agent-scratch\b23\shots`.
-- The second track in `desert_17_edge.png` and `desert_8_edge.png` is a siding. `GeneratedTrack.AddSiding`
-  (`GeneratedTrack.cs:264`) draws a siding's ribbon beside the main line only where its offset has
-  passed 2.8 m, so it starts and ends as a blunt full-width strip lying on the main line's ballast, with
-  no switch. B6 draws this biome's sidings the same way.
-- A rail does not reach the map's edge. Both routes stop `EndMargin` (200 m) short of the border
-  block (`GeneratedRail.cs:79`, `:190`, `:284`) and end there as a stub. The ground and the river
-  do continue: the border block mirrors about its own middle and the world past the edge repeats it
-  (`GeneratedWorld.FoldBorder`), and a river's open end is carried through the block to the mirror
-  at level water, so it meets its own image (`GeneratedLines.cs:754`, `:823`).
-- `desert_17_edge.png` has pale flat patches the size of a ground quad beside the fill and scattered
-  out to the slope on the right. They may be quads that took the earthwork's ground or its
-  `rail_skirt` tint; nothing is traced.
-- The Plains' line is one tangent on seven of eight seeds (`rail_curve` 2,000 m, flat ground).
-<TODO: which quads take the pale ground and why; what the mirror asks of a rail that crosses the
-border block (grade level at the mirror, a crossing square to it, the earthwork and the poles
-mirrored); what would give the Plains' route a reason to bend (towns, rises, washes crossed square, a
-seeded sweep)>
+**What later items read.**
+- Spans count toward the 1,200 m limit only inside the map's inner square, and every viaduct, the
+  border block's included, must stay within the kit's 55 m pier depth. The depth rule on the block
+  declines some courses: railed worlds over seeds 1 to 60 are now Plains 41, desert 35, desert coast
+  18. The desert's count sits on the lower bound of `AboutTwoWorldsInThreeLayARail` (35 to 47).
+- Past the inner square the grade holds the ground value at the inner edge
+  (`RailRoute.HeldAtEdge`), so the border block's relief does not lift or sink the line inside.
+- Sidings lie on reaches straighter than the larger of 1,500 m and twice `rail_curve`.
+- `GeneratedPadsTests` lets off-pad ground move within 200 m of either world's rail, since a rail
+  routes round the pads and its earthwork moves with them.
+- A pinned world is solved apart from the unpinned one and lays its own rail, so a seed's pinned
+  mesh can change where its unpinned one lays none.
 
-**Approach.** Bend the Plains' route with two or three broad seeded curves inside its radius limit,
-toward towns and round rises where they exist, with the sidings on the tangents between. Carry a rail
-through the border block to the mirror as a river is carried, on all three railed biomes, so the line
-leaves the map and does not end on a stub. Give a siding a turnout: its ribbon leaves the main line at
-a point, with the switch's diverging rails drawn over the shared ballast. Find the pale quads' cause
-and fix it at its root.
-**Model recommendation.** high.
+**Verified.** On the merged tree the default unit tier passes (10,082) with the release tier of the
+generated-world, forest, model, island and career classes (23), and the engine suites
+`generated-models` and `career-zeppelin-heights` with no engine error. The 189-line mesh hash, read
+beside a list of which worlds lay a rail: the islands are identical on all 40 seeds; every world that
+lays no rail, pinned or not, hashes as it did before any rail was laid (against B23's base file);
+every railed world differs from the sky's landing. `GeneratedOpenRailTests` and `GeneratedRailTests`
+hold the Plains' bends, the line meeting its image at the mirror (the Plains, the desert and its coast
+on seeds 1 to 20, this biome on 1 to 8), a turnout at each siding end and no buried skirt drawn.
+Career's pins pass unchanged. On this biome's seeds 1 and 2 every rail point of the earlier line keeps
+its place and height, and every moved height sample lies within 250 m of the rail.
 
-**Verify.** The same poses as B23's edge, side and map frames, before and after; the hash proof as B23
-ran it (the islands identical, unrailed worlds identical); `GeneratedOpenRailTests` and career's
-pins; the user's verdict.
+**Open.**
+- The user has judged none of the four parts. The pictures are `edge.jpg`, `siding.jpg`, `bend.jpg`
+  and `patches.jpg`.
+- A turnout is small from 50 m and hard to make out in the stills.
+- At the grid's edge the line ends on a visible earthwork end face (desert 17 from the side).
+- The desert lays a rail on 35 of 60 worlds and the desert coast on 18, both under two in three.
+  Raising the desert's `rail_share` would restore the share and would move which career-pinned seeds
+  are railed.
+- `Ease` moves this biome's line off the exact folded place by up to a few metres in the border
+  block.
+- B23's side pose on Plains 1 now looks at pale farmland, because the line moved away from it.
+- Not seen at the controls, on the Deck or in the headset.
+
+**Original approach (kept for reference).** Bend the Plains' route with two or three broad seeded
+curves inside its radius limit, toward towns and round rises where they exist, with the sidings on the
+tangents between. Carry a rail through the border block to the mirror as a river is carried, on all
+three railed biomes, so the line leaves the map and does not end on a stub. Give a siding a turnout:
+its ribbon leaves the main line at a point, with the switch's diverging rails drawn over the shared
+ballast. Find the pale quads' cause and fix it at its root. The plan guessed the patches were ground
+quads that took the earthwork's ground or tint; the tint was right and the geometry was the skirt's.
 
 **⚠ Traps.** A bent line moves the Plains' ground again on every railed seed, and career's two raid
 worlds are railed. The border block's mirror and the siding's ribbon are shared by every railed biome, this one included.

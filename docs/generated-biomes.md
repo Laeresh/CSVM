@@ -160,12 +160,20 @@ kept below the zenith.
   the track picture, earthwork skirts and a telegraph pole line, and each creek it meets takes a plate girder bridge.
   The line crosses the river once, just below a gap, on a viaduct of 150 to 400 m (`Viaducts`); on about two seeds in
   three it takes a tunnel through a ridge nose where the river loops (`Tunnels`). Both are recorded spans with no
-  track, and the sidings are recorded with place and heading for later placers. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
+  track, and the sidings are recorded with place and heading for later placers. Each siding leaves the main line at a
+  switch at both ends, its diverging rails drawn over the shared ballast. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
+  Every rail runs on through the border block to the grid's edge. It meets the block's mirror square and level, so the
+  map edge shows it continuing as its own image. The river's rail is carried on beside the river; where the ridge field
+  rounds the fold it is laid where the rounded ground shows its folded place, its bends eased to `rail_radius` where
+  a river crosses the block aslant. The earthwork skirt draws no triangle wholly
+  under the ground, which its 16 m chords would push up through the 64 m ground's creases as pale patches.
 - The Plains and the desert lay a rail with no river (`rail_route` `open`, `RailRoute`) on about two worlds in three
   (`rail_share`, seeded per world); a world without one keeps its ground exactly. The line joins two opposite map edges
   on long tangents and broad curves (`rail_curve`), round pins, large pads and the sea, rides each wash floor on a girder
-  bridge and spans deep ground on a recorded viaduct where the land forces one. A course that needs more than 1.2 km of
-  viaduct and tunnel, or a viaduct deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
+  bridge and spans deep ground on a recorded viaduct where the land forces one. A profile with `rail_bends` (the Plains,
+  3) bends a straighter course: two or three seeded waypoints on alternate sides, each moved to cheaper ground within
+  500 m, kept only if every curve holds `rail_radius`; the sidings lie on the tangents between. A course that needs more than 1.2 km of
+  viaduct and tunnel inside the map, or a viaduct anywhere deeper than the kit's piers reach, lays no rail. Its sites come after it: pads,
   fields, settlements and ground sites keep off its earthwork. Each biome names its own track picture and shoulder tint
   (`rail_texture`, `rail_skirt`): cinder and weeds on the Plains, bleached stone and drifted sand in the desert.
 - Trees a chapter has no card for are generated models placed on the worked ground's lines at render time
