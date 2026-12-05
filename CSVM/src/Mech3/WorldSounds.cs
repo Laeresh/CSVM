@@ -40,6 +40,11 @@ public sealed partial class WorldSounds : Node3D
     /// reads this to find the channel rather than being handed a second reference.</summary>
     public MissionRadio? Radio;
 
+    /// <summary>Remake-only, Enhanced Sound alone: the Spruce Goose's engine emitter plays the
+    /// shipped <c>snd_spruce_loop</c> in place of the zeppelin engine its data names. The original
+    /// never binds that loop (docs/formats/sounds.md).</summary>
+    internal const string GooseHost = "sprucegoose", GooseAuthored = "snd_zepengine", GooseLoop = "snd_spruce_loop";
+
     private const float OneShotGrace = 0.5f; // s before a non-playing one-shot is swept
     // A StringName, read every frame per emitter: a string literal here would convert per call.
     private static readonly StringName PlayedMeta = "csky_played";
@@ -53,6 +58,10 @@ public sealed partial class WorldSounds : Node3D
     // swept in Tick once they stop. The grace lets Play() take effect before a not-yet-playing one
     // is mistaken for finished. FlushOneShots frees them for a harness that pumps no frames.
     private readonly List<OneShot> _oneShots = new();
+
+    // Read once, like every stream this world holds from its build: a mid-flight mode switch
+    // reaches the emitters from the next flight.
+    private readonly bool _enhanced = SoundModeSetting.EnhancedOn;
 
     private float _logClock;
     private Func<IReadOnlyList<Vector3>>? _listeners;
@@ -135,6 +144,10 @@ public sealed partial class WorldSounds : Node3D
                 continue;
             }
             decoded += PrewarmOne(name);
+            if (_enhanced && name.Equals(GooseAuthored, StringComparison.OrdinalIgnoreCase))
+            {
+                decoded += PrewarmOne(GooseLoop);
+            }
         }
         return decoded;
     }
@@ -230,6 +243,22 @@ public sealed partial class WorldSounds : Node3D
             return;
         e.Host = host;
         e.Offset = offset;
+        if (_enhanced && e.Name.Equals(GooseAuthored, StringComparison.OrdinalIgnoreCase)
+            && IsUnder(host, GooseHost) && _defs.TryGetValue(GooseLoop, out var def)
+            && StreamFor(GooseLoop) is { } stream)
+        {
+            // The loop's own definition whole, RANGE and VOLUME, at the zeppelin emitter's place.
+            e.Player.Stop();
+            e.Player.Stream = stream;
+            e.Player.VolumeDb = SoundFalloff.VolumeDb(def.Volume);
+            e.Player.PanningStrength = def.Is3D ? 1f : 0f;
+            e.Name = GooseLoop;
+            e.Looped = def.Looped;
+            e.Positional = def.Is3D;
+            e.RangeMin = def.RangeMin;
+            e.RangeMax = def.RangeMax;
+            e.Volume = def.Volume;
+        }
     }
 
     /// <summary>Switches an emitter on or off, the reader's <c>OBJECT_ACTIVE_STATE</c> or the
@@ -348,6 +377,30 @@ public sealed partial class WorldSounds : Node3D
             }
         }
         LogOnce(ears);
+    }
+
+    // Whether the node or one of its ancestors carries the gamez name, read the way LogOnce reads it.
+    internal static bool IsUnder(Node? node, string gamezName)
+    {
+        for (; node != null; node = node.GetParent())
+        {
+            string name = node.HasMeta("cs_name") ? node.GetMeta("cs_name").AsString() : node.Name.ToString();
+            if (name.Equals(gamezName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The definition each live emitter plays, with its host, one entry per emitter, for
+    /// a suite that asks which sound an object's emitter resolved to.</summary>
+    internal IEnumerable<(string Name, Node3D? Host, float RangeMax)> EmitterSounds()
+    {
+        foreach (var e in _emitters)
+        {
+            yield return (e.Name, e.Host, e.RangeMax);
+        }
     }
 
     // Drives one player's level off the decoded curve (SoundFalloff), measured to the nearest

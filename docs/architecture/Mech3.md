@@ -698,7 +698,7 @@ name to a member first. Radio lines, combat voice included, never come here: the
 belong to `MissionRadio.cs`. `HasStream` answers availability after the prewarm, `OneShotsStarted` that a cue fired. `LateBy`, set only during a guest's catch-up, starts a one-shot that far in and skips one already over. Who hears
 an emitter is `Display/SplitScreen.cs`'s per-pane model, fed by `SetListeners`: `Tick` measures to the
 nearest and levels every player from `SoundFalloff.cs`, never Godot's; a definition without `3D`
-keeps its `VOLUME` level at any distance, unpanned. Next: `SoundFalloff.cs`.
+keeps its `VOLUME` level at any distance, unpanned. Under Enhanced Sound `Attach` gives the Spruce Goose's engine emitter `snd_spruce_loop`. Next: `SoundFalloff.cs`.
 
 ## src/Mech3/SoundFalloff.cs
 The original's positional gain law, engine-free: what a listener distance, a definition's `RANGE`

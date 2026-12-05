@@ -480,6 +480,17 @@ slot null), a ricochet played at the struck aircraft with `RANGE [20, 200]`, so 
 Sound's value and is logged; the reader lays a file over any baseline, so an override file can
 carry only the fields it changes.
 
+Enhanced Sound also gives the Spruce Goose (C2/M01, C5/M03) its own engine. The common set
+defines `snd_spruce_start` (`spruce_engine_start.wav`, 5.1 s) and `snd_spruce_loop`
+(`spruce_engine_loop.wav`, 4.7 s), both `LOOPED`, `3D`, `RANGE [430, 1620]`, in both sound archives
+(`soundsh`, `soundsl`). No anim definition, zrdr or compiled, names either, and `crimson.exe` holds
+neither string, so the original never plays them: the Goose's one engine emitter is
+`sprucegoose`'s `g_enginesound`, a `SOUND_NODE` of `snd_zepengine` (`RANGE [100, 300]`,
+`VOLUME 0.75`) on its `healthy` node, called by `free_the_goose`. Under Enhanced Sound that emitter
+plays `snd_spruce_loop` at its own `RANGE` and the default `VOLUME` of 1
+(`Mech3/WorldSounds.cs`); every zeppelin's `snd_zepengine` is untouched. `snd_spruce_start` stays
+unplayed: its definition loops, so the emitter path would repeat the spin-up.
+
 ## Sound packs
 
 A remake-only folder of replacement recordings, heard under Enhanced Sound alone
