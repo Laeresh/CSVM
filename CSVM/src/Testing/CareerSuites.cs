@@ -1706,7 +1706,14 @@ internal static class CareerSuites
     // A scratch career's patrol, which every world hosts, opens its briefing on each world.
     private static void OpenBriefings(TestContext ctx)
     {
-        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "careers"));
+        // A rerun in the same scratch folder would find these gang names taken and Start would refuse them.
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "careers");
+        if (System.IO.Directory.Exists(dir))
+        {
+            System.IO.Directory.Delete(dir, true);
+        }
+
+        var store = new CareerStore(dir);
         for (ulong seed = 1; seed <= 20; seed++)
         {
             ulong flag = seed;
