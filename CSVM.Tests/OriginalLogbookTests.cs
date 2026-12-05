@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -329,6 +330,64 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { PreviousTab = true });
         Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
         Assert.Equal(8, Highlighted(shell));
+    }
+
+    [Fact]
+    public void TheRail_NamesTheTabCommands_AtItsEnds_OnTheSeatsDevice()
+    {
+        var shell = Bridge(out _);
+        var plates = shell.Rows.Take(10).ToList();
+        float first = plates[0].X, last = plates[9].X + plates[9].Width;
+        var map = DefaultBindings.MapFor(InputContext.Menu, MenuInput.SeatPads);
+
+        // A pad seat: LB left of the first plate, RB right of the last.
+        shell.Hints = Seat(map, DeviceSide.Pad);
+        var rail = RailHints(shell);
+        Assert.Equal(2, rail.Count);
+        Assert.Contains(rail, l => Names(l, ControlKind.Button, (int)Godot.JoyButton.LeftShoulder) && l.X < first);
+        Assert.Contains(rail, l => Names(l, ControlKind.Button, (int)Godot.JoyButton.RightShoulder) && l.X >= last);
+        Assert.Equal(plates, shell.Rows.Take(10));
+
+        // A keyboard seat: its keys' words, nothing of the pad's.
+        shell.Hints = Seat(map, DeviceSide.Keyboard);
+        rail = RailHints(shell);
+        Assert.Equal(2, rail.Count);
+        Assert.Contains(rail, l => l.Text == "Pageup" && l.Glyph == null && l.X + l.Width <= first);
+        Assert.Contains(rail, l => l.Text == "Pagedown" && l.Glyph == null && l.X >= last);
+
+        // A seat with neither bound, on either device: nothing.
+        foreach (var side in new[] { DeviceSide.Pad, DeviceSide.Keyboard })
+        {
+            shell.Hints = Seat(Unbound(map), side);
+            Assert.Empty(RailHints(shell));
+        }
+    }
+
+    [Fact]
+    public void TheMarketsFilterTabs_NameTheFilterCommands_EitherSide_OnTheSeatsDevice()
+    {
+        var shell = Bridge(out _);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        var tabs = shell.Rows.Where(r => r.Key.StartsWith(CareerMarketSpread.FilterPrefix, StringComparison.Ordinal)).ToList();
+        float first = tabs[0].X, last = tabs[^1].X + tabs[^1].Width;
+        var map = DefaultBindings.MapFor(InputContext.Menu, MenuInput.SeatPads);
+
+        shell.Hints = Seat(map, DeviceSide.Pad);
+        var hints = FilterHints(shell, tabs[0]);
+        Assert.Equal(2, hints.Count);
+        Assert.Contains(hints, l => Names(l, ControlKind.Axis, (int)Godot.JoyAxis.TriggerLeft) && l.X < first);
+        Assert.Contains(hints, l => Names(l, ControlKind.Axis, (int)Godot.JoyAxis.TriggerRight) && l.X >= last);
+
+        // The shipped keyboard binds no filter key, so a keyboard seat sees none, and a key it binds shows as words.
+        shell.Hints = Seat(map, DeviceSide.Keyboard);
+        Assert.Empty(FilterHints(shell, tabs[0]));
+        var keyed = map.Clone();
+        keyed.Add(InputAction.MenuNextFilter, new Binding(DeviceId.Keyboard, BindingControl.Key((int)Godot.Key.Period)));
+        shell.Hints = Seat(keyed, DeviceSide.Keyboard);
+        Assert.Contains(FilterHints(shell, tabs[0]), l => l.Text == "." && l.Glyph == null && l.X >= last);
+
+        shell.Hints = Seat(Unbound(map), DeviceSide.Pad);
+        Assert.Empty(FilterHints(shell, tabs[0]));
     }
 
     [Fact]
@@ -5815,6 +5874,36 @@ public class OriginalLogbookTests
         var lit = shell.Compose().Pictures.Where(p => p.Art.Name.EndsWith("tab_plate.png.bin", StringComparison.Ordinal) && p.Crop is { X: > 0f }).ToList();
         Assert.Single(lit);
         return shell.Rows.ToList().FindIndex(r => r.X == lit[0].X && r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
+    }
+
+    // A first seat on `side` over `map`, naming that side's binding alone, as the presentation hands it to the shell.
+    private static Func<string, InputAction, ControlLine> Seat(ActionMap map, DeviceSide side) =>
+        (template, action) => ControlLine.For(template, map, action, side, readsKeyboard: true, otherSide: false);
+
+    // The map with the tab and filter commands bound to nothing.
+    private static ActionMap Unbound(ActionMap map)
+    {
+        var bare = map.Clone();
+        foreach (var action in new[] { InputAction.MenuPreviousTab, InputAction.MenuNextTab, InputAction.MenuPreviousFilter, InputAction.MenuNextFilter })
+        {
+            bare.Clear(action);
+        }
+
+        return bare;
+    }
+
+    private static bool Names(BoardLine line, ControlKind kind, int index) => line.Glyph is { } glyph && glyph.Kind == kind && glyph.Index == index;
+
+    // The rail's control hints: a glyph on the rail, or the shipped keys' words.
+    private static System.Collections.Generic.List<BoardLine> RailHints(OriginalShell shell) =>
+        shell.Compose().Lines.Where(l => l.Y < CareerLogbookChrome.RailHeight && (l.Glyph != null || l.Text is "Pageup" or "Pagedown")).ToList();
+
+    // The control hints level with the Market's filter tabs, the period bound by the test included.
+    private static System.Collections.Generic.List<BoardLine> FilterHints(OriginalShell shell, OriginalRow tab)
+    {
+        var board = shell.Compose();
+        return board.Lines.Concat(board.Overlays.SelectMany(o => o.Lines))
+            .Where(l => l.Y > tab.Y - 10f && l.Y < tab.Y + tab.Height && (l.Glyph != null || l.Text == ".")).ToList();
     }
 
     private static OriginalShell Bridge(

@@ -545,6 +545,7 @@ public sealed class OriginalPresentation : IMenuPresentation
                 net: host.Features.TryGet<NetPlayFeature>(out var net) ? net : null,
                 netOptions: OptionsStore.UserOptions,
                 career: host.Features.TryGet<CareerFeature>(out var career) ? career : null);
+            _shell.Hints = (template, action) => _player1.Hint(template, action, otherSide: false);
             _controlsSeats = host.Features.TryGet<ControlsFeature>(out var rebinds) ? new MenuControlsSeats(rebinds) : null;
             _palette = PaletteFor(_shell.Inks);
             _preferencesPalette = PaletteFor(_shell.PreferencesInks, _shell.Inks);
@@ -1104,6 +1105,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             changed |= step.Changed;
         }
 
+        // A handover to the other device redraws the hints the first seat names (Hints).
+        changed |= _player1.DeviceMoved;
         if (_shell.Options.GameOptions.TakeFolderRequest())
         {
             OpenFolderPicker();

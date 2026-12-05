@@ -34,6 +34,10 @@ public sealed class MenuInput
     /// live, and the pad is untouched: it types nothing and so collides with nothing.</summary>
     public bool TextEntry;
 
+    /// <summary>Whether <see cref="Hint"/> names the pad side whatever the seat last pressed, the
+    /// <c>--debug-pad-hints</c> capture's switch: a scripted run presses nothing, so it reads the keys.</summary>
+    public bool PadHints;
+
     /// <summary>The gamepad devices this player reads, or null for every connected pad, the same
     /// binding <see cref="CSVM.Flight.Airframe.FlightController"/> takes. A joined player has exactly
     /// one, the pad they signed on with. Player 1 holds every pad nobody has claimed, since phantom
@@ -386,12 +390,13 @@ public sealed class MenuInput
     /// </summary>
     public void RebindsApplied() => _typingStale = true;
 
-    /// <summary>One control hint for this seat: <paramref name="template"/>'s <c>%1</c> slot filled
-    /// with whichever of <paramref name="action"/>'s bindings the seat's own device can reach, as
-    /// words or as a glyph. Empty where this seat reaches none, which leaves the hint off rather
-    /// than naming a control the player does not have.</summary>
-    public ControlLine Hint(string template, InputAction action) =>
-        ControlLine.For(template, Map, action, _device.Side, Keyboard, _device.OnStick);
+    /// <summary>One control hint for this seat, <paramref name="template"/>'s <c>%1</c> slot filled
+    /// with the binding of <paramref name="action"/> the seat's own device reaches, in words or a glyph.
+    /// Empty where this seat reaches none, which leaves the hint off rather than naming a control the
+    /// player does not have. Without <paramref name="otherSide"/> only the side last pressed is named,
+    /// so a keyboard player is never shown a pad's control.</summary>
+    public ControlLine Hint(string template, InputAction action, bool otherSide = true) =>
+        ControlLine.For(template, Map, action, PadHints ? DeviceSide.Pad : _device.Side, Keyboard, _device.OnStick, otherSide);
 
     /// <summary>Puts this seat on the menu keymap <paramref name="player"/> saved, in place, so the
     /// map this poller's readers hold is the one that changed. Anything the file does not carry

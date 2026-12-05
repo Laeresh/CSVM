@@ -743,6 +743,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// </summary>
     public CopyWay CopyWay => _copyWay;
 
+    /// <summary>The first seat's control hints (<see cref="MenuInput.Hint"/>) on the side it last pressed, which the
+    /// presentation hands over; null names no control.</summary>
+    public Func<string, Bindings.InputAction, Display.ControlLine>? Hints { get; set; }
+
     // The campaign's table where one is open, the hangar's otherwise, empty with neither: the words
     // the messagebox answers and the per-seat screen's ratings take. Either family may have loaded one.
     /// <inheritdoc/>
@@ -2143,6 +2147,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     int IOriginalScreenHost.HoveredRow => _hover;
 
     CopyWay IOriginalScreenHost.CopyWay => _copyWay;
+
+    Display.ControlLine IOriginalScreenHost.Hint(Bindings.InputAction action) => Hints?.Invoke("%1", action) ?? Display.ControlLine.Empty;
 
     int IOriginalScreenHost.FocusBeforeDialog => _box.FocusBefore;
 

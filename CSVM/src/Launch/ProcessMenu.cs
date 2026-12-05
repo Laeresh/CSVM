@@ -110,7 +110,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         _audio = new MenuAudioService(audio.Music, audio.FindSound,
             at.Data.Rof, previews: !spec.Det && spec.ScriptedBy.Length == 0);
         parent.AddChild(_audio);
-        var seatInput = new MenuInput { Keyboard = true };
+        var seatInput = new MenuInput { Keyboard = true, PadHints = spec.Labs.DebugPadHints };
         // Seat 0 is player 1, so it navigates on the menu keymap that player saved.
         seatInput.LoadSavedKeymap(1);
         var seat = new PointerSeat(

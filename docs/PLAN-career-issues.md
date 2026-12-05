@@ -92,7 +92,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 31. ☑ REARM buys what the chosen loads are short of (#462)
 32. ☑ A port sells its cheap goods (#465)
-33. ☐ Controller glyphs for the logbook's tab and filter commands (#463)
+33. ☑ Controller glyphs for the logbook's tab and filter commands (#463)
 
 ### Wave E, co-op and Legends
 
@@ -607,7 +607,32 @@ space and sell anywhere by that port's price; the Market page shows them beside 
 
 **⚠ Traps.** The stock limit per visit or per day is a tune; flag it.
 
-## D33 ☐ Controller glyphs for the logbook's tab and filter commands (#463)
+## D33 ☑ Controller glyphs for the logbook's tab and filter commands (#463)
+
+**Landed.** The issue held: nothing in the logbook drew a control. The shell takes seat 0's hints from the presentation
+(`OriginalShell.Hints`, read by modules through `IOriginalScreenHost.Hint`), composed by `MenuInput.Hint` over the seat's
+own keymap and last-pressed device, so a rebinding moves them and a handover redraws them (`DeviceMoved`). They name the
+active side's binding alone (`otherSide: false`, new on `MenuInput.Hint`, `ControlLine.For` and
+`ActiveDevice.PromptBinding`, default unchanged): the issue's trap says a keyboard player sees a key or nothing, and the
+default fallback would have shown a keyboard seat LT and RT on the Market. The rail's two hints stand on the day's line
+just outside the rail art's brass posts, the previous tab's ending at x 138 against the gang's pane and the next tab's
+starting at x 893 before the cash, so no plate moves (`CareerLogbookChrome.ComposeRailHints`); they show on the sortie
+steps' rail too, which steps on the same commands. A pad shows LB and RB, the shipped keyboard "Pageup" and "Pagedown".
+The Market's LT and RT stand 6 px either side of its four filter tabs; the shipped keyboard binds no filter key, so a
+keyboard seat sees none there. No other page uses the filter commands: `StepFilter` is the Market's alone (the Hangar's
+HOLD and HANGAR bookmarks, the Aircraft's BUY and SELL, the Crew's lists and the flight check's and refit's clipboards are
+pressed rows or sideways steps). A glyph draws at 1.6 times its line's size, centred on the line's capitals, since the
+font's shoulder and trigger glyphs ink about half their height; a key's words draw at 0.75 of it on the line's baseline,
+so "Pageup" clears a three-digit day. Orchestrator default, open to the user: the placement, both scales and the
+words' colour (the rail's day ink). `--debug-pad-hints` makes the menu's first seat name its pad for a capture. Files: `CSVM/src/UI/Menu/Original/CareerLogbookChrome.cs`, `CareerMarketSpread.cs`,
+`OriginalLogbookScreen.cs`, `OriginalShell.cs`, `OriginalScreenHost.cs`, `OriginalPresentation.cs`,
+`CSVM/src/UI/Boards/MenuInput.cs`, `CSVM/src/Display/ControlLine.cs`, `CSVM/src/Bindings/ActiveDevice.cs`,
+`CSVM/src/Spec/LabSpec.cs`, `CSVM/src/Launch/ProcessMenu.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/cli.md`,
+`docs/architecture/UI.md`, `Display.md`, `Bindings.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The tab rail shows LB and RB at its ends, and the Market's filter tabs LT and RT, as
 controller glyphs for the seat's device.

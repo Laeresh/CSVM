@@ -258,7 +258,8 @@ Which side of a seat's hardware produced its last real input, keyboard and mouse
 and which of an action's bindings a prompt on that side names. One side at a time: a press hands the
 line over, a held control does not, and a stick short of `PressTravel` is drift, because the flight
 axes carry no deadzone of their own. A prompt takes the active side's binding and falls back to the
-other side's where that half is unbound, which is how an unbound pad action still reads as a key. A
+other side's where that half is unbound, which is how an unbound pad action still reads as a key.
+With `otherSide` off it names the active side's binding or none, the career logbook's hints' rule. A
 seat owns one through `BindingProfile.cs`, read next; `BindingLabels.cs` turns the chosen binding
 into the words.
 

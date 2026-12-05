@@ -737,6 +737,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         CareerLogbookChrome.ComposeTable(_career.Current, layers, (Tab == 0 ? Chart.Day : null) ?? CareerChartPage.HeldDay(_career.Current));
+        CareerLogbookChrome.ComposeRailHints(layers, _host.Hint(Bindings.InputAction.MenuPreviousTab), _host.Hint(Bindings.InputAction.MenuNextTab));
         SortiePage?.Compose(rows, focus, layers);
         if (Page is not { } page)
         {

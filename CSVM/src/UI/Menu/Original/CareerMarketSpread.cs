@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
@@ -231,7 +232,7 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     /// <summary>BUY, then SELL.</summary>
     public override IEnumerable<string> PickActions() => new[] { BuyKey, SellKey };
 
-    /// <summary>The filter tabs, THE MARKET's table under its column heads; the pick's name, text, figures, facts and the
+    /// <summary>The filter commands' controls either side of the tabs. THE MARKET's table under its column heads; the pick's name, text, figures, facts and the
     /// port's lines on the right.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
@@ -243,6 +244,9 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
 
         float left = TextX(right: false), right = TextX(right: true);
         var items = Items(state);
+        float filterTop = BoardLine.InkCentredTop(SubTabY, SubTabHeight, DetailSize);
+        ComposeHint(layers, Chrome.Host.Hint(InputAction.MenuPreviousFilter), left - SubTabGap, filterTop, DetailSize, leftEnd: true);
+        ComposeHint(layers, Chrome.Host.Hint(InputAction.MenuNextFilter), left + TextWidth + SubTabGap, filterTop, DetailSize, leftEnd: false);
         ComposeHeading(layers, "THE MARKET", right: false);
         _table.ComposeCount(layers, items.Count, RowPitch);
         _table.ComposeBar(layers, items.Count, RowPitch);

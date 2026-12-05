@@ -42,7 +42,7 @@ One prompt line with one control in it, and the row of them a board's footer is.
 message table's `%1` slot through `Messages.Fill` with a sentinel, then splits the filled line, so
 the halves either side of the control are exactly what a real fill would have written and no prompt
 is ever built by concatenation; `Text` is the whole line in words, which is what a suite or a log
-reads. `For` picks the binding through `ActiveDevice.PromptBinding`, so one seat names one device.
+reads. `For` picks the binding through `ActiveDevice.PromptBinding`, so one seat names one device (with `otherSide` off, nothing where that device has no binding).
 `Draw` writes a glyph-less line as a single string, the way a plain label always drew it, and only a
 line carrying a glyph is drawn in parts. `ControlHintBar` lays several lines out in a row and
 centres them in its own box; its items are composed one at a time so the device gate holds per item. `Around` builds the same line from a prefix, a suffix and a control named outright, for a caller writing its own words rather than filling a message template, and a line whose only content is its glyph still counts as something to draw.
