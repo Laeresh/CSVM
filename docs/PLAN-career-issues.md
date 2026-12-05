@@ -74,7 +74,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Co-op: the guest starts in its wingman slot, not on the captain (#479)
 2. ☑ A borrowed zeppelin shows one mesh per part on every mission (#469)
 3. ☑ The pause menu pauses the game's sound (#506)
-4. ☐ The refit blueprint draws no stray frame on a colour change (#475)
+4. ☑ The refit blueprint draws no stray frame on a colour change (#475)
 
 ### Wave B, travel and standing
 
@@ -227,7 +227,24 @@ session and checks the game buses' state in each.
 
 **⚠ Traps.** The engine loop, radio and music may live on different buses; check each one stops.
 
-## A4 ☐ The refit blueprint draws no stray frame on a colour change (#475)
+## A4 ☑ The refit blueprint draws no stray frame on a colour change (#475)
+
+**Landed.** The flicker still happened after F68: `HangarBlueprint` held each top view under the whole
+`HangarPreviewPose`, paint included, though its render reads no paint (the data pass replaces every surface). A
+pattern, colour, shade or decal pick was a new pose, so `For` missed, `CareerRefitBlueprint.Compose` drew its
+stand-in (the condition report, `CareerHangarContent.FitLines`, armour first, at the drawing's upper left) and no top
+view, and the next frame rendered the same picture again and recomposed. `For` and `Hold` now key the pose with its
+paint cleared (`Unpainted`), so a repaint finds the picture already drawn. The test
+`APaintPick_KeepsTheBlueprintsTopView_EveryFrameComposingTheSettledPagesLayers` (`OriginalLogbookTests`) opens the
+paint sheet over a held top view and, after each list pick (pattern, colour, shade, decal) and each sideways step,
+checks the composed board has the settled page's overlay count, the top view's page, and no condition report at the
+drawing's corner; it failed on the first pick before the fix. A hardpoint change still renders a new picture, since the
+rockets it hangs are drawn, so it shows the stand-in until that render lands; #475 names only paint. Files: `HangarBlueprint.cs`,
+`OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A colour change on the refit redraws the blueprint with no frame showing the armour readout
 or another layer at its upper left.

@@ -82,7 +82,8 @@ hands its texture to `Boards/ComposedBoardView.cs` as a `BoardArtLibrary.Live` p
 ## src/UI/Hangar/HangarBlueprint.cs
 The refit blueprint's top view, in either graphics mode. A page asks `For` a `HangarPreviewPose` while it composes, and
 `OriginalPresentation` renders the last pose asked on its next frame (`RenderWanted`, under its layer) and recomposes on
-`TakeLanded`. The plane is built as `HangarPreviewStage` builds it, rockets included, unpainted, in a private
+`TakeLanded`. Pictures are held by the pose with its paint cleared, so a repaint keeps the picture already drawn rather
+than showing for a frame the condition report `CareerRefitBlueprint` draws while a picture is missing. The plane is built as `HangarPreviewStage` builds it, rockets included, unpainted, in a private
 `SubViewport` under an orthographic camera straight above (nose up), framed round its meshes and markers. A data pass
 (view-space facing and depth, unshaded, no MSAA) reads back at twice the picture's size (`PassScale`), and `Edges` turns it into lines two picture pixels wide, white on a clear ground, shrunk to the picture with each pixel's alpha the share it covers, which smooths them. `Blueprint` holds the picture, its `BlueprintView`, the markers, the mesh bounds and the engines;
 `Blueprint.Pins` puts the engines, each gun slot's firepoint pair, each wing's pylons and the armour spots through the

@@ -3470,6 +3470,36 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void APaintPick_KeepsTheBlueprintsTopView_EveryFrameComposingTheSettledPagesLayers()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var plane = career.Current!.Planes[0];
+        HoldBlueprint(plane);
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot));
+        int settled = shell.Compose().Overlays.Count;
+
+        // Each frame keeps the top view's page and the settled page's count, with no condition report on the paper.
+        void Frame(string step)
+        {
+            var board = shell.Compose();
+            Assert.True(settled == board.Overlays.Count, step);
+            Assert.True(board.Overlays.Count(o => o.Linear) == 1, step);
+            Assert.True(!board.Overlays.SelectMany(o => o.Lines).Any(l => l.X == CareerRefitBlueprint.Drawing.X + 20f && l.Y == CareerRefitBlueprint.Drawing.Y + 20f), step);
+        }
+
+        int lastSwatch = HangarPaintTables.Default.Swatches.Count - 1;
+        foreach (var (control, item) in new[] { (0, 1), (1, lastSwatch), (4, 2), (8, 40) })
+        {
+            Press(shell, CareerRefitPage.PaintKey(control));
+            Press(shell, CareerRefitPage.ItemKey(item));
+            Frame($"box {control}, item {item}");
+            shell.Step(new MenuCommands { MoveX = 1 });
+            Frame($"box {control} stepped");
+        }
+    }
+
+    [Fact]
     public void ThePaintSheet_DrawsItsSwatchesAndDecalTiles_AndItsListsEverySwatchAndDecal()
     {
         var shell = Bridge(out var career, hangar: true);
