@@ -147,7 +147,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 63. ☑ The port tag: skulls, a crane, day or days
 64. ☑ Region and nation names on the chart
 65. ☐ The moored note: FLY, standing orders, an ambush's raid
-66. ☐ Smoother strips: more frames
+66. ☑ Smoother strips: more frames
 67. ☐ CREW: crashes in the statistics, a tooltip on traits
 68. ☐ Refit: the leave dialog and the paint page
 69. ☐ B or Esc on the Chart asks, then returns to the roster shelf
@@ -4196,9 +4196,50 @@ it is fought over) fills the right page as an offer's terms do.
 
 **Verify.** Logbook tests for the button, the link and the raid page; the user at the controls.
 
-## F66 ☐ Smoother strips: more frames
+## F66 ☑ Smoother strips: more frames
 
 **Goal.** The log's opening, the page turn and the clipboard's sheet turn look smooth at 60 fps.
+
+**Landed.** The strips' frames are evenly spaced in time, with each motion's easing rendered into
+them, and there are more of them. E53's frames were evenly spaced in pose and picked through the
+easing, so the slow ends of a motion held one frame for up to 10 refreshes at 60 Hz (the opening's
+landed pose from 0.43 s on, its start for 0.1 s) and the fast middle stepped 20 to 30 degrees at an
+uneven beat. `logbook_scene.py` now poses frame k of n at the strip's CSS cubic-bezier of
+(k + 1) / (n + 1) (`EASE`, `eased`, the same halving `LogbookMotion.Ease` solves it by), and
+`LogbookMotion.Strip` picks the frame by the share of the time alone. `LogbookMotion.Posed` gives
+the share of the motion a frame poses, which the leaf's writing (`ComposeLeafWriting`) and the
+plate's words (`ComposePlateWords`) read; the sheet's writing rides its first nine frames, those
+within about 20 degrees of flat (`CareerClipboard.FlatFrames`). Each motion keeps its length and
+easing, and the flip keeps its slow rise (the turn's share to the power 1.6).
+
+| Slot | Frames | At 60 Hz | File | Bytes | Texture (RGBA8) |
+|---|---|---|---|---|---|
+| `log_open` | 17 (was 8) | a new frame every other refresh | 15470x576 | 4,733,740 | 35.6 MB (was 16.8) |
+| `leaf_turn` | 17 (was 8) | a new frame every other refresh | 13804x540 | 3,018,202 | 29.8 MB (was 14.0) |
+| `sheet_flip` | 26 and the held end (was 8) | a new frame every refresh | 12339x481 | 3,097,061 | 23.7 MB (was 7.9) |
+
+- *The budget.* One frame every 60 Hz refresh is 35 frames for the opening and the turn. That row
+  would be 31,850 px and 28,420 px wide, past the 16,384 px a GPU texture takes, so the strips would
+  need a grid layout, and the three would hold about 158 MB of texture memory against E53's 39 MB.
+  The texture loads on the strip's first frame: the opening's PNG alone would take about 0.19 s to
+  decode (PIL on this machine, a stand-in for Godot's libpng), a hitch at the motion's start. The
+  orchestrator default, open to the user: the opening and the turn at the fewest frames that change
+  every other refresh (0.6 s over 18 steps), which fit one row; the flip at one frame a refresh,
+  which fits one row at 23.7 MB. The three take about 89 MB of texture memory while loaded and
+  10.85 MB of files (E53's 4.21 MB), so the logbook's `.png.bin` art is 25.01 MB. Decoding them on first use takes 81, 28 and 48 ms (E53's 43, 13 and 19 ms, PIL as above). The scene rendered the 61 frames in 26 minutes at 96 samples.
+- *What the player sees.* `.scratchKeep/f66/` holds, for each strip, a contact sheet of its frames
+  before and after (`<slot>-frames.png`) and what each 60 Hz refresh shows over the motion before
+  and after (`<slot>-per-refresh.png`).
+- *E52's flat motions.* The flight, the drops, the unroll, the document, the stamps, the bob, the march and
+  the pulse are computed every frame from the clock and interpolate. The stopwatch hands step in 18
+  ticks over 1.5 s by design, a stopwatch's tick, and stay.
+- Files: `CSVM/data/logbook/blender/logbook_scene.py`, `CSVM/data/logbook/slots.json`, the three
+  strips' `.png.bin`, `LogbookMotion.cs`, `OriginalLogbookScreen.cs`, `CareerClipboard.cs`,
+  `LogbookMotionTests`, `LogbookArtTests`, `OriginalLogbookTests`. The `.blend` does not change.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Evidence (confidence: lead-only).** E54 step 3: "animation could use more frames, does not look
 smooth even when running at 60fps". E53 rendered the strips at the frame counts it settled.

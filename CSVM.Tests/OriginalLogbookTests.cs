@@ -95,7 +95,7 @@ public class OriginalLogbookTests
         double early = LogbookMotion.FlightTime + (0.3 * LogbookMotion.SwingTime);
         motion.Pin = early;
         Press(shell, OriginalLogbookScreen.TabKey(1));
-        Assert.InRange(LogbookMotion.Frame(LogbookMotion.EaseSwing(0.3f), LogbookMotion.OpenFrames), 0, 2);
+        Assert.InRange(LogbookMotion.Posed(LogbookMotion.Frame(0.3f, LogbookMotion.OpenFrames), LogbookMotion.OpenFrames, LogbookMotion.EaseSwing), 0f, 0.3f);
         var board = shell.Compose();
         int strip = Overlay(board, o => o.Pictures.Any(p => Named(p, "log_open")));
         var words = Assert.Single(board.Overlays.Skip(strip + 1), o => o.Lines.Any(l => l.Text == "FLIGHT LOG"));
@@ -106,7 +106,7 @@ public class OriginalLogbookTests
         motion.Pin = LogbookMotion.FlightTime + (LogbookMotion.SwingTime / 2d);
         board = shell.Compose();
         var strip2 = Assert.Single(Pictures(board), p => Named(p, "log_open"));
-        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseSwing(0.5f), LogbookMotion.OpenFrames) * 910f, strip2.Crop!.Value.X);
+        Assert.Equal(LogbookMotion.Frame(0.5f, LogbookMotion.OpenFrames) * 910f, strip2.Crop!.Value.X);
         Assert.DoesNotContain(Pictures(board), p => Named(p, "page_left"));
         Assert.Contains("THE JOB", Text(board));
         Assert.DoesNotContain("CONTRACT BOARD", Text(board));
@@ -135,7 +135,7 @@ public class OriginalLogbookTests
         var board = shell.Compose();
         var forward = Assert.Single(Pictures(board), p => Named(p, "leaf_turn"));
         Assert.Equal((LogbookArrival.Turn, false), (motion.Arrival, motion.Backward));
-        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.5f), LogbookMotion.TurnFrames) * 812f, forward.Crop!.Value.X);
+        Assert.Equal(LogbookMotion.Frame(0.5f, LogbookMotion.TurnFrames) * 812f, forward.Crop!.Value.X);
         var text = Text(board);
         Assert.Contains("CONTRACT BOARD", text);
         Assert.Contains("RECRUITS", text);
@@ -149,7 +149,7 @@ public class OriginalLogbookTests
         board = shell.Compose();
         var back = Assert.Single(Pictures(board), p => Named(p, "leaf_turn"));
         Assert.Equal((LogbookArrival.Turn, true), (motion.Arrival, motion.Backward));
-        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(2f / 3f), LogbookMotion.TurnFrames) * 812f, back.Crop!.Value.X);
+        Assert.Equal(LogbookMotion.Frame(2f / 3f, LogbookMotion.TurnFrames) * 812f, back.Crop!.Value.X);
         Assert.Contains("RECRUITS", Text(board));
         Assert.DoesNotContain(Text(board), l => l.StartsWith("THE CREW", StringComparison.Ordinal));
 
@@ -196,7 +196,7 @@ public class OriginalLogbookTests
         // Lifting a seat's pilot list turns the roster up over the clip. While it is still nearly flat its writing rides it.
         motion.Pin = 0.3 * LogbookMotion.FlipTime;
         Press(shell, CareerSortieFlightCheck.PilotKeyPrefix + "1");
-        Assert.InRange(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.3f), LogbookMotion.FlipFrames), 0, 1);
+        Assert.InRange(LogbookMotion.Frame(0.3f, LogbookMotion.FlipFrames), 0, 8);
         var board = shell.Compose();
         Assert.True(Overlay(board, o => o.Lines.Any(l => l.Text == "FLIGHT ROSTER")) > Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip"))));
 
@@ -206,7 +206,7 @@ public class OriginalLogbookTests
         Assert.Equal((LogbookArrival.Flip, false), (motion.Arrival, motion.Backward));
         int flip = Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip")));
         Assert.True(flip > Overlay(board, o => o.Lines.Any(l => l.Text.StartsWith("WINGMAN 1", StringComparison.Ordinal))));
-        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.5f), LogbookMotion.FlipFrames) * 457f,
+        Assert.Equal(LogbookMotion.Frame(0.5f, LogbookMotion.FlipFrames) * 457f,
             board.Overlays[flip].Pictures.Single(p => Named(p, "sheet_flip")).Crop!.Value.X);
         Assert.True(Overlay(board, o => o.Pictures.Any(p => Named(p, "clipboard_clip")) && !o.Pictures.Any(p => Named(p, "clipboard"))) > flip);
 
@@ -228,7 +228,7 @@ public class OriginalLogbookTests
 
         // Nearly flat as it lands, the roster carries its own writing again.
         motion.Pin = 0.7 * LogbookMotion.FlipTime;
-        Assert.InRange(LogbookMotion.Frame(LogbookMotion.EaseInOut(0.3f), LogbookMotion.FlipFrames), 0, 1);
+        Assert.InRange(LogbookMotion.Frame(0.3f, LogbookMotion.FlipFrames), 0, 8);
         board = shell.Compose();
         Assert.True(board.Overlays.ToList().FindLastIndex(o => o.Lines.Any(l => l.Text == "FLIGHT ROSTER")) > Overlay(board, o => o.Pictures.Any(p => Named(p, "sheet_flip"))));
 

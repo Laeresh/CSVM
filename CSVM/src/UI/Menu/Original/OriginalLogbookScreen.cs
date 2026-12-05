@@ -974,7 +974,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // upright the left's. The leaf rises along its length, so later strips draw over earlier.
     private static void ComposeLeafWriting(BoardLayers layers, int frame)
     {
-        double theta = Math.PI * (frame + 1) / (LogbookMotion.TurnFrames + 1), lag = LeafLag * Math.Sin(theta);
+        double theta = Math.PI * LogbookMotion.Posed(frame, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut), lag = LeafLag * Math.Sin(theta);
         var line = new (double X, double Z)[LeafSteps + 1];
         var angle = new double[LeafSteps];
         for (int k = 0; k < LeafSteps; k++)
@@ -1042,8 +1042,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // leaf and the cover are drawn over the writing, so none rides them (slots.json's frames).
     private void ComposeSpread(BoardLayers layers, BoardLayers log, float? flying)
     {
-        int? swing = Motion.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing);
-        int? leaf = Motion.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
+        int? swing = Motion.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames);
+        int? leaf = Motion.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames);
         if (flying is { } flown)
         {
             ComposeFlight(layers, flown, LogbookMotion.Ease(Motion.Progress(LogbookArrival.Open, 0d, LogbookMotion.VeilInTime)));
@@ -1105,7 +1105,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // plane, so the words keep their shape. They move with the plate's middle, grow with its nearness and narrow by its slant.
     private void ComposePlateWords(BoardLayers layers, int frame)
     {
-        double open = Math.PI * (frame + 1) / (LogbookMotion.OpenFrames + 1);
+        double open = Math.PI * LogbookMotion.Posed(frame, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing);
         float slant = (float)Math.Cos(open);
         if (slant < PlateWordsSlant)
         {
