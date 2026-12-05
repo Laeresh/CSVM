@@ -130,7 +130,7 @@ release it reads the guest's own plane and the host's copy, pose and physics-spa
 both stand within 5 m of the guest's wingman slot and at least the slot's distance less 5 m off the
 captain, and that no graze or crash is logged in the first 2 s. Files: none.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -170,7 +170,7 @@ co-op host and guest. With the two `Site.Pose` calls disabled, `career-borrowed-
 borrowed hulls (C4's client defence lists `burnpanels`, `burnpl1`..`burnprb2`, `gasbagleft`/`right`,
 `propstill` and `structureleft`/`right` beside their twins). Files: none.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -208,7 +208,7 @@ pause PREFERENCES Music row has no score to judge a level by while paused. Files
 `CSVM/src/Flight/Airframe/FlightController.cs` (comment), `CSVM/src/Testing/NetSessionSuites.cs`
 (`net-pause-overlay` extended), `docs/architecture.md`, `docs/architecture/Launch.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -242,7 +242,7 @@ drawing's corner; it failed on the first pick before the fix. A hardpoint change
 rockets it hangs are drawn, so it shows the stand-in until that render lands; #475 names only paint. Files: `HangarBlueprint.cs`,
 `OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -281,7 +281,7 @@ halved base, so a skill 8 or better navigator makes a floor 1 trip with no hosti
 `CareerTunes.cs`, `CareerTravel.cs`, `Voyage.cs`, `CareerStore.cs`, `CSVM.Tests/CareerTravelTests.cs`,
 `docs/architecture/Session.md`, `docs/career-mode.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -325,7 +325,7 @@ stands (orchestrator default, open to the user: the place and the word). Files:
 `CSVM/src/UI/Menu/Original/CareerAircraftSpread.cs`, `CSVM.Tests/CareerMarketTests.cs`,
 `docs/architecture/Session.md`, `docs/architecture/UI.md`, `docs/career-mode.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -361,7 +361,7 @@ added. Abandoning now costs more than failing (`StandingFailedLoss`, 4), as the 
 Files: `CSVM/src/Session/Career/Standing.cs`, `CSVM/src/Session/Career/Jobs.cs`,
 `CSVM.Tests/CareerStandingTests.cs`, `docs/architecture/Session.md`, `docs/career-mode.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -406,7 +406,7 @@ Pose aids `career:voyage-held` and `career:voyage-continued` (the hold laid on, 
 `OriginalLogbookTests.cs`, `docs/career-mode.md`, `docs/architecture/Session.md`, `docs/architecture/UI.md`,
 `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -450,7 +450,7 @@ or overland ambush heads AMBUSH on both pages, and a base defence's head drops t
 `CSVM/src/Session/Career/CareerProse.cs`, `CSVM/src/UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerProseTests.cs`,
 `docs/architecture/Session.md`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -494,7 +494,7 @@ employers. Files: `ContractBoard.cs`, `Factions.cs`, `CareerTunes.cs`, `Heat.cs`
 `CareerPirateEmployerTests.cs` (new), `CareerReconTests.cs` and `CareerSmugglingTests.cs` (their stream comparisons
 run with no pirate hire), `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -538,7 +538,7 @@ each uncovered line and why. A co-op guest has no REARM. New pose aid `career:fl
 `CSVM.Tests/CareerRearmTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/architecture/Session.md`,
 `docs/architecture/UI.md`, `docs/career-mode.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -588,7 +588,7 @@ aids `career:market-goods` and `career:market-goods-bought`. Files: `CSVM/src/Se
 on the shelf" test rewritten by design), `docs/architecture.md`, `docs/architecture/Session.md`, `docs/architecture/UI.md`,
 `docs/career-mode.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -630,7 +630,7 @@ words' colour (the rail's day ink). `--debug-pad-hints` makes the menu's first s
 `CSVM/src/Spec/LabSpec.cs`, `CSVM/src/Launch/ProcessMenu.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/cli.md`,
 `docs/architecture/UI.md`, `Display.md`, `Bindings.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -677,7 +677,7 @@ words, the enemies and the wrecks read the same before and after; the target key
 centred, onto a plane still up. With the `HoldDown` call removed the first check fails. A Legends guest's
 path is the campaign's, unchanged and not re-tested here.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -700,7 +700,7 @@ sortie runs on unchanged on both machines.
 
 **Landed.** No code: PLAN-career-legends-coop G69 (commits 731aece18 and 0fad8993d) built it before this plan began. The host sends the report its debrief shows (`CareerDebriefWord`) to its guests, who open the host's debrief with their own plane first; G70 adds the host's pencil and stamps to the guest's chart. The issue stayed open after G69 landed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -752,7 +752,7 @@ wingman 3 again; both guests ask for the freed wingman 1 in one frame, the first
 refused, keeping its seat, with the refusal on its cell; the host moves the first back to wingman 3 and the standing ask
 does not undo it; the second then takes wingman 1 by its own pick, and LAUNCH's `GuestSeats` are 3 and 1.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
@@ -790,7 +790,7 @@ which the Original shell read nowhere, rather than a new action: orchestrator de
 `menu-career-legends-briefing`), `analysis/engine-suite-weights.json`, `CSVM.Tests/OriginalLogbookTests.cs`,
 `CSVM.Tests/GameFilesData.cs` (`GameFilesFact.AlsoExtracted`), `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with main merged in (b42fd6dff) passed: units 10233/0 (6 skipped), engine 615/0 (3 skipped), goldens 14 hash-identical. The item's targeted runs are in its commit message (`git log --grep=` its ID).
 
 **Original approach (kept for reference).**
 
