@@ -441,6 +441,7 @@ public class TileSolverTests
     /// <summary>An island world's volcanic cones stand on land with no highland round their feet. Some seeds carry an active
     /// volcano, its landmark the vent in a rock crater below the rim, and others none. The desert lays no cone.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void AnIslandsConesStandOffHighlandsAndSomeSeedsCarryAVolcano()
     {
         var v = Islands.Profile!.Volcanoes;
@@ -488,6 +489,7 @@ public class TileSolverTests
     /// <see cref="GeneratedWorld.TidyIslands"/> settles. Every lagoon point lies under the sea and joins the map's edge through
     /// it. None lies on a highland, whose coasts are cliffs. The desert lays none.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void SomeIslandSeedsLayAReefWhoseLagoonIsOpenSea()
     {
         int reefs = 0;

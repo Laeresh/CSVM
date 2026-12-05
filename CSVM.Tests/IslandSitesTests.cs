@@ -31,6 +31,7 @@ public class IslandSitesTests
     /// lies in its box and its paving is level. Its targets stand on the pads it asks for (C15), the airfield offered as a large one. The median land within 800 m of the box stands
     /// within 60 m of the pad. Held flat, it stood up to 180 m over it. Without a world seed nothing is pinned.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void AnIslandStrikePinsItsAirfieldOnTheLargestIsland()
     {
         var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, 8);
