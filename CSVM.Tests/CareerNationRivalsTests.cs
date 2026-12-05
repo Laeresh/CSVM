@@ -38,6 +38,7 @@ public class CareerNationRivalsTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void EveryBoard_DiffersFromNoTurn_OnlyInATurnedNationOffersTarget_AtTheTunedShare()
     {
         int eligible = 0;

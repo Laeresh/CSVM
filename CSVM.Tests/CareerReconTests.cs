@@ -219,6 +219,7 @@ public class CareerReconTests
     // Each biome a port flies hosts a recon, its first checkpoint on a named site where there is one. With its ground taken away,
     // the desert has no named site and the islands no spaced pair, so neither hosts one. The plains' towns and bases still do.
     [Theory]
+    [Trait("Tier", "Release")]
     [InlineData("desert", "C2")]
     [InlineData("islands", "C3")]
     [InlineData("plains", "C2")]

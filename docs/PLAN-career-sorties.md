@@ -261,7 +261,7 @@ Files: `Session/Career/MissionGenerator.cs`, `MissionSpec.cs`, `GroundPlacer.cs`
 `analysis/engine-suite-weights.json`; `docs/architecture/Session.md`, `UI.md`,
 `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-multi-site-strike (release tier) passed in the first battery and in the merged targeted runs.
 
 **Original approach (kept for reference).**
 
@@ -353,7 +353,7 @@ Files: `Session/Career/MissionGenerator.cs`, `MissionSpec.cs`, `CareerTunes.cs`,
 `analysis/engine-suite-weights.json`; `docs/architecture/Session.md`, `UI.md`,
 `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-waypoint-patrol (release tier) passed in the first battery and in the merged targeted runs.
 
 **Original approach (kept for reference).**
 
@@ -471,7 +471,7 @@ Files: `Session/Career/ContractBoard.cs`, `MissionGenerator.cs`, `MissionSpec.cs
 `CareerSpawnRulesTests.cs`; `analysis/engine-suite-weights.json`; `docs/architecture/Session.md`,
 `UI.md`, `docs/career-mode.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-recon ran in the gate.
 
 **Original approach (kept for reference).**
 
@@ -606,7 +606,7 @@ Left open: the heat step is a guess to tune; a real landing strip for the drop w
 world that lays one; the crest ceiling on a generated world is ground-relative, and a crest height
 read across the valley is the upgrade; the 16:9 briefing slip names no figure.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-smuggling (release tier) passed in the first battery and in the merged targeted runs.
 
 **Original approach (kept for reference).**
 
@@ -721,7 +721,7 @@ first scratch gang ambushed from Kapuai to Hollywood: water under the middle, th
 raider on both worlds, the flight in the air with no gang hull, the waves, the win and the debrief.
 No pinned `--career-seed=` sortie or unit expectation changed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-crossing (release tier) passed in the merged targeted runs.
 
 ## C22 ☑ An ambush elsewhere flies the region biome's generated world
 
@@ -812,7 +812,7 @@ heights, so a later change to the generated ground keeps them. No pinned `--care
 moved; C21's off-Hawaii check on Amarillo's stage moved into this item's tests, since Amarillo's
 region now has a biome.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-overland (release tier) passed in the merged targeted runs; its generated-world pins move when genworld's rail changes reach main.
 
 # Wave D, crates
 
@@ -884,7 +884,7 @@ hangs 6 m under the plane with the secondary met and the hook swinging out, and 
 every objective MET with the crate in the result's crates and no secondary pay for it; a second
 flight's carrier down leaves it unmet with no crate. Both are photographed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-worlds and career-crate-hook (release tier) passed in the merged targeted runs.
 
 **Original approach (kept for reference).**
 
@@ -964,7 +964,7 @@ step, bursts on the ground playing `large_fireball`, and the dump takes the fall
 body's distance (8.89 HP at 51.5 m); the AI wingman ordered the same bomb flies that pylon empty;
 the hung bomb, the fall and the burst are photographed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-bomb-drop (release tier) passed in the merged targeted runs.
 
 **Original approach (kept for reference).**
 
@@ -1064,7 +1064,7 @@ tests in the new `CareerNationRivalsTests.cs` and `CareerFactionsTests.cs`;
 Left open: the pairs and the share are the user's to confirm; map nations fly the shipped skins and
 the unlocked set until #489 gives them liveries; no faction picks a zeppelin hull.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch with every item merged passed: units 10145, engine 615, the 14 gate goldens hash-identical, engine errors clean. career-rival-nation ran in the gate.
 
 **Original approach (kept for reference).**
 

@@ -201,6 +201,7 @@ public class CareerSmugglingTests
 
     // Each biome a port flies hosts a run. Where a hideout (a pirate base) is free of the first checkpoint, the run ends there.
     [Theory]
+    [Trait("Tier", "Release")]
     [InlineData("desert", "C2")]
     [InlineData("islands", "C3")]
     [InlineData("plains", "C2")]

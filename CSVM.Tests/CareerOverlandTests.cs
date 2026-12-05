@@ -101,6 +101,7 @@ public class CareerOverlandTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheAmbushRoll_IsTheDestinationsStream_OverABiomeOrNot()
     {
         var tunes = CareerTunes.Default;
