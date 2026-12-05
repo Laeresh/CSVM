@@ -71,7 +71,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, bugs
 
-1. ☐ Co-op: the guest starts in its wingman slot, not on the captain (#479)
+1. ☑ Co-op: the guest starts in its wingman slot, not on the captain (#479)
 2. ☐ A borrowed zeppelin shows one mesh per part on every mission (#469)
 3. ☐ The pause menu pauses the game's sound (#506)
 4. ☐ The refit blueprint draws no stray frame on a colour change (#475)
@@ -115,7 +115,24 @@ read the code; the orchestrator re-checks contention before pairing.>
 
 # Wave A, bugs
 
-## A1 ☐ Co-op: the guest starts in its wingman slot, not on the captain (#479)
+## A1 ☑ Co-op: the guest starts in its wingman slot, not on the captain (#479)
+
+**Landed.** No code in this plan: PLAN-career-legends-coop's G62 (7b6c884e2) fixed #479 before this plan
+began and left the issue open. The reporting log was written on a build older than that commit (its
+spawn lines read `#0 of 1`, the one-entry spawn list). The cause was the warp: both human seats were
+built on the captain's start and `SeatGuests` then warped the guest's plane to its slot, but a warped
+airframe's kinematic body reaches the physics space only at the server's next step, so the captain's
+first sweep at a first-tick release struck the host copy's body still on the start. The career's spawn
+list is now one entry per network seat (`CareerDirector.SeatStarts`), each guest's in its slot, so
+every plane is built where it starts on every machine and `SeatGuests` warps nothing. The test is the
+`SpawnClear` leg every `FlyPair` co-op career suite runs (`NetCoopCareerSuites`): at each machine's
+release it reads the guest's own plane and the host's copy, pose and physics-space airframe body, checks
+both stand within 5 m of the guest's wingman slot and at least the slot's distance less 5 m off the
+captain, and that no graze or crash is logged in the first 2 s. Files: none.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** In a co-op career sortie every human seat starts at its own point, so no plane collides with
 another at the release.
