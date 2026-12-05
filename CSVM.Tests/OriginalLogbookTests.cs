@@ -121,6 +121,41 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheArtAMotionFirstDrawsPartWay_IsWarmedWhileTheCareerShows()
+    {
+        // Decoded on the frame that first drew it, the opening's strip stalled that frame about 80 ms (F61).
+        var shell = Bridge(out _);
+        var motion = shell.Logbook!.Motion;
+        motion.Pin = LogbookMotion.Settled;
+        var seen = Pictures(shell.Compose()).Select(p => p.Art.Name).ToHashSet();
+        var warmed = OriginalLogbookScreen.WarmArt.ToHashSet();
+        void Drawn(params double[] pins)
+        {
+            foreach (double pin in pins)
+            {
+                motion.Pin = pin;
+                // A file's art only: a live capture such as the leaf's writing is rendered, not decoded.
+                var fresh = Pictures(shell.Compose()).Where(p => p.Art.Library == BoardArtLibrary.Loose).Select(p => p.Art.Name).Where(n => seen.Add(n)).ToHashSet();
+                Assert.Subset(warmed, fresh);
+            }
+        }
+
+        // The opening, then a leaf's turn: everything first drawn after the flight's start is warmed.
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Drawn(LogbookMotion.FlightTime, LogbookMotion.FlightTime + (LogbookMotion.SwingTime / 2d), LogbookMotion.FlightTime + LogbookMotion.SwingTime);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Drawn(LogbookMotion.TurnTime / 2d);
+        Assert.Contains(CareerLogbookChrome.ArtPath("log_open"), seen);
+        Assert.Contains(CareerLogbookChrome.ArtPath("leaf_turn"), seen);
+
+        // The clipboard's sheet turning up.
+        var check = Checked(out _);
+        check.Logbook!.Motion.Pin = LogbookMotion.FlipTime / 2d;
+        Press(check, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+        Assert.Contains(Pictures(check.Compose()), p => Named(p, "sheet_flip") && warmed.Contains(p.Art.Name));
+    }
+
+    [Fact]
     public void ALeaf_TurnsForwardOrBack_ByTabOrder_ThePageItLandsOnKeepingItsText_AndThePageItUncoversShowingTheNew()
     {
         var shell = Bridge(out _);

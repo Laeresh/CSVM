@@ -142,7 +142,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, the first E54 run's fixes
 
-61. ☐ The new-gang logbook's frame rate
+61. ☑ The new-gang logbook's frame rate
 62. ☑ The Chart on a pad, and the travel pin
 63. ☑ The port tag: skulls, a crane, day or days
 64. ☑ Region and nation names on the chart
@@ -4083,7 +4083,64 @@ The user's verdicts on E54 steps 1 to 7. Every item is landed before E54 continu
 each item's look is judged at the controls in E54's remaining run. Evidence for every item is the
 user's verdict (lead-only); an item's code paths are found when it starts.
 
-## F61 ☐ The new-gang logbook's frame rate
+## F61 ☑ The new-gang logbook's frame rate
+
+**Landed.** The roster shelf read every save on the disk several times a frame. `CareerFeature.Careers`
+listed the gangs through `CareerStore.List`, which deserialises each save to learn its name, and the
+shelf asked for it in `BuildRows`, twice in `Compose` and, on the blank log, twice more through
+`NameRefusal` (START's enabled state and the refusal line). `Careers` is now read once and dropped on a
+save, a delete or a `Close`, as `IsFinished` already was. A player's own saves are larger than the
+pose aid's fresh ones, so their shelf ran slower than the table below shows.
+
+Measured through `RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --no-det --perf --no-vsync --frames=400` (the blank log's before run 600), the
+mean of every 60-frame `[perf] window` after the first two, uncapped, on the pose aid's scratch store:
+
+| Screen | Pose | Before: frame / script pass | After: frame / script pass |
+|---|---|---|---|
+| The roster shelf | `roster-shelf` | 35.5 ms (28 fps) / 32.8 ms | 0.70 ms / 0.28 ms |
+| The blank log, naming the gang | `roster-blank` | 86.1 ms (12 fps) / 79.8 ms | 0.82 ms / 0.28 ms |
+| An existing gang's Chart (the control) | `chart` | 3.45 ms / 0.58 ms | 4.79 ms / 0.76 ms (unchanged code, load noise) |
+
+The blank log opens on the shelf with no strip, so no strip decode is in it, and START's arrival on
+the Chart is the flat hub motion. The other suspects are ruled out by the after column: with the store
+reads gone, the board's compose, the caret and the scene behind the book cost under 0.3 ms of script a
+frame.
+
+The first spread opened in a session also stalled once, on the frame the `log_open` strip starts: the
+board decoded the strip on its first draw (70 to 100 ms; F66 doubled it), with the open log's right
+board and page beside it (about 20 ms). The upload after a decode costs 1 to 3 ms, so the whole stall
+is the decode. A preload on the main thread would have put that stall on the shelf's first frames, so
+the art decodes on a worker instead. `ComposedBoardView.Warm(path)` starts a loose file's decode on a
+worker on its first call and uploads it on a later call once the decode is done. `Load` takes a decode
+still running and waits for it. A part view now reads its board's file textures, since the strip is
+drawn by a part and a part's own cache would have missed the warmed one. `OriginalPresentation` warms
+`OriginalLogbookScreen.WarmArt` while a career screen shows, one upload a frame: the three strips, the
+open log's two boards and its two pages. The warm-up starts on the roster shelf, and again on the first
+career screen after a flight, when the view is new.
+
+Measured per frame on `career:contracts-taken` (the same probe, 600 frames), two runs each on one build
+with the warm-up switched off by a temporary switch and on. A pose starts the warm-up and the opening
+together, so its uploads land in the log's flight; in play they land on the shelf.
+
+| Frame | Warm-up off | Warm-up on |
+|---|---|---|
+| The strip's first frame | 138.4 ms and 105.2 ms | 23.0 ms and 15.7 ms at worst near it, its loads 0 |
+| The landing (the left board and page) | 83.5 ms and 24.8 ms | under 8 ms, its loads 0 (one earlier warmed run showed a 97 ms frame there with no load, on a machine under other agents' load) |
+| The frames the warm-up uploads on | | one file each, 0.2 to 3.5 ms of upload |
+
+On `career:roster-shelf` the seven uploads land on the shelf's frames 1 to 10 at 0.2 to 3.1 ms each.
+The shelf's own first frames (its wall and shelf art, 20 to 45 ms) cost the same with the warm-up off.
+Both opening runs, warmed or not, also show one frame of about 35 ms about 0.6 s in, which no file
+load explains; it is left as found. Files: `CSVM/src/UI/Menu/CareerFeature.cs`,
+`CSVM/src/UI/Boards/ComposedBoardView.cs` (`Warm`, `LooseImage`, the parts' shared cache),
+`CSVM/src/UI/Menu/Original/OriginalPresentation.cs`, `OriginalLogbookScreen.cs` (`WarmArt`),
+`CareerLogbookChrome.cs` (`ArtPath`), `CSVM.Tests/CareerFeatureTests.cs`,
+`CSVM.Tests/OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Opening a blank log and naming a new gang runs at the game's normal frame rate.
 

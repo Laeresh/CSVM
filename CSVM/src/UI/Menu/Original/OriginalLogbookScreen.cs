@@ -37,6 +37,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The capture's texels per authored pixel, the logbook art's own scale.</summary>
     public const float LeafTexels = 2f;
 
+    /// <summary>The art a motion first draws part way through: the three strips and the open log's boards and pages. The presentation
+    /// readies them while the career's screens show (<c>ComposedBoardView.Warm</c>). Decoded on its first frame, the
+    /// opening's strip stalled it about 80 ms (F61).</summary>
+    internal static readonly string[] WarmArt =
+        Array.ConvertAll(new[] { "log_open", "leaf_turn", "sheet_flip", "log_board_left", "log_board_right", "page_left", "page_right" },
+            CareerLogbookChrome.ArtPath);
+
     /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
     internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
     {
