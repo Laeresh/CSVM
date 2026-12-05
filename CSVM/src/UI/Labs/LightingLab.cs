@@ -241,16 +241,6 @@ public sealed partial class LightingLab : Node
         Commit();
     }
 
-    /// <summary>Sets one field as a Shift-held slider does and applies at once. A tint channel moves its
-    /// two sibling channels by the same delta, each clamped to its range. The hue offsets hold while the
-    /// brightness moves. Any other field moves alone.</summary>
-    public void SetLinked(string key, float value)
-    {
-        var field = ZoneLighting.Find(key) ?? throw new ArgumentException($"'{key}' is not a lighting field", nameof(key));
-        Edit(Linked(Edited, field, value));
-        Commit();
-    }
-
     /// <summary>One overridden field back to the chapter's value, no longer the mission's (not saved).</summary>
     public void ResetToChapter(string key)
     {

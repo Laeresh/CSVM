@@ -222,14 +222,19 @@ kinds run `--render-thread safe`: under the project's separate render thread the
 RID owners race (godot#121949), which prints a spread of engine errors at no fixed count. **`-RealData`**
 also runs the ci tier on the real extraction, inside the headless shards, with the synthetic
 process kept as an extra pass: pass it before a push, at a plan's close and on a merge to main.
-`-Shards <n>` sets how many headless shards divide their share; the default is 7 for a full run and
+`-Shards <n>` sets how many headless shards divide their share; the default is 6 for a full run and
 1 whenever `-Suite`/`-Filter`/`-Quick` names a selection. Membership comes from the harness's
 `shard:<index>/<count>` term over the per-suite weights at `analysis/engine-suite-weights.json`, so
 the same tree always divides the same way; an unweighted suite is charged the default and printed
 as `not checked:`. **A suite the file lists under `alone` gets a windowed process of its own**,
 which keeps `graphics-retext-compiles`'s first TAA frame out of a shard holding worlds: a full
-run's default is one windowed shard, the alone shard, seven headless shards and the synthetic
-process, ten processes, which is every net port block a run holds. A selection keeps one process per kind, since it never holds a full
+run's default is one windowed shard, the alone shard, six headless shards and the synthetic
+process, nine processes. Six is what the memory ledger admits at once beside the windowed shard and
+the synthetic process with the development machine's own programs open (about 27 GB free); a
+seventh waits out a whole shard as a second wave there. `-Shards 7` makes ten processes, every net
+port block a run holds, and suits a machine with about 30 GB free or more. The ledger admits the
+stage in order: the windowed shard, the synthetic process, the headless shards, then the alone
+shard, so a short process never trails the headless shards as a wave of its own. A selection keeps one process per kind, since it never holds a full
 shard's worlds. Regenerate the weights from the shard reports of one warm full run, as its
 `readme` says.
 
