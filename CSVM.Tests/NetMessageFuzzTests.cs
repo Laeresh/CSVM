@@ -64,6 +64,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_random_payload_of_every_length_is_refused_or_reads_back_whole()
     {
         var rng = new Random(FuzzSeed);
@@ -110,6 +111,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void Every_truncated_prefix_of_a_valid_encoding_is_refused()
     {
         foreach (var bytes in Valid.Value)
@@ -125,6 +127,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_valid_body_under_a_wrong_length_word_is_refused_or_reads_back_whole()
     {
         var rng = new Random(FuzzSeed + 2);
@@ -144,6 +147,7 @@ public sealed class NetMessageFuzzTests
     }
 
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_valid_body_under_a_wrong_type_word_is_refused()
     {
         foreach (var bytes in Valid.Value)
@@ -166,6 +170,7 @@ public sealed class NetMessageFuzzTests
     // A NaN or an infinity laid over every payload offset of every valid encoding. Wherever one
     // lands in a float field the read must refuse it, so nothing accepted may hold one.
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_non_finite_float_anywhere_in_a_valid_encoding_is_refused()
     {
         var patterns = new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity };
@@ -235,6 +240,7 @@ public sealed class NetMessageFuzzTests
     // A host with every type routed and relayed, the widest set of listeners one session can
     // carry. Its roster is its own, so no arrival may change it.
     [Fact]
+    [Trait("Tier", "Release")]
     public void A_host_session_with_every_type_routed_and_relayed_takes_every_payload()
     {
         var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(FuzzSeed));

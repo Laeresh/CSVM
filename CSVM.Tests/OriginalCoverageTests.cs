@@ -403,6 +403,7 @@ public class OriginalCoverageTests : IDisposable
     }
 
     [GameFilesFact]
+    [Trait("Tier", "Release")]
     public void EveryScreenAndEdgeOfTheInstallsLayoutIsReachableAndEscapableByEveryInputFamily()
     {
         string dataRoot = TestRof.InstallRoot;

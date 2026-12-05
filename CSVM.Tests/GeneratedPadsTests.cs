@@ -55,6 +55,7 @@ public class GeneratedPadsTests
     /// Over island and desert worlds, a strike asking two sizes stands its buildings on pads, on two where both lie in its reach.
     /// The placer drops none. A patrol draws as it did without pads.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void AStrikeAsksForPadsAndBuildsOnThem()
     {
         var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, 1);
