@@ -97,7 +97,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave E, co-op and Legends
 
 41. ☐ A downed co-op player with no relaunch gets a free camera (#480)
-42. ☐ The co-op guest sees the full debrief (#481)
+42. ☑ The co-op guest sees the full debrief (#481)
 43. ☐ The co-op guest picks which AI wingman's seat it takes (#482)
 44. ☐ A Legends briefing plays its narration and timed reveal (#474)
 
@@ -415,7 +415,13 @@ sortie runs on unchanged on both machines.
 
 **⚠ Traps.** The camera must not reach the sortie's state.
 
-## E42 ☐ The co-op guest sees the full debrief (#481)
+## E42 ☑ The co-op guest sees the full debrief (#481)
+
+**Landed.** No code: PLAN-career-legends-coop G69 (commits 731aece18 and 0fad8993d) built it before this plan began. The host sends the report its debrief shows (`CareerDebriefWord`) to its guests, who open the host's debrief with their own plane first; G70 adds the host's pencil and stamps to the guest's chart. The issue stayed open after G69 landed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Each guest sees the host's debrief with its own plane and kills marked, and cannot act on
 it.
