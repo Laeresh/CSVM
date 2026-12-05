@@ -29,7 +29,9 @@ public enum MusicState
 public sealed partial class MusicPlayer : Node
 {
     /// <summary>Seconds of battle music one combat ping buys. A ping never shortens the hold, and
-    /// the hold counts down only while battle music is actually playing (docs/org/music.md).</summary>
+    /// the hold counts down only while battle music is actually playing (docs/org/music.md).
+    /// ⚠ Never count it on wall time or the session clock. The original ticks it in the objectives
+    /// tick, so a pause, a cutscene hold or the player's death must not spend it.</summary>
     public const float BattleHoldSeconds = 20f;
 
     /// <summary>Period of the original's proximity scan for the battle trigger, which runs only
@@ -266,13 +268,14 @@ public sealed partial class MusicPlayer : Node
         }
     }
 
-    /// <summary>Advances the channel: the battle hold and its fade, and the restart a looping or
-    /// multi-play track needs when its stream ends. Call once per frame from the session.</summary>
-    public void Tick(float dt, Random rng)
+    /// <summary>Advances the channel once per frame. The battle hold and its fade count on
+    /// <paramref name="missionDt"/>, the objectives' own clock. The duck counts on
+    /// <paramref name="wallDt"/>.</summary>
+    public void Tick(float wallDt, float missionDt, Random rng)
     {
-        StepBattle(dt, rng);
-        StepFade(dt);
-        StepDuck(dt);
+        StepBattle(missionDt, rng);
+        StepFade(missionDt);
+        StepDuck(wallDt);
         StartPending();
         StepLoop();
     }

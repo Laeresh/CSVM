@@ -22,7 +22,8 @@ internal static class MusicSuites
         + "re-entering the playing state never restarts it, the objective stingers alternate "
         + "their two takes instead of drawing at random, and a combat ping cuts prebattle to "
         + "battle at silence, ramps it to full in a quarter second, holds it 20 s and fades it "
-        + "out over four; and the briefing's narration ducks the channel to silence over that fade "
+        + "out over four, counting that hold on mission time so a pause longer than it keeps the "
+        + "music; and the briefing's narration ducks the channel to silence over that fade "
         + "without touching it, for as long as the screen shows, and its end brings it back; a cinema's "
         + "pause holds the track in place, a cue taken under it starts held, and the film's end "
         + "releases it")]
@@ -48,6 +49,7 @@ internal static class MusicSuites
             CheckCuesByName(ctx, music, rng, report);
             CheckStingersAlternate(ctx, music, rng, report);
             CheckBattleHold(ctx, music, rng, report);
+            CheckBattleHoldPaused(ctx, music, rng, report);
             CheckDuck(ctx, music, rng, report);
             CheckPause(ctx, music, rng, report);
             CheckOffThread(ctx, music, archive, rng);
@@ -78,14 +80,14 @@ internal static class MusicSuites
             string? wav = music.Cue("snd_music_splash", rng);
             ctx.Check(wav != null && music.Current == wav && music.Decoding,
                 $"a cue still decoding takes the channel and waits wav={wav} decoding={music.Decoding}");
-            music.Tick(Step, rng);
+            music.Tick(Step, Step, rng);
             ctx.Check(music.Decoding, $"…and does not start while its decode runs");
             gate.SetResult();
             var until = DateTime.UtcNow.AddSeconds(10);
             while (music.Decoding && DateTime.UtcNow < until)
             {
                 System.Threading.Thread.Sleep(5);
-                music.Tick(Step, rng);
+                music.Tick(Step, Step, rng);
             }
             ctx.Check(!music.Decoding && music.Current == wav,
                 $"…then starts on a Tick once decoded decoding={music.Decoding} current={music.Current}");
@@ -101,7 +103,7 @@ internal static class MusicSuites
             music.Cue("snd_music_splash", rng);
             music.Stop();
             held.SetResult(archive.Find("music_splash.wav", false, warn: false));
-            music.Tick(Step, rng);
+            music.Tick(Step, Step, rng);
             ctx.Check(!music.Decoding && music.Current.Length == 0,
                 $"a Stop drops a decoding track for good current={music.Current}");
         }
@@ -201,7 +203,7 @@ internal static class MusicSuites
         music.Enter(MusicState.Prebattle, rng);
         string prebattle = music.Current;
         music.NoteCombat();
-        music.Tick(Step, rng);
+        music.Tick(Step, Step, rng);
         report.AppendLine($"prebattle={prebattle} after ping -> {music.Current} gain={music.Gain:0.###}");
         ctx.Check(music.State == MusicState.Battle, $"a combat ping cuts prebattle to battle state={music.State}");
         ctx.Check(music.Gain <= (MusicPlayer.FadeInPerSecond * Step) + 0.001f,
@@ -211,7 +213,7 @@ internal static class MusicSuites
         // clamps at full rather than overshooting.
         for (int i = 0; i < 5; i++)
         {
-            music.Tick(Step, rng);
+            music.Tick(Step, Step, rng);
         }
 
         ctx.Check(music.Gain >= 0.999f, $"it reaches full gain within a quarter second gain={music.Gain:0.###}");
@@ -223,7 +225,7 @@ internal static class MusicSuites
         int guard = 0;
         while (music.BattleHold > 0f && guard++ < 1000)
         {
-            music.Tick(Step, rng);
+            music.Tick(Step, Step, rng);
         }
 
         ctx.Check(music.State == MusicState.Battle, $"battle music plays out the whole hold state={music.State}");
@@ -231,12 +233,60 @@ internal static class MusicSuites
         guard = 0;
         while (music.Current.Length > 0 && guard++ < 1000)
         {
-            music.Tick(Step, rng);
+            music.Tick(Step, Step, rng);
         }
 
         report.AppendLine($"battle faded out after {guard} steps of {Step:0.##}s");
         ctx.Check(music.Current.Length == 0, $"the expired hold fades battle music to silence");
         ctx.Check(guard * Step > 3f, $"the fade takes the decoded four seconds, not a cut steps={guard}");
+    }
+
+    // The hold counts on the objectives' clock, read the way LaunchAudio reads it. A pause runs wall
+    // time with that clock stopped, so one longer than the hold leaves the hold it had.
+    private static void CheckBattleHoldPaused(
+        TestContext ctx, MusicPlayer music, Random rng, StringBuilder report)
+    {
+        int pauseSteps = (int)((MusicPlayer.BattleHoldSeconds + 5f) / Step);
+        foreach (bool paused in new[] { true, false })
+        {
+            float elapsed = 0f;
+            float? last = null;
+            void Frame(bool clockRuns)
+            {
+                elapsed += clockRuns ? Step : 0f;
+                music.Tick(Step, LaunchAudio.MissionStep(ref last, elapsed, Step), rng);
+            }
+
+            music.Enter(MusicState.Silent, rng);
+            music.NoteCombat();
+            for (int i = 0; i < 20; i++)
+            {
+                Frame(clockRuns: true);
+            }
+
+            float before = music.BattleHold;
+            for (int i = 0; i < pauseSteps; i++)
+            {
+                Frame(clockRuns: !paused);
+            }
+
+            report.AppendLine(
+                $"battle hold {(paused ? "paused" : "running")} {pauseSteps * Step:0.#}s: "
+                + $"{before:0.##} -> {music.BattleHold:0.##} state={music.State} gain={music.Gain:0.###}");
+            if (paused)
+            {
+                ctx.Check(music.State == MusicState.Battle && music.Gain >= 0.999f
+                    && Math.Abs(music.BattleHold - before) < 0.001f,
+                    $"a pause longer than the hold keeps battle music and its hold {before:0.##} -> {music.BattleHold:0.##} state={music.State} gain={music.Gain:0.###}");
+            }
+            else
+            {
+                ctx.Check(music.BattleHold == 0f && (music.State != MusicState.Battle || music.Gain < 0.999f),
+                    $"ABLE-TO-FAIL CONTROL: the same time unpaused ends the hold {before:0.##} -> {music.BattleHold:0.##} state={music.State} gain={music.Gain:0.###}");
+            }
+        }
+
+        music.Enter(MusicState.Silent, rng);
     }
 
     // Through the menu audio seam a briefing drives, so the check is what the briefing hears.
@@ -251,7 +301,7 @@ internal static class MusicSuites
             int guard = 0;
             while (music.Duck > 0f && guard++ < 1000)
             {
-                music.Tick(Step, rng);
+                music.Tick(Step, Step, rng);
             }
 
             report.AppendLine($"duck reached {music.Duck:0.###} in {guard} steps, gain={music.Gain:0.###}");
@@ -266,7 +316,7 @@ internal static class MusicSuites
             guard = 0;
             while (music.Duck < 1f && guard++ < 1000)
             {
-                music.Tick(Step, rng);
+                music.Tick(Step, Step, rng);
             }
 
             ctx.Check(music.Duck >= 0.999f, $"leaving the briefing brings the music back duck={music.Duck:0.###}");
@@ -285,7 +335,7 @@ internal static class MusicSuites
         music.Paused = true;
         for (int i = 0; i < 10; i++)
         {
-            music.Tick(Step, rng);
+            music.Tick(Step, Step, rng);
         }
 
         report.AppendLine($"paused {splash ?? "(none)"} -> current={music.Current} paused={music.Paused}");

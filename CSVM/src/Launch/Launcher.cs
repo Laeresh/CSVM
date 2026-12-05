@@ -1094,9 +1094,9 @@ public partial class Launcher : Node3D
         _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _sourceScreen != null);
         TickNetReadout(delta);
         _instruments.EndFrame(frameMs, ClockNow);
-        // Wall time, like the instruments above: the score is not part of the simulation, and a
-        // paused or stepped session must not stall a fade halfway.
-        _audio.Tick((float)delta);
+        // The battle hold counts on the objectives' clock. A pause, a cutscene hold and the player's
+        // death all stop it, as they stop the original's objectives tick (docs/org/music.md).
+        _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
             _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null);
