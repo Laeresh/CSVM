@@ -2887,6 +2887,76 @@ public class OriginalLogbookTests
         Assert.NotNull(career.Current!.Legends.Running ?? (running ? null : career.Current.Legends.Warned));
     }
 
+    // #474: the briefing step plays a Legends mission's original briefing on the campaign briefing's own timeline. Arriving
+    // starts the reveal and asks for the mission's narration. A twin campaign briefing run on the same frames stands at the
+    // same beat. The reveal ends on the end state the later steps show. REPLAY and the contents binding start both over;
+    // the flight check reads no narration, and coming back plays it afresh.
+    [GameFilesFact(AlsoExtracted = true)]
+    public void ALegendsBriefing_PlaysTheCampaignsRevealAndNarration_ReplaysAndStopsOffThePage()
+    {
+        var data = LegendsData(sounds: true);
+        var shell = Shell(out _, out _, data: data);
+        var logbook = shell.Logbook!;
+        Assert.True(logbook.Pose(CareerPoseAid.Aid + ":legends-briefing"));
+        var story = logbook.Draft!.Story!;
+        var playing = Assert.IsType<CampaignBriefing>(story.Playing);
+        var twin = CampaignBriefing.Load(data, data.Messages, data.Sounds, story.Mission.Seq)!;
+        Assert.Equal(twin.NarrationWav, playing.NarrationWav);
+        Assert.NotEqual(string.Empty, playing.NarrationWav);
+        Assert.Contains(shell.Rows, r => r.Key == CareerSortieBriefing.ReplayKey);
+
+        Assert.True(logbook.AdvanceBriefing(0.05));
+        int starts = logbook.NarrationStarts;
+        Assert.True(starts > 0);
+        Assert.Equal(playing.NarrationWav, logbook.NarrationWav);
+        Assert.Equal(0d, playing.Reveal!.Clock);
+        Assert.True(UI.Campaign.LegendsBriefing.Frame(playing.Reveal).Pictures.Count < story.Pictures.Count);
+        Assert.DoesNotContain(Text(shell.Compose()), l => l.Contains(story.Objectives[0], StringComparison.Ordinal));
+
+        for (int frame = 0; frame < 4000 && !twin.Complete; frame++)
+        {
+            logbook.AdvanceBriefing(0.05);
+            twin.Advance(0.05);
+            Assert.Equal((twin.Reveal!.Clock, twin.Reveal.Elements.Count, twin.Reveal.BlockedOnMarker),
+                (playing.Reveal.Clock, playing.Reveal.Elements.Count, playing.Reveal.BlockedOnMarker));
+        }
+
+        Assert.True(twin.Complete);
+        Assert.False(logbook.AdvanceBriefing(0.05));
+        Assert.Equal(story.Pictures.Count, UI.Campaign.LegendsBriefing.Frame(playing.Reveal).Pictures.Count);
+        Assert.Contains(Text(shell.Compose()), l => l.Contains(story.Objectives[^1], StringComparison.Ordinal));
+
+        Press(shell, CareerSortieBriefing.ReplayKey);
+        Assert.Equal((0d, starts + 1), (playing.Reveal.Clock, logbook.NarrationStarts));
+        logbook.AdvanceBriefing(1.0);
+        shell.Step(new MenuCommands { Contents = true });
+        Assert.Equal((0d, starts + 2), (playing.Reveal.Clock, logbook.NarrationStarts));
+
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.False(logbook.AdvanceBriefing(0.05));
+        Assert.Equal((0, string.Empty), (logbook.NarrationStarts, logbook.NarrationWav));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        logbook.AdvanceBriefing(1.0);
+        Assert.Equal((0d, starts + 3), (playing.Reveal.Clock, logbook.NarrationStarts));
+    }
+
+    // #474: without the narration wav a Legends briefing has no cue points to time its reveal. It keeps the end state and
+    // offers no REPLAY.
+    [ExtractedDataFact]
+    public void ALegendsBriefingWithoutItsNarration_ShowsTheEndState()
+    {
+        var shell = Shell(out _, out _, data: LegendsData(sounds: false));
+        var logbook = shell.Logbook!;
+        Assert.True(logbook.Pose(CareerPoseAid.Aid + ":legends-briefing"));
+        var story = logbook.Draft!.Story!;
+        Assert.Null(story.Playing);
+        Assert.NotEmpty(story.Pictures);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieBriefing.ReplayKey);
+        Assert.False(logbook.AdvanceBriefing(0.05));
+        Assert.Equal(0, logbook.NarrationStarts);
+    }
+
     // C22 over C23's seams: a co-op host's act launches its guest in a spare with the wire and the page's order. The guest
     // follows the act's draft onto its own flight check and readies there, though it flies a spare and no draft seat (G59).
     // The act's debrief tells the guest the Legends fee.
@@ -5936,7 +6006,7 @@ public class OriginalLogbookTests
 
     private static OriginalShell Shell(
         out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null,
-        Func<StockLoadouts?>? stock = null)
+        Func<StockLoadouts?>? stock = null, Spec.GameData? data = null)
     {
         store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         var saves = store;
@@ -5945,10 +6015,18 @@ public class OriginalLogbookTests
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
         return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
-            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career);
+            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career, data: data);
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    // The extraction's readers, with the install's sound archive where `sounds` asks, as the campaign briefing's tests read them.
+    private static Spec.GameData LegendsData(bool sounds) => TestZrdr.Readers(new Spec.GameData
+    {
+        Messages = TestExtracted.Data(TestData.DataRoot).Messages,
+        Rimage = TestExtracted.Rimage(TestData.DataRoot),
+        Sounds = sounds ? CSVM.Mech3.SoundZbd.Load(GameFilesData.Source, Spec.GameData.SoundsPath) : null,
+    });
 
     // The heading on the roster's open log's left page: the picked gang's name.
     private static string OpenLogHeading(OriginalShell shell)

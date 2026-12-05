@@ -114,6 +114,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private BoardLayers? _shown;
     private BoardLayers? _leaving;
 
+    // The Legends briefing the presentation's clock last ran, null off the briefing step, so an arrival plays it afresh.
+    private CampaignBriefing? _playing;
+
     /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
     /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
     /// default. The Hangar tab's REFIT and STRIP ALL stand only where <paramref name="canRefit"/>. The co-op door is <paramref name="net"/>'s,
@@ -163,6 +166,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>Whether this co-op guest follows a career host: on its page, the host's career's tabs or its sortie screens.</summary>
     public bool FollowsHost => IsGuest || _career.Following || _sortie.HeardDebrief != null;
+
+    /// <summary>How many times the Legends briefing on the sortie's briefing step has asked for its narration, 0 elsewhere.
+    /// The presentation starts playback whenever this rises, as on the campaign's briefing (#474).</summary>
+    public int NarrationStarts => _playing?.NarrationStarts ?? 0;
+
+    /// <summary>The playing Legends briefing's narration wav, "" elsewhere.</summary>
+    public string NarrationWav => _playing?.NarrationWav ?? string.Empty;
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
@@ -294,6 +304,20 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             if (roster == "scuttle")
             {
                 _shelf.Activate(Press(CareerRosterShelf.ScuttleKey));
+            }
+
+            return true;
+        }
+
+        // legends-briefing:<seconds> holds the playing briefing's reveal that far in, as campaign-briefing:<seconds> does.
+        const string Reveal = CareerPoseAid.Aid + ":legends-briefing:";
+        if (aid.StartsWith(Reveal, StringComparison.Ordinal) && double.TryParse(aid[Reveal.Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
+            && _aid.Pose(CareerPoseAid.Aid + ":legends-briefing"))
+        {
+            AdvanceBriefing(0d);
+            for (double t = 0d; t < seconds; t += 0.05)
+            {
+                AdvanceBriefing(0.05);
             }
 
             return true;
@@ -794,6 +818,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return moved;
     }
 
+    /// <summary>The Legends briefing's clock, run once a frame by the presentation: arriving on the briefing step plays
+    /// the reveal and the narration from the start. True while the reveal runs.</summary>
+    public bool AdvanceBriefing(double seconds)
+    {
+        var showing = _host.Screen == OriginalScreen.CareerBriefing ? Draft?.Story?.Playing : null;
+        if (showing != _playing)
+        {
+            _playing = showing;
+            showing?.Restart();
+        }
+        else
+        {
+            showing?.Advance(seconds);
+        }
+
+        return showing is { Complete: false };
+    }
+
     /// <summary>Opens the gang roster, the career's door from the main menu.</summary>
     public void Open()
     {
@@ -934,6 +976,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>C22's seam for a Legends debrief: tells the guests the mission's result and its fee.</summary>
     internal void TellGuests(SortieEnding ending, int fee) => _sortie.TellGuests(ending, fee);
+
+    /// <summary>REPLAY on the briefing step, or its key or pad binding: the reveal and the narration start over. False
+    /// where no briefing plays.</summary>
+    internal bool ReplayBriefing()
+    {
+        _playing?.Restart();
+        return _playing != null;
+    }
 
     /// <summary>Opens the sortie's briefing over a fresh draft; a co-op guest opens none of its own.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft)

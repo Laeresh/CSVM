@@ -1272,7 +1272,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             && Logbook is { } logbook && logbook.StepTab(commands.NextTab ? 1 : -1);
         bool filtered = !tabbed && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousFilter != commands.NextFilter
             && Logbook is { } book && book.StepFilter(commands.NextFilter ? 1 : -1);
-        if (tabbed || filtered)
+        // The contents binding (P, the pad's X) replays a career Legends briefing, as its REPLAY plaque does (#474).
+        bool replayed = !tabbed && !filtered && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.Contents
+            && _screen == OriginalScreen.CareerBriefing && Logbook is { } briefed && briefed.ReplayBriefing();
+        if (tabbed || filtered || replayed)
         {
             cues.Add(OriginalCues.Click);
             changed = true;

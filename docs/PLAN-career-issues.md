@@ -99,7 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 41. ☑ A downed co-op player with no relaunch gets a free camera (#480)
 42. ☑ The co-op guest sees the full debrief (#481)
 43. ☐ The co-op guest picks which AI wingman's seat it takes (#482)
-44. ☐ A Legends briefing plays its narration and timed reveal (#474)
+44. ☑ A Legends briefing plays its narration and timed reveal (#474)
 
 ## Dependency and parallelism notes
 
@@ -734,7 +734,29 @@ seat; two guests cannot take one seat.
 
 **⚠ Traps.** Runs after E42 (both touch the co-op messages).
 
-## E44 ☐ A Legends briefing plays its narration and timed reveal (#474)
+## E44 ☑ A Legends briefing plays its narration and timed reveal (#474)
+
+**Landed.** The issue held: `OpenLegends` loaded the briefing with no sound archive and kept only the reveal run to its
+end. It now loads it with the install's `soundsh.zbd` (the game data, never a modding folder) and keeps the live
+`CampaignBriefing` as `LegendsBriefing.Playing` where the archive holds the mission's narration wav; the end state stays for
+the flight check, the debrief and a mission without its wav. No second timeline: the presentation's `TickBriefing` runs
+`OriginalLogbookScreen.AdvanceBriefing` beside the campaign's, which plays `Playing` while the briefing step shows and
+restarts it on each arrival, and begins the narration through `IMenuAudio.BeginNarration` whenever its `NarrationStarts`
+rise. Any screen but the two briefings ends the narration, so another step, a tab, Back or launching stops it at once. The
+map draws the reveal as it stands (`ComposeStory`'s `playing`), and the slip's OBJECTIVES writes the lines the reveal has
+reached, as the campaign's note fills in. A REPLAY plaque stands between FLIGHT CHECK and BACK TO THE LOG on a playing
+briefing (three plaques across the slip's foot). The pad and key binding reuses the existing `MenuPresets` action (`MenuCommands.Contents`, P and the pad's X),
+which the Original shell read nowhere, rather than a new action: orchestrator default, open to the user. The
+`career:legends-briefing:<seconds>` aid holds the reveal that far in for a capture. Files:
+`CSVM/src/UI/Campaign/CareerSortiePages.cs` (`OpenLegends`, `LegendsBriefing.Playing`, `Frame`),
+`CSVM/src/UI/Menu/Original/CareerSortieBriefing.cs`, `OriginalLogbookScreen.cs`, `OriginalPresentation.cs`, `OriginalShell.cs`,
+`CSVM/src/UI/Menu/MenuCommands.cs` (doc), `CSVM/src/Testing/MenuOriginalCampaignSuites.cs` (new suite
+`menu-career-legends-briefing`), `analysis/engine-suite-weights.json`, `CSVM.Tests/OriginalLogbookTests.cs`,
+`CSVM.Tests/GameFilesData.cs` (`GameFilesFact.AlsoExtracted`), `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A Legends mission's briefing in the career plays the original's timed reveal and narration
 on the sortie window, can be replayed, and stops when the page is left.

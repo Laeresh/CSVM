@@ -1113,7 +1113,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         // Leaving the briefing this frame, by any door, ends its narration and lifts the duck.
-        if (_shell.Screen != OriginalScreen.CampaignBriefing)
+        if (_shell.Screen is not (OriginalScreen.CampaignBriefing or OriginalScreen.CareerBriefing))
         {
             StopNarration();
         }
@@ -1642,12 +1642,15 @@ public sealed class OriginalPresentation : IMenuPresentation
             return false;
         }
 
-        bool running = _shell.Campaign.AdvanceBriefing(dt);
-        int starts = _shell.Campaign.NarrationStarts;
+        // The career's Legends briefing plays on the same clock (#474); off its own screen each reads 0.
+        var career = _shell.Logbook;
+        bool running = _shell.Campaign.AdvanceBriefing(dt) | (career?.AdvanceBriefing(dt) ?? false);
+        bool onCareer = _shell.Screen == OriginalScreen.CareerBriefing && career != null;
+        int starts = onCareer ? career!.NarrationStarts : _shell.Campaign.NarrationStarts;
         if (starts != _narrationStarts && starts > 0)
         {
             _narrationStarts = starts;
-            _host.Audio.BeginNarration(_shell.Campaign.NarrationWav);
+            _host.Audio.BeginNarration(onCareer ? career!.NarrationWav : _shell.Campaign.NarrationWav);
         }
 
         bool repaint = running || _revealRunning;

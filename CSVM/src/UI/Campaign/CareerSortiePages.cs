@@ -219,8 +219,9 @@ public sealed class CareerSortieDraft
 
     /// <summary>The draft for the running Legends act's next mission (C22): its <c>cm_sequence</c> entry and its long name
     /// off <paramref name="strings"/>. Its original briefing comes too: the map, the reveal run to its end, the objectives
-    /// note. A briefing the data lacks leaves the bare paper and the captain alone. A debrief passes the
-    /// <paramref name="flown"/> mission's seq, as the act has moved on.</summary>
+    /// note. Where the install holds its narration wav, the briefing that plays it comes as well (#474). A briefing the data lacks
+    /// leaves the bare paper and the captain alone. A debrief passes the <paramref name="flown"/> mission's seq, as the
+    /// act has moved on.</summary>
     public static CareerSortieDraft OpenLegends(CareerFeature career, Spec.GameData data, UiStrings? strings = null, int? flown = null)
     {
         ArgumentNullException.ThrowIfNull(career);
@@ -237,24 +238,24 @@ public sealed class CareerSortieDraft
                 story = story with { Mission = entry };
             }
 
-            if (CampaignBriefing.Load(data, data.Messages, null, seq) is { State: { } state } briefing)
+            if (CampaignBriefing.Load(data, data.Messages, data.Sounds, seq) is { State: { } state } briefing)
             {
-                // No narration plays on the chart, so no marker holds the reveal: run to its end, it is the authored composition.
+                // The end state, run with no marker holding it: the authored composition the later steps show.
                 var reveal = new BriefingReveal(state.Steps, Array.Empty<double>());
                 for (int i = 0; i < 4000 && !reveal.Complete; i++)
                 {
                     reveal.Advance(0.25);
                 }
 
-                var pictures = new List<BoardPicture>();
-                MissionMap.Elements(pictures, reveal, back: true);
-                MissionMap.Elements(pictures, reveal, back: false);
+                var (pictures, strokes) = LegendsBriefing.Frame(reveal);
                 story = story with
                 {
                     Background = state.Background,
                     Objectives = briefing.Objectives.Select(o => o.Text).ToList(),
                     Pictures = pictures,
-                    Strokes = MissionMap.Strokes(reveal),
+                    Strokes = strokes,
+                    // Without its wav the briefing has no cue points to time the reveal, so it keeps the end state.
+                    Playing = briefing.Reveal != null && data.Sounds?.ReadWavBytes(briefing.NarrationWav) != null ? briefing : null,
                 };
             }
 
@@ -771,6 +772,11 @@ public sealed class CareerSortieDraft
 public sealed record LegendsBriefing(CampaignMission Mission, string Name, string Background, IReadOnlyList<string> Objectives,
     IReadOnlyList<BoardPicture> Pictures, IReadOnlyList<BoardStroke> Strokes)
 {
+    /// <summary>The briefing whose timed reveal and narration the sortie's briefing step plays, as the campaign's briefing
+    /// page does (#474). Null where the mission has no reveal or the install no narration wav, which shows the end state.</summary>
+    public CampaignBriefing? Playing { get; init; }
+
+
     /// <summary>Whether the mission authors a wingman's seat, which the gang's wingman takes.</summary>
     public bool Wingman => Mission.Wingman;
 
@@ -778,6 +784,15 @@ public sealed record LegendsBriefing(CampaignMission Mission, string Name, strin
     /// else "Mission N".</summary>
     public static string NameOf(UiStrings? strings, int seq) =>
         strings?.Text(3450 + seq, string.Empty) is { Length: > 0 } text ? text : string.Create(CultureInfo.InvariantCulture, $"Mission {seq + 1}");
+
+    /// <summary><paramref name="reveal"/>'s pictures, the back ones first, and its strokes as they stand now.</summary>
+    public static (IReadOnlyList<BoardPicture> Pictures, IReadOnlyList<BoardStroke> Strokes) Frame(BriefingReveal reveal)
+    {
+        var pictures = new List<BoardPicture>();
+        MissionMap.Elements(pictures, reveal, back: true);
+        MissionMap.Elements(pictures, reveal, back: false);
+        return (pictures, MissionMap.Strokes(reveal));
+    }
 }
 
 /// <summary>The career sortie's ammo selection for the seat <see cref="CareerSortieDraft.AmmoSeat"/> names, which the
