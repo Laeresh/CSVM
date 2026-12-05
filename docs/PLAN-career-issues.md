@@ -72,7 +72,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, bugs
 
 1. ☑ Co-op: the guest starts in its wingman slot, not on the captain (#479)
-2. ☐ A borrowed zeppelin shows one mesh per part on every mission (#469)
+2. ☑ A borrowed zeppelin shows one mesh per part on every mission (#469)
 3. ☐ The pause menu pauses the game's sound (#506)
 4. ☐ The refit blueprint draws no stray frame on a colour change (#475)
 
@@ -154,7 +154,25 @@ planes' positions differ by at least the wingman spacing on the first frame on b
 **⚠ Traps.** Three of four launches in the reporting log survived, so a single green launch proves
 nothing; the test must read positions, not wait for a crash.
 
-## A2 ☐ A borrowed zeppelin shows one mesh per part on every mission (#469)
+## A2 ☑ A borrowed zeppelin shows one mesh per part on every mission (#469)
+
+**Landed.** No code in this plan: PLAN-career-legends-coop's G63 (2dcebfc32) fixed #469 before this plan
+began and left the issue open, with a comment that it closes when career lands. The one place every
+borrowed hull passes through is `CareerDirector.Begin`, which poses the client's hull and the enemy hull
+on every machine through `Site.Pose`: the lending mission's RESET_STATEs, then each part
+`Site.DestroyedStates` reads off the same definitions (a node a definition switches on where it switches
+a healthy twin off and no reset holds on, such as a torpedo hit's `burnpanels`). Only the lending
+mission's animation definitions are read, not the whole mission. C2/M05's `brokenzep` pods, which no
+definition switches, stay a named case. The test is G63's `career-borrowed-hulls` (release tier): it
+flies every job with a borrowed hull (client defence, escort, cargo raid) on C2 to C5 and checks no
+destroyed-state part draws beside its healthy twin at spawn; `net-coop-career-hulls` checks the same on a
+co-op host and guest. With the two `Site.Pose` calls disabled, `career-borrowed-hulls` fails on all nine
+borrowed hulls (C4's client defence lists `burnpanels`, `burnpl1`..`burnprb2`, `gasbagleft`/`right`,
+`propstill` and `structureleft`/`right` beside their twins). Files: none.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A zeppelin a career sortie borrows from another mission draws its healthy meshes only, on
 every chapter.
