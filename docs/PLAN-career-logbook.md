@@ -146,11 +146,11 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 62. ☑ The Chart on a pad, and the travel pin
 63. ☑ The port tag: skulls, a crane, day or days
 64. ☑ Region and nation names on the chart
-65. ☐ The moored note: FLY, standing orders, an ambush's raid
+65. ☑ The moored note: FLY, standing orders, an ambush's raid
 66. ☑ Smoother strips: more frames
 67. ☐ CREW: crashes in the statistics, a tooltip on traits
 68. ☐ Refit: the leave dialog and the paint page
-69. ☐ B or Esc on the Chart asks, then returns to the roster shelf
+69. ☑ B or Esc on the Chart asks, then returns to the roster shelf
 70. ☐ The pad rule: A on a list focuses the page's action, B returns
 71. ☐ STANDING without tooltips, LEDGER summed and plain
 72. ☐ The briefing names its objectives, employer and target
@@ -4240,7 +4240,29 @@ read at the Chart's zoom.
 **Verify.** A capture of the Chart for the user; a test that the tag no longer carries the Region
 line.
 
-## F65 ☐ The moored note: FLY, standing orders, an ambush's raid
+## F65 ☑ The moored note: FLY, standing orders, an ambush's raid
+
+**Landed.** While a board contract is taken, FLY stands under the skip row on the Chart (`CareerBridgePage.FlyKey`),
+greyed while `Jobs.CanFlyContract` is false, and opens the contract's briefing through the same call as CONTRACTS' FLY.
+A taken base defence or event sortie shows no FLY: FIGHT THE RAIDERS and FLY THE EVENT fly those. The standing-orders telegram is a row
+(`CareerChartPage.OrdersKey`) drawn only as its focus mark, as the coming events' note is; a click or A on it opens
+CONTRACTS. A raid closing in (`Jobs.PendingDefence`, not yet taken) stands on CONTRACTS' right page as THE JOB
+(`CareerContractsContent.Job`): its head reads AMBUSH for one met on the way (a crossing or overland ambush) or BASE
+DEFENCE at the mooring, with the threat in stars and no fee, and its lines (`RaidLines`) name who raids ("Raiders of"
+the collectors' firm or the law's nation, else "Raiders under no flag"), the ground ("Over the open sea", "Over" the
+generated place, or "Round the zeppelin at" the port) with the weather and night, and "No fee". A taken defence keeps
+those lines. While the raid stands the offers grey and none picks, as under a taken contract, ACCEPT and ABANDON stay
+grey, and CONTRACTS' FLY flies the raid through FIGHT THE RAIDERS' own call (`CareerBridgePage.FightRaiders`): it takes
+the defence and opens its briefing, a hurt captain included, or stays on CONTRACTS when no plane can fly. The raid's lines are
+the career's own state; the first wave's size would need the mission generator and stays on the briefing. Two pose aids:
+`--menu=career:contracts-raid` (raiders met on the crossing, on CONTRACTS) and `career:chart-leave` (F69's box); the
+`bridge` aid shows FLY. Files: `CareerBridgePage.cs`, `CareerChartPage.cs`, `CareerContractsContent.cs`,
+`CareerContractsSpread.cs`, `OriginalLogbookScreen.cs` (the aids), `OriginalLogbookTests.cs`,
+`CareerContractsPage.cs`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** With a contract accepted, a FLY button stands under "skip to <event>". A click on the
 standing orders opens CONTRACTS. A pending ambush shows its raid on the right page.
@@ -4358,7 +4380,21 @@ discard. Reuse the paint tab's controls and arrangement on the refit's page.
 **Verify.** Tests for each way out with and without a change; a capture of the paint page for the
 user.
 
-## F69 ☐ B or Esc on the Chart asks, then returns to the roster shelf
+## F69 ☑ B or Esc on the Chart asks, then returns to the roster shelf
+
+**Landed.** B or Esc on the Chart with no tag open raises "Close the log of <gang>?" with OK and Cancel. OK closes the
+career onto the roster's shelf, as the CAREER door opens it, with the cursor on the gang's spine; Cancel, or B again,
+stays on the Chart. B on the shelf with no log open still leaves for the main menu, and a co-op guest's Chart still
+closes onto its CO-OP page. The box is the shell's message box, the one SCUTTLE, FIRE and GIVE UP THE ACT raise; the
+logbook draws no dialog of its own (orchestrator default, open to the user). B on any other tab closes the spread onto
+the Chart, as it did, so the box is always one press away (orchestrator default, open to the user). The coverage test's
+Back chain answers OK on the Chart's box, since B there cancels. Files: `OriginalLogbookScreen.cs` (`Back`, `Leave`),
+`OriginalLogbookTests.cs`, `OriginalCareerTests.cs`, `OriginalCoverageTests.cs`, `docs/architecture/UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** B or Esc on the Chart shows a dialog; OK returns to the roster shelf, not the main menu.
 

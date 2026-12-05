@@ -12,8 +12,8 @@ namespace CSVM.UI.Menu.Original;
 /// The logbook's Chart tab, the career's hub: the strategic map on the table below the rail with the log
 /// closed in its corner. A pin picks its port, whose string tag carries TRAVEL, and a pad walks from pin to pin. B or a
 /// press off the ports closes the tag. The moored note heads WAIT A
-/// DAY, the skip and the event sortie. The telegram, the coming events, the stopwatches and the
-/// figures lie where no pin or tag can be. The words are <see cref="CareerChartContent"/>'s and the map's.
+/// DAY, the skip, FLY while a board contract is taken and the event sortie. The telegram, which opens CONTRACTS, the coming
+/// events, the stopwatches and the figures lie where no pin or tag can be. The words are <see cref="CareerChartContent"/>'s and the map's.
 /// </summary>
 internal sealed class CareerChartPage : CareerLogbookPage
 {
@@ -35,6 +35,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
     /// <summary>The note of coming events as a row, which opens the Timeline.</summary>
     internal const string ComingKey = "LB_COMING";
+
+    /// <summary>The standing-orders telegram as a row, which opens CONTRACTS.</summary>
+    internal const string OrdersKey = "LB_ORDERS";
 
     /// <summary>A string tag's body.</summary>
     internal const float TagWidth = CareerLogbookChrome.TagWidth;
@@ -185,6 +188,12 @@ internal sealed class CareerChartPage : CareerLogbookPage
             (CareerBridgePage.WaitKey, "WAIT A DAY", CareerBridgeContent.CanWait(state)),
             (CareerBridgePage.SkipKey, CareerBridgeContent.SkipLabel(state), !state.Finished),
         };
+        // A taken defence or event sortie has its own row above, so FLY stands for a board contract only.
+        if (state.Jobs.ActiveContract is { Job: not JobType.Defence, Event: null })
+        {
+            plaques.Add((CareerBridgePage.FlyKey, "FLY", state.Jobs.CanFlyContract));
+        }
+
         if (CareerBridgeContent.EventSortie(state) is { } sortie)
         {
             plaques.Add((CareerBridgePage.EventSortieKey, sortie.Label, sortie.Live));
@@ -206,6 +215,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
             ClosedLog.X, ClosedLog.Y, ClosedLog.Width, ClosedLog.Height, true, 0, null));
         rows.Add(new OriginalRow(ComingKey, "COMING EVENTS", OriginalRowKind.TextButton, ComingNote.X, ComingNote.Y, ComingNote.Width,
             Fitted(ComingNote.Height, CareerChartContent.Coming(state).Count), true, 0, null));
+        rows.Add(new OriginalRow(OrdersKey, "STANDING ORDERS", OriginalRowKind.TextButton, Telegram.X, Telegram.Y, Telegram.Width, Telegram.Height, true, 0, null));
     }
 
     /// <inheritdoc/>
@@ -252,6 +262,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             case ComingKey:
                 Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerTimeline));
+                break;
+            case OrdersKey:
+                Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerContracts));
                 break;
             default:
                 _trip = null;
@@ -329,8 +342,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
-        // The note is drawn with the paper; its row adds only the focus mark.
-        if (row.Key == ComingKey)
+        // The notes are drawn with the paper; their rows add only the focus mark.
+        if (row.Key is ComingKey or OrdersKey)
         {
             if (focused)
             {

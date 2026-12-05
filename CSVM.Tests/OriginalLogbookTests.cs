@@ -348,18 +348,38 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void Back_ClosesASpreadOntoTheChart_ThenLeavesTheCareer()
+    public void Back_ClosesASpreadOntoTheChart_ThenAsks_AndOkPutsTheLogBackOnTheShelf()
     {
         var shell = Bridge(out var career);
-        Press(shell, OriginalLogbookScreen.TabKey(7));
+        var back = new MenuCommands { Back = true };
+        foreach (int tab in new[] { 1, 7, 9 })
+        {
+            Press(shell, OriginalLogbookScreen.TabKey(tab));
+            shell.Step(back);
+            Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+            Assert.Null(shell.Dialog);
+        }
 
-        shell.Step(new MenuCommands { Back = true });
+        // B on the Chart asks; B again, or Cancel, stays on the Chart with the gang open.
+        shell.Step(back);
+        Assert.Equal("Close the log of Rusty Gulls?", shell.Dialog!.Message);
+        shell.Step(back);
+        Assert.Null(shell.Dialog);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        shell.Step(back);
+        Press(shell, OriginalShell.DialogNoKey);
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.NotNull(career.Current);
 
-        shell.Step(new MenuCommands { Back = true });
-        Assert.Equal(OriginalScreen.TopLevel, shell.Screen);
+        // OK closes the log onto the roster shelf, the cursor on its spine; B there leaves the career.
+        shell.Step(back);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
         Assert.Null(career.Current);
+        Assert.Equal(GangKey(career, "Rusty Gulls"), shell.FocusedKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRosterShelf.OpenKey);
+        shell.Step(back);
+        Assert.Equal(OriginalScreen.TopLevel, shell.Screen);
     }
 
     [Fact]
@@ -661,10 +681,11 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(0));
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
 
-        // With no pin open, B leaves the career as before.
+        // With no pin open, B asks before closing the log (F69).
         Assert.NotNull(career.Current);
         shell.Step(new MenuCommands { Back = true });
-        Assert.Null(career.Current);
+        Assert.NotNull(shell.Dialog);
+        Assert.NotNull(career.Current);
     }
 
     [Fact]
@@ -774,10 +795,10 @@ public class OriginalLogbookTests
         var shell = Bridge(out var career);
         Assert.DoesNotContain(shell.Rows, r => r.Label == "SCUTTLE");
         shell.Step(new MenuCommands { Back = true });
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
         StartGang(shell, "Black Kestrels");
         shell.Step(new MenuCommands { Back = true });
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
 
         // No log is picked yet, so neither OPEN nor SCUTTLE stands.
         Assert.DoesNotContain(shell.Rows, r => r.Key is CareerRosterShelf.OpenKey or CareerRosterShelf.ScuttleKey);
@@ -836,7 +857,8 @@ public class OriginalLogbookTests
         Assert.Equal(0, shell.Logbook!.Tab);
         Assert.Equal("Black Kestrels", career.Current!.Name);
         shell.Step(new MenuCommands { Back = true });
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRosterShelf.OpenKey);
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.TopLevel, shell.Screen);
@@ -870,11 +892,11 @@ public class OriginalLogbookTests
         Assert.True(career.Wait());
         var after = DateTime.Now.AddSeconds(2);
         shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.DialogYesKey);
 
         // Last saved is the save file's write time: the save holds no time of its own.
         var saved = career.Peek("Rusty Gulls")!.Value.Saved;
         Assert.InRange(saved, before, after);
-        Press(shell, OriginalShell.CareerKey);
         Press(shell, GangKey(career, "Rusty Gulls"));
 
         var summary = CareerRosterContent.Summary(career.Peek("Rusty Gulls")!.Value.State, saved);
@@ -940,7 +962,7 @@ public class OriginalLogbookTests
 
         // A taken name is refused in red under the box, and Enter starts nothing.
         shell.Step(new MenuCommands { Back = true });
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
         Assert.DoesNotContain(shell.Rows, r => r.Key is CareerRosterShelf.OpenKey or CareerRosterPage.NameKey);
         Press(shell, CareerRosterShelf.BlankKey);
         Press(shell, CareerRosterPage.NameKey);
@@ -1011,7 +1033,7 @@ public class OriginalLogbookTests
         Press(shell, CareerRosterPage.StartKey);
         Assert.Equal(new CareerOptions(CareerRegion.Northwest, StartingPosition.Privateer, CareerEconomy.Harsh, PilotDeath: false, Ironman: true), career.Current!.Options);
         shell.Step(new MenuCommands { Back = true });
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
         Press(shell, CareerRosterShelf.BlankKey);
         Assert.Contains("Region: Hawaii", Lines(shell));
         Assert.Contains("Ironman: off", Lines(shell));
@@ -1289,6 +1311,114 @@ public class OriginalLogbookTests
         Press(shell, nameof(BoardButton.GoToFlightCheck));
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         Assert.NotNull(shell.Logbook!.Draft);
+    }
+
+    [Fact]
+    public void TheChartsFly_StandsUnderTheSkipWhileAContractIsTaken_AndFliesItAsContractsFlyDoes()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerBridgePage.FlyKey);
+        Assert.True(career.Accept(state.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id));
+
+        var (skip, fly) = (Row(shell, CareerBridgePage.SkipKey), Row(shell, CareerBridgePage.FlyKey));
+        Assert.Equal("FLY", fly.Label);
+        Assert.True(fly.Enabled);
+        Assert.Equal(skip.X, fly.X);
+        Assert.Equal(shell.Rows.ToList().IndexOf(skip) + 1, shell.Rows.ToList().IndexOf(fly));
+        Assert.InRange(fly.Y - skip.Y, skip.Height, 2f * skip.Height);
+
+        // A hurt captain greys it, as CONTRACTS' FLY.
+        var captain = state.Hands.Captain;
+        (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
+        Assert.False(Row(shell, CareerBridgePage.FlyKey).Enabled);
+        Press(shell, CareerBridgePage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.None, 0);
+
+        Press(shell, CareerBridgePage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Press(shell, nameof(BoardButton.GoToFlightCheck));
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Assert.NotNull(shell.Logbook!.Draft);
+    }
+
+    [Fact]
+    public void TheChartsFly_StandsForNoTakenDefence_WhichTheRaidRowFlies()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Jobs.PendingDefence = state.Voyage.Moored;
+        Assert.True(career.TakeDefence());
+        Assert.Equal(JobType.Defence, state.Jobs.ActiveContract!.Job);
+
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerBridgePage.FlyKey);
+        Assert.Equal("FIGHT THE RAIDERS", Row(shell, CareerBridgePage.SkipKey).Label);
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+    }
+
+    [Fact]
+    public void TheStandingOrders_OpenContracts_OnAClickAndOnA()
+    {
+        var shell = Bridge(out _);
+        var orders = Row(shell, CareerChartPage.OrdersKey);
+        Assert.Equal(CareerChartPage.Telegram, (orders.X, orders.Y, orders.Width, orders.Height));
+
+        Click(shell, orders.X + (orders.Width / 2f), orders.Y + (orders.Height / 2f));
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+        shell.Step(new MenuCommands { Back = true });
+        ((IOriginalScreenHost)shell).FocusKey(CareerChartPage.OrdersKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+    }
+
+    [Fact]
+    public void APendingRaid_StandsOnContractsRightPage_AsAnOffersTermsDo()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Crossing);
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        var raid = state.Jobs.DefenceContract!;
+        var right = Lines(shell, page: true).Select(l => l.Text).ToList();
+        Assert.Contains("AMBUSH " + new string('*', raid.Threat), right);
+        Assert.Contains("Raiders under no flag", right);
+        Assert.Contains(right, l => l.StartsWith("Over the open sea", StringComparison.Ordinal));
+        Assert.Contains("No fee", right);
+
+        // The board waits while the raid stands, as under a taken contract: no offer picks, ACCEPT stays grey.
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.Null(CareerContractsContent.Picked(state, state.Voyage.Board.Offers[0].Id));
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+
+        // The collectors name their firm and come to the mooring; taken, the raid still heads the page.
+        state.Jobs.PendingDefenceKind = DefenceKind.Collectors;
+        raid = state.Jobs.DefenceContract!;
+        string firm = CareerSorties.DefenceFaction(DefenceKind.Collectors, state.Voyage.Moored, state.Notoriety.HeatRegion, raid.Seed)!;
+        Assert.Equal(new[] { "Raiders of " + Factions.Shipped.Of(firm)!.Name, "Round the zeppelin at " + state.Voyage.Moored.Name, "No fee" },
+            CareerContractsContent.RaidLines(state, raid, CareerWeather.None));
+        Assert.True(career.TakeDefence());
+        right = Lines(shell, page: true).Select(l => l.Text).ToList();
+        Assert.Contains("BASE DEFENCE " + new string('*', raid.Threat), right);
+        Assert.Contains("Raiders of " + Factions.Shipped.Of(firm)!.Name, right);
+
+        // An overland ambush is fought over its region's generated ground.
+        var inland = CareerPorts.All.First(p => CareerPorts.BiomeOf(p.Region) != null);
+        state.Jobs.AbandonContract();
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (inland, DefenceKind.Overland);
+        raid = state.Jobs.DefenceContract!;
+        Assert.StartsWith("Over " + CareerPorts.PlaceOf(raid.Generated), CareerContractsContent.RaidLines(state, raid, CareerWeather.None)[1], StringComparison.Ordinal);
+        Assert.StartsWith("AMBUSH", CareerContractsContent.RaidHead(state, raid), StringComparison.Ordinal);
+
+        // FLY flies the raid as FIGHT THE RAIDERS does, a hurt captain too; ACCEPT and ABANDON stay grey.
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Ambush);
+        (state.Hands.Captain.Injury, state.Hands.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
+        Assert.True(Row(shell, CareerContractsPage.FlyKey).Enabled);
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled || Row(shell, CareerContractsPage.AbandonKey).Enabled);
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.Equal(JobType.Defence, state.Jobs.ActiveContract!.Job);
     }
 
     [Fact]

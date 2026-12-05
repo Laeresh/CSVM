@@ -36,10 +36,40 @@ internal static class CareerContractsContent
     /// sides line names the employer, so only a broker's kind is said.</summary>
     public static string BoardTerms(CareerState state, Contract c, CareerWeather weather)
     {
-        var m = Modifiers(state, c, weather);
         string expiry = (c.Employer == EmployerKind.Broker ? "Broker, until day " : "Until day ") + c.ExpiresOn.ToString(CultureInfo.InvariantCulture);
-        return expiry + (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty)
-            + (CareerPorts.PlaceOf(c.Generated) is { } place ? "; Over " + place : string.Empty);
+        return expiry + Sky(state, c, weather) + (CareerPorts.PlaceOf(c.Generated) is { } place ? "; Over " + place : string.Empty);
+    }
+
+    /// <summary>THE JOB the right page shows over any pick: the contract taken, else the raid closing in, which the skip row
+    /// flies. Null with neither.</summary>
+    public static Contract? Job(CareerState state) => state.Jobs.ActiveContract ?? state.Jobs.DefenceContract;
+
+    /// <summary>THE JOB's head: a raid's (<see cref="RaidHead"/>), else the board's.</summary>
+    public static string JobHead(CareerState state, Contract job, CareerWeather weather) =>
+        job.Job == JobType.Defence ? RaidHead(state, job) : BoardHead(state, job, weather);
+
+    /// <summary>A raid's head: an ambush met on the way, else a base defence, and its threat as stars. It pays no fee.</summary>
+    public static string RaidHead(CareerState state, Contract raid) => string.Format(CultureInfo.InvariantCulture, "{0} {1}",
+        state.Jobs.PendingDefenceKind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH" : CareerBriefing.Title(raid.Job).ToUpperInvariant(),
+        new string('*', raid.Threat));
+
+    /// <summary>A raid's terms, as an offer's: who flies it, the ground it is fought over with its weather, and the pay.</summary>
+    public static List<string> RaidLines(CareerState state, Contract raid, CareerWeather weather)
+    {
+        var port = state.Jobs.PendingDefence ?? state.Voyage.Moored;
+        var kind = state.Jobs.PendingDefenceKind;
+        string ground = kind switch
+        {
+            DefenceKind.Crossing => "Over the open sea",
+            DefenceKind.Overland => "Over " + (CareerPorts.PlaceOf(raid.Generated) ?? "open country"),
+            _ => "Round the zeppelin at " + port.Name,
+        };
+        return new List<string>
+        {
+            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + FactionName(party) : "Raiders under no flag",
+            ground + Sky(state, raid, weather),
+            "No fee",
+        };
     }
 
     /// <summary>The employer and the target by name, the employer's tier beside it where the tier changes the terms.</summary>
@@ -76,11 +106,16 @@ internal static class CareerContractsContent
         CareerProse.Shipped.Story(state, c, Modifiers(state, c, weather).Fee(c.Fee, state.Tunes));
 
     /// <summary>THE JOB's lines under its head and story: the standing terms and what is revealed. A taken contract has left
-    /// the board, so it adds its terms line, the terms its points bought and why it cannot fly yet. A pick's terms stand on the left page.</summary>
+    /// the board, so it adds its terms line, the terms its points bought and why it cannot fly yet. A raid's terms are
+    /// <see cref="RaidLines"/>. A pick's terms stand on the left page.</summary>
     public static List<string> JobLines(CareerState state, Contract job, CareerWeather weather)
     {
         var lines = new List<string>();
-        if (state.Jobs.ActiveContract == job)
+        if (job.Job == JobType.Defence)
+        {
+            lines.AddRange(RaidLines(state, job, weather));
+        }
+        else if (state.Jobs.ActiveContract == job)
         {
             lines.Add(BoardTerms(state, job, weather));
         }
@@ -105,9 +140,9 @@ internal static class CareerContractsContent
         return lines;
     }
 
-    /// <summary>The offer the page negotiates: <paramref name="pick"/>, while none is taken and it is still on the board.</summary>
+    /// <summary>The offer the page negotiates: <paramref name="pick"/>, while no <see cref="Job"/> stands and it is still on the board.</summary>
     public static Contract? Picked(CareerState state, int? pick) =>
-        state.Jobs.ActiveContract == null && pick is { } id ? state.Voyage.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
+        Job(state) == null && pick is { } id ? state.Voyage.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
 
     /// <summary>Why ACCEPT is refused, as CareerState.Accept refuses: the career over, a waiting prize, raiders or an event.</summary>
     public static string? AcceptRefusal(CareerState state) =>
@@ -187,4 +222,11 @@ internal static class CareerContractsContent
     }
 
     private static string FactionName(string id) => Factions.Shipped.Of(id)?.Name ?? id;
+
+    // A contract's weather and night as a terms line's tail.
+    private static string Sky(CareerState state, Contract c, CareerWeather weather)
+    {
+        var m = Modifiers(state, c, weather);
+        return (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
+    }
 }

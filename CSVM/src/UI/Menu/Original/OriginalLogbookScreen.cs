@@ -354,6 +354,21 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
+        // The map aid's gang with raiders met on the crossing, their raid on the Contracts spread.
+        if (aid == CareerPoseAid.Aid + ":contracts-raid" && _aid.Pose(CareerPoseAid.Aid + ":map"))
+        {
+            (_career.Current!.Jobs.PendingDefence, _career.Current.Jobs.PendingDefenceKind) = (_career.Current.Voyage.Moored, DefenceKind.Crossing);
+            OpenTab(1);
+            return true;
+        }
+
+        // The bridge aid's Chart under the box B raises before closing the log.
+        if (aid == CareerPoseAid.Aid + ":chart-leave" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
+        {
+            Back();
+            return true;
+        }
+
         // The bridge aid's Chart come back to from the Contracts spread, seen open first, so the log flies home.
         if (aid == CareerPoseAid.Aid + ":chart-close" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
         {
@@ -652,7 +667,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // A spread closes onto the chart; the chart leaves the career, as the bridge's Back does.
+        // A spread closes onto the chart; the chart asks before putting the log back on the shelf, which leaves the career.
         if (Tab > 0)
         {
             OpenTab(0);
@@ -663,16 +678,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LogKey);
         }
+        else if (Tab == 0 && _career.Current is { } state)
+        {
+            _host.RaiseDialog("Close the log of " + state.Name + "?", Campaign.DialogIcon.Query,
+                new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, "OK", () => Leave(state.Name)),
+                new OriginalDialogAnswer(OriginalShell.DialogNoKey, Campaign.CampaignBoards.DialogRightKey, "Cancel", null));
+        }
         else
         {
-            // Leaving the career shuts its co-op door, as leaving the campaign shuts the cabin's.
-            if (_net() is { IsCoopHost: true } door)
-            {
-                door.Close();
-            }
-
-            _career.Close();
-            _host.Open(OriginalScreen.TopLevel);
+            Leave(null);
         }
 
         return true;
@@ -1022,6 +1036,29 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         BuildRows(rows);
         Compose(rows, -1, new BoardLayers());
         Motion.Pin = pin;
+    }
+
+    // Leaves the career: onto the roster with the cursor on `gang`'s spine, else to the main menu. Leaving shuts the
+    // career's co-op door, as leaving the campaign shuts the cabin's.
+    private void Leave(string? gang)
+    {
+        if (_net() is { IsCoopHost: true } door)
+        {
+            door.Close();
+        }
+
+        if (gang == null)
+        {
+            _career.Close();
+            _host.Open(OriginalScreen.TopLevel);
+            return;
+        }
+
+        Open();
+        if (_career.Careers.ToList().IndexOf(gang) is >= 0 and var spine)
+        {
+            _host.FocusKey(CareerRosterPage.GangRowPrefix + spine.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     // Reads the arrival at the screen showing against the one last composed, and starts its motion. A leaf turns back to a tab

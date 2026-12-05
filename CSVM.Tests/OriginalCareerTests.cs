@@ -76,8 +76,8 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         Salvaged(career);
         shell.Step(new MenuCommands { Back = true });
-        Assert.Equal(OriginalScreen.TopLevel, shell.Screen);
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
         Press(shell, CareerRosterPage.GangRowPrefix + "0");
 
         Press(shell, CareerRosterShelf.OpenKey);
@@ -107,7 +107,7 @@ public class OriginalCareerTests
         Assert.False(career.AnswerEvent(0));
 
         shell.Step(new MenuCommands { Back = true });
-        Press(shell, OriginalShell.CareerKey);
+        Press(shell, OriginalShell.DialogYesKey);
         Assert.Equal("Rusty Gulls (finished)", Row(shell, CareerRosterPage.GangRowPrefix + "0").Label);
     }
 
