@@ -3203,7 +3203,21 @@ in a single inter-frame interval at 30 fps, and it does not accumulate.
   skipped too. Set to clock + **1.5** at spawn (**5.0** on the alternate placement path,
   `0x0045243c`), and to clock + **1.0** on **both** parties after an entity-versus-entity impact
   (`0x0048d383`, `0x0048d395`), the same branch that cuts that impact's damage terms to 20 %
-  ("Collision damage" below).
+  ("Collision damage" below). The early return also skips the contact spheres' refresh at
+  `0x0048e517`, where each sphere's swept origin (`+0x18`) takes this sweep's moved position
+  (`+0x0c`). So the first sweep after an entity grace runs from where the ram left the aircraft to
+  where it is now: a dive through the sea inside the grace strikes the water one second late, and
+  nothing in the local flight path (`FUN_0048e580`) tests the altitude against the terrain. The
+  terrain push-up `FUN_004704b0` (terrain + 1 m) runs only under `FUN_00470210`, an exponential
+  smoothing toward a stored pose that `FUN_004897c0` calls at `0x00489932` in place of the flight
+  step when the byte at `obj+0xF8` is set (read as a remotely driven object, not confirmed). Aircraft are struck
+  by the same swept query: `FUN_0048d2c0` finds the struck entity by walking the hit record's node
+  (`+0x24`) up to its owner, so the stale segment is tested against aircraft as well as the world,
+  and a ram partner standing on it is struck again. Ported as `SweepCadence.Hold`, aircraft
+  included; whether a spawn also leaves the origin stale is not decoded, so a spawn grace holds
+  nothing. The grace writes sit on the non-player branch only (`param_1 != DAT_0071c298`), against
+  a struck object of class 0 or 4 (`+0x67c`), so the original arms no grace when the player is the
+  striker. The port arms it on every ram that damages the struck aeroplane.
 - **`obj+0xB4`, a post-drop settling window.** Clock + **2.5**, written on the spawn paths only.
   `FUN_00452450` gives the context: the entity is repositioned, yawed to −π/2, and given the launch
   velocity minus 22.352 m/s vertically, which is a drop from a carrier at 50 mph. `AiGeneratorRuntime`

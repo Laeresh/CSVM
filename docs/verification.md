@@ -603,7 +603,8 @@ covers it.
   assert the episode's DURATION too, and build the world the way the session that runs it does.**
   With `camera1` unbound a drop completed in the frame it started; bound, it runs 4.43 s.
 - **INSTR-22**, **An aircraft that sinks below `FlightController`'s under-map backstop is teleported
-  to its spawn with no crash flag, so gate a flown leg on an altitude floor.**
+  to its spawn with no crash flag unless its respawn rule crashes it there (the story rule), so gate
+  a flown leg on an altitude floor.** On the story rule the leg ends on a `Downed` report instead.
 - **INSTR-26**, **Model realtime at the clock-adapter boundary, not by giving each consumer a
   private callback again.** Install a Realtime `GameClock`, confirm it is not `ParentDriven`, and
   step `SessionSimulation` with the physics delta.

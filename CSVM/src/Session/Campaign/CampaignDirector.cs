@@ -1061,9 +1061,9 @@ public sealed class CampaignDirector
     // Losing the aircraft loses the mission, in the original's two stages: the death stops the
     // objectives, and the wreck reaching the ground reaches the debrief. With a human field it is
     // the LAST seat's death that stops them, and an earlier one only takes that human out of the
-    // flight; the downed pilot does not respawn, and the survivors fly on. ⚠ Read the aircraft's own Downed
-    // report, which is raised once per real death; the under-map backstop teleports without one,
-    // so an altitude test here would end missions nobody lost (docs/verification.md INSTR-22).
+    // flight. The downed pilot does not respawn, and the survivors fly on. ⚠ Read the aircraft's own Downed
+    // report, which is raised once per real death, never an altitude. A campaign pilot under the
+    // world reports one too, since the backstop crashes it (docs/verification.md INSTR-22).
     private void OnPlayerDown(int seat, FlightController human)
     {
         // --no-crash-loss is a debugging session flying on past a crash, which means the wreck is
