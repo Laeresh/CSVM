@@ -151,6 +151,13 @@ kept below the zenith.
   (`GeneratedSettlements`): generated models laid out on the worked ground's lines, each on a yard of whole quads
   cleared to bare ground, so no field, plant or stone runs under a building. Their counts are a profile group the
   other biomes set to 0.
+- Coal towns stand at the rail's sidings (`GeneratedCoalTowns`, the profile's `coal_towns` group, all 0 outside
+  appalachia), in world space on their own seeded stream after the settlements: the mine's tipple over the siding,
+  its works up toward the ridge, the depot by the track and rows of company houses along the contour. Their spoil
+  heaps are world-space cones and ridges the ground's height reads over the 64 m mesh: a heap's quads are cut into
+  8 m cells lifted onto it, so the drawn ground, its collider and every height query come to its point or crest. They
+  are kept off the rail's graded strip and every building's ground, and drawn in the profile's `yard` ground
+  (`appalachia_culm` in appalachia).
 - Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
   seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
   field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and

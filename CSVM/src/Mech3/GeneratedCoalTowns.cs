@@ -1,0 +1,487 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// Coal towns at a generated world's rail sidings (PLAN-appalachia-biome F14), generated-model objects in world space laid
+/// on their own stream. Each stands in its siding's frame. The mine's tipple stands over the siding, its other parts
+/// up toward the ridge, with hoppers on the siding. The depot and water tower stand by the track, the store and church above
+/// them, and rows of company houses up the slope. Spoil heaps lie past the works, raised into the ground's heights and
+/// drawn in the profile's yard ground (coal waste), with counts from <see cref="BiomeProfile.CoalTownTune"/>.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedCoalTowns.cs.
+/// </summary>
+public static class GeneratedCoalTowns
+{
+    /// <summary>TUNE. The edge of the cells a heap's quads are cut into, each corner lifted onto the heap.</summary>
+    public const float HeapCutMetres = 8f;
+
+    private const float Q = GeneratedWorld.MeshMetres;
+
+    // A heap's quads are cut finer (HeapCutMetres). A building keeps a quad's diagonal more off a heap's foot, so it stands
+    // on no cut quad.
+    private const float MeshReach = 1.4143f * Q;
+
+    // TUNE. Metres a heap's foot keeps off the rail's middle, past the 92 m inside which the rail's grade holds the ground.
+    private const float HeapRail = 100f;
+
+    // TUNE. Metres a building keeps off the main line's middle and a river's or creek's edge; metres between footprints.
+    private const float RailKeep = 8f, WaterKeep = 20f, Gap = 2f;
+
+    // TUNE. The house rows' first front edge up from the siding, their pitch up the slope and along it, the most a row holds.
+    private const float RowFront = 76f, RowPitch = 28f, HousePitch = 15f;
+    private const int RowMost = 16;
+
+    // TUNE. Metres a tipple's foot may stand over the ground off the formation's crest, its concrete pad's height.
+    private const float FootDrop = 0.5f;
+
+    // TUNE. Ground under a tipple's foot lying lower is filled to the rail's graded level, PadSink under the formation. No
+    // vertex is raised more than PadFill.
+    private const float PadSink = 0.3f, PadFill = 6f;
+
+    // Each placed model's near-mesh box in its own frame (x from, x to, z from, z to), front along +z: the files' bounds.
+    private static readonly Dictionary<string, (float X0, float X1, float Z0, float Z1)> Boxes = new(StringComparer.Ordinal)
+    {
+        ["church"] = (-4.6f, 4.6f, -7.9f, 11.24f),
+        ["company_house"] = (-4.05f, 4.05f, -4.34f, 5.34f),
+        ["company_store"] = (-7.13f, 9.9f, -9.13f, 12.36f),
+        ["depot"] = (-10.6f, 16f, -4.9f, 6.7f),
+        ["headframe"] = (-7.4f, 7.4f, -34.4f, 11.3f),
+        ["hopper_empty"] = (-6.2f, 6.2f, -1.67f, 1.67f),
+        ["hopper_loaded"] = (-6.2f, 6.2f, -1.67f, 1.67f),
+        ["locomotive"] = (-12.05f, 11.15f, -1.6f, 1.6f),
+        ["mine_portal"] = (-10.4f, 10.4f, -14f, 10f),
+        ["powerhouse"] = (-15f, 18.08f, -7.4f, 8.28f),
+        ["tipple"] = (-24.5f, 64.49f, -77.06f, 9.6f),
+        ["vent_house"] = (-5.35f, 7.6f, -6.7f, 3.85f),
+        ["water_tower"] = (-3.9f, 6.11f, -3.9f, 3.9f),
+    };
+
+    // The tipple's own feet in its frame: the house's legs, the gallery's bents, the slate conveyor's bents and its tower.
+    // Each is built from y = 0, the siding's level, so a foot off the crest the track draws needs ground at that level.
+    private static readonly Vector2[] TippleFeet = Enumerable.Range(-3, 7).SelectMany(k => new[] { -7f, -2.3f, 2.3f, 7f }.Select(z => new Vector2(8f * k, z)))
+        .Concat(new[] { -17f, -28f, -39f, -50f, -61f }.Select(z => new Vector2(-8f, z)))
+        .Concat(new[] { new Vector2(38.75f, -12.5f), new Vector2(54f, -22f), new Vector2(58f, -22f) }).ToArray();
+
+    /// <summary>A placed model's near-mesh box in its own frame (x from, x to, z from, z to), its front along +z.</summary>
+    public static (float X0, float X1, float Z0, float Z1) BoxOf(string model) => Boxes[GeneratedModels.BaseOf(model)];
+
+    /// <summary>Lays the coal towns at <paramref name="rail"/>'s sidings and appends their models to <paramref name="objects"/>.
+    /// Their spoil heaps rise in <paramref name="g"/>'s heights and draw in the yard ground. Draws on its own seeded stream,
+    /// so nothing else the grid lays moves.</summary>
+    internal static List<Town> Lay(GeneratedWorld.Grid g, GeneratedRail rail, List<GeneratedWorld.PlacedObject> objects)
+    {
+        var t = g.Profile.CoalTowns;
+        var rng = new Random(unchecked((g.Seed * 7919) + 61));
+        int want = rng.Next(t.TownsMin, Math.Max(t.TownsMin, t.TownsMax) + 1);
+        var towns = new List<Town>();
+        foreach (int k in Enumerable.Range(0, rail.Sidings.Count).OrderBy(_ => rng.Next()).ToList())
+        {
+            if (towns.Count >= want)
+                break;
+            var heights = g.SaveHeights();
+            if (LayTown(g, rail, k, rng) is not { } town)
+            {
+                g.RestoreHeights(heights);
+            }
+            else
+            {
+                towns.Add(town);
+                objects.AddRange(town.Models);
+            }
+        }
+        return towns;
+    }
+
+    // The heap cut's corner nearest a world point. The map's low corner lies on that lattice.
+    private static Vector2 Corner(Vector2 p) => (p / HeapCutMetres).Round() * HeapCutMetres;
+
+    // One cut cell's step along the crest: x, z or the cells' diagonal, whichever lies nearest the axis. The cut draws a
+    // crest on those lines exactly, so it stays straight.
+    private static Vector2 CrestStep(Vector2 axis) =>
+        new[] { new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) }.MaxBy(s => MathF.Abs(axis.Dot(s.Normalized()))) * HeapCutMetres;
+
+    // One town at siding k, or null where its works, depot, houses or a heap find no room. Lay restores the heights then.
+    private static Town? LayTown(GeneratedWorld.Grid g, GeneratedRail rail, int k, Random rng)
+    {
+        var t = g.Profile.CoalTowns;
+        var s = rail.Sidings[k];
+        var d = new Vector2(MathF.Cos(Mathf.DegToRad(s.Heading)), MathF.Sin(Mathf.DegToRad(s.Heading)));
+        var plan = new Plan(g, rail, new Vector2(s.Middle.X, s.Middle.Z), d, new Vector2(-d.Y, d.X) * s.Side, s.Middle.Y);
+        float half = 0.5f * s.Length;
+        int o = plan.O;
+
+        // The mine: the tipple near the siding's outer end, its slate conveyor running on past the end. Its middle track lies
+        // on the siding, else on the main line with the siding under its uphill track, the first keeping its feet grounded.
+        // The headframe and powerhouse stand at the generator's offsets up toward the ridge, the vent house and portal beside.
+        float ut = o * (half - 30f);
+        float? found = new[] { 0f, -GeneratedRail.SidingOffset }.Cast<float?>().FirstOrDefault(v => plan.Tipple(ut, v!.Value));
+        if (found is not { } vt)
+            return null;
+        if (!GeneratedModels.Complexes["mine"].Skip(1).All(p => plan.Building(p.Model, ut + (o * p.Offset.X), vt - p.Offset.Y, t.WorksRise, apart: false)))
+            return null;
+        _ = plan.Building("vent_house", ut - (o * 60f), vt + 100f, t.WorksRise) || plan.Building("vent_house", ut - (o * 60f), vt + 130f, t.WorksRise);
+        _ = new[] { 150f, 180f, 210f }.Any(v => plan.Building("mine_portal", ut - (o * 20f), vt + v, t.WorksRise));
+
+        // Hoppers: loaded under the tipple, a string of empties waiting inward of it, on some sidings an engine at their head.
+        foreach (float x in new[] { -13f, 0f, 13f })
+            plan.Car("hopper_loaded", ut + (o * x));
+        float at = ut - (o * 26f);
+        for (int n = rng.Next(3, 7); n > 0 && MathF.Abs(at) < half - 7f; n--, at -= o * 13.2f)
+            plan.Car("hopper_empty", at);
+        if (rng.Next(2) == 0 && MathF.Abs(at - (o * 6f)) < half - 13f)
+            plan.Car("locomotive", at - (o * 6f));
+
+        // By the track, a metre off its bed: the depot and the water tower. Above them on the street, the store and church.
+        float bed = rail.HalfWidth + GeneratedRail.Shoulder + 1f;
+        if (!new[] { 25f, 60f, -5f }.Any(u => plan.Building("depot", -o * u, bed + Boxes["depot"].Z1, t.Rise)))
+            return null;
+        _ = new[] { half - 20f, half - 50f }.Any(u => plan.Building("water_tower", -o * u, bed + Boxes["water_tower"].Z1, t.Rise));
+        _ = new[] { 0f, 30f, -30f, 60f }.Any(u => plan.Building("company_store", -o * u, 34f + Boxes["company_store"].Z1, t.Rise));
+        _ = new[] { 60f, 95f, 130f, -40f }.Any(u => plan.Building("church", -o * u, 36f + Boxes["church"].Z1, t.Rise));
+
+        // Rows of one house apiece, each bending up or down the slope to keep its first house's height, along the contour.
+        int rows = rng.Next(t.RowsMin, Math.Max(t.RowsMin, t.RowsMax) + 1), houses = 0;
+        for (int r = 0; r < rows; r++)
+        {
+            string model = rng.Next(GeneratedModels.HouseNames) is var paint && paint == 0 ? "company_house" : $"company_house_{paint + 1}";
+            float vr = RowFront + (r * RowPitch) + Boxes["company_house"].Z1;
+            float? level = null;
+            int placed = 0;
+            for (float tu = 10f - half; tu <= half + 120f && placed < RowMost; tu += HousePitch)
+            {
+                var tries = new[] { 0f, -4f, 4f, -8f, 8f, -12f, 12f }.Select(dv => vr + dv);
+                if (level is { } h)
+                    tries = tries.OrderBy(v => MathF.Abs(plan.Ground(-o * tu, v) - h));
+                foreach (float v in tries)
+                {
+                    if (plan.Building(model, -o * tu, v, t.Rise))
+                    {
+                        level ??= plan.Ground(-o * tu, v);
+                        placed++;
+                        break;
+                    }
+                }
+            }
+            houses += placed;
+        }
+        if (houses < 4)
+            return null;
+
+        // The heaps past the works, the first nearest the conveyor's dump tower, which smokes.
+        var tower = new Vector2(ut + (o * 56f), vt + 22f);
+        var heaps = new List<Heap>();
+        int want = rng.Next(t.HeapsMin, Math.Max(t.HeapsMin, t.HeapsMax) + 1);
+        var spots = new List<Vector2>();
+        for (float a = -60f; a <= 420f; a += 30f)
+        {
+            for (float v = 60f; v <= 420f; v += 30f)
+                spots.Add(new Vector2(ut + (o * a), v));
+        }
+        spots = spots.OrderBy(p => p.DistanceTo(tower) + (40f * (float)rng.NextDouble())).ToList();
+        for (int h = 0; h < want; h++)
+        {
+            // One draw for both, so every heap keeps the tip's slope.
+            float size = (float)rng.NextDouble();
+            float radius = Mathf.Lerp(t.HeapRadiusMin, t.HeapRadiusMax, size), height = Mathf.Lerp(t.HeapHeightMin, t.HeapHeightMax, size);
+            float reach = rng.NextDouble() < t.RidgeShare ? radius * Mathf.Lerp(0.8f, 1.5f, (float)rng.NextDouble()) : 0f;
+            float turn = Mathf.DegToRad(Mathf.Lerp(-25f, 25f, (float)rng.NextDouble()));
+            var step = CrestStep(new Vector2((d.X * MathF.Cos(turn)) - (d.Y * MathF.Sin(turn)), (d.X * MathF.Sin(turn)) + (d.Y * MathF.Cos(turn))));
+            int steps = (int)MathF.Round(reach / step.Length());
+            foreach (var spot in spots)
+            {
+                // The top and the crest's ends on the cut's corners, so the drawn ground comes to the heap's point or crest.
+                var c = Corner(plan.World(spot.X, spot.Y));
+                var heap = new Heap(c - (step * steps), c + (step * steps), radius, height);
+                if (heaps.All(e => Apart(e, heap)) && plan.HeapFits(heap))
+                {
+                    heaps.Add(heap);
+                    break;
+                }
+            }
+        }
+        if (heaps.Count == 0)
+            return null;
+
+        // The heaps' quads kept clear, and coal waste under the works' buildings. The grid lifts the heaps once every town is laid.
+        plan.Culm(heaps);
+        // The first crest's middle is a cut corner, where the drawn top stands the heap's height over the ground.
+        var top = 0.5f * (heaps[0].A + heaps[0].B);
+        return new Town(k, plan.Origin, d, plan.Up, plan.Models, heaps, new Vector3(top.X, g.HeightAt(top.X, top.Y) + heaps[0].Height, top.Y),
+            plan.Footprints, g.Profile.CoalTowns.ForestClear);
+    }
+
+    // Whether two heaps' feet keep apart.
+    private static bool Apart(Heap a, Heap b) => Segment(a.A, a.B, b.A, b.B) > a.Radius + b.Radius + 20f;
+
+    // The least distance between two segments, sampled finely enough for a heap's ridge.
+    private static float Segment(Vector2 a0, Vector2 a1, Vector2 b0, Vector2 b1) =>
+        Enumerable.Range(0, 17).Min(i => Heap.ToSegment(a0.Lerp(a1, i / 16f), b0, b1));
+
+    /// <summary>A spoil heap: its crest from <see cref="A"/> to <see cref="B"/> (one point for a cone). Its foot lies
+    /// <see cref="Radius"/> metres out from the crest, which stands <see cref="Height"/> metres over the ground beneath.</summary>
+    public readonly record struct Heap(Vector2 A, Vector2 B, float Radius, float Height)
+    {
+        /// <summary>Metres a world point stands raised by the heap: the full height on the crest, none at the foot. The fall
+        /// is a little steeper near the top, as a tipped cone's is.</summary>
+        public float LiftAt(Vector2 p)
+        {
+            float x = ToSegment(p, A, B) / Radius;
+            return x >= 1f ? 0f : Height * MathF.Pow(1f - x, 1.15f);
+        }
+
+        /// <summary>The mesh quads (qx, qz) of <paramref name="g"/> the heap's foot reaches into, which its cut draws.</summary>
+        public IEnumerable<(int Qx, int Qz)> Quads(GeneratedWorld.Grid g)
+        {
+            var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
+            var b = new Rect2(A, Vector2.Zero).Expand(B).Grow(Radius);
+            for (int qz = (int)MathF.Floor((b.Position.Y - low.Y) / Q); qz <= (int)MathF.Floor((b.End.Y - low.Y) / Q); qz++)
+            {
+                for (int qx = (int)MathF.Floor((b.Position.X - low.X) / Q); qx <= (int)MathF.Floor((b.End.X - low.X) / Q); qx++)
+                {
+                    // Half a quad's diagonal past the foot from its middle: any part of it may lie inside.
+                    if (ToSegment(low + (new Vector2(qx + 0.5f, qz + 0.5f) * Q), A, B) < Radius + (0.7072f * Q))
+                        yield return (qx, qz);
+                }
+            }
+        }
+
+        internal static float ToSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            float len = ab.LengthSquared();
+            return p.DistanceTo(len <= 0f ? a : a + (ab * Math.Clamp((p - a).Dot(ab) / len, 0f, 1f)));
+        }
+    }
+
+    /// <summary>One coal town at a siding: the siding's index, its middle and the frame there. <see cref="Along"/> follows the
+    /// siding and <see cref="Up"/> leaves the main line uphill. Then the models it placed and its heaps, the
+    /// first smoking at <see cref="Smoke"/>. Its buildings' footprints are in that frame (u along, v up).</summary>
+    public sealed record Town(int Siding, Vector2 Origin, Vector2 Along, Vector2 Up, IReadOnlyList<GeneratedWorld.PlacedObject> Models,
+        IReadOnlyList<Heap> Heaps, Vector3 Smoke, IReadOnlyList<Rect2> Footprints, float Clear)
+    {
+        /// <summary>The siding's heading, degrees from world x toward z.</summary>
+        public float Heading => Mathf.RadToDeg(MathF.Atan2(Along.Y, Along.X));
+
+        /// <summary>The world box holding every footprint and heap foot, grown by the forest's clearing and its fray.</summary>
+        public Rect2 Bounds { get; } = Footprints.Select(f => new Rect2(Origin + (Along * f.Position.X) + (Up * f.Position.Y), Vector2.Zero)
+                .Expand(Origin + (Along * f.End.X) + (Up * f.Position.Y)).Expand(Origin + (Along * f.Position.X) + (Up * f.End.Y)).Expand(Origin + (Along * f.End.X) + (Up * f.End.Y)))
+            .Concat(Heaps.Select(h => new Rect2(h.A, Vector2.Zero).Expand(h.B).Grow(h.Radius)))
+            .Aggregate((a, b) => a.Merge(b)).Grow(Clear + 40f);
+
+        /// <summary>Metres from a world point to the nearest building footprint or heap foot, 0 inside one.</summary>
+        public float Distance(Vector2 p)
+        {
+            var q = p - Origin;
+            float u = q.Dot(Along), v = q.Dot(Up), best = float.MaxValue;
+            foreach (var f in Footprints)
+            {
+                float du = Math.Max(Math.Max(f.Position.X - u, u - f.End.X), 0f), dv = Math.Max(Math.Max(f.Position.Y - v, v - f.End.Y), 0f);
+                best = Math.Min(best, MathF.Sqrt((du * du) + (dv * dv)));
+            }
+            foreach (var h in Heaps)
+                best = Math.Min(best, Math.Max(Heap.ToSegment(p, h.A, h.B) - h.Radius, 0f));
+            return best;
+        }
+    }
+
+    // A town being planned in its siding's frame: u along the siding from its middle, v away from the main line. Buildings
+    // face the track. A model's +x then runs along O times u.
+    private sealed class Plan
+    {
+        private readonly GeneratedWorld.Grid _g;
+        private readonly GeneratedRail _rail;
+        private readonly Vector2 _along;
+        private readonly float _y, _face;
+
+        // The footprints of the works' buildings, which take the coal waste ground.
+        private readonly List<Rect2> _works = new();
+
+        public Plan(GeneratedWorld.Grid g, GeneratedRail rail, Vector2 origin, Vector2 along, Vector2 up, float y)
+        {
+            (_g, _rail, Origin, _along, Up, _y) = (g, rail, origin, along, up, y);
+            // The heading whose +z is -up: the front toward the track.
+            _face = Mathf.RadToDeg(MathF.Atan2(up.X, -up.Y));
+            O = new Vector2(MathF.Cos(Mathf.DegToRad(_face)), MathF.Sin(Mathf.DegToRad(_face))).Dot(along) > 0f ? 1 : -1;
+        }
+
+        public Vector2 Origin { get; }
+
+        public Vector2 Up { get; }
+
+        public int O { get; }
+
+        public List<GeneratedWorld.PlacedObject> Models { get; } = new();
+
+        public List<Rect2> Footprints { get; } = new();
+
+        public Vector2 World(float u, float v) => Origin + (_along * u) + (Up * v);
+
+        public float Ground(float u, float v)
+        {
+            var p = World(u, v);
+            return _g.HeightAt(p.X, p.Y);
+        }
+
+        // The tipple at (u, v) over the siding and the main line, on the siding's level. A foot on either track's crest stands
+        // on the ballast the track draws. Any other needs ground within its pad's height below and the works' rise above.
+        public bool Tipple(float u, float v)
+        {
+            var box = Box("tipple", u, v);
+            float crest = _rail.HalfWidth, level = _y - PadSink;
+            var low = new Vector2(_g.Centre.X - _g.HalfExtent, _g.Centre.Y - _g.HalfExtent);
+            var feet = new List<Vector2>();
+            foreach (var foot in TippleFeet)
+            {
+                var p = World(u + (O * foot.X), v - foot.Y);
+                float across = v - foot.Y;
+                if (MathF.Abs(across) <= crest || MathF.Abs(across + GeneratedRail.SidingOffset) <= crest)
+                    continue;
+                if (!Clear(p, false) || _g.HeightAt(p.X, p.Y) > _y + _g.Profile.CoalTowns.WorksRise)
+                    return false;
+                feet.Add(p);
+            }
+
+            // The pad: each quad under a foot standing too high is filled to the yard's level. A vertex rising more than
+            // PadFill refuses the tipple.
+            var quads = feet.Where(p => _g.HeightAt(p.X, p.Y) < _y - FootDrop)
+                .Select(p => new Rect2(low + (new Vector2(MathF.Floor((p.X - low.X) / Q), MathF.Floor((p.Y - low.Y) / Q)) * Q), new Vector2(Q, Q)))
+                .Distinct().ToList();
+            foreach (var q in quads)
+            {
+                if (new[] { q.Position, q.End, new Vector2(q.Position.X, q.End.Y), new Vector2(q.End.X, q.Position.Y) }.Any(c => level - _g.HeightAt(c.X, c.Y) > PadFill))
+                    return false;
+            }
+            foreach (var q in quads)
+                _g.Reshape(q.Grow(0.5f), (_, _, h) => Math.Max(h, level));
+            if (feet.Any(p => _g.HeightAt(p.X, p.Y) < _y - FootDrop))
+                return false;
+            Add("tipple", u, v, _y, _face, box);
+            _works.Add(box);
+            return true;
+        }
+
+        // A car on the siding at u, standing on its rails.
+        public void Car(string model, float u)
+        {
+            var p = World(u, 0f);
+            Models.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, _y, p.Y),
+                Mathf.RadToDeg(MathF.Atan2(_along.Y, _along.X)), Boxes[model].X1, Origin: true));
+        }
+
+        // A building facing the track at (u, v), if its footprint is clear and rises no more than rise metres. Unless it is
+        // a part of the mine, whose files meet, it keeps apart from the others. Its lowest point rests on the ground, as
+        // GeneratedWorld.Stand rests a model.
+        public bool Building(string model, float u, float v, float rise, bool apart = true)
+        {
+            var box = Box(model, u, v);
+            if (apart && Footprints.Any(f => f.Intersects(box.Grow(Gap))))
+                return false;
+            float lo = float.MaxValue, hi = float.MinValue;
+            int nu = (int)MathF.Ceiling(box.Size.X / 4f), nv = (int)MathF.Ceiling(box.Size.Y / 4f);
+            for (int j = 0; j <= nv; j++)
+            {
+                for (int i = 0; i <= nu; i++)
+                {
+                    var p = World(box.Position.X + (box.Size.X * i / nu), box.Position.Y + (box.Size.Y * j / nv));
+                    if (!Clear(p, true))
+                        return false;
+                    float h = _g.HeightAt(p.X, p.Y);
+                    (lo, hi) = (Math.Min(lo, h), Math.Max(hi, h));
+                }
+            }
+            if (hi - lo > rise)
+                return false;
+            Add(model, u, v, lo, _face, box);
+            if (model is "headframe" or "powerhouse" or "vent_house")
+                _works.Add(box);
+            return true;
+        }
+
+        // Whether a heap's foot keeps off the rail, the water, rock, pads, pins and the map's edge, and a quad's diagonal off
+        // every footprint. Its ground must lie near level, so the heap stands out of it.
+        public bool HeapFits(Heap heap)
+        {
+            float keep = heap.Radius + MeshReach;
+            if (Footprints.Any(f => Corners(f).Any(c => Heap.ToSegment(c, heap.A, heap.B) < keep)
+                || Heap.ToSegment(World(f.GetCenter().X, f.GetCenter().Y), heap.A, heap.B) < keep))
+                return false;
+            float lo = float.MaxValue, hi = float.MinValue;
+            var bounds = new Rect2(heap.A, Vector2.Zero).Expand(heap.B).Grow(heap.Radius + 24f);
+            for (float z = bounds.Position.Y; z <= bounds.End.Y; z += 16f)
+            {
+                for (float x = bounds.Position.X; x <= bounds.End.X; x += 16f)
+                {
+                    var p = new Vector2(x, z);
+                    float r = Heap.ToSegment(p, heap.A, heap.B) - heap.Radius;
+                    if (r > 24f)
+                        continue;
+                    if (!Clear(p, false) || _rail.Nearest(x, z, HeapRail) != null || _g.Pinned.Any(b => b.Grow(60f).HasPoint(p))
+                        || (_g.Lines is { } lines && lines.Nearest(x, z, 120f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < 40f))
+                        return false;
+                    if (r <= 0f)
+                    {
+                        float h = _g.HeightAt(x, z);
+                        (lo, hi) = (Math.Min(lo, h), Math.Max(hi, h));
+                    }
+                }
+            }
+            // The ground under it spreads less than half its height, so a slope never swallows its uphill flank.
+            if (hi - lo > 0.5f * heap.Height)
+                return false;
+
+            // No crest end in a hollow deeper than a quarter of its height under the ground beside the foot, so it reads as a heap.
+            var side = (heap.A == heap.B ? Vector2.Right : (heap.B - heap.A).Normalized()).Orthogonal() * (heap.Radius + 20f);
+            return new[] { heap.A, heap.B }.All(e => (0.5f * (_g.HeightAt(e.X + side.X, e.Y + side.Y) + _g.HeightAt(e.X - side.X, e.Y - side.Y))) - _g.HeightAt(e.X, e.Y) <= 0.25f * heap.Height);
+        }
+
+        // Yards the quads a heap cuts, so no tree or stone stands on them. They stay ungravelled: the cut draws
+        // the waste to the heap's foot. Under a works building only its middle's quad is gravelled, so the waste stays off the houses.
+        public void Culm(List<Heap> heaps)
+        {
+            foreach (var (qx, qz) in heaps.SelectMany(h => h.Quads(_g)).Distinct().OrderBy(m => m))
+                _g.Yard(qx, qz, gravel: false);
+            var low = new Vector2(_g.Centre.X - _g.HalfExtent, _g.Centre.Y - _g.HalfExtent);
+            foreach (var c in _works.Select(f => World(f.GetCenter().X, f.GetCenter().Y)))
+                _g.Yard((int)MathF.Floor((c.X - low.X) / Q), (int)MathF.Floor((c.Y - low.Y) / Q));
+        }
+
+        // Whether a world point is inside the map's inner square, off water, rock and pads. A building also keeps off pins,
+        // the rail's beds and the water's edge.
+        private bool Clear(Vector2 p, bool building)
+        {
+            float inner = _g.HalfExtent - _g.BorderMetres - Q;
+            if (MathF.Abs(p.X - _g.Centre.X) > inner || MathF.Abs(p.Y - _g.Centre.Y) > inner || _g.WaterAt(p.X, p.Y) || _g.PadAt(p.X, p.Y)
+                || (_g.Face?.RockAt(p.X, p.Y) ?? _g.RockAt(p.X, p.Y)))
+                return false;
+            if (!building)
+                return true;
+            return !(_g.Lines?.OnBed(p.X, p.Y) ?? false) && _rail.Nearest(p.X, p.Y, RailKeep) == null && !_g.Pinned.Any(b => b.Grow(30f).HasPoint(p))
+                && !(_g.Lines?.Nearest(p.X, p.Y, 60f) is { } n && n.Line.Kind != GeneratedLines.LineKind.Rail && n.Distance - (0.5f * n.Point.Width) < WaterKeep);
+        }
+
+        private IEnumerable<Vector2> Corners(Rect2 f) => new[]
+        {
+            World(f.Position.X, f.Position.Y), World(f.End.X, f.Position.Y), World(f.Position.X, f.End.Y), World(f.End.X, f.End.Y),
+        };
+
+        // A model's footprint in the frame, facing the track from (u, v).
+        private Rect2 Box(string model, float u, float v)
+        {
+            var b = Boxes[GeneratedModels.BaseOf(model)];
+            float u0 = O > 0 ? u + b.X0 : u - b.X1;
+            return new Rect2(u0, v - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0);
+        }
+
+        private void Add(string model, float u, float v, float y, float heading, Rect2 box)
+        {
+            var p = World(u, v);
+            var b = Boxes[GeneratedModels.BaseOf(model)];
+            Models.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, new Vector3(p.X, y, p.Y), heading,
+                MathF.Max(MathF.Max(-b.X0, b.X1), MathF.Max(-b.Z0, b.Z1)), Origin: true));
+            Footprints.Add(box);
+        }
+    }
+}

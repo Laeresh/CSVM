@@ -140,6 +140,8 @@ public sealed record BiomeProfile
 
     public required SettlementTune Settlements { get; init; }
 
+    public required CoalTownTune CoalTowns { get; init; }
+
     public required TreeTune Trees { get; init; }
 
     public required ForestTune Forest { get; init; }
@@ -1033,6 +1035,31 @@ public sealed record BiomeProfile
         public required int BarnsMin { get; init; }
         public required int BarnsMax { get; init; }
         public required float BarnApproach { get; init; }
+    }
+
+    /// <summary>Coal towns at the rail's sidings (<see cref="GeneratedCoalTowns"/>): <see cref="TownsMin"/> to
+    /// <see cref="TownsMax"/> a world, each with <see cref="RowsMin"/> to <see cref="RowsMax"/> rows of company houses and
+    /// <see cref="HeapsMin"/> to <see cref="HeapsMax"/> spoil heaps. A building's footprint rises no more than
+    /// <see cref="Rise"/> metres, the mine's parts no more than <see cref="WorksRise"/>. A heap is
+    /// <see cref="HeapHeightMin"/> to <see cref="HeapHeightMax"/> metres tall over a foot <see cref="HeapRadiusMin"/> to
+    /// <see cref="HeapRadiusMax"/> metres in radius, a <see cref="RidgeShare"/> of them drawn out into ridges. The forest
+    /// keeps <see cref="ForestClear"/> metres off every building and heap. A <see cref="TownsMax"/> of 0 lays none.</summary>
+    public sealed record CoalTownTune
+    {
+        public required int TownsMin { get; init; }
+        public required int TownsMax { get; init; }
+        public required int RowsMin { get; init; }
+        public required int RowsMax { get; init; }
+        public required float Rise { get; init; }
+        public required float WorksRise { get; init; }
+        public required int HeapsMin { get; init; }
+        public required int HeapsMax { get; init; }
+        public required float HeapHeightMin { get; init; }
+        public required float HeapHeightMax { get; init; }
+        public required float HeapRadiusMin { get; init; }
+        public required float HeapRadiusMax { get; init; }
+        public required float RidgeShare { get; init; }
+        public required float ForestClear { get; init; }
     }
 
     /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the

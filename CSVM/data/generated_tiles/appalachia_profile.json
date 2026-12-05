@@ -8,7 +8,8 @@
     "scrub": { "replaces": "terpat01", "texture": "appalachia_litter", "bare": "appalachia_litter_bare", "edge": "appalachia_litter_edge" },
     "rock": { "replaces": "cliff01", "texture": "appalachia_sandstone", "edge": "appalachia_sandstone_edge" },
     "paved": { "texture": "appalachia_cinder", "edge": "appalachia_cinder_edge" },
-    "beach": { "texture": "appalachia_gravel", "edge": "appalachia_gravel_edge" }
+    "beach": { "texture": "appalachia_gravel", "edge": "appalachia_gravel_edge" },
+    "yard": { "texture": "appalachia_culm", "edge": "appalachia_culm_edge" }
   },
   "rock_slope": 0.62,
   "rock_turn": 0,
@@ -112,6 +113,10 @@
   "settlements": {
     "farms_per_section": 0, "derelict_share": 0, "drought_lean": 0, "settle_slope": 0, "towns_min": 0, "towns_max": 0, "town_slope": 0,
     "bases_min": 0, "bases_max": 0, "barns_min": 0, "barns_max": 0, "barn_approach": 0
+  },
+  "coal_towns": {
+    "towns_min": 2, "towns_max": 4, "rows_min": 2, "rows_max": 4, "rise": 1.2, "works_rise": 6, "heaps_min": 2, "heaps_max": 3,
+    "heap_height_min": 30, "heap_height_max": 50, "heap_radius_min": 50, "heap_radius_max": 82, "ridge_share": 0.4, "forest_clear": 25
   },
   "trees": {
     "belt_share": 0, "farm_belt_share": 0, "rows_min": 0, "rows_max": 0, "row_metres": 0, "tree_metres": 0, "offset_metres": 0,

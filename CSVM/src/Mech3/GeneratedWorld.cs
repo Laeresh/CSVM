@@ -303,6 +303,15 @@ public static class GeneratedWorld
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
         }
+        else if (terrain.CoalTowns.Count > 0 && g.Yard != null)
+        {
+            // A coal town's waste ground draws in the yard's picture with no survey fields round it.
+            palette = palette with
+            {
+                Yard = AddMaterial(gamez, g.Yard.Texture, sand),
+                YardEdge = g.Yard.Edge != null ? AddMaterial(gamez, g.Yard.Edge, sand) : -1,
+            };
+        }
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = BorderCells(profile);
@@ -1033,7 +1042,8 @@ public static class GeneratedWorld
                         (Piece: Cut(mesh, p, t.Profile.BeachTop, false), above.Material, above.Ground),
                     }).Where(p => p.Piece.Length >= 3);
                 }
-                if (edges && vent == null && field == Field.None && !gravel && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
+                var heaps = t.HeapsOn(qx, qz);
+                if (edges && vent == null && field == Field.None && !gravel && heaps == null && ground is Ground.Sand or Ground.Scrub or Ground.Rock or Ground.Beach)
                 {
                     // Rock, scrub and sand meet along their edge fields, not the quads; the beach below its top stays.
                     if (!(blend && ground == Ground.Beach))
@@ -1047,6 +1057,13 @@ public static class GeneratedWorld
                     {
                         pieces = pieces.SelectMany(p => p.Ground == Ground.Rock ? Ledges(mesh, face, p.Piece, palette, risers, benches) : new[] { p }).ToList();
                     }
+                }
+                // A spoil heap's quad is cut finer with its corners on the heap. The drawn ground and its collider come to a
+                // point or crest. Coal waste draws inside the heap's foot, the quad's own ground round it.
+                if (heaps != null)
+                {
+                    pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => Middle(mesh, p) is var m
+                        && heaps.Any(h => h.LiftAt(new Vector2(m.X, m.Z)) > 0f) ? (Piece: p, Material: palette.Yard, Ground: ground) : (Piece: p, Material: material, Ground: ground)).ToList();
                 }
                 // A lot's cleared field runs back in, rows and scour as the field's, up to the settlement's noisy margin.
                 bool runIn = palette.Fields != null && t.RunIn(qx, qz) != null;
@@ -1139,7 +1156,10 @@ public static class GeneratedWorld
                         // Scrub on a bench, thinning to bare rock a metre under the bench's top, so its upper edge is ragged.
                         AddFade(poly, mesh, palette.ScrubEdge, c => face!.BenchTop(bench, face.Along(mesh.Vertices[c].X, mesh.Vertices[c].Z)) - mesh.Vertices[c].Y - 1f, BenchFade, c => face!.Map(mesh.Vertices[c], fall).X / (EdgeStripWidths * BenchFade));
                     }
-                    if (edges && vent == null && field == Field.None && !ranIn && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
+                    // A coal town's waste takes no natural edge over it: the scrub's and rock's strips would streak it pale. A
+                    // Plains yard's pale gravel keeps them.
+                    if (edges && vent == null && field == Field.None && !ranIn && !(pieceMaterial == palette.Yard && t.CoalTowns.Count > 0)
+                        && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
                     {
                         float fade = t.Profile.GroundEdges.Fade;
                         // Talus under the rock's fade: thick at a face's foot, gone its reach down the slope.
@@ -1161,6 +1181,19 @@ public static class GeneratedWorld
                     {
                         // Over the natural edges and under the tracks, which run along a yard's side; a piece past its reach takes none.
                         AddFade(poly, mesh, palette.YardEdge, c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz), YardEdgeMetres);
+                    }
+                    if (heaps != null && palette.YardEdge >= 0 && pieceMaterial != palette.Yard)
+                    {
+                        // The waste's frayed edge round a heap's foot, opaque past the cells' teeth, so the cut never shows. Its u
+                        // runs along whichever world diagonal lies nearer the foot here, so no stretch of the ring reads one texel.
+                        var (crestA, crestB) = (heaps[0].A, heaps[0].B);
+                        var m2 = new Vector2(middle.X, middle.Z);
+                        float onCrest = crestA == crestB ? 0f : Math.Clamp((m2 - crestA).Dot(crestB - crestA) / (crestB - crestA).LengthSquared(), 0f, 1f);
+                        var round = m2 - crestA.Lerp(crestB, onCrest);
+                        float sign = MathF.Abs(round.X + round.Y) > MathF.Abs(round.X - round.Y) ? -1f : 1f;
+                        AddFade(poly, mesh, palette.YardEdge, c => heaps.Max(h => h.Radius + GeneratedCoalTowns.HeapCutMetres
+                            - GeneratedCoalTowns.Heap.ToSegment(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z), h.A, h.B)), YardEdgeMetres,
+                            c => (mesh.Vertices[c].X + (sign * mesh.Vertices[c].Z)) / MeshMetres);
                     }
                     AddSurvey(poly, mesh, origin, t, qx, qz, palette);
                     foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
@@ -1283,8 +1316,9 @@ public static class GeneratedWorld
     }
 
     // A quad's two triangles cut into triangles `metres` a side, each inside one of them, so the ground keeps its shape.
-    // A lattice corner stands on the quad's triangle under it, its normal mixed from the corners' as its height is.
-    private static int[][] Finer(GameZMesh mesh, int[] corners, float metres)
+    // A lattice corner stands on the quad's triangle under it, its normal mixed from the corners' as its height is. On a
+    // spoil heap's quad it stands on the heap instead, as the grid's height reads it, its normal across its neighbours.
+    private static int[][] Finer(GameZMesh mesh, int[] corners, float metres, Grid? heap = null)
     {
         int n = Math.Max(1, (int)MathF.Round(MeshMetres / metres)), side = n + 1;
         Vector3 P(int k) => mesh.Vertices[corners[k]];
@@ -1299,6 +1333,12 @@ public static class GeneratedWorld
                 var (p, nn) = fv >= fu
                     ? (P(0) + (fu * (P(2) - P(1))) + (fv * (P(1) - P(0))), N(0) + (fu * (N(2) - N(1))) + (fv * (N(1) - N(0))))
                     : (P(0) + (fu * (P(3) - P(0))) + (fv * (P(2) - P(3))), N(0) + (fu * (N(3) - N(0))) + (fv * (N(2) - N(3))));
+                if (heap != null)
+                {
+                    float H(float dx, float dz) => heap.HeightAt(p.X + dx, p.Z + dz);
+                    p.Y = H(0f, 0f);
+                    nn = new Vector3((H(-metres, 0f) - H(metres, 0f)) / (2f * metres), 1f, (H(0f, -metres) - H(0f, metres)) / (2f * metres));
+                }
                 mesh.Vertices.Add(p);
                 mesh.Normals.Add(nn.Normalized());
                 at[(b * side) + a] = mesh.Vertices.Count - 1;
@@ -2094,6 +2134,7 @@ public static class GeneratedWorld
 
         // Each quad a settlement's yard clears to bare prairie; null where none is laid.
         private bool[]? _yards;
+        private Dictionary<int, GeneratedCoalTowns.Heap[]>? _heaps;
         private bool[]? _gravel;
 
         // The scour noise at and above which a drought seed's fields are scoured; NaN on a seed with no drought.
@@ -2368,10 +2409,26 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
             }
+            if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
+            {
+                CoalTowns = GeneratedCoalTowns.Lay(this, rail, objects);
+                // From here the heaps stand in the ground (HeightAt), drawn by their quads' finer cut.
+                foreach (var heap in CoalTowns.SelectMany(t => t.Heaps))
+                {
+                    foreach (var (qx, qz) in heap.Quads(this))
+                    {
+                        _heaps ??= new Dictionary<int, GeneratedCoalTowns.Heap[]>();
+                        _heaps[(qz * _quads) + qx] = _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on.Append(heap).ToArray() : new[] { heap };
+                    }
+                }
+            }
         }
 
         /// <summary>The farmsteads, towns, pirate bases and fly-through barns the grid laid; empty on a seed with no grid.</summary>
         public IReadOnlyList<GeneratedSettlements.Settlement> Settlements { get; } = Array.Empty<GeneratedSettlements.Settlement>();
+
+        /// <summary>The coal towns at the rail's sidings, with their models and spoil heaps; empty where the profile lays none.</summary>
+        public IReadOnlyList<GeneratedCoalTowns.Town> CoalTowns { get; } = Array.Empty<GeneratedCoalTowns.Town>();
 
         /// <summary>The survey grid's quarter-quarter lines across x, then z, each as its quad edge index and level. Level 0 is a
         /// quarter-quarter line, 1 a half-mile line, 2 a section line. Empty on a seed that lays no grid.</summary>
@@ -2508,14 +2565,21 @@ public static class GeneratedWorld
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
         public float HeightAt(float x, float z)
         {
-            int stride = (int)(MeshMetres / Spacing);
             float u = (x - Centre.X + HalfExtent) / MeshMetres, v = (z - Centre.Y + HalfExtent) / MeshMetres;
             int a = (int)MathF.Floor(u), b = (int)MathF.Floor(v);
             float fu = u - a, fv = v - b;
-            float h00 = At(a * stride, b * stride), h11 = At((a + 1) * stride, (b + 1) * stride);
-            return fv >= fu
-                ? h00 + (fu * (h11 - At(a * stride, (b + 1) * stride))) + (fv * (At(a * stride, (b + 1) * stride) - h00))
-                : h00 + (fu * (At((a + 1) * stride, b * stride) - h00)) + (fv * (h11 - At((a + 1) * stride, b * stride)));
+            if (HeapsOn(a, b) is not { } heaps)
+            {
+                return Plain(a, b, fu, fv);
+            }
+            // A heap's quad reads its cut's cells, each corner the plain ground lifted by the heap, split as the quad is.
+            const int N = (int)(MeshMetres / GeneratedCoalTowns.HeapCutMetres);
+            float su = fu * N, sv = fv * N;
+            int ia = Math.Min((int)su, N - 1), ib = Math.Min((int)sv, N - 1);
+            float x0 = Centre.X - HalfExtent + (a * MeshMetres), z0 = Centre.Y - HalfExtent + (b * MeshMetres);
+            float L(int i, int j) => Plain(a, b, (float)i / N, (float)j / N)
+                + heaps.Sum(h => h.LiftAt(new Vector2(x0 + (i * GeneratedCoalTowns.HeapCutMetres), z0 + (j * GeneratedCoalTowns.HeapCutMetres))));
+            return Split(L(ia, ib), L(ia, ib + 1), L(ia + 1, ib + 1), L(ia + 1, ib), su - ia, sv - ib);
         }
 
         /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
@@ -2917,6 +2981,9 @@ public static class GeneratedWorld
             }
         }
 
+        /// <summary>The spoil heaps whose foot reaches into mesh quad (qx, qz), null on a quad no heap reaches.</summary>
+        internal GeneratedCoalTowns.Heap[]? HeapsOn(int qx, int qz) => _heaps != null && _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
+
         /// <summary>Whether a quad is a settlement's yard, bare prairie where no field, plant or stone stands.</summary>
         internal bool YardAt(int qx, int qz) => _yards != null && qx >= 0 && qz >= 0 && qx < _quads && qz < _quads && _yards[(qz * _quads) + qx];
 
@@ -3218,6 +3285,29 @@ public static class GeneratedWorld
             return edge.Alpha[(py * edge.Width) + px] >= 0.5f;
         }
 
+        /// <summary>Sets every height sample inside <paramref name="box"/> to <paramref name="shape"/> of its world (x, z) and
+        /// height: a coal town's spoil heap or tipple pad. Only the placer calls it, before anything reads the heights.</summary>
+        internal void Reshape(Rect2 box, Func<float, float, float, float> shape)
+        {
+            int i0 = Math.Max(0, (int)MathF.Ceiling((box.Position.X - Centre.X + HalfExtent) / Spacing)), i1 = Math.Min(Samples - 1, (int)MathF.Floor((box.End.X - Centre.X + HalfExtent) / Spacing));
+            int j0 = Math.Max(0, (int)MathF.Ceiling((box.Position.Y - Centre.Y + HalfExtent) / Spacing)), j1 = Math.Min(Samples - 1, (int)MathF.Floor((box.End.Y - Centre.Y + HalfExtent) / Spacing));
+            for (int j = j0; j <= j1; j++)
+            {
+                for (int i = i0; i <= i1; i++)
+                {
+                    int k = (j * Samples) + i;
+                    _h[k] = shape(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing), _h[k]);
+                }
+            }
+        }
+
+        /// <summary>A copy of the height samples, which <see cref="RestoreHeights"/> puts back: a coal town that does not fit
+        /// leaves the ground as it found it.</summary>
+        internal float[] SaveHeights() => (float[])_h.Clone();
+
+        /// <summary>Puts back the height samples <see cref="SaveHeights"/> copied.</summary>
+        internal void RestoreHeights(float[] saved) => Array.Copy(saved, _h, _h.Length);
+
         /// <summary>Clears a quad's field to a settlement's bare yard, gravelled unless <paramref name="gravel"/> is false.</summary>
         internal void Yard(int qx, int qz, bool gravel = true)
         {
@@ -3274,6 +3364,18 @@ public static class GeneratedWorld
             Mathf.SmoothStep(seaLow, h.SeaHigh, tile) * Math.Clamp(1f - ((tile - h.Basin) / (hill + h.Margin)), 0f, 1f);
 
         private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        // A square's height from its corners (x0, z0), (x0, z1), (x1, z1), (x1, z0), split from the low corner to the high one.
+        private static float Split(float h00, float h01, float h11, float h10, float fu, float fv) => fv >= fu
+            ? h00 + (fu * (h11 - h01)) + (fv * (h01 - h00))
+            : h00 + (fu * (h10 - h00)) + (fv * (h11 - h10));
+
+        // The plain ground on quad (a, b)'s two triangles at a share (fu, fv) across it.
+        private float Plain(int a, int b, float fu, float fv)
+        {
+            int stride = (int)(MeshMetres / Spacing);
+            return Split(At(a * stride, b * stride), At(a * stride, (b + 1) * stride), At((a + 1) * stride, (b + 1) * stride), At((a + 1) * stride, b * stride), fu, fv);
+        }
 
         // A quad side's index in _tracks, by the quad on its low side: its high-x side, else its high-z side. Null off the grid.
         private int? TrackSide(int qx, int qz, int dx, int dz)

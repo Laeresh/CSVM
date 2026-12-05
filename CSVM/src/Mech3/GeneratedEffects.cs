@@ -87,7 +87,7 @@ public static class GeneratedEffects
         (0.85f, Rgba(48, 48, 50, 0.4f)), (1f, Rgba(70, 70, 73, 0f)),
     };
 
-    // Wood smoke, and a smouldering heap's.
+    // Wood smoke.
     private static readonly (float Frac, Color Color)[] Pale =
     {
         (0f, Rgba(150, 140, 128, 0f)), (0.1f, Rgba(150, 142, 132, 0.55f)), (0.6f, Rgba(172, 170, 168, 0.3f)), (1f, Rgba(190, 190, 192, 0f)),
@@ -149,11 +149,16 @@ public static class GeneratedEffects
         }),
         new(HeapSmoke, 12, new[]
         {
-            (0f, StandingEvery, new Puff("wisps", Smoke)
+            // A stack's plume, thinner and paler: a smouldering tip shows from the town's far end and never as a fire's column.
+            (0f, StandingEvery, new Puff("plume", Smoke)
             {
-                Every = 0.5f, Size = (3f, 5f), Life = (6.5f, StandingEvery), Growth = 3.2f, Friction = 0.45f, Spread = 16f, Shape = Flat,
-                Up = new Vector3(0f, 2.2f, 0f), VelMin = new Vector3(-0.5f, -0.3f, -0.5f), VelMax = new Vector3(0.5f, 0.8f, 0.5f),
-                Push = Lean * 0.5f, WindShare = ColumnWind, Fades = true, Far = SmokeFar, Soft = true, Ramp = Pale,
+                Every = 0.35f, Size = (3f, 4.5f), Life = (7f, StandingEvery), Growth = 4.5f, Friction = 0.45f, Spread = 3f,
+                Up = new Vector3(0f, 8f, 0f), VelMin = new Vector3(-0.6f, -1f, -0.6f), VelMax = new Vector3(0.6f, 1f, 0.6f),
+                Push = Lean * 1.6f, WindShare = ColumnWind, Fades = true, Far = SmokeFar, Soft = true,
+                Ramp = new[]
+                {
+                    (0f, Rgba(150, 146, 140, 0f)), (0.02f, Rgba(150, 146, 140, 0.55f)), (0.5f, Rgba(172, 171, 170, 0.38f)), (1f, Rgba(195, 195, 197, 0f)),
+                },
             }),
         }),
     };

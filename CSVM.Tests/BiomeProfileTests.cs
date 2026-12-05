@@ -147,6 +147,7 @@ public class BiomeProfileTests
             "volcanoes.cones",
             "pads.small_min", "pads.small_max", "pads.medium_min", "pads.medium_max", "pads.large_min", "pads.large_max", "mesas.count_min", "mesas.count_max", "fields.split",
             "settlements.towns_min", "settlements.towns_max", "settlements.bases_min", "settlements.bases_max", "settlements.barns_min", "settlements.barns_max",
+            "coal_towns.towns_min", "coal_towns.towns_max", "coal_towns.rows_min", "coal_towns.rows_max", "coal_towns.heaps_min", "coal_towns.heaps_max",
             "trees.rows_min", "trees.rows_max", "trees.yard_trees_min", "trees.yard_trees_max", "trees.dead_min", "trees.dead_max",
             "forest.cuts_min", "forest.cuts_max" },
             BiomeProfile.Numbers.Where(n => n.Whole).Select(n => n.Key));

@@ -259,7 +259,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, the settlement
 
-14. ☐ Coal towns and their spoil heaps
+14. ☑ Coal towns and their spoil heaps
 15. ☐ Valley farms and their fields
 16. ☐ Lumber camps and pirate hideouts with a landing strip
 17. ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
@@ -1694,24 +1694,82 @@ emitter key defaults to the original's behaviour and a change there is proved on
 
 # Wave F, the settlement
 
-## F14 ☐ Coal towns and their spoil heaps
+## F14 ☑ Coal towns and their spoil heaps
 
-**Goal.** Two to four coal towns a world stand on the rail line at a siding: the mine head against the
-ridge foot, house rows along the contour, the store, church and depot, and black spoil heaps beside
-them, one of them smoking.
+**Landed.** The user passed it (decision 57). A railed world of this biome lays one to three coal
+towns, each at a siding, behind the profile group `coal_towns`, which the other three profiles carry
+at zero.
+- **Siting.** `GeneratedCoalTowns.Lay` runs from the `Grid` after the settlements, on a seeded stream
+  of its own, and tries the sidings in a seeded order. A town that does not fit puts the ground back
+  (`Grid.SaveHeights`, `RestoreHeights`) and the next siding is tried.
+- **A town stands in its siding's frame** (along the siding, and up, away from the main line), and
+  every building faces the track. The tipple stands near the siding's outer end with its middle track
+  on the siding, or on the main line where its legs would float. The headframe and powerhouse take
+  the mine complex's offsets from `GeneratedModels.Complexes`, the vent house and portal stand up the
+  slope, loaded hoppers stand under the tipple and empties along the siding, and half the towns get a
+  locomotive. The depot and water tower stand by the rail bed, the store and church on the street
+  above, and the house rows (`rows_min` to `rows_max`, one paint a row) step up to 12 m to stay on
+  the contour.
+- **A footprint is checked every 4 m**: clear of water, rock, pads, beds, pins and the main line, a
+  rise of at most `rise` (1.2 m) or `works_rise` (6 m) for the mine's buildings, and 2 m from every
+  other footprint. A model rests at its footprint's lowest point, and no building's ground moves.
+  Under a tipple leg more than half a metre over the ground the quads are filled to the rail's graded
+  level (`Grid.Reshape`).
+- **Spoil heaps are ground, cut fine.** Each quad a heap touches is cut into 8 m cells
+  (`GeneratedCoalTowns.HeapCutMetres`, `Grid.HeapsOn`), each corner lifted onto the heap's shape, a
+  cone from a point or a ridge from a crest line, 30 to 50 m high on a radius of 50 to 82 m, with
+  flanks of 28 to 38 degrees. `Grid.HeightAt` reads the same cells and collision is built from the
+  drawn triangles, so a plane hits what it sees. A heap stands 100 m off the rail, 40 m off water,
+  clear of every footprint, and only where the ground under it varies by less than half its height.
+- **Coal-waste ground and a clearing.** Heap quads and the quad under each mine building draw the
+  profile's `yard` ground (`appalachia_culm`), take no tree, litter or stone, and `ForestCover.Clear`
+  opens a frayed clearing of `forest_clear` metres round every footprint and heap foot.
+- **One heap smokes.** `WorldSession` stands the heap smoke (a thin pale plume in the effect kit, no
+  new sprite) on the first heap's real top.
 
-**Evidence (confidence: lead-only).** `GeneratedSettlements` places settlements in world space on its
-own seeded stream after the fields; the Plains' lessons on yards apply (run the land in, one ground per
-placed thing, vary by a hash of position and seed).
+**What later items read.**
+- `Grid.CoalTowns` lists each town as `Town(Siding, Origin, Along, Up, Models, Heaps, Smoke,
+  Footprints, Clear)` with `Heading`, `Bounds` and `Distance`, for the landmarks and sites of G18 and
+  the port of G19.
+- A landform smaller than about three quads cannot ride the 64 m mesh: 18 to 34 m over a 70 to 110 m
+  radius drew as flat stains. Cut the quads it touches and carry the heights in the cut, and make
+  `HeightAt` read the same cells.
+- In a world with coal towns no natural edge strip (B11's scrub and rock strips) is drawn over yard
+  ground; they showed as pale blades on the culm. The Plains' yards are unchanged.
+- A tipple pad reshapes the valley floor after the valley line is recorded, so
+  `ParallelRidgesTests.AssertLines` skips floor points inside a town's bounds.
+- E12's boarded `mine_portal` stands in for a working portal; no model exists for one.
+- A heap quad costs 128 triangles for 2: seed 1 adds 2,016 and seed 2 adds 10,962, on top of B24's cut.
+- Seeds 1 to 8 lay 2, 3, 2, 3, 2, 1, 2, 2 towns before the flatness rule for heaps, which dropped
+  one on seed 1; a seed can lay fewer than `towns_min` when its sidings run out.
 
-**Approach.** A town kind placed where the rail has a siding and the floor is wide enough. Spoil heaps
-are a small world-space landform (conical and ridge-shaped mounds in the coal-waste ground) with a
-borrowed smoke effect on some. The count is a profile group the other biomes set to 0.
+**Verified.** On the merged tree the default unit tier passes (10,176) with the release tier of the
+generated-world, forest, model, island and career classes (32), and the engine suites `generated-models`,
+`career-zeppelin-heights`, `career-overland` and `career-worlds` with no engine error. The 189-line mesh
+hash is identical to the sandstone's landing on every line, so the Plains, the desert and the islands did
+not move. `GeneratedCoalTownsTests` holds, on seed 1 in the unit tier and on seeds 1 to 8 in the release
+tier: each town at its siding with its heading and its required parts; footprints on their ground within
+5 cm and within the rise; clear of bed, rail, water, rock, pads and forest, with no overlaps outside the
+mine's own parts; heaps clear of the rail and the buildings, on culm, free of forest, with flanks of 28 to
+38 degrees; the smoke point on a heap's top; two seeds laying the same towns twice; the other biomes
+laying none.
 
-**Model recommendation.** high.
+**Open.**
+- Brown hatched streaks lie on the grass near the seed 2 heaps. They are B11's scrub edge strips,
+  stretched along the strip on flat ground; they show with the coal towns off and go with
+  `ground_edges.fade` at 0. The user saw them named and did not pick them (decision 57).
+- The plume is short in the stills (2.5 s into a flight); it is not seen grown or in motion.
+- At 20 m a few stretched texels show in the frayed edge at a heap's foot, and seed 2's ridge heap
+  can look flat-topped from a low angle along its 128 m crest.
+- The house rows are tidy grids and most towns sit on the flat floor, not against the ridge foot.
+- Seeds past 8 are not surveyed; the Deck's cost is not measured (G20); provisional desktop cost at
+  50 m from a town is gpu_ms 2.24 to 2.52 with the first round's heaps.
+- Not seen in motion, in multiplayer, on the Deck or in the headset.
 
-**Verify.** A montage of two towns from 150 m and from the next ridge; every model on one ground and
-clear of the lines; unit tests as the Plains' settlement tests; the other biomes byte-identical.
+**Original approach (kept for reference).** A town kind placed where the rail has a siding and the
+floor is wide enough. Spoil heaps are a small world-space landform (conical and ridge-shaped mounds
+in the coal-waste ground) with a borrowed smoke effect on some. The count is a profile group the
+other biomes set to 0. The first round lifted the heaps on the 64 m mesh, which could not carry them.
 
 **⚠ Traps.** Settlement tests are the slow ones of the unit phase; share one solved world per test
 class and keep many-seed sweeps in the release tier.

@@ -520,6 +520,15 @@ public sealed class ForestCover
             float dx = Math.Max(Math.Max(box.Position.X - x, x - box.End.X), 0f), dz = Math.Max(Math.Max(box.Position.Y - z, z - box.End.Y), 0f);
             clear = Math.Min(clear, SmoothStep(_t.PinClear, _t.PinClear + 30f, MathF.Sqrt((dx * dx) + (dz * dz))));
         }
+        for (int k = 0; k < _grid.CoalTowns.Count; k++)
+        {
+            var town = _grid.CoalTowns[k];
+            if (town.Bounds.HasPoint(new Vector2(x, z)))
+            {
+                float fray = (Noise(x / 40f, z / 40f, _seed + 77) - 0.5f) * 2f * _t.FrayDepth;
+                clear = Math.Min(clear, SmoothStep(town.Clear, town.Clear + 30f, town.Distance(new Vector2(x, z)) + fray));
+            }
+        }
         if (clear <= 0f)
             return 0f;
         // Rock ground is whole 64 m quads: its edge is wobbled by noise, and trees thin across a margin of it. A rock face

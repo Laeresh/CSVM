@@ -511,6 +511,10 @@ public sealed class WorldSession
         if (gamez.Generated is { } placedModels)
         {
             s.Models = GeneratedModels.Wire(animRuntime, root, placedModels.Models, placedModels.Seed);
+            foreach (var town in placedModels.CoalTowns)
+            {
+                s.Models?.Stand(GeneratedEffects.HeapSmoke, town.Smoke);
+            }
         }
         // Only the REAL factory this method built is tied to `textures`'s scope; a caller-supplied
         // one holds no archive reference, so it needs no retirement.
