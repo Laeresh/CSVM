@@ -130,6 +130,7 @@ sky in this plan.
 | 62 | The red light under a firing flak battery in Enhanced | **Tone it down now.** A rocket's in-flight light fades in over the distance it has flown, so it does not flood the gun it leaves; chapter AA guns take the same change |
 | 63 | The brown and pale blades on flat ground | **Add an item (C27) and look in the other biomes too.** "i've seen such streaks too perhaps its a general problem" |
 | 64 | The mist after the smoothed ground (round 4) | **Land it, keep fixing Original.** Enhanced reads clean; under original graphics the vertical edge and the wedges at a hill's foot remain and stay in work |
+| 65 | The mist after the integer hash and the canopy's fray (round 5) | **Pass, close the mist.** The looks in motion, on the Deck and in the headset stay in the batch at the end |
 
 ## ⚠ Read this before implementing anything
 
@@ -255,7 +256,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the atmosphere
 
 9. ☑ A biome's own sky and light: the hazy afternoon
-10. ◐ Morning valley mist, and the sortie's roll
+10. ☑ Morning valley mist, and the sortie's roll
 
 ### Wave E, the models
 
@@ -1281,9 +1282,9 @@ state needed a generated dome and two keys of its own.
 before committing on it. The fog's far distance sizes the repeated edge's window, so heavy haze changes
 what the edge draws.
 
-## D10 ◐ Morning valley mist, and the sortie's roll
+## D10 ☑ Morning valley mist, and the sortie's roll
 
-**Landed, open on the user's verdict (decision 64).** The biome has a second sky state, `mist`: a sun 9 degrees up,
+**Landed, passed by the user (decision 65).** The biome has a second sky state, `mist`: a sun 9 degrees up,
 white mist lying in the valley floors with the crests clear, and smoke rising through its top.
 - **The mist is the fog's own function.** Every fogged surface in both graphics modes calls
   `csky_fog_amount` in `csky_atmosphere.gdshaderinc`, so the mist is a second term there and no new
@@ -1304,6 +1305,12 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
   to 16 m above it a blend hands over to its true height, so a spoil heap and a tree still rise out
   of the mist. The top's wander fades out below the full-density level, and the point the wander is
   read at blends over 20 m each side of the eye's height.
+- **The wander's hash is an integer hash** (`csky_mist_hash`, the forest's `cell_hash` scheme). A
+  float hash gives two neighbouring noise cells different values at the corner they share, and the
+  mist's top then steps along the cell borders as hard straight edges.
+- **The far canopy under original graphics fogs as the ground under it** while the mist is on
+  (`CanopyFogLines` in `GeneratedForest.SurfaceMaterial`), and drops out crown by crown where the mist
+  share at its foot runs from 0.02 to 0.2 (`CanopyMistLines`, a world-space noise at crown scale).
 - **The top follows the world.** `BiomeSky.Mist` puts it at the median water level of the built
   world's river plus the key's height (252 m on seed 1). A world with no river gets no mist.
   `SkyStage.Build` writes zero at every build, since a shader global outlives its session.
@@ -1317,7 +1324,9 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
 - A surface that multiplies or lifts over the ground must fade by the mist share of the ground under
   it, or it shows through: the forest's litter sheet (a multiply pass) fades to white by
   `csky_mist_amount`, and under original graphics the far canopy surface (the ground lifted to the
-  crown tops) dithers away by the mist share at its foot.
+  crown tops) fogs as the ground and frays away crown by crown by the mist share at its foot. A
+  screen-door dither there showed as dots, and the surface fogged at its own height showed as dark
+  patches, because it sits a few metres off the coarse ground.
 - The world arm biases depth by scaling the view-space vertex toward the eye; under mist `fog_world`
   divides the bias back out, so layered ground surfaces read the mist at their own height.
 - The mist wears the haze's colour; there is no mist colour key. The cloud tune stays per biome.
@@ -1344,15 +1353,17 @@ differenced) shows the floor's panels, the 64 m facets and the river's wedge bef
 none of them after, in both graphics modes. The ground texture costs about 0.1 ms at one valley pose on
 the desktop (4.73 and 4.78 ms against 4.64 and 4.66), and its bake 31 ms once per world.
 `ACareerSortieRollsTheBiomesOwnSky` holds that 400 contract seeds give both states about evenly and the
-same state for the same seed, and that a chapter and the other three biomes get none.
+same state for the same seed, and that a chapter and the other three biomes get none. After the integer
+hash and the canopy's fray the unit tier passes again (10,199) with `fog-state`, `fog-per-view`,
+`career-weather`, `career-weather-flown` and `generated-models`; under original graphics the fog share
+alone shows no vertical edge, no wedges and no dots at the hill feet of seeds 1 and 2 along the valley
+and from above, and the Enhanced frames at the same poses are no worse.
 
 **Open.**
-- Under original graphics a hard, nearly vertical edge and short wedges remain where the mist's top
-  meets a hill's foot: a straight ground facet stands in front of lower ground behind it and the mist
-  shows the step. Enhanced hides it under the forest. In work (decision 64).
+- Under original graphics the far canopy ends in a ragged treeline a little above the mist with bare
+  ground under it, and seed 2 keeps a notch of about 20 pixels where that edge kinks at one hill.
 - Faint straight lines remain on the floor (the rail, bank lines near the camera).
-- The canopy's dither is a screen-door pattern over a narrow band of mist share; it was not judged in
-  motion.
+- The canopy's fray was not judged in motion.
 - The morning light reads cool grey-blue; a warmer low sun on the crests was the goal's wording and
   was not tuned for.
 - The gap reads as a brighter notch on seed 2 toward the sun and weakly on seed 1.

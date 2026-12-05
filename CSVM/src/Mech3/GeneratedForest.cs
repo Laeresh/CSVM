@@ -34,12 +34,18 @@ public sealed partial class GeneratedForest : Node3D
     // Leaf litter darkens the ground only this near; the canopy surface closes over it farther out.
     private const float LitterReach = 700f;
 
-    // A canopy surface lifted to the crowns stands in thinner valley mist than the ground beside it, a hard-edged patch.
-    // So it dithers away by the mist at its foot, and the ground under it, fogged as its neighbours are, shows instead.
+    // The canopy stands a few metres off the coarse ground, so in valley mist it takes a share of its own, a dark patch.
+    // So it frays away crown by crown as the mist at its foot thickens, and the ground under it shows.
     private const string CanopyMistLines =
         "    if (csky_mist.z > 0.0) {\n"
         + "        float under = csky_mist_amount(v_world - vec3(0.0, v_lift, 0.0), CAMERA_POSITION_WORLD);\n"
-        + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, 1.0 - smoothstep(0.2, 0.6, under))) {\n            discard;\n        }\n    }\n";
+        + "        if (smoothstep(0.02, 0.2, under) > vnoise(v_world.xz / (forest_crown * 1.5) + 7.7)) {\n            discard;\n        }\n    }\n";
+
+    // Under valley mist the canopy surface fogs as the ground under it. At its crowns' height its straight cell edges show.
+    private const string CanopyFogLines =
+        "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;\n"
+        + "    fog_world.y -= csky_mist.z > 0.0 ? v_lift : 0.0;\n"
+        + "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * csky_fog_amount(fog_world, CAMERA_POSITION_WORLD));\n";
 
     private static readonly float[] CellM = { 64f, 128f, 256f, 256f, 512f, 1024f, 2048f, 4096f, 512f };
     private static readonly float[] GridM = { 0f, 0f, 0f, 0f, 8f, 16f, 32f, 64f, 0f };
@@ -922,7 +928,7 @@ public sealed partial class GeneratedForest : Node3D
             + "    float lit = csky_vegetation_vertex_light_at(n, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n"
             + "    ALBEDO *= forest_sun(lit) * mix(1.0, lit, forest_sheen) * v_shade;\n"
             + "    ALBEDO = forest_finish(ALBEDO);\n"
-            + ClutterBuilder.FogLines + "}\n";
+            + CanopyFogLines + "}\n";
         var image = new Image();
         image.LoadPngFromBuffer(FileAccess.GetFileAsBytes($"{ForestCover.ModelsFolder}/{_t.Models}/canopy_tile.png.bin"));
         image.Convert(Image.Format.Rgba8);

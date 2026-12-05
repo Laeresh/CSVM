@@ -230,10 +230,14 @@ global uniform vec4 csky_pc_fog;
 // ⚠ z == 0, every chapter's value, must leave csky_fog_amount exactly as it was: the mist is added only behind that test.
 global uniform vec4 csky_mist;
 
+// An integer hash: a float one rounds a shared cell corner differently from either side, a straight step in the top.
 float csky_mist_hash(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+    uvec2 u = uvec2(ivec2(p) + 1048576);
+    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);
+    h ^= h >> 16u;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15u;
+    return float(h & 65535u) / 65535.0;
 }
 
 float csky_mist_noise(vec2 p) {
