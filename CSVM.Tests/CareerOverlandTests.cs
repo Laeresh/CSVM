@@ -139,7 +139,12 @@ public class CareerOverlandTests
         Assert.Equal(centre, overland.Centre);
         Assert.Contains(sites.Routes.SelectMany(r => r.Points), p => p.X == centre.X && p.Z == centre.Z);
         Assert.Null(overland.Zeppelin);
-        Assert.NotNull(CareerSorties.Generate(grid.Profile.Chapter, contract, sites, 1)!.Zeppelin);
+        var atBase = CareerSorties.Generate(grid.Profile.Chapter, contract, sites, 1)!;
+        Assert.NotNull(atBase.Zeppelin);
+
+        // The briefing names an ambush over open country, the base defence still its zeppelin.
+        Assert.Equal("Ambush, threat 4 of 5: raiders jump the flight over open country.", CareerBriefing.Lines(overland)[0]);
+        Assert.Equal("Base defence, threat 4 of 5: raiders are closing in on the zeppelin.", CareerBriefing.Lines(atBase)[0]);
 
         // The mooring's raid on a hull moored at that centre: the same raiders, budget and objectives, standing where they do.
         var moored = MissionGenerator.Generate(contract, SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(),

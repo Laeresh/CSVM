@@ -109,6 +109,8 @@ public class CareerCrossingTests
         Assert.Equal(centre, atSea.Centre);
         Assert.Null(atSea.Zeppelin);
         Assert.NotNull(moored.Zeppelin);
+        Assert.Equal("Ambush, threat 3 of 5: raiders jump the flight over the open sea.", CareerBriefing.Lines(atSea)[0]);
+        Assert.Equal("Base defence, threat 3 of 5: raiders are closing in on the zeppelin.", CareerBriefing.Lines(moored)[0]);
         Assert.Equal(centre.Y, atSea.PlayerStart.Y);
         Assert.Equal(tunes.StartDistance, Flat(atSea.PlayerStart - atSea.Centre).Length(), 1);
 

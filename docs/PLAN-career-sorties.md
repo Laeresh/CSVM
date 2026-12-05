@@ -685,8 +685,9 @@ The defaults below are orchestrator defaults, open to the user:
 4. **A Legends act holds a crossing's ambush as a plain ambush**, since a held defence comes due at
    the mooring when the act ends (orchestrator default, open to the user).
 
-The briefing's line still reads "raiders are closing in on the zeppelin" over the sea; the career
-UI is temporary, so it was left.
+The briefing heads it "Ambush, threat N of 5: raiders jump the flight over the open sea."
+(`MissionSpec.OnTheWay`), with the base defence's objective line unchanged. The debrief's defence
+rows name no zeppelin, so they stay.
 
 **Original approach (kept for reference).**
 
@@ -737,7 +738,8 @@ point nearest the middle of the generated catalogue's lane bounds, held no lower
 crossing. The launch's `GeneratedSites.Lift` raises the start and every raider clear of the ground.
 Northwest and Manhattan, with no biome port, keep the ambush at the mooring; a Hawaii crossing keeps
 C21's open sea; a base defence raised by a payday, and an ambush a Legends act holds, stay plain ones
-at the mooring (a biome port's own world). Files: `CSVM/src/Session/Career/CareerState.cs`
+at the mooring (a biome port's own world). The briefing heads it "Ambush, threat N of 5: raiders
+jump the flight over open country." (`MissionSpec.OnTheWay`). Files: `CSVM/src/Session/Career/CareerState.cs`
 (`DefenceKind.Overland`, `Travel`), `CareerPorts.cs` (`BiomeOf`, `StageFor`'s stream), `Jobs.cs`
 (`DefenceContract`), `CareerSorties.cs` (`OverlandStream`, `OverlandCentre`, `Generate`),
 `MissionGenerator.cs` (`Defence` alone), `CSVM.Tests/CareerOverlandTests.cs`,
@@ -836,8 +838,8 @@ chapter (C1 `m_build01`, C2 `grasshut`, C3 `unit31`, C4 `switchhouse`, C5 `man_g
 The crate hook (a mechanic of ours; the original ships no crate pickup). `MissionGenerator.WithCrate`,
 applied in `CareerSorties.Generate` after `WithSites` on its own `"hook-crate"` stream
 (`CrateStream`), appends an `ObjectiveKind.HookCrate` secondary to a share of strikes. `Site` stands
-a lone `SupplyDump.Crate` (no collider, no pool) `CrateOffset` off the first site's first dump on
-every machine, as its `CrateHook`. A level plane (`LadderSwitch.IsLevel`, `up.Y > 0.707`) within
+a lone `SupplyDump.Crate` (no collider, no pool) by the first site's first dump on every machine, as
+its `CrateHook`. A level plane (`LadderSwitch.IsLevel`, `up.Y > 0.707`) within
 `CrateHookOutRadius` of the sensor puts the hook out (`Mooring.SwingHook`); with the hook out, level
 and inside `CrateSensorRadius` of a point `CrateSensorHeight` over the crate it hooks it, and the
 crate hangs `CrateHook.HangMetres` under the plane's model on a line. The director latches the
@@ -846,6 +848,29 @@ unless the crate is still carried by a plane in play, and leaves it out of `Seco
 crate adds one crate (`CrateHook.Cargo`, its goods drawn on the crate stream's draw 1) to
 `SortieResult.Crates`, which the hold takes as boarding's crates do: no new pay line, no economy
 change. The briefing reads "hook the loose crate by the supply dump and carry it home".
+
+Clear ground on the chapter worlds. A chapter's rails, roads and shallows are painted polygons lying
+coplanar on the terrain, so the ground probe reads them as plain ground. `ClearGround` reads them by
+texture name over the world's topmost coplanar layers (`gantry_tracks`, `rr_tracks`, the `road`
+family, the rivers, the falls and water), and on C5 also refuses the Enhanced ground layout's streets
+(`CityTraffic.Streets` over `CityGround`), so a city dump stands inside a block. Buildings, slopes and
+open water stay `GroundPlacer.Fits`'s. After the draw, `PlaceTargets` moves each chapter dump by
+`SupplyDump.Settle`'s rings, every 6 m, to the nearest clear spot within `ClearGround.DumpReach`
+(400 m). On a chapter the ring's bearings stand about 6 m apart, so a far ring misses no spot
+between them; a generated world keeps its 12. Where none is clear the dump keeps its drawn spot and
+the log says so. Each flak gun then takes its site's nearest dump's move (`SupplyDump.Follow`),
+nudged by the same spaced rings to the nearest spot that fits, so a moved dump keeps its guns about
+it. The search runs once in the world build under the loading screen: a C3 strike's kept dump
+costs about 0.4 s, the slowest strike flown (C3, three kept, six moved) 2.4 to 3 s. The crate tries `CrateOffset`
+along the dump's heading, then the other eleven bearings, then rings 6 m further out to twice the
+offset, each spot clear and fitting the placer's rules (on a generated world, clear of a track).
+Where none fits the strike has no crate: `CareerDirector.DropCrate` removes the `HookCrate`
+objective, the last one, so no other index moves. It is a pure function of the world and the spec,
+so host and guest drop it alike. The pre-flight briefing page has no built world, so it still lists
+the secondary on such a strike. No draw moved. Seed 136's dump moves 300 m off C3's shallows and
+keeps its crate; `career-crate-hook` flies seed 2198, whose dump is drawn on clear ground. Seed
+1707's dump moves 222 m and keeps its crate. C3's shoreline dumps at (-4581, -7205), (-6708, -6947)
+and (-7230, -6021) find none within 400 m and stay.
 
 Defaults (each an orchestrator default, open to the user): `CrateChance` 0.3, `CrateOffset` 30 m
 (outside the counted stack's 20 m blast), `CrateSensorRadius` 25 m, `CrateSensorHeight` 15 m,
@@ -878,8 +903,9 @@ gaining the objective, other jobs returned as the same spec) and
 `ThePinnedSuiteStrikes_KeepTheirObjectives_AndTheCrateSeed_LeavesOneOnHawaii`. Engine:
 `career-worlds` checks our dump standing, counted, labelled and destroyed on C1 to C5 and
 photographs each; `career-multi-site-strike` checks every site's dump is ours; the release-tier
-`career-crate-hook` flies `--career-seed=136` (a far single-site C3 strike with a crate): the crate
-stands 30 m off the dump with no collider or pool, a level run-in puts the hook out and hooks it, it
+`career-crate-hook` flies `--career-seed=2198` (a far single-site C3 strike with a crate on clear
+ground): the crate stands 30 to 60 m off
+the dump with no collider or pool, a level run-in puts the hook out and hooks it, it
 hangs 6 m under the plane with the secondary met and the hook swinging out, and a won ending stamps
 every objective MET with the crate in the result's crates and no secondary pay for it; a second
 flight's carrier down leaves it unmet with no crate. Both are photographed.

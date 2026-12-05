@@ -713,12 +713,12 @@ public static class MissionGenerator
     {
         if (kind == DefenceKind.Crossing)
         {
-            return CareerSorties.OpenSeaCentre(contract.Chapter) is { } sea ? Raid(contract, sea with { Y = tunes.MinStartAltitude }, wingmen, tunes, draw) : null;
+            return CareerSorties.OpenSeaCentre(contract.Chapter) is { } sea ? Raid(contract, sea with { Y = tunes.MinStartAltitude }, wingmen, tunes, draw) with { OnTheWay = kind } : null;
         }
 
         if (kind == DefenceKind.Overland)
         {
-            return CareerSorties.OverlandCentre(catalogue, tunes) is { } ground ? Raid(contract, ground, wingmen, tunes, draw) : null;
+            return CareerSorties.OverlandCentre(catalogue, tunes) is { } ground ? Raid(contract, ground, wingmen, tunes, draw) with { OnTheWay = kind } : null;
         }
 
         if (catalogue.Mooring is not { } mooring)

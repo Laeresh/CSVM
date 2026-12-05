@@ -156,7 +156,7 @@ public sealed class CareerDirector
 
     public Contract Contract { get; }
 
-    public MissionSpec Mission { get; }
+    public MissionSpec Mission { get; private set; }
 
     /// <summary>The record a near sortie builds the gang's zeppelin from, its mooring's own
     /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
@@ -620,6 +620,10 @@ public sealed class CareerDirector
         Log.Info("core", $"career: {wingmen} wingmen, {enemies.Count} of {Mission.Enemies.Count} enemies spawned ({reserve} reserve, inert), team={InstantActionRuntime.EnemyTeam}, {third.Count} of {Mission.ThirdParties.Count} third-party aircraft");
         return $" + career sortie ({enemies.Count} enemies, {wingmen} wingmen{(third.Count > 0 ? $", {third.Count} third-party" : "")})";
     }
+
+    /// <summary>D31: drops the crate secondary where the world holds no clear ground for the crate. It is the last
+    /// objective (<see cref="MissionGenerator.WithCrate"/>), so no other objective's index moves.</summary>
+    internal void DropCrate() => Mission = Mission with { Objectives = Mission.Objectives.Where(o => o.Kind != ObjectiveKind.HookCrate).ToList() };
 
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
     /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon

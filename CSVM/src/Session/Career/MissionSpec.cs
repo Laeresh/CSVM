@@ -229,4 +229,8 @@ public sealed record MissionSpec
 
     /// <summary>The event sortie the contract flies (B16, <see cref="Contract.Event"/>), null for a board contract.</summary>
     public EventSortieKind? Event { get; init; }
+
+    /// <summary>A base defence met on the way with no zeppelin, <see cref="DefenceKind.Crossing"/> (C21) or
+    /// <see cref="DefenceKind.Overland"/> (C22); null on every other sortie. The briefing reads it.</summary>
+    public DefenceKind? OnTheWay { get; init; }
 }

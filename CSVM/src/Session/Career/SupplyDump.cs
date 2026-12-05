@@ -16,6 +16,9 @@ namespace CSVM.Session.Career;
 /// </summary>
 internal static class SupplyDump
 {
+    /// <summary>The pen's corner reach from the dump's middle, in metres.</summary>
+    internal const float PenReach = 18f;
+
     // Throws are seeded by a model's index; dumps take indices past any world's objects, so no two share a throw.
     private const int IndexBase = 1_000_000;
 
@@ -34,8 +37,8 @@ internal static class SupplyDump
     // The pen: a square this far each side of the middle, posts this far apart and this tall. Every part stands inside it.
     private const float PenHalf = 12.5f, PostStep = 2.5f, PostHeight = 1.3f;
 
-    // The pen's corner reach, and the clearance a track's half width and verge want past it.
-    private const float PenReach = 18f, TrackClear = 4f;
+    // The clearance a track's half width and verge want past the pen's corner reach.
+    private const float TrackClear = 4f;
 
     // TUNE. The rings a straddling dump is searched along for one ground.
     private const float NudgeStep = 6f, NudgeReach = 72f;
@@ -136,31 +139,42 @@ internal static class SupplyDump
     /// <summary>Moves each supply dump of <paramref name="placed"/> whose pen would straddle two grounds of
     /// <paramref name="g"/>: gravel and prairie, a field's edge, a track. It goes to the nearest spot on one ground that
     /// still fits the placer's rules, searched in fixed rings. A dump with no such spot nearby stays. Draws nothing.</summary>
-    internal static List<PlacedTarget> Settle(IReadOnlyList<PlacedTarget> placed, GeneratedWorld.Grid g, IGroundProbe ground, CareerTunes tunes)
+    internal static List<PlacedTarget> Settle(IReadOnlyList<PlacedTarget> placed, GeneratedWorld.Grid g, IGroundProbe ground, CareerTunes tunes) =>
+        Settle(placed, (x, z) => OneGround(g, new Vector2(x, z)), ground, tunes, NudgeReach);
+
+    /// <summary>As the generated world's <see cref="Settle(IReadOnlyList{PlacedTarget}, GeneratedWorld.Grid, IGroundProbe, CareerTunes)"/>,
+    /// a dump's pen <paramref name="clear"/> at its middle, searched out to <paramref name="reach"/> metres. A
+    /// <paramref name="spaced"/> search sets a ring's bearings a ring step apart, so a far ring misses no spot between them.</summary>
+    internal static List<PlacedTarget> Settle(IReadOnlyList<PlacedTarget> placed, Func<float, float, bool> clear, IGroundProbe ground, CareerTunes tunes, float reach, bool spaced = false)
     {
         var settled = placed.ToList();
         for (int k = 0; k < settled.Count; k++)
         {
             var p = settled[k];
-            if (p.Prefab != "supply_dump" || OneGround(g, new Vector2(p.Position.X, p.Position.Z)))
-                continue;
-            float footprint = GroundPlacer.Footprint(p.Prefab, tunes);
-            bool Apart(float x, float z) => settled.Where((o, j) => j != k).All(o =>
-                new Vector2(o.Position.X - x, o.Position.Z - z).Length() >= footprint + GroundPlacer.Footprint(o.Prefab, tunes));
-            for (float shift = NudgeStep; shift <= NudgeReach && settled[k].Equals(p); shift += NudgeStep)
-            {
-                for (int i = 0; i < NudgeBearings; i++)
-                {
-                    float x = p.Position.X + (shift * MathF.Sin(MathF.Tau * i / NudgeBearings)), z = p.Position.Z + (shift * MathF.Cos(MathF.Tau * i / NudgeBearings));
-                    if (OneGround(g, new Vector2(x, z)) && Apart(x, z) && GroundPlacer.Fits(x, z, footprint, ground, tunes) is { } spot)
-                    {
-                        settled[k] = p with { Position = spot };
-                        break;
-                    }
-                }
-            }
+            if (p.Prefab == "supply_dump" && !clear(p.Position.X, p.Position.Z) && Nearest(settled, k, p.Position, clear, ground, tunes, reach, spaced) is { } spot)
+                settled[k] = p with { Position = spot };
         }
         return settled;
+    }
+
+    /// <summary>D31: each flak gun of <paramref name="drawn"/> takes the move <see cref="Settle"/> gave the nearest dump
+    /// of its site, then the nearest spot there that fits. The generator stands a site's guns 200 m round its dumps, so
+    /// a dump moved far keeps them about it. A gun with no spot keeps its drawn one.</summary>
+    internal static List<PlacedTarget> Follow(IReadOnlyList<PlacedTarget> drawn, IReadOnlyList<PlacedTarget> settled, IGroundProbe ground, CareerTunes tunes)
+    {
+        var followed = settled.ToList();
+        for (int k = 0; k < drawn.Count; k++)
+        {
+            var gun = drawn[k];
+            int dump = Enumerable.Range(0, drawn.Count).Where(j => drawn[j].Prefab == "supply_dump" && drawn[j].Site == gun.Site)
+                .OrderBy(j => new Vector2(drawn[j].Position.X - gun.Position.X, drawn[j].Position.Z - gun.Position.Z).Length()).DefaultIfEmpty(-1).First();
+            if (gun.Prefab != MissionGenerator.FlakPrefab || dump < 0 || settled[dump].Position == drawn[dump].Position)
+                continue;
+            var to = gun.Position + settled[dump].Position - drawn[dump].Position;
+            if (Nearest(followed, k, to, (_, _) => true, ground, tunes, NudgeReach, spaced: true) is { } spot)
+                followed[k] = gun with { Position = spot };
+        }
+        return followed;
     }
 
     /// <summary>Whether a pen round <paramref name="at"/> stands on one ground of <paramref name="g"/>, with no track
@@ -188,6 +202,26 @@ internal static class SupplyDump
 
     // The models a dump on gamez copies: the world's own where it built every one, else our own set loaded off the world
     // (#464). Null where the files are missing.
+    // The first spot in fixed rings round `from`, its middle first, that suits target k. It is clear, apart from every
+    // other target and fits the placer's rules.
+    private static Vector3? Nearest(List<PlacedTarget> settled, int k, Vector3 from, Func<float, float, bool> clear, IGroundProbe ground, CareerTunes tunes, float reach, bool spaced)
+    {
+        float footprint = GroundPlacer.Footprint(settled[k].Prefab, tunes);
+        bool Apart(float x, float z) => settled.Where((o, j) => j != k).All(o =>
+            new Vector2(o.Position.X - x, o.Position.Z - z).Length() >= footprint + GroundPlacer.Footprint(o.Prefab, tunes));
+        for (float shift = 0f; shift <= reach; shift += NudgeStep)
+        {
+            int bearings = shift == 0f ? 1 : spaced ? Math.Max(NudgeBearings, (int)MathF.Ceiling(MathF.Tau * shift / NudgeStep)) : NudgeBearings;
+            for (int i = 0; i < bearings; i++)
+            {
+                float x = from.X + (shift * MathF.Sin(MathF.Tau * i / bearings)), z = from.Z + (shift * MathF.Cos(MathF.Tau * i / bearings));
+                if (clear(x, z) && Apart(x, z) && GroundPlacer.Fits(x, z, footprint, ground, tunes) is { } spot)
+                    return spot;
+            }
+        }
+        return null;
+    }
+
     private static Kit? KitFor(GameZ gamez, SceneBuilder scene) =>
         Buildable(gamez) ? new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m)) : _own ??= Own();
 
