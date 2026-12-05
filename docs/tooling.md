@@ -201,8 +201,8 @@ headless, or synthetic when the ci tier holds them, so its windowed shard holds 
 need a renderer. A `headlessPhotos` suite passes every check headless and takes its photographs for
 the user only in a windowed run: a selection or `-Release`. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
-joins the release tier when it costs the gate more than about 8 seconds and it is not the one
-suite a core path (campaign, combat) depends on. Every network suite (`net-`, `enet-`,
+joins the release tier when it costs the gate more than about 4 seconds and a cheaper gate suite
+or unit test still covers its mechanism, so no core path (campaign, combat) is left unchecked. Every network suite (`net-`, `enet-`,
 `lan-discovery`, `ctf-towed-banner`) sits in the release tier, and so outside the ci tier, while
 networking is not being changed: their wall-clock timeouts go red under the gate's parallel load.
 A change to networking runs them with `-Release` (or `-Filter net-`). A `-Suite`/`-Filter`
@@ -266,7 +266,7 @@ anything. A mismatch leaves the actual PNG and that shot's log in
 that is the right answer.
 
 **A shot marked `"release": true` in the manifest runs only under `-Release`**, the battery before
-a release. Every other run skips it, and its stage line counts the skipped shots ("17 release-only
+a release. Every other run skips it, and its stage line counts the skipped shots ("29 release-only
 shot(s) not run"); `analysis/goldens/README.md` names the set. `-RegenGoldens` without `-Release` re-pins only the shots it
 ran and leaves the release-only pins as they are, so a change that moves one of them is re-pinned
 with `-RegenGoldens -Release`.
