@@ -133,6 +133,7 @@ sky in this plan.
 | 65 | The mist after the integer hash and the canopy's fray (round 5) | **Pass, close the mist.** The looks in motion, on the Deck and in the headset stay in the batch at the end |
 | 66 | The forest's outline along the marked hillside creek (C26, round 3) | **Pass, land it.** The per-pixel forest edge lands; the creek's own pale strip is asked separately |
 | 67 | How a creek looks on a hillside | **Narrow, under the trees.** A few metres wide on a slope, trees to its banks, the far canopy closed over it, wider on the valley floor (C28) |
+| 68 | The ground blades after the first fix (C27) | **Land it, fix the rest too.** This biome is clean; the islands' and the Plains' remaining streaks are fixed next and shown before they land |
 
 ## ⚠ Read this before implementing anything
 
@@ -253,7 +254,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☑ Tree models for an early-autumn forest
 8. ☑ The forest cover, and the cut-over slopes
 26. ☑ The creek-side vegetation's jagged outline
-27. ☐ Stretched ground edge strips on flat ground, in every biome
+27. ◐ Stretched ground edge strips on flat ground, in every biome
 28. ☐ Narrow hillside creeks under the trees
 
 ### Wave D, the atmosphere
@@ -1204,27 +1205,55 @@ the line layer's creeks) and why its outline steps. The first round fixed the va
 user meant the creek down a hillside, where the cause was the canopy surface's per-vertex edge.
 
 **⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it.
-## C27 ☐ Stretched ground edge strips on flat ground, in every biome
+## C27 ◐ Stretched ground edge strips on flat ground, in every biome
 
-**Goal.** No brown or pale blades lie on flat ground. The user, shown them at a sortie site and near the
-coal heaps: "yes add it, and look in the other biomes i've seen such streaks too perhaps its a general
-problem" (decision 63).
+**Partly landed (decision 68): this biome's blades are gone; the islands' and the Plains' remaining
+streaks are in work.** The user, shown the blades at a sortie site and near the coal heaps: "yes add it,
+and look in the other biomes i've seen such streaks too perhaps its a general problem" (decision 63).
+- **The cause.** The blades were B11's rock and scrub edge fades (`AddFade`) on triangles whose
+  across-edge texture coordinate barely changes over 64 m, so the picture varies only along the strip and
+  draws parallel blades.
+- **Plateaus with no edge near them.** `Edges()` clamps the edge noise, which holds the field flat at
+  -0.05 where no rock or scrub quad is near, and `FieldMetres` (the field over its slope) put such a
+  plateau's rim 22 to 54 m from an edge that does not exist. `Grid.EdgeMetres` now measures the distance
+  to the field's 0 contour on the mesh triangles, capped at the fade, and `FieldMetres` reads it, so a
+  plateau with no contour in reach takes no overlay.
+- **A corner clamped at the fade's end.** A triangle with one corner inside the ramp spread the
+  picture's first rows over itself. `Ramped` and `Ramp` now cut each soft piece where each of its fades
+  (rock, scrub, blended beach) begins and ends before the polygons are made, and `AddFade` reads the
+  values stored at the cut corners.
 
-**Evidence (confidence: direction-sound).** The blades are alpha-scissor ground surfaces: they stay with
-every model moved 250 m away and with vegetation off, and go only when the `scissor-surfaces` class is
-hidden (E21's probes). Near the seed 2 heaps they go with `ground_edges.fade` at 0 and show with the
-coal towns off (F14), which points at B11's scrub and rock edge strips mapped along the strip on ground
-with almost no slope. <TODO: which overlay and which mapping stretches, and where the Plains, the desert
-and the islands show the same>
+**What later items read.**
+- An edge overlay's distance comes from `Grid.EdgeMetres`, never from a field value over its slope: a
+  clamped noise field has plateaus where that quotient is a distance to nothing.
+- The cut and the overlay share one eligibility rule (`RanIn`, `Edged` in `GeneratedWorld`).
+- The Plains' and the islands' `mesh` hashes moved on every seed (their edge overlays and cuts changed);
+  the desert's are identical. The proof's baseline from here on is
+  `.scratchKeep\appalachia-brief\c27\hashes_c27merged.txt`.
+- The culm fringe at a spoil heap's foot is the heap's own fade (F14), a different overlay.
 
-**Approach.** <TODO: survey the four biomes for the blades first, then fix the mapping or the fade where
-the edge field's gradient is near zero; B24's talus went from scissored to blended for the same reason>
+**Verified.** On the merged tree the default unit tier passes (10,202) with the release tier of the
+generated-world, ridge, biome, forest, rock, tile, island-site and career classes (32) and the engine
+suites `generated-models`, `career-worlds`, `career-overland` and `career-zeppelin-heights` with no engine
+error. The mesh hash proof: the desert's 80 lines are identical, and the Plains' 40 and the islands' 40 move in the mesh field only. This biome's meadow and spoil-heap views on seeds 1 and 2 show no
+blade in either graphics mode, before beside after; its overlay passes fall by about 70 %. A probe test
+of every overlay triangle's stretch (kept outside the tree) measured the Plains' breaks' stretched area
+on seed 1 falling from 3.3 to 0.8 million square metres.
 
-**Model recommendation.** high.
+**Open.**
+- The islands keep horizontal streaks in the grass beside a beach and hatching on hills, and the Plains'
+  breaks edge keeps small stretched tips: the strip's picture runs along one fixed world diagonal, so an
+  edge lying along it stretches. The fix picks the diagonal nearer the edge per piece, as the heap fade
+  does, and changes every such edge's look on the Plains and the islands; the user sees those before it
+  lands (decision 68).
+- No unit test holds the fix; the stretch probe is not in the tree.
+- The world's build time with `EdgeMetres` (up to 3 by 3 cells per vertex) is not measured.
+- The sortie site where the user first saw the blades was not re-shot; seeds past 1 and 2 were not
+  surveyed.
 
-**Verify.** A montage per biome of a site that shows them, before and after, in both graphics modes; the
-mesh hash proof for every biome whose output must not move, or a named and shown change where it must;
-the user's verdict.
+**Original approach (kept for reference).** Survey the four biomes for the blades first, then fix the
+mapping or the fade where the edge field's gradient is near zero; B24's talus went from scissored to
+blended for the same reason.
 
 **⚠ Traps.** A fix in the shared edge strip moves the other biomes' goldens and career-pinned looks;
 show the change per biome before landing it.

@@ -952,6 +952,8 @@ public static class GeneratedWorld
         var face = t.Face;
         var risers = new Dictionary<int[], int>();
         var benches = new Dictionary<int[], int>();
+        // Each land vertex's fade values, rock, scrub and beach, as Ramped keeps them.
+        var ramps = new Dictionary<int, float[]>();
 
         var mesh = new GameZMesh();
         // Each lattice vertex's twin at y = 0, made when a sea quad first needs it.
@@ -1087,10 +1089,26 @@ public static class GeneratedWorld
                         : runIn && t.RunsIn(m.X, m.Z, qx, qz) ? (p.Piece, t.Drought && t.QuadScour(m.X, m.Z, qx, qz) >= 0f ? palette.Scoured : palette.Fields![(int)lotField], ground)
                         : (p.Piece, p.Material, p.Ground)).ToList();
                 }
+                // A run-in piece maps as its field does, with no natural edges over it. A coal town's waste takes none either: the
+                // scrub's and rock's strips would streak it pale. A Plains yard's pale gravel keeps them.
+                bool RanIn(int m) => runIn && (m == palette.Scoured || palette.Fields!.Contains(m));
+                bool Edged(int m, Ground g) => edges && vent == null && field == Field.None && !RanIn(m) && !(m == palette.Yard && t.CoalTowns.Count > 0)
+                    && g is Ground.Sand or Ground.Scrub or Ground.Beach;
+                // The rock's, the scrub's and the beach's fade, each where it applies to the piece, 0 where not.
+                float[] Fades(int m, Ground g) => new[]
+                {
+                    Edged(m, g) && fall == Vector2.Zero ? t.Profile.GroundEdges.Fade : 0f,
+                    Edged(m, g) && g == Ground.Sand ? t.Profile.GroundEdges.Fade : 0f,
+                    blend && g is Ground.Sand or Ground.Scrub ? t.Profile.BeachBlend : 0f,
+                };
+                pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, Fades(p.Material, p.Ground), ramps, c => new[]
+                {
+                    FieldMetres(t, mesh.Vertices[c], true), FieldMetres(t, mesh.Vertices[c], false),
+                    (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]),
+                }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                 foreach (var (piece, pieceMaterial, pieceGround) in pieces)
                 {
-                    // A run-in piece maps as its field does, with no natural edges over it.
-                    bool ranIn = runIn && (pieceMaterial == palette.Scoured || palette.Fields!.Contains(pieceMaterial));
+                    bool ranIn = RanIn(pieceMaterial);
                     bool pieceTurned = ranIn ? t.LotTurnedAt(qx, qz) : turned;
                     // A piece of rock in a fielded quad maps as rock does.
                     bool rocky = pieceGround == Ground.Rock;
@@ -1149,17 +1167,14 @@ public static class GeneratedWorld
                     {
                         // The beach's edge overlay, opaque on the cut and gone the profile's blend across the slope from it. Read as a
                         // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
-                        AddFade(poly, mesh, palette.BeachEdge, c => (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]), t.Profile.BeachBlend);
+                        AddFade(poly, mesh, palette.BeachEdge, c => ramps[c][2], t.Profile.BeachBlend);
                     }
                     if (benches.TryGetValue(piece, out int bench) && palette.ScrubEdge >= 0)
                     {
                         // Scrub on a bench, thinning to bare rock a metre under the bench's top, so its upper edge is ragged.
                         AddFade(poly, mesh, palette.ScrubEdge, c => face!.BenchTop(bench, face.Along(mesh.Vertices[c].X, mesh.Vertices[c].Z)) - mesh.Vertices[c].Y - 1f, BenchFade, c => face!.Map(mesh.Vertices[c], fall).X / (EdgeStripWidths * BenchFade));
                     }
-                    // A coal town's waste takes no natural edge over it: the scrub's and rock's strips would streak it pale. A
-                    // Plains yard's pale gravel keeps them.
-                    if (edges && vent == null && field == Field.None && !ranIn && !(pieceMaterial == palette.Yard && t.CoalTowns.Count > 0)
-                        && pieceGround is Ground.Sand or Ground.Scrub or Ground.Beach)
+                    if (Edged(pieceMaterial, pieceGround))
                     {
                         float fade = t.Profile.GroundEdges.Fade;
                         // Talus under the rock's fade: thick at a face's foot, gone its reach down the slope.
@@ -1170,11 +1185,11 @@ public static class GeneratedWorld
                         // Within a face's reach the cut outline and the talus draw the border. The edge strip smeared there.
                         if (fall == Vector2.Zero)
                         {
-                            AddFade(poly, mesh, palette.RockEdge, c => FieldMetres(t, mesh.Vertices[c], true), fade);
+                            AddFade(poly, mesh, palette.RockEdge, c => ramps[c][0], fade);
                         }
                         if (pieceGround == Ground.Sand)
                         {
-                            AddFade(poly, mesh, palette.ScrubEdge, c => FieldMetres(t, mesh.Vertices[c], false), fade);
+                            AddFade(poly, mesh, palette.ScrubEdge, c => ramps[c][1], fade);
                         }
                     }
                     if (outline && palette.YardEdge >= 0 && pieceMaterial != palette.Yard && piece.Max(c => t.YardField(mesh.Vertices[c].X, mesh.Vertices[c].Z, qx, qz)) > 0.01f - YardEdgeMetres)
@@ -1262,14 +1277,80 @@ public static class GeneratedWorld
     // Along the diagonal, so no edge direction reads one texel column; a 64 m repeat keeps its patches round.
     private static void AddFade(GameZPolygon poly, GameZMesh mesh, int material, Func<int, float> field, float fade, Func<int, float>? along = null)
     {
-        var values = poly.VertexIndices.Select(field).ToList();
-        if (fade <= 0f || values.Max() <= -fade)
+        var values = fade > 0f ? poly.VertexIndices.Select(field).ToList() : null;
+        if (values == null || values.Max() <= -fade)
         {
             return;
         }
         // U along the edge: the world diagonal at a mesh quad a repeat, or the caller's, in repeats.
         var uv = poly.VertexIndices.Select((c, k) => new Vector2(along?.Invoke(c) ?? ((mesh.Vertices[c].X + mesh.Vertices[c].Z) / MeshMetres), Math.Clamp(1f + (values[k] / fade), 0f, 1f))).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
+    // A piece cut where each of its fades begins and ends, so each part's ramp is linear and none is clamped at a corner.
+    // A clamped corner held one row of the edge picture over a whole triangle, which drew as blades on flat ground. A cut
+    // corner's values are its edge's ends' interpolated, as the renderer would; `values` reads a corner not yet in `at`.
+    private static IEnumerable<int[]> Ramped(GameZMesh mesh, int[] piece, float[] fades, Dictionary<int, float[]> at, Func<int, float[]> values)
+    {
+        if (fades.All(f => f <= 0f))
+        {
+            return new[] { piece };
+        }
+        foreach (int c in piece)
+        {
+            at.TryAdd(c, values(c));
+        }
+        IEnumerable<int[]> parts = new[] { piece };
+        for (int k = 0; k < fades.Length; k++)
+        {
+            foreach (float level in fades[k] > 0f ? new[] { -fades[k], 0f } : Array.Empty<float>())
+            {
+                int key = k;
+                parts = parts.SelectMany(p => Ramp(mesh, p, at, key, level)).ToList();
+            }
+        }
+        return parts;
+    }
+
+    // A piece cut in two where value `k` crosses `level`. The corners on the line are shared and hold the level exactly, so
+    // the far half fades to nothing. A polygon is fanned first: its corners' values need not lie on one plane.
+    private static IEnumerable<int[]> Ramp(GameZMesh mesh, int[] piece, Dictionary<int, float[]> at, int k, float level)
+    {
+        var d = piece.Select(c => at[c][k] - level).ToArray();
+        if (d.Min() >= 0f || d.Max() <= 0f)
+        {
+            return new[] { piece };
+        }
+        if (piece.Length > 3)
+        {
+            return Enumerable.Range(1, piece.Length - 2).SelectMany(f => Ramp(mesh, new[] { piece[0], piece[f], piece[f + 1] }, at, k, level)).ToList();
+        }
+        var (high, low) = (new List<int>(), new List<int>());
+        for (int e = 0; e < piece.Length; e++)
+        {
+            int p = piece[e], q = piece[(e + 1) % piece.Length];
+            float dp = d[e], dq = d[(e + 1) % piece.Length];
+            if (dp >= 0f)
+            {
+                high.Add(p);
+            }
+            if (dp <= 0f)
+            {
+                low.Add(p);
+            }
+            if ((dp > 0f && dq < 0f) || (dp < 0f && dq > 0f))
+            {
+                float s = dp / (dp - dq);
+                mesh.Vertices.Add(mesh.Vertices[p].Lerp(mesh.Vertices[q], s));
+                mesh.Normals.Add(mesh.Normals[p].Lerp(mesh.Normals[q], s).Normalized());
+                int cut = mesh.Vertices.Count - 1;
+                at[cut] = at[p].Zip(at[q], (a, b) => Mathf.Lerp(a, b, s)).ToArray();
+                at[cut][k] = level;
+                high.Add(cut);
+                low.Add(cut);
+            }
+        }
+        return new[] { high.ToArray(), low.ToArray() }.Where(h => h.Length >= 3);
     }
 
     // A face's fringe as a tiling picture on the face's tilted map at the rock's repeat, so nothing stretches. Its
@@ -1286,15 +1367,9 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv, Alphas = alphas });
     }
 
-    // An edge field as metres off its contour, its value over its slope read 8 m each way. A fade in field units packed or
-    // stretched the overlay's patches with the field's slope, which drew as a comb.
-    private static float FieldMetres(Grid t, Vector3 v, bool rock)
-    {
-        float Field(float x, float z) => rock ? t.RockField(x, z) : t.EdgeField(x, z, false);
-        float gx = (Field(v.X + 8f, v.Z) - Field(v.X - 8f, v.Z)) / 16f;
-        float gz = (Field(v.X, v.Z + 8f) - Field(v.X, v.Z - 8f)) / 16f;
-        return Field(v.X, v.Z) / Math.Max(MathF.Sqrt((gx * gx) + (gz * gz)), 1e-4f);
-    }
+    // An edge field as metres off its contour. A fade in field units packed or stretched the overlay's patches with the
+    // field's slope, which drew as a comb. A rock face's frayed outline never comes in reach: its quads take no rock fade.
+    private static float FieldMetres(Grid t, Vector3 v, bool rock) => t.EdgeMetres(v.X, v.Z, rock, t.Profile.GroundEdges.Fade);
 
     // The ground's rise per metre across it at a normal, held above a fiftieth so flat ground does not divide by 0.
     private static float Steepness(Vector3 normal) =>
@@ -2726,6 +2801,50 @@ public static class GeneratedWorld
         /// <summary>Where rock (<paramref name="rock"/>) or else scrub draws at a world point: 0 and above on that ground.
         /// It is linear over each mesh triangle, split as <see cref="HeightAt"/> splits it.</summary>
         internal float EdgeField(float x, float z, bool rock) => Lattice(rock ? 0 : 1, x, z);
+
+        /// <summary>Metres from a world point to its <see cref="EdgeField"/>'s 0 contour, negative outside, at most
+        /// <paramref name="reach"/>. The noise's clamp holds plateaus just under 0. Read over its slope, the field put a
+        /// plateau's rim inside an edge's fade with no edge in reach, which drew blades.</summary>
+        internal float EdgeMetres(float x, float z, bool rock, float reach)
+        {
+            _edges ??= Edges();
+            var f = _edges[rock ? 0 : 1];
+            int n = _quads + 1;
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent, best = reach;
+            var p = new Vector2(x, z);
+            int a0 = Math.Max(0, (int)MathF.Floor((x - reach - x0) / MeshMetres)), a1 = Math.Min(_quads - 1, (int)MathF.Floor((x + reach - x0) / MeshMetres));
+            int b0 = Math.Max(0, (int)MathF.Floor((z - reach - z0) / MeshMetres)), b1 = Math.Min(_quads - 1, (int)MathF.Floor((z + reach - z0) / MeshMetres));
+            for (int b = b0; b <= b1; b++)
+            {
+                for (int a = a0; a <= a1; a++)
+                {
+                    // The two triangles Lattice splits the cell into, (0,0) (0,1) (1,1) and (0,0) (1,0) (1,1).
+                    foreach (var (da, db) in new[] { (0, 1), (1, 0) })
+                    {
+                        var corners = new[] { (a, b), (a + da, b + db), (a + 1, b + 1) };
+                        var cut = new List<Vector2>(2);
+                        for (int e = 0; e < 3; e++)
+                        {
+                            var (i, j) = (corners[e], corners[(e + 1) % 3]);
+                            float vi = f[(i.Item2 * n) + i.Item1], vj = f[(j.Item2 * n) + j.Item1];
+                            if ((vi >= 0f) != (vj >= 0f))
+                            {
+                                var pi = new Vector2(x0 + (i.Item1 * MeshMetres), z0 + (i.Item2 * MeshMetres));
+                                var pj = new Vector2(x0 + (j.Item1 * MeshMetres), z0 + (j.Item2 * MeshMetres));
+                                cut.Add(pi.Lerp(pj, vi / (vi - vj)));
+                            }
+                        }
+                        if (cut.Count == 2)
+                        {
+                            var run = cut[1] - cut[0];
+                            float s = run.LengthSquared() > 0f ? Math.Clamp((p - cut[0]).Dot(run) / run.LengthSquared(), 0f, 1f) : 0f;
+                            best = Math.Min(best, (cut[0] + (run * s)).DistanceTo(p));
+                        }
+                    }
+                }
+            }
+            return Lattice(rock ? 0 : 1, x, z) >= 0f ? best : -best;
+        }
 
         /// <summary>The share of rock quads round the mesh vertices at a world point, 0 to 1, read as <see cref="EdgeField"/> is.</summary>
         internal float RockShare(float x, float z) => Lattice(2, x, z);
