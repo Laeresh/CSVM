@@ -28,7 +28,8 @@ public class CareerSmugglingTests
     [Fact]
     public void TheBoard_ConvertsOnlyBrokersOffersOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default;
+        // No gang's hire, which a smuggling run's job would otherwise forgo.
+        var tunes = CareerTunes.Default with { PirateEmployerChance = 0 };
         var before = tunes with { SmuggleChance = 0 };
         int hostable = 0, smuggling = 0;
         foreach (var port in CareerPorts.All)

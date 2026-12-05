@@ -44,7 +44,7 @@ public static class Heat
 
         var target = factions.Of(contract.TargetFaction)?.Kind;
         bool seen = target != FactionKind.PirateGang;
-        int gain = (contract.Employer == EmployerKind.Broker ? tunes.HeatBrokerWork : 0)
+        int gain = (contract.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.HeatBrokerWork : 0)
             + (target == FactionKind.Nation ? tunes.HeatNationTarget : 0)
             + (tunes.CivilianJobs.Contains(contract.Job) ? tunes.HeatCivilianJob : 0)
             + (contract.Job == JobType.Smuggling && result.PrimaryMet ? tunes.HeatSmuggleWon : 0)

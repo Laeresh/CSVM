@@ -86,7 +86,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, prose and tuning
 
 21. ☑ Prose for base defences and ambushes (#468, #508)
-22. ☐ Pirate gangs as employers more often (#478)
+22. ☑ Pirate gangs as employers more often (#478)
 
 ### Wave D, flight check, market and glyphs
 
@@ -471,7 +471,32 @@ the overland ambush; check the briefing no longer falls back.
 **⚠ Traps.** PLAN-career-logbook F72 changed the briefing slip (Employer, Target, numbered
 objectives); read its Landed text first.
 
-## C22 ☐ Pirate gangs as employers more often (#478)
+## C22 ☑ Pirate gangs as employers more often (#478)
+
+**Landed.** A pirate gang is an employer kind of its own, `EmployerKind.Pirate`, appended after `Broker` and never drawn:
+the board draws its employer kind over the first four values as before, then converts an offer of a gang's job (patrol,
+strike, bounty, duel, zeppelin assault, cargo raid, read from `career_factions.json` through `Factions.Offers`) to a
+pirate hire where its `ContractBoard.PirateStream` dice, keyed by the offer's id, fall under
+`CareerTunes.PirateEmployerChance`. **0.25, orchestrator default, open to the user.** The hire keeps the offer's job,
+threat, fee, expiry and seed; only the employer faction, its target and the double-cross roll move. `Factions.Assign`
+picks a pirate hire's gang among the four gangs, a rival homed in the port's region weighing `HomeGangWeight` (3); no
+other kind's pick changes. A gang never targets itself (its enemies exclude it). Pirate work draws the broker's heat and
+double-cross chance, and standing moves with the gang and against its target as for any employer. Board census over
+every port, 100 career seeds, 40 days (34,301 offers, with rivals): a gang employed 21.1 % of the offers before (20.4 %
+to 22.4 % by region, all through militia and broker draws) and 32.8 % after (31.3 % to 35.4 %); on the six gang jobs
+the gang share rose from 22 % to 32 % each to 40 % to 49 % each. 39 % of the pirate hires go to
+a region's home rival. Pins: the stream's number keeps every pinned `--career-seed=` and suite career seed's first offer
+unconverted at any chance up to 0.4, so no pinned sortie moves; full boards (the adaptive suites that search 1..500 or
+1..20 seeds, the pose aids' boards) move where an offer converts, by design. Found beside it, not changed: a militia
+escort, recon or smuggling run falls back to every faction of its kinds (`Assign`'s pool), so a gang already employs some
+escorts, recons and smuggling runs through the militia and broker draws; tightening that would move pinned rolls'
+employers. Files: `ContractBoard.cs`, `Factions.cs`, `CareerTunes.cs`, `Heat.cs`, `ContractModifiers.cs`,
+`CareerPirateEmployerTests.cs` (new), `CareerReconTests.cs` and `CareerSmugglingTests.cs` (their stream comparisons
+run with no pirate hire), `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Pirate gangs hire the player's gang noticeably more often.
 

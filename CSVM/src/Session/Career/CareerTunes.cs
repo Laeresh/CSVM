@@ -627,6 +627,10 @@ public sealed record CareerTunes
     /// (<see cref="Factions.Assign"/>). A region's own gangs are met most there. Provisional.</summary>
     public int HomeGangWeight { get; init; } = 3;
 
+    /// <summary>TUNE. #478: the share of the board's offers of a pirate gang's job a pirate gang hires for
+    /// (<see cref="ContractBoard.PirateStream"/>). A militia or broker offer still draws gangs too. Provisional, the user to confirm.</summary>
+    public double PirateEmployerChance { get; init; } = 0.25;
+
     /// <summary>TUNE. F51: the share of a nation's offers of <see cref="Factions.RivalJobs"/> turned on one of its rival nations
     /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
     public double RivalTargetChance { get; init; } = 0.3;
