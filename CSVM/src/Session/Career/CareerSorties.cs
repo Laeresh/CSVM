@@ -109,12 +109,12 @@ public static class CareerSorties
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
-    /// defence need a model for every target prefab. A recon needs the ground candidates, which <see cref="Generate"/> keeps
+    /// defence need a model for every target prefab. A recon and a smuggling run need the ground candidates, which <see cref="Generate"/> keeps
     /// only on such a world. A base defence is never offered. Every other job flies on every world, whose <c>IA1</c>
     /// authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
-        JobType.Strike or JobType.GroundDefence or JobType.Recon => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
         JobType.Defence => false,
         _ => true,
     };
@@ -501,12 +501,13 @@ public static class CareerSorties
 
     /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
     /// wave is all down, whichever is first. The others are the first target destroyed and, on a base
-    /// defence, half the first wave down.</summary>
-    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown, bool firstWaveHalfDown = false) =>
+    /// defence, half the first wave down, and on a smuggling run its first alert.</summary>
+    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown, bool firstWaveHalfDown = false, bool alerted = false) =>
         mission.ReserveTrigger switch
         {
             ReserveTrigger.TimeElapsed => elapsed >= mission.ReserveDelaySeconds || firstWaveDown,
             ReserveTrigger.HalfFirstWaveDown => firstWaveHalfDown || firstWaveDown,
+            ReserveTrigger.Alert => alerted,
             _ => targetDown,
         };
 

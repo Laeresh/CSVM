@@ -907,6 +907,37 @@ public sealed record CareerTunes
     /// <summary>TUNE. How far, in metres on the ground plane, a recon flies from its last checkpoint to leave.</summary>
     public float ReconLeave { get; init; } = 2000f;
 
+    /// <summary>TUNE. B12: the share of a broker's board offers a smuggling run takes (<see cref="ContractBoard.SmuggleStream"/>), and how
+    /// many checkpoints one names, the last the drop. Provisional, the user to confirm.</summary>
+    public double SmuggleChance { get; init; } = 0.1;
+
+    public (int Min, int Max) SmuggleCheckpoints { get; init; } = (3, 4);
+
+    /// <summary>TUNE. A smuggling run's ceiling over the built ground under the plane, metres, and the seconds a plane may stay
+    /// over it unseen. Provisional, the user to confirm.</summary>
+    public float SmuggleCeiling { get; init; } = 120f;
+
+    public float SmuggleGrace { get; init; } = 3f;
+
+    /// <summary>TUNE. A smuggling run's clock: its route's length at <see cref="SmuggleCruise"/> m/s plus <see cref="SmuggleSlack"/>
+    /// seconds (<see cref="MissionGenerator.SmuggleClock"/>). Provisional, the user to confirm.</summary>
+    public float SmuggleCruise { get; init; } = 60f;
+
+    public float SmuggleSlack { get; init; } = 60f;
+
+    /// <summary>TUNE. The share of a smuggling run's fee each alert cuts, and the least share it pays (<see cref="SmugglePay"/>).
+    /// Provisional, the user to confirm.</summary>
+    public double SmuggleAlertCut { get; init; } = 0.2;
+
+    public double SmugglePayFloor { get; init; } = 0.4;
+
+    /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Under 1.5, since a threat 3 run at 1.5
+    /// would match a Legends mission's 9,000 (CareerLegendsTests). Provisional, the user to confirm.</summary>
+    public double SmugglingFeeFactor { get; init; } = 1.45;
+
+    /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
+    public int HeatSmuggleWon { get; init; } = 5;
+
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
 
@@ -1268,15 +1299,21 @@ public sealed record CareerTunes
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
-    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault and the three defences.</summary>
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault, the three
+    /// defences and a smuggling run.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
         JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => ClientDefenceFeeFactor,
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
+        JobType.Smuggling => SmugglingFeeFactor,
         _ => 1.0,
     };
+
+    /// <summary>The share of its fee a smuggling run pays after <paramref name="alerts"/> alerts: <see cref="SmuggleAlertCut"/> less
+    /// per alert, never under <see cref="SmugglePayFloor"/>.</summary>
+    public double SmugglePay(int alerts) => Math.Max(SmugglePayFloor, 1.0 - (Math.Max(0, alerts) * SmuggleAlertCut));
 
     /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
     public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);

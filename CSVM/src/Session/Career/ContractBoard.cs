@@ -45,6 +45,11 @@ public enum JobType
     /// <summary>Pass every <see cref="MissionSpec.Waypoints"/> checkpoint under its ceiling, then leave. The board converts
     /// <see cref="CareerTunes.ReconChance"/> of its offers on <see cref="ContractBoard.ReconStream"/>, so no other offer moves.</summary>
     Recon,
+
+    /// <summary>Fly every <see cref="MissionSpec.Waypoints"/> checkpoint to the last, the drop, under a ceiling over the whole route and
+    /// inside <see cref="MissionGenerator.SmuggleClock"/> (B12). Each alert over the ceiling cuts the pay and calls the patrol. A broker's
+    /// offer converts at <see cref="CareerTunes.SmuggleChance"/> on <see cref="ContractBoard.SmuggleStream"/>, so no other offer moves.</summary>
+    Smuggling,
 }
 
 /// <summary>The kind of employer that offers a contract; <see cref="Factions.KindsOf"/> names the
@@ -128,6 +133,10 @@ public sealed class ContractBoard
     /// drawn there moves every later job's draw. Its name keeps every pinned suite seed's first offer unconverted.</summary>
     public const string ReconStream = "board-recon";
 
+    /// <summary>The dice stream deciding whether a broker's offer is a smuggling run, keyed as <see cref="ReconStream"/>. Its name
+    /// keeps every pinned suite seed's first offer unconverted.</summary>
+    public const string SmuggleStream = "board-smuggling-run";
+
     // The neighbour offer's own draws, keyed as NeighbourStream.
     private const string NeighbourOfferStream = "board generated offer";
 
@@ -168,11 +177,11 @@ public sealed class ContractBoard
         while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.BoardSize)
         {
             int id = NextId++;
-            _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), CareerDice.For(careerSeed, ReconStream, id), id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
+            _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), careerSeed, id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
             if (neighbour != null && _offers.Count(c => c.Id < 0) < MaxNeighbourOffers
                 && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
             {
-                _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), CareerDice.For(careerSeed, ReconStream, -id), -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes),
+                _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), careerSeed, -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes),
                     neighbour, day, tunes, standing, rivals));
             }
         }
@@ -222,14 +231,18 @@ public sealed class ContractBoard
     // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    // A recon takes its share on the recon dice alone, keeping every other draw, so it is the offer's job and nothing else.
-    private static Contract Roll(CareerDice dice, CareerDice recon, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
+    // A recon, then on a broker's offer a smuggling run, takes its share on its own dice, keeping every other draw.
+    private static Contract Roll(CareerDice dice, ulong careerSeed, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
     {
         int floor = tunes.ThreatFloorOf(port.Region);
         int low = dice.Range(0, floor, 5);
         int high = dice.Range(1, floor, 5);
+        var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         var jobs = Enum.GetValues<JobType>().Where(j => j < JobType.Recon && CareerSorties.CanFly(port.World, j)).ToArray();
-        var job = CareerSorties.CanFly(port.World, JobType.Recon) && recon.Unit(0) < tunes.ReconChance ? JobType.Recon : JobOf(jobs, dice);
+        var job = CareerSorties.CanFly(port.World, JobType.Recon) && CareerDice.For(careerSeed, ReconStream, id).Unit(0) < tunes.ReconChance ? JobType.Recon
+            : employer == EmployerKind.Broker && CareerSorties.CanFly(port.World, JobType.Smuggling) && CareerDice.For(careerSeed, SmuggleStream, id).Unit(0) < tunes.SmuggleChance
+                ? JobType.Smuggling
+                : JobOf(jobs, dice);
         int FeeAt(int threat, double factor)
         {
             var (min, max) = tunes.FeeBand(threat);
@@ -237,7 +250,6 @@ public sealed class ContractBoard
         }
 
         int threat = reach ? Math.Max(low, high) : Math.Min(low, high);
-        var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         ulong seed = dice.Next(6);
         var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: port.StageFor(seed, tunes)), tunes, rivals);

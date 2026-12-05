@@ -388,6 +388,10 @@ public sealed class CareerState
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
         int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
         int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
+        if (contract.Job == JobType.Smuggling)
+        {
+            fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
+        }
 
         // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
         int bonus = result.PrimaryMet

@@ -212,6 +212,17 @@ internal sealed class Opposition
         }
     }
 
+    /// <summary>B12: every released reserve plane still flying goes after <paramref name="plane"/>, the one whose alert was raised.</summary>
+    internal void Hunt(FlightController plane)
+    {
+        foreach (var (_, hunter) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve && e.Aircraft.InPlay && !_down.Contains(e.Aircraft)))
+        {
+            hunter.Pilot?.Gunner?.OrderTarget(plane);
+        }
+
+        Log.Info("core", $"career: the patrol hunts {plane.Name} after {_elapsed():0.0} s");
+    }
+
     /// <summary>A released ambush holds the ending until it is down; one never released holds nothing.</summary>
     internal bool AmbushSettled() =>
         !AmbushReleased || _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).All(e => _down.Contains(e.Aircraft));
@@ -507,7 +518,8 @@ internal sealed class Opposition
         int down = first.Count(e => _down.Contains(e.Aircraft));
         // A ground defence's site is the client's: a building of it down is no strike target's.
         return CareerSorties.ReserveDue(_director.Mission, _elapsed(), first.Count > 0 && down == first.Count,
-            !_director.GroundDefence && _director.Site.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
+            !_director.GroundDefence && _director.Site.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count,
+            _director.Site.Alerts > 0);
     }
 
     // The reserve was built inert at its spec position; activation brings it in from there, the

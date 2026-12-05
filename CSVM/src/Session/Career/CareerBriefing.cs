@@ -41,6 +41,7 @@ public static class CareerBriefing
                 JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
                 JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
                 JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
+                JobType.Smuggling => Inv($"Smuggling run, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints to the drop inside {Clock(MissionGenerator.SmuggleClock(spec, tunes))}, under {tunes.SmuggleCeiling:0} m over the ground the whole way."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -55,6 +56,7 @@ public static class CareerBriefing
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
                 JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
                 JobType.Recon => Inv($"{first} enemy aircraft on the route."),
+                JobType.Smuggling => Inv($"Over {tunes.SmuggleGrace:0} seconds above the ceiling raises an alert, each cutting the pay by {tunes.SmuggleAlertCut * 100:0} %."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
@@ -64,6 +66,7 @@ public static class CareerBriefing
             {
                 ReserveTrigger.TimeElapsed => Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start, or as soon as the first wave is down."),
                 ReserveTrigger.HalfFirstWaveDown => Inv($"A second wave of {reserve} raiders comes in once half the first is down."),
+                ReserveTrigger.Alert => Inv($"A patrol of {reserve} aircraft hunts you from the first alert."),
                 _ => Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."),
             });
         }
@@ -110,6 +113,7 @@ public static class CareerBriefing
         JobType.ZeppelinAssault => "Zeppelin assault",
         JobType.CargoRaid => "Cargo raid",
         JobType.GroundDefence => "Ground defence",
+        JobType.Smuggling => "Smuggling run",
         _ => job.ToString(),
     };
 
@@ -122,6 +126,7 @@ public static class CareerBriefing
         JobType.CargoRaid => ObjectiveKind.CaptureCargo,
         JobType.Escort => ObjectiveKind.EscortHull,
         JobType.Recon => ObjectiveKind.LeaveArea,
+        JobType.Smuggling => ObjectiveKind.ReachWaypoint,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -134,6 +139,7 @@ public static class CareerBriefing
         ObjectiveKind.DestroyCannons => "destroy the zeppelin's cannons",
         ObjectiveKind.DestroyZeppelin => "bring the hull down or capture it",
         ObjectiveKind.CaptureCargo => "board the transport once it strikes and take its cargo",
+        ObjectiveKind.ReachWaypoint when objective.Site < 0 => "reach the drop in time",
         ObjectiveKind.ReachWaypoint => Inv($"reach waypoint {objective.Site + 1}"),
         ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
         ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
@@ -150,6 +156,9 @@ public static class CareerBriefing
         BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",
         _ => Inv($"a gun hit rate above {CareerTunes.Default.DuelHitRate * 100:0} %"),
     };
+
+    /// <summary><paramref name="seconds"/> as minutes and seconds, rounded down: 247.9 reads "4:07".</summary>
+    internal static string Clock(float seconds) => Inv($"{(int)seconds / 60}:{(int)seconds % 60:00}");
 
     // Degrees clockwise from north, which is world -Z: the compass tape's convention.
     private static float Bearing(Vector3 to) =>

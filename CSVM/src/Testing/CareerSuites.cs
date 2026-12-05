@@ -47,6 +47,9 @@ internal static class CareerSuites
     // A threat 2 C3 recon far from the mooring naming two checkpoints, two flak and two of the first wave at each.
     private const ulong ReconSeed = 63;
 
+    // A threat 1 smuggling run on Hawaii over three checkpoints, launched from the moored hull (B12).
+    private const ulong SmuggleSeed = 399;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
@@ -291,6 +294,18 @@ internal static class CareerSuites
             c.Check(career.Ending is { PrimaryMet: false, CaptainDown: true } && !career.Mission.Objectives.Any(career.Site.IsMet),
                 $"the captain shot down before any checkpoint loses the recon: {career.Ending?.ToString() ?? "no ending"}");
         });
+    }
+
+    [Suite("career-smuggling",
+        "the --career-seed=399 smuggling run on C3 holds its whole patrol inert. Flown under the ceiling through every checkpoint in time it "
+        + "wins with no alert and the full fee; on a second flight 4 s over the ceiling raises one alert, which releases the patrol on the "
+        + "captain and cuts the fee by a fifth; on a third the clock runs out and loses it")]
+    internal static void CareerSmuggling(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => FlySmuggling(c, session, career, captain, climb: false));
+        FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => FlySmuggling(c, session, career, captain, climb: true));
+        FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => OutOfTime(c, session, career, captain));
     }
 
     [Suite("career-ground-ties",
@@ -3374,6 +3389,75 @@ internal static class CareerSuites
         ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && won.Count == career.Mission.Objectives.Count && won.All(met => met)
                 && career.Ending.Result.EnemyDowns.Count == 0,
             $"leaving {tunes.ReconLeave + 200f:0} m past the last checkpoint wins the recon with no enemy down and every objective stamped MET: [{string.Join(", ", won)}]");
+    }
+
+    // B12: a smuggling run flown under its ceiling through every checkpoint, after a 4 s climb over it at the first when climb is set.
+    private static void FlySmuggling(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool climb)
+    {
+        PastTheLaunch(session);
+        var tunes = career.Tunes;
+        var route = career.Mission.Waypoints;
+        var patrol = career.Opposition.Enemies.ToList();
+        ctx.Check(route.Count >= tunes.SmuggleCheckpoints.Min && career.Mission.Objectives.All(o => o is { Kind: ObjectiveKind.ReachWaypoint, Primary: true })
+                && career.Mission.Targets.Count == 0 && patrol.Count > 0 && patrol.All(e => e.Flight.Wave == EnemyWave.Reserve && e.Aircraft.Inert),
+            $"the run names {route.Count} checkpoints and no target, its {patrol.Count} patrol plane(s) all held inert");
+        ctx.Check(HudLines(captain).Contains($"MAKE THE DROP IN {CareerBriefing.Clock(career.SmuggleClock)}", StringComparison.Ordinal),
+            $"the HUD names the clock {CareerBriefing.Clock(career.SmuggleClock)}: {HudLines(captain)}");
+
+        void Fly(Vector3 at, float over, int k, float seconds)
+        {
+            var point = at with { Y = career.Site.Ceiling(k) + over };
+            captain.WarpTo(point, MissionGenerator.HeadingTo(point, route[Math.Min(k + 1, route.Count - 1)]), 60f);
+            for (float t = 0f; t < seconds; t += 1f / 60f)
+            {
+                career.Step(1f / 60f);
+            }
+        }
+
+        Fly(route[0], -60f, 0, 1f / 60f);
+        ctx.Check(career.Site.Reached == 1 && career.Ending == null, $"the first checkpoint passed 60 m under the ceiling ({career.Site.Reached} reached)");
+        if (climb)
+        {
+            var beside = route[0] + new Vector3(tunes.WaypointRadius * 3f, 0f, 0f);
+            Fly(beside, 200f, 0, 2.9f);
+            ctx.Check(career.Site.Alerts == 0 && patrol.All(e => e.Aircraft.Inert), $"2.9 s over the ceiling raises nothing ({career.Site.Alerts} alerts)");
+            Fly(beside, 200f, 0, 1.1f);
+            ctx.Check(career.Site.Alerts == 1 && career.Opposition.ReserveReleased && patrol.All(e => e.Aircraft.InPlay && e.Aircraft.Pilot?.Gunner?.Target == captain),
+                $"4 s over the ceiling raises one alert and the patrol hunts the captain ({career.Site.Alerts} alerts, {patrol.Count(e => e.Aircraft.Pilot?.Gunner?.Target == captain)} of {patrol.Count} on him)");
+        }
+
+        for (int k = 1; k < route.Count; k++)
+        {
+            Fly(route[k], -60f, k, 1f / 60f);
+        }
+
+        int alerts = climb ? 1 : 0;
+        var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
+        ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && career.Ending.Result.Alerts == alerts && won.All(met => met)
+                && Math.Abs(tunes.SmugglePay(alerts) - (climb ? 0.8 : 1.0)) < 1e-9 && patrol.All(e => e.Aircraft.Inert != climb),
+            $"the drop made in time wins with {career.Ending?.Result.Alerts} alert(s), the fee paid at {tunes.SmugglePay(alerts) * 100:0} %, every checkpoint stamped MET: [{string.Join(", ", won)}]");
+    }
+
+    // B12: a smuggling run whose captain idles under the ceiling past the first checkpoint until its clock runs out.
+    private static void OutOfTime(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var route = career.Mission.Waypoints;
+        var at = route[0] with { Y = career.Site.Ceiling(0) - 60f };
+        captain.WarpTo(at, 0f, 60f);
+        const float dt = 0.25f;
+        float flown = 0f;
+        bool warned = false;
+        for (; career.Ending == null && flown < career.SmuggleClock + 5f; flown += dt)
+        {
+            career.Step(dt);
+            warned |= HudLines(captain).Contains("ONE MINUTE TO THE DROP", StringComparison.Ordinal);
+        }
+
+        ctx.Check(warned, $"the HUD warns a minute before the clock runs out");
+        ctx.Check(career.Ending is { PrimaryMet: false, Quit: false, CaptainDown: false } && career.Site.Reached == 1
+                && career.Ending.Elapsed >= career.SmuggleClock && career.Ending.Elapsed < career.SmuggleClock + dt && career.Ending.Result.Alerts == 0 && career.Opposition.Enemies.All(e => e.Aircraft.Inert),
+            $"the clock run out at {career.SmuggleClock:0.0} s loses the run at {career.Ending?.Elapsed:0.0} s, the patrol never alerted (ending {career.Ending?.ToString() ?? "none"})");
     }
 
     // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.

@@ -54,6 +54,9 @@ public enum ReserveTrigger
 
     /// <summary>Half the first wave is down, a base defence's second raider wave (zeppelin-travel decision 22).</summary>
     HalfFirstWaveDown,
+
+    /// <summary>A smuggling run's first alert over its ceiling (B12, <see cref="Site.StepCeiling"/>); it never comes on its own.</summary>
+    Alert,
 }
 
 /// <summary>What an objective asks.</summary>
@@ -85,7 +88,7 @@ public enum ObjectiveKind
 
     /// <summary>Fly within <see cref="CareerTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
     /// <see cref="MissionObjective.Site"/> names, every earlier one reached first. A recon's checkpoint is also flown under
-    /// <see cref="CareerTunes.CheckpointCeiling"/> and within <see cref="CareerTunes.CheckpointRadius"/>.</summary>
+    /// <see cref="CareerTunes.CheckpointCeiling"/> and within <see cref="CareerTunes.CheckpointRadius"/>, a smuggling run's under <see cref="CareerTunes.SmuggleCeiling"/>.</summary>
     ReachWaypoint,
 
     /// <summary>Hook the loose crate a strike leaves by its first site's dump and carry it to the sortie's end, a secondary

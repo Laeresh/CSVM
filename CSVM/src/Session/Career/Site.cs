@@ -79,6 +79,9 @@ internal sealed class Site
     private readonly Func<float> _elapsed;
     private readonly Action<string> _post;
     private readonly List<CareerTarget> _targets = new();
+
+    // B12: each gang plane's watch over a smuggling run's ceiling.
+    private readonly Dictionary<FlightController, CeilingWatch> _watches = new();
     private AnimRuntime? _world;
 
     // An assault's target hull node, and whether its broadside has been engaged on the flight.
@@ -145,6 +148,9 @@ internal sealed class Site
     /// <summary>How many of the mission's waypoints the gang has reached, in order; a guest's is its host's word.</summary>
     internal int Reached { get; private set; }
 
+    /// <summary>How many alerts a smuggling run's gang has raised over its ceiling (<see cref="StepCeiling"/>); the host's alone.</summary>
+    internal int Alerts { get; private set; }
+
     /// <summary>Whether a boarding plane rides the transport's crane on the docking film. Read by the suites.</summary>
     internal bool OnTheCrane => _docking != null;
 
@@ -177,6 +183,9 @@ internal sealed class Site
 
     // Whether the prize has struck and no plane has boarded it yet, on this machine or its host's.
     private bool OpenToBoard => _surrendered && _capture == null && !_boarded;
+
+    // A recon's and a smuggling run's checkpoints are zones under a ceiling, a patrol's waypoints a radius alone.
+    private bool Zoned => _director.Mission.Job is JobType.Recon or JobType.Smuggling;
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
     /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
@@ -300,8 +309,8 @@ internal sealed class Site
             keys.Add(WaypointSite);
         }
 
-        // A recon's checkpoint is marked at its ceiling, the height to pass under.
-        bool recon = _director.Mission.Job == JobType.Recon;
+        // A recon's or a smuggling run's checkpoint is marked at its ceiling, the height to pass under.
+        bool recon = Zoned;
         int Next() => Math.Min(Reached, route.Count - 1);
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
@@ -474,22 +483,23 @@ internal sealed class Site
 
     /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
     /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
-    /// <see cref="Ceiling"/>. Past the last, every plane flying <see cref="CareerTunes.ReconLeave"/> clear of it counts one more, the leaving.</summary>
+    /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
+    /// counts one more, the leaving.</summary>
     internal void StepRoute(IEnumerable<FlightController> gang)
     {
         var route = _director.Mission.Waypoints;
         var tunes = CareerTunes.Default;
-        bool recon = _director.Mission.Job == JobType.Recon;
-        float radius = recon ? tunes.CheckpointRadius : tunes.WaypointRadius;
+        bool zoned = Zoned;
+        float radius = zoned ? tunes.CheckpointRadius : tunes.WaypointRadius;
         var flying = gang.Where(a => a.InPlay).ToList();
-        while (Reached < route.Count && flying.Any(a => Off(a, route[Reached]) <= radius && (!recon || a.WorldPosition.Y <= Ceiling(Reached))))
+        while (Reached < route.Count && flying.Any(a => Off(a, route[Reached]) <= radius && (!zoned || a.WorldPosition.Y <= Ceiling(Reached))))
         {
             Log.Info("core", $"career: waypoint {Reached + 1} of {route.Count} reached after {_elapsed():0.0} s");
             Reached++;
         }
 
         // Every plane, so the one that passed the last checkpoint has flown on and not merely a wingman left behind.
-        if (recon && Reached == route.Count && flying.Count > 0 && flying.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
+        if (_director.Mission.Job == JobType.Recon && Reached == route.Count && flying.Count > 0 && flying.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
         {
             Log.Info("core", $"career: the recon leaves its last checkpoint after {_elapsed():0.0} s");
             Reached++;
@@ -499,7 +509,7 @@ internal sealed class Site
     }
 
     /// <summary>The highest a plane passes recon checkpoint <paramref name="index"/>: <see cref="CareerTunes.CheckpointCeiling"/> over the
-    /// built world's ground under its middle, else over 0. Read by the suites.</summary>
+    /// built world's ground under its middle, else over 0, and a smuggling run's <see cref="CareerTunes.SmuggleCeiling"/>. Read by the suites.</summary>
     internal float Ceiling(int index)
     {
         if (_floors == null && Ground != null)
@@ -507,7 +517,36 @@ internal sealed class Site
             _floors = _director.Mission.Waypoints.Select(p => Ground.Sample(p.X, p.Z)?.Height ?? 0f).ToArray();
         }
 
-        return (_floors?[index] ?? 0f) + CareerTunes.Default.CheckpointCeiling;
+        var tunes = CareerTunes.Default;
+        return (_floors?[index] ?? 0f) + (_director.Mission.Job == JobType.Smuggling ? tunes.SmuggleCeiling : tunes.CheckpointCeiling);
+    }
+
+    /// <summary>B12: a smuggling run's ceiling over the whole route, <see cref="CareerTunes.SmuggleCeiling"/> over the built ground under
+    /// each seated plane of <paramref name="gang"/> in play. One over it for more than <see cref="CareerTunes.SmuggleGrace"/> in a row raises an
+    /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.</summary>
+    internal FlightController? StepCeiling(float dt, IEnumerable<FlightController> gang)
+    {
+        var tunes = _director.Tunes;
+        FlightController? alerter = null;
+        foreach (var plane in gang.Where(a => a.InPlay))
+        {
+            var at = plane.WorldPosition;
+            // ponytail: "below the crests" on a generated world is this ground-relative ceiling; a crest height read across the valley is the upgrade.
+            bool over = at.Y > (Ground?.Sample(at.X, at.Z)?.Height ?? 0f) + tunes.SmuggleCeiling;
+            if (!_watches.TryGetValue(plane, out var watch))
+            {
+                _watches[plane] = watch = new CeilingWatch();
+            }
+
+            if (watch.Step(over, dt, tunes.SmuggleGrace))
+            {
+                Alerts++;
+                alerter = plane;
+                Log.Info("core", $"career: {plane.Name} over the smuggling ceiling at {at.Y:0} m raises alert {Alerts} after {_elapsed():0.0} s");
+            }
+        }
+
+        return alerter;
     }
 
     /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>
@@ -791,6 +830,35 @@ internal sealed class Site
         for (Node? at = hull.GetParent(); at != null && Zeppelins == null; at = at.GetParent())
         {
             Zeppelins = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
+        }
+    }
+
+    /// <summary>B12: one plane's watch over a smuggling run's ceiling. Over it for more than the grace in a row raises one alert; the
+    /// plane must drop back under before it can raise another. It watches only once the plane has first flown under, since a
+    /// moored hull's trapeze or the start's floor can stand over the ceiling.</summary>
+    internal sealed class CeilingWatch
+    {
+        private float _over;
+        private bool _raised;
+        private bool _armed;
+
+        /// <summary>One step of <paramref name="dt"/> seconds, <paramref name="over"/> the ceiling or not; true on the step an alert is raised.</summary>
+        internal bool Step(bool over, float dt, float grace)
+        {
+            if (!over)
+            {
+                (_over, _raised, _armed) = (0f, false, true);
+                return false;
+            }
+
+            _over += dt;
+            if (!_armed || _raised || _over <= grace)
+            {
+                return false;
+            }
+
+            _raised = true;
+            return true;
         }
     }
 

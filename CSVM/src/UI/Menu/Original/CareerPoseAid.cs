@@ -37,6 +37,9 @@ internal sealed class CareerPoseAid
     // The --career-seed= whose first offer is a C3 recon over two checkpoints (CareerSuites' ReconSeed).
     private const ulong ReconSeed = 63;
 
+    // The --career-seed= whose first offer is a C3 smuggling run over three checkpoints (CareerSuites' SmuggleSeed).
+    private const ulong SmuggleSeed = 399;
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -288,6 +291,10 @@ internal sealed class CareerPoseAid
             case "briefing-recon":
             case "debrief-recon":
                 PoseSites(state, ReconSeed, debrief: page == "debrief-recon");
+                break;
+            case "briefing-smuggling":
+            case "debrief-smuggling":
+                PoseSites(state, SmuggleSeed, debrief: page == "debrief-smuggling");
                 break;
             case "debrief-fates":
                 PoseFates(state);
@@ -576,9 +583,8 @@ internal sealed class CareerPoseAid
         }
     }
 
-    // The sites, waypoints and recon aids: the board's first offer taken as seed's C3 sortie. That is the strike career-multi-site-strike
-    // flies, the patrol career-waypoint-patrol flies, or the recon career-recon flies. Its debrief has the first site, waypoint or
-    // checkpoint met and the rest missed, so each pin takes its own stamp.
+    // The sites, waypoints, recon and smuggling aids: the board's first offer taken as seed's C3 sortie, the one its career- suite
+    // flies. Its debrief has the first site, waypoint or checkpoint met and the rest missed, so each pin takes its own stamp.
     private void PoseSites(CareerState state, ulong seed, bool debrief)
     {
         FillSeats(state);
@@ -592,8 +598,10 @@ internal sealed class CareerPoseAid
             return;
         }
 
-        var result = new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 1, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
-        var ending = new SortieEnding(false, mission.Objectives.Where(o => o.Site == 0).ToList(), false, true, 402f, result);
+        // A smuggling run's is won with one alert raised, so its cut fee and its alerts line show.
+        bool run = contract.Job == JobType.Smuggling;
+        var result = new SortieResult { PrimaryMet = run, Alerts = run ? 1 : 0, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 1, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+        var ending = new SortieEnding(run, mission.Objectives.Where(o => run || o.Site == 0).ToList(), false, !run, 402f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)
         {
             _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));

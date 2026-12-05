@@ -195,7 +195,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, jobs on the routes
 
 11. ☑ The recon job (#471)
-12. ☐ The smuggling run (#472)
+12. ☑ The smuggling run (#472)
 
 ### Wave C, ambushes over the region's own ground
 
@@ -514,7 +514,101 @@ the captain clear while the wingmen stay over the last checkpoint leaves nothing
 2.2 km past it wins with every stamp MET and no enemy down; and on the second flight the captain shot
 down loses it.
 
-## B12 ☐ The smuggling run (#472)
+## B12 ☑ The smuggling run (#472)
+
+**Landed.** A new job, `JobType.Smuggling`, appended after `Recon`. On a world that can fly it, a
+broker's offer that is not a recon becomes a smuggling run where its dice on a stream of its own
+(`ContractBoard.SmuggleStream`, `"board-smuggling-run"`, keyed by the offer's id or a neighbour's
+negative id) fall under `SmuggleChance`. `Roll` now draws the employer kind (dice draw 4, unchanged)
+before the job so the conversion can read it; an offer that does not convert is the offer it was.
+`MissionGenerator.Smuggling` picks the route with the recon's site picking, moved verbatim into
+`Checkpoints` so a recon draws exactly as before, with an optional set of ends: where a hideout
+(`Hideouts`, the catalogue's `GeneratedSettlements.Base` pirate bases) passes the recon's spacing,
+reach and launch rules against the first checkpoint, one is drawn as the drop and flown last. Each
+checkpoint is a `ReachWaypoint` primary. The whole threat budget buys planes as `EnemyWave.Reserve`
+on a new `ReserveTrigger.Alert`, with no flak, no targets and no first wave. `SmuggleClock` is the
+route's length on the ground plane from the launch (the moored hull on a near sortie) at
+`SmuggleCruise`, plus `SmuggleSlack`. In flight `Site.StepRoute` counts a run's checkpoints as a
+recon's under `Site.Ceiling` (`SmuggleCeiling` over the ground at the checkpoint), and
+`Site.StepCeiling` watches each seated plane against `SmuggleCeiling` over the built ground under it
+(`CeilingWatch`); its first alert releases the patrol through `CareerSorties.ReserveDue`, and
+`Opposition.Hunt` orders every released plane onto the plane that raised it. The director posts
+`MAKE THE DROP IN m:ss, UNDER 120 M` at `Begin`, `ONE MINUTE TO THE DROP` a minute from the end and
+`SPOTTED OVER THE CEILING, ALERT N` on each alert, and ends the run lost (`OUT OF TIME`) at the
+clock while a checkpoint is unreached. `SortieResult.Alerts` carries the count, and
+`CareerState.CompleteSortie` pays the fee times `CareerTunes.SmugglePay(alerts)`. `Heat.GainOf` adds
+`HeatSmuggleWon` for a won run. `CareerBriefing` gives the run's first and third lines (the
+checkpoints, clock and ceiling, then the alert's cut), the patrol's reserve line, `Title` and
+`Primary(Smuggling) = ReachWaypoint` ("reach the drop in time"); the debrief adds "Alerts raised: N,
+the fee paid at P %" under the primary line. Two menu aids pose it:
+`--menu=career:briefing-smuggling` and `debrief-smuggling` (`--career-seed=399`, won with one alert).
+`career_prose.json` gains hand-written Smuggling cells for every faction kind (and `career_prose.py`
+the job's prompt line).
+
+Re-verified against the code before building: #472 is OPEN, `JobType` ended at `Recon`, and no
+generator, board, director or briefing code named a smuggling run.
+
+Defaults (each an orchestrator default, open to the user):
+1. `JobType.Smuggling`, appended to the enum, converted on its own stream at `SmuggleChance` 0.1
+   only on a world that can fly it (the recon's worlds) and only on the underworld employer kind's
+   offers, `EmployerKind.Broker` (whose employer faction may be any kind, so every faction kind gets
+   prose cells). That is about 2.3 % of all offers.
+2. `SmugglingFeeFactor` 1.45 (bent from 1.5, see below). Heat existed: a won run adds `HeatSmuggleWon` 5 over the broker's
+   `HeatBrokerWork` 10.
+3. The route: the recon's checkpoint picking, `SmuggleCheckpoints` (3, 4), the last the drop.
+4. `SmuggleCeiling` 120 m over the built ground under the plane over the whole route;
+   `SmuggleGrace` 3 s over it in a row raises one alert, and the plane must drop back under before
+   another can count. The generated-world crest is this ground-relative ceiling (a `ponytail:`
+   comment in `Site.StepCeiling`).
+5. The clock: `SmuggleCruise` 60 m/s over the route plus `SmuggleSlack` 60 s. No career HUD draws a
+   countdown (the campaign's `ObjectiveGraph.TimerRemaining` is not drawn either), so the time is
+   shown as sortie messages at the start and at 60 s left.
+6. No first wave and no flak; the whole budget a patrol held back, released by the first alert,
+   hunting the alerting plane. `SmuggleAlertCut` 0.2 per alert, `SmugglePayFloor` 0.4. Reaching the
+   drop in time wins; downing the patrol is not asked; the captain down with no relaunch loses.
+7. Co-op as the recon's: a guest regenerates the run from the spec and takes `Reached` from the
+   host's `CareerMarks`. Alerts are counted on the host only. No wire change.
+8. Briefing and debrief: A2's pins, legs and stamps, the briefing lines naming the ceiling and the
+   time, prose cells for every faction kind, and the debrief's alerts line. No hint lines.
+
+Where the build bent the brief or chose beyond it:
+- The fee factor is 1.45, not 1.5: at 1.5 a threat 3 run's band top reaches 9,000, the Hollywood act's Legends fee, and `CareerLegendsTests` holds every Legends fee above the best board offer. 1.45 stays above the assault's 1.4. no port's world lays one, the desert airfield is pinned only
+  for strikes, and Appalachia's hideouts stand on a biome no port flies. The drop is a pirate base
+  where the world has one (the plains' derelict farm camps), reached by flying through its zone; on
+  every chapter world and the desert and islands biomes it is the last drawn checkpoint
+  (a `ponytail:` comment on `Hideouts`).
+- The stream's name was picked to keep the pins: under `"board-smuggle"` seeds 3 (0.031) and 70
+  (0.069) converted. Under `"board-smuggling-run"` the lowest pinned broker first offer (seeds 3, 10,
+  51, 70, 656, 7717) draws 0.331.
+- The ceiling watch arms only once a plane has first flown under: the moored hull's trapeze and the
+  launch stand over 120 m, and a run must not open on an alert.
+- Only seated planes are watched (the host's rigs and the guests' copies). An AI wingman flies its
+  own height, so watching it would raise alerts the player cannot prevent.
+- The clock runs from the moored hull's position on a near sortie, where the flight really starts.
+- On a guest the alert's HUD line and the hunt are the host's; the guest posts its own clock lines
+  from the spec. The pay cut rides the host's `SortieResult`.
+- The 16:9 briefing page shows the prose and the slip, as for every job; the figure lines
+  (`CareerBriefing.Lines`, with the ceiling and the clock) show on the HUD at launch, beside the
+  `MAKE THE DROP` post.
+- `CareerClientDefenceTests`' even-share band now takes the even share over the jobs other than the
+  smuggling run, which is a share of the brokers' offers alone. `CareerWorldsTests` and
+  `CareerClientDefenceTests` gain `Smuggling` in their job lists.
+
+Files: `Session/Career/ContractBoard.cs`, `MissionGenerator.cs`, `MissionSpec.cs`, `CareerTunes.cs`,
+`CareerSorties.cs`, `CareerBriefing.cs`, `CareerDirector.cs`, `CareerState.cs`, `Heat.cs`,
+`Opposition.cs`, `Site.cs`, `SortieResult.cs`; `UI/Campaign/CareerDebriefPage.cs`;
+`UI/Menu/Original/CareerPoseAid.cs`; `Testing/CareerSuites.cs`; `data/career_prose.json`,
+`career_prose.py`; tests in the new `CareerSmugglingTests.cs`, `CareerFactionsTests.cs`,
+`CareerWorldsTests.cs`, `CareerClientDefenceTests.cs`; `analysis/engine-suite-weights.json`;
+`docs/architecture/Session.md`, `UI.md`, `docs/career-mode.md`, `docs/org/menu-inventory.md`.
+
+Left open: the heat step is a guess to tune; a real landing strip for the drop waits for a flown
+world that lays one; the crest ceiling on a generated world is ground-relative, and a crest height
+read across the valley is the upgrade; the 16:9 briefing slip names no figure.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Underworld brokers offer a smuggling run that raises heat and pays above the other jobs. A
 route of zones runs under a ceiling (below the crests on a generated world); climbing over it for
@@ -523,14 +617,36 @@ the time (a landing strip where the world has one), with the pay cut or the patr
 alert.
 
 **Evidence (confidence: lead-only).** Issue #472, OPEN (`gh issue view 472 --json state,title`).
-<TODO: re-verify against the code.>
+Re-verified: still open, `JobType` ended at `Recon`, and no smuggling code existed.
 
-**Approach.** A new `JobType` on A2's routes, the stunt danger zones as the route and a hidden
-detection volume. <TODO>
+**Approach.** A new `JobType` on A2's routes and B11's checkpoints, converted from a share of the
+brokers' offers on its own stream, with a ceiling watched over the whole route in place of a hidden
+detection volume, and the reserve wave as the patrol the first alert releases.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: board, generator, director, pay and the pinned seeds move together.
 
-**Verify.** <TODO>
+**Verify.** Units in `CareerSmugglingTests`: the board against `SmuggleChance` 0 over every port, 60
+seeds and five board days differs only in converted broker offers, each drawn on `SmuggleStream` and
+keeping its id, employer kind, threat, expiry, seed, world and stage, the share within 0.03 of 0.1 of
+hostable broker offers; every pinned seed's first offer keeps its job, and seed 399's is a broker's
+smuggling run; the fee factor is 1.45 and above every other job's, and a won run's heat is the
+broker's plus `HeatSmuggleWon` while a lost one's is unchanged; over 400 seeds and three threats the
+route has three or four checkpoints on the catalogue's ground, the launch `StartDistance` off the
+first, each later within reach, spaced, clear of the launch and its tail cone and nearest first; no
+targets, every plane in the reserve on `ReserveTrigger.Alert`, the budget spent there, one
+`ReachWaypoint` primary per checkpoint; `ReserveDue` holds the patrol through every other trigger
+until alerted; the clock is the route at 60 m/s plus 60 s and the briefing's first line names it;
+the alert rule (a plane never under is not watched, 2.9 s over counts nothing, 3.1 s counts one,
+staying over 30 s more counts nothing more, dropping under and 3.1 s over again counts one more); the
+pay share at 0 to 5 alerts and the fee `CompleteSortie` pays at 1 and 9 alerts; the desert, islands
+and plains biomes each host a run, the plains ending at a free hideout; the real C3 seed 399 is a
+threat 1 run from the mooring over three checkpoints with a patrol of three. `CareerFactionsTests`
+pins seed 399. The engine suite `career-smuggling` flies `--career-seed=399` three times: the patrol
+inert at the start and the clock on the HUD; the first under the ceiling through every checkpoint
+wins with no alert, every stamp MET and the full fee; the second 2.9 s over raises nothing and 4 s
+raises one alert, the patrol released with every plane's gunner on the captain, then wins at 80 %;
+the third idles past the first checkpoint, is warned a minute out and loses at the clock with the
+patrol never alerted.
 
 # Wave C, ambushes over the region's own ground
 

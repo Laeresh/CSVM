@@ -131,6 +131,31 @@ public static class MissionGenerator
     public static float HeadingTo(Vector3 from, Vector3 to) =>
         Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
 
+    /// <summary>B12: where a smuggling run on <paramref name="catalogue"/> may end, each at its flying height: its pirate bases.</summary>
+    public static IReadOnlyList<Vector3> Hideouts(SiteCatalogue catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(catalogue);
+        // ponytail: a pirate base's yard stands in for a landing strip, which no port's world lays yet. Offer a strip here once one does.
+        return catalogue.Settlements.Where(s => s.Kind == GeneratedSettlements.Base).Select(s => s.Position with { Y = s.Altitude }).ToList();
+    }
+
+    /// <summary>B12: a smuggling run's seconds: its route on the ground plane from the launch through every waypoint at
+    /// <see cref="CareerTunes.SmuggleCruise"/>, plus <see cref="CareerTunes.SmuggleSlack"/>. A near sortie launches from the moored hull.</summary>
+    public static float SmuggleClock(MissionSpec spec, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(tunes);
+        float length = 0f;
+        var from = spec.Zeppelin?.Position ?? spec.PlayerStart;
+        foreach (var p in spec.Waypoints)
+        {
+            length += Flat(p - from).Length();
+            from = p;
+        }
+
+        return (length / tunes.SmuggleCruise) + tunes.SmuggleSlack;
+    }
+
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
     /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
     /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
@@ -163,6 +188,7 @@ public static class MissionGenerator
                 : null,
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
             JobType.Recon => Recon(contract, catalogue, wingmen, tunes, draw),
+            JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }
@@ -843,48 +869,14 @@ public static class MissionGenerator
         return enemies;
     }
 
-    // ReconCheckpoints checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts
-    // StartDistance off the first drawn. Each later one lies within SiteReach of it, SiteSpacing from every other and clear of the
-    // launch; all are flown nearest first. Flak is shared over the checkpoints and the first wave over the legs. Every checkpoint
-    // is a primary, and leaving the last the final one. Null with fewer checkpoints than the least.
+    // ReconCheckpoints checkpoints (Checkpoints). Flak is shared over the checkpoints and the first wave over the legs. Every
+    // checkpoint is a primary, and leaving the last the final one. Null with fewer checkpoints than the least.
     private static MissionSpec? Recon(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).ToList();
-        var ground = catalogue.GroundCandidates.Select(c => new Vector3(c.X, c.Altitude, c.Z)).ToList();
-        int wanted = draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max);
-        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
-        var sites = new List<Vector3>();
-        var (start, heading, bearing) = (Vector3.Zero, 0f, 0f);
-        var forward = Vector2.Zero;
-        // A first checkpoint with no partner in reach is drawn again, a few times, on the same dice.
-        for (int attempt = 0; attempt < ReconAttempts && sites.Count < tunes.ReconCheckpoints.Min; attempt++)
-        {
-            sites.Clear();
-            while (sites.Count < wanted && (named.Where(Free).ToList() is { Count: > 0 } known ? known : ground.Where(Free).ToList()) is { Count: > 0 } open)
-            {
-                var p = open[draw.Range(0, open.Count - 1)];
-                sites.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
-                if (sites.Count == 1)
-                {
-                    (start, heading, bearing) = Approach(sites[0], tunes, draw);
-                    float h = Mathf.DegToRad(heading);
-                    forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
-                }
-            }
-        }
-
-        if (sites.Count < tunes.ReconCheckpoints.Min)
+        if (Checkpoints(catalogue, draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max), tunes.ReconCheckpoints.Min, Array.Empty<Vector3>(), tunes, draw)
+            is not var (route, start, heading, bearing))
         {
             return null;
-        }
-
-        var route = new List<Vector3> { sites[0] };
-        var rest = sites.Skip(1).ToList();
-        while (rest.Count > 0)
-        {
-            var near = rest.MinBy(p => Flat(p - route[^1]).LengthSquared());
-            route.Add(near);
-            rest.Remove(near);
         }
 
         int n = route.Count;
@@ -910,8 +902,87 @@ public static class MissionGenerator
         return Spec(contract, centre, start, heading, wingmen, null, OnLegs(placed, start, route, tunes), targets, objectives, ReserveTrigger.TimeElapsed, budget, tunes)
             with
         { Waypoints = route };
+    }
+
+    // B12: SmuggleCheckpoints checkpoints (Checkpoints), the last the drop: a hideout where one is free. No flak and no first wave: the
+    // whole budget is the patrol, held on the reserve's far side until the first alert. Each checkpoint is a primary.
+    private static MissionSpec? Smuggling(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (Checkpoints(catalogue, draw.Range(tunes.SmuggleCheckpoints.Min, tunes.SmuggleCheckpoints.Max), tunes.SmuggleCheckpoints.Min, Hideouts(catalogue), tunes, draw)
+            is not var (route, start, heading, bearing))
+        {
+            return null;
+        }
+
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var centre = route.Aggregate(Vector3.Zero, (sum, p) => sum + p) / route.Count;
+        var patrol = BuyAir(budget, contract, tunes, draw).Select(b => Reserve(b.Airframe, b.Skill, b.Value, centre, bearing, tunes)).ToList();
+        var objectives = Enumerable.Range(0, route.Count).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).ToList();
+        return Spec(contract, centre, start, heading, wingmen, null, patrol, new List<TargetPlacement>(), objectives, ReserveTrigger.Alert, budget, tunes)
+            with
+        { Waypoints = route };
+    }
+
+    // Wanted checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts StartDistance off
+    // the first drawn. Each later one lies within SiteReach of it, SiteSpacing from every other and clear of the launch; all are flown
+    // nearest first. With ends, one of them free is drawn after the first and flown last. Null with fewer than least.
+    private static (List<Vector3> Route, Vector3 Start, float Heading, float Bearing)? Checkpoints(SiteCatalogue catalogue, int wanted, int least,
+        IReadOnlyList<Vector3> ends, CareerTunes tunes, Draws draw)
+    {
+        var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).ToList();
+        var ground = catalogue.GroundCandidates.Select(c => new Vector3(c.X, c.Altitude, c.Z)).ToList();
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var sites = new List<Vector3>();
+        bool end = false;
+        var (start, heading, bearing) = (Vector3.Zero, 0f, 0f);
+        var forward = Vector2.Zero;
+        // A first checkpoint with no partner in reach is drawn again, a few times, on the same dice.
+        for (int attempt = 0; attempt < ReconAttempts && sites.Count < least; attempt++)
+        {
+            sites.Clear();
+            end = false;
+            while (sites.Count < wanted && (named.Where(Free).ToList() is { Count: > 0 } known ? known : ground.Where(Free).ToList()) is { Count: > 0 } open)
+            {
+                var p = open[draw.Range(0, open.Count - 1)];
+                sites.Add(Raised(p));
+                if (sites.Count == 1)
+                {
+                    (start, heading, bearing) = Approach(sites[0], tunes, draw);
+                    float h = Mathf.DegToRad(heading);
+                    forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+                    if (ends.Where(Free).ToList() is { Count: > 0 } free)
+                    {
+                        sites.Add(Raised(free[draw.Range(0, free.Count - 1)]));
+                        end = true;
+                    }
+                }
+            }
+        }
+
+        if (sites.Count < least)
+        {
+            return null;
+        }
+
+        var route = new List<Vector3> { sites[0] };
+        var rest = sites.Skip(end ? 2 : 1).ToList();
+        while (rest.Count > 0)
+        {
+            var near = rest.MinBy(p => Flat(p - route[^1]).LengthSquared());
+            route.Add(near);
+            rest.Remove(near);
+        }
+
+        if (end)
+        {
+            route.Add(sites[1]);
+        }
+
+        return (route, start, heading, bearing);
 
         static Vector2 At(Vector3 p) => new(p.X, p.Z);
+
+        Vector3 Raised(Vector3 p) => p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) };
 
         // Within reach of the first checkpoint, spaced from every one so far, and out of the launch's bubble and tail cone.
         bool Free(Vector3 p)
