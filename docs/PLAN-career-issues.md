@@ -1,0 +1,428 @@
+# Career issues: the ready backlog
+
+**ACTIVE PLAN** (written 2026-12-05). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+The open career issues that need no decision, no new data and none of the generated-world work,
+triaged from the open `backlog` issues after PLAN-career-logbook's wave F landed: four bugs, the
+travel and standing rules the user settled in the E54 verdicts, the missing prose, two economy
+features, the pad glyphs, and four co-op and Legends features. Each item cites its issue, `#N`, and
+closes it when it lands. No item was re-verified against the code in the triage: each was read from
+its issue's text and labels only, so every item's first step is to confirm the issue still holds
+(`gh issue view N --json state` and the code it names).
+
+Out of scope, each waiting on something this plan cannot supply: the decisions in #483, #484, #486,
+#487, #488, #490, #491, #492, #497, #507 and #494's look at the numbers; the art or data in #485 and
+#489; the generated-world issues (#420, #439, #449, #452, #466, #467, #476, #493, #496, #499,
+#500), which belong to the genworld branch; #470 until the genworld branch says whether its sortie
+flak battery covers it; #505's chart map prototype and #473's rescue job, each its own plan.
+
+## Milestone goal
+
+- The co-op guest no longer starts on the captain, a borrowed zeppelin shows one mesh per part, the
+  pause menu silences a paused game, and the refit draws no stray frame.
+- Trip ambushes follow the user's rule, planes carry a trader's markup, abandoning costs standing,
+  and an ambush strikes during the trip.
+- Base defences and ambushes have their story; pirate gangs hire more often.
+- REARM buys short loads, a port sells its cheap goods, and the logbook shows its pad glyphs.
+- A downed co-op player can watch freely, a guest sees the full debrief and picks a seat, and a
+  Legends briefing plays its narration.
+
+**No new career mechanic beyond what an issue states.** An item that grows a question the issue does
+not answer stops and asks; the answer becomes a Decisions row.
+
+## Decisions (2026-12-05)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | How are trip ambushes ruled (#502)? | **A 2-week cooldown after an ambush, the base chance halved, each pirate gang hostile to the player adding its share.** The user's choice in the E54 grilling. |
+| 2 | What is the trader's markup random per (#503)? | **Per port, per week**, drawn when the port's stock refreshes. |
+| 3 | What does the markup apply to (#503)? | **Planes only** (AIRCRAFT BUY); every other price and every sale is unchanged. |
+| 4 | What does abandoning a contract cost (#504)? | **Standing with its employer worth half of what success would have gained.** |
+| 5 | How does this plan run? | **Orchestrated**: per-item agents in their own worktrees off the plan branch, two at a time, the orchestrator reviewing, squashing and landing through Land.ps1 at the end. |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, bugs
+
+1. ☐ Co-op: the guest starts in its wingman slot, not on the captain (#479)
+2. ☐ A borrowed zeppelin shows one mesh per part on every mission (#469)
+3. ☐ The pause menu pauses the game's sound (#506)
+4. ☐ The refit blueprint draws no stray frame on a colour change (#475)
+
+### Wave B, travel and standing
+
+11. ☐ Trip ambush rules: a cooldown and hostile gangs (#502)
+12. ☐ A trader's markup on planes (#503)
+13. ☐ Abandoning a contract costs standing (#504)
+14. ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
+
+### Wave C, prose and tuning
+
+21. ☐ Prose for base defences and ambushes (#468, #508)
+22. ☐ Pirate gangs as employers more often (#478)
+
+### Wave D, flight check, market and glyphs
+
+31. ☐ REARM buys what the chosen loads are short of (#462)
+32. ☐ A port sells its cheap goods (#465)
+33. ☐ Controller glyphs for the logbook's tab and filter commands (#463)
+
+### Wave E, co-op and Legends
+
+41. ☐ A downed co-op player with no relaunch gets a free camera (#480)
+42. ☐ The co-op guest sees the full debrief (#481)
+43. ☐ The co-op guest picks which AI wingman's seat it takes (#482)
+44. ☐ A Legends briefing plays its narration and timed reveal (#474)
+
+## Dependency and parallelism notes
+
+Waves run in order, two agents at a time. Within a wave: A1 and A2 both touch the sortie set-up
+(`CareerDirector`, the borrowed movers); run A1 beside A3 or A4, not beside A2. B11 and B14 both edit
+the trip (`CareerTravel`, the Chart's travel); B14 runs after B11. B12 and B13 are independent of each
+other and of B11. C21 edits `career_prose.json` only. D31 and D32 both touch `Market`; run D31 beside
+D33, then D32. E41 to E43 all touch the co-op session (`CareerSortieHost`, the guest pages); run
+them one at a time, E44 beside any of them. <TODO: each agent names the files it owns once it has
+read the code; the orchestrator re-checks contention before pairing.>
+
+---
+
+# Wave A, bugs
+
+## A1 ☐ Co-op: the guest starts in its wingman slot, not on the captain (#479)
+
+**Goal.** In a co-op career sortie every human seat starts at its own point, so no plane collides with
+another at the release.
+
+**Evidence (confidence: lead-only).** #479: in the host log of a cargo raid, both human seats spawn
+at the same position and heading; `CareerDirector.SeatGuests` (CareerDirector.cs:1078, per the issue)
+warps each guest to its wingman slot afterwards on every machine, yet the host's copy of the guest
+was on the captain's spot at the release, and the captain crashed into it at 0.0 s.
+
+**Approach.** Find which copy keeps the captain's point (the host's copy of the guest, per the log)
+and give the guest's plane its wingman slot before the first frame on every machine, from the slot
+the seat already names. <TODO: confirm in the code whether the spawn or the warp is at fault.>
+
+**Model recommendation.** high: a network ordering fault across machines.
+
+**Verify.** A loopback co-op career test starts a sortie with one guest and checks the two human
+planes' positions differ by at least the wingman spacing on the first frame on both machines.
+
+**⚠ Traps.** Three of four launches in the reporting log survived, so a single green launch proves
+nothing; the test must read positions, not wait for a crash.
+
+## A2 ☐ A borrowed zeppelin shows one mesh per part on every mission (#469)
+
+**Goal.** A zeppelin a career sortie borrows from another mission draws its healthy meshes only, on
+every chapter.
+
+**Evidence (confidence: lead-only).** #469: a C4 client defence borrows `cargozep2` from M05 into
+IA1, which never loads M05's reset states, so the burnt panels, broken crane and story pods show
+beside the healthy hull. The fault has turned up on other sorties; the issue asks for one generic fix.
+
+**Approach.** When a sortie borrows a hull, apply its own mission's reset states (or the equivalent
+hide list) to it, in the one place every borrowed hull passes through. <TODO: find that place and
+whether the reset states can be read without loading the whole mission.>
+
+**Model recommendation.** high: a fix across every chapter's borrowed hulls.
+
+**Verify.** A suite places every hull the career borrows, on every chapter that lends one, and checks
+no destroyed-state mesh is visible at the start; the C4 client defence capture before and after.
+
+**⚠ Traps.** Do not fix C4's `cargozep2` alone: the issue asks for the generic fix.
+
+## A3 ☐ The pause menu pauses the game's sound (#506)
+
+**Goal.** Opening the pause menu over a paused game silences the game's sound until it resumes; the
+menu's own sounds play; in multiplayer, where the game runs on, its sound runs on.
+
+**Evidence (confidence: lead-only).** #506, from the user's E54 note 4.
+
+**Approach.** Pause the game's audio buses (or its players) where the pause menu pauses the tree, and
+leave them when the session does not pause. <TODO: find where the pause menu pauses the game.>
+
+**Model recommendation.** medium.
+
+**Verify.** A test opens the pause menu in a single-player mission and in a loopback multiplayer
+session and checks the game buses' state in each.
+
+**⚠ Traps.** The engine loop, radio and music may live on different buses; check each one stops.
+
+## A4 ☐ The refit blueprint draws no stray frame on a colour change (#475)
+
+**Goal.** A colour change on the refit redraws the blueprint with no frame showing the armour readout
+or another layer at its upper left.
+
+**Evidence (confidence: lead-only).** #475, seen at the controls before PLAN-career-logbook F68
+rebuilt the refit's paint page; it may no longer happen.
+
+**Approach.** First reproduce on the current build (step the page through a colour change and compare
+each frame's layers); close the issue with that evidence if it is gone, else fix what draws.
+
+**Model recommendation.** medium.
+
+**Verify.** The test the issue names: every frame of a colour change composes the same layers as the
+settled page.
+
+**⚠ Traps.** A gone symptom after F68 is a valid close; record the frames that show it.
+
+# Wave B, travel and standing
+
+## B11 ☐ Trip ambush rules: a cooldown and hostile gangs (#502)
+
+**Goal.** Trip ambushes follow Decisions row 1: a 2-week cooldown, the base chance halved, each
+hostile pirate gang adding its share.
+
+**Evidence (confidence: lead-only).** #502; `CareerTunes.AmbushChance` 0.15 and
+`AmbushChancePerThreatFloor` 0.05, `CareerTravel.AmbushChance` and `Ambushed` (read in this
+session's grilling).
+
+**Approach.** Keep the roll on its own `ambush-` dice stream; add the cooldown from the last
+ambush's day, halve the base, add a per-hostile-gang share from the standing tiers. The shares are
+tunes, flagged for the user.
+
+**Model recommendation.** medium.
+
+**Verify.** A test over many careers: no two ambushes inside the cooldown, a fresh career rarely
+ambushed, one hostile to several gangs often; no other dice draw moves.
+
+**⚠ Traps.** The hunters' separate ambush chance (`HuntedAmbushChance`) is its own roll; say whether
+the cooldown covers it. <TODO: the user did not say.>
+
+## B12 ☐ A trader's markup on planes (#503)
+
+**Goal.** AIRCRAFT BUY prices carry a markup between 20 % and 40 %, drawn per port per week, on
+planes only (Decisions rows 2 and 3).
+
+**Evidence (confidence: lead-only).** #503, from the user's E54 step 6 verdict.
+
+**Approach.** Draw the markup on its own dice stream keyed by port and week; apply it where AIRCRAFT
+BUY prices a plane; show it on the AIRCRAFT page.
+
+**Model recommendation.** medium.
+
+**Verify.** A test: the same port and week draw the same markup, ports and weeks differ inside the
+band, no other price or draw moves.
+
+**⚠ Traps.** Used planes and prizes: say whether the markup applies to them. <TODO: the user said
+planes only, not which offers.>
+
+## B13 ☐ Abandoning a contract costs standing (#504)
+
+**Goal.** ABANDON lowers the standing with the contract's employer by half of what flying it
+successfully would have gained (Decisions row 4).
+
+**Evidence (confidence: lead-only).** #504, from the user's E54 note 3.
+
+**Approach.** Where ABANDON drops the contract, apply half the contract's success standing gain as a
+loss to its employer, and record it where the standing page or the ledger shows it.
+
+**Model recommendation.** medium.
+
+**Verify.** A test: abandoning moves the employer's standing down by half the success gain and
+nothing else.
+
+**⚠ Traps.** A contract with no employer standing (a base defence, an event) has nothing to lose.
+
+## B14 ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
+
+**Goal.** An ambushed trip stops the chart's travel animation where the raiders strike, the fight
+flies from there with no port page reachable, and CONTINUE TRAVEL finishes the trip.
+
+**Evidence (confidence: lead-only).** #501, from the user's E54 step 2 verdict.
+
+**Approach.** Settle where in the trip the ambush strikes; hold the travel motion there; offer the
+fight on the moored note's place; after the debrief, CONTINUE TRAVEL resumes the motion and the
+arrival. The crossing (C21) and overland (C22) worlds are unchanged. <TODO: where the trip stands in
+the save while paused.>
+
+**Model recommendation.** high: a new state in the trip and the save.
+
+**Verify.** Logbook tests: an ambushed trip pauses, no port page opens, CONTINUE TRAVEL arrives; a
+save made mid-trip reloads paused; captures of the paused chart.
+
+**⚠ Traps.** Runs after B11, which changes the same roll.
+
+# Wave C, prose and tuning
+
+## C21 ☐ Prose for base defences and ambushes (#468, #508)
+
+**Goal.** A base defence's and each ambush's briefing opens with a story in the contract stories'
+tone, naming the raiding gang and where it struck.
+
+**Evidence (confidence: lead-only).** #468: `career_prose.json` has neither `jobs.Defence` nor
+`events.BaseDefence`, so `CareerProse.Story` returns null and the briefing falls back to the old
+detail lines. #508 asks the same for the crossing and overland ambushes.
+
+**Approach.** Write the cells through `career_prose.py` for the base defence, the crossing ambush and
+the overland ambush; check the briefing no longer falls back.
+
+**Model recommendation.** medium.
+
+**Verify.** A test that each ambush kind's briefing reads a story; captures of the three briefings.
+
+**⚠ Traps.** PLAN-career-logbook F72 changed the briefing slip (Employer, Target, numbered
+objectives); read its Landed text first.
+
+## C22 ☐ Pirate gangs as employers more often (#478)
+
+**Goal.** Pirate gangs hire the player's gang noticeably more often.
+
+**Evidence (confidence: lead-only).** #478: `ContractBoard` draws `EmployerKind` evenly from Nation,
+Corporation, Militia and Broker (ContractBoard.cs:230, per the issue); a gang employs only under
+Militia and Broker.
+
+**Approach.** <TODO: the issue's "Done when" was not read in the triage; read it and follow it.>
+
+**Model recommendation.** medium.
+
+**Verify.** A board census over many seeds before and after, gang employers' share named.
+
+**⚠ Traps.** A change to the employer draw moves every pinned board seed; say which pins move and
+re-pin only by design.
+
+# Wave D, flight check, market and glyphs
+
+## D31 ☐ REARM buys what the chosen loads are short of (#462)
+
+**Goal.** One press on the flight check buys from the moored port's shelf exactly the packages the
+seats' chosen loads lack, showing the cost before the press and naming what cannot be covered.
+
+**Evidence (confidence: lead-only).** #462; purchases go through `Market` (`BuyPrice`, the ledger
+category, the shelf stock), never a second price rule.
+
+**Approach.** Compute the shortfall from the seats' chosen gun kinds and racks against the hold, price
+it through `Market`, buy what the shelf and the cash cover.
+
+**Model recommendation.** medium.
+
+**Verify.** Tests: a short hold is filled exactly, a short shelf or purse names the line and buys the
+rest, the ledger records it as a Market buy.
+
+**⚠ Traps.** PLAN-career-logbook C38 sells in packages; buy whole packages.
+
+## D32 ☐ A port sells its cheap goods (#465)
+
+**Goal.** A port's market sells its cheap goods by the crate, so a cargo run between a cheap and a
+dear port pays.
+
+**Evidence (confidence: lead-only).** #465: crates reach the hold only from captured hulls; each
+port's cheap and dear goods (`career_ports.json`, `Cargo.cs`) set only a sale price.
+
+**Approach.** Offer the port's cheap goods with a price and a stock limit; bought crates take hold
+space and sell anywhere by that port's price; the Market page shows them beside the hold.
+
+**Model recommendation.** medium.
+
+**Verify.** Tests: a buy and a sale at a dear port gain money, stock limits hold, saves keep crates.
+
+**⚠ Traps.** The stock limit per visit or per day is a tune; flag it.
+
+## D33 ☐ Controller glyphs for the logbook's tab and filter commands (#463)
+
+**Goal.** The tab rail shows LB and RB at its ends, and the Market's filter tabs LT and RT, as
+controller glyphs for the seat's device.
+
+**Evidence (confidence: lead-only).** #463: `ControlGlyphs` and `MenuInput.Hint` exist; the logbook
+does not use them.
+
+**Approach.** Draw the glyphs through `MenuInput.Hint` so a keyboard seat sees its keys and a seat
+with no binding sees none.
+
+**Model recommendation.** medium.
+
+**Verify.** A test of the rail's glyphs for a pad seat and a keyboard seat; a capture.
+
+**⚠ Traps.** No hint lines on career screens: glyphs only, no sentences.
+
+# Wave E, co-op and Legends
+
+## E41 ☐ A downed co-op player with no relaunch gets a free camera (#480)
+
+**Goal.** A downed co-op player with no relaunch can switch to a free camera and back to following a
+plane; the camera sends nothing to the host.
+
+**Evidence (confidence: lead-only).** #480.
+
+**Approach.** <TODO: find the follow view a downed player gets today and the free camera the engine
+already has.>
+
+**Model recommendation.** medium.
+
+**Verify.** The loopback co-op test the issue names: the guest is downed, its free camera moves, the
+sortie runs on unchanged on both machines.
+
+**⚠ Traps.** The camera must not reach the sortie's state.
+
+## E42 ☐ The co-op guest sees the full debrief (#481)
+
+**Goal.** Each guest sees the host's debrief with its own plane and kills marked, and cannot act on
+it.
+
+**Evidence (confidence: lead-only).** #481; phase 6 decision 13 gave a guest a short result.
+
+**Approach.** Send the host's settled result to the guests and compose the debrief from it on the
+guest; the hangar, market and crew stay the host's.
+
+**Model recommendation.** high: a new message on the co-op protocol.
+
+**Verify.** The loopback test the issue names: the guest's debrief lines match the host's.
+
+**⚠ Traps.** A protocol change; check the version handshake.
+
+## E43 ☐ The co-op guest picks which AI wingman's seat it takes (#482)
+
+**Goal.** Before launch a guest picks one of the AI wingmen's seats in the co-op lobby; the host sees
+and can override it.
+
+**Evidence (confidence: lead-only).** #482; phase 6 decision 11 had the host assign it.
+
+**Approach.** <TODO: find the co-op lobby's seat list and the flight order it reads.>
+
+**Model recommendation.** high.
+
+**Verify.** The loopback test the issue names: a pick reaches the host and launches the guest in that
+seat; two guests cannot take one seat.
+
+**⚠ Traps.** Runs after E42 (both touch the co-op messages).
+
+## E44 ☐ A Legends briefing plays its narration and timed reveal (#474)
+
+**Goal.** A Legends mission's briefing in the career plays the original's timed reveal and narration
+on the sortie window, can be replayed, and stops when the page is left.
+
+**Evidence (confidence: lead-only).** #474: the career shows the reveal's end state
+(`CareerSortieBriefing.ComposeStory`); the story campaign plays it (`CampaignBriefingPage.NarrationWav`,
+`NarrationStarts`).
+
+**Approach.** Reuse the campaign briefing's timeline and narration on the career's sortie window.
+
+**Model recommendation.** medium.
+
+**Verify.** The test the issue names; a capture mid-reveal.
+
+**⚠ Traps.** Leaving the page must stop the narration.
