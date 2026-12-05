@@ -115,6 +115,11 @@ sky in this plan.
 | 47 | The hazy afternoon, second round | **One more change:** "River: more sparkle toward the sun". The yellow-green meadows and the dome's painted clouds were offered for change and not picked, so they stand |
 | 48 | The river's sparkle band, third round | **Pass, land the sky.** Whether the fine sparkles shimmer in motion is checked at the controls in the closing batch |
 | 49 | The biome's own effect set | **Pass, land it.** A smaller blast flash, differing columns in a burning row and a calmer fireball under original graphics were offered and not picked. Everything in motion is checked at the controls in the closing batch |
+| 50 | The rail's follow-ups (B25) | **Pass, close the item.** The bent Plains line, the line through the map edge, the siding turnouts and the bed's patches are accepted from the stills |
+| 51 | The sandstone's look (B24) | **Pass with a follow-up.** "why is the resolution of the seams so much lower then the rest of the textures?": the talus was drawn at the ground's 256 m repeat beside rock at 48 m. Drawn at the rock's repeat the user called it "Better. Can we bring the colors closer? it has hard edges": the talus's colours move toward the rock's and its outline fades in place of a hard cut |
+| 52 | The morning mist (D10) | **Not yet.** "Reduce the fogs strength. Try to reduce the rectangles they are very visible." The mist thins, and the ground's rectangles seen through it are found and reduced |
+| 53 | The vegetation along the creeks | A new item (C26): "the vegetation around creeks is very jagged, need to smooth that" |
+| 54 | When the branch lands on main | After the look verdicts, through `Land.ps1` |
 
 ## ⚠ Read this before implementing anything
 
@@ -228,12 +233,13 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 6. ☑ The rail line
 23. ☑ A rail across the Plains and the desert
 24. ◐ The sandstone's look: soft edges, talus and ledges
-25. ◐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
+25. ☑ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
 
 ### Wave C, the forest
 
 7. ☑ Tree models for an early-autumn forest
 8. ☑ The forest cover, and the cut-over slopes
+26. ☐ The creek-side vegetation's jagged outline
 
 ### Wave D, the atmosphere
 
@@ -851,7 +857,7 @@ rock with the benches held, and the map's stretch at 2.25 or less. The solved he
 biome's seeds 1 and 2 hash as before.
 
 **Open.**
-- The user has judged none of it. The pictures are `gap.jpg`, `flank.jpg`, `close.jpg`, `talus.jpg`
+- The user passed it with a follow-up (decision 51): the talus at the rock's repeat, its colours nearer the rock's and a soft outline, which is in work. The pictures are `gap.jpg`, `flank.jpg`, `close.jpg`, `talus.jpg`
   and `original.jpg`, with the earlier rounds beside them.
 - The rock under Enhanced is olive and fairly dark, not pale sandstone; the rock picture itself was
   not retuned.
@@ -875,9 +881,9 @@ cut out by alpha.
 **⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it. The
 forest's rock margin reads where rock stands, so a changed rock mask moves trees. Rock
 steepness was passed as it is (decision 22); this item changes the look, not the land.
-## B25 ◐ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
+## B25 ☑ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
 
-**Landed, the user's verdict owed.** The four parts of decision 42 are built on all three railed biomes.
+**Landed.** The four parts of decision 42 are built on all three railed biomes, and the user passed them (decision 50).
 - **The Plains' line bends.** A profile's new key `rail_bends` (the Plains 3, every other profile 0)
   gives a straight course two or three seeded waypoints on alternate sides, each moved to cheaper
   ground within 500 m. The bent course is kept only when every curve holds `rail_radius` and it needs
@@ -922,8 +928,6 @@ Career's pins pass unchanged. On this biome's seeds 1 and 2 every rail point of 
 its place and height, and every moved height sample lies within 250 m of the rail.
 
 **Open.**
-- The user has judged none of the four parts. The pictures are `edge.jpg`, `siding.jpg`, `bend.jpg`
-  and `patches.jpg`.
 - A turnout is small from 50 m and hard to make out in the stills.
 - At the grid's edge the line ends on a visible earthwork end face (desert 17 from the side).
 - The desert lays a rail on 35 of 60 worlds and the desert coast on 18, both under two in three.
@@ -1135,6 +1139,27 @@ a line, a pad, a building or in water.
 never a quad edge. A layer faded at one distance shows as a stripe; fade tree by tree across a band.
 Subagent captures of forest in one frame may miss streamed cells; confirm in a live launch.
 
+## C26 ☐ The creek-side vegetation's jagged outline
+
+**Goal.** The trees and brush along a creek follow its course as a soft, irregular band. The user: "the
+vegetation around creeks is very jagged, need to smooth that" (decision 53).
+
+**Evidence (confidence: lead-only).** The user saw it in the stills sent for D10. <TODO: which pose, and
+whether the jag is the riparian cover's outline following the 64 m quads, the creek's own polyline, or
+trees placed per cell>
+
+**Approach.** <TODO: find where the creek-side cover is decided (`ForestCover` and the line layer's creeks)
+and why its outline steps; C8's rule applies, an edge is a noise field and never a quad edge>
+
+**Model recommendation.** high.
+
+**Verify.** A montage of two creeks from 150 m and from 40 m, before and after, under Extreme and Off and
+under original graphics; no tree in water or on a line; the other biomes byte-identical; the user's verdict.
+
+**
+⚠
+ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it.
+
 # Wave D, the atmosphere
 
 ## D9 ☑ A biome's own sky and light: the hazy afternoon
@@ -1265,8 +1290,8 @@ same state for the same seed, and that a chapter and the other three biomes get 
 flown under `--sky=mist` for 3,600 frames logs its sky and no error.
 
 **Open.**
-- The user has judged none of it. The pictures are `above.jpg`, `inside.jpg`, `gap.jpg`, `top.jpg`,
-  `pairs.jpg` and `original_before_after.jpg`.
+- The user's verdict is not yet (decision 52): the mist is too strong, and the ground's rectangles seen
+  through it are very visible. Both are in work.
 - The morning light reads cool grey-blue; a warmer low sun on the crests was the goal's wording and
   was not tuned for.
 - From above, the ground's own colour patches show through thin mist as faint rectangles, more under
