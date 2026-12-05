@@ -193,13 +193,13 @@ sit in the retail build has been read and holds none:
   none of them can lift a distant voice.
 
 The distance itself is the bit-hack square root at `0x00597dac`, which reads long rather than short
-between powers of four, so it cannot add reach either. CSVM nevertheless ships a factor of **2.5**
-on both radii and on the cull that follows them (`SoundFalloff.ShippedRangeScale`, overridden by
-`--sound-range-scale=`, `docs/cli.md`): at the authored radii the world emitters, the C1 police
-siren and the track train among them, are heard from far closer in than the original's are at the
-controls, and 2.5 is the reach that matched. Nothing above stands behind that factor, so it is a
-remake-only departure; `--sound-range-scale=1` reads the radii as authored, which is what the
-suites pinning this law read at.
+between powers of four, so it cannot add reach either. CSVM reads the radii as authored by
+default. One global tuning factor multiplies both radii and the cull that follows them on every
+positional path (`SoundFalloff.RangeScale`, default `SoundFalloff.DefaultRangeScale` 1):
+`config.json`'s `sound.rangeScale` sets it, `--sound-range-scale=` wins over that
+(`docs/cli.md`), and the `sound` log prints the factor a run played at. The per-sound `range`
+factors of a pack override and of `config.json` ([sound packs](#sound-packs)) multiply a single
+definition's radii beneath it.
 
 ⚠ **`VOLUME` converts on the same ten-decibels-per-doubling scale, not the usual `20 log10`.**
 `FUN_00593620` returns 0 at or above 1, `-10000` at or below `2^-10`, and `1000 log2(gain)`
@@ -236,6 +236,43 @@ Each plane def names its own engine loop via `engine_sound` / `cockpit_engine_so
 install-wide), not a second loop blended over it; the entry's two floats are a pitch-multiplier
 range drawn once per swap. See vehicle.md.
 
+### A weapon's own sounds
+
+A weapon's `FIRE` and `IMPACT` `SOUND` bindings play through the same play entry as a world
+one-shot, at a call gain of 1.0 and at a world point, so their level is the definition's own
+`VOLUME` plus the distance bands above, with no weapon factor on top. ⚠ The `FLYOUT` binding's
+call site (a bomb's whistle, a torpedo's run) is not decoded; the remake plays it by the same rule.
+
+- **Launch.** The projectile spawn `FUN_005aef40` plays the `FIRE` row's sound (weapon `+0xc4`
+  indexed by `+0xe8`) as `FUN_00593b80(def, 1.0, round position, 0)` (the push of `0x3f800000`
+  beside the call), the position being the round's own launch point.
+- **Impact.** `FUN_005ad100` picks one of the row's sounds by `rand()` and calls
+  `FUN_00593b80(def, gain, hit point, 0)` at `0x005ad14e`, the hit point being the hit record
+  `+0x0c`; its caller `FUN_005ac7a0` passes the gain `1.0` (`0x005ac91f`).
+- **The play entry.** `FUN_00593b80` multiplies the definition's `VOLUME` (`+0x18`) by the category
+  level and by that gain and hands the product, with the position, to `FUN_00593680`, which converts
+  it on the `VOLUME` scale (`FUN_00593620`) and passes both to `FUN_00593840`. From there a positional
+  definition takes the bands above and a definition without `3D` takes no distance term at all.
+
+`ProjectilePool.OneShotGainDb` is that rule: `SoundFalloff.VolumeDb(VOLUME)`, plus
+`SoundFalloff.AttenuationDb` at the session's range scale for a `3D` definition, plus the
+splitscreen share. The distance is to the nearest human pilot, not the camera. ⚠ The pool's players
+are flat, so no pan is applied. Every weapon one-shot the shipped data binds carries `3D` and
+`RANGE` and no `VOLUME`, so each plays at 0 dB inside its shelf, which is the original's level.
+Past the shelf the level follows the bands at the session's range scale. At the default of 1, the
+original's, before the category level, in decibels:
+
+| Sound, `RANGE` | distance | level |
+|---|---|---|
+| `snd_missile_sm` launch, `[200, 1000]` | 600 m | -20.0 |
+| `snd_missile_sm` launch, `[200, 1000]` | 1000 m | -30.0 |
+| `snd_missile_explode` burst, `[1000, 2600]` | 2000 m | -23.2 |
+| `snd_exp_hit*` burst, `[600, 2400]` | 1000 m | -8.3 |
+| `snd_grnd_bullet` gun hit, `[80, 800]` | 300 m | -12.9 |
+| `snd_grnd_bullet` gun hit, `[80, 800]` | 600 m | -25.3 |
+| `snd_ricochet*`, `[20, 200]` | 150 m | -25.3 |
+| `snd_ricochet*`, `[20, 200]` | 300 m | silent |
+
 ### The whole level path, retail against the remake
 
 The two builds run the same curve under different mixers. Read end to end, from the definition's
@@ -252,16 +289,15 @@ and the only divergence that favours the retail build is three of those.
 | write | `IDirectSoundBuffer::SetVolume`, vtable `+0x3c`, floored at `-10000` | `AudioStreamPlayer3D.VolumeDb`, the level at the listener while the attenuation model is `Disabled` and `MaxDistance` is 0 |
 | stereo | `SetPan`, vtable `+0x40`, `1600 x (offset . listener right axis) / dist` (`0x00597df8`, scale at `0x00609428`): the FAR channel loses up to 16 dB and the near one loses nothing, so a voice dead ahead drives both channels at the level above | the engine's own stereo law, cosine of half the azimuth at `panning_strength` 1, which is constant power: both channels 3.01 dB down dead ahead and astern, the near channel at the full level abeam and the far one silent |
 
-⚠ **No term in that chain is worth the reach the shipped 2.5 factor buys, so it stands as a
-remake-only departure rather than a ported constant.** The police siren
+⚠ **No term in that chain changes the reach, so the default range scale is 1.** The police siren
 (`RANGE [200, 1200]`, no `VOLUME` key) with both mixers at their maximum, in decibels at the near
 channel:
 
-| distance | retail | CSVM at 1, dead ahead | CSVM at 1, abeam | CSVM at the shipped 2.5 |
-|---|---|---|---|---|
-| 250 m, inside the shelf | 0.00 | -3.01 | 0.00 | 0.00 |
-| 700 m, mid band | -20.00 | -23.01 | -20.00 | 0.00 |
-| 1200 m, the audible radius | -30.00 | -33.01 | -30.00 | -11.63 |
+| distance | retail | CSVM, dead ahead | CSVM, abeam |
+|---|---|---|---|
+| 250 m, inside the shelf | 0.00 | -3.01 | 0.00 |
+| 700 m, mid band | -20.00 | -23.01 | -20.00 |
+| 1200 m, the audible radius | -30.00 | -33.01 | -30.00 |
 
 At the shipped levels instead (retail `SfxVolume` 0.5, CSVM `Effects` 50 under `Master` 100) the
 retail column reads -10.00, -30.00 and -40.00 against -9.03, -29.03 and -39.03 dead ahead, because
@@ -269,8 +305,7 @@ the two option curves differ: the retail slider converts on the `VOLUME` scale a
 Godot's `20 log10`, so the same slider position stands 3.98 dB louder here. The train
 (`RANGE [600, 1200]`) reads the same offsets at 650, 900 and 1200 m, the law and both mixers being
 shared. So the measured spread over the whole chain is 3.01 dB against the remake and 3.98 dB for
-it, where scaling the radii by 2.5 is worth up to 20 dB inside the band and moves the cull from
-1320 m to 3300 m. ⚠ The one number not measured here is the decoded PCM amplitude against what
+it. ⚠ The one number not measured here is the decoded PCM amplitude against what
 DirectSound gets from the same archive: both builds read `soundsh`, whose `PLAYBACK_FORMAT HIGH` is
 the 22050/16/1 the reader produces, and `WavFile` applies no gain of its own, but the samples have
 not been compared.
@@ -438,8 +473,10 @@ miss, a ground target, a friendly aircraft or a bot seat's round. Only a seat fl
 that resolves the strike carries a mix to play it on. A network guest's strike on an AI aircraft is
 resolved on the host (`Session/World/NetWorldLink.cs` routes it there), where the guest's seat has
 no mix, so a guest hears no confirm on AI aircraft. The
-guns' own `player` impact rows bind no sound ([../org/weaponImpact.md](../org/weaponImpact.md)), so
-the original is silent there. A field the file leaves out, or carries out of range, reads Original
+original has no confirm cue. Its guns' own `player` impact rows bind `bullet_hit_sg` (`wep_23`,
+`wep_29`, `wep_30` to `wep_73`, `wep_130` to `wep_170`; `wep_00` to `wep_04` and `wep_13` leave the
+slot null), a ricochet played at the struck aircraft with `RANGE [20, 200]`, so a gunner past its cull
+(220 m at the authored radii) hears nothing of the hit. A field the file leaves out, or carries out of range, reads Original
 Sound's value and is logged; the reader lays a file over any baseline, so an override file can
 carry only the fields it changes.
 

@@ -505,11 +505,19 @@ public partial class Launcher : Node3D
         // rule the saved graphics word below follows; SavedLevels owns that drop.
         var savedMix = AudioMix.SavedLevels(_spec.Det);
         AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
-        // Logged on every launch, not only when a flag moved it. The shipped factor is a remake-only
-        // rule over the decoded radii, so a run's record has to say what reach it played at.
-        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale);
-        string rangeVia = Mech3.SoundFalloff.RangeScale == Mech3.SoundFalloff.ShippedRangeScale
-            ? "shipped" : "--sound-range-scale";
+        // Logged on every launch, not only when a flag moved it, so a run's record says what reach
+        // it played at. The flag wins over config.json's key.
+        float configScale = Config.GetFloat("sound.rangeScale", float.NaN);
+        bool configUsable = configScale > 0f;
+        if (_spec.Host.SoundRangeScale == null && !float.IsNaN(configScale) && !configUsable)
+        {
+            Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
+        }
+
+        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
+            ?? (configUsable ? configScale : Mech3.SoundFalloff.DefaultRangeScale));
+        string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
+            : configUsable ? "config.json sound.rangeScale" : "default";
         Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
         // The haptics toggle, read under the same rule and defaulting ON where nothing is saved.
         // ⚠ A deterministic run never rumbles. A golden sweep or a scripted probe must not reach

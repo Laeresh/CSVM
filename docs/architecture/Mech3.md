@@ -706,9 +706,9 @@ pair and its `VOLUME` come to in decibels. `AttenuationDb` is the distance term 
 the linear-gain conversion (ten decibels per doubling, not `20 log10`), `GainDb` the sum with the
 silence floor. No Godot attenuation model expresses the shape, since the ramp is measured from the
 full-volume radius. `SessionGainDb` is what the play paths call: the law at `RangeScale`, the one
-piece of state here, shipping at the remake-only `ShippedRangeScale` (`--sound-range-scale=`). The
+piece of state here, `DefaultRangeScale` (1) unless `--sound-range-scale=` or `sound.rangeScale` sets it. The
 decode and its addresses are [../formats/sounds.md](../formats/sounds.md). Callers: `WorldSounds`,
-`Flight/Audio/GunVoice.cs`, `Flight/Ai/AiWeaponAudio.cs`.
+`Flight/Audio/GunVoice.cs`, `Flight/Ai/AiWeaponAudio.cs`, `Flight/Weapons/Projectile.cs`.
 
 ## src/Mech3/WorldLights.cs
 Packs the `LIGHT_STATE` point lights, each as colour times ambient + diffuse, into the 2xN texture (`csky_light_data`,
