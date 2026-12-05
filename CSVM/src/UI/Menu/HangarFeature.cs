@@ -272,6 +272,108 @@ public sealed class HangarFeature : IMenuFeature
         }
     }
 
+    /// <summary>The paint patterns <paramref name="airframe"/> may wear, as <see cref="WearablePatterns()"/>; the career's
+    /// refit offers the same list.</summary>
+    public static IReadOnlyList<int> WearablePatterns(int airframe)
+    {
+        var roster = new List<int>();
+        for (int pattern = 0; pattern < HangarPaintTables.PatternCount; pattern++)
+        {
+            if (HangarPaintTables.Default.Available(pattern, airframe))
+            {
+                roster.Add(pattern);
+            }
+        }
+
+        return roster;
+    }
+
+    /// <summary><see cref="SetPattern(int)"/> on <paramref name="plane"/>, the paint tab's rule for any build.</summary>
+    public static bool SetPattern(CustomPlaneDef plane, int pattern)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        if (plane.PaintPattern == pattern)
+        {
+            return false;
+        }
+
+        plane.LoadPatternDefaults(pattern);
+        return true;
+    }
+
+    /// <summary><see cref="SetColour(int, int)"/> on <paramref name="plane"/>.</summary>
+    public static bool SetColour(CustomPlaneDef plane, int slot, int colour)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        if (slot < 0 || slot >= HangarPaintTables.Slots || plane.PaintColours[slot] == colour)
+        {
+            return false;
+        }
+
+        plane.SetPaintColour(slot, colour);
+        return true;
+    }
+
+    /// <summary><see cref="SetShade(int, int)"/> on <paramref name="plane"/>.</summary>
+    public static bool SetShade(CustomPlaneDef plane, int slot, int shade)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        if (slot < 0 || slot >= HangarPaintTables.Slots)
+        {
+            return false;
+        }
+
+        int count = Math.Max(1, HangarPaintTables.Default.ShadeCount(plane.PaintColours[slot]));
+        int next = Math.Clamp(shade, 0, count - 1);
+        if (plane.PaintShades[slot] == next)
+        {
+            return false;
+        }
+
+        plane.PaintShades[slot] = next;
+        return true;
+    }
+
+    /// <summary><see cref="SetDecal(int, int)"/> on <paramref name="plane"/>.</summary>
+    public static bool SetDecal(CustomPlaneDef plane, int slot, int decal)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        int next = Math.Clamp(decal, 0, HangarPaintTables.DecalCount - 1);
+        if (Decal(plane, slot) == next)
+        {
+            return false;
+        }
+
+        switch (slot)
+        {
+            case 0: plane.NoseDecal = next; break;
+            case 1: plane.TailDecal = next; break;
+            default: plane.WingDecal = next; break;
+        }
+
+        return true;
+    }
+
+    /// <summary><see cref="Decal(int)"/> of <paramref name="plane"/>.</summary>
+    public static int Decal(CustomPlaneDef plane, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        return slot switch
+        {
+            0 => plane.NoseDecal,
+            1 => plane.TailDecal,
+            _ => plane.WingDecal,
+        };
+    }
+
+    /// <summary><see cref="PatternLabel(int)"/> through <paramref name="strings"/>.</summary>
+    public static string PatternLabel(UiStrings strings, int pattern)
+    {
+        ArgumentNullException.ThrowIfNull(strings);
+        string name = HangarPaintTables.Default.PatternName(pattern);
+        return strings.Text(3425 + pattern, name.Length == 0 ? $"pattern {pattern}" : name.ToUpperInvariant());
+    }
+
     /// <summary>Opens a build over <paramref name="store"/>, funded by <paramref name="wallet"/> or
     /// wallet-free when null, with the roster read once and a bare scratch plane. Opening again
     /// drops whatever build was open, as leaving a presentation for another door does.</summary>
@@ -554,90 +656,23 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>The paint patterns the scratch plane's airframe may wear, as record indices, from
     /// the pattern table's own availability masks. With no table loaded every pattern is offered,
     /// the hangar's missing-data idiom rather than an empty list.</summary>
-    public IReadOnlyList<int> WearablePatterns()
-    {
-        var roster = new List<int>();
-        for (int pattern = 0; pattern < HangarPaintTables.PatternCount; pattern++)
-        {
-            if (HangarPaintTables.Default.Available(pattern, Scratch.Airframe))
-            {
-                roster.Add(pattern);
-            }
-        }
-
-        return roster;
-    }
+    public IReadOnlyList<int> WearablePatterns() => WearablePatterns(Scratch.Airframe);
 
     /// <summary>Selects a paint pattern, copying its six colour/shade defaults over the plane's
     /// own and touching nothing else, which is all the original's SET handler does.</summary>
-    public bool SetPattern(int pattern)
-    {
-        if (Scratch.PaintPattern == pattern)
-        {
-            return false;
-        }
-
-        Scratch.LoadPatternDefaults(pattern);
-        return true;
-    }
+    public bool SetPattern(int pattern) => SetPattern(Scratch, pattern);
 
     /// <summary>Picks a paint slot's swatch row, which resets the slot's shade to that row's default.</summary>
-    public bool SetColour(int slot, int colour)
-    {
-        if (slot < 0 || slot >= HangarPaintTables.Slots || Scratch.PaintColours[slot] == colour)
-        {
-            return false;
-        }
-
-        Scratch.SetPaintColour(slot, colour);
-        return true;
-    }
+    public bool SetColour(int slot, int colour) => SetColour(Scratch, slot, colour);
 
     /// <summary>Picks a paint slot's shade within its colour's ramp.</summary>
-    public bool SetShade(int slot, int shade)
-    {
-        if (slot < 0 || slot >= HangarPaintTables.Slots)
-        {
-            return false;
-        }
-
-        int count = Math.Max(1, HangarPaintTables.Default.ShadeCount(Scratch.PaintColours[slot]));
-        int next = Math.Clamp(shade, 0, count - 1);
-        if (Scratch.PaintShades[slot] == next)
-        {
-            return false;
-        }
-
-        Scratch.PaintShades[slot] = next;
-        return true;
-    }
+    public bool SetShade(int slot, int shade) => SetShade(Scratch, slot, shade);
 
     /// <summary>Sets a decal slot (0 nose, 1 tail, 2 wing) to a texture of the 00-49 set.</summary>
-    public bool SetDecal(int slot, int decal)
-    {
-        int next = Math.Clamp(decal, 0, HangarPaintTables.DecalCount - 1);
-        if (Decal(slot) == next)
-        {
-            return false;
-        }
-
-        switch (slot)
-        {
-            case 0: Scratch.NoseDecal = next; break;
-            case 1: Scratch.TailDecal = next; break;
-            default: Scratch.WingDecal = next; break;
-        }
-
-        return true;
-    }
+    public bool SetDecal(int slot, int decal) => SetDecal(Scratch, slot, decal);
 
     /// <summary>One decal slot's texture index, or <see cref="CustomPlaneDef.KeepDecal"/>.</summary>
-    public int Decal(int slot) => slot switch
-    {
-        0 => Scratch.NoseDecal,
-        1 => Scratch.TailDecal,
-        _ => Scratch.WingDecal,
-    };
+    public int Decal(int slot) => Decal(Scratch, slot);
 
     /// <summary>Why a commit would be refused right now, in the original's own words, or null when
     /// it would save: a name (langui 203), then the economy's verdict (1182 with 1227 OVERWEIGHT or
@@ -933,11 +968,7 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>The pattern dropdown's own label (langui 3425 + index), else the pattern table's
     /// name in capitals, else the index.</summary>
-    public string PatternLabel(int pattern)
-    {
-        string name = HangarPaintTables.Default.PatternName(pattern);
-        return Strings.Text(3425 + pattern, name.Length == 0 ? $"pattern {pattern}" : name.ToUpperInvariant());
-    }
+    public string PatternLabel(int pattern) => PatternLabel(Strings, pattern);
 
     /// <summary>The persistent totals line every build screen shows: the plane's total price and
     /// its weight against the airframe's capacity, flagged with the original's own word (langui

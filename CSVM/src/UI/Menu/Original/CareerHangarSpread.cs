@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using CSVM.UI.Campaign;
 using static CSVM.UI.Menu.Original.CareerHangarContent;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
@@ -114,8 +115,8 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
     /// <summary>Whether the hold's spread shows in the deck's place.</summary>
     internal bool ShowsHold => _hold;
 
-    /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up. On the hold it
-    /// turns back to the deck.</summary>
+    /// <summary>Back on a refit drops its lifted sheet, or puts the career back and takes the blueprint up, asking first when
+    /// it changed (<see cref="AskLeave"/>). On the hold it turns back to the deck.</summary>
     public override bool Back()
     {
         if (_hold)
@@ -129,13 +130,16 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
             return false;
         }
 
-        if (_refit.Back())
+        if ((_refit.Showing != CareerRefitPage.RefitSheet.WorkOrder || !AskLeave(null)) && _refit.Back())
         {
             CloseRefit(_refit.Plane);
         }
 
         return true;
     }
+
+    /// <summary>A click on no row closes the refit's open paint list.</summary>
+    public override bool ClickOff() => _refit?.ClickOff() ?? false;
 
     /// <inheritdoc/>
     public override void ComposeTable(BoardLayers table)
@@ -237,7 +241,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(row);
         if (_refit != null)
         {
-            if (_refit.Activate(row))
+            if ((row.Key != CareerRefitPage.ScrapKey || !AskLeave(null)) && _refit.Activate(row))
             {
                 CloseRefit(_refit.Plane);
             }
@@ -379,6 +383,41 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
 
         _refit = new CareerRefitPage(Career, Chrome, Math.Clamp(plane, 0, state.Planes.Count - 1));
         Chrome.Host.FocusKey(CareerRefitPage.SlotKey(CareerRefitBlueprint.EngineSlot));
+    }
+
+    /// <summary>Asks before a refit whose career changed leaves the table: book the work, scrap it, or stay. SCRAP IT, Back
+    /// on the work order and leaving the Hangar tab ask it. True when it asked; <paramref name="then"/> runs once a
+    /// booked or scrapped visit is off the table.</summary>
+    internal bool AskLeave(Action? then)
+    {
+        if (_refit is not { Changed: true } refit)
+        {
+            return false;
+        }
+
+        void Leave(bool book)
+        {
+            if (book)
+            {
+                refit.Book();
+            }
+            else
+            {
+                refit.Scrap();
+            }
+
+            CloseRefit(refit.Plane);
+            then?.Invoke();
+        }
+
+        string plane = Career.Current?.Planes.ElementAtOrDefault(refit.Plane)?.Build.Name ?? "the plane";
+        Chrome.Host.RaiseDialog(
+            "The work order on " + plane + " is not booked.",
+            DialogIcon.Query,
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Book it", () => Leave(book: true)),
+            new OriginalDialogAnswer(OriginalShell.DialogOkKey, CampaignBoards.DialogCenterKey, "Scrap it", () => Leave(book: false)),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Stay", null));
+        return true;
     }
 
     /// <summary>Takes a refit off the table, as leaving the Hangar tab does, putting the career back as the visit found it.

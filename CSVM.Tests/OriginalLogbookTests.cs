@@ -3336,24 +3336,57 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void ThePaintSheet_StepsThePatternAndColours_AndApplyToGangCopiesThem()
+    public void ThePaintSheet_ChangesThePaintAsThePaintTabDoes_AndApplyToGangCopiesIt()
     {
         var shell = Bridge(out var career, hangar: true);
         var state = career.Current!;
         Assert.True(state.Planes.Count > 1);
         var build = state.Planes[0].Build;
-        int pattern = build.PaintPattern, colour = build.PaintColours[0];
         shell.Logbook!.ShowBlueprint(0);
         Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot));
 
-        Press(shell, CareerRefitPage.PaintKey(0, next: true));
-        Assert.NotEqual(pattern, build.PaintPattern);
-        Assert.True(HangarPaintTables.Default.Available(build.PaintPattern, build.Airframe));
-        Press(shell, CareerRefitPage.PaintKey(1, next: true));
-        Assert.Equal(HangarPaintTables.Default.DefaultShadeFor(build.PaintColours[0]), build.PaintShades[0]);
-        Press(shell, CareerRefitPage.PaintKey(7, next: true));
-        Assert.True(build.NoseDecal >= 0);
+        // Ten dropdown boxes, as the paint tab's: the pattern, three colours, three shades and three decals.
+        Assert.Equal(Enumerable.Range(0, CareerRefitPage.PaintControls).Select(CareerRefitPage.PaintKey).Order(),
+            shell.Rows.Where(r => r.Kind == OriginalRowKind.Dropdown).Select(r => r.Key).Order());
+        Assert.Equal(CareerRefitPage.PaintKey(0), shell.FocusedKey);
+
+        // The tab's own rule applied to a copy of the build, which the refit's pick must match.
+        void Matches(string before, Func<CustomPlaneDef, bool> tab)
+        {
+            var twin = CustomPlaneStore.Deserialize(before)!;
+            tab(twin);
+            Assert.Equal(CustomPlaneStore.Serialize(twin), CustomPlaneStore.Serialize(build));
+        }
+
+        // A box opens its list alone, the cursor on the pick standing; a pick changes the paint and closes it.
+        int lastSwatch = HangarPaintTables.Default.Swatches.Count - 1;
+        foreach (var (control, item, tab) in new (int, int, Func<CustomPlaneDef, bool>)[]
+        {
+            (0, 1, b => HangarFeature.SetPattern(b, HangarFeature.WearablePatterns(b.Airframe)[1])),
+            (1, lastSwatch, b => HangarFeature.SetColour(b, 0, lastSwatch)),
+            (4, 2, b => HangarFeature.SetShade(b, 0, 2)),
+            (8, 40, b => HangarFeature.SetDecal(b, 1, 40)),
+        })
+        {
+            string before = CustomPlaneStore.Serialize(build);
+            Press(shell, CareerRefitPage.PaintKey(control));
+            Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRefitPage.BackKey || r.Kind == OriginalRowKind.Dropdown);
+            Assert.StartsWith(CareerRefitPage.ItemKeyPrefix, shell.FocusedKey, StringComparison.Ordinal);
+            Press(shell, CareerRefitPage.ItemKey(item));
+            Matches(before, tab);
+            Assert.Equal(CareerRefitPage.PaintKey(control), shell.FocusedKey);
+        }
+
         Assert.False(state.Planes[0].ShippedSkins);
+
+        // Right on a box steps its pick, wrapping, as the tab's sideways step: the last colour steps to the first.
+        string last = CustomPlaneStore.Serialize(build);
+        Press(shell, CareerRefitPage.PaintKey(1));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
+        shell.Step(new MenuCommands { MoveX = 1 });
+        Matches(last, b => HangarFeature.SetColour(b, 0, 0));
+        Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
 
         Press(shell, CareerRefitPage.GangKey);
         Assert.False(Row(shell, CareerRefitPage.GangKey).Enabled);
@@ -3362,27 +3395,45 @@ public class OriginalLogbookTests
         Assert.Equal(build.PaintColours, career.Current!.Planes[1].Build.PaintColours);
 
         // The next paint change makes APPLY TO GANG live again.
-        Press(shell, CareerRefitPage.PaintKey(7, next: true));
+        Press(shell, CareerRefitPage.PaintKey(8));
+        Press(shell, CareerRefitPage.ItemKey(41));
         Assert.True(Row(shell, CareerRefitPage.GangKey).Enabled);
-        _ = colour;
     }
 
     [Fact]
-    public void ThePaintSheet_DrawsTheShadeAsASwatch_AndTheDecalAsItsPicture()
+    public void ThePaintSheet_DrawsItsSwatchesAndDecalTiles_AndItsListsEverySwatchAndDecal()
     {
         var shell = Bridge(out var career, hangar: true);
         var build = career.Current!.Planes[0].Build;
+        build.NoseDecal = 12;
         shell.Logbook!.ShowBlueprint(0);
         Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot));
-        Press(shell, CareerRefitPage.PaintKey(4, next: true));
-        Press(shell, CareerRefitPage.PaintKey(7, next: true));
 
         var board = shell.Compose();
-        var shade = HangarPaintTables.Default.Resolve(build.PaintColours[0], build.PaintShades[0]);
-        float x = CareerClipboard<CareerRefitPage.RefitSheet>.WritingX + CareerRefitPage.SecondStepper + CareerRefitPage.Button + 2f;
-        Assert.Contains(board.Overlays.SelectMany(o => o.Fills), f => Math.Abs(f.X - x) < 0.01f && !f.Border && (f.R, f.G, f.B) == (shade.R, shade.G, shade.B));
-        Assert.True(build.NoseDecal >= 0);
-        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerRefitPage.DecalArt && p.Frame == build.NoseDecal);
+        var tables = HangarPaintTables.Default;
+        var shade = tables.Resolve(build.PaintColours[0], build.PaintShades[0]);
+        var box = Row(shell, CareerRefitPage.PaintKey(4));
+        Assert.Contains(board.Overlays.SelectMany(o => o.Fills), f => Math.Abs(f.X - box.X - 2f) < 0.01f && !f.Border && (f.R, f.G, f.B) == (shade.R, shade.G, shade.B));
+        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerRefitPage.DecalArt && p.Frame == 12);
+
+        // A colour's list holds every swatch in its default shade, as the tab's 27-row list.
+        Press(shell, CareerRefitPage.PaintKey(1));
+        Assert.Equal(tables.Swatches.Count, shell.Rows.Count(r => r.Key.StartsWith(CareerRefitPage.ItemKeyPrefix, StringComparison.Ordinal)));
+        var fills = shell.Compose().Overlays.SelectMany(o => o.Fills).Where(f => !f.Border).ToList();
+        Assert.All(Enumerable.Range(0, tables.Swatches.Count), i => Assert.Contains(fills, f =>
+            (f.R, f.G, f.B) == (tables.Resolve(i, tables.DefaultShadeFor(i)).R, tables.Resolve(i, tables.DefaultShadeFor(i)).G, tables.Resolve(i, tables.DefaultShadeFor(i)).B)));
+
+        // A click off closes it; the nose decal's grid lays all fifty tiles inside the sheet.
+        Assert.True(shell.Logbook.CloseDropdown());
+        Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
+        Press(shell, CareerRefitPage.PaintKey(7));
+        var tiles = shell.Rows.Where(r => r.Key.StartsWith(CareerRefitPage.ItemKeyPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(HangarPaintTables.DecalCount, tiles.Count);
+        Assert.Equal(CareerRefitPage.ItemKey(12), shell.FocusedKey);
+        var sheet = CareerClipboard<CareerRefitPage.RefitSheet>.Sheet;
+        Assert.All(tiles, t => Assert.True(t.Y >= sheet.Y && t.Y + t.Height <= sheet.Y + sheet.Height && t.X + t.Width <= sheet.X + sheet.Width, t.Key));
+        var frames = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name == CareerRefitPage.DecalArt).Select(p => p.Frame).ToHashSet();
+        Assert.True(Enumerable.Range(0, HangarPaintTables.DecalCount).All(frames.Contains));
     }
 
     [Fact]
@@ -3462,38 +3513,70 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void BookTheWork_QueuesItsHours_AndScrapItBackAndLeavingTheTab_PutTheCareerBack()
+    public void EveryWayOutOfTheRefit_AsksFirstWhenTheCareerChanged_AndLeavesAtOnceWhenNot()
     {
         var shell = Bridge(out var career, hangar: true);
         var state = career.Current!;
         state.Planes[0].Build.Guns[0] = new GunChoice(2, false);
         string entry = career.Snapshot()!;
-        void Strip()
+        var hangar = OriginalScreen.CareerHangar;
+        var ways = new (Action Leave, OriginalScreen Lands)[]
         {
+            (() => Press(shell, CareerRefitPage.ScrapKey), hangar),
+            (() => shell.Step(new MenuCommands { Back = true }), hangar),
+            (() => Press(shell, OriginalLogbookScreen.TabKey(3)), OriginalLogbookScreen.Tabs[3].Screen),
+            (() => shell.Step(new MenuCommands { NextTab = true }), OriginalLogbookScreen.Tabs[3].Screen),
+            (() => shell.Step(new MenuCommands { PreviousTab = true }), OriginalLogbookScreen.Tabs[1].Screen),
+        };
+        bool OnTheTable() => shell.Rows.Any(r => r.Key == CareerRefitPage.ScrapKey);
+
+        foreach (var (leave, lands) in ways)
+        {
+            // Nothing changed: no box, the visit is off the table at once.
+            shell.Logbook!.ShowBlueprint(0);
+            leave();
+            Assert.Null(shell.Dialog);
+            Assert.False(OnTheTable());
+            Assert.Equal(lands, shell.Screen);
+
+            // A gun taken off: the box asks. Stay keeps the visit and its change; Scrap it puts the career back and leaves.
+            shell.Logbook.ShowBlueprint(0);
             Press(shell, CareerRefitPage.SlotKey(1));
             Press(shell, CareerRefitPage.PickKeyPrefix + "1");
+            leave();
+            Assert.NotNull(shell.Dialog);
+            Press(shell, OriginalShell.DialogNoKey);
+            Assert.True(OnTheTable() && career.Current!.Planes[0].Build.Guns[0].IsEmpty && shell.Screen == hangar);
+            leave();
+            Press(shell, OriginalShell.DialogOkKey);
+            Assert.Equal(entry, career.Snapshot());
+            Assert.False(OnTheTable());
+            Assert.Equal(lands, shell.Screen);
         }
 
-        // SCRAP IT, Back on the work order and leaving the tab each put the career back as the visit found it.
-        foreach (var leave in new Action[]
-        {
-            () => Press(shell, CareerRefitPage.ScrapKey),
-            () => shell.Step(new MenuCommands { Back = true }),
-            () => Press(shell, OriginalLogbookScreen.TabKey(3)),
-        })
-        {
-            shell.Logbook!.ShowBlueprint(0);
-            Strip();
-            Assert.True(career.Current!.Planes[0].Build.Guns[0].IsEmpty);
-            leave();
-            Assert.Equal(entry, career.Snapshot());
-            Assert.True(career.Open(state.Name));
-            Assert.False(career.Current!.Planes[0].Build.Guns[0].IsEmpty);
-        }
+        // Book it keeps the change and queues its hours, then goes where the press was going.
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(1));
+        Press(shell, CareerRefitPage.PickKeyPrefix + "1");
+        shell.Step(new MenuCommands { NextTab = true });
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.Equal(OriginalLogbookScreen.Tabs[3].Screen, shell.Screen);
+        Assert.True(career.Current!.Planes[0].Build.Guns[0].IsEmpty);
+        Assert.Single(career.Current.Workshop.Shop);
+    }
+
+    [Fact]
+    public void BookTheWork_QueuesItsHours()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var state = career.Current!;
+        state.Planes[0].Build.Guns[0] = new GunChoice(2, false);
+        string entry = career.Snapshot()!;
 
         // BOOK THE WORK keeps the gun off and queues the hours of taking it off; the spread lies open on REFIT.
         shell.Logbook!.ShowBlueprint(0);
-        Strip();
+        Press(shell, CareerRefitPage.SlotKey(1));
+        Press(shell, CareerRefitPage.PickKeyPrefix + "1");
         Press(shell, CareerRefitPage.BookKey);
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
         Assert.True(career.Open(state.Name));

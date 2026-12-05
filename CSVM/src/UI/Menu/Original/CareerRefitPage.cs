@@ -33,9 +33,12 @@ internal sealed class CareerRefitPage
     /// <summary>A press on the armour sheet ahead of its row times two, plus one for more: nose, wings, tail, then each wing's hardpoints.</summary>
     public const string StepKeyPrefix = "LB_REFIT_STEP_";
 
-    /// <summary>A step on the paint sheet ahead of its control times two, plus one for the next. The controls are the
+    /// <summary>A box on the paint sheet ahead of its control, as the original paint tab's dropdowns. The controls are the
     /// pattern, three colours, three shades, then the nose, tail and wing decals.</summary>
     public const string PaintKeyPrefix = "LB_REFIT_PAINT_";
+
+    /// <summary>An item of the paint box's open list ahead of its place in it.</summary>
+    public const string ItemKeyPrefix = "LB_REFIT_ITEM_";
 
     /// <summary>The plaques: the work order's two, a lifted sheet's way back and the paint's APPLY TO GANG.</summary>
     public const string BookKey = "LB_REFIT_BOOK";
@@ -54,11 +57,35 @@ internal sealed class CareerRefitPage
     // LAYOUT.CSV's PT_P_DECALS art; the test fixture's layout spells it PH_Decals.tga.
     internal const string DecalArt = "PX_P_Decals.tga";
 
-    // A lifted sheet's stepper buttons and the value between them, at the first or second stepper.
-    internal const float Button = 22f;
-    internal const float ValueWidth = 64f;
-    internal const float FirstStepper = 110f;
-    internal const float SecondStepper = 236f;
+    // The armour sheet's stepper buttons and the value between them.
+    private const float Button = 22f;
+    private const float ValueWidth = 64f;
+
+    // The paint sheet as the original paint tab lays it out, from the sheet's top. The pattern box stands under its
+    // heading, then three rows of colour and shade boxes, the three decal tiles and the paint's description. A box keeps
+    // its drop arrow's room at its right.
+    private const float PatternHead = 42f;
+    private const float PatternBoxY = 62f;
+    private const float BoxHeight = 20f;
+    private const float BoxIndent = 24f;
+    private const float ColourHead = 92f;
+    private const float ColourTop = 114f;
+    private const float ColourPitch = 28f;
+    private const float ColourWidth = 150f;
+    private const float ShadeX = 220f;
+    private const float ShadeWidth = 104f;
+    private const float DecalHead = 200f;
+    private const float DecalLabel = 220f;
+    private const float DecalTop = 236f;
+    private const float DecalHeight = 80f;
+    private const float DecalPicture = 64f;
+    private const float AboutTop = 330f;
+    private const float ArrowRoom = 16f;
+
+    // An open list's item pitch, and the decal grid's columns: all fifty tiles at once.
+    private const float PatternPitch = 16f;
+    private const float SwatchPitch = 13f;
+    private const int DecalColumns = 10;
 
     // The work order on its sheet: the name box, the column heads and the slots' rows, then the refusal and the totals.
     // A slot's title that wraps to two lines steps down until both fit its box inside the row.
@@ -92,9 +119,6 @@ internal sealed class CareerRefitPage
     private const float DescTop = 300f;
     private const float FigurePitch = 13f;
 
-    // A decal's picture on the paint sheet, square.
-    private const float DecalTile = 24f;
-
     // The armour sheet's columns: each row's name, what the visit found and its stepper.
     private const float NameWidth = 124f;
     private const float WasX = 126f;
@@ -107,7 +131,10 @@ internal sealed class CareerRefitPage
     private static readonly string[] SlotNames = { "Engine", "Gun 1", "Gun 2", "Gun 3", "Gun 4", "Armour", "Hardpoints L", "Hardpoints R", "Paint" };
     private static readonly string[] ArmourNames = { "Nose", "Wings, both", "Tail", "Left hardpoints", "Right hardpoints" };
     private static readonly ArmourZone[] ArmourZones = { ArmourZone.Nose, ArmourZone.LeftWing, ArmourZone.Tail };
-    private static readonly string[] DecalNames = { "Nose decal", "Tail decal", "Wing decal" };
+    private static readonly string[] DecalNames = { "Nose", "Tail", "Wing" };
+
+    // A pad's walk over the paint boxes in reading order: the pattern, each colour then its shade, the decals.
+    private static readonly int[] PaintWalk = { 0, 1, 4, 2, 5, 3, 6, 7, 8, 9 };
 
     private readonly CareerFeature _career;
     private readonly CareerLogbookChrome _chrome;
@@ -122,6 +149,9 @@ internal sealed class CareerRefitPage
     private string? _refusal;
     private string? _name;
     private bool _ganged;
+
+    // The paint box whose list is open, or none.
+    private int? _open;
 
     // The parts sheet's list, which stops above the description strip.
     private CareerLogbookChrome.Scroll _parts;
@@ -153,8 +183,12 @@ internal sealed class CareerRefitPage
     /// <summary>Whether typed characters feed the name box: it holds the cursor on the work order.</summary>
     public bool CapturingText => _clip.Showing == RefitSheet.WorkOrder && !_chrome.Host.DialogOpen && _chrome.Host.FocusedKey == NameKey;
 
+    /// <summary>Whether the career differs from the one the visit found: work SCRAP IT would undo.</summary>
+    public bool Changed => _career.Snapshot() != _entry;
+
     /// <summary>The sheet showing.</summary>
     internal RefitSheet Showing => _clip.Showing;
+
 
     // The sheets' writing on the clipboard.
     private static (float X, float Y, float Width, float Height) Sheet => CareerClipboard<RefitSheet>.Sheet;
@@ -163,14 +197,22 @@ internal sealed class CareerRefitPage
 
     private static float WritingWidth => CareerClipboard<RefitSheet>.WritingWidth;
 
+    // The paint sheet's decal columns, and a cell of the decal grid.
+    private static float DecalColumn => WritingWidth / 3f;
+
+    private static float DecalCell => WritingWidth / DecalColumns;
+
     /// <summary>Work order slot <paramref name="slot"/>'s row key.</summary>
     public static string SlotKey(int slot) => SlotKeyPrefix + slot.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The armour sheet's press on row <paramref name="row"/>, more or less.</summary>
     public static string StepKey(int row, bool more) => StepKeyPrefix + ((2 * row) + (more ? 1 : 0)).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The paint sheet's step on control <paramref name="control"/>, to the next or the one before.</summary>
-    public static string PaintKey(int control, bool next) => PaintKeyPrefix + ((2 * control) + (next ? 1 : 0)).ToString(CultureInfo.InvariantCulture);
+    /// <summary>The paint sheet's box for control <paramref name="control"/>.</summary>
+    public static string PaintKey(int control) => PaintKeyPrefix + control.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Item <paramref name="item"/> of the open paint list.</summary>
+    public static string ItemKey(int item) => ItemKeyPrefix + item.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The showing sheet's rows: the name box and a row a slot, a part a row, the presses or the paint's steps.
     /// Then come the plaques under the board.</summary>
@@ -210,12 +252,27 @@ internal sealed class CareerRefitPage
 
                 break;
             default:
-                for (int control = 0; control < PaintControls; control++)
+                if (_open is { } open)
                 {
-                    // The pattern's name takes both steppers' room.
-                    var (row, second) = PaintPlace(control);
-                    Stepper(rows, PaintKey(control, next: false), PaintKey(control, next: true), second ? SecondStepper : FirstStepper, StepY(row), "<", ">",
-                        control == 0 ? SecondStepper - FirstStepper + ValueWidth : ValueWidth);
+                    // An open list stands alone, as the paint tab's does, until a pick or Back closes it.
+                    int count = PaintList(state.Planes[Plane].Build, open).Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var cell = ItemCell(open, count, i);
+                        rows.Add(new OriginalRow(ItemKey(i), string.Empty, OriginalRowKind.ListRow, cell.X, cell.Y, cell.Width, cell.Height, true, 0, null));
+                    }
+
+                    return;
+                }
+
+                for (int at = 0; at < PaintWalk.Length; at++)
+                {
+                    var box = PaintBox(PaintWalk[at]);
+                    rows.Add(new OriginalRow(PaintKey(PaintWalk[at]), string.Empty, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height, true, 0, null)
+                    {
+                        UpTo = at > 0 ? PaintKey(PaintWalk[at - 1]) : null,
+                        DownTo = at + 1 < PaintWalk.Length ? PaintKey(PaintWalk[at + 1]) : BackKey,
+                    });
                 }
 
                 break;
@@ -253,11 +310,10 @@ internal sealed class CareerRefitPage
         switch (row.Key)
         {
             case BookKey:
-                // The parts are fitted and saved already; the work to fit them grounds the plane until done.
-                _career.CommitRefit(Plane, _entry);
+                Book();
                 return true;
             case ScrapKey:
-                _career.Restore(_entry);
+                Scrap();
                 return true;
             case BackKey:
                 Drop();
@@ -283,26 +339,61 @@ internal sealed class CareerRefitPage
         {
             Press(state, step / 2, step % 2 == 1 ? 1 : -1);
         }
-        else if (OriginalWidgets.Indexed(row.Key, PaintKeyPrefix) is { } paint && paint < 2 * PaintControls)
+        else if (OriginalWidgets.Indexed(row.Key, PaintKeyPrefix) is { } paint && paint < PaintControls)
         {
-            (_refusal, _ganged) = (null, false);
-            int dir = paint % 2 == 1 ? 1 : -1;
-            _career.Repaint(Plane, b => (paint / 2) switch
-            {
-                0 => StepPattern(b, dir),
-                <= 3 => StepColour(b, (paint / 2) - 1, dir),
-                <= 6 => StepShade(b, (paint / 2) - 4, dir),
-                _ => StepDecal(b, (paint / 2) - 7, dir),
-            });
+            // A box opens its list, the cursor on the pick standing.
+            _open = paint;
+            _chrome.Host.FocusKey(ItemKey(Math.Max(0, PaintList(state.Planes[Plane].Build, paint).Current)));
+        }
+        else if (OriginalWidgets.Indexed(row.Key, ItemKeyPrefix) is { } item && _open is { } open)
+        {
+            Pick(open, item);
+            CloseList();
         }
 
         return false;
     }
 
-    /// <summary>Back drops a lifted sheet onto the work order, else puts the career back as SCRAP IT does. True once the
-    /// visit is over.</summary>
+    /// <summary>Left and right on a paint box step its pick to the next or the one before, wrapping, as on the paint tab.</summary>
+    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (_clip.Showing != RefitSheet.Paint || _open != null || focus < 0 || focus >= rows.Count || direction == 0
+            || OriginalWidgets.Indexed(rows[focus].Key, PaintKeyPrefix) is not { } control || _career.Current is not { } state)
+        {
+            return false;
+        }
+
+        var (count, current, _) = PaintList(state.Planes[Plane].Build, control);
+        Pick(control, current < 0 ? (direction > 0 ? 0 : count - 1) : Wrap(current + Math.Sign(direction), count));
+        return true;
+    }
+
+    /// <summary>A click on no row closes an open paint list. True when it did.</summary>
+    public bool ClickOff()
+    {
+        if (_open == null)
+        {
+            return false;
+        }
+
+        CloseList();
+        return true;
+    }
+
+    /// <summary>Keeps the visit's work, BOOK THE WORK's press. The parts are fitted and saved already; the work to fit them
+    /// grounds the plane until done.</summary>
+    public void Book() => _career.CommitRefit(Plane, _entry);
+
+    /// <summary>Back closes an open paint list or drops a lifted sheet onto the work order, else puts the career back as
+    /// SCRAP IT does. True once the visit is over.</summary>
     public bool Back()
     {
+        if (ClickOff())
+        {
+            return false;
+        }
+
         if (_clip.Lifted)
         {
             Drop();
@@ -373,6 +464,14 @@ internal sealed class CareerRefitPage
             Write(writing, _refusal, WritingX, y, WritingWidth, DetailSize, bold: true, Alarm);
         }
 
+        // An open paint list is a page of its own over the writing, since a board draws its fills under its words.
+        BoardLayers? list = null;
+        if (_clip.Showing == RefitSheet.Paint && _open is { } open)
+        {
+            list = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            ComposeList(list, state.Planes[Plane].Build, open);
+        }
+
         for (int i = 0; i < rows.Count; i++)
         {
             bool on = i == focus && !_chrome.Host.DialogOpen;
@@ -387,21 +486,22 @@ internal sealed class CareerRefitPage
             }
             else if (on)
             {
-                _chrome.ComposeFocus(rows[i], writing);
+                // A paint box's own frame would hide the mark, so it stands clear of it.
+                var row = rows[i];
+                _chrome.ComposeFocus(row.Kind == OriginalRowKind.Dropdown ? row with { X = row.X - 3f, Y = row.Y - 3f, Width = row.Width + 6f, Height = row.Height + 6f } : row,
+                    list ?? writing);
             }
+        }
+
+        if (list != null)
+        {
+            writing.AddPage(list, 0f);
         }
 
         _clip.Lay(document, writing);
         var column = CareerSortiePage.Document;
         _chrome.Motion.DropDocument(document, (column.X + (column.Width / 2f), column.Y + (column.Height / 2f)));
         layers.AddPage(document, 0f);
-    }
-
-    // A pattern's word: the menu's own label, else the pattern table's name in capitals.
-    internal static string PatternWords(Mech3.UiStrings strings, int pattern)
-    {
-        string name = HangarPaintTables.Default.PatternName(pattern);
-        return strings.Text(3425 + pattern, name.Length == 0 ? "Pattern " + pattern.ToString(CultureInfo.InvariantCulture) : name.ToUpperInvariant());
     }
 
     private static float RowY(int slot) => Sheet.Y + RowTop + (slot * RowPitch);
@@ -417,64 +517,69 @@ internal sealed class CareerRefitPage
         rows.Add(new OriginalRow(more, moreLabel, OriginalRowKind.TextButton, WritingX + x + Button + value + 4f, y, Button, ButtonHeight, true, 0, null));
     }
 
-    // Where paint control c stands: the pattern's row, each colour's row (colour first, shade second), then the decals'.
-    private static (int Row, bool Second) PaintPlace(int control) => control switch
-    {
-        0 => (0, false),
-        <= 3 => (control, false),
-        <= 6 => (control - 3, true),
-        _ => (control - 3, false),
-    };
-
     // The armour sheet's row's slot: the zones the armour's, each wing's hardpoints its own.
     private static int ArmourRowSlot(int row) => row < 3 ? ArmourSlot : LeftSlot + row - 3;
 
-    private static bool StepPattern(CustomPlaneDef build, int dir)
+    // Paint control c's list as the hangar's paint tab offers it, over HangarFeature's rules. It gives the length, the pick
+    // standing and a pick applied to a build. The standing pick is -1 for a pattern the airframe may not wear or a stock decal.
+    private static (int Count, int Current, Func<CustomPlaneDef, int, bool> Pick) PaintList(CustomPlaneDef build, int control)
     {
-        var patterns = Enumerable.Range(0, HangarPaintTables.PatternCount).Where(p => HangarPaintTables.Default.Available(p, build.Airframe)).ToList();
-        int at = patterns.IndexOf(build.PaintPattern);
-        if (patterns.Count == 0 || (patterns.Count == 1 && at == 0))
+        var tables = HangarPaintTables.Default;
+        switch (control)
         {
-            return false;
+            case 0:
+                var patterns = HangarFeature.WearablePatterns(build.Airframe);
+                return (patterns.Count, patterns.ToList().IndexOf(build.PaintPattern), (b, i) => HangarFeature.SetPattern(b, patterns[i]));
+            case <= 3:
+                return (Math.Max(1, tables.Swatches.Count), build.PaintColours[control - 1], (b, i) => HangarFeature.SetColour(b, control - 1, i));
+            case <= 6:
+                return (Math.Max(1, tables.ShadeCount(build.PaintColours[control - 4])), build.PaintShades[control - 4],
+                    (b, i) => HangarFeature.SetShade(b, control - 4, i));
+            default:
+                return (HangarPaintTables.DecalCount, HangarFeature.Decal(build, control - 7), (b, i) => HangarFeature.SetDecal(b, control - 7, i));
         }
-
-        build.LoadPatternDefaults(patterns[at < 0 ? (dir > 0 ? 0 : patterns.Count - 1) : Wrap(at + dir, patterns.Count)]);
-        return true;
     }
 
-    private static bool StepColour(CustomPlaneDef build, int slot, int dir)
+    // Paint control c's box on the sheet: the pattern's wide, each colour's and shade's in its row, each decal's tile.
+    private static (float X, float Y, float Width, float Height) PaintBox(int control) => control switch
     {
-        int count = HangarPaintTables.Default.Swatches.Count is > 0 and var n ? n : CustomPlaneDef.MaxSwatch + 1;
-        build.SetPaintColour(slot, Wrap(build.PaintColours[slot] + dir, count));
-        return true;
+        0 => (WritingX + BoxIndent, Sheet.Y + PatternBoxY, WritingWidth - (2f * BoxIndent), BoxHeight),
+        <= 3 => (WritingX + BoxIndent, Sheet.Y + ColourTop + ((control - 1) * ColourPitch), ColourWidth, BoxHeight),
+        <= 6 => (WritingX + ShadeX, Sheet.Y + ColourTop + ((control - 4) * ColourPitch), ShadeWidth, BoxHeight),
+        _ => (WritingX + ((control - 7) * DecalColumn) + 6f, Sheet.Y + DecalTop, DecalColumn - 12f, DecalHeight),
+    };
+
+    // Item i of control c's open list of `count`. The pattern, a colour and a shade drop a column under their box; the
+    // decals lay all fifty in a grid across the sheet. A list that would pass the sheet's foot rises to end on it.
+    private static (float X, float Y, float Width, float Height) ItemCell(int control, int count, int i)
+    {
+        var box = PaintBox(control);
+        bool grid = control >= 7;
+        float pitch = grid ? DecalCell : control == 0 ? PatternPitch : SwatchPitch;
+        float height = grid ? (count + DecalColumns - 1) / DecalColumns * pitch : count * pitch;
+        float top = Math.Min(box.Y + box.Height, CareerClipboard<RefitSheet>.ListFoot - height);
+        return grid ? (WritingX + (i % DecalColumns * pitch), top + (i / DecalColumns * pitch), pitch, pitch) : (box.X, top + (i * pitch), box.Width, pitch);
     }
 
-    private static bool StepShade(CustomPlaneDef build, int slot, int dir)
+    // A dropdown box in the logbook's ink: the paper, its frame and the drop arrow at its right.
+    private static void ComposeBox(BoardLayers layers, (float X, float Y, float Width, float Height) box)
     {
-        int count = HangarPaintTables.Default.ShadeCount(build.PaintColours[slot]);
-        if (count < 2)
+        layers.Fills.Add(new BoardFill(box.X, box.Y, box.Width, box.Height, 255, 252, 240, 0.8f));
+        layers.Fills.Add(new BoardFill(box.X, box.Y, box.Width, box.Height, Ink.R, Ink.G, Ink.B, Border: true));
+        float x = box.X + box.Width - ArrowRoom + 3f, y = box.Y + (box.Height / 2f) - 2f;
+        for (int k = 0; k < 5; k++)
         {
-            return false;
+            layers.Strokes.Add(new BoardStroke(x + k, y + k, x + 10f - k, y + k, Ink.R, Ink.G, Ink.B, 1f) { Width = 1f });
         }
-
-        build.PaintShades[slot] = Wrap(build.PaintShades[slot] + dir, count);
-        return true;
     }
 
-    // A decal that keeps the shipped placeholder steps onto the set's first or last.
-    private static bool StepDecal(CustomPlaneDef build, int which, int dir)
-    {
-        int decal = which switch { 0 => build.NoseDecal, 1 => build.TailDecal, _ => build.WingDecal };
-        int next = decal < 0 ? (dir > 0 ? 0 : CustomPlaneDef.MaxDecal) : Wrap(decal + dir, CustomPlaneDef.MaxDecal + 1);
-        switch (which)
-        {
-            case 0: build.NoseDecal = next; break;
-            case 1: build.TailDecal = next; break;
-            default: build.WingDecal = next; break;
-        }
+    // A faint rule across the writing, between the sheet's groups.
+    private static void Rule(BoardLayers layers, float y) =>
+        layers.Strokes.Add(new BoardStroke(WritingX, y, WritingX + WritingWidth, y, Faded.R, Faded.G, Faded.B, 0.4f) { Width = 1f });
 
-        return true;
-    }
+    // A swatch filling a box or a list's cell short of its arrow's room.
+    private static void Swatch(BoardLayers layers, (float X, float Y, float Width, float Height) cell, float room, PaintColour colour) =>
+        layers.Fills.Add(new BoardFill(cell.X + 2f, cell.Y + 2f, cell.Width - room - 4f, cell.Height - 4f, colour.R, colour.G, colour.B));
 
     private static bool Repainted(CustomPlaneDef before, CustomPlaneDef after) =>
         !before.PaintColours.SequenceEqual(after.PaintColours) || !before.PaintShades.SequenceEqual(after.PaintShades)
@@ -485,10 +590,10 @@ internal sealed class CareerRefitPage
         layers.Lines.Add(new BoardLine(text, WritingX + x, y, width, ChromeType.Size(ChromeSize.Note), BoardInk.Row, Justify: justify, Colour: ink) { Marquee = true });
 
     // A part's description box as the original hangar fills it, two figures a line, then its prose. Both info strings open
-    // on the catalogue's price, which a part from the hold does not cost, so that figure is left out.
-    private static void ComposeDescription(BoardLayers layers, HangarInfo info)
+    // on the catalogue's price, which a part from the hold does not cost, so that figure is left out. Paint's is free.
+    private static void ComposeDescription(BoardLayers layers, HangarInfo info, float top)
     {
-        float top = Sheet.Y + DescTop, half = WritingWidth / 2f;
+        float half = WritingWidth / 2f;
         layers.Strokes.Add(new BoardStroke(WritingX, top, WritingX + WritingWidth, top, Faded.R, Faded.G, Faded.B, 0.4f) { Width = 1f });
         var figures = info.Figures.Skip(1).ToList();
         for (int i = 0; i < figures.Count; i++)
@@ -499,14 +604,6 @@ internal sealed class CareerRefitPage
         float prose = top + 9f + ((figures.Count + 1) / 2 * FigurePitch);
         layers.Lines.Add(new BoardLine(info.Prose, WritingX, prose, WritingWidth, ChromeType.Size(ChromeSize.Note), BoardInk.Row, Italic: true, Leading: 12f, Colour: Ink)
         { Height = CareerClipboard<RefitSheet>.ListFoot - prose });
-    }
-
-    // A paint swatch in a stepper's value box.
-    private static void Swatch(BoardLayers layers, float stepper, float y, PaintColour colour)
-    {
-        float x = WritingX + stepper + Button + 2f;
-        layers.Fills.Add(new BoardFill(x, y, ValueWidth, ButtonHeight, colour.R, colour.G, colour.B));
-        layers.Fills.Add(new BoardFill(x, y, ValueWidth, ButtonHeight, Ink.R, Ink.G, Ink.B, Border: true));
     }
 
     private CareerLogbookChrome.Scroll PartsList() =>
@@ -522,7 +619,7 @@ internal sealed class CareerRefitPage
             plane.ZoneCapacity(ArmourZone.Tail)),
         LeftSlot => plane.Build.LeftHardpoints.ToString(CultureInfo.InvariantCulture),
         RightSlot => plane.Build.RightHardpoints.ToString(CultureInfo.InvariantCulture),
-        _ => PatternWords(_chrome.Host.MenuStrings, plane.Build.PaintPattern),
+        _ => HangarFeature.PatternLabel(_chrome.Host.MenuStrings, plane.Build.PaintPattern),
     };
 
     // A slot's name: a gun slot by the airframe's own title for it, as the original hangar's GUNS tab heads it.
@@ -638,7 +735,7 @@ internal sealed class CareerRefitPage
         {
             RefitSheet.Parts => PickKeyPrefix + "0",
             RefitSheet.Armour => StepKey(slot == ArmourSlot ? 0 : slot - LeftSlot + 3, more: true),
-            _ => PaintKey(0, next: true),
+            _ => PaintKey(0),
         });
     }
 
@@ -647,8 +744,28 @@ internal sealed class CareerRefitPage
     {
         int slot = _clip.Subject;
         _clip.Drop();
-        _refusal = null;
+        (_refusal, _open) = (null, null);
         _chrome.Host.FocusKey(SlotKey(slot));
+    }
+
+    // Item `item` of paint control c's list through the career. A change makes APPLY TO GANG live again.
+    private void Pick(int control, int item)
+    {
+        _refusal = null;
+        if (_career.Repaint(Plane, b => item >= 0 && item < PaintList(b, control).Count && PaintList(b, control).Pick(b, item)))
+        {
+            _ganged = false;
+        }
+    }
+
+    // Closes the open paint list, the cursor back on its box.
+    private void CloseList()
+    {
+        if (_open is { } open)
+        {
+            _open = null;
+            _chrome.Host.FocusKey(PaintKey(open));
+        }
     }
 
     // The work order: its heading and the cash, the name box, each slot's row and the totals of the plane after the work.
@@ -725,7 +842,7 @@ internal sealed class CareerRefitPage
         _parts.ComposeBar(layers, choices.Count, PickPitch);
         if (focused < choices.Count)
         {
-            ComposeDescription(layers, choices[focused].Info);
+            ComposeDescription(layers, choices[focused].Info, Sheet.Y + DescTop);
         }
     }
 
@@ -777,39 +894,88 @@ internal sealed class CareerRefitPage
         ComposeTotals(state, layers, foot + 8f, hours.Sum());
     }
 
-    // The paint sheet: the pattern, each colour's swatch and shade, and the three decals, each between its steps.
+    // The paint sheet as the original paint tab: the pattern's box, the colours' and shades' swatch boxes, the decal tiles
+    // and the paint's description. An open list lies over them.
     private void ComposePaint(CareerState state, BoardLayers layers)
     {
         var build = state.Planes[Plane].Build;
         var tables = HangarPaintTables.Default;
         CareerClipboard<RefitSheet>.Heading(layers, "PAINT", "No work hours");
-        Write(layers, "PATTERN", WritingX, StepY(0) + 2f, FirstStepper - 4f, DetailSize, bold: true);
-        Cell(layers, PatternWords(_chrome.Host.MenuStrings, build.PaintPattern), FirstStepper + Button + 2f, StepY(0) + 3f, SecondStepper - FirstStepper + ValueWidth, Ink,
-            BoardJustify.Center);
+        Write(layers, "Pattern", WritingX, Sheet.Y + PatternHead, WritingWidth, RowSize, bold: true);
+        var pattern = PaintBox(0);
+        ComposeBox(layers, pattern);
+        Cell(layers, HangarFeature.PatternLabel(_chrome.Host.MenuStrings, build.PaintPattern), pattern.X - WritingX + 4f, pattern.Y + 3f, pattern.Width - ArrowRoom - 6f, Ink);
+        Rule(layers, Sheet.Y + ColourHead - 4f);
+        Write(layers, "Colour", WritingX, Sheet.Y + ColourHead, ShadeX, RowSize, bold: true);
+        Write(layers, "Shade", WritingX + ShadeX, Sheet.Y + ColourHead, ShadeWidth, RowSize, bold: true);
         for (int slot = 0; slot < HangarPaintTables.Slots; slot++)
         {
-            float y = StepY(slot + 1);
-            Write(layers, "COLOUR " + (slot + 1).ToString(CultureInfo.InvariantCulture), WritingX, y + 2f, FirstStepper - 4f, DetailSize, bold: true);
             // The colour's swatch in its default shade and the shade's in itself, as the original's two pickers draw them.
             int colour = build.PaintColours[slot];
-            Swatch(layers, FirstStepper, y, tables.Resolve(colour, tables.DefaultShadeFor(colour)));
-            Swatch(layers, SecondStepper, y, tables.Resolve(colour, build.PaintShades[slot]));
+            var (colourBox, shadeBox) = (PaintBox(slot + 1), PaintBox(slot + 4));
+            ComposeBox(layers, colourBox);
+            Swatch(layers, colourBox, ArrowRoom, tables.Resolve(colour, tables.DefaultShadeFor(colour)));
+            ComposeBox(layers, shadeBox);
+            Swatch(layers, shadeBox, ArrowRoom, tables.Resolve(colour, build.PaintShades[slot]));
         }
 
+        Rule(layers, Sheet.Y + DecalHead - 4f);
+        Write(layers, "Decal", WritingX, Sheet.Y + DecalHead, WritingWidth, RowSize, bold: true);
         var sheet = new BoardArt(BoardArtLibrary.Ui, DecalArt, HangarPaintTables.DecalCount);
-        int[] decals = { build.NoseDecal, build.TailDecal, build.WingDecal };
-        for (int k = 0; k < decals.Length; k++)
+        for (int k = 0; k < HangarPaintTables.Slots; k++)
         {
-            float y = StepY(k + 4), x = WritingX + FirstStepper + Button + 2f;
-            Write(layers, DecalNames[k].ToUpperInvariant(), WritingX, y + 2f, FirstStepper - 4f, DetailSize, bold: true);
-            if (decals[k] < 0)
+            var box = PaintBox(k + 7);
+            Write(layers, DecalNames[k], box.X, Sheet.Y + DecalLabel, box.Width, DetailSize, bold: false);
+            ComposeBox(layers, box);
+            int decal = HangarFeature.Decal(build, k);
+            if (decal < 0)
             {
-                Cell(layers, "Stock", FirstStepper + Button + 2f, y + 2f, ValueWidth, Ink, BoardJustify.Center);
+                Cell(layers, "Stock", box.X - WritingX, box.Y + ((box.Height - BoxHeight) / 2f) + 3f, box.Width - ArrowRoom, Ink, BoardJustify.Center);
                 continue;
             }
 
-            layers.Pictures.Add(new BoardPicture(sheet, x + 4f, y + ((ButtonHeight - DecalTile) / 2f), decals[k], Width: DecalTile, Height: DecalTile));
-            Cell(layers, decals[k].ToString(CultureInfo.InvariantCulture), FirstStepper + Button + DecalTile + 8f, y + 2f, ValueWidth - DecalTile - 8f, Ink, BoardJustify.Center);
+            layers.Pictures.Add(new BoardPicture(sheet, box.X + 4f, box.Y + ((box.Height - DecalPicture) / 2f), decal, Width: DecalPicture, Height: DecalPicture));
+        }
+
+        Rule(layers, Sheet.Y + AboutTop - 4f);
+        ComposeDescription(layers, HangarDescriptions.Paint(_chrome.Host.MenuStrings), Sheet.Y + AboutTop);
+    }
+
+    // Paint control c's open list on its paper: each item's swatch, name or tile, the pick standing framed.
+    private void ComposeList(BoardLayers layers, CustomPlaneDef build, int control)
+    {
+        var tables = HangarPaintTables.Default;
+        var decals = new BoardArt(BoardArtLibrary.Ui, DecalArt, HangarPaintTables.DecalCount);
+        var (count, current, _) = PaintList(build, control);
+        var first = ItemCell(control, count, 0);
+        var last = ItemCell(control, count, count - 1);
+        float width = control >= 7 ? WritingWidth : first.Width;
+        layers.Fills.Add(new BoardFill(first.X, first.Y, width, last.Y + last.Height - first.Y, 255, 252, 240));
+        layers.Fills.Add(new BoardFill(first.X, first.Y, width, last.Y + last.Height - first.Y, Ink.R, Ink.G, Ink.B, Border: true));
+        var patterns = HangarFeature.WearablePatterns(build.Airframe);
+        for (int i = 0; i < count; i++)
+        {
+            var cell = ItemCell(control, count, i);
+            switch (control)
+            {
+                case 0:
+                    Cell(layers, HangarFeature.PatternLabel(_chrome.Host.MenuStrings, patterns[i]), cell.X - WritingX + 4f, cell.Y + 1f, cell.Width - 8f, Ink);
+                    break;
+                case <= 3:
+                    Swatch(layers, cell, 0f, tables.Resolve(i, tables.DefaultShadeFor(i)));
+                    break;
+                case <= 6:
+                    Swatch(layers, cell, 0f, tables.Resolve(build.PaintColours[control - 4], i));
+                    break;
+                default:
+                    layers.Pictures.Add(new BoardPicture(decals, cell.X + 1f, cell.Y + 1f, i, Width: cell.Width - 2f, Height: cell.Height - 2f));
+                    break;
+            }
+
+            if (i == current)
+            {
+                layers.Fills.Add(new BoardFill(cell.X, cell.Y, cell.Width, cell.Height, Ink.R, Ink.G, Ink.B, Border: true));
+            }
         }
     }
 }

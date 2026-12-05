@@ -4365,7 +4365,35 @@ pilot (an older save reads 0). A tooltip on each trait gives what it does.
 
 **Verify.** A test that a crash counts and an old save reads 0; the user judges the tooltips.
 
-## F68 ☐ Refit: the leave dialog and the paint page
+## F68 ☑ Refit: the leave dialog and the paint page
+
+**Landed.** A refit visit is "changed" when the career's snapshot differs from the one it took on
+opening (`CareerRefitPage.Changed`), so every pick that saved counts, and a pick put back exactly does
+not. Every way out of a changed visit but BOOK THE WORK asks first: SCRAP IT, Back (B or Esc) on the
+work order, another tab's plate, LB and RB. A click off the log does not leave a refit. The box
+(`CareerHangarSpread.AskLeave`, the shell's `RaiseDialog` with the query icon, the logbook's FIRE and
+SCUTTLE style) reads "The work order on <plane> is not booked." with Book it (books the work as BOOK
+THE WORK does, then leaves), Scrap it (puts the career back, then leaves) and Stay (also Back's answer);
+an unchanged visit leaves at once (orchestrator default, open to the user). A tab change goes on to the
+tab named after Book it or Scrap it. The paint sheet now follows the Instant Action paint tab's
+arrangement in the clipboard's ink: Pattern over its box, a rule, Colour and Shade over three rows of
+swatch boxes, a rule, Decal with Nose, Tail and Wing tiles, a rule, and the paint's description where
+the original's ABOUT box stands, then BACK TO THE WORK ORDER and APPLY TO GANG. Each box carries its
+drop arrow; a press opens its list over the sheet, and a pick or Back closes it. The picks go through
+`HangarFeature`'s paint rules, now statics over any plane that the Instant Action tab's members call,
+so the two painters share one rule set. Orchestrator defaults, open to the user: the lists show every
+item without a scroll (27 swatches, the colour's shades, the airframe's patterns), and the decals open
+as a 10 by 5 grid across the sheet's writing rather than the original's scrolling five by two; left and
+right step a box's pick and wrap; up and down walk the boxes in reading order (pattern, each colour
+then its shade, nose, tail, wing). The refit still saves each pick at once, so quitting the game mid
+visit keeps the unbooked picks, as before. Poses: `career:refit-paint-colour`, `refit-paint-decal` and
+`refit-leave`. Files: `HangarFeature.cs`, `CareerRefitPage.cs`, `CareerHangarSpread.cs`,
+`OriginalLogbookScreen.cs`, `OriginalLogbookTests.cs`, `OriginalCoverageTests.cs`,
+`docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Leaving the refit with the fit changed asks first: SCRAP IT, another page, LB or RB. The
 paint page is laid out like the Instant Action paint tab (pattern, three colour rows with their

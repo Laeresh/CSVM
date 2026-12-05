@@ -588,8 +588,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         SortiePage?.Lists(lists);
     }
 
-    /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load.</summary>
-    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepSideways(rows, focus, direction) ?? false;
+    /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load, or on a
+    /// refit's paint box.</summary>
+    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) =>
+        SortiePage?.StepSideways(rows, focus, direction) ?? (Tab == 2 && (Hangar.Refit?.StepSideways(rows, focus, direction) ?? false));
 
     /// <summary>An up or down press that scrolls a sortie step's document under its focused row, such as the debrief's
     /// report under its buttons. False off a sortie step or where the press moves the focus.</summary>
@@ -963,9 +965,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
-        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would. Its plate on the hold turns back.
+        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would, asking first when it changed. Its
+        // plate on the hold turns back.
         if (Tab == 2 && tab != 2)
         {
+            if (Hangar.AskLeave(() => OpenTab(tab)))
+            {
+                return;
+            }
+
             Hangar.LeaveRefit();
         }
         else if (Tab == 2)
@@ -1184,15 +1192,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the
     // first plane's third gun off and arms its nose a press more, so the work order shows changes. Refit-parts lifts its
-    // first gun slot's parts, refit-armour the presses and refit-paint the paint.
+    // first gun slot's parts, refit-armour the presses and refit-paint the paint. Refit-leave is refit after RB, under its
+    // leave box. Refit-paint-colour and -decal open the paint's first colour list or nose decal grid.
     private bool PoseRefit(string aid)
     {
         const string blueprint = CareerPoseAid.Aid + ":refit-blueprint";
         int plane = 0;
+        string name = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
         string? sheet = aid.StartsWith(blueprint, StringComparison.Ordinal)
             && int.TryParse(aid.Length > blueprint.Length ? aid[(blueprint.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out plane) ? string.Empty
-            : aid is CareerPoseAid.Aid + ":refit" or CareerPoseAid.Aid + ":refit-parts" or CareerPoseAid.Aid + ":refit-armour" or CareerPoseAid.Aid + ":refit-paint"
-                ? aid[(CareerPoseAid.Aid.Length + 1)..] : null;
+            : name is "refit" or "refit-parts" or "refit-armour" or "refit-paint" or "refit-leave" or "refit-paint-colour" or "refit-paint-decal" ? name : null;
         if (sheet == null || !_aid.Pose(CareerPoseAid.Aid + ":hangar"))
         {
             return false;
@@ -1200,7 +1209,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         ShowBlueprint(plane);
         static OriginalRow Press(string key) => new(key, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null);
-        if (sheet == "refit")
+        if (sheet is "refit" or "refit-leave")
         {
             Hangar.Activate(Press(CareerRefitPage.SlotKey(3)));
             Hangar.Activate(Press(CareerRefitPage.PickKeyPrefix + "1"));
@@ -1213,12 +1222,22 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             "refit-parts" => CareerRefitPage.SlotKey(1),
             "refit-armour" => CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot),
-            "refit-paint" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
+            "refit-paint" or "refit-paint-colour" or "refit-paint-decal" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
             _ => null,
         };
         if (lift != null)
         {
             Hangar.Activate(Press(lift));
+        }
+
+        if (sheet is "refit-paint-colour" or "refit-paint-decal")
+        {
+            Hangar.Activate(Press(CareerRefitPage.PaintKey(sheet == "refit-paint-colour" ? 1 : 7)));
+        }
+
+        if (sheet == "refit-leave")
+        {
+            StepTab(1);
         }
 
         return true;

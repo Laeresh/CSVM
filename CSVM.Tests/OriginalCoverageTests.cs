@@ -157,11 +157,11 @@ public class OriginalCoverageTests : IDisposable
         new("career-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)), LeaveSpread),
         new("career-guest", OriginalScreen.CareerGuest, new[] { CareerGuestStep }, new[] { SeatBackStep }, Expect: new[] { CareerGuestPage.LeaveKey }),
 
-        // REFIT opens the work order on the Hangar tab and the paint sheet steps the pattern. BOOK THE WORK lands back on the
-        // spread with REFIT live.
+        // REFIT opens the work order on the Hangar tab and the paint sheet picks a pattern from its list. BOOK THE WORK lands
+        // back on the spread with REFIT live.
         new("career-refit", OriginalScreen.CareerHangar,
             Then(LogbookChart, OriginalLogbookScreen.TabKey(2), CareerHangarPage.RefitRowPrefix + "0", CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
-                CareerRefitPage.PaintKey(0, next: true), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
+                CareerRefitPage.PaintKey(0), CareerRefitPage.ItemKey(1), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
             LeaveSpread, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
 
         // Back from the briefing walks the Contracts spread and the Chart out of the career.
