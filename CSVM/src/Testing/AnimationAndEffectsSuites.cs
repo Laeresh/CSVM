@@ -4,8 +4,11 @@ using System.Text;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Session.Campaign;
+using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Tooling;
 using CSVM.UI.Boards;
@@ -937,6 +940,230 @@ internal static class AnimationAndEffectsSuites
                 $"an explicit Play still starts a hull death whose gasbag count is unmet ({death} instance(s))");
             ctx.WriteArtifact("test-activation-prerequisite.txt", report.ToString());
             ctx.Note($"released {hull.GlobalPosition.DistanceTo(moored):0.0} m from the mooring on the fifth restraint (per-restraint trace in test-activation-prerequisite.txt)");
+        });
+    }
+
+    // ---- a mission trigger's EXECUTION_BY_RANGE: the wake arms, the band starts it ------------------
+
+    // CM18's call_destroy_the_cargozep authors a 600 m band, and the objective script wakes it when
+    // the first tie-down dies. The original steps the woken definition only while a player is in the
+    // band (docs/org/sequences.md). The engines therefore blow one per call from the player's arrival.
+    [Suite("anim-mission-trigger-range",
+        "a WAKE_ANIM of an EXECUTION_BY_RANGE definition waits for a player to enter its band: CM18's cargo zeppelin loses a tie-down with the player 1200 m out, the objective's dialogue line is dispatched and OBJECTIVE47 puts its eight Warhawks in play at that distance, no engine explodes at 1200 m or 650 m, the definition starts at 550 m, a second wake while it waits starts it only once, and from then the engines explode one per scripted call at the authored gaps")]
+    internal static void MissionTriggerRange(TestContext ctx)
+    {
+        const float Tick = 1f / 30f;
+        const string Woken = "call_destroy_the_cargozep";
+        const string Engines = "destroy_cgengines";
+        const float FarM = 1200f, OutsideM = 650f, InsideM = 550f, WaitSeconds = 10f, EdgeSeconds = 3f;
+        const int TieDownObjective = 46, WakeObjective = 47;
+        const string TieDownLine = "snd_c4-RM-m3_BlackHatMansion_5";
+        // OBJECTIVE47's WAKEUP_ENEMIES list.
+        var warhawkNames = Enumerable.Range(7, 8).Select(n => $"bhatwarhawk_{n}").ToArray();
+
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ZrdrSet missionZrdr = ctx.MissionZrdr("C4", "M03");
+        ctx.RequireData(missionZrdr, $"C4/M03 zrdr");
+        var found = CampaignSequence.Load(ctx.Zrdr).Where(m => m.ChapterFolder.Equals("C4", System.StringComparison.OrdinalIgnoreCase) && m.MissionFolder.Equals("M03", System.StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count == 0)
+        {
+            throw new SuiteSkippedException("C4/M03 is not in cm_sequence");
+        }
+        var director = CampaignDirector.Create(ObjectiveScript.Load(missionZrdr), found[0], CampaignProfileDef.NewProfile("Zachary"), null);
+
+        ctx.WithWorld("C4", collision: false, "M03", world =>
+        {
+            var runtime = world.Runtime;
+            var program = world.Session.Program;
+            var hull = runtime.FindNodes("cargozep1").FirstOrDefault();
+            var woken = program.ByAnimName(Woken);
+            var chain = program.ByAnimName(Engines).FirstOrDefault();
+            ctx.Check(hull != null && woken.Count == 1 && woken[0].ByRange && chain != null,
+                $"C4/M03 builds cargozep1, '{Woken}' is range-gated and '{Engines}' is authored");
+            if (hull == null || woken.Count != 1 || chain == null)
+            {
+                return;
+            }
+            ctx.Check(Mathf.IsEqualApprox(woken[0].RangeMax, 600f * 600f), $"'{Woken}' authors a 600 m band ({Mathf.Sqrt(woken[0].RangeMax):0} m)");
+
+            // The engine calls in authored order, each at its Event offset after the one before.
+            var calls = chain.Sequences.SelectMany(s => s.Events)
+                .Where(e => e.Kind == "CallAnimation" && e.Data.Str("name") is { } n && n != Engines)
+                .Select(e => (Name: e.Data.Str("name")!, Gap: e.StartTime)).ToList();
+            ctx.Check(calls.Count == 14, $"'{Engines}' calls 14 engine deaths ({calls.Count})");
+
+            var site = AnimRuntime.VisualOriginOf(hull);
+            var field = new[] { site + (Vector3.Right * FarM) };
+            var savedPositions = runtime.PlayerPositions;
+            var savedRadio = runtime.Sounds?.Radio;
+            int wokenStarts = 0;
+            runtime.OnEventDispatched = d =>
+            {
+                if (d.Def == woken[0])
+                {
+                    wokenStarts++;
+                }
+            };
+            var report = new StringBuilder();
+            var textures = new TextureArchive(ctx.ChapterTextures("C4"));
+            ProjectilePool? pool = null;
+            FlightRoster? roster = null;
+            MissionRadio? radio = null;
+            try
+            {
+                runtime.PlayerPositions = () => field;
+                var live = new ProjectilePool(textures, null, null);
+                pool = live;
+                ctx.Host.AddChild(live);
+                var spawner = roster = CampaignRosterSuites.Spawner(ctx, ctx.Planes, textures, live);
+                // Only OBJECTIVE47's warhawkNames are spawned: they are what its WAKEUP_ENEMIES wakes.
+                director.BuildRoster(new CampaignDirector.RosterInputs
+                {
+                    ChapterZrdr = ctx.ChapterZrdr("C4"),
+                    MissionZrdr = missionZrdr,
+                    Zrdr = ctx.Zrdr,
+                    FindNodes = name => runtime.FindNodes(name),
+                    Spawn = (plan, pos, look, pilot) => warhawkNames.Contains(plan.Name)
+                        ? spawner.SpawnAi(CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)) : null,
+                    Rng = new System.Random(1),
+                });
+                var warhawks = warhawkNames.Select(n => director.Roster.TryGetValue(n, out var rig) ? rig : null).ToList();
+                ctx.Check(warhawks.All(r => r is { Inert: true }), $"the roster spawns bhatwarhawk_7..14 deactivated ({warhawks.Count(r => r != null)} of {warhawkNames.Length})");
+
+                // The session's radio, so the completion's dialogue line is heard where a flown mission hears it.
+                if (runtime.Sounds is { } sounds)
+                {
+                    radio = new MissionRadio(SoundDefs.Load(ctx.Zrdr), SoundDefs.LoadGroups(ctx.Zrdr), sounds.StreamFor);
+                    ctx.Host.AddChild(radio);
+                    sounds.Radio = radio;
+                }
+                director.Attach(new CampaignDirector.WorldInputs
+                {
+                    Runtime = runtime,
+                    Gamez = world.Gamez,
+                    Sounds = runtime.Sounds,
+                    ListenerPosition = () => field[0],
+                    Rng = new System.Random(1),
+                });
+                var graph = director.Graph!;
+                // The completion's actions run between its transition and its Completed event, so
+                // the radio's queue is read on both sides of them.
+                int radioBefore = -1, radioAfter = -1, shotsBefore = -1, shotsAfter = -1;
+                string? tieDownSound = null;
+                graph.Transitioned += e =>
+                {
+                    if (e.Number == TieDownObjective && e.Kind == ObjectiveTransitionKind.Completed)
+                    {
+                        radioBefore = radio?.Pending ?? 0;
+                        shotsBefore = runtime.Sounds?.OneShotsStarted ?? 0;
+                    }
+                };
+                graph.Completed += c =>
+                {
+                    if (c.Number == TieDownObjective)
+                    {
+                        tieDownSound = c.SoundGroup;
+                        radioAfter = radio?.Pending ?? 0;
+                        shotsAfter = runtime.Sounds?.OneShotsStarted ?? 0;
+                    }
+                };
+                var tieDown = runtime.Destructibles.All.FirstOrDefault(i => i.Def.AnimName == "breaktiedown01");
+                ctx.Check(tieDown != null && runtime.DamageAt(tieDown.DamageNode, tieDown.MaxHealth + 1f), $"a lethal hit kills the first tie-down");
+                float t = 0f;
+                bool earlyEngine = false;
+                void Run(float seconds, System.Action<int>? each = null)
+                {
+                    for (int i = 0; i < (int)(seconds / Tick); i++)
+                    {
+                        director.Step(Tick);
+                        runtime.Advance(Tick);
+                        t += Tick;
+                        earlyEngine |= calls.Any(c => runtime.AnimStateOf(c.Name) != 0);
+                        each?.Invoke(i);
+                    }
+                }
+
+                Run(WaitSeconds, i =>
+                {
+                    if (i == 30)
+                    {
+                        ctx.Same(0, runtime.PlayMissionTrigger(Woken).Count, $"a second wake while it waits starts nothing either");
+                    }
+                });
+
+                // Only the animation waits: the dialogue line and OBJECTIVE47's Warhawk wake ride the
+                // same completions and are not range-gated.
+                ctx.Check(graph.CompletedOf(TieDownObjective), $"OBJECTIVE{TieDownObjective} completes on the tie-down's death at {FarM:0} m");
+                ctx.Check(tieDownSound == TieDownLine, $"…naming its dialogue line '{tieDownSound}'");
+                ctx.Check(radioAfter - radioBefore + shotsAfter - shotsBefore > 0,
+                    $"…which its completion dispatches at {FarM:0} m (radio queue {radioBefore} -> {radioAfter}, one-shots {shotsBefore} -> {shotsAfter})");
+                ctx.Note($"the tie-down line at {FarM:0} m: radio queue {radioBefore} -> {radioAfter}, one-shots {shotsBefore} -> {shotsAfter}");
+                ctx.Check(graph.StateOf(WakeObjective) != ObjectiveState.Dormant, $"OBJECTIVE{WakeObjective} wakes at {FarM:0} m ({graph.StateOf(WakeObjective)})");
+                ctx.Check(warhawks.All(r => r is { Inert: false }), $"…and its WAKEUP_ENEMIES puts bhatwarhawk_7..14 in play at {FarM:0} m ({warhawks.Count(r => r is { Inert: false })} of {warhawkNames.Length})");
+                ctx.Same(0, runtime.AnimStateOf(Woken), $"'{Woken}' is still unstarted after {WaitSeconds:0} s at {FarM:0} m");
+                ctx.Check(!earlyEngine, $"no engine explodes while the player is {FarM:0} m out");
+
+                // The band's edge: just outside it the definition still waits, just inside it starts.
+                field[0] = site + (Vector3.Right * OutsideM);
+                Run(EdgeSeconds);
+                ctx.Same(0, runtime.AnimStateOf(Woken), $"'{Woken}' still waits with the player {OutsideM:0} m out");
+                ctx.Check(!earlyEngine, $"no engine explodes at {OutsideM:0} m");
+
+                field[0] = site + (Vector3.Right * InsideM);
+                float arrived = t;
+                var startedAt = new Dictionary<string, float>();
+                float runFor = calls.Sum(c => c.Gap) + 5f;
+                Run(runFor, _ =>
+                {
+                    foreach (var c in calls)
+                    {
+                        if (!startedAt.ContainsKey(c.Name) && runtime.AnimStateOf(c.Name) != 0)
+                        {
+                            startedAt[c.Name] = t - arrived;
+                        }
+                    }
+                });
+                ctx.Same(1, wokenStarts, $"'{Woken}' runs its one event once for the two wakes");
+                ctx.Same(calls.Count, startedAt.Count, $"every engine explodes once the player is {InsideM:0} m out");
+
+                // Each engine at the authored gap after the previous one. An Event gate is read once
+                // the previous event has completed, so each gap may land up to two ticks late.
+                float t0 = startedAt.TryGetValue(calls[0].Name, out float first) ? first : float.NaN;
+                float previous = t0;
+                int offGap = 0;
+                foreach (var c in calls.Skip(1))
+                {
+                    float got = startedAt.TryGetValue(c.Name, out float at) ? at : float.NaN;
+                    float gap = got - previous;
+                    report.AppendLine($"{c.Name}: +{got:0.000} s after arrival, {gap:0.000} s after the previous (authored {c.Gap:0.000})");
+                    if (!(gap >= c.Gap - (0.5f * Tick) && gap <= c.Gap + (2.5f * Tick)))
+                    {
+                        offGap++;
+                    }
+                    previous = got;
+                }
+                ctx.Check(t0 <= 3f * Tick, $"the first engine explodes on arrival at {InsideM:0} m (+{t0:0.000} s)");
+                ctx.Same(0, offGap, $"every engine explodes at its authored gap after the one before, one per call");
+            }
+            finally
+            {
+                runtime.OnEventDispatched = null;
+                runtime.PlayerPositions = savedPositions;
+                if (runtime.Sounds is { } sounds)
+                {
+                    sounds.Radio = savedRadio;
+                }
+                radio?.QueueFree();
+                var members = new List<FlightController>(roster?.AiAircraft ?? System.Array.Empty<FlightController>());
+                roster?.ClearMembership();
+                foreach (var rig in members)
+                {
+                    rig.Free();
+                }
+                pool?.Free();
+                textures.Dispose();
+            }
+            ctx.WriteArtifact("test-mission-trigger-range.txt", report.ToString());
         });
     }
 

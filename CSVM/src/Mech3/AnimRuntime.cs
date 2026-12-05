@@ -617,6 +617,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // content. Ordinary ON_STARTUP range defs must retain their old call-resolution behavior.
     private readonly HashSet<AnimDefinition> _rangeLibraryCallDefs = new();
 
+    // The subset a mission trigger parked. Its late start runs as the trigger's own would have:
+    // inside the trigger depth, which times SI scripts and leaves the trigger's owner claim alone.
+    private readonly HashSet<AnimDefinition> _rangeMissionTriggerDefs = new();
+
     // Host-decided PLAYER_RANGE gates that opened in this advance, by gate name: the definition, the
     // anchor and the opening's seat. The branch's first call whose closure raises a code spends one.
     // ⚠ Cleared at each advance; a pass left armed would claim a later, unrelated start.
@@ -1114,10 +1118,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         PlayCore(animName, fallbackAnchor, applyReset, scope: null, park: null);
 
     /// <summary>Starts a mission trigger and lets its immediate <c>CALL_ANIMATION</c> and
-    /// <c>OBJECT_ADD_CHILD</c> closure materialize library-root actors. Use for authored runtime
-    /// gates such as <c>landings.zrd</c> rows and the objective script's <c>WAKE_ANIM</c>, never
-    /// for ambient bootstrap or the animation debugger. <paramref name="fallbackAnchor"/> is
-    /// <see cref="Play"/>'s: the anchor a placeless definition runs on.</summary>
+    /// <c>OBJECT_ADD_CHILD</c> closure materialize library-root actors. For runtime gates such as
+    /// <c>landings.zrd</c> rows and <c>WAKE_ANIM</c>, never the bootstrap or the debugger. An
+    /// out-of-band <c>EXECUTION_BY_RANGE</c> definition is parked, not returned, until a player
+    /// enters its band. <paramref name="fallbackAnchor"/> is <see cref="Play"/>'s.</summary>
     public List<(AnimDefinition Def, Node3D? Anchor)> PlayMissionTrigger(string animName,
         Node3D? fallbackAnchor = null)
     {
@@ -1135,7 +1139,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _missionCallDepth++;
         try
         {
-            return Play(animName, fallbackAnchor);
+            return PlayCore(animName, fallbackAnchor, applyReset: true, scope: null, ParkOutOfBand);
         }
         finally
         {
@@ -2421,6 +2425,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _rangeDeferred.Clear();
         _rangeOriginLocal.Clear();
         _rangeLibraryCallDefs.Clear();
+        _rangeMissionTriggerDefs.Clear();
         foreach (var def in _program.Defs.Where(d => d.OnStartup))
             foreach (var anchor in Anchors(def))
             {
@@ -2454,8 +2459,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         return (startupRun, ran, missing);
     }
 
-    // Play's one loop. scope keeps only anchors at or under it. park is asked after the reset, and
-    // a true answer withholds that instance's start.
+    // Play's one loop. scope keeps only anchors at or under it. With a park, an instance already
+    // parked is refused before its reset; park is asked after the reset, and true withholds the start.
     private List<(AnimDefinition Def, Node3D? Anchor)> PlayCore(string animName, Node3D? fallbackAnchor,
         bool applyReset, Node3D? scope, Func<AnimDefinition, Node3D?, bool>? park)
     {
@@ -2473,6 +2478,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             foreach (var anchor in anchors)
             {
                 if (scope != null && (anchor == null || (anchor != scope && !scope.IsAncestorOf(anchor))))
+                    continue;
+                // A parked definition is a started one waiting on its band, and the original refuses
+                // a call onto a running definition before its reset (FUN_004ed8c0).
+                if (park != null && anchor != null && IsRangeParked(def, anchor))
                     continue;
                 // ⚠ Pass applyReset:false for the crash trigger; its reset restores the healthy
                 // panels and hides the wreck. Re-posing IS the reset, so it clears the invalidation
@@ -2502,6 +2511,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         return true;
     }
 
+    // A mission trigger's park. The original steps a called EXECUTION_BY_RANGE definition only while a
+    // player is in its band, so a call from out of band waits for proximity.
+    private bool ParkOutOfBand(AnimDefinition def, Node3D? anchor) =>
+        def.ByRange && anchor != null && ParkRangedCall(def, anchor, missionTrigger: true);
+
     // A CALL_ANIMATION onto a range-gated cutscene definition: the call ARMS it, and the player
     // reaching its band is what runs it. ⚠ Measure from the callee's OWN anchor, the way the
     // bootstrap deferral does; a call with no target site would otherwise measure from whatever
@@ -2512,28 +2526,43 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             return false;
         var anchors = Anchors(target);
         var anchor = anchors.Count > 0 ? anchors[0] : fallbackAnchor;
-        if (anchor == null)
-            return false;
+        return anchor != null && ParkRangedCall(target, anchor, missionTrigger: false);
+    }
+
+    private bool IsRangeParked(AnimDefinition def, Node3D anchor)
+    {
         foreach (var (deferred, at) in _rangeDeferred)
-            if (ReferenceEquals(deferred, target) && ReferenceEquals(at, anchor))
+            if (ReferenceEquals(deferred, def) && ReferenceEquals(at, anchor))
                 return true;
+        return false;
+    }
+
+    // The call-time band read both call paths share. In band, the deciding end claims the start and
+    // the call runs it. Out of band, or on a guest that waits for the host's verdict, it is parked.
+    // A parked mission trigger later starts under the trigger's own conditions.
+    private bool ParkRangedCall(AnimDefinition def, Node3D anchor, bool missionTrigger)
+    {
+        if (IsRangeParked(def, anchor))
+            return true;
         // A guest never reads a host-decided band against its own field: it waits for the host's word.
-        bool followsHost = FollowsHost(target);
+        bool followsHost = FollowsHost(def);
         int seat = -1;
         float d2 = followsHost ? float.MaxValue : NearestPlayerDistanceSquared(RangeOriginOf(anchor), out seat);
-        if (!followsHost && d2 >= target.RangeMin && d2 <= target.RangeMax)
+        if (!followsHost && def.InBand(d2))
         {
             // Already in the band: the call runs it now, and the seat standing there owns it.
-            ClaimRangeStart(target, anchor, seat);
+            ClaimRangeStart(def, anchor, seat);
             return false;
         }
-        _rangeDeferred.Add((target, anchor));
-        _rangeLibraryCallDefs.Add(target);
+        _rangeDeferred.Add((def, anchor));
+        (missionTrigger ? _rangeMissionTriggerDefs : _rangeLibraryCallDefs).Add(def);
         _rangeCheckCells.Clear(); // force a sweep on the next Advance
+        string name = def.AnimName ?? def.Name;
+        string verb = missionTrigger ? "woken" : "armed by call";
         if (followsHost)
-            Log.Info("anim", $"anim: '{name}' armed by call, waiting for the host's EXECUTION_BY_RANGE verdict");
+            Log.Info("anim", $"anim: '{name}' {verb}, waiting for the host's EXECUTION_BY_RANGE verdict");
         else
-            Log.Info("anim", $"anim: '{name}' armed by call at {Mathf.Sqrt(d2):0} m, waiting for EXECUTION_BY_RANGE ({Mathf.Sqrt(target.RangeMax):0} m)");
+            Log.Info("anim", $"anim: '{name}' {verb} at {Mathf.Sqrt(d2):0} m, waiting for EXECUTION_BY_RANGE ({Mathf.Sqrt(def.RangeMax):0} m)");
         return true;
     }
 
@@ -2638,6 +2667,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 _rangeOriginLocal.Remove(anchor);
                 continue;
             }
+            // A parked mission trigger already named its owner when it was called.
+            bool trigger = _rangeMissionTriggerDefs.Contains(def);
             if (FollowsHost(def))
             {
                 string gate = RangeGateName(def, anchor);
@@ -2647,7 +2678,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 int? seat = RangeGates.HostSeat?.Invoke(gate);
                 Log.Info("anim", $"anim: EXECUTION_BY_RANGE passed by the host - starting {def.AnimName ?? def.Name} for seat {seat ?? -1}");
                 // Before the start, for PlayMissionTrigger's reason: the first CALLBACK can land inside it.
-                if (seat is { } owner && def.AnimName is { } name)
+                if (!trigger && seat is { } owner && def.AnimName is { } name)
                     RangeTriggerOwner?.Invoke(name, owner);
             }
             else
@@ -2655,15 +2686,17 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 if (!moved)
                     continue;
                 int nearest = NearestOf(positions, RangeOriginOf(anchor), out float d2);
-                if (d2 < def.RangeMin || d2 > def.RangeMax)
+                if (!def.InBand(d2))
                     continue;
                 _rangeDeferred.RemoveAt(i);
                 Log.Info("anim", $"anim: EXECUTION_BY_RANGE reached - starting {def.AnimName ?? def.Name} at {Mathf.Sqrt(d2):0} m (range {Mathf.Sqrt(def.RangeMax):0} m)");
-                ClaimRangeStart(def, anchor, nearest);
+                ClaimRangeStart(def, anchor, trigger ? -1 : nearest);
             }
             bool libraryCalls = _rangeLibraryCallDefs.Contains(def);
             if (libraryCalls)
                 _rangeCallDepth++;
+            if (trigger)
+                _missionCallDepth++;
             try
             {
                 Start(def, anchor);
@@ -2672,6 +2705,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             {
                 if (libraryCalls)
                     _rangeCallDepth--;
+                if (trigger)
+                    _missionCallDepth--;
             }
         }
     }

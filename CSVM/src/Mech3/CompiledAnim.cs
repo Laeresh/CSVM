@@ -360,6 +360,11 @@ public sealed class AnimDefinition
         return def;
     }
 
+    /// <summary>Whether a squared distance lies in the <c>EXECUTION_BY_RANGE</c> band: min
+    /// inclusive, max exclusive, the original's own comparison (docs/org/sequences.md, "The band
+    /// gate").</summary>
+    public bool InBand(float distanceSquared) => distanceSquared >= RangeMin && distanceSquared < RangeMax;
+
     // The ROOT/ALL_NAMES form of OBJECT_MOTION_SI_SCRIPT (the skeletal person and ladder
     // cutscenes), left raw by the extraction: a count, then one 76-byte record per animated node,
     // each an e12 event (12-byte header, then {0, node_index, script_index}) with a 1-based node

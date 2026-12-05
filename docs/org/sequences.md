@@ -56,7 +56,7 @@ bottom rather than hidden.
 | `FUN_004ed600` / `FUN_00520910` | The per-start reset that RECOMPUTES the concurrency bit (`004ed65a` clears, `004ed672` sets), and the instance clone it exempts a template into: a fresh `0x110` record plus a deep copy of the template's node tree |
 | `FUN_004ccde0` / `FUN_004d04e0` | Arming a record's action callback, and the list append it makes: the new node's `prev` takes the old tail and the old tail's `next` is stored at `004d050d`, so a started definition joins at the **tail** |
 | `FUN_004d0010` / `FUN_004cffa0` | The per-frame action dispatcher and the list walk it runs: each node's callback, then a re-read of that node's `next` at `004cffee`, which is what lets the pass reach a node appended during it |
-| `FUN_004ecd20` | The per-instance callback the walk calls: charges `+0xb0` the frame delta, publishes it as `DAT_009fd1a8`, then runs the tick walk over the sequence array. Undefined in the database; the entry is the citable unit |
+| `FUN_004ecd20` | The per-instance callback the walk calls: charges `+0xb0` the frame delta, publishes it as `DAT_009fd1a8`, then runs the tick walk over the sequence array. Undefined in the database; the entry is the citable unit. Its `EXECUTION_BY_RANGE` gate is below, under "The band gate" |
 | `FUN_00521180` | The re-anchor: swaps `+0x48`, re-resolves the root name under the new anchor only, then re-resolves every interned entry. `CALL_ANIMATION` never invokes it |
 | `FUN_005230d0` | The post-load pass over every record: registers each definition's damage handlers keyed on `activation` (`+0xa1`), **on `*(def+0x6c)`, the animation root node**, never on `+0x48` |
 | `FUN_005abbf0` / `FUN_005abb20` | The registration itself: a per-node handler list at `node+0xbc`, two slots of (owner, handler), so several definitions register on one object without displacing each other. Slot 0 is the weapon-hit handler `0x004e7220`; what this decides for a destructible is in [`../formats/destructibles.md`](../formats/destructibles.md) |
@@ -803,6 +803,48 @@ first-pass rule needs. A start from outside the walk (the bootstrap, a mission o
 death burst) keeps its immediate zero-dt burst, since those bursts read state that only exists
 inside the bracket that opened them.
 
+## The band gate: EXECUTION_BY_RANGE is read every tick, not once
+
+`FUN_004ecd20` opens with the definition's range gate (`004ecd4d`-`004ecdf3`), ahead of the
+tick walk. When the flag word `def+0x9c` carries bit `0x2` (`EXECUTION_BY_RANGE`), or either bit
+of `0xc`, the gate decides whether this instance steps on this tick at all:
+
+- A skip counter in the byte at `def+0xa3`, while above zero, is decremented and the callback
+  returns at once (`004ecd62`-`004ecd82`): no sequence steps and the walk never runs.
+- At zero, with bit `0x2` set and a player present (`DAT_009fd16c`), `FUN_004ec540` measures the
+  squared distance from the animation root node (`def+0x6c`) to the player. In band is
+  `min <= d² < max` against the floats at `def+0xa4` and `def+0xa8` (`004ecd9d`-`004ecdb8`); in
+  band falls through to the `0x8` test and the step.
+- Out of band, `def+0xa3` is loaded from the rotating byte `DAT_00727fd0`, which counts 1 to 10 and
+  wraps, and the callback returns (`004ecdbe`-`004ecdf3`). An out-of-band instance therefore
+  rechecks after 1 to 10 ticks, staggered across instances.
+
+Because the gate sits on every tick of a live instance, a definition that is in band and running
+**pauses again** when the player leaves the band, and resumes where it stopped on re-entry. A
+called definition is started (and its reset sequence at `+0xd0` stepped by `FUN_004ed340`)
+regardless of distance; only its stepping waits. A waiting definition is therefore in the running
+state 2, so a second call onto it is refused by the start gate `FUN_004ed8c0` before any reset runs
+(see "The restart refusal" above). This is the sequence stepper's caller: `FUN_004ecbb0`, the stepper
+itself, never reads the band.
+
+`FUN_004ec540` reads a position of the root node (`def+0x6c`, `ANIMATION_ROOT_NAME`) through
+`FUN_004cf200`, not of the anchor at `def+0x48`. CSVM measures from the definition's anchor, its
+`NAME` node, through `AnimRuntime.RangeOriginOf`. The two are the same node for every one of the
+install's 883 `EXECUTION_BY_RANGE` definitions (each authors `NAME` equal to
+`ANIMATION_ROOT_NAME`). `RangeOriginOf` takes the node's visual origin where an absolute-modelled
+subtree puts the node origin at the map corner; what `FUN_004cf200` returns for such a node is not
+decoded.
+
+CSVM gates the **start** only. An `ON_STARTUP` definition at the bootstrap, a mission trigger
+(`WAKE_ANIM`, a `landings.zrd` row, the ladder and mooring calls) and a call onto a range-gated
+mission cutscene park out of band in `AnimRuntime`'s range-deferred queue. They start when a player
+enters the band and then run to their end at any distance. A second call onto a parked definition
+is refused before its reset, as the original refuses one onto its waiting instance. A parked mission
+trigger starts with the trigger's own conditions: inside the trigger depth (an `SI` script's
+duration holds its sequence) and with the owner its call already named. Of the shipped
+mission-trigger targets only CM18's `call_destroy_the_cargozep` (600 m) carries a band, and its
+single `CALL_ANIMATION` makes start and step the same thing.
+
 ## The tick walk is ascending, and that is what decides same-tick dispatch
 
 A running definition advances its sequences in **one forward pass over the array**, not over a list
@@ -1190,6 +1232,7 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 | **A 256-dispatch-per-tick guard** | Bounds a zero-length sequence within one tick; the remainder defers to the next. The original has no such cap |
 | **A reader `DAMAGE_SEQUENCE` occupies a slot**, where the original keeps it out of the array | `AnimDefs.cs` appends it to `Def.Sequences` so `ApplyDamageStages` can find it by name, which gives it an index the original's standalone `anim+0xd4` record never has. Nothing calls it, and an insertion cannot invert the order of the sequences around it, so the same-tick rule is unaffected |
 | **A start from outside the tick's walk fires its t=0 events at once**, where the original waits for the next dispatcher pass | The bootstrap, a mission or range trigger and a death burst read state that exists only inside the bracket that opened them, and a settled pose is what the build hands on. A call the walk itself dispatched does take the original's order: it is queued and stepped when the walk ends |
+| **`EXECUTION_BY_RANGE` gates the start, not every tick** | See "The band gate". A running ranged definition does not pause when the player leaves its band; the per-tick pause would touch every ambient ranged definition and is a separate change |
 | **The u16 pass-counter wrap** at 65,536, not reproduced | Unreachable within a session, and `-1` already spells "infinite" |
 | **The 86,400 s instance-clock clamp** (`FUN_004ebfd0`), not reproduced | A session never reaches a day |
 | **`LIGHT_ANIMATION` ramps asynchronously** rather than one delta-tick per dispatch | Same picture only because the sequence is also held for the run time; the tick-by-tick advance is not reproduced |
