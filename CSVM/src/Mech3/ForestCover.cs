@@ -319,6 +319,9 @@ public sealed class ForestCover
         float best = 0f;
         foreach (var c in _cuts)
             best = Math.Max(best, Depth(c, x, z));
+        // The fellers left a strip along a creek, so through a cut-over it keeps its line of trees.
+        if (best > 0f && _grid.Lines?.Nearest(x, z, 40f) is { Line.Kind: GeneratedLines.LineKind.Creek } n)
+            best *= 1f - (0.8f * Riparian(x, z) * (1f - SmoothStep(12f, 30f, n.Distance - (0.5f * n.Point.Width))));
         return best;
     }
 
@@ -334,6 +337,9 @@ public sealed class ForestCover
         // A stretch narrows and thins into its gap along a warped line, so no break cuts square across the strip.
         float warp = (Noise(x / 40f, z / 40f, _seed + 78) - 0.5f) * 90f;
         float stretches = SmoothStep(0.2f, 0.5f, Noise((n.Point.Along + warp) / 70f, 0.5f, _seed + 74));
+        // A creek across open ground is marked by its line of trees, so its strip thins but does not break.
+        if (n.Line.Kind == GeneratedLines.LineKind.Creek)
+            stretches = 0.6f + (0.4f * stretches);
         float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)))
             * (0.3f + (0.7f * stretches));
         // The finer octaves read a lattice turned 37 degrees, so the value noise's square cells do not line up into steps.

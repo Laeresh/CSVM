@@ -768,14 +768,21 @@ public sealed class GeneratedLines
             steep[k] = run > 0f ? Mathf.SmoothStep(0.25f * _t.CreekSlopeGrade, _t.CreekSlopeGrade, (water[a] - water[b]) / run) : 0f;
         }
         var widths = new List<float>(count);
+        int last = -1;
         for (int k = 0; k < count; k++)
         {
             int a = Math.Max(0, k - 6), b = Math.Min(count - 1, k + 6);
             float share = 0f;
             for (int m = a; m <= b; m++)
                 share += steep[m];
-            widths.Add(Mathf.Lerp(c.Widths[k], Math.Min(_t.CreekSlopeWidth, c.Widths[k]), share / (b - a + 1)));
+            share /= b - a + 1;
+            last = share >= 0.5f ? k : last;
+            widths.Add(Mathf.Lerp(c.Widths[k], Math.Min(_t.CreekSlopeWidth, c.Widths[k]), share));
         }
+        // It widens once below its last steep stretch. Above that a bench between two steps keeps the narrow width, so a toe
+        // whose grade swings draws no stream that widens and narrows again. A floor's riffles further down stay as eased.
+        for (int k = last - 1; k >= 0; k--)
+            widths[k] = Math.Min(widths[k], widths[k + 1]);
         return widths;
     }
 

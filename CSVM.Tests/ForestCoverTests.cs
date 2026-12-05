@@ -98,6 +98,27 @@ public class ForestCoverTests
         Assert.True(points > 20 && closed > 0.9f * points, $"{closed} of {points} narrow forest creek points close");
     }
 
+    /// <summary>A creek keeps a strip of standing trees through a cut-over: beside its water the cut is never full.</summary>
+    [Fact]
+    public void ACreekKeepsItsTreesThroughACutOver()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        int kept = 0, points = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (var p in line.Points)
+            {
+                var at = p.At + (new Vector2(-p.Direction.Y, p.Direction.X) * ((0.5f * p.Width) + 8f));
+                if (cover.CutOverAt(at.X, at.Y) is null || cover.Riparian(at.X, at.Y) < 0.5f)
+                    continue;
+                points++;
+                kept += cover.CutAt(at.X, at.Y) < 0.7f ? 1 : 0;
+            }
+        }
+        Assert.True(points > 5 && kept == points, $"{kept} of {points} creek-side points in a cut-over keep trees");
+    }
+
     /// <summary>The canopy surface's mask texture holds the mask, then the canopy's cover, at each texel's centre.</summary>
     [Fact]
     public void TheRasterHoldsTheMaskAtTexelCentres()

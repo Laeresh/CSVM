@@ -47,7 +47,7 @@ public class GeneratedLinesTests
     public void CreeksMeetTheStemAtItsLevel() => AssertJoins(One.Value);
 
     /// <summary>A creek is about its slope width where its water falls steeply, and wider where it runs level. The easing
-    /// reaches a little way in, and the width never jumps between neighbouring points.</summary>
+    /// reaches a little way in, the width never jumps between neighbouring points, and it never narrows above the last steep stretch.</summary>
     [Fact]
     public void ACreekNarrowsDownASlope()
     {
@@ -57,6 +57,7 @@ public class GeneratedLinesTests
         foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
         {
             var p = line.Points;
+            int lastSteep = Enumerable.Range(8, Math.Max(0, p.Count - 16)).LastOrDefault(k => (p[k - 8].Water - p[k + 8].Water) / (p[k + 8].Along - p[k - 8].Along) > t.CreekSlopeGrade);
             for (int k = 8; k < p.Count - 8; k++)
             {
                 float grade = (p[k - 8].Water - p[k + 8].Water) / (p[k + 8].Along - p[k - 8].Along);
@@ -69,6 +70,7 @@ public class GeneratedLinesTests
                 if (grade < 0.1f * t.CreekSlopeGrade && p[k].Width > t.CreekSlopeWidth + 2f)
                     level++;
                 Assert.True(MathF.Abs(p[k].Width - p[k - 1].Width) < 1.5f, $"creek {line.Id} jumps at {p[k].Along:0} m");
+                Assert.True(k > lastSteep || p[k].Width >= p[k - 1].Width - 1e-4f, $"creek {line.Id} narrows at {p[k].Along:0} m");
             }
         }
         Assert.True(steep > 20 && narrow > 0.85f * steep && level > 20, $"{narrow} of {steep} steep points narrow, {level} wide level points");

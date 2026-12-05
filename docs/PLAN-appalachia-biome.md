@@ -136,6 +136,7 @@ sky in this plan.
 | 68 | The ground blades after the first fix (C27) | **Land it, fix the rest too.** This biome is clean; the islands' and the Plains' remaining streaks are fixed next and shown before they land |
 | 69 | The narrow hillside creek (C28, first round) | **Land it, fix the meadow stretch.** The forest slope is good; the pale line across the meadow at the hill's foot and the swinging width are fixed next |
 | 70 | The islands' and the Plains' edges after the diagonal fix (C27, part 2) | **Land it, close C27.** The streaks along edges become a short ragged fringe in both shipped biomes |
+| 71 | The creek across the meadow at a hill's foot (C28, part 2) | **Pass, close C28.** The slate line under original graphics and the gravel triangles close up stay as open notes |
 
 ## ⚠ Read this before implementing anything
 
@@ -257,7 +258,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 8. ☑ The forest cover, and the cut-over slopes
 26. ☑ The creek-side vegetation's jagged outline
 27. ☑ Stretched ground edge strips on flat ground, in every biome
-28. ◐ Narrow hillside creeks under the trees
+28. ☑ Narrow hillside creeks under the trees
 
 ### Wave D, the atmosphere
 
@@ -1269,54 +1270,67 @@ blended for the same reason.
 
 **⚠ Traps.** A fix in the shared edge strip moves the other biomes' goldens and career-pinned looks;
 show the change per biome before landing it.
-## C28 ◐ Narrow hillside creeks under the trees
+## C28 ☑ Narrow hillside creeks under the trees
 
-**Partly landed (decision 69): a creek down a forested slope runs under the trees; its stretch across the
-meadow at the hill's foot is in work.** The user, on the creek down seed 1's middle hill: "But this is a
-creek? or sandstone? Why is it changing color and only has water at the bottom", and then "Narrow, under
-the trees" (decision 67).
+**Landed, passed by the user (decisions 67, 69 and 71).** The user, on the creek down seed 1's middle
+hill: "But this is a creek? or sandstone? Why is it changing color and only has water at the bottom", and
+then "Narrow, under the trees".
 - **One width, by the grade.** `GeneratedLines.Settle` sets a creek's width through `SlopeWidths`: where
   the water falls `creek_slope_grade` (0.04) or more the creek narrows to `creek_slope_width` (4 m),
   starting at a quarter of that grade and eased over about 200 m; a floor creek keeps its planned width.
   The keys are 0 in the other biomes' profiles. Every reader takes `LinePoint.Width` and follows without
   an edit: the carve, `OnBed`, `WaterAt`, the water ribbon, the forest's clearance and riparian strip,
   the coal towns' sidings, the map, and the rail's bridges.
+- **A creek widens once.** Above its last stretch that is at least half narrowed, a creek's width never
+  exceeds the width just downstream, so a bench or a toe above a step stays a hill stream instead of
+  swinging wide and narrow. Floor riffles below that stretch keep their eased widths; a running minimum
+  over the whole course would pinch kilometres of floor creek above a mild riffle near the mouth.
 - **The bed and the banks scale with it.** The bed's fade past the water runs in proportion on a creek
   narrower than `creek_width_min`, and the forest's wandering bank clearance is limited to the water's
   width, so trees stand at a narrow creek's banks.
 - **The water lies on the ground.** Where the coarse ground stands over a creek's water level the ribbon
   takes the ground's height at its middle, so the water shows down the slope. That was "only has water
   at the bottom": the ground hid the ribbon and the pale strip was the bed.
-- **White water fades with distance** on a creek, by 80 % from 300 to 1,200 m. Rivers are unchanged.
+- **A far creek is a dark line.** On a creek the white water fades by 80 % from 300 to 1,200 m, the sun's
+  glints fade out from 150 to 600 m, the sheen fades by 80 % from 300 to 1,200 m, and the far water turns
+  opaque over its gravel. The dotted white line across a meadow was the sun's glint on a creek a few
+  metres wide. Rivers are unchanged.
+- **Trees mark a creek across open ground.** `ForestCover.Riparian` thins along a creek but never breaks
+  into gaps, and a lumber cut-over is lightened within about 30 m of a creek, so a creek through a
+  cut-over keeps a strip of standing trees.
 - **The far canopy closes over a narrow creek.** The forest mask carries two channels: R is `DensityAt`
   (where trees stand, 0 on the bed) and G is `ForestCover.CanopyAt`, which over a creek no wider than
   its slope width takes the lesser cover of its two banks. The canopy surface reads R near the camera
-  and blends to G from 500 to 800 m.
+  and blends to G from 500 to 800 m. The second channel costs no measurable frame time.
 
 **What later items read.**
 - A creek's width is `LinePoint.Width` and nothing else; a new reader takes it from there.
 - No tree stands in water: `DensityAt` stays 0 on the bed, and only the far canopy surface closes.
+- A creek across open ground carries a continuous strip of trees; fields and yards placed beside a creek
+  meet that strip and not bare bank.
 - The rail's creek bridges stand on floor creeks, whose widths did not change (seed 1: 132, 120 and
   132 m; seed 2: 36 and 108 m).
 - The proof's harness has no rows for this biome; its ground moved wherever a creek narrowed.
 
-**Verified.** On the merged tree the default unit tier passes (10,203) with the release tier of the
+**Verified.** On the merged tree the default unit tier passes (10,235) with the release tier of the
 generated-world, ridge, biome, forest, rock, tile, island-site and career classes (32) and the engine
 suites `generated-models`, `career-worlds`, `career-overland`, `career-zeppelin-heights` and `fog-state`
-with no engine error. The mesh hash proof matches `hashes_c27merged.txt` on all 189 lines, so the Plains,
-the desert and the islands are unchanged. `ACreekNarrowsDownASlope`,
-`TheFarCanopyClosesOverANarrowForestCreek` and the raster test's two channels hold the change. At the
-user's pose the pale strip down the forested slope is gone in both graphics modes; from 300 m and 40 m
-the creek is green water with white streaks and trees at its banks; the creek mouth and a rail bridge
-over a floor creek read as before.
+with no engine error. The mesh hash proof matches `hashes_c27p2merged.txt` on all 189 lines, so the
+Plains, the desert and the islands are unchanged. `ACreekNarrowsDownASlope` (with the width hold),
+`TheFarCanopyClosesOverANarrowForestCreek`, `ACreekKeepsItsTreesThroughACutOver` and the raster test's
+two channels hold the change. At the user's pose the pale strip down the forested slope and the dotted
+white line across the meadow are gone in both graphics modes; from 1 km a line of trees follows the
+creek from the forest's edge to the river; seed 1's marked creek holds 4 m to its last step and then
+widens once to 12 m at the mouth.
 
 **Open.**
-- Across the meadow at the hill's foot the creek is still a thin pale line from far, whiter under
-  original graphics (foam or sun sparkle, not settled which). In work (decision 69).
-- On seed 1's marked creek the width swings from 4 to 8.6 to 4 to 11 m along the toe, because the grade
-  swings there; it reads as narrow, wide, narrow and not as a steady widening. In work.
+- Under original graphics, which draws no near tree models, the creek across the meadow is a thin
+  slate-blue line from 300 m and can read as a road.
+- Flying low along the meadow stretch, pale gravel triangles of the bed show in the channel where the
+  ground stands 3 to 5 m over the water.
 - From about 450 m a forest creek on seed 2 is hidden completely.
-- The frame cost of the two-channel mask is not measured.
+- The width hold changed most hill creeks' bench and toe stretches on seeds 1 to 5; the rail bridges were
+  checked through their widths and not in a picture.
 
 **Original approach (kept for reference).** Narrow a creek's width by its grade in the line layer, so its
 carving, its water ribbon and the forest's bank clearance all follow; let the forest mask close over a
