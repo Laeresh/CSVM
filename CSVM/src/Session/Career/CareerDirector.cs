@@ -892,6 +892,10 @@ public sealed class CareerDirector
                 _met.Add(i);
                 Post($"{(objective.Primary ? "PRIMARY" : "SECONDARY")} COMPLETE: {CareerBriefing.Objective(objective).ToUpperInvariant()}");
                 Log.Info("core", $"career: objective met after {_elapsed:0.0} s: {CareerBriefing.Objective(objective)} ({(objective.Primary ? "primary" : "secondary")})");
+                if (i + 1 < Mission.Objectives.Count && Mission.Objectives[i + 1] is { Kind: ObjectiveKind.LeaveArea } leave && !Site.IsMet(leave))
+                {
+                    Post($"PRIMARY: {CareerBriefing.Objective(leave).ToUpperInvariant()}");
+                }
             }
         }
 
