@@ -481,6 +481,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // Hollywood picked on the chart, TRAVEL focused; voyage presses it. The hunted chart has heat past the closed line
         // over the Northwest, so COMING EVENTS names the hunted region. On chart-cursor B has closed the pin, the cursor on its port.
         bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage", cursor = aid == CareerPoseAid.Aid + ":chart-cursor";
+        bool continued = aid == CareerPoseAid.Aid + ":voyage-continued", held = continued || aid == CareerPoseAid.Aid + ":voyage-held";
+        if (held && _aid.Pose(CareerPoseAid.Aid + ":map"))
+        {
+            PoseHeld(continued);
+            return true;
+        }
+
         if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage && !cursor) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
         {
             return _aid.Pose(aid);
@@ -531,7 +538,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        OpenTab((tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length);
+        do
+        {
+            tab = (tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length;
+        }
+        while (Closed(tab));
+
+        OpenTab(tab);
         return true;
     }
 
@@ -562,7 +575,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _last = Tab > 0 ? Tab : _last;
         for (int i = 0; i < Tabs.Length; i++)
         {
-            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i));
+            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i) with { Enabled = !Closed(i) });
         }
 
         if (page.Spread)
@@ -723,7 +736,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return;
         }
 
-        CareerLogbookChrome.ComposeTable(_career.Current, layers, Tab == 0 ? Chart.Day : null);
+        CareerLogbookChrome.ComposeTable(_career.Current, layers, (Tab == 0 ? Chart.Day : null) ?? CareerChartPage.HeldDay(_career.Current));
         SortiePage?.Compose(rows, focus, layers);
         if (Page is not { } page)
         {
@@ -970,12 +983,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
-    internal void OpenLast() => OpenTab(_last);
+    internal void OpenLast() => OpenTab(Closed(_last) ? 1 : _last);
 
     /// <summary>Opens tab <paramref name="tab"/> with the cursor on its plate. The chart raises a pending
     /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
+        if (Closed(tab))
+        {
+            return;
+        }
+
         // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would, asking first when it changed. Its
         // plate on the hold turns back.
         if (Tab == 2 && tab != 2)
@@ -1046,6 +1064,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The rail index of tab `screen`, -1 off the tabs.
     private static int TabOf(OriginalScreen screen) => Array.FindIndex(Tabs, t => t.Screen == screen);
+
+    // Whether tab `tab` is closed: the market's and the trader's while raiders hold the trip between ports (#501). CONTRACTS, CREW
+    // and ZEPPELIN stay open for the gang's own business, the port's board, recruits and shipyard offering nothing then.
+    private bool Closed(int tab) => _career.Current?.Voyage.Held != null && Tabs[tab].Screen is OriginalScreen.CareerPort or OriginalScreen.CareerAircraft;
 
     // Composes the screen showing once, settled as at rest, so a pose's next motion leaves from what it showed.
     private void ComposeOnce()
@@ -1227,6 +1249,24 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         var half = (CareerLogbookChrome.RightPageX, CareerLogbookChrome.LogY, CareerLogbookChrome.LogHalf, CareerLogbookChrome.LogHeight);
         CareerLogbookChrome.ComposeCover(cover, LogbookMotion.Lerp(CareerChartPage.ClosedLog, half, p), "FLIGHT LOG", _career.Current?.Name ?? string.Empty);
         layers.AddPage(cover, 0f);
+    }
+
+    // Voyage-held: the map aid's trip to Hollywood held halfway by raiders, FIGHT THE RAIDERS offered (#501). The hold is laid on
+    // the trip rather than rolled, so the pose holds on any seed. Voyage-continued: the fight over, CONTINUE TRAVEL pressed.
+    private void PoseHeld(bool continued)
+    {
+        var state = _career.Current!;
+        var from = state.Voyage.Moored;
+        var trip = state.Travel("hollywood");
+        state.Jobs.PendingEvent = null;
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, CareerTravel.Crossing(from, state.Voyage.Moored) ? DefenceKind.Crossing : DefenceKind.Ambush);
+        state.Voyage.Held = (from, trip with { Ambush = true });
+        OpenTab(0);
+        if (continued)
+        {
+            state.Jobs.PendingDefence = null;
+            _pages[0].Activate(new OriginalRow(CareerBridgePage.SkipKey, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        }
     }
 
     // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the

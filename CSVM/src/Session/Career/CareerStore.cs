@@ -198,6 +198,14 @@ public sealed class CareerStore
                 w.WriteNumber("ambushDay", ambushDay);
             }
 
+            // B14: optional, written only while raiders hold a trip; a file without it is moored.
+            if (state.Voyage.Held is { } held)
+            {
+                w.WriteString("heldFrom", held.From.Id);
+                w.WriteNumber("heldDays", held.Trip.Days);
+                w.WriteNumber("heldFuel", held.Trip.Fuel);
+            }
+
             // Optional, written only when set: a file without them has no debt warning and is not finished.
             if (state.Jobs.MissedInstalment > 0)
             {
@@ -517,6 +525,10 @@ public sealed class CareerStore
             }
 
             state.Voyage.LastAmbushDay = root.TryGetProperty("ambushDay", out var ambushDay) ? ambushDay.GetInt32() : null;
+            state.Voyage.Held = root.TryGetProperty("heldFrom", out var heldFrom)
+                ? (CareerPorts.Of(heldFrom.GetString() ?? string.Empty) ?? throw new FormatException("unknown held port"),
+                    new Trip(root.GetProperty("heldDays").GetInt32(), root.GetProperty("heldFuel").GetInt32(), null, Ambush: true))
+                : null;
             state.Jobs.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
             state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
             state.CaptainKilled = root.TryGetProperty("captainKilled", out var killed) && killed.GetBoolean();

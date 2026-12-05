@@ -316,7 +316,7 @@ public sealed class Jobs
     /// the career is <see cref="CareerState.Finished"/>, or for the camera plane. A duel or mutiny with nobody left to fly is dropped.</summary>
     public Contract? TakeEventSortie()
     {
-        if (_career.Finished || PendingDefence != null || PendingEvent != null || _career.Legends.Running != null)
+        if (_career.Finished || PendingDefence != null || PendingEvent != null || _career.Legends.Running != null || _career.Voyage.Held != null)
         {
             return null;
         }

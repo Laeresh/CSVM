@@ -1359,6 +1359,72 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AnAmbushedTrip_HoldsTheChartMidRoute_OffersNoPortPage_FliesTheFight_AndContinueTravelArrives()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+
+        // A port this career's raiders strike a trip to, the days passing until one does.
+        Port? Struck() => CareerPorts.All.FirstOrDefault(p => state.Voyage.TripQuote(p.Id).Refusal == null && CareerTravel.Ambushed(state.Seed, state.Day, p,
+            CareerTravel.AmbushChance(state.Tunes.ThreatFloorOf(p.Region), state.Hands.NavigatorAmbushCut, state.Tunes, state.Voyage.HostileGangs)));
+        for (int day = 0; day < 60 && Struck() == null; day++)
+        {
+            state.Jobs.PendingEvent = null;
+            state.AdvanceDays(1);
+        }
+
+        (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        var (from, to, departed) = (state.Voyage.Moored, Struck()!, state.Day);
+        Press(shell, CareerChartPage.PortRowPrefix + PortIndex(to.Id));
+        Press(shell, CareerChartPage.TravelKey);
+
+        // The zeppelin waits where the raiders struck, the rail on the strike's day, and the note offers the fight.
+        var trip = state.Voyage.Held!.Value.Trip;
+        var zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+        Assert.Equal(a.X + ((b.X - a.X) * CareerChartPage.StrikeShare), zeppelin.X, 3);
+        Assert.Equal(departed + (int)MathF.Round(CareerChartPage.StrikeShare * trip.Days), CareerChartPage.HeldDay(state));
+        Assert.Contains("Under way to " + to.Name, Lines(shell));
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Moored at", StringComparison.Ordinal));
+        Assert.Equal("FIGHT THE RAIDERS", Row(shell, CareerBridgePage.SkipKey).Label);
+        Assert.False(Row(shell, CareerBridgePage.WaitKey).Enabled);
+
+        // No port page: MARKET and AIRCRAFT are closed to a press and to the rail's step, the board and the recruits are empty.
+        Assert.False(Row(shell, OriginalLogbookScreen.TabKey(4)).Enabled || Row(shell, OriginalLogbookScreen.TabKey(5)).Enabled);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.True(shell.Logbook!.StepTab(1));
+        Assert.Equal(OriginalScreen.CareerZeppelin, shell.Screen);
+        shell.Logbook.OpenTab(4);
+        Assert.Equal(OriginalScreen.CareerZeppelin, shell.Screen);
+        Assert.Empty(state.Voyage.Board.Offers);
+        Assert.Empty(state.Voyage.Recruits.Candidates);
+        Press(shell, OriginalLogbookScreen.TabKey(0));
+
+        // The fight flies from there; won, the Chart offers CONTINUE TRAVEL and the zeppelin still waits.
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.NotNull(career.CompleteSortie(state.Jobs.ActiveContract!, new SortieResult { PrimaryMet = true }));
+        shell.Logbook.Sortie.LeaveDebrief();
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal("CONTINUE TRAVEL", Row(shell, CareerBridgePage.SkipKey).Label);
+        Assert.Contains("Under way to " + to.Name, Lines(shell));
+
+        // CONTINUE TRAVEL lands the trip with its days and fuel, and the port's pages open again.
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Null(state.Voyage.Held);
+        Assert.Equal((to, departed + trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Contains("Moored at " + to.Name, Lines(shell));
+        Assert.Contains(CareerWords.Days(trip.Days) + " passed on the way", Lines(shell));
+        Assert.Contains("Fuel paid " + CareerWords.Money(trip.Fuel), Lines(shell));
+        zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        Assert.Equal(b.X, zeppelin.X);
+        Assert.True(Row(shell, OriginalLogbookScreen.TabKey(4)).Enabled && Row(shell, OriginalLogbookScreen.TabKey(5)).Enabled);
+        Assert.NotEmpty(state.Voyage.Board.Offers);
+        Assert.True(career.Open(state.Name));
+        Assert.Null(career.Current!.Voyage.Held);
+    }
+
+    [Fact]
     public void TheStandingOrders_OpenContracts_OnAClickAndOnA()
     {
         var shell = Bridge(out _);

@@ -192,18 +192,67 @@ public class CareerTravelTests
         Assert.Same(manhattan, loaded.Jobs.PendingDefence);
         Assert.Equal(0, loaded.Voyage.LastAmbushDay);
 
+        // Held between ports, the gang finds no board to take an offer from (#501).
         int day = loaded.Day;
-        Assert.Null(loaded.Jobs.Accept(loaded.Voyage.Board.Offers[0].Id));
+        Assert.Empty(loaded.Voyage.Board.Offers);
         Assert.Equal("Raiders are closing in", loaded.Travel("hollywood").Refusal);
         Assert.Equal(new CareerEvent(CareerEventKind.BaseDefence, 0), loaded.NextEvent());
         Assert.Equal(CareerEventKind.BaseDefence, loaded.SkipToNextEvent().Kind);
         Assert.Equal(day, loaded.Day);
 
-        // The base defence's seam clears it; then the gang trades and travels again.
+        // The base defence's seam clears it; then the trip lands, and the gang trades and travels again.
         loaded.Jobs.PendingDefence = null;
+        Assert.True(loaded.ContinueTravel());
         Assert.NotEqual(CareerEventKind.BaseDefence, loaded.NextEvent().Kind);
         Assert.NotNull(loaded.Jobs.Accept(loaded.Voyage.Board.Offers[0].Id));
         Assert.False(JsonNode.Parse(CareerStore.Serialize(loaded))!.AsObject().ContainsKey("defence"));
+    }
+
+    [Fact]
+    public void AnAmbush_HoldsTheTripBetweenPorts_ThroughTheStore_UntilContinueTravelLandsItAfterTheFight()
+    {
+        var manhattan = CareerPorts.Of("manhattan")!;
+        double chance = CareerTravel.AmbushChance(3, 0, CareerTunes.Default);
+        ulong seed = Enumerable.Range(0, 1000).Select(s => (ulong)s).First(s => CareerTravel.Ambushed(s, 0, manhattan, chance));
+        var state = Gang(cash: 100_000, seed: seed);
+        var from = state.Voyage.Moored;
+
+        var trip = state.Travel("manhattan");
+
+        // The days, fuel and mooring are the trip's, as an unheld one's; between ports the board, recruits and yard offer nothing.
+        Assert.Equal((from, trip), state.Voyage.Held);
+        Assert.Equal((manhattan, trip.Days), (state.Voyage.Moored, state.Day));
+        Assert.Equal(-trip.Fuel, Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Fuel).Cash);
+        Assert.Empty(state.Voyage.Board.Offers);
+        Assert.Empty(state.Voyage.Recruits.Candidates);
+        Assert.Equal("The zeppelin is under way", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
+
+        // A save made while held reloads held; an older file, without the keys, reads moored.
+        string text = CareerStore.Serialize(state);
+        var json = JsonNode.Parse(text)!.AsObject();
+        Assert.Equal((from.Id, trip.Days, trip.Fuel), (json["heldFrom"]!.GetValue<string>(), json["heldDays"]!.GetValue<int>(), json["heldFuel"]!.GetValue<int>()));
+        state = CareerStore.Deserialize(text)!;
+        Assert.Equal(text, CareerStore.Serialize(state));
+        Assert.Equal((from, trip), state.Voyage.Held);
+        json.Remove("heldFrom");
+        json.Remove("heldDays");
+        json.Remove("heldFuel");
+        Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.Voyage.Held);
+
+        // The raiders are fought first; the trip goes on only once their fight is over, and nowhere else.
+        Assert.False(state.ContinueTravel());
+        Assert.NotNull(state.Jobs.TakeDefence());
+        Assert.False(state.ContinueTravel());
+        state.CompleteSortie(new SortieResult { PrimaryMet = true });
+        Assert.Equal("The zeppelin is under way", state.Travel("hollywood").Refusal);
+        Assert.Null(state.Jobs.TakeEventSortie());
+
+        Assert.True(state.ContinueTravel());
+        Assert.Null(state.Voyage.Held);
+        Assert.Equal((manhattan, trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Fuel);
+        Assert.NotEmpty(state.Voyage.Board.Offers);
+        Assert.False(state.ContinueTravel());
     }
 
     [Fact]
@@ -215,10 +264,13 @@ public class CareerTravelTests
 
         Assert.False(state.Travel("manhattan").Ambush);
         Assert.Null(state.Jobs.PendingDefence);
+        Assert.Null(state.Voyage.Held);
+        Assert.False(state.ContinueTravel());
 
-        // An older save, or one never ambushed, reads no last ambush, so no cooldown runs.
+        // An older save, or one never ambushed, reads no last ambush, so no cooldown runs, and no held trip.
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
         Assert.False(json.ContainsKey("ambushDay"));
+        Assert.False(json.ContainsKey("heldFrom"));
         Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.Voyage.LastAmbushDay);
         json["defence"] = "atlantis";
         Assert.Null(CareerStore.Deserialize(json.ToJsonString()));
@@ -300,6 +352,7 @@ public class CareerTravelTests
                     (last, ambushes) = (day, ambushes + 1);
                     Assert.Equal(day, state.Voyage.LastAmbushDay);
                     state.Jobs.PendingDefence = null;
+                    Assert.True(state.ContinueTravel());
                 }
             }
         }

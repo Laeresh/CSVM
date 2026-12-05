@@ -192,6 +192,7 @@ public sealed class Zeppelin
     // The shipyard takes one job at a time, only at a shipyard port, and only one cash covers.
     private string? YardRefusal(int cost) =>
         _career.Finished ? "The career is over"
+        : _career.Voyage.Held != null ? "The zeppelin is under way"
         : !_career.Voyage.Moored.Shipyard ? "No shipyard at this port"
         : InYard ? "The shipyard is already at work"
         : !_career.Ledger.CanAfford(cost) ? "Not enough cash"

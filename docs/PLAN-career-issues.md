@@ -81,7 +81,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ Trip ambush rules: a cooldown and hostile gangs (#502)
 12. ☑ A trader's markup on planes (#503)
 13. ☑ Abandoning a contract costs standing (#504)
-14. ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
+14. ☑ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
 
 ### Wave C, prose and tuning
 
@@ -380,7 +380,35 @@ nothing else.
 
 **⚠ Traps.** A contract with no employer standing (a base defence, an event) has nothing to lose.
 
-## B14 ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
+## B14 ☑ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
+
+**Landed.** The issue held: `CareerState.Travel` settled the ambush at departure and moored at once, and the Chart's
+zeppelin glided all the way in with the destination's pages open. The trip is still settled at departure as before (fuel,
+days, mooring, the crew's arrival, no trip or arrival event for an ambushed trip), so no dice draw moves and the defence is
+drawn on the same day as before. What is new is the hold: `Voyage.Held` (the port of departure and the `Trip` as taken),
+which `Travel` sets when an ambush stands and `CareerState.ContinueTravel` clears once `Jobs.PendingDefence` is clear (won,
+lost or conceded), changing nothing else. The strike falls at a fixed half of the route (`CareerChartPage.StrikeShare` 0.5,
+orchestrator default, open to the user); since the trip is already settled, only the chart and the rail's day read it, so it
+needs no draw. While held: the Chart glides the zeppelin to the strike and parks it there (also after a reload), the moored
+note reads "Under way to" the port with the raiders' line, the skip row reads FIGHT THE RAIDERS and, once the fight is over,
+CONTINUE TRAVEL, which glides the zeppelin on and lays the usual "N days passed on the way" and "Fuel paid" note; the rail
+reads the strike's day (`CareerChartPage.HeldDay`, the days still to fly left out). The port pages are not offered: the
+MARKET and AIRCRAFT tabs are closed (grey plates, `OpenTab` refuses, `StepTab` steps over, `OpenLast` falls back to
+CONTRACTS), `Voyage.Board` and `Voyage.Recruits` answer empty (so CONTRACTS shows no board and CREW no recruits), the yard
+refuses ("The zeppelin is under way"), as do TRAVEL, WAIT A DAY and `Jobs.TakeEventSortie`. CONTRACTS, CREW and ZEPPELIN stay
+open for the gang's own business; CONTRACTS still carries the raid as THE JOB and is where a gang that cannot fly concedes.
+The save writes the root's optional `heldFrom`, `heldDays` and `heldFuel`; an older file reads moored. The crossing and
+overland worlds are untouched (`career-crossing`, `career-overland`). One accepted inconsistency: the career's calendar
+(`state.Day`, the coming events, the ledger) already stands on the arrival day while held, only the rail shows the strike's.
+Pose aids `career:voyage-held` and `career:voyage-continued` (the hold laid on, not rolled). Files: `Voyage.cs`,
+`CareerState.cs`, `CareerStore.cs`, `Jobs.cs`, `Zeppelin.cs`, `CareerFeature.cs`, `CareerBridgeContent.cs`,
+`CareerBridgePage.cs`, `CareerMapContent.cs`, `CareerChartPage.cs`, `OriginalLogbookScreen.cs`, `CareerTravelTests.cs`,
+`OriginalLogbookTests.cs`, `docs/career-mode.md`, `docs/architecture/Session.md`, `docs/architecture/UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** An ambushed trip stops the chart's travel animation where the raiders strike, the fight
 flies from there with no port page reachable, and CONTINUE TRAVEL finishes the trip.

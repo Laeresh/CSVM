@@ -358,6 +358,14 @@ A trip's raiders strike at 7.5 % into a threat floor 1 region plus 2.5 % per flo
 each pirate gang that dislikes or hates the gang, less the navigator's cut. After their ambush, no
 trip's raiders strike for 14 days. The law's hunters on a trip into the hunted region roll apart from
 both (#502).
+An ambushed trip is held half way (#501). The Chart's zeppelin stops there, the moored note
+reads "Under way to" the destination, and FIGHT THE RAIDERS flies the fight. While the trip is held
+the gang is between ports: the MARKET and AIRCRAFT tabs are closed, the board and the recruits are
+empty, the shipyard refuses, and neither WAIT A DAY nor TRAVEL goes. After the fight, won, lost or
+conceded, the skip plaque reads CONTINUE TRAVEL, and the zeppelin glides on and moors. The trip's fuel,
+days and mooring were settled at departure as an unheld trip's, so CONTINUE TRAVEL changes nothing but
+the hold, and the rail's day counts only the days to the strike until it lands. A save keeps the held
+trip's port of departure, days and fuel (`heldFrom`, `heldDays`, `heldFuel`).
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the

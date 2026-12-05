@@ -33,11 +33,15 @@ public sealed class Voyage
     /// <summary>The moored port's shelf.</summary>
     public PortShelf Shelf => _moored.Shelf;
 
-    /// <summary>This week's candidates for hire at the moored port.</summary>
-    public RecruitPool Recruits => _moored.Recruits;
+    /// <summary>This week's candidates for hire at the moored port; none while a <see cref="Held"/> trip is between ports.</summary>
+    public RecruitPool Recruits => Held == null ? _moored.Recruits : new();
 
-    /// <summary>The moored port's board.</summary>
-    public ContractBoard Board => _moored.Board;
+    /// <summary>The moored port's board; an empty one while a <see cref="Held"/> trip is between ports.</summary>
+    public ContractBoard Board => Held == null ? _moored.Board : new();
+
+    /// <summary>The trip its raiders hold part way (#501): its port of departure and the trip as taken. Its fuel, days and
+    /// mooring were settled at departure, so <see cref="CareerState.ContinueTravel"/> only lands it. Null while moored.</summary>
+    public (Port From, Trip Trip)? Held { get; internal set; }
 
     /// <summary>The departure day of the last trip raiders ambushed, null before any. No raiders roll within
     /// <see cref="CareerTunes.AmbushCooldownDays"/> of it; the law's hunters neither wait for it nor set it.</summary>
@@ -68,6 +72,7 @@ public sealed class Voyage
         {
             Refusal = c.Finished ? "The career is over"
                 : c.Jobs.PendingDefence != null ? "Raiders are closing in"
+                : Held != null ? "The zeppelin is under way"
                 : c.Jobs.PendingEvent != null ? "An event waits for an answer"
                 : c.Jobs.ActiveContract != null ? "Fly the contract or abandon it first"
                 : c.Legends.Running is { } act && to.Region != act.Act.Region ? "The act keeps the zeppelin in " + act.Act.Region
