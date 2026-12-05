@@ -2281,7 +2281,7 @@ internal static class CampaignSuites
             // plane model, which is why hiding the airframe cannot take the panel with it.
             if (builder.CockpitInterior is { } interior)
             {
-                pilot.Dressing.Pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, null, null);
+                pilot.Dressing.Pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, builder.CockpitCameraOffset, null, null);
             }
 
             pilot.Setup(new Flight.Airframe.FlightModel(Flight.Airframe.PlaneStats.Load(ctx.Zrdr, ctx.PlaneName)),

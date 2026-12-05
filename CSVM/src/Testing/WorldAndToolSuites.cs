@@ -527,8 +527,10 @@ internal static class WorldAndToolSuites
                 return;
 
             ctx.Check(!interior.Visible, $"the interior is built hidden");
-            ctx.Check(interior.Position.IsEqualApprox(builder.CockpitCameraOffset),
-                $"mounted at the cockpit_camera marker pos={interior.Position}");
+            ctx.Check(builder.InteriorEye == builder.CockpitCameraOffset
+                    && (interior.Transform * builder.InteriorEye).IsEqualApprox(builder.CockpitCameraOffset)
+                    && interior.Basis.Orthonormalized().IsEqualApprox(Basis.Identity),
+                $"mounted untilted with the marker's numbers on the cockpit_camera marker pos={interior.Position}");
             ctx.Check(interior.Scale.IsEqualApprox(Vector3.One * PlaneBuilder.InteriorScale),
                 $"scaled to the port's interior scale scale={interior.Scale.X:0.###}");
             ctx.Check(builder.MeshInstanceCount > plain.MeshInstanceCount,
@@ -775,7 +777,7 @@ internal static class WorldAndToolSuites
     // that leaves the mount translation on the interior, a camera placed anywhere but the origin,
     // or an FOV taken from a second copy of the per-mode table instead of the camera's own.
     [Suite("cockpit-overlay-pass",
-        "--cockpit-pass moves the interior into a world of its own, where it and the camera both sit at the origin and no chapter-scale coordinate reaches the panel's transform")]
+        "--cockpit-pass moves the interior into a world of its own, where its eye and the camera both sit at the origin and no chapter-scale coordinate reaches the panel's transform")]
     internal static void CockpitOverlayPass(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -798,15 +800,15 @@ internal static class WorldAndToolSuites
             }
             var mountBasis = interior.Transform.Basis;
             host = new Node();
-            var overlay = CockpitOverlay.Build(host, interior, null, null);
+            var overlay = CockpitOverlay.Build(host, interior, builder.CockpitCameraOffset, null, null);
             ctx.Check(overlay != null, $"the pass builds over a rig's HUD parent");
             if (overlay == null)
                 return;
 
-            ctx.Check(interior.Position == Vector3.Zero,
-                $"the interior sits at the overlay world's origin pos={interior.Position}");
+            ctx.Check((interior.Transform * builder.InteriorEye).IsEqualApprox(Vector3.Zero),
+                $"the interior's eye sits at the overlay world's origin pos={interior.Position}");
             ctx.Check(interior.Transform.Basis.IsEqualApprox(mountBasis),
-                $"the head-pitch tilt and the interior scale survive the move");
+                $"the interior's basis and scale survive the move");
             ctx.Check(interior.Scale.IsEqualApprox(Vector3.One * PlaneBuilder.InteriorScale),
                 $"still at the port's interior scale scale={interior.Scale.X:0.###}");
             ctx.Check(overlay.Camera.Transform.Origin == Vector3.Zero,
@@ -2879,7 +2881,7 @@ internal static class WorldAndToolSuites
             var litRig = new WeatherRig(litSpec, ctx.Host, sun, env: env);
             litRig.Build(litZrdr, System.Array.Empty<PlayerRig>(),
                 System.Array.Empty<HorizonZone>(), _ => { });
-            pass = CockpitOverlay.Build(ctx.Host, panel, sun, env);
+            pass = CockpitOverlay.Build(ctx.Host, panel, Vector3.Zero, sun, env);
             if (pass?.Sun is not { } clone)
             {
                 ctx.Check(false, $"the pass clones the session sun");
@@ -3117,7 +3119,7 @@ internal static class WorldAndToolSuites
             // interior over it, chase view takes the pass off and leaves the pane white.
             var panel = new Node3D { Name = "whiteout-panel" };
             pane0.AddChild(panel);
-            pass = CockpitOverlay.Build(pane0, panel, null, null);
+            pass = CockpitOverlay.Build(pane0, panel, Vector3.Zero, null, null);
             if (pass == null)
             {
                 ctx.Check(false, $"the cockpit pass builds over the pane");

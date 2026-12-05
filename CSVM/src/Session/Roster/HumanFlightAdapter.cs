@@ -253,6 +253,7 @@ internal sealed class HumanFlightAdapter
                     planeBuilder.CockpitPanel),
                 Interior = flatBody != null ? planeBuilder.CockpitPanel : planeBuilder.CockpitInterior,
                 Body = flatBody,
+                Eye = planeBuilder.CockpitCameraOffset,
                 Reseat = reseat,
                 Panel = CockpitGauges.Bind(planeBuilder),
                 // A body cockpit lifts its panel, at real scale; the per-plane eye offset still seats the eye.

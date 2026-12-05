@@ -311,7 +311,7 @@ its outside parts are the ones in view, and neither does the stereo path. Rules 
 ## src/Flight/Hud/FirstPersonDressing.cs
 What one pilot's own aircraft wears in a first-person view: `Visibility` (`CockpitVisibility`),
 `Interior`, `Panel` (`CockpitGauges`), `Pass` (`CockpitOverlay`) and, under the stereo path,
-`Stereo` (`XrCockpit`), all null on a rig built no interior; a flat body cockpit's `Interior` is its transplanted panel and `Body` its eye and twins, and `BuildPass` builds `Pass` over either. `Show` applies one frame's rules to the pose the camera took, not the selection, so a
+`Stereo` (`XrCockpit`), all null on a rig built no interior; `Eye` is the `cockpit_camera` marker the pass stands on; a flat body cockpit's `Interior` is its transplanted panel and `Body` its eye and twins, and `BuildPass` builds `Pass` over either. `Show` applies one frame's rules to the pose the camera took, not the selection, so a
 held look-behind brings the body back, and takes the screen-space cluster off while the panel is
 on screen: the interior, or a body cockpit's transplanted panel once it carries a dial (`Panel` bound); `Leave` takes everything off for an outside vantage; `DriveNeedles` moves the panel
 after the HUD's own feed. `FlightController` owns one as `Dressing`. Decode:
@@ -319,8 +319,8 @@ after the HUD's own feed. `FlightController` owns one as `Dressing`. Decode:
 
 ## src/Flight/Hud/CockpitOverlay.cs
 The cockpit interior's own render pass, the shipped path `--no-cockpit-pass` opts out of. It re-parents
-the built `cockpit1` node into a `SubViewport` with a `World3D` of its own, on the mount basis
-`PlaneBuilder` gave it, and puts the pass camera at that world's origin aimed by
+the built `cockpit1` node into a `SubViewport` with a `World3D` of its own, on the mount
+`PlaneBuilder` gave it less the `cockpit_camera` eye (`FirstPersonDressing.Eye`), turned about that eye, and puts the pass camera at that world's origin aimed by
 `CameraController.FirstPersonPose` over `CameraController.HeadFrame` with the plane position and `cockpit_camera` offset both zero,
 since those cancel between eye and panel, so the projection is the main world's exactly. The
 viewport sits on `HudLayers.CockpitPass`, over the flare and whiteout overlays and under the HUD,

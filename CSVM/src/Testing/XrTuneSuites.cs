@@ -91,7 +91,7 @@ internal static class XrTuneSuites
             var rig = new XrRig(origin, head, flat, _ => null);
 
             var hands = new ScriptedHands();
-            var cockpit = new XrCockpit(interior);
+            var cockpit = new XrCockpit(interior, default, builder.InteriorEye);
             XrTuneSeat? seat = new XrTuneSeat(cockpit, ctx.PlaneName, false);
             var swaps = new List<string>();
             var tuner = XrCockpitTuner.Build(panel.Surface, () => seat, swaps.Add, new XrControllers(hands), file);
@@ -157,7 +157,7 @@ internal static class XrTuneSuites
             hands.Set(XrAxis.RightStickX, 0f);
             Step();
             float after = interior.Transform.Basis.Scale.X;
-            var interiorEye = InteriorOriginInWorld(origin, interior);
+            var interiorEye = origin.GlobalPosition + (interior.Transform * builder.InteriorEye);
             ctx.Check(Mathf.Abs((after / before) - 1.025f) < 1e-4f && Mathf.IsEqualApprox(cockpit.MountScale, PlaneBuilder.InteriorScale * 1.025f),
                 $"stick right scales the lifted interior by one step, {before:0.#####} to {after:0.#####} m per unit");
             ctx.Check(interiorEye.DistanceTo(marker) < EyeTol,
@@ -216,7 +216,7 @@ internal static class XrTuneSuites
             interior.Visible = false;
             cockpit.Follow(origin.GlobalTransform, aircraft);
             interior.Visible = true;
-            var other = new XrCockpit(interior);
+            var other = new XrCockpit(interior, default, builder.InteriorEye);
             seat = new XrTuneSeat(other, next, false);
             cockpit = other;
             Step();
@@ -231,7 +231,7 @@ internal static class XrTuneSuites
             interior.Visible = false;
             cockpit.Follow(origin.GlobalTransform, aircraft);
             interior.Visible = true;
-            cockpit = new XrCockpit(interior);
+            cockpit = new XrCockpit(interior, default, builder.InteriorEye);
             seat = new XrTuneSeat(cockpit, ctx.PlaneName, false);
             Step();
             ctx.Check(tuner.Current == tuned && Mathf.IsEqualApprox(cockpit.MountScale, tuned.InteriorScale) && cockpit.EyeOffset.IsEqualApprox(tuned.EyeOffsetInAircraft),
@@ -239,7 +239,7 @@ internal static class XrTuneSuites
             interior.Visible = false;
             cockpit.Follow(origin.GlobalTransform, aircraft);
             interior.Visible = true;
-            cockpit = new XrCockpit(interior);
+            cockpit = new XrCockpit(interior, default, builder.InteriorEye);
             seat = new XrTuneSeat(cockpit, next, false);
             Step();
             ctx.Check(tuner.Current == nudged && cockpit.EyeOffset.IsEqualApprox(nudged.EyeOffsetInAircraft),
@@ -284,7 +284,7 @@ internal static class XrTuneSuites
         }
     }
 
-    // Where the lifted interior's own origin, the authored eye, stands in the world. It is held at the
+    // Where the lifted interior's own origin stands in the world. It is held at the
     // world origin in the XR origin's axes, offset as from the XR origin.
     private static Vector3 InteriorOriginInWorld(XROrigin3D origin, Node3D interior) =>
         origin.GlobalPosition + interior.Transform.Origin;

@@ -236,18 +236,14 @@ public sealed class CockpitGauges
         }
     }
 
-    /// <summary>The artificial-horizon ball, node <c>pfhorizon</c>. Posed the same way a
-    /// <see cref="Needle"/> is: the authored rotation is arbitrary and fully overwritten, only the
-    /// translation and scale survive. The decode (docs/formats/hud.md) writes the engine's own
-    /// basis N = Rz(-roll) . Rx(pitch) straight into the node's rotation fields with no gain,
-    /// offset, clamp or smoothing. <c>Vector3.Back</c> is the node's Z axis and <c>Vector3.Right</c>
-    /// its X axis, the same axes <see cref="Needle"/> and the interior's head-pitch mount
-    /// (<c>PlaneBuilder.MountCockpitInterior</c>) already rotate about; the importer builds every
-    /// other node rotation with <c>Basis.FromEuler(v, EulerOrder.Yxz)</c> = Ry . Rx . Rz, the exact
-    /// convention the decode's own Euler re-extraction uses, so composing Rz then Rx here with
-    /// Godot's own <c>Basis</c> multiplication reproduces the engine's basis with no remap and no
-    /// extra sign: unlike the needles, nothing here is expressed as a screen-space clockwise
-    /// angle first.</summary>
+    /// <summary>The artificial-horizon ball, node <c>pfhorizon</c>, posed as a <see cref="Needle"/>
+    /// is: the authored rotation is overwritten, the translation and scale survive. The decode
+    /// (docs/formats/hud.md) writes the engine's basis N = Rz(-roll) . Rx(pitch) straight into the
+    /// rotation fields, with no gain, offset, clamp or smoothing. <c>Vector3.Back</c> and
+    /// <c>Vector3.Right</c> are the node's Z and X axes, as for a <see cref="Needle"/>. The importer
+    /// builds node rotations with <c>Basis.FromEuler(v, EulerOrder.Yxz)</c>, the decode's own
+    /// convention. So composing Rz then Rx here reproduces the engine's basis with no remap or sign,
+    /// never a screen-space clockwise angle.</summary>
     private readonly struct Horizon
     {
         private readonly Node3D? _node;

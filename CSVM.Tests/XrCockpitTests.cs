@@ -26,13 +26,13 @@ public class XrCockpitTests
         Assert.True(rel.Basis.IsEqualApprox(Mount));
     }
 
-    // The Kestrel's marker, off the centreline on the pilot's boom. The stereo mount stands the
+    // The Kestrel's marker, off the centreline on the pilot's boom. The mount stands the
     // interior's point at the marker's numbers on the marker, untilted, and a rescale keeps it there.
     [Fact]
-    public void TheStereoMountSeatsTheAuthoredEyeOnTheMarkerAndARescaleKeepsIt()
+    public void TheMountSeatsTheAuthoredEyeOnTheMarkerAndARescaleKeepsIt()
     {
         var marker = new Vector3(1.9785f, 0.7479f, -1.21f);
-        var mount = PlaneBuilder.StereoMount(marker, 0.04f);
+        var mount = PlaneBuilder.InteriorMount(marker, 0.04f);
         Assert.True((mount * marker).IsEqualApprox(marker), $"the authored eye lands at {mount * marker}");
         Assert.True(mount.Basis.IsEqualApprox(Basis.Identity.Scaled(Vector3.One * 0.04f)));
 

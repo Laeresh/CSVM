@@ -3331,7 +3331,7 @@ internal static class DestroyChoreographySuites
             // and the cockpit pass takes the interior out afterwards (GameSession.BuildCockpitPasses).
             if (builder.CockpitInterior is { } interior)
             {
-                pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, null, null);
+                pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, builder.CockpitCameraOffset, null, null);
             }
 
             rig.ManualAdvance = true;

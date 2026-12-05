@@ -41,6 +41,10 @@ public sealed class FirstPersonDressing
     /// (<see cref="Mech3.PlaneBuilder.FlatBody"/>). Null for every other cockpit.</summary>
     public Mech3.FlatBodyTwins? Body { get; set; }
 
+    /// <summary>The eye in the aircraft's frame, the <c>cockpit_camera</c> marker, which the pass's
+    /// origin stands on.</summary>
+    public Vector3 Eye { get; set; }
+
     /// <summary>The interior's own render pass, which takes <see cref="Interior"/> out of the plane
     /// model and draws it at the origin. Null under <c>--no-cockpit-pass</c>, when the interior
     /// renders in the main world instead.</summary>
@@ -61,7 +65,7 @@ public sealed class FirstPersonDressing
     public CockpitOverlay? BuildPass(Node parent, DirectionalLight3D? sun, Godot.Environment? env) =>
         Pass = Interior is not { } interior ? null
             : Body is { } body ? CockpitOverlay.BuildBody(parent, interior, body.Eye, body.Twins, Visibility, sun, env)
-            : CockpitOverlay.Build(parent, interior, sun, env);
+            : CockpitOverlay.Build(parent, interior, Eye, sun, env);
 
     /// <summary>One frame's dressing for <paramref name="selected"/> under the pose the frame took.
     /// <paramref name="firstPersonPose"/> is that pose, not the selection, so a held look-behind
