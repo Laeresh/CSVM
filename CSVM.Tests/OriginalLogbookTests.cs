@@ -1715,6 +1715,7 @@ public class OriginalLogbookTests
             Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
             var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
             var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
+            Assert.Equal(CareerContractsContent.JobHead(career.Current!, career.Current!.Jobs.ActiveContract!, career.Weather), lines[1]);
             Assert.Equal(named, lines.Skip(2).Take(named.Count));
             Assert.Equal(objectives, lines.SkipWhile(l => l != "OBJECTIVES").Skip(1).Take(objectives.Length));
             Assert.DoesNotContain(draft.Briefing, l => l.StartsWith("Primary: ", StringComparison.Ordinal) || l.StartsWith("For ", StringComparison.Ordinal) || l.StartsWith("Against ", StringComparison.Ordinal));

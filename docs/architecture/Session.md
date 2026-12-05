@@ -1083,14 +1083,14 @@ wingman starts on Cover, the decoded wingman's formation escort, and a Hothead o
 `CareerDirector` applies the result to the aircraft.
 
 ## src/Session/Career/CareerProse.cs
-A contract's story from `CSVM/data/career_prose.json`, which `CSVM/data/career_prose.py` writes with
-Claude. A template per job and employer faction kind is the employer's pitch, a template per event
-kind (the camera plane's excepted) the crew chief's; faction names, epithets and port areas fill its
-slots. `Story` is the board's text with the fee it shows, `Tail` the employer's briefing words, which
-name the area's compass point and a hunt's ace. Every pick is a draw on the contract's seed on the
-`prose` stream, so no other draw moves and every read is the same text. A template with a slot the
-contract cannot fill is passed over. Engine-free; the board's THE JOB page and the sortie briefing
-show it.
+A contract's story from `CSVM/data/career_prose.json`, which `CSVM/data/career_prose.py` writes with Claude. A
+template per job and employer faction kind is the employer's pitch, one per event kind (the camera plane's excepted)
+and per base defence kind (`Jobs.PendingDefenceKind`) the crew chief's; faction names, epithets and port areas fill
+its slots. A base defence's raiders are `CareerSorties.DefenceFaction`'s, else "raiders under no flag", at the port it
+is pending at; an overland ambush's place is its world's (`CareerPorts.PlaceOf`). `Story` is the board's text with
+the fee it shows, `Tail` the employer's briefing words, which name the area's compass point and a hunt's ace. Every
+pick is a draw on the contract's seed on the `prose` stream, so no other draw moves and every read is the same text.
+A template with a slot it cannot fill is passed over. Engine-free; THE JOB page and the sortie briefing show it.
 
 ## src/Session/Career/CareerBriefing.cs
 A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and

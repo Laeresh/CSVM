@@ -85,7 +85,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, prose and tuning
 
-21. ☐ Prose for base defences and ambushes (#468, #508)
+21. ☑ Prose for base defences and ambushes (#468, #508)
 22. ☐ Pirate gangs as employers more often (#478)
 
 ### Wave D, flight check, market and glyphs
@@ -429,7 +429,30 @@ save made mid-trip reloads paused; captures of the paused chart.
 
 # Wave C, prose and tuning
 
-## C21 ☐ Prose for base defences and ambushes (#468, #508)
+## C21 ☑ Prose for base defences and ambushes (#468, #508)
+
+**Landed.** The issue held: a base defence's briefing (any `DefenceKind`) fell back to `CareerBriefing`'s lines
+without the objectives, under F72's Target line: "Base defence, threat N of 5: raiders are closing in on the
+zeppelin." (or "Ambush, ... over the open sea / over open country."), the area's distance and bearing, the first
+wave's count, the reserve's release and "Zeppelin near". `career_prose.py` gains a `defences.<DefenceKind>` cell per
+kind, 8 crew-chief variants each, written through its `claude-code` backend: `Ambush` (raiders at the mooring),
+`Crossing` (fighters jumped over the open sea on the crossing to the port), `Overland` (jumped over the region's land
+on the trip), and `Collectors` and `Hunt` too, so no base defence a career can launch falls back (orchestrator
+default, open to the user). Each variant must name `{raiders}` and `{port}`, and `{place}` where the kind has one;
+the validator drops a line missing one. Four hunt lines that put the navy hull on the water were hand-edited, since a
+hunt can come at an inland port. `CareerProse.Story` reads a `JobType.Defence` contract without an event by
+`Jobs.PendingDefenceKind`: `{raiders}` is `CareerSorties.DefenceFaction`'s names, else "raiders under no flag" (a hunt
+with no law to send has none, so it keeps the old lines); `{port}` is the port the defence is pending at; `{place}` is
+that port's areas, "over " + `CareerPorts.PlaceOf` for an overland ambush, none on a crossing. The briefing and THE
+JOB on CONTRACTS both show the story. The slip's head is now THE JOB's (`CareerContractsContent.JobHead`), so a crossing
+or overland ambush heads AMBUSH on both pages, and a base defence's head drops the "$0" the board head gave it. New pose aids `career:briefing-raid`, `briefing-crossing` and
+`briefing-overland`. Files: `CSVM/data/career_prose.py`, `CSVM/data/career_prose.json`,
+`CSVM/src/Session/Career/CareerProse.cs`, `CSVM/src/UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerProseTests.cs`,
+`docs/architecture/Session.md`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A base defence's and each ambush's briefing opens with a story in the contract stories'
 tone, naming the raiding gang and where it struck.

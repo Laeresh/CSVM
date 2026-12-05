@@ -296,7 +296,8 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
         float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
         Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
-        Write(slip, CareerContractsContent.BoardHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, bold: true);
+        // THE JOB's head, so a raid met on the way heads AMBUSH here as on CONTRACTS.
+        Write(slip, CareerContractsContent.JobHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, bold: true);
 
         float text = Slip.Y + 54f;
         // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.

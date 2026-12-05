@@ -49,6 +49,28 @@ EVENTS = {  # EventSortieKind -> what happens; told by the player's own crew, no
     "Mutiny": "mutineers have made off with some of the gang's planes and must be downed before they escape",
     "Hunters": "bounty hunters attack the gang's zeppelin at its mooring",
 }
+NO_FLAG = ("{raiders}: always the plural phrase 'raiders under no flag' (takes 'have', 'are', 'their'); "
+           "it is the only name the attackers have")
+DEFENCES = {  # DefenceKind -> (what happens, what {raiders} is, the slots every variant uses); told by the crew chief.
+    "Ambush": (
+        "raiders attack the gang's own zeppelin at its mooring at {port}; the gang's fighters launch to save the hull",
+        NO_FLAG, ("raiders", "port", "place")),
+    "Crossing": (
+        "raiders jump the gang's fighters out over the open sea, far from any coast, on the crossing to {port}; "
+        "the zeppelin is not in this fight, so the fighters meet them alone", NO_FLAG, ("raiders", "port")),
+    "Overland": (
+        "raiders jump the gang's fighters {place} on the trip to {port}; the zeppelin is not in this fight, "
+        "so the fighters meet them alone", NO_FLAG, ("raiders", "port", "place")),
+    "Collectors": (
+        "the gang has missed a second debt instalment, so its moneylender has hired {raiders}, a private security "
+        "firm, to collect by force at the mooring at {port}; lose the zeppelin to them and the gang is finished",
+        "{raiders}: the firm, a singular noun phrase like 'the Sacred Trust company' (takes 'has', 'is', 'its')",
+        ("raiders", "port")),
+    "Hunt": (
+        "the gang is wanted, and the law, {raiders}, comes for its zeppelin at the mooring at {port} with fighters "
+        "and a navy hull", "{raiders}: the nation, a singular noun phrase like 'the Empire State' (takes 'has', 'is', 'its')",
+        ("raiders", "port")),
+}
 VOICES = {  # faction kind -> how its envoy talks
     "PirateGang": "an air-pirate gang's boss: brash, greedy, swaggering, slang",
     "Corporation": "an aviation corporation's executive: businesslike, contracts and market share",
@@ -74,6 +96,7 @@ FACT_RULE = (
 BOARD_SLOTS = {"employer", "target", "target_epithet", "place", "port", "fee"}
 TAIL_SLOTS = {"direction", "ace", "target", "place"}  # no {port}: the sortie starts there
 EVENT_SLOTS = {"port", "place", "crew", "rival"}
+DEFENCE_SLOTS = {"raiders", "port", "place", "crew"}
 
 
 def load(name):
@@ -128,6 +151,22 @@ def cells(factions, ports):
             "pilot's name). Use each slot only where it fits.\n\n" + FACT_RULE,
             {"story": 8},
             (EVENT_SLOTS, None),
+        ))
+    for kind, (what, raiders, need) in DEFENCES.items():
+        place = ("{place}: where it happens, carrying its own preposition (like 'above the harbour', 'over "
+                 "the Texas Panhandle'); write it where a place adverbial fits.\n" if "place" in need else
+                 "No {place}: name the sea in your own words, never a named sea or coast.\n")
+        out.append((
+            f"defences.{kind}",
+            f"{SETTING}\n\nWrite short briefings told by the gang's own crew chief to the captain ('you'). "
+            f"What happens: {what}.\n\n`story`: 8 variants, each 3 to 5 sentences: who the attackers are, "
+            "where they struck, and why the captain must fly now. Vary the opening across variants. Slots, "
+            "each a ready phrase that carries its own article, so never put 'the' before one:\n"
+            f"- {raiders}.\n- {{port}}: the town's name, like 'Manhattan'.\n- {place}"
+            "- {crew}: a crew member's name, in some variants only.\n"
+            f"Every variant uses {', '.join('{' + s + '}' for s in need)}, each at least once.\n\n" + FACT_RULE,
+            {"story": 8},
+            (DEFENCE_SLOTS if "place" in need else DEFENCE_SLOTS - {"place"}, None, set(need)),
         ))
     for f in factions:
         out.append((
@@ -187,9 +226,10 @@ def validate(value, counts, slots, names):
     kept, dropped = {}, []
     for field, n in counts.items():
         allowed = slots[0 if field != "tail" else 1] if slots else set()
+        need = slots[2] if slots and len(slots) > 2 else set()
         kept[field] = []
         for line in value.get(field) or []:
-            why = problem(line, allowed, slots, names)
+            why = problem(line, allowed, slots, names) or next((f"no {{{s}}}" for s in sorted(need) if f"{{{s}}}" not in line), None)
             (dropped.append(f"{why}: {line}") if why else kept[field].append(line))
         if len(kept[field]) < (n + 1) // 2:
             return None, dropped + [f"{field}: {len(kept[field])} of {n} left"]
