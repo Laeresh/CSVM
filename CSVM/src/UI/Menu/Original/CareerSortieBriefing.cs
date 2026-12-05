@@ -298,9 +298,20 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
         Write(slip, CareerContractsContent.BoardHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, bold: true);
 
+        float text = Slip.Y + 54f;
+        // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.
+        var (employer, target) = draft.Sides;
+        target ??= job.Job == JobType.Defence ? "raiders under no flag" : null;
+        foreach (string side in new[] { employer is null ? null : "Employer: " + employer, target is null ? null : "Target: " + target }.OfType<string>())
+        {
+            Write(slip, side, x, text, width, DetailSize, bold: false);
+            text += Pitch;
+        }
+
+        text += employer is null && target is null ? 0f : Gap;
+
         var sections = Sections(draft, job);
         float top = Slip.Y + Slip.Height - 12f - sections.Sum(s => Gap + Pitch + (s.Lines.Count * Pitch));
-        float text = Slip.Y + 54f;
         // ponytail: a briefing longer than the room shrinks; phase 6's original briefings may want the slip's further sheets.
         slip.Lines.Add(new BoardLine(string.Join("\n", draft.Briefing), x, text, width, DetailSize, BoardInk.Row, Colour: Ink)
         {
@@ -438,7 +449,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         layers.AddPage(slip, 0f);
     }
 
-    // The slip's sections. The objectives are the bonuses the radio revealed, as the briefing's text holds the primary. The
+    // The slip's sections. The objectives are the sortie's, numbered as their pins, then the bonuses the radio revealed. The
     // threats are the revealed ambush or double-cross, the weather and the night. The terms are those bought with points.
     // An empty objectives or terms section is left out, the threats read None.
     private List<(string Heading, List<string> Lines)> Sections(CareerSortieDraft draft, Contract job)
@@ -447,7 +458,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var weather = Career.Weather;
         var revealed = CareerContractsContent.Revealed(state, job, weather);
         const string Bonus = "Bonus: ";
-        var bonus = revealed.Where(l => l.StartsWith(Bonus, StringComparison.Ordinal)).Select(l => char.ToUpperInvariant(l[Bonus.Length]) + l[(Bonus.Length + 1)..]).ToList();
+        var objectives = (draft.Mission?.Objectives ?? Array.Empty<MissionObjective>())
+            .Select((o, i) => Number(i) + "  " + (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o))
+            .Concat(revealed.Where(l => l.StartsWith(Bonus, StringComparison.Ordinal)).Select(l => char.ToUpperInvariant(l[Bonus.Length]) + l[(Bonus.Length + 1)..])).ToList();
         var m = CareerContractsContent.Modifiers(state, job, weather);
         var threats = revealed.Where(l => !l.StartsWith(Bonus, StringComparison.Ordinal)).ToList();
         if (m.Weather is { } w)
@@ -464,9 +477,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             .Where(t => CareerContractsContent.Term(job.Terms, t) > 0)
             .Select(t => CareerContractsContent.TermText(state, job, job.Terms, t)).ToList();
         var sections = new List<(string, List<string>)>();
-        if (bonus.Count > 0)
+        if (objectives.Count > 0)
         {
-            sections.Add(("OBJECTIVES", bonus));
+            sections.Add(("OBJECTIVES", objectives));
         }
 
         sections.Add(("KNOWN THREATS", threats.Count > 0 ? threats : new List<string> { None }));

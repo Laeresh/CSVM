@@ -170,7 +170,7 @@ internal sealed class CareerPoseAid
                 break;
             case "reputation":
                 // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
-                // The hated nation's row is focused, so its tag shows its ports refuse a mooring.
+                // The hated nation's row is scrolled into view and focused, its facts saying its ports refuse a mooring.
                 (state.Notoriety.Heat, state.Notoriety.Fame, state.Notoriety.HeatRegion) = (80, 14, CareerRegion.Northwest);
                 string nation = CareerPorts.All[1].Nation;
                 state.Standing.Change(nation, -70);
@@ -186,6 +186,7 @@ internal sealed class CareerPoseAid
                 }
 
                 _host.Open(OriginalScreen.CareerReputation);
+                _router.RevealStanding(nation);
                 _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
                 break;
             case "briefing-prose":

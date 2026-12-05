@@ -14,12 +14,14 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerLedgerContent
 {
-    /// <summary>Every entry, newest first: its day and category, the cash or the debt it moved, and whether it cost the gang.</summary>
+    /// <summary>Every day's entries summed by category, newest first: the day and category, the cash or the debt they moved,
+    /// and whether they cost the gang. A day's categories keep their latest entry's order.</summary>
     public static List<(string Head, string Amount, bool Cost)> Entries(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return state.Ledger.Entries.Reverse().Select(e => (string.Format(CultureInfo.InvariantCulture, "day {0}  {1}", e.Day, Words(e.Category)),
-            Amount(e.Cash, e.Debt), Cost(e.Cash, e.Debt))).ToList();
+        return state.Ledger.Entries.Reverse().GroupBy(e => (e.Day, e.Category))
+            .Select(g => (string.Format(CultureInfo.InvariantCulture, "day {0}  {1}", g.Key.Day, Words(g.Key.Category)),
+                Amount(g.Sum(e => e.Cash), g.Sum(e => e.Debt)), Cost(g.Sum(e => e.Cash), g.Sum(e => e.Debt)))).ToList();
     }
 
     /// <summary>This week's two lines: the cash in, then the cash out.</summary>

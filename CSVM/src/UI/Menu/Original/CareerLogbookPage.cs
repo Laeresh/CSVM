@@ -58,6 +58,10 @@ internal class CareerLogbookPage
     /// page has none, the default.</summary>
     public virtual bool StepFilter(int direction) => false;
 
+    /// <summary>An up or down press the page takes before the cursor moves, as text with no rows scrolls. False where the
+    /// press moves the cursor, the default.</summary>
+    public virtual bool StepVertical(int direction) => false;
+
     /// <summary>Back on the page; false leaves it to the router, which closes the log onto the chart.</summary>
     public virtual bool Back() => false;
 

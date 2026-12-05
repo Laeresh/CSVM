@@ -87,7 +87,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
         CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerMarketSpread.FilterPrefix, CareerMarketSpread.ItemRowPrefix,
         CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
-        CareerZeppelinSpread.CellsRowPrefix, CareerLedgerSpread.EntryRowPrefix, CareerStandingSpread.StandingRowPrefix,
+        CareerZeppelinSpread.CellsRowPrefix, CareerStandingSpread.StandingRowPrefix,
     };
 
     private readonly CareerFeature _career;
@@ -314,19 +314,20 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
             }
 
-            ((CareerStandingSpread)_pages[7]).Reveal(gang);
+            RevealStanding(gang);
             _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(gang).ToString(CultureInfo.InvariantCulture));
             return true;
         }
 
-        // The ledger aid with a fee that pays three more paydays in full, then a sale. The week has money in and out, and the
-        // entries scroll. One advance: a payday's pending event would stop a second.
+        // The ledger aid with a fee that pays three more paydays in full, then two sales the ledger sums into one line. The week
+        // has money in and out, and the entries scroll. One advance: a payday's pending event would stop a second.
         if (aid == CareerPoseAid.Aid + ":ledger-payday" && _aid.Pose(CareerPoseAid.Aid + ":ledger"))
         {
             var state = _career.Current!;
             state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 6700, "aid");
             state.AdvanceDays(3 * CareerTunes.DaysPerWeek);
-            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1240, "aid");
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 840, "aid");
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 400, "aid");
             return true;
         }
 
@@ -593,9 +594,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) =>
         SortiePage?.StepSideways(rows, focus, direction) ?? (Tab == 2 && (Hangar.Refit?.StepSideways(rows, focus, direction) ?? false));
 
-    /// <summary>An up or down press that scrolls a sortie step's document under its focused row, such as the debrief's
-    /// report under its buttons. False off a sortie step or where the press moves the focus.</summary>
-    public bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepVertical(rows, focus, direction) ?? false;
+    /// <summary>An up or down press that scrolls text. It is a sortie step's document under its focused row (the debrief's
+    /// report), or a tab's with no rows (the Ledger's). False where the press moves the focus.</summary>
+    public bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction) =>
+        SortiePage?.StepVertical(rows, focus, direction) ?? Page?.StepVertical(direction) ?? false;
 
     /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close
     /// (<see cref="CareerLogbookPage.ClickOff"/>). When that closed nothing, a click off a spread's paper closes it onto the
@@ -921,6 +923,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _sortie.Open(draft);
         }
     }
+
+    /// <summary>Scrolls <paramref name="faction"/>'s row into view on the Standing spread, for a pose that focuses it.</summary>
+    internal void RevealStanding(string faction) => ((CareerStandingSpread)_pages[7]).Reveal(faction);
 
     /// <summary>Leaves with the sortie's order, the flight check's LAUNCH; null while the picks make none.</summary>
     internal MenuExit? Launch() => _sortie.Launch();

@@ -96,8 +96,8 @@ public sealed class CareerSortieDraft
         : CareerPorts.PlaceOf(c.Generated) ?? Port(CareerSorties.ChapterOf(c));
 
     /// <summary>The briefing's lines: the employer's story alone where the prose pool has one. Else the generated text in
-    /// the campaign's manner, the employer and the target under the first (C23). Over a generated world, the place comes
-    /// second. The last says whether the gang's zeppelin is on the map, near the mooring.</summary>
+    /// the campaign's manner without its objectives, which the slip lists with <see cref="Sides"/> (F72). Over a generated
+    /// world, the place comes second. The last says whether the gang's zeppelin is on the map, near the mooring.</summary>
     public IReadOnlyList<string> Briefing
     {
         get
@@ -118,12 +118,8 @@ public sealed class CareerSortieDraft
                 return new[] { pitch };
             }
 
-            var lines = CareerBriefing.Lines(Mission).ToList();
-            if (Sides() is { } sides)
-            {
-                lines.Insert(1, sides);
-            }
-
+            // The objectives' lines close CareerBriefing's text, one each.
+            var lines = CareerBriefing.Lines(Mission).SkipLast(Mission.Objectives.Count).ToList();
             if (CareerPorts.PlaceOf(State.Jobs.ActiveContract?.Generated) is { } place)
             {
                 lines.Insert(1, "Over " + place + ".");
@@ -135,6 +131,25 @@ public sealed class CareerSortieDraft
             }
 
             return lines;
+        }
+    }
+
+    /// <summary>Who the sortie is flown for and against, by name, either null where the contract names none (C23). A base
+    /// defence or an ambush names whoever the launch sends (B15).</summary>
+    public (string? Employer, string? Target) Sides
+    {
+        get
+        {
+            if (State.Jobs.ActiveContract is not { } c)
+            {
+                return (null, null);
+            }
+
+            string? target = c.TargetFaction ?? (c.Job == JobType.Defence
+                ? CareerSorties.DefenceFaction(State.Jobs.PendingDefenceKind, State.Jobs.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
+                : null);
+            string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
+            return (Name(c.EmployerFaction), Name(target));
         }
     }
 
@@ -719,27 +734,6 @@ public sealed class CareerSortieDraft
         return CareerProse.Shipped.Story(State, c, fee) is not { } story ? null
             : Mission != null && CareerProse.Shipped.Tail(c, Mission) is { } tail ? story + " " + tail
             : story;
-    }
-
-    // C23: who the sortie is flown for and against, by name. A base defence names whoever the launch sends (B15).
-    private string? Sides()
-    {
-        if (State.Jobs.ActiveContract is not { } c)
-        {
-            return null;
-        }
-
-        string? target = c.TargetFaction ?? (c.Job == JobType.Defence
-            ? CareerSorties.DefenceFaction(State.Jobs.PendingDefenceKind, State.Jobs.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
-            : null);
-        string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
-        return (Name(c.EmployerFaction), Name(target)) switch
-        {
-            ({ } employer, { } against) => "For " + employer + ", against " + against + ".",
-            ({ } employer, null) => "For " + employer + ".",
-            (null, { } against) => "Against " + against + ".",
-            _ => null,
-        };
     }
 }
 

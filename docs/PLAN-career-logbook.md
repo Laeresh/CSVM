@@ -152,8 +152,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 68. ☐ Refit: the leave dialog and the paint page
 69. ☑ B or Esc on the Chart asks, then returns to the roster shelf
 70. ☐ The pad rule: A on a list focuses the page's action, B returns
-71. ☐ STANDING without tooltips, LEDGER summed and plain
-72. ☐ The briefing names its objectives, employer and target
+71. ☑ STANDING without tooltips, LEDGER summed and plain
+72. ☑ The briefing names its objectives, employer and target
 
 ## Dependency and parallelism notes
 
@@ -4445,7 +4445,39 @@ to the list.
 
 **Verify.** A logbook test per page; the user on a pad.
 
-## F71 ☐ STANDING without tooltips, LEDGER summed and plain
+## F71 ☑ STANDING without tooltips, LEDGER summed and plain
+
+**Landed.** STANDING draws no tag. What the tag said stands on lines under each gauge in the note type
+(`CareerReputationContent.Facts`, `Tip` renamed and without the faction's name, which the row carries): the
+faction's kind and ports, then the same facts for every tier: what its tier gives in figures (the offers' fee and
+negotiation points, prices and stock at its ports, a refused mooring, a trusted faction's support flights), then the
+next tier up and down with its floor and what changes there (`At +25 liked: negotiation +1`). The tier's
+name stays on the row with its standing. A rival's facts stand between its strength line and its aces. The spread keeps
+its fixed-pitch scroll, so every block on a page takes the height of the one with the most facts: on the `:reputation`
+aid the left page shows 4 of its 7 factions and scrolls (orchestrator default, open to the user; blocks of their own
+heights would need a scroll with a pitch per entry). The `:reputation` aid now scrolls Pacifica into view before it
+focuses it (`OriginalLogbookScreen.RevealStanding`). What moved a standing last is not shown: the career keeps no
+history of standing changes, only the current value.
+
+LEDGER sums one day's entries of one category into one line (`CareerLedgerContent.Entries`, a day's categories in
+their latest entry's order), drops the "1 to 17 of 18" count, and is text with no rows, so no cursor lands on it. It
+scrolls a line under the wheel, the right stick, and up or down on the d-pad, left stick or arrow keys
+(`CareerLedgerSpread.StepVertical`, a new `CareerLogbookPage.StepVertical` the router asks before the cursor moves,
+as the debrief's report does). The cursor stays on the LEDGER tab throughout, and a press at either end moves nothing.
+The Page keys are not bound to the ledger: Page Up and Page Down are the logbook's tab step (`MenuPreviousTab` and
+`MenuNextTab`, shared with LB and RB), so they still turn to STANDING and TIMELINE (orchestrator default, open to the
+user). `career:ledger-payday` writes its sale as two on one day, which read as one $1,240 line.
+
+Captures in `.scratchKeep/f71/`: `standing-before.png` (Pacifica's tag over the rivals) and `standing-after.png`
+(Pacifica's five facts under its gauge, the page scrolled 4 to 7 of 7); `ledger-before.png` and `ledger-after.png`
+(day 29's two sales as one Sale line, no count). Files: `CareerReputationContent.cs`, `CareerStandingSpread.cs`,
+`CareerLedgerContent.cs`, `CareerLedgerSpread.cs`, `CareerLogbookPage.cs`, `OriginalLogbookScreen.cs`
+(`StepVertical`, `RevealStanding`, the ledger aid, `Browsing`), `CareerPoseAid.cs`, `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** STANDING shows no tooltips; each bar's extra facts stand on lines below it. LEDGER sums the
 same category on the same day into one line, drops the "y to x from z" text at the upper right, and
@@ -4459,7 +4491,34 @@ category before composing; draw the rows as text without focus.
 
 **Verify.** Tests of the summed ledger and the scrolling; a capture of STANDING for the user.
 
-## F72 ☐ The briefing names its objectives, employer and target
+## F72 ☑ The briefing names its objectives, employer and target
+
+**Landed.** The orders slip writes "Employer: " and "Target: " under the job's head (`CareerSortieDraft.Sides`, the
+names `Briefing` used to put in a "For X, against Y." line), and OBJECTIVES at its foot lists every objective of the
+sortie, numbered as its pin on the chart, "Primary: " or "Secondary: " and `CareerBriefing.Objective`, then the
+bonuses the radio revealed as before. The story prose, which every contract with a pool entry shows alone, sits between
+them and shrinks to fit the room left. `CareerSortieDraft.Briefing` no longer carries the sides line or the objectives'
+lines, so the generated text does not repeat them. A side with no faction is left out: a base defence or an ambush has
+no employer, and raiders under no flag read "Target: raiders under no flag", as CONTRACTS' raid lines word them.
+Which kinds carry what: every board contract (patrol, strike, escort, recon, smuggling, the defence, cargo and zeppelin
+jobs) names its employer, and its target unless the employer has no enemy (`Factions.Assign`). A base defence or an
+ambush has a target only, or none under no flag. The event sorties: the merchant's defence an employer only, the
+merchant raid a target only, the bounty hunters a target only, a pilot duel and a mutiny neither, so their slips show
+no side lines. The objectives come from the generator: a patrol's waypoints then its fighters, a strike's sites then a reserve,
+a recon's checkpoints then the leave, a smuggling run's checkpoints, an escort's hull, a defence's fighters and reserve.
+An objective with no site (the reserve, the leave) has a number and no pin. Overflow: the sections stack from the foot
+and the prose takes what is left; the test checks every slip line inside the slip for a patrol of five, a strike of
+three and an ambush of two.
+
+Captures in `.scratchKeep/f72/`: `briefing-patrol-before.png`/`-after.png` (`career:briefing-waypoints`,
+`--career-seed=179`), `briefing-strike-before.png`/`-after.png` (`career:briefing-sites`, `--career-seed=108`) and
+`briefing-clientdefence-before.png`/`-after.png` (`career:briefing`, whose board offers no strike today, so it takes a
+client defence). Files: `CareerSortiePages.cs` (`Sides`, `Briefing`), `CareerSortieBriefing.cs`,
+`OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The sortie briefing shows the objectives, the employer and the target.
 
