@@ -76,30 +76,29 @@ public class ForestCoverTests
         Assert.True(normals > 10000 && jumps < 0.015f * normals, $"{jumps} of {normals} normals jump");
     }
 
-    /// <summary>Where a creek runs through closed forest, the far canopy's cover over its bed stays above 0.3. The far edge
-    /// there follows the noise, not a cut. That cover is the mask's mean at the 64 m sheet's step. The mask at the bed is 0.</summary>
+    /// <summary>Where a narrow creek runs through closed forest, no tree stands in it but the far canopy closes over it.</summary>
     [Fact]
-    public void AFarCanopyClosesOverAForestCreek()
+    public void TheFarCanopyClosesOverANarrowForestCreek()
     {
         var g = One.Value;
         var cover = ForestCover.Of(g)!;
         int closed = 0, points = 0;
         foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
         {
-            foreach (var p in line.Points.Where((_, k) => k % 4 == 0))
+            foreach (var p in line.Points.Where((q, k) => k % 4 == 0 && q.Width <= g.Profile.Lines.CreekSlopeWidth))
             {
                 var across = new Vector2(-p.Direction.Y, p.Direction.X) * ((0.5f * p.Width) + 40f);
                 if (cover.DensityAt(p.At.X + across.X, p.At.Y + across.Y) < 0.95f || cover.DensityAt(p.At.X - across.X, p.At.Y - across.Y) < 0.95f)
                     continue;
                 points++;
                 Assert.Equal(0f, cover.DensityAt(p.At.X, p.At.Y));
-                closed += cover.MeanDensity(p.At.X, p.At.Y, 64f / 3f) > 0.3f ? 1 : 0;
+                closed += cover.CanopyAt(p.At.X, p.At.Y) > 0.9f ? 1 : 0;
             }
         }
-        Assert.True(points > 20 && closed > 0.9f * points, $"{closed} of {points} forest creek points stay closed");
+        Assert.True(points > 20 && closed > 0.9f * points, $"{closed} of {points} narrow forest creek points close");
     }
 
-    /// <summary>The canopy surface's mask texture holds the mask at each texel's centre, from the grid's corner.</summary>
+    /// <summary>The canopy surface's mask texture holds the mask, then the canopy's cover, at each texel's centre.</summary>
     [Fact]
     public void TheRasterHoldsTheMaskAtTexelCentres()
     {
@@ -107,11 +106,13 @@ public class ForestCoverTests
         var cover = ForestCover.Of(g)!;
         var texels = cover.Raster(256f, out int side);
         Assert.Equal((int)MathF.Ceiling(2f * g.HalfExtent / 256f), side);
+        Assert.Equal(2 * side * side, texels.Length);
         float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
-        for (int k = 0; k < texels.Length; k += 37)
+        for (int k = 0; k < side * side; k += 37)
         {
-            int i = k % side, j = k / side;
-            Assert.Equal(255f * cover.DensityAt(x0 + ((i + 0.5f) * 256f), z0 + ((j + 0.5f) * 256f)), texels[k], 0.51f);
+            float x = x0 + (((k % side) + 0.5f) * 256f), z = z0 + (((k / side) + 0.5f) * 256f);
+            Assert.Equal(255f * cover.DensityAt(x, z), texels[2 * k], 0.51f);
+            Assert.Equal(255f * cover.CanopyAt(x, z), texels[(2 * k) + 1], 0.51f);
         }
         Assert.Contains(texels, t => t == 0);
         Assert.Contains(texels, t => t > 200);

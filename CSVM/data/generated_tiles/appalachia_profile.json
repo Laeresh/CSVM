@@ -57,7 +57,7 @@
     "pool_fall": 0.0002, "rapid_min": 8, "rapid_max": 14, "regrade_metres": 400,
     "meander": 0.5, "meander_most": 380, "meander_metres": 1300, "turn_metres": 300,
     "gap_floor": 300, "gap_slope": 1.4, "gap_offset": 40,
-    "creek_min": 2000, "creek_width_min": 8, "creek_width_max": 20, "creek_depth": 1, "swale_metres": 64, "creek_fade_metres": 10, "hollow_creeks": 4,
+    "creek_min": 2000, "creek_width_min": 8, "creek_width_max": 20, "creek_depth": 1, "swale_metres": 64, "creek_fade_metres": 10, "hollow_creeks": 4, "creek_slope_width": 4, "creek_slope_grade": 0.04,
     "bed_texture": "appalachia_gravel", "bank_texture": "appalachia_mud_edge",
     "water_edge_metres": 8, "creek_water_edge_metres": 2, "shelf_share": 0.3, "bar_share": 1.6, "pool_speed": 0.8, "rapid_speed": 3.5,
     "rail_share": 1, "rail_above": 3, "rail_above_min": 2, "rail_clear": 90, "rail_formation": 8, "rail_grade": 0.015, "rail_radius": 300,

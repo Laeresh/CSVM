@@ -227,6 +227,9 @@ public sealed partial class GeneratedWater : Node3D
             // A wide reach holds a mid-channel bar, an island where it rises clear.
             float island = river && !p[k].Gap ? Mathf.SmoothStep(1.08f, 1.3f, p[k].Width / plain) * Mathf.SmoothStep(0.5f, 0.62f, grid.Fbm(p[k].Along, (line.Id * 911f) + 5f, 500f, 82, 2)) * (1f - rapid[k]) * (1f - bendShare) : 0f;
             var ledge = ledges.Count == 0 ? (Along: 1e5f, Skew: 0f, Chute: 0f) : ledges.MinBy(l => MathF.Abs(p[k].Along - l.Along));
+            // Down a slope the ground mesh is too coarse for a creek's few metres of channel and stands over its level. So a
+            // creek's water lies on the ground at its middle where that is higher.
+            float surface = Math.Max(p[k].Water, grid.HeightAt(p[k].At.X, p[k].At.Y) + 0.15f);
             for (int c = 0; c <= cols; c++)
             {
                 float o = -reach + (2f * reach * c / cols);
@@ -239,7 +242,7 @@ public sealed partial class GeneratedWater : Node3D
                 depth -= island * deepest * 1.8f * (1f - Mathf.SmoothStep(0.06f * hw, 0.32f * hw, MathF.Abs(o)));
                 var at = p[k].At + (o * side);
                 var sky = new Vector4(horizon[k].X, horizon[k].Y, p[k].Along - ledge.Along - (ledge.Skew * o), (o / Math.Max(hw, 1f)) - ledge.Chute);
-                var v = new Vertex(new Vector3(at.X, p[k].Water, at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
+                var v = new Vertex(new Vector3(at.X, river ? p[k].Water : surface, at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
                     new Color(rapid[k], speed[k] / 4f, Riffle(k), river ? 0f : 0.5f), sky);
                 if (c == 0)
                     rows[k] = pool.Count;
@@ -382,6 +385,8 @@ void fragment() {{
     float trail = smoothstep(0.9, 0.98, f1.r) * rapid * (1.0 - churned) * 0.8;
     float foam = max(onrapid * churned * broken, trail) * (1.0 - tongue) * (1.0 - eddy) * smoothstep(0.0, 0.3, depth);
     foam = max(foam, smoothstep(0.55, 0.85, texture(foam_tex, q2 * 2.0).g) * riffle * 0.5 * smoothstep(0.0, 0.25, depth));
+    // A creek's few metres of white water would read from far as a pale line ruled down the slope.
+    foam *= 1.0 - 0.8 * creek * smoothstep(300.0, 1200.0, distance(v_world, CAMERA_POSITION_WORLD));
     col = mix(col, col * 0.6, max(tongue, eddy) * onrapid);
     // The sun's path lies within a few degrees of its bearing from the eye. A high sun has no bearing to keep to.
     float sun_path = smoothstep(0.985, 0.999, dot(normalize(v_world.xz - CAMERA_POSITION_WORLD.xz), normalize(csky_sun_dir.xz + vec2(1e-5))) + 2.0 * smoothstep(0.5, 0.9, csky_sun_dir.y));

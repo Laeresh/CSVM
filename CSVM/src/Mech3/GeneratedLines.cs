@@ -133,7 +133,7 @@ public sealed class GeneratedLines
 
     /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, in a lake, or on the rail's bed.</summary>
     public bool OnBed(float x, float z) =>
-        (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n.Line.Kind)) || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
+        (NearestIndexed(x, z, Reach) is { } n && n.Distance <= (0.5f * n.Point.Width) + Fade(n)) || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
 
     /// <summary>The water's height at a world point: a lake's level, else the height of the line whose water covers it.
     /// Null on dry ground.</summary>
@@ -185,7 +185,7 @@ public sealed class GeneratedLines
                 return false;
             }
             // A line's water at or over the level is its own, not the lake's.
-            return NearestIndexed(p.X, p.Y, Reach) is not { } line || line.Distance > (0.5f * line.Point.Width) + Fade(line.Line.Kind) || line.Point.Water < level;
+            return NearestIndexed(p.X, p.Y, Reach) is not { } line || line.Distance > (0.5f * line.Point.Width) + Fade(line) || line.Point.Water < level;
         }
         var river = River ?? throw new InvalidOperationException("no river to dam");
         var start = At(river, dam.Along - 96f).At;
@@ -451,7 +451,7 @@ public sealed class GeneratedLines
         var low = corners[0];
         float size = corners[2].X - low.X, part = size / Parts;
         if (NearestIndexed(low.X + (0.5f * size), low.Z + (0.5f * size), (0.71f * size) + Reach) is not { } near
-            || near.Distance > (0.71f * size) + (0.5f * near.Point.Width) + Fade(near.Line.Kind))
+            || near.Distance > (0.71f * size) + (0.5f * near.Point.Width) + Fade(near))
         {
             return;
         }
@@ -472,11 +472,11 @@ public sealed class GeneratedLines
             for (int a = 0; a < Parts; a++)
             {
                 float cx = low.X + ((a + 0.5f) * part), cz = low.Z + ((b + 0.5f) * part);
-                if (NearestIndexed(cx, cz, Reach) is not { } n || n.Distance > (0.71f * part) + (0.5f * n.Point.Width) + Fade(n.Line.Kind))
+                if (NearestIndexed(cx, cz, Reach) is not { } n || n.Distance > (0.71f * part) + (0.5f * n.Point.Width) + Fade(n))
                 {
                     continue;
                 }
-                float hw = 0.5f * n.Point.Width, fade = Fade(n.Line.Kind);
+                float hw = 0.5f * n.Point.Width, fade = Fade(n);
                 var line = n.Line;
                 // The bank's mud stays off a steep wall, where its fade would smear down the slope.
                 bool steep = Normal(Point((a + 0.5f) / Parts, (b + 0.5f) / Parts)).Y < 0.9f;
@@ -662,7 +662,10 @@ public sealed class GeneratedLines
     // The carved bed reaches past the water: the river's channel and bank, a creek's swale.
     private float Carved(LineKind kind) => kind == LineKind.River ? _t.ChannelMetres + _t.BankMetres : _t.SwaleMetres;
 
-    private float Fade(LineKind kind) => kind == LineKind.River ? _t.FadeMetres : _t.CreekFadeMetres;
+    // The drawn bed's fade past the water. A creek narrower than its planned least width fades in proportion, so a slope's
+    // narrow stream draws no wide gravel strip.
+    private float Fade(Nearby n) => n.Line.Kind == LineKind.River ? _t.FadeMetres
+        : _t.CreekFadeMetres * Math.Min(1f, n.Point.Width / Math.Max(_t.CreekWidthMin, 1f));
 
     // The world point at s along the strike and t across it.
     private Vector2 World(float s, float t) => _grid.Centre + (s * Ridges.Along) + (t * Ridges.Across);
@@ -750,6 +753,32 @@ public sealed class GeneratedLines
         return cut * Guard(q);
     }
 
+    // A creek's width by its water's grade. Down a slope it narrows to the profile's slope width, so the trees close over
+    // it. On a floor it keeps its planned width. The grade is read over 128 m and the narrowing eased over about 200 m.
+    private List<float> SlopeWidths(Course c, float[] water)
+    {
+        int count = water.Length;
+        if (_t.CreekSlopeWidth <= 0f || count < 2)
+            return c.Widths;
+        var steep = new float[count];
+        for (int k = 0; k < count; k++)
+        {
+            int a = Math.Max(0, k - 4), b = Math.Min(count - 1, k + 4);
+            float run = c.Points[a].DistanceTo(c.Points[b]);
+            steep[k] = run > 0f ? Mathf.SmoothStep(0.25f * _t.CreekSlopeGrade, _t.CreekSlopeGrade, (water[a] - water[b]) / run) : 0f;
+        }
+        var widths = new List<float>(count);
+        for (int k = 0; k < count; k++)
+        {
+            int a = Math.Max(0, k - 6), b = Math.Min(count - 1, k + 6);
+            float share = 0f;
+            for (int m = a; m <= b; m++)
+                share += steep[m];
+            widths.Add(Mathf.Lerp(c.Widths[k], Math.Min(_t.CreekSlopeWidth, c.Widths[k]), share / (b - a + 1)));
+        }
+        return widths;
+    }
+
     // A planned course's water from the ground: under its lowest bank by the freeboard, never rising downstream. It is
     // level in the border block, so the mirrored course meets itself. A creek ends at its stem's water and never falls below it.
     private Line Settle(Course c, float[] h)
@@ -802,12 +831,13 @@ public sealed class GeneratedLines
             }
             k = Math.Max(end, k + 1);
         }
+        var widths = river ? c.Widths : SlopeWidths(c, water);
         float along = 0f;
         var points = new List<LinePoint>(count);
         for (int k = 0; k < count; k++)
         {
             along += k > 0 ? c.Points[k].DistanceTo(c.Points[k - 1]) : 0f;
-            points.Add(new LinePoint(c.Points[k], water[k], c.Widths[k], Direction(c.Points, k), along, c.Floors[k], c.Gaps[k]));
+            points.Add(new LinePoint(c.Points[k], water[k], widths[k], Direction(c.Points, k), along, c.Floors[k], c.Gaps[k]));
         }
         float intoAlong = c.Into >= 0 ? _lines[c.Into].Points[Nearest(_lines[c.Into], c.Points[^1])].Along : 0f;
         return new Line(_lines.Count, c.Kind, points, c.Into, intoAlong);

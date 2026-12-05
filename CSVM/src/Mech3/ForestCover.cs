@@ -149,18 +149,41 @@ public sealed class ForestCover
         return sum / 9f;
     }
 
-    /// <summary><see cref="DensityAt"/> over the whole grid at <paramref name="cell"/> texel centres, 0 to 255, row-major along
-    /// +X then +Z from the grid's corner; <paramref name="side"/> texels a side.</summary>
+    /// <summary><see cref="DensityAt"/> then <see cref="CanopyAt"/> over the whole grid at <paramref name="cell"/> texel centres,
+    /// two bytes 0 to 255 a texel. Rows run along +X then +Z from the grid's corner, <paramref name="side"/> texels a side.</summary>
     public byte[] Raster(float cell, out int side)
     {
         int n = side = (int)MathF.Ceiling(2f * _grid.HalfExtent / cell);
-        var texels = new byte[n * n];
+        var texels = new byte[2 * n * n];
         System.Threading.Tasks.Parallel.For(0, n, j =>
         {
             for (int i = 0; i < n; i++)
-                texels[(j * n) + i] = (byte)MathF.Round(255f * DensityAt(_x0 + ((i + 0.5f) * cell), _z0 + ((j + 0.5f) * cell)));
+            {
+                float x = _x0 + ((i + 0.5f) * cell), z = _z0 + ((j + 0.5f) * cell);
+                texels[2 * ((j * n) + i)] = (byte)MathF.Round(255f * DensityAt(x, z));
+                texels[(2 * ((j * n) + i)) + 1] = (byte)MathF.Round(255f * CanopyAt(x, z));
+            }
         });
         return texels;
+    }
+
+    /// <summary>The cover the far canopy draws at a world point, <see cref="DensityAt"/>. Over a creek no wider than its slope
+    /// width the crowns from both banks meet, and the lesser bank's cover closes over the water.</summary>
+    public float CanopyAt(float x, float z)
+    {
+        if (_grid.Lines is { } lines && lines.Nearest(x, z, lines.Reach) is { Line.Kind: GeneratedLines.LineKind.Creek } n
+            && n.Point.Width <= _grid.Profile.Lines.CreekSlopeWidth + 0.5f)
+        {
+            // Past the bank's widest wander and the bed's fade, where the trees stand.
+            var lt = _grid.Profile.Lines;
+            float o = (1.5f * n.Point.Width) + _t.BankClear + (lt.CreekFadeMetres * Math.Min(1f, n.Point.Width / Math.Max(lt.CreekWidthMin, 1f))) + 2f;
+            if (n.Distance < o)
+            {
+                var across = new Vector2(-n.Point.Direction.Y, n.Point.Direction.X) * o;
+                return Math.Min(DensityAt(n.Point.At.X + across.X, n.Point.At.Y + across.Y), DensityAt(n.Point.At.X - across.X, n.Point.At.Y - across.Y));
+            }
+        }
+        return DensityAt(x, z);
     }
 
     /// <summary>The cut-over a world point lies in, by its ragged edge, or null.</summary>
@@ -511,8 +534,9 @@ public sealed class ForestCover
         float clear = 1f;
         if (_grid.Lines is { } lines)
         {
-            // The bank's clearance wanders up to 20 m by noise, so a creek's drawn bed leaves no straight wall of trunks.
-            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear + (20f * Noise(x / 23f, z / 23f, _seed + 92))))
+            // The bank's clearance wanders by noise, up to the water's width and at most 20 m. A drawn bed leaves no straight
+            // wall of trunks, and a narrow stream keeps its trees at its banks.
+            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear + (Math.Min(20f, bank.Point.Width) * Noise(x / 23f, z / 23f, _seed + 92))))
                 return 0f;
             if (lines.Rail is { } rail)
             {

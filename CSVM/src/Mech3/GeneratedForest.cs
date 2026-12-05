@@ -910,10 +910,11 @@ public sealed partial class GeneratedForest : Node3D
             + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
             + "}\n"
             // The forest's edge: the surface keeps where the mask's density beats a crown-scale noise, so it frays as the
-            // trees do. The map edge's copies read their vertices' density instead.
+            // trees do. Near it reads where trees stand, far the canopy closed over narrow creeks. The map edge's copies read
+            // their vertices' density instead.
             + "void fragment() {\n    float fray = 0.6 * vnoise(v_world.xz / (forest_crown * 2.0)) + 0.4 * vnoise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * v_world.xz / 41.0 + 3.7);\n"
             + "    vec2 mask_uv = (v_world.xz - forest_mask_rect.xy) * forest_mask_rect.zw;\n"
-            + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ?texture(forest_mask, mask_uv).r : v_density;\n"
+            + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ? mix(texture(forest_mask, mask_uv).r, texture(forest_mask, mask_uv).g, smoothstep(500.0, 800.0, distance(v_world, CAMERA_POSITION_WORLD))) : v_density;\n"
             + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
             + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
             + "    if (d < surface_band.y) {\n"
@@ -959,7 +960,7 @@ public sealed partial class GeneratedForest : Node3D
         material.SetShaderParameter("forest_tile", TextureUpload.Create(image));
         long baked = Stopwatch.GetTimestamp();
         int side = (int)MathF.Ceiling(2f * _grid.HalfExtent / MaskCell);
-        var mask = Image.CreateFromData(side, side, false, Image.Format.R8, _mask.Result);
+        var mask = Image.CreateFromData(side, side, false, Image.Format.Rg8, _mask.Result);
         mask.GenerateMipmaps();
         material.SetShaderParameter("forest_mask", TextureUpload.Create(mask));
         material.SetShaderParameter("forest_mask_rect", new Vector4(_x0, _z0, 1f / (side * MaskCell), 1f / (side * MaskCell)));

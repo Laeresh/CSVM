@@ -700,6 +700,11 @@ public sealed record BiomeProfile
         public required float CreekFadeMetres { get; init; }
         public required int HollowCreeks { get; init; }
 
+        /// <summary>Where a creek's water falls <see cref="CreekSlopeGrade"/> or more it narrows to
+        /// <see cref="CreekSlopeWidth"/>, starting at a quarter of that grade; 0 keeps every creek its planned width.</summary>
+        public required float CreekSlopeWidth { get; init; }
+        public required float CreekSlopeGrade { get; init; }
+
         /// <summary>The ground pictures the bed draws in, and its fade onto the bank; empty lays no material.</summary>
         public required string BedTexture { get; init; }
         public required string BankTexture { get; init; }

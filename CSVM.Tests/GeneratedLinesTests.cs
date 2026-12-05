@@ -46,6 +46,34 @@ public class GeneratedLinesTests
     [Fact]
     public void CreeksMeetTheStemAtItsLevel() => AssertJoins(One.Value);
 
+    /// <summary>A creek is about its slope width where its water falls steeply, and wider where it runs level. The easing
+    /// reaches a little way in, and the width never jumps between neighbouring points.</summary>
+    [Fact]
+    public void ACreekNarrowsDownASlope()
+    {
+        var g = One.Value;
+        var t = g.Profile.Lines;
+        int steep = 0, narrow = 0, level = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            var p = line.Points;
+            for (int k = 8; k < p.Count - 8; k++)
+            {
+                float grade = (p[k - 8].Water - p[k + 8].Water) / (p[k + 8].Along - p[k - 8].Along);
+                if (grade > 2f * t.CreekSlopeGrade)
+                {
+                    steep++;
+                    narrow += p[k].Width <= t.CreekSlopeWidth + 0.5f ? 1 : 0;
+                    Assert.True(p[k].Width <= t.CreekSlopeWidth + 3f, $"creek {line.Id} at {p[k].Along:0} m: {p[k].Width:0.0} m wide on grade {grade:0.000}");
+                }
+                if (grade < 0.1f * t.CreekSlopeGrade && p[k].Width > t.CreekSlopeWidth + 2f)
+                    level++;
+                Assert.True(MathF.Abs(p[k].Width - p[k - 1].Width) < 1.5f, $"creek {line.Id} jumps at {p[k].Along:0} m");
+            }
+        }
+        Assert.True(steep > 20 && narrow > 0.85f * steep && level > 20, $"{narrow} of {steep} steep points narrow, {level} wide level points");
+    }
+
     /// <summary>Lines fold at the border as the ground does. Mirrored points lie as far from a line, and the water is level in
     /// the border block.</summary>
     [Fact]
