@@ -208,7 +208,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, the bomb
 
-41. ☐ A bomb weapon type the gang's planes can carry
+41. ☑ A bomb weapon type the gang's planes can carry
 
 ### Wave F, nation against nation
 
@@ -909,19 +909,79 @@ hook out, gated as the rope-ladder pickup is, and carried home into the hold.
 
 # Wave E, the bomb
 
-## E41 ☐ A bomb weapon type the gang's planes can carry
+## E41 ☑ A bomb weapon type the gang's planes can carry
+
+**Landed.** The career's bomb is `wep_25`, the glidebomb's warhead, hung one to a rocket pylon and
+released to fall. `WeaponDef.IsBomb` marks it by id (`WeaponDefs.GlidebombId`; the table has no flag
+for it). `ProjectilePool.Spawn` releases a bomb at the launcher's own velocity with no inherited-velocity
+decay, no thrust, no target and no steering, under `BombGravity` 9.8 m/s² (the `GRAVITY` both
+scripted drops author) and a 20 km `BombRangeM` cap, so none of the table's motor figures (450 m/s,
+150 m/s², `GRAVITY` 0, `RANGE` 900, `LOCK_ON` 3) is read. The flyout body is posed along the round's
+velocity, so it turns nose-down along its path. Contact, the 15 m aircraft fuse, the `IMPACT` rows and
+the `1 − d²/155²` falloff are the table's and the existing burst path's. It hangs and falls as
+`glide_bomb` (C3) or `glide_bombC5` (C5) and as the entry's own `incendiary` body on every other
+chapter and generated world (`BombModels`, `FlyoutNode`). It leaves whistling (`snd_bombwhitle`, its
+`FLYOUT` sound, as the one-shot launch sound) with no muzzle flash, trail or tracer streak.
+
+The pylon vocabulary needed no change: career pylons are `wep_*` strings end to end (the seat pick,
+`RocketLoad`, `PlaneInstance.Rockets`, the save's `rockets` arrays, the hold), so `wep_25` is one more
+id. No original save or plane file decodes differently: the original's pylon ids 0 to 10
+(`FUN_004440f0`), the committed `stock_loadouts.json` and the campaign profile's 1-based ordnance index
+are untouched, so Instant Action, the campaign and multiplayer lobbies never offer it. The shelf stocks
+it as the last `RocketPrices` key in ordinal order, so every rocket's weekly draw is unchanged and the
+bomb's own draw is appended. The market's label is "Glidebomb" (`CareerFeature.RocketLabel`). An
+AI-flown pylon holding it binds empty (`Loadout.BindWingman`), so no AI plane carries one; enemy AI defs
+never named it. A co-op guest's drop reaches the host as a `WeaponFired` with the weapon id, and the
+host's `SessionNet.TakeFire` spawns it through the same `Spawn` at the guest rig's velocity, so it
+falls and bursts there with no wire change.
+
+Defaults (each an orchestrator default, open to the user): the falling round described above, a rack
+of one per pylon fired by the rocket trigger, 300 per bomb (`CareerTunes.RocketPrices`, above the
+torpedo's 250, the dearest rocket), AI planes carrying none. Two choices the brief left open: a
+chapter without `glidebomb.flt` hangs the `incendiary` body, and the release sound is the whistle.
+Side effects: the market's "Blast" stat bar now scales against the bomb's 155 m among the shelf's
+peers, and a bomb kill pays no Rockets weapon bonus (`GangFlight.Score` keys on `IsRocket`). The
+`glide_bomb` body is not prewarmed with the flyout models (`PrewarmModels` keys on `FLYOUT MODEL`).
+
+Files: `Flight/Weapons/WeaponDefs.cs`, `Projectile.cs`, `Loadout.cs`; `Session/Career/CareerTunes.cs`;
+`UI/Menu/CareerFeature.cs`; `Testing/CareerSuites.cs`, `SuiteCatalog.cs`; `CSVM.Tests/CareerBombTests.cs`;
+`analysis/engine-suite-weights.json`, `headless-limits.json`; `docs/formats/weapons.md` ("The glidebomb
+on a pylon"), `docs/formats/loadouts.md` ("Schema limit").
+
+**Verify.** `CSVM.Tests/CareerBombTests.cs` (7 cases): `wep_25` is `gb` with 10/10 damage, 155 m and
+its stored square, rack of 1, the only `IsBomb` entry, the falloff 7.5 at half radius and 0 at the
+edge; its burst is `large_fireball` with `ground_mixed_exp_sg` on ground and buildings and `bsplsh.flt`
+on water; a release stepped through `Ballistics.Step` keeps the launcher's horizontal velocity, falls
+at 9.8 m/s² and dips its nose every step; the shelf sells it as a rack of one above every rocket's
+price, stocks it inside 20 weeks, and every rocket, specialist and airframe draw equals the shelf's
+without the bomb; a kept bomb loads on the captain's pylon, rides the order's fit and round-trips
+through the save and hold; a bomb cell takes its pylon in the fit; the committed roster's dropdown and
+stock fits never name it. The release-tier engine suite `career-bomb-drop` (about 8 s) flies
+`--career-seed=70`: the captain's pylon hangs the `glide_bomb` body (its size differs from the
+incendiary's), one rocket pull from level flight at 300 m releases the bomb at the plane's velocity and
+hides the pylon body, the round keeps its horizontal velocity, falls under gravity alone and dips every
+step, bursts on the ground playing `large_fireball`, and the dump takes the falloff share at its nearest
+body's distance (8.89 HP at 51.5 m); the AI wingman ordered the same bomb flies that pylon empty;
+the hung bomb, the fall and the burst are photographed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A bomb the market sells and the hangar fits, which strikes can use on ground targets.
 
-**Evidence (confidence: lead-only).** The phase 8 idea "a bomb weapon type". `docs/career-mode.md`'s
-full-board decision 14 notes the weapon table has a glidebomb (`wep_25`, "gb"). <TODO: what the
-original data ships for it, and whether a player plane can mount it.>
+**Evidence (confidence: traced-to-code).** The phase 8 idea "a bomb weapon type". `docs/career-mode.md`'s
+full-board decision 14 notes the weapon table has a glidebomb (`wep_25`, "gb"). What the original
+data ships for it, and that no player plane mounts it, is in "What the data actually ships", "The
+glidebomb (E41)": no aircraft carries it, the original's pylon vocabulary stops at `wep_15`, and two
+mission scripts drop it as a falling object that detonates the warhead on contact.
 
-**Approach.** <TODO>
+**Approach.** A falling round on the existing pool and burst path, the bomb marked by id rather than
+by a table flag; the career's string pylon ids carry it, the shelf appends it after every rocket, and
+the AI's binding leaves its pylon empty.
 
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO>
+**Model recommendation.** Opus: the change crosses the weapon pool, the loadout binding, the career
+market and an engine suite, and must keep every existing loadout, save and roll.
 
 # Wave F, nation against nation
 

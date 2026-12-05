@@ -54,6 +54,7 @@
     "plane-rig-cockpit-stereo": "reads the glass's collimated reticle, which needs the glass texture's pixels that headless keeps none of, so its reticle checks drop out; it also makes the stereo airframe shader texts no other windowed suite makes"
   },
   "headlessPhotos": {
+    "career-bomb-drop": "photographs the hung glidebomb, its fall and its burst for the user, which headless renders nothing of, so it writes no image there and every drop check passes",
     "career-hangar-shots": "photographs the gang's Pandora at the launch and the hookup for the user's montage, which headless renders nothing of, so it writes no image there and every check passes",
     "career-relaunch": "photographs the downed captain's open relaunch list over the crash camera for the user, which headless renders nothing of, so it writes no image there and every relaunch check passes",
     "career-defence": "photographs the gang's broadside engaging a raider for the user, which headless renders nothing of, so it writes no image there and every defence check passes",

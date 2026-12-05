@@ -734,8 +734,9 @@ public sealed record CareerTunes
     public int MaxRoundPackages { get; init; } = 3;
 
     /// <summary>Price of one rocket by <c>wep_*</c> id; an id not listed costs <see cref="DefaultRocketPrice"/>.
-    /// The keys are the ids the shelf stocks, the Ammo Selection dropdown's. No pylon takes the
-    /// incendiary <c>wep_04</c>, so it is not one.</summary>
+    /// The keys are the ids the shelf stocks: the Ammo Selection dropdown's and the career's glidebomb
+    /// <c>wep_25</c>, last so no rocket's weekly draw moves. No pylon takes the incendiary <c>wep_04</c>.
+    /// TUNE: the bomb's price, above the dearest rocket's.</summary>
     public IReadOnlyDictionary<string, int> RocketPrices { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["wep_05"] = 90,
@@ -749,6 +750,7 @@ public sealed record CareerTunes
         ["wep_13"] = 40,
         ["wep_14"] = 250,
         ["wep_15"] = 50,
+        [Flight.Weapons.WeaponDefs.GlidebombId] = 300,
     };
 
     public int DefaultRocketPrice { get; init; } = 100;
@@ -769,6 +771,7 @@ public sealed record CareerTunes
         ["wep_13"] = 6,
         ["wep_14"] = 1,
         ["wep_15"] = 2,
+        [Flight.Weapons.WeaponDefs.GlidebombId] = 1,
     };
 
     /// <summary>TUNE. Most racks of one rocket id a shelf stocks in a week.</summary>

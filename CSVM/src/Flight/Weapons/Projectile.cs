@@ -118,6 +118,15 @@ public sealed partial class ProjectilePool : Node3D
                                                                      // sparks) falls at it; a round
                                                                      // does not, a weapon's own
                                                                      // GRAVITY is already m/s²
+    /// <summary>A released bomb's fall, m/s²: the <c>OBJECT_MOTION</c> <c>GRAVITY</c> both scripted
+    /// glidebomb drops author (C3/M05 and C5/M04 <c>glidebomb.zrd</c>). Decode: docs/formats/weapons.md,
+    /// "The glidebomb on a pylon".</summary>
+    internal const float BombGravity = 9.8f;
+
+    /// <summary>A bomb's path cap, m, standing in for <c>wep_25</c>'s 900 m <c>RANGE</c>, which belongs to
+    /// the straight round the table describes. It only retires a bomb that met nothing.</summary>
+    internal const float BombRangeM = 20000f;
+
     internal const float RocketSpeedScale = 1f; // rocket launch speed/accel scale (weapons.rocketSpeedScale);
                                                 // 1 = neutral. Scales both together, pending playtest A/B.
                                                 // ⚠ The four tracer constants below are measured off the original's `rabbit_blur` geometry, not
@@ -273,6 +282,9 @@ public sealed partial class ProjectilePool : Node3D
     // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
     // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
     private static readonly float SplashColumnWidthScale = 8f;
+    // The gamez roots of glidebomb.flt, C3's and C5's names for it. A world loading neither shows
+    // wep_25's own FLYOUT MODEL instead (docs/formats/weapons.md, "The glidebomb on a pylon").
+    private static readonly string[] BombModels = { "glide_bomb", "glide_bombC5" };
     // The column's authored flipbook frames, reusing TextureCycler's frame-swap machinery: not
     // reached by SceneBuilder's automatic registration, since splash1_splash's polygon binds a
     // sibling material with no cycle block, so EnsureSplashFlipbook registers it lazily instead.
@@ -1157,10 +1169,9 @@ public sealed partial class ProjectilePool : Node3D
         Node3D? muzzleAnchor = null, Vector3? aimDir = null, int? team = null, object? target = null,
         Godot.Collections.Array<Rid>? ownerBodies = null)
     {
-        // The launch bark: only rockets/ordnance carry a FIRE.SOUND, every cannon's is
-        // null in the data (LOOPED_SOUND_NAME covers continuous gunfire instead), so this is a
-        // one-shot with no double-up risk.
-        if (weapon.Fire?.Sound is { } fireSnd)
+        // The launch bark: only ordnance carries a FIRE.SOUND, every cannon's is null (its loop covers
+        // continuous fire), so this one-shot never doubles up. A bomb leaves whistling, as its FLYOUT binds.
+        if ((weapon.IsBomb ? weapon.Flyout?.Sound : weapon.Fire?.Sound) is { } fireSnd)
             PlaySound(fireSnd, muzzle.Origin);
         // ⚠ aimDir is a value the CALLER computed (the gun path's aim-assist vector). Never
         // re-derive it here, so a networking milestone can feed a received vector and get the
@@ -1210,7 +1221,15 @@ public sealed partial class ProjectilePool : Node3D
                 CannonRoundsFired++;
             var inherited = InheritedAtLaunch(weapon, inheritVel);
             var vel = forward * speed;
-            var model = weapon.IsRocket ? BuildFlyoutModel(weapon) : null;
+            float grav = weapon.Gravity ?? 0f, range = weapon.Range ?? DefaultRange;
+            if (weapon.IsBomb)
+            {
+                // ⚠ Do not read a bomb's VELOCITY, ACCELERATION, GRAVITY or RANGE: they describe a
+                // straight round no shipped path fires. It is released at the launcher's velocity and falls.
+                (vel, inherited, accel, grav, range, target) = (inheritVel, Vector3.Zero, 0f, BombGravity, BombRangeM, null);
+            }
+
+            var model = weapon.IsRocket || weapon.IsBomb ? BuildFlyoutModel(weapon) : null;
             if (model != null)
             {
                 // A motor round's first-frame speed is ~zero, so pose the body down the launch
@@ -1234,11 +1253,11 @@ public sealed partial class ProjectilePool : Node3D
                 Pos = muzzle.Origin,
                 PrevPos = muzzle.Origin,
                 Vel = vel,
-                Range = weapon.Range ?? DefaultRange,
+                Range = range,
                 IntersectOff = FlyoutUnhittableAtLaunch(weapon),
                 Accel = accel,
                 Cap = cap,
-                Grav = weapon.Gravity ?? 0f,
+                Grav = grav,
                 Weapon = weapon,
                 Tint = tracerTint,
                 TracerIdx = tracerIdx,
@@ -1266,7 +1285,7 @@ public sealed partial class ProjectilePool : Node3D
         // the screen. The quads are skipped rather than drawn behind the canopy. The shot light
         // still fires: that is what lights the interior.
         bool ownCockpit = CockpitViewOfPilot?.Invoke(shooterId) == true;
-        if (!ownCockpit && muzzleSprites.Count + MuzzleFlashCount <= MaxFlashes)
+        if (!ownCockpit && !weapon.IsBomb && muzzleSprites.Count + MuzzleFlashCount <= MaxFlashes)
         {
             // The triad's base orientation is the muzzle's world basis, so it rolls with the
             // aircraft rather than a fixed world plane (a world-fixed flash was flown through at
@@ -2170,25 +2189,34 @@ public sealed partial class ProjectilePool : Node3D
     {
         if (_flyoutGamez == null || weapon.Flyout?.Model is not { } modelName)
             return null;
-        if (!_flyoutNodes.TryGetValue(modelName, out var node))
-        {
-            node = _flyoutGamez.FindByName(modelName);
-            _flyoutNodes[modelName] = node;
-            if (node == null)
-                Log.Info("weapons", $"flyout model '{modelName}' ({weapon.Id}) absent from this chapter gamez, rocket flies streak-only");
-        }
-        if (node == null)
+        string? bombModel = weapon.IsBomb ? Array.Find(BombModels, name => FlyoutNode(name) != null) : null;
+        modelName = bombModel ?? modelName;
+        if (FlyoutNode(modelName) is not { } node)
             return null;
 
         int replacedBefore = scene.ReplacedMeshCount;
         var inst = InstanceBody(scene, node);
-        if (inst != null)
+        // The glidebomb has no def of its own: the table's MODEL_ANIMATION poses the incendiary body.
+        if (inst != null && bombModel == null)
             PoseAtResetState(inst, weapon);
         // Verification breadcrumb (once per model name): confirms the named prototype resolved and
         // instanced real geometry, without needing a lucky screenshot; then it goes quiet.
         if (inst != null && _flyoutLogged.Add(modelName))
             Log.Info("weapons", $"flyout model '{modelName}' ({weapon.Id}) instanced: {CountMeshes(inst)} mesh(es), {scene.ReplacedMeshCount - replacedBefore} from the model pack");
         return inst;
+    }
+
+    // A gamez prototype root by name, looked up and reported once per name; null where this chapter has none.
+    private GameZNode? FlyoutNode(string modelName)
+    {
+        if (!_flyoutNodes.TryGetValue(modelName, out var node))
+        {
+            node = _flyoutGamez!.FindByName(modelName);
+            _flyoutNodes[modelName] = node;
+            if (node == null)
+                Log.Info("weapons", $"flyout model '{modelName}' absent from this chapter gamez, its rounds fly without it");
+        }
+        return node;
     }
 
     /// <summary>Instances a named IMPACT effect's gamez MODEL prototype at the hit point (the water
@@ -3191,7 +3219,7 @@ public sealed partial class ProjectilePool : Node3D
         for (int i = 0; i < _projHigh; i++)
         {
             ref var p = ref _proj[i];
-            if (!p.Alive || (p.Weapon.IsRocket && p.Weapon.Velocity is <= RocketGlowMinSpeed))
+            if (!p.Alive || p.Weapon.IsBomb || (p.Weapon.IsRocket && p.Weapon.Velocity is <= RocketGlowMinSpeed))
                 continue;
             if (p.Weapon.IsRocket)
                 lights.Add(p.Pos, RocketGlow, RocketGlowNear, RocketGlowFar, RocketGlowScalar, RocketGlowRank);
@@ -3541,7 +3569,7 @@ public sealed partial class ProjectilePool : Node3D
             }
             // Ordnance draws no streak and no tip: its FLYOUT prototype is a missile body, and its
             // trail is the MODEL_ANIMATION puffer smoke its def instance runs.
-            if (p.Weapon.IsRocket)
+            if (p.Weapon.IsRocket || p.Weapon.IsBomb)
                 continue;
             var yAxis = worldVel.Normalized();
             // The two width axes. Any pair ⟂ to the flight direction will do, the crossed mesh

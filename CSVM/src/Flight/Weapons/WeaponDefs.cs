@@ -132,6 +132,11 @@ public sealed class WeaponDef
     public bool ShakesCamera;
     public bool Crater;               // ground-attack munition
 
+    /// <summary>The career's bomb, released to fall rather than fired: <see cref="WeaponDefs.GlidebombId"/>
+    /// alone. Remake-only and set by id: the original drops <c>wep_25</c> by mission script and hangs it
+    /// on no pylon. Decode: docs/formats/weapons.md, "The glidebomb on a pylon".</summary>
+    public bool IsBomb;
+
     // Specials.
     public float? BeeperTime;         // BEEPER -> TIME
     public float? SmokeScreenTime;    // SMOKE_SCREEN -> TIME
@@ -179,6 +184,9 @@ public sealed class WeaponDef
 /// </summary>
 public sealed class WeaponDefs
 {
+    /// <summary>The glidebomb, <c>gb</c>, the one entry <see cref="WeaponDef.IsBomb"/> marks.</summary>
+    public const string GlidebombId = "wep_25";
+
     // Every key the reader knows. UnhandledKeys is computed against this, so a new data key
     // surfaces instead of being silently ignored. Must stay in step with weapons.md's field list.
     private static readonly HashSet<string> KnownKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -316,6 +324,7 @@ public sealed class WeaponDefs
             DamagesZeppelin = d.Has("DAMAGES_ZEPPELIN"),
             ShakesCamera = d.Has("SHAKES_CAMERA"),
             Crater = d.Has("CRATER"),
+            IsBomb = string.Equals(id, GlidebombId, StringComparison.OrdinalIgnoreCase),
             FlyoutHealth = I("FLYOUT_HEALTH"),
             ProjectileBbox = I("PROJECTILE_BBOX"),
             DestroyAnimation = d.Str("DESTROY_ANIMATION"),

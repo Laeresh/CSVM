@@ -490,6 +490,18 @@ internal static class CareerSuites
         FlySortie(ctx, WingmanStrikeSeed, StrikeTheOrderedDump, SeatTopWingman);
     }
 
+    [Suite("career-bomb-drop",
+        "the career's glidebomb (E41) on a --career-seed= strike: the captain's first left pylon hangs wep_25 as C3's glide_bomb body, "
+        + "one rocket-trigger pull from level flight short of a supply dump releases it at the plane's velocity, the round keeps "
+        + "that horizontal velocity, falls under gravity alone and turns nose-down all the way, detonates on the ground, and the dump "
+        + "takes wep_25's 10 HEALTH_DAMAGE scaled by the 1 - d²/155² falloff at its nearest distance from the burst; the AI wingman "
+        + "ordered the same bomb flies that pylon empty; photographs the hung bomb, the fall and the burst")]
+    internal static void CareerBombDrop(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, StrikeSeed, DropTheBomb, SeatBombers);
+    }
+
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
         + "plane aboard the captain's down ends it at once with no relaunch offered and the HUD saying why; its win with no hookup opens a way out on the line inside "
@@ -2305,6 +2317,191 @@ internal static class CareerSuites
             $"the wingman destroys the ordered dump in {flown:0.0} s of {StrikeSeconds:0} ({dump.Status}, {dump.Health:0}/{dump.MaxHealth:0} HP, last hit by {dump.LastShooter})");
     }
 
+    // One bomb dropped from level flight to land short of a dump, so the dump takes a falloff share rather than a direct hit.
+    private static void DropTheBomb(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (career.Mission.Zeppelin != null)
+        {
+            Fly(session, career.Mooring.TrapezeHang + 0.5f);
+        }
+
+        foreach (var (_, aircraft) in career.Opposition.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        var pool = captain.Weapons.Projectiles!;
+        var hp = captain.Weapons.Loadout!.Hardpoints.Single(h => h.Weapon.IsBomb);
+        var wingBombs = career.GangFlight.Gang[1].Aircraft.Weapons.Loadout!.Hardpoints.Where(h => h.Weapon.IsBomb).ToList();
+        ctx.Check(wingBombs.Count == 1 && wingBombs.All(h => h.Ammo == 0 && h.Capacity == 0),
+            $"the AI wingman ordered the same bomb flies its pylon empty ({string.Join(", ", wingBombs.Select(h => $"pylon{h.Index} {h.Ammo}/{h.Capacity}"))})");
+        var hung = hp.Pylon.GetNodeOrNull<Node3D>($"ordnance{hp.Index}");
+        var meshes = hung?.FindChildren("*", nameof(MeshInstance3D), true, false).Count ?? 0;
+        // wep_25's own FLYOUT MODEL, the body a world without glide_bomb hangs instead.
+        var incendiary = pool.BuildPylonBody(WeaponDefs.Load(ctx.Zrdr, null).Get("wep_04")!);
+        ctx.Check(hp.Ammo == 1 && hung is { Visible: true } && meshes > 0,
+            $"the captain's pylon{hp.Index} hangs one {hp.Weapon.Id} ({hp.Ammo} aboard), its body shown with {meshes} mesh(es)");
+        float hungSize = hung == null ? 0f : Bounds(hung, Transform3D.Identity).Size.Length();
+        float incendiarySize = incendiary == null ? 0f : Bounds(incendiary, Transform3D.Identity).Size.Length();
+        ctx.Check(hungSize > 0f && incendiarySize > 0f && Mathf.Abs(hungSize - incendiarySize) > 0.05f,
+            $"the hung body is glide_bomb's, not the incendiary's ({hungSize:0.00} m across against {incendiarySize:0.00} m)");
+        incendiary?.Free();
+
+        var dump = career.Site.Targets.First(t => t.Prefab != MissionGenerator.FlakPrefab).Pool!;
+        const float height = 300f, speed = 60f, shortOf = 60f;
+        float fall = Mathf.Sqrt(2f * height / ProjectilePool.BombGravity);
+        var approach = (dump.Centre - captain.WorldPosition) with { Y = 0f };
+        approach = approach.Normalized();
+        var release = dump.Centre - (approach * ((speed * fall) + shortOf)) + (Vector3.Up * height);
+
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-bomb-drop");
+        System.IO.Directory.CreateDirectory(dir);
+        var images = new List<Image>();
+        void Shoot(string name, Vector3 eye, Vector3 at, float fov = 50f)
+        {
+            pool._Process(0.0);
+            if (Photograph(ctx, session, Transform3D.Identity.Translated(eye).LookingAt(at, Vector3.Up), fov) is { } image)
+            {
+                image.SavePng(System.IO.Path.Combine(dir, name + ".png"));
+                images.Add(image);
+            }
+            else
+            {
+                ctx.Note($"{name}: no image, the process draws nothing");
+            }
+        }
+
+        // Held at the release point for the hung shot, so the drawn pose and the pylon agree; then flown level.
+        captain.Held = true;
+        captain.PlaceHeld(release, release + approach);
+        var side = captain.GlobalTransform.Basis.X.Normalized();
+        Shoot("hung", release + (side * -3f) + (Vector3.Down * 9f) + (approach * 2f), release, 60f);
+        captain.Held = false;
+        captain.WarpTo(release, Mathf.RadToDeg(Mathf.Atan2(-approach.X, -approach.Z)), speed);
+
+        // The bomb is the captain's one round: the slots line up with the shooters.
+        var rounds = new List<(Vector3 Pos, Vector3 Velocity)>();
+        var shooters = new List<int>();
+        (Vector3 Pos, Vector3 Velocity)? Bomb()
+        {
+            rounds.Clear();
+            shooters.Clear();
+            pool.CollectLiveRounds(rounds);
+            pool.CollectLiveShooters(shooters);
+            int slot = shooters.IndexOf(captain.PlayerIndex);
+            return slot < 0 ? null : rounds[slot];
+        }
+
+        var launched = captain.WorldVelocity;
+        captain.Weapons.AutoFireRockets = true;
+        session._Process(GameClock.FixedDt);
+        captain.Weapons.AutoFireRockets = false;
+        var first = Bomb();
+        ctx.Check(first is { } f && hp.Ammo == 0 && f.Velocity.DistanceTo(launched) < 1f,
+            $"one pull releases the bomb at the plane's velocity: {first?.Velocity} against {launched}, {hp.Ammo} left on pylon{hp.Index}");
+        session._Process(GameClock.FixedDt);
+        ctx.Check(hung is { Visible: false }, $"the pylon's body hides with the bomb gone");
+
+        // Damage reaching the dump, read where the session's sink applies it.
+        var shares = new List<(Node? Body, float Damage, float Lost)>();
+        var shooterSink = pool.ShooterDamageSink;
+        var plainSink = pool.DamageSink;
+        bool Record(Node? body, float damage, Func<bool> sink)
+        {
+            float before = dump.Health;
+            bool taken = sink();
+            if (dump.Health != before)
+            {
+                shares.Add((body, damage, before - dump.Health));
+            }
+
+            return taken;
+        }
+
+        var effectSink = pool.EffectSink;
+        var effects = new List<(string Name, Vector3 Point)>();
+        pool.EffectSink = (name, point, orient, ring, ttl) =>
+        {
+            effects.Add((name, point));
+            effectSink?.Invoke(name, point, orient, ring, ttl);
+        };
+        if (shooterSink != null)
+        {
+            pool.ShooterDamageSink = (b, d, s) => Record(b, d, () => shooterSink(b, d, s));
+        }
+        else if (plainSink != null)
+        {
+            pool.DamageSink = (b, d) => Record(b, d, () => plainSink(b, d));
+        }
+
+        var last = first ?? default;
+        float lastDip = last.Velocity.Normalized().Dot(Vector3.Down);
+        bool dipping = true, level = true, shotFalling = false;
+        float flown = 0f;
+        for (; flown < 2f * fall && Bomb() is { } now; flown += GameClock.FixedDt)
+        {
+            float dip = now.Velocity.Normalized().Dot(Vector3.Down);
+            dipping &= dip > lastDip;
+            level &= new Vector2(now.Velocity.X - last.Velocity.X, now.Velocity.Z - last.Velocity.Z).Length() < 0.001f;
+            (last, lastDip) = (now, dip);
+            if (!shotFalling && flown >= fall * 0.6f)
+            {
+                shotFalling = true;
+                Shoot("falling", now.Pos + (side * 12f) + (Vector3.Up * 2f), now.Pos, 40f);
+            }
+
+            session._Process(GameClock.FixedDt);
+        }
+
+        (pool.ShooterDamageSink, pool.DamageSink, pool.EffectSink) = (shooterSink, plainSink, effectSink);
+        float expectedVy = launched.Y - (ProjectilePool.BombGravity * flown);
+        ctx.Check(dipping && level && Mathf.Abs(last.Velocity.Y - expectedVy) < 0.5f,
+            $"the bomb falls under gravity alone for {flown:0.00} s, nose dipping every step ({dipping}) to {lastDip:0.00} down, horizontal velocity kept ({level}), vertical {last.Velocity.Y:0.0} m/s against {expectedVy:0.0}");
+
+        // The burst on the round's last swept segment, as the pool's own hit ray finds it.
+        var space = captain.GetWorld3D().DirectSpaceState;
+        var ray = PhysicsRayQueryParameters3D.Create(last.Pos, last.Pos + (last.Velocity * GameClock.FixedDt * 2f), CollisionLayers.WorldAndAircraft);
+        var hit = space.IntersectRay(ray);
+        bool ground = hit.Count > 0 && hit["collider"].Obj is not AircraftBody;
+        var burst = ground ? (Vector3)hit["position"] : last.Pos;
+        var normal = ground ? (Vector3)hit["normal"] : Vector3.Zero;
+        int surface = ProjectilePool.SurfaceIdOf(ground ? hit["collider"].Obj as Node : null);
+        var effect = ImpactOutcome.Resolve(hp.Weapon, surface, modelResolved: false, hasEffectsRuntime: true);
+        var played = effects.Where(e => e.Point.DistanceTo(burst) < 2f).Select(e => e.Name).ToList();
+        ctx.Check(ground && effect.HasBlastDamage && effect.BlastRadius == 155f && played.Contains(effect.EffectName!),
+            $"the bomb detonates on the ground ({hit.Count} hit, surface {surface}) {burst.DistanceTo(dump.Centre):0} m from the dump's centre, playing {string.Join(", ", played)} ({effect.EffectName} with {effect.Sound} wanted)");
+        var census = new List<ProjectilePool.BlastCoverRow>();
+        pool.BlastCoverCensus(space, burst, normal, hp.Weapon.ImpactProximity ?? 0f, census);
+        var share = shares.FirstOrDefault();
+        var row = census.FirstOrDefault(r => r.Body == share.Body);
+        float want = hp.Weapon.HealthDamage!.Value * ProjectilePool.BlastFalloff(row.Distance * row.Distance, hp.Weapon.ImpactProximitySqM!.Value);
+        ctx.Check(shares.Count == 1 && row.Body != null && !row.Covered && Mathf.Abs(share.Damage - want) < 0.05f && Mathf.Abs(share.Lost - Mathf.Min(want, dump.MaxHealth)) < 0.05f,
+            $"the dump takes {share.Lost:0.00} HP of a {share.Damage:0.00} share, {want:0.00} wanted at {row.Distance:0.0} m ({shares.Count} share(s), {dump.Health:0.0}/{dump.MaxHealth:0} left, last hit by {dump.LastShooter}, captain {captain.PlayerIndex})");
+        ctx.Note($"bomb: {flown:0.00} s fall, burst {burst.DistanceTo(dump.Centre):0} m from the dump's centre and {row.Distance:0.0} m from its nearest body, {share.Lost:0.00} HP taken ({want:0.00} wanted)");
+
+        FlyLive(session, 0.05f);
+        Shoot("burst", burst + (side * 22f) + (Vector3.Up * 10f) - (approach * 18f), burst + (Vector3.Up * 2f), 50f);
+        if (images.Count > 0)
+        {
+            string montage = System.IO.Path.Combine(dir, "montage.png");
+            Grid(images, 3).SavePng(montage);
+            ctx.Note($"montage {montage}");
+        }
+    }
+
+    // A built body's mesh bounds in its own frame, walked by local transforms so a body outside the tree reads too.
+    private static Aabb Bounds(Node node, Transform3D frame)
+    {
+        var box = node is MeshInstance3D mesh ? frame * mesh.GetAabb() : default;
+        foreach (var child in node.GetChildren())
+        {
+            var inner = Bounds(child, child is Node3D c3 ? frame * c3.Transform : frame);
+            box = box.Size == Vector3.Zero ? inner : inner.Size == Vector3.Zero ? box : box.Merge(inner);
+        }
+
+        return box;
+    }
+
     // Every enemy but the ace wears the contract's target faction's livery, the shipped skins for a faction without one.
     private static void CheckLivery(TestContext ctx, CareerDirector career, Contract contract)
     {
@@ -3801,14 +3998,26 @@ internal static class CareerSuites
 
     // A fresh gang whose wingman is a Hothead.
     // The captain's own fit with one rack on the first left pylon, so the duel's emptied rack is able to fail.
-    private static SessionSpec SeatRocketCaptain(SessionSpec spec)
+    private static SessionSpec SeatRocketCaptain(SessionSpec spec) => SeatRocketCaptain(spec, SpareRocket);
+
+    // The captain and its AI wingman both ordered a bomb on the first left pylon.
+    private static SessionSpec SeatBombers(SessionSpec spec)
+    {
+        var seated = SeatRocketCaptain(CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load()), WeaponDefs.GlidebombId);
+        var sortie = seated.World.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        seats[1] = seats[1] with { Fit = seats[0].Fit };
+        return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    private static SessionSpec SeatRocketCaptain(SessionSpec spec, string rocket)
     {
         var sortie = spec.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         var fit = new LoadoutChoice();
         for (int cell = 0; cell < CustomPlaneDef.MaxHardpointsPerWing * 2; cell++)
         {
-            fit.SetWingCell(cell, cell == 0 ? SpareRocket : LoadoutChoice.None);
+            fit.SetWingCell(cell, cell == 0 ? rocket : LoadoutChoice.None);
         }
 
         seats[0] = seats[0] with { Fit = fit };
