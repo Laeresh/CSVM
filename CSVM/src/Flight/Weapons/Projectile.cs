@@ -3221,11 +3221,16 @@ public sealed partial class ProjectilePool : Node3D
             ref var p = ref _proj[i];
             if (!p.Alive || p.Weapon.IsBomb || (p.Weapon.IsRocket && p.Weapon.Velocity is <= RocketGlowMinSpeed))
                 continue;
-            if (p.Weapon.IsRocket)
-                lights.Add(p.Pos, RocketGlow, RocketGlowNear, RocketGlowFar, RocketGlowScalar, RocketGlowRank);
             // Its own speed over its age is how far it is ahead of a shooter holding the launch velocity.
             // The launcher's share rides in Inherited, and a gun round neither accelerates nor steers.
-            else if (p.Vel.Length() * p.Age >= TracerGlowStart)
+            float ahead = p.Vel.Length() * p.Age;
+            if (p.Weapon.IsRocket)
+            {
+                // Fades in over the light's own reach, so a slow flak rocket does not flood the gun it leaves.
+                if (ahead > 0f)
+                    lights.Add(p.Pos, RocketGlow, RocketGlowNear, RocketGlowFar, RocketGlowScalar * Math.Min(ahead / RocketGlowFar, 1f), RocketGlowRank);
+            }
+            else if (ahead >= TracerGlowStart)
                 lights.Add(p.Pos, TracerGlow[p.TracerIdx], TracerGlowNear, TracerGlowFar, TracerGlowScalar, TracerGlowRank);
         }
     }
