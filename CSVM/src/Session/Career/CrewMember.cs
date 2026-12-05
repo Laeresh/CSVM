@@ -66,7 +66,7 @@ public enum InjuryOutcome
 /// <summary>
 /// One member of the gang's crew. The captain has no skills, only an injury state, and never dies.
 /// A pilot has four skills rated 0 to 9, banked experience, traits, an injury and its days left, and
-/// a kill and sortie history. Ground crew have one skill, kept for life, and no experience.
+/// a sortie, kill and crash history. Ground crew have one skill, kept for life, and no experience.
 /// Everyone asks a weekly wage fixed when they join, the captain nothing, and the Articles pay from
 /// it. Everyone but the captain carries morale.
 /// </summary>
@@ -129,6 +129,10 @@ public sealed class CrewMember
     public int Sorties { get; set; }
 
     public int Kills { get; set; }
+
+    /// <summary>Planes lost under this flier: each report that went down, shot down, flown in or bailed out of. A
+    /// relaunch's second loss counts again; a plane that withdrew or came home damaged does not.</summary>
+    public int Crashes { get; set; }
 
     /// <summary>The asking weekly wage in dollars, fixed when the member joins; the Articles pay a
     /// part of it (<see cref="Articles.WageOf"/>). A Greedy recruit's is raised at the roll.</summary>

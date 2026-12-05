@@ -105,8 +105,14 @@ public class OriginalCoverageTests : IDisposable
     // The same contract flown on to its flight check's clipboard.
     private static readonly string[] LogbookSortie = Then(LogbookBriefing, CareerSortieBriefing.FlightCheckKey);
 
-    // Back closes a spread onto the Chart, and Back on the Chart leaves the career.
-    private static readonly string[] LeaveSpread = { SeatBackStep, SeatBackStep };
+    // Back on the Chart asks, OK puts the log back on the roster's shelf, and Back there leaves the career.
+    private static readonly string[] LeaveChart = { SeatBackStep, OriginalShell.DialogYesKey, SeatBackStep };
+
+    // Back closes a spread onto the Chart, which LeaveChart leaves.
+    private static readonly string[] LeaveSpread = Then(new[] { SeatBackStep }, LeaveChart);
+
+    // Back on a right page's action returns to the left page's picked row, then LeaveSpread (PLAN-career-logbook F70).
+    private static readonly string[] LeavePick = Then(new[] { SeatBackStep }, LeaveSpread);
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
     private static readonly string[] Hub = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey, TypeStep + BuildName, OriginalHangarScreen.NameOkKey };
 
@@ -131,8 +137,8 @@ public class OriginalCoverageTests : IDisposable
         new("career-roster", OriginalScreen.CareerRoster, new[] { OriginalShell.CareerKey }, new[] { SeatBackStep }),
         new("career-start", OriginalScreen.CareerBridge,
             new[] { OriginalShell.CareerKey, CareerRosterShelf.BlankKey, CareerRosterPage.NameKey, TypeStep + "New Gang", CareerRosterPage.StartKey },
-            new[] { SeatBackStep }),
-        new("career-chart", OriginalScreen.CareerBridge, LogbookChart, new[] { SeatBackStep }),
+            LeaveChart),
+        new("career-chart", OriginalScreen.CareerBridge, LogbookChart, LeaveChart),
         new("career-contracts", OriginalScreen.CareerContracts, Then(LogbookChart, OriginalLogbookScreen.TabKey(1)), LeaveSpread),
 
         // An offer picked, two points spent and one taken back, then ACCEPT takes it on those terms.
@@ -154,15 +160,15 @@ public class OriginalCoverageTests : IDisposable
         new("career-timeline", OriginalScreen.CareerTimeline, Then(LogbookChart, OriginalLogbookScreen.TabKey(9)), LeaveSpread),
         new("career-guest", OriginalScreen.CareerGuest, new[] { CareerGuestStep }, new[] { SeatBackStep }, Expect: new[] { CareerGuestPage.LeaveKey }),
 
-        // REFIT opens the work order on the Hangar tab and the paint sheet steps the pattern. BOOK THE WORK lands back on the
-        // spread with REFIT live.
+        // REFIT opens the work order on the Hangar tab and the paint sheet picks a pattern from its list. BOOK THE WORK lands
+        // back on the spread with REFIT live.
         new("career-refit", OriginalScreen.CareerHangar,
             Then(LogbookChart, OriginalLogbookScreen.TabKey(2), CareerHangarPage.RefitRowPrefix + "0", CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
-                CareerRefitPage.PaintKey(0, next: true), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
-            LeaveSpread, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
+                CareerRefitPage.PaintKey(0), CareerRefitPage.ItemKey(1), CareerRefitPage.BackKey, CareerRefitPage.BookKey),
+            LeavePick, Expect: new[] { CareerHangarPage.RefitRowPrefix + "0" }),
 
         // Back from the briefing walks the Contracts spread and the Chart out of the career.
-        new("career-briefing", OriginalScreen.CareerBriefing, LogbookBriefing, new[] { SeatBackStep, SeatBackStep, SeatBackStep }),
+        new("career-briefing", OriginalScreen.CareerBriefing, LogbookBriefing, Then(new[] { SeatBackStep, SeatBackStep }, LeaveChart)),
 
         // The flight check: wingman 1 takes the captain's plane from its pick list and empties its pilot seat from its own.
         // Back walks the briefing, the Contracts spread and the Chart out of the career. The load cell lifts the armourer's
@@ -170,22 +176,22 @@ public class OriginalCoverageTests : IDisposable
         new("career-flight-check", OriginalScreen.CareerFlightCheck,
             Then(LogbookSortie, CareerSortieFlightCheck.PlaneKey(1), CareerSortieFlightCheck.PickKeyPrefix + "0",
                 CareerSortieFlightCheck.PilotKeyPrefix + "1", CareerSortieFlightCheck.PickKeyPrefix + "0"),
-            new[] { SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep },
+            Then(new[] { SeatBackStep, SeatBackStep, SeatBackStep }, LeaveChart),
             Expect: Enumerable.Range(1, CSVM.Session.Career.SortieOrder.MaxSeats - 1).SelectMany(seat => new[]
             {
                 CareerSortieFlightCheck.PilotKeyPrefix + seat, CareerSortieFlightCheck.PlaneKey(seat), CareerSortieFlightCheck.LoadKey(seat),
             }).Append(CareerSortieFlightCheck.LaunchKey).ToArray()),
         new("career-chit", OriginalScreen.CareerFlightCheck, Then(LogbookSortie, CareerSortieFlightCheck.LoadKey(1)),
-            new[] { CareerSortieFlightCheck.RosterKey, SeatBackStep, SeatBackStep, SeatBackStep, SeatBackStep },
+            Then(new[] { CareerSortieFlightCheck.RosterKey, SeatBackStep, SeatBackStep, SeatBackStep }, LeaveChart),
             Expect: new[] { CareerSortieFlightCheck.RosterKey }),
         new("career-fly", null, Then(LogbookSortie, CareerSortieFlightCheck.LaunchKey), Array.Empty<string>(), typeof(CareerSortieExit)),
 
         // The debrief clipboard: CONTINUE lands on the Chart, or with a pool waiting turns to the salvage sheet, whose DONE
-        // lands there. Back on the Chart leaves the career.
+        // lands there, which LeaveChart leaves.
         new("career-debrief", OriginalScreen.CareerDebrief, Then(LogbookChart, DebriefStep),
-            new[] { CareerSortieDebrief.ContinueKey, SeatBackStep }, Expect: new[] { CareerSortieDebrief.ContinueKey }),
+            Then(new[] { CareerSortieDebrief.ContinueKey }, LeaveChart), Expect: new[] { CareerSortieDebrief.ContinueKey }),
         new("career-salvage", OriginalScreen.CareerSalvage, Then(LogbookChart, SalvageStep, CareerSortieDebrief.ContinueKey),
-            new[] { CareerSortieDebrief.SalvageDoneKey, SeatBackStep },
+            Then(new[] { CareerSortieDebrief.SalvageDoneKey }, LeaveChart),
             Expect: new[] { CareerSortieDebrief.SalvageSellPrefix + "0", CareerSortieDebrief.SalvageDoneKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
@@ -611,7 +617,10 @@ public class OriginalCoverageTests : IDisposable
         Assert.Null(Walk(shell, journey, family));
         for (int i = 0; i < BackGuard && shell.Screen != OriginalScreen.TopLevel; i++)
         {
-            Assert.Null(shell.StepSeat(Driver(shell), Back).Exit);
+            // The Chart's Back asks before closing the log, and Back again cancels, so the chain answers OK.
+            Assert.Null(shell.Screen == OriginalScreen.CareerBridge && shell.Dialog != null
+                ? Press(shell, family, OriginalShell.DialogYesKey)
+                : shell.StepSeat(Driver(shell), Back).Exit);
         }
 
         AssertHome(shell, campaign, hangar, "the Back chain");

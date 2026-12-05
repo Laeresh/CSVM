@@ -91,7 +91,7 @@ public class CareerInjuryTests
         Assert.True(state.AnyPlaneCanFly);
         Assert.False(state.Jobs.CanFlyContract);
         Assert.Null(SortieOrder.Create(state, new[] { SeatPick.Slug(1) }, _ => 1, out string? refusal));
-        Assert.Equal("The captain is hurt, fit in 12 day(s)", refusal);
+        Assert.Equal("The captain is hurt, fit in 12 days", refusal);
         Assert.Equal(2, state.Day);
 
         state.AdvanceDays(12);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Mech3;
@@ -70,6 +71,9 @@ public sealed partial class ComposedBoardView : Control
     private const int FullStretch = 100;
 
     private readonly Dictionary<string, Texture2D?> _textures = new();
+
+    // Loose art Warm is decoding on a worker, which Load takes on its first draw.
+    private readonly Dictionary<string, Task<Image?>> _warming = new();
 
     // The textures of the in-memory pictures the board last shown draws, by image.
     private readonly Dictionary<Image, Texture2D> _held = new(ReferenceEqualityComparer.Instance);
@@ -145,6 +149,9 @@ public sealed partial class ComposedBoardView : Control
     /// <summary>The pictures last handed to <see cref="PresentMoving"/>, which is what the moving
     /// layer holds over that board.</summary>
     public IReadOnlyList<BoardPicture> Moving => _moving;
+
+    // The view whose textures this one draws from: a part shares its board's, so a picture loads once whichever part draws it.
+    private ComposedBoardView Root => _isPart && GetParent() is ComposedBoardView board ? board : this;
 
     /// <summary>Builds the view over the extraction root its rof art and movies load from, and the
     /// <c>rimage</c> art its mission pictures are. One not <paramref name="grounded"/> draws its board alone, on no black and
@@ -316,6 +323,31 @@ public sealed partial class ComposedBoardView : Control
             _ => Error.FileUnrecognized,
         };
         return read == Error.Ok && !image.IsEmpty() ? image : null;
+    }
+
+    /// <summary>Readies loose art <paramref name="path"/> ahead of its first draw. The first call decodes it on a worker. A
+    /// call after the decode uploads it, so the frame that first draws it finds it loaded. Call it each frame while the art
+    /// may soon be wanted; a loaded path costs a lookup. True when this call uploaded it.</summary>
+    public bool Warm(string path)
+    {
+        if (_textures.ContainsKey(path))
+        {
+            return false;
+        }
+
+        if (!_warming.TryGetValue(path, out var warm))
+        {
+            _warming[path] = Task.Run(() => LooseImage(path));
+            return false;
+        }
+
+        if (!warm.IsCompleted)
+        {
+            return false;
+        }
+
+        _ = Load(new BoardArt(BoardArtLibrary.Loose, path));
+        return true;
     }
 
     /// <summary>Advances every movie this view has opened by that many seconds, answering whether
@@ -601,6 +633,59 @@ public sealed partial class ComposedBoardView : Control
                 colour.B = Mathf.Pow(colour.B, exponent);
                 image.SetPixel(x, y, colour);
             }
+        }
+    }
+
+    // A loose file decoded as Load draws it, on any thread: Warm runs it on a worker.
+    private static Image? LooseImage(string path)
+    {
+        if (LooseBytes(path) is not { } bytes || DecodeArt(bytes, path.EndsWith(".bin", StringComparison.Ordinal) ? path[..^4] : path) is not { } image)
+        {
+            return null;
+        }
+
+        if (path.EndsWith(".jpg.bin", StringComparison.Ordinal) && LooseBytes(path[..^".jpg.bin".Length] + ".mask.png.bin") is { } mask)
+        {
+            Mask(image, mask);
+        }
+
+        if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase) && PngImage.ReadGamma(bytes) is { } g && g != PngImage.UiGamma)
+        {
+            NormalizeGamma(image, g);
+        }
+
+        return image;
+
+        // A res:// loose file is committed data, read through Godot so it reaches the pck. Its
+        // trailing .bin keeps the editor from importing it.
+        static byte[]? LooseBytes(string path) => path.StartsWith("res://", StringComparison.Ordinal)
+            ? (Godot.FileAccess.FileExists(path) ? Godot.FileAccess.GetFileAsBytes(path) : null)
+            : File.Exists(path) ? File.ReadAllBytes(path) : null;
+
+        // A JPEG carries no alpha, so a committed one takes it from a sibling mask PNG, white for
+        // opaque. The career map's deckled sheets are cut this way.
+        static void Mask(Image image, byte[] maskBytes)
+        {
+            if (DecodeArt(maskBytes, "mask.png") is not { } mask)
+            {
+                return;
+            }
+
+            int width = image.GetWidth(), height = image.GetHeight();
+            mask.Convert(Image.Format.L8);
+            if (mask.GetWidth() != width || mask.GetHeight() != height)
+            {
+                mask.Resize(width, height);
+            }
+
+            image.Convert(Image.Format.Rgba8);
+            byte[] rgba = image.GetData(), alpha = mask.GetData();
+            for (int i = 0; i < alpha.Length; i++)
+            {
+                rgba[(i * 4) + 3] = alpha[i];
+            }
+
+            image.SetData(width, height, false, Image.Format.Rgba8, rgba);
         }
     }
 
@@ -1229,16 +1314,15 @@ public sealed partial class ComposedBoardView : Control
             BoardArtLibrary.Movie => RofFiles.Cinema(art.Name),
             _ => RofTree.Canonical("ASSETS/GRAPHICS/" + art.Name),
         };
-        if (_textures.TryGetValue(path, out var cached))
+        var textures = Root._textures;
+        if (textures.TryGetValue(path, out var cached))
         {
             return cached;
         }
 
         Texture2D? texture = null;
         var rof = RofFiles.For(_dataRoot);
-        byte[]? bytes = art.Library == BoardArtLibrary.Movie ? null
-            : art.Library == BoardArtLibrary.Loose ? LooseBytes(path)
-            : rof.Read(path);
+        byte[]? bytes = art.Library is BoardArtLibrary.Movie or BoardArtLibrary.Loose ? null : rof.Read(path);
         if (art.Library == BoardArtLibrary.Movie)
         {
             // The surface rewrites this one texture in place for the life of the view. The cache
@@ -1247,17 +1331,23 @@ public sealed partial class ComposedBoardView : Control
             _movies[path] = movie;
             texture = movie?.Texture;
         }
-        else if (bytes != null && DecodeArt(bytes, path.EndsWith(".bin", StringComparison.Ordinal) ? path[..^4] : path) is { } image)
+        else if (art.Library == BoardArtLibrary.Loose)
         {
-            if (art.Library == BoardArtLibrary.Loose && path.EndsWith(".jpg.bin", StringComparison.Ordinal)
-                && LooseBytes(path[..^".jpg.bin".Length] + ".mask.png.bin") is { } mask)
+            Image? image = null;
+            if (Root._warming.Remove(path, out var warm))
             {
-                Mask(image, mask);
+                // A decode still running is waited for. A failed one decodes again below, where its fault surfaces.
+                _ = ((IAsyncResult)warm).AsyncWaitHandle.WaitOne();
+                image = warm.IsCompletedSuccessfully ? warm.Result : null;
             }
 
+            texture = (image ?? LooseImage(path)) is { } decoded ? HdArt.Texture(null, decoded) : null;
+        }
+        else if (bytes != null && DecodeArt(bytes, path.EndsWith(".bin", StringComparison.Ordinal) ? path[..^4] : path) is { } image)
+        {
             // ⚠ Each file by its own gAMA, never the original's on its replacement. The pack's PNGs
             // carry none, and the original's normalisation turned their raw samples pale.
-            byte[]? hdBytes = art.Library == BoardArtLibrary.Loose ? null : HdTextures.Current.ForRof(path);
+            byte[]? hdBytes = HdTextures.Current.ForRof(path);
             var hd = HdArt.Decode(hdBytes);
             uint? gamma = hd != null ? PngImage.ReadGamma(hdBytes!)
                 : Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase) ? PngImage.ReadGamma(bytes) : null;
@@ -1265,43 +1355,12 @@ public sealed partial class ComposedBoardView : Control
             {
                 NormalizeGamma(hd ?? image, g);
             }
+
             texture = HdArt.Texture(hd, image);
         }
 
-        _textures[path] = texture;
+        textures[path] = texture;
         return texture;
-
-        // A res:// loose file is committed data, read through Godot so it reaches the pck. Its
-        // trailing .bin keeps the editor from importing it.
-        static byte[]? LooseBytes(string path) => path.StartsWith("res://", StringComparison.Ordinal)
-            ? (Godot.FileAccess.FileExists(path) ? Godot.FileAccess.GetFileAsBytes(path) : null)
-            : File.Exists(path) ? File.ReadAllBytes(path) : null;
-
-        // A JPEG carries no alpha, so a committed one takes it from a sibling mask PNG, white for
-        // opaque. The career map's deckled sheets are cut this way.
-        static void Mask(Image image, byte[] maskBytes)
-        {
-            if (DecodeArt(maskBytes, "mask.png") is not { } mask)
-            {
-                return;
-            }
-
-            int width = image.GetWidth(), height = image.GetHeight();
-            mask.Convert(Image.Format.L8);
-            if (mask.GetWidth() != width || mask.GetHeight() != height)
-            {
-                mask.Resize(width, height);
-            }
-
-            image.Convert(Image.Format.Rgba8);
-            byte[] rgba = image.GetData(), alpha = mask.GetData();
-            for (int i = 0; i < alpha.Length; i++)
-            {
-                rgba[(i * 4) + 3] = alpha[i];
-            }
-
-            image.SetData(width, height, false, Image.Format.Rgba8, rgba);
-        }
     }
 
     // One rimage picture, cached like a file, a miss included. The original carries no gAMA, so

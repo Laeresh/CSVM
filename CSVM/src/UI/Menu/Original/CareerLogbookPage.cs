@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -39,6 +40,12 @@ internal class CareerLogbookPage
     /// <summary>The logbook chrome the page draws with.</summary>
     protected CareerLogbookChrome Chrome { get; }
 
+    /// <summary>The pad rule's Back: from a row on the right page, the live picked row among <paramref name="rows"/>, built
+    /// after <see cref="PickKey"/> scrolled it into view. Null elsewhere, which leaves Back to the page and the router.</summary>
+    public static string? BackTo(string? pick, OriginalRow? focused, IReadOnlyList<OriginalRow> rows) =>
+        pick != null && focused is { } at && at.X >= CareerLogbookChrome.RightPageX && at.X < CareerLogbookChrome.RightPageX + CareerLogbookChrome.PageWidth
+            && at.Y >= CareerLogbookChrome.PageY && rows.Any(r => r.Key == pick && r.Enabled) ? pick : null;
+
     /// <summary>The page's rows, after the rail's tabs and, on a spread, the log's cover; none by default.</summary>
     public virtual void BuildRows(List<OriginalRow> rows)
     {
@@ -58,8 +65,28 @@ internal class CareerLogbookPage
     /// page has none, the default.</summary>
     public virtual bool StepFilter(int direction) => false;
 
+    /// <summary>An up or down press the page takes before the cursor moves, as text with no rows scrolls. False where the
+    /// press moves the cursor, the default.</summary>
+    public virtual bool StepVertical(int direction) => false;
+
     /// <summary>Back on the page; false leaves it to the router, which closes the log onto the chart.</summary>
     public virtual bool Back() => false;
+
+    /// <summary>The key of the left page's picked row, whose actions stand on the right page, scrolled into view. Null where
+    /// the page has no such list or a sheet stands over it, the default.</summary>
+    public virtual string? PickKey() => null;
+
+    /// <summary>The right page's actions on the pick, best first; none by default.</summary>
+    public virtual IEnumerable<string> PickActions() => Array.Empty<string>();
+
+    /// <summary>The pad rule (PLAN-career-logbook F70): where the focus goes after a key's or a pad's press on
+    /// <paramref name="row"/> among <paramref name="rows"/>. A press that picked the row goes to the first live action;
+    /// null, staying, when it picked nothing or no action is live.</summary>
+    public string? ActionAfter(OriginalRow row, IReadOnlyList<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return PickKey() != row.Key ? null : PickActions().FirstOrDefault(key => rows.Any(r => r.Key == key && r.Enabled));
+    }
 
     /// <summary>A click that lands on no row, such as the bare paper; true when the page closed something with it.</summary>
     public virtual bool ClickOff() => false;

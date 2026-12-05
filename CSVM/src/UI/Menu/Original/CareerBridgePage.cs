@@ -18,6 +18,9 @@ internal sealed class CareerBridgePage : CareerActionPage
     /// <summary>The bridge's row that flies the pending event sortie, under the skip row.</summary>
     public const string EventSortieKey = "CB_EVENT_SORTIE";
 
+    /// <summary>The Chart's FLY under the skip row while a contract is taken: CONTRACTS' FLY.</summary>
+    public const string FlyKey = "CB_FLY";
+
     /// <summary>The running Legends act's FLY THE ACT, onto its next mission's briefing, and its GIVE UP THE ACT (C22).</summary>
     public const string ActKey = "CB_ACT";
     public const string GiveUpKey = "CB_GIVE_UP";
@@ -46,9 +49,7 @@ internal sealed class CareerBridgePage : CareerActionPage
                 Career.Wait();
                 AskEvent();
                 break;
-            case SkipKey when Career.TakeDefence():
-                // A gang that cannot fly it lands on CONTRACTS, where ABANDON concedes the defence.
-                FlyOrContracts();
+            case SkipKey when FightRaiders():
                 break;
             case SkipKey:
                 Career.SkipToNextEvent();
@@ -57,6 +58,9 @@ internal sealed class CareerBridgePage : CareerActionPage
             case EventSortieKey when Career.TakeEventSortie():
                 // As the base defence: a gang that cannot fly it lands on CONTRACTS, where ABANDON declines it.
                 FlyOrContracts();
+                break;
+            case FlyKey when Career.Current is { Jobs.CanFlyContract: true }:
+                Router.OpenSortie(CareerSortieDraft.Open(Career, Host.Data));
                 break;
             case ActKey when row.Enabled && Career.Current is { } state && CareerBridgeContent.Act(state) != null:
                 Router.OpenSortie(CareerSortieDraft.OpenLegends(Career, Host.Data, Host.MenuStrings));
@@ -96,6 +100,19 @@ internal sealed class CareerBridgePage : CareerActionPage
         var answers = Enumerable.Range(0, box.Choices).Select(i => new OriginalDialogAnswer(slots[i].Key, slots[i].Layout,
             (i + 1).ToString(CultureInfo.InvariantCulture), () => Career.AnswerEvent(i))).ToArray();
         Host.RaiseDialog(box.Message, DialogIcon.Query, answers);
+    }
+
+    /// <summary>FIGHT THE RAIDERS, and CONTRACTS' FLY while a raid stands: takes the pending defence and opens its briefing. A
+    /// gang that cannot fly it lands on CONTRACTS, where ABANDON concedes it. False with no defence to take.</summary>
+    internal bool FightRaiders()
+    {
+        if (!Career.TakeDefence())
+        {
+            return false;
+        }
+
+        FlyOrContracts();
+        return true;
     }
 
     /// <summary>SCUTTLE asks first: the gang <paramref name="name"/> and its save are gone for good. The roster asks

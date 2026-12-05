@@ -76,6 +76,10 @@ internal sealed class CareerContractsPage : CareerActionPage
             case AbandonKey:
                 Career.Abandon();
                 break;
+            case FlyKey when Career.Current is { Jobs.ActiveContract: null }:
+                // A raid standing as THE JOB flies as FIGHT THE RAIDERS does.
+                Router.Bridge.FightRaiders();
+                break;
             case FlyKey:
                 Router.OpenSortie(CareerSortieDraft.Open(Career, Host.Data));
                 break;

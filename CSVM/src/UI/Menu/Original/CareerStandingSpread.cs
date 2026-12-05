@@ -11,9 +11,9 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The logbook's Standing tab, the reputation page as a spread. Each faction of <see cref="CareerReputationContent.Gauged"/>
-/// is a row: its name, its tier word and standing, and a gauge from -100 to 100 ticked at the tier floors. The other
-/// factions stand down the left page, the rival gangs with their strength, grudge and aces down the right. Each page's
-/// list scrolls past its foot, and a focused row's tag says what its tier gives. The rows keep
+/// is a row: its name, tier word and standing, a gauge ticked at the tier floors, then
+/// <see cref="CareerReputationContent.Facts"/>'s lines (F71). The other factions stand down the left page, the rival
+/// gangs with their strength, grudge and aces down the right. Each list scrolls past its page's foot. The rows keep
 /// its standing keys (<see cref="StandingRowPrefix"/>), indexed in that order. Heat and fame are the chart's stopwatches.
 /// </summary>
 internal sealed class CareerStandingSpread : CareerLogbookPage
@@ -24,19 +24,19 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
     /// <summary>The rival gangs' list key; the factions scroll under <see cref="CareerLogbookChrome.ListKey"/>.</summary>
     public const string RivalListKey = "CN_RIVALS";
 
-    // A faction's block on the left page: its name row, its gauge under it.
-    private const float FactionPitch = 38f;
+    // A faction's block on the left page: its name row, its gauge under it, then its facts a line each. Every block on a
+    // page takes the height of its longest, so a scroll by one block lands the next where the focus stood.
     private const float GaugeDrop = 19f;
     private const float GaugeHeight = 4f;
     private const float TickReach = 2f;
+    private const float FactsDrop = 30f;
 
-    // A rival's block on the right page: the row and gauge, its strength line, then an ace a line. Every block takes the
-    // longest roster's height, so a scroll by one block lands the next where the focus stood.
+    // A rival's block on the right page: the row and gauge, its strength line, then its facts and its aces a line each.
     private const float GangRowHeight = 26f;
     private const float GangLineDrop = 28f;
     private const float AcesDrop = 44f;
-    private const float AcesPitch = 12f;
-    private const float GangGap = 6f;
+    private const float LinePitch = 12f;
+    private const float BlockGap = 6f;
 
     // The paper under a gauge's fill, the faded ink thinned.
     private const float GaugeBed = 0.2f;
@@ -63,13 +63,14 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
         var gauged = Gauged(state);
         var (factions, gangs) = Split(state, gauged);
-        foreach (int n in _factions.Shown(factions.Count, FactionPitch))
+        float pitch = FactionPitch(state, gauged, factions);
+        foreach (int n in _factions.Shown(factions.Count, pitch))
         {
             int i = factions[n];
-            rows.Add(Row(i, Cells(state, gauged[i]).Split('\t')[1], right: false, _factions.Y(n, FactionPitch) - 2f, FactionPitch - 3f));
+            rows.Add(Row(i, Cells(state, gauged[i]).Split('\t')[1], right: false, _factions.Y(n, pitch) - 2f, pitch - 3f));
         }
 
-        float pitch = GangPitch(state);
+        pitch = GangPitch(state, gauged, gangs);
         foreach (int n in _gangs.Shown(gangs.Count, pitch))
         {
             int i = gangs[n];
@@ -86,12 +87,13 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
             return;
         }
 
-        var (factions, gangs) = Split(state, Gauged(state));
-        lists.Add(_factions.List(factions.Count, FactionPitch));
-        lists.Add(_gangs.List(gangs.Count, GangPitch(state)));
+        var gauged = Gauged(state);
+        var (factions, gangs) = Split(state, gauged);
+        lists.Add(_factions.List(factions.Count, FactionPitch(state, gauged, factions)));
+        lists.Add(_gangs.List(gangs.Count, GangPitch(state, gauged, gangs)));
     }
 
-    /// <summary>Each faction's gauge and tier; each rival's strength and aces. The focused row's tag hangs on the other page.</summary>
+    /// <summary>Each faction's gauge, tier and facts; each rival's strength, facts and aces.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -103,13 +105,14 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
         var gauged = Gauged(state);
         var (factions, gangs) = Split(state, gauged);
-        float left = TextX(right: false), right = TextX(right: true);
         ComposeHeading(layers, "STANDING", right: false);
         ComposeHeading(layers, "RIVALS", right: true);
-        _factions.ComposeCount(layers, factions.Count, FactionPitch);
-        _gangs.ComposeCount(layers, gangs.Count, GangPitch(state));
-        _factions.ComposeBar(layers, factions.Count, FactionPitch);
-        _gangs.ComposeBar(layers, gangs.Count, GangPitch(state));
+        float factionPitch = FactionPitch(state, gauged, factions), gangPitch = GangPitch(state, gauged, gangs);
+        _factions.ComposeCount(layers, factions.Count, factionPitch);
+        _gangs.ComposeCount(layers, gangs.Count, gangPitch);
+        _factions.ComposeBar(layers, factions.Count, factionPitch);
+        _gangs.ComposeBar(layers, gangs.Count, gangPitch);
+        float note = ChromeType.Size(ChromeSize.Note), acesDrop = AcesDrop + (MostFacts(state, gauged, gangs) * LinePitch);
         foreach (var row in rows)
         {
             if (OriginalWidgets.Indexed(row.Key, CareerStandingSpread.StandingRowPrefix) is not { } at || at >= gauged.Count)
@@ -123,29 +126,22 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
             layers.Lines.Add(new BoardLine(cells[2] + " " + cells[0], x, top + 2f, TextWidth, DetailSize, BoardInk.Row,
                 Justify: BoardJustify.Right, Colour: standing < 0 ? Alarm : Ink));
             Gauge(layers, standing, state.Tunes.StandingTierFloors, x, top + GaugeDrop);
-            if (RivalOf(state, gauged[at]) is { } rival)
+            var rival = RivalOf(state, gauged[at]);
+            var facts = Facts(state, gauged[at]);
+            for (int f = 0; f < facts.Length; f++)
+            {
+                Write(layers, facts[f], x, top + (rival == null ? FactsDrop : AcesDrop) + (f * LinePitch), TextWidth, note, bold: false);
+            }
+
+            if (rival != null)
             {
                 var lines = Gang(state, rival, Career.AirframeLabel);
                 Write(layers, lines[1], x, top + GangLineDrop, TextWidth, DetailSize, bold: false, Faded);
                 for (int a = 2; a < lines.Count; a++)
                 {
-                    Write(layers, Ace(lines[a]), x, top + AcesDrop + ((a - 2) * AcesPitch), TextWidth, ChromeType.Size(ChromeSize.Note), bold: false);
+                    Write(layers, Ace(lines[a]), x, top + acesDrop + ((a - 2) * LinePitch), TextWidth, note, bold: false);
                 }
             }
-        }
-
-        // The tag says what the tier gives, which the row does not. It hangs on the other page beside the row, laid as
-        // a page of its own so that page's words stay under it.
-        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen
-            && OriginalWidgets.Indexed(rows[focus].Key, CareerStandingSpread.StandingRowPrefix) is { } tagged && tagged < gauged.Count)
-        {
-            bool onLeft = rows[focus].X < RightPageX;
-            var tip = Tip(state, gauged[tagged]);
-            float height = TagHeightFor(tip), y = Math.Clamp(rows[focus].Y, BodyTop, PageFoot - height);
-            var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-            var row = rows[focus];
-            ComposeTag(tag, onLeft ? right : left + TextWidth - TagWidth, y, tip, (onLeft ? row.X + row.Width : row.X, row.Y + row.Height - TagPinInset), height);
-            layers.AddPage(tag, 0f);
         }
     }
 
@@ -186,11 +182,11 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         int at = gauged.IndexOf(faction);
         if (factions.IndexOf(at) is var n and >= 0)
         {
-            _factions.Reveal(n, factions.Count, FactionPitch);
+            _factions.Reveal(n, factions.Count, FactionPitch(state, gauged, factions));
         }
         else if (gangs.IndexOf(at) is var g and >= 0)
         {
-            _gangs.Reveal(g, gangs.Count, GangPitch(state));
+            _gangs.Reveal(g, gangs.Count, GangPitch(state, gauged, gangs));
         }
     }
 
@@ -201,9 +197,17 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         return (all[false].ToList(), all[true].ToList());
     }
 
-    // One rival block's height, from the longest roster.
-    private static float GangPitch(CareerState state) =>
-        AcesDrop + (state.Rivals.All.Select(r => state.Rivals.Aces.Count(a => a.Gang == r.Faction)).DefaultIfEmpty(0).Max() * AcesPitch) + GangGap;
+    // One faction block's height on the left page, from the most facts there.
+    private static float FactionPitch(CareerState state, List<string> gauged, List<int> factions) =>
+        FactsDrop + (MostFacts(state, gauged, factions) * LinePitch) + BlockGap;
+
+    // One rival block's height, from the most facts and the longest roster.
+    private static float GangPitch(CareerState state, List<string> gauged, List<int> gangs) =>
+        AcesDrop + ((MostFacts(state, gauged, gangs) + state.Rivals.All.Select(r => state.Rivals.Aces.Count(a => a.Gang == r.Faction)).DefaultIfEmpty(0).Max()) * LinePitch) + BlockGap;
+
+    // The most fact lines of the factions at `list` in `gauged`.
+    private static int MostFacts(CareerState state, List<string> gauged, List<int> list) =>
+        list.Select(i => Facts(state, gauged[i]).Length).DefaultIfEmpty(0).Max();
 
     private static OriginalRow Row(int index, string label, bool right, float y, float height) =>
         CareerLogbookChrome.ListRow(CareerStandingSpread.StandingRowPrefix, index, label, TextX(right) - 4f, y) with { Width = TextWidth + 8f, Height = height };

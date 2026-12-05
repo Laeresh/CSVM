@@ -493,6 +493,9 @@ internal sealed class CareerLogbookChrome
     internal static int WrapRows(string text, float width, float size) =>
         Math.Max(1, (int)Math.Ceiling(text.Length * TagGlyph * size / width));
 
+    /// <summary>The top left of line <paramref name="line"/> of the block under a tag's title, for the tag's body at (x, y).</summary>
+    internal static (float X, float Y) TagLine(float x, float y, int line) => (x + TagInset, y + TagPad + TagTitleRoom + (line * TagPitch));
+
     /// <summary>Where the corner pin's needle stands on a tag <paramref name="height"/> tall at (x, y). It is just
     /// inside the corner nearest <paramref name="anchor"/>, clear of the text.</summary>
     internal static (float X, float Y) TagCorner(float x, float y, float height, (float X, float Y) anchor)
@@ -531,12 +534,15 @@ internal sealed class CareerLogbookChrome
     /// side <paramref name="lean"/> (1 right, -1 left).</summary>
     internal static (float X, float Y) PinHead((float X, float Y) tip, float lean) => (tip.X + (lean * NeedleRun), tip.Y - NeedleRise);
 
+    /// <summary>The art file of logbook slot <paramref name="slot"/> (<c>slots.json</c>).</summary>
+    internal static string ArtPath(string slot) => Art + slot + ".png.bin";
+
     /// <summary>One frame of a logbook slot at its authored size, or stretched to a drawn size. A slot's frames
     /// run left to right, where a board's strip stacks them, so a frame is a crop of the file. A strip's file is at
     /// <paramref name="scale"/> 1 (<c>slots.json</c>).</summary>
     internal static BoardPicture Picture(string slot, float x, float y, float width, float height, int frame = 0, float drawnWidth = 0f, float drawnHeight = 0f,
         float scale = ArtScale) =>
-        new(new BoardArt(BoardArtLibrary.Loose, Art + slot + ".png.bin"), x, y,
+        new(new BoardArt(BoardArtLibrary.Loose, ArtPath(slot)), x, y,
             Width: drawnWidth > 0f ? drawnWidth : width, Height: drawnHeight > 0f ? drawnHeight : height,
             Crop: new BoardCrop(frame * width * scale, 0f, width * scale, height * scale));
 

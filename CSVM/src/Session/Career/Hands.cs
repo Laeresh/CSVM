@@ -170,7 +170,7 @@ public sealed class Hands
 
     /// <summary>
     /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
-    /// id of its flier. That member adds the plane's sortie and kills. A pilot also banks the
+    /// id of its flier. That member adds the plane's sortie and kills, and a crash for each plane of theirs that went down. A pilot also banks the
     /// tunes' experience for both, crashed or not; the captain banks none. A plane with no entry, or
     /// an id no longer on the crew, credits nobody.
     /// </summary>
@@ -191,6 +191,7 @@ public sealed class Hands
             bool first = credited.Add(member.Id);
             member.Sorties += first ? 1 : 0;
             member.Kills += report.Kills;
+            member.Crashes += report.Crashed ? 1 : 0;
             if (member.IsPilot)
             {
                 member.Experience += (first ? Tunes.ExperiencePerSortie : 0) + (Tunes.ExperiencePerKill * report.Kills);

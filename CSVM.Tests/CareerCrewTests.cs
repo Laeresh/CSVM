@@ -294,6 +294,32 @@ public class CareerCrewTests
     }
 
     [Fact]
+    public void ACrash_CountsOncePerLostPlane_SurvivesTheStore_AndAnOlderSaveReadsNone()
+    {
+        var state = NewCareer(3);
+        var (captain, pilot) = (state.Hands.Captain, state.Hands.Crew[1]);
+
+        // A relaunched captain loses both planes, one of them bailed out of: two crashes in one sortie. The pilot comes
+        // home, then is lost on the next sortie.
+        state.Hands.AwardExperience(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Crashed = true, Bailed = true }, new PlaneReport { Plane = 1 }, new PlaneReport { Plane = 2, Crashed = true } } },
+            new Dictionary<int, int> { [0] = captain.Id, [1] = pilot.Id, [2] = captain.Id });
+        Assert.Equal((1, 2, 1, 0), (captain.Sorties, captain.Crashes, pilot.Sorties, pilot.Crashes));
+        state.Hands.AwardExperience(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 1, Crashed = true } } }, new Dictionary<int, int> { [1] = pilot.Id });
+        Assert.Equal((2, 1), (pilot.Sorties, pilot.Crashes));
+
+        string text = CareerStore.Serialize(state);
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal((2, 1), (loaded.Hands.Captain.Crashes, loaded.Hands.Crew[1].Crashes));
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+
+        // A file written before crashes were counted reads none for anyone.
+        var bare = System.Text.Json.Nodes.JsonNode.Parse(text)!;
+        var members = bare["crew"]!["members"]!.AsArray();
+        Assert.Equal(2, members.Count(m => m!.AsObject().Remove("crashes")));
+        Assert.All(CareerStore.Deserialize(bare.ToJsonString())!.Hands.Crew, c => Assert.Equal(0, c.Crashes));
+    }
+
+    [Fact]
     public void CompleteSortie_CreditsEachReportsPilotAndKeepsThePairingThroughTheStore()
     {
         var state = NewCareer(3);

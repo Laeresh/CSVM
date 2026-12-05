@@ -64,10 +64,11 @@ internal static class CareerCrewContent
                 lines.Add("Captain; " + Record(member));
                 break;
             case CrewRole.Pilot:
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week; {1}", Money(wage), Record(member)));
+                // The traits stand at this line's end, each a cell of its own with its tag (CareerCrewSpread).
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week", Money(wage)));
+                lines.Add("Record: " + Record(member));
                 var costs = Skills.Select(s => RaiseCost(state, member, s)?.ToString(CultureInfo.InvariantCulture) ?? "-");
                 lines.Add(string.Format(CultureInfo.InvariantCulture, "Exp {0}; a point costs {1}", member.Experience, string.Join(", ", costs)));
-                lines.Add(member.Traits == PilotTraits.None ? "No traits" : TraitWords(member.Traits));
                 break;
             default:
                 lines.Add(GroundLine(member, wage));
@@ -76,14 +77,14 @@ internal static class CareerCrewContent
 
         if (!member.IsFit)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0}, {1} day(s) left",
-                member.Injury == InjuryState.Wounded ? "Wounded" : "Badly hurt", member.InjuryDaysLeft));
+            lines.Add((member.Injury == InjuryState.Wounded ? "Wounded, " : "Badly hurt, ") + CareerWords.Days(member.InjuryDaysLeft) + " left");
         }
 
         return lines;
     }
 
-    /// <summary>A recruit's two caption lines under the name: role, wage and a pilot's traits, then the skills.</summary>
+    /// <summary>A recruit's two caption lines under the name: role and wage, then a pilot's skills. A pilot's traits stand at
+    /// the first line's end, as on a member's file.</summary>
     public static List<string> RecruitLines(CrewMember recruit)
     {
         ArgumentNullException.ThrowIfNull(recruit);
@@ -92,10 +93,9 @@ internal static class CareerCrewContent
             return new List<string> { GroundLine(recruit, recruit.Wage) };
         }
 
-        string traits = recruit.Traits == PilotTraits.None ? string.Empty : ", " + TraitWords(recruit.Traits);
         return new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week{1}", Money(recruit.Wage), traits),
+            string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week", Money(recruit.Wage)),
             string.Join(", ", Skills.Select((s, i) => string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[i], recruit[s]))),
         };
     }
@@ -147,12 +147,49 @@ internal static class CareerCrewContent
         };
     }
 
+    /// <summary>The traits a pilot holds, in the enum's order, as their cells stand.</summary>
+    public static PilotTraits[] TraitsOf(PilotTraits traits) =>
+        Enum.GetValues<PilotTraits>().Where(t => t != PilotTraits.None && traits.HasFlag(t)).ToArray();
+
+    /// <summary>A trait's tag: its word, then what it does in flight or aboard, the figures from the tunes. A Rival ace
+    /// names the gang <paramref name="member"/> flew for.</summary>
+    public static string[] TraitTip(CareerState state, CrewMember member, PilotTraits trait)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(member);
+        var t = state.Tunes;
+        string F(string format, params object[] args) => string.Format(CultureInfo.InvariantCulture, format, args);
+        string[] body = trait switch
+        {
+            PilotTraits.Gunslinger => new[]
+            {
+                F("Aim +{0} and firing cone +{1} in flight, up to {2}", t.GunslingerDeadEyeBonus, t.GunslingerQuickDrawBonus, CrewMember.MaxSkill),
+                "Fires more rounds and rockets",
+            },
+            PilotTraits.Careful => new[] { F("Repairs to the plane last flown cost {0:0} % less", (1 - t.CarefulRepairShare) * 100) },
+            PilotTraits.Hothead => new[] { "Starts each sortie on Engage at will", "Ignores Cover me; obeys every other order" },
+            PilotTraits.Greedy => new[]
+            {
+                F("Asks x{0:0.##} the wage at hire", t.GreedyWageFactor),
+                F("Takes x{0:0.##} a share under Shares or Mixed", t.GreedyShareFactor),
+            },
+            PilotTraits.Loyal => new[]
+            {
+                "Never joins a mutiny, never turns traitor",
+                F("Loses {0} morale for each {1} flown", t.MoraleCodeBroken, string.Join(" or ", t.CodeBreakingJobs.Select(j => Words(j).ToLowerInvariant()))),
+            },
+            PilotTraits.RivalAce => new[] { "Flew as an ace for " + (Factions.Shipped.Of(member.Rival)?.Name ?? member.Rival ?? "a rival gang") },
+            _ => throw new ArgumentOutOfRangeException(nameof(trait), trait, "one trait, not none or several"),
+        };
+        return body.Prepend(Words(trait)).ToArray();
+    }
+
     // What a point of skill costs a pilot, null at the top rating.
     private static int? RaiseCost(CareerState state, CrewMember pilot, PilotSkill skill) =>
         pilot[skill] < CrewMember.MaxSkill ? state.Tunes.SkillPointCosts[pilot[skill]] : null;
 
     private static string Record(CrewMember member) =>
-        string.Format(CultureInfo.InvariantCulture, "sorties {0}, kills {1}", member.Sorties, member.Kills);
+        string.Format(CultureInfo.InvariantCulture, "sorties {0}, kills {1}, crashes {2}", member.Sorties, member.Kills, member.Crashes);
 
     private static string GroundLine(CrewMember member, int wage) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, skill {1}, {2} a week", member.Role, member.Skill, Money(wage));

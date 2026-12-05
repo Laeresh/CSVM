@@ -39,8 +39,8 @@ internal sealed class CareerClipboard<TSheet>
     private const float FlipSheetX = 37f;
     private const float FlipSheetY = 34f;
 
-    // The flip's frames that lie within about 20 degrees of flat (logbook_scene.py's posing: 5 and 16 degrees).
-    private const int FlatFrames = 2;
+    // The flip's frames that lie within about 20 degrees of flat (logbook_scene.py's posing: frame 8 at 17 degrees, 9 at 24).
+    private const int FlatFrames = 9;
 
     private readonly string _listKey;
     private readonly CareerLogbookChrome _chrome;
@@ -168,7 +168,7 @@ internal sealed class CareerClipboard<TSheet>
         layers.AddPage(writing, 0f);
         _writing = writing;
         // The pose in the strip's own order: -1 flat on the sheet under it, the last frame turned up over the clip.
-        int? frame = _motion.Strip(LogbookArrival.Flip, 0d, LogbookMotion.FlipTime, LogbookMotion.FlipFrames, LogbookMotion.EaseInOut);
+        int? frame = _motion.Strip(LogbookArrival.Flip, 0d, LogbookMotion.FlipTime, LogbookMotion.FlipFrames);
         if (frame == null && !Lifted)
         {
             return;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 
@@ -55,8 +56,8 @@ internal readonly record struct MapWindow(double West, double East, double South
 
 /// <summary>
 /// A map on paper: its windows, each with the sheet cut to it and that sheet's paper margin. A port
-/// stands in the first window holding it, else the last. The nations, a city per port and the gang's
-/// zeppelin draw through these windows; the nation rows are built once per polygon set. The logbook's
+/// stands in the first window holding it, else the last. The nations with their names, the regions' names, a city per
+/// port and the gang's zeppelin draw through these windows. The nation rows are built once per polygon set. The logbook's
 /// chart (<see cref="CareerChartPage.Sheets"/>) is one sheet.
 /// </summary>
 internal sealed class MapSheets
@@ -69,6 +70,13 @@ internal sealed class MapSheets
 
     // A port city's foot below its pin (CityBlocks).
     private const float CityFoot = 3f;
+
+    // A glyph's mean width as a share of its type's size, which sizes a nation's name to its run. A region's name stands
+    // RegionGap under its lowest city.
+    private const float NameGlyph = 0.6f;
+    private const float NameLeast = 8f;
+    private const float NameMost = 12f;
+    private const float RegionGap = 2f;
 
     // The pause sheet's own zeppelin icon (escape.zrd's MYZEP), 49 by 165 px nose up, shrunk to the
     // map's scale. Moored it lies level just above its port's city.
@@ -99,8 +107,8 @@ internal sealed class MapSheets
 
     private readonly (MapWindow Window, string Art, float Margin)[] _sheets;
 
-    // The rows and outlines of the last nations drawn, which do not change while the game runs.
-    private (CareerNations Nations, List<BoardFill> Fills, List<BoardStroke> Strokes)? _drawn;
+    // The rows, outlines and names of the last nations drawn, which do not change while the game runs.
+    private (CareerNations Nations, List<BoardFill> Fills, List<BoardStroke> Strokes, List<BoardLine> Names)? _drawn;
 
     /// <summary>The sheets, each a window, its art and its paper margin in authored pixels.</summary>
     public MapSheets(params (MapWindow Window, string Art, float Margin)[] sheets)
@@ -155,8 +163,8 @@ internal sealed class MapSheets
         return (left, top, right - left, bottom - top);
     }
 
-    /// <summary>The sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
-    /// <paramref name="picked"/> ringed, with the zeppelin's icon level above the moored city, <paramref name="bob"/> lower.
+    /// <summary>The sheets, the nations and the names, with a city per port over them. <paramref name="moored"/>'s is blue and
+    /// <paramref name="picked"/> ringed, the zeppelin's icon level above the moored city, <paramref name="bob"/> lower.
     /// A <paramref name="pulse"/> phase, 0 to 1, spreads a fading ring from the picked city. Given a <paramref name="march"/>,
     /// a dashed pencil route runs from the zeppelin to the picked city, its dashes that far along it. A <paramref name="sailing"/>
     /// zeppelin stands there instead, on a voyage, its route running on to the picked city. The icon turns
@@ -166,7 +174,7 @@ internal sealed class MapSheets
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
-        var (fills, strokes) = Nations(nations);
+        var (fills, strokes, names) = Nations(nations);
         foreach (var (window, art, margin) in _sheets)
         {
             layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Loose, art), window.X - margin, window.Y - margin,
@@ -175,6 +183,10 @@ internal sealed class MapSheets
 
         layers.Fills.AddRange(fills);
         layers.Strokes.AddRange(strokes);
+        layers.Lines.AddRange(names);
+
+        // The cities are a page laid over the map, so no nation's outline crosses one.
+        var cities = new BoardLayers { AuthoredWidth = layers.AuthoredWidth };
         foreach (var port in CareerPorts.All)
         {
             var (x, y) = PinAt(port);
@@ -182,22 +194,24 @@ internal sealed class MapSheets
             foreach (var (bx, by, bw) in CityBlocks)
             {
                 float height = CityFoot - by;
-                layers.Fills.Add(here
+                cities.Fills.Add(here
                     ? new BoardFill(x + bx, y + by, bw, height, 30, 70, 170)
                     : new BoardFill(x + bx, y + by, bw, height, 160, 20, 20));
-                layers.Fills.Add(new BoardFill(x + bx, y + by, bw, height, 40, 24, 16, Border: true));
+                cities.Fills.Add(new BoardFill(x + bx, y + by, bw, height, 40, 24, 16, Border: true));
             }
 
-            layers.Fills.Add(new BoardFill(x - 7f, y + CityFoot, 14f, 1f, 40, 24, 16));
+            cities.Fills.Add(new BoardFill(x - 7f, y + CityFoot, 14f, 1f, 40, 24, 16));
             if (port == picked)
             {
-                layers.Fills.Add(new BoardFill(x - (PickRing / 2f), y - (PickRing / 2f), PickRing, PickRing, 0, 0, 0, Border: true));
+                cities.Fills.Add(new BoardFill(x - (PickRing / 2f), y - (PickRing / 2f), PickRing, PickRing, 0, 0, 0, Border: true));
                 if (pulse is { } phase)
                 {
-                    Pulse(layers, x, y, phase);
+                    Pulse(cities, x, y, phase);
                 }
             }
         }
+
+        layers.AddPage(cities, 0f);
 
         var (zx, zy) = sailing ?? Lifted(moored);
         if (march is { } run && picked != null && (sailing != null || picked != moored))
@@ -260,23 +274,77 @@ internal sealed class MapSheets
         }
     }
 
-    // The nations' fill rows and outlines in every window, built once per polygon set.
-    private (List<BoardFill> Fills, List<BoardStroke> Strokes) Nations(CareerNations nations)
+    // A nation's name at the middle of its rows in one window: the widest run on the row through their centre of area.
+    // It is sized to that run and kept inside the window.
+    private static BoardLine NameOf(string name, List<BoardFill> rows, MapWindow window)
+    {
+        float middle = rows.Sum(r => r.Width * (r.Y + 0.5f)) / rows.Sum(r => r.Width);
+        var run = rows.OrderBy(r => Math.Round(Math.Abs(r.Y + 0.5f - middle))).ThenByDescending(r => r.Width).First();
+        float size = Math.Clamp(run.Width / (name.Length * NameGlyph), NameLeast, NameMost);
+        return Name(name, run.X + (run.Width / 2f), BoardLine.InkCentredTop(middle, 0f, size), size, bold: false, window);
+    }
+
+    // A name centred on x with its top at y, in a box half again its estimated width so the renderer never wraps it.
+    private static BoardLine Name(string text, float x, float y, float size, bool bold, MapWindow window)
+    {
+        float inked = text.Length * NameGlyph * size, wide = 1.5f * inked;
+        x = Math.Clamp(x, window.X + (inked / 2f), Math.Max(window.X + (inked / 2f), window.X + window.Width - (inked / 2f)));
+        return new BoardLine(text, x - (wide / 2f), y, wide, size, BoardInk.Row, Justify: BoardJustify.Center, Bold: bold, Colour: CareerLogbookChrome.Ink);
+    }
+
+    // A name moved a line down or up, then two, off the names already placed. Where every spot is taken it stays put.
+    private static BoardLine Placed(BoardLine name, List<(float X, float Y, float Width, float Height)> taken)
+    {
+        float inked = name.Text.Length * NameGlyph * name.Size, left = name.X + ((name.Width - inked) / 2f);
+        foreach (float step in new[] { 0f, 1f, -1f, 2f, -2f })
+        {
+            (float X, float Y, float Width, float Height) box = (left, name.Y + (step * name.Size), inked, name.Size);
+            if (!taken.Any(t => t.X < box.X + box.Width && box.X < t.X + t.Width && t.Y < box.Y + box.Height && box.Y < t.Y + t.Height))
+            {
+                taken.Add(box);
+                return name with { Y = box.Y };
+            }
+        }
+
+        return name;
+    }
+
+    // Each region's name in bold capitals, centred under its ports' cities.
+    private IEnumerable<BoardLine> Regions()
+    {
+        float size = ChromeType.Size(ChromeSize.Caption);
+        foreach (var region in CareerPorts.All.GroupBy(p => p.Region))
+        {
+            var pins = region.Select(PinAt).ToList();
+            yield return Name(CareerWords.Words(region.Key).ToUpperInvariant(), pins.Average(p => p.X), pins.Max(p => p.Y) + CityFoot + RegionGap, size, bold: true,
+                WindowOf(region.First()));
+        }
+    }
+
+    // The nations' fill rows, outlines and names in every window, built once per polygon set.
+    private (List<BoardFill> Fills, List<BoardStroke> Strokes, List<BoardLine> Names) Nations(CareerNations nations)
     {
         if (_drawn is { } drawn && drawn.Nations == nations)
         {
-            return (drawn.Fills, drawn.Strokes);
+            return (drawn.Fills, drawn.Strokes, drawn.Names);
         }
 
         var fills = new List<BoardFill>();
         var strokes = new List<BoardStroke>();
+        var shown = new List<(string Name, List<BoardFill> Rows, MapWindow Window)>();
         for (int n = 0; n < nations.Nations.Count; n++)
         {
             var rings = nations.Nations[n].Rings;
             var tint = Tints[n % Tints.Length];
             foreach (var (window, _, _) in _sheets)
             {
+                int first = fills.Count;
                 Fill(fills, window, rings, tint);
+                if (fills.Count > first)
+                {
+                    shown.Add((nations.Nations[n].Name, fills.GetRange(first, fills.Count - first), window));
+                }
+
                 foreach (var ring in rings)
                 {
                     for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
@@ -290,7 +358,11 @@ internal sealed class MapSheets
             }
         }
 
-        _drawn = (nations, fills, strokes);
-        return (fills, strokes);
+        // The regions' names are placed first, then the nations' from the largest, each clear of those before it.
+        var taken = new List<(float X, float Y, float Width, float Height)>();
+        var names = Regions().Concat(shown.OrderByDescending(s => s.Rows.Sum(r => r.Width)).Select(s => NameOf(s.Name, s.Rows, s.Window)))
+            .Select(name => Placed(name, taken)).ToList();
+        _drawn = (nations, fills, strokes, names);
+        return (fills, strokes, names);
     }
 }
