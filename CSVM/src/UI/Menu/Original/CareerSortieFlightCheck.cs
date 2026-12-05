@@ -602,12 +602,12 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             : draft.CanSeatPlane(entry));
 
     // Who else holds a list entry for `seat`: the player flying the other seat that has the plane or names the pilot. Null
-    // when nobody does, so the pick may take or swap it.
+    // when nobody does, so the pick may take or swap it. A guest's pick swaps an AI wingman's plane, as its host settles it.
     private string? Held(CareerSortieDraft draft, int seat, int entry)
     {
         int holder = _clip.Showing == FlightSheet.Pilots
             ? (GuestEntry(entry) != null || Pilots[entry] is not { } pilot ? -1 : draft.PilotHolder(seat, pilot.Id))
-            : draft.PlaneHolder(seat, entry);
+            : Following ? draft.PlayerPlaneHolder(seat, entry, Router.Sortie.GuestFlies) : draft.PlaneHolder(seat, entry);
         return holder >= 0 ? Router.Sortie.Holder(holder) : null;
     }
 

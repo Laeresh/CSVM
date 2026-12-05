@@ -233,6 +233,10 @@ internal sealed class CareerSortieHost
             ?? word.Host;
     }
 
+    /// <summary>Whether a co-op guest flies the draft seat <paramref name="seat"/>: on a guest as its host's draft names
+    /// the guests, on a host as <see cref="GuestAt"/> seats them.</summary>
+    internal bool GuestFlies(int seat) => HostDraft is { } word ? word.Guests.Any(g => g.Seat == seat) : GuestAt(seat) != null;
+
     /// <summary>Whether this machine picks the draft seat <paramref name="seat"/>'s plane and loads: a host every seat no guest
     /// flies, a guest its own seat alone.</summary>
     internal bool Edits(int seat) => HostDraft != null ? seat == OwnSeat : GuestAt(seat) == null;
@@ -312,7 +316,7 @@ internal sealed class CareerSortieHost
                 // The pick was made for the seat the guest flew, so it settles before the ask moves it.
                 if (pick.Count != was.Count)
                 {
-                    _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick));
+                    _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick, GuestFlies));
                 }
 
                 if (pick.Ask is { } ask && ask.Count != _asked.GetValueOrDefault(guest.Slot))
