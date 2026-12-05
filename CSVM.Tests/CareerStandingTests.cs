@@ -59,6 +59,49 @@ public class CareerStandingTests
     }
 
     [Fact]
+    public void AbandoningAContract_CostsItsEmployerHalfTheSuccessGain_AndNothingElse()
+    {
+        var state = Gang();
+        var offer = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        state.Standing.Change("Pacifica", 30);
+        var won = new Standing();
+        won.Weigh(offer, met: true, Factions.Shipped, Tunes);
+        int gain = won.Of(offer.EmployerFaction);
+        var (others, cash, debt, lines, heat, fame) = (state.Standing.All.ToList(), state.Ledger.Cash, state.Ledger.Debt, state.Ledger.Entries.Count, state.Notoriety.Heat, state.Notoriety.Fame);
+
+        state.Jobs.AbandonContract();
+
+        Assert.Null(state.Jobs.ActiveContract);
+        Assert.True(gain > 1, $"gain {gain}");
+        Assert.Equal(-(int)Math.Round(gain / 2.0, MidpointRounding.AwayFromZero), state.Standing.Of(offer.EmployerFaction));
+        Assert.Equal(others, state.Standing.All.Where(s => s.Key != offer.EmployerFaction).ToList());
+        Assert.Equal((cash, debt, lines, heat, fame), (state.Ledger.Cash, state.Ledger.Debt, state.Ledger.Entries.Count, state.Notoriety.Heat, state.Notoriety.Fame));
+
+        // An odd gain rounds the half away from zero, as standing's other shares do.
+        var odd = new Standing();
+        odd.Abandon(offer, new CareerTunes { StandingGain = 7 });
+        Assert.Equal(-4, odd.Of(offer.EmployerFaction));
+    }
+
+    [Fact]
+    public void ABaseDefenceOrAnEventSortie_AbandonsWithoutStanding()
+    {
+        var state = Gang();
+        state.Jobs.PendingDefence = state.Voyage.Moored;
+        state.Jobs.TakeDefence();
+        state.Jobs.AbandonContract();
+        Assert.Empty(state.Standing.All);
+
+        // The merchant's defence names the port's nation as its employer, and still owes it nothing.
+        state.Jobs.PendingEventSortie = EventSortieKind.MerchantDefence;
+        var merchant = state.Jobs.TakeEventSortie()!;
+        Assert.NotNull(merchant.EmployerFaction);
+        state.Jobs.AbandonContract();
+        Assert.Null(state.Jobs.ActiveContract);
+        Assert.Empty(state.Standing.All);
+    }
+
+    [Fact]
     public void AtNeutral_TheBoardRollsAsWithoutStanding()
     {
         Assert.Equal(Offers(null), Offers(new Standing()));

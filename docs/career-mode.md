@@ -733,7 +733,9 @@ hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
 **Standing** is one number per power (each nation, corporation and militia), from -100 to 100. It
 gates the contract board, market shelves and whether a port lets the zeppelin moor. Working for
-one power usually costs standing with its enemies.
+one power usually costs standing with its enemies. Abandoning a taken contract costs standing with
+its employer worth half of what flying it successfully would have gained (#504); a base defence or
+an event sortie abandons without it.
 
 **Nation against nation (#477).** Each nation of `career_factions.json` lists its rival nations
 (`rivalNations`) apart from its enemies. A nation hiring the gang on a patrol, strike, zeppelin

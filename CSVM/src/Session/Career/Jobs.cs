@@ -201,7 +201,8 @@ public sealed class Jobs
     }
 
     /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
-    /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot.</summary>
+    /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot and owes nobody. A board
+    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>).</summary>
     public void AbandonContract()
     {
         if (ActiveContract?.Job == JobType.Defence)
@@ -212,6 +213,10 @@ public sealed class Jobs
         if (ActiveContract?.Event is { } kind && kind != EventSortieKind.CameraPlane)
         {
             ClearEventSortie();
+        }
+        else if (ActiveContract != null)
+        {
+            _career.Standing.Abandon(ActiveContract, Tunes);
         }
 
         ActiveContract = null;

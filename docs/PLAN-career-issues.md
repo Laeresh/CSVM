@@ -80,7 +80,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ Trip ambush rules: a cooldown and hostile gangs (#502)
 12. ☑ A trader's markup on planes (#503)
-13. ☐ Abandoning a contract costs standing (#504)
+13. ☑ Abandoning a contract costs standing (#504)
 14. ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
 
 ### Wave C, prose and tuning
@@ -345,7 +345,25 @@ band, no other price or draw moves.
 **⚠ Traps.** The markup applies to new and used planes alike, and to a prize the port offers for
 sale (Decisions row 7); a plane the gang sells is unchanged.
 
-## B13 ☐ Abandoning a contract costs standing (#504)
+## B13 ☑ Abandoning a contract costs standing (#504)
+
+**Landed.** The issue held: `Jobs.AbandonContract` dropped a board contract with no consequence, and it is
+the only abandon path (CONTRACTS' ABANDON through `CareerFeature.Abandon`; the bridge's base-defence case
+lands on the same press). `Standing.Abandon` takes half of `CareerTunes.StandingGain` off the contract's
+employer, rounded away from zero (5 at the shipped gain of 10), and moves no other faction, cash, debt,
+ledger line, heat or fame. The success gain is a flat tune, so nothing about it waits on the flight; a
+hidden double-cross is not counted, since the board may not have revealed it
+(orchestrator default, open to the user). A base defence names no employer and costs nothing; an event
+sortie costs nothing even where it names one (the merchant's defence names the port's nation). A board
+contract carrying the studio's camera plane is a board contract and costs. The loss shows on the
+STANDING page's figures, which read the live value; the ledger carries no standing lines, so none was
+added. Abandoning now costs more than failing (`StandingFailedLoss`, 4), as the user's rule gives.
+Files: `CSVM/src/Session/Career/Standing.cs`, `CSVM/src/Session/Career/Jobs.cs`,
+`CSVM.Tests/CareerStandingTests.cs`, `docs/architecture/Session.md`, `docs/career-mode.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** ABANDON lowers the standing with the contract's employer by half of what flying it
 successfully would have gained (Decisions row 4).
