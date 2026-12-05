@@ -140,6 +140,21 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 53. ☐ The opening and the page turn as frame strips
 54. ☐ At-the-controls batch
 
+### Wave F, the first E54 run's fixes
+
+61. ☐ The new-gang logbook's frame rate
+62. ☐ The Chart on a pad, and the travel pin
+63. ☐ The port tag: skulls, a crane, day or days
+64. ☐ Region and nation names on the chart
+65. ☐ The moored note: FLY, standing orders, an ambush's raid
+66. ☐ Smoother strips: more frames
+67. ☐ CREW: crashes in the statistics, a tooltip on traits
+68. ☐ Refit: the leave dialog and the paint page
+69. ☐ B or Esc on the Chart asks, then returns to the roster shelf
+70. ☐ The pad rule: A on a list focuses the page's action, B returns
+71. ☐ STANDING without tooltips, LEDGER summed and plain
+72. ☐ The briefing names its objectives, employer and target
+
 ## Dependency and parallelism notes
 
 #429's page split is on the career branch. A1 blocks A2, and A2 blocks
@@ -4038,5 +4053,186 @@ reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or
 **Verify.** Each step's verdict is recorded in this item's Landed text; a failed step becomes a fix
 or an issue.
 
+**Verdicts.** Steps 1 to 7 are flown. Wave F holds the fixes and is worked before steps 8 to 27.
+
+1. The new-gang logbook runs at a low frame rate (F61). The rest passes.
+2. The Chart: no port can be picked on a pad, and the travel pin does not close on a click off a port
+   or on B (F62); ports draw under the state lines (F62); the tag wants skulls for threat and a
+   crane for the shipyard on one line, and "day" or "days" (F63); the Region line goes once the
+   names are on the map (F64). The moored note wants a FLY button once a contract is accepted,
+   standing orders opening CONTRACTS, and an ambush's raid on the right page (F65). An ambush should
+   strike during the trip, not on arrival (#501). The rest passes.
+3. The motion wants more frames: it does not look smooth at 60 fps (F66). The rest passes.
+4. Passes.
+5. CREW wants crashes in the pilots' statistics and a tooltip on traits (F67). The rest passes.
+6. Planes are cheap against the fees: a trader's markup (#503).
+7. The refit wants a dialog on leaving with the fit changed, and a paint page like the original's
+   (F68).
+
+Notes beside the steps: a new chart map (#505); B or Esc on the Chart (F69); abandoning a contract
+costs standing (#504); the pause menu's sound (#506); ambush rules (#502); the pad rule on list
+pages (F70); STANDING's tooltips and LEDGER (F71); rivals beyond the gangs (#507); prose for
+ambushes (#508); the briefing lacks its objectives, employer and target (F72).
+
 **⚠ Traps.** A symptom seen in the run is evidence about the build that was running; check which
 worktree the user launched before filing anything.
+
+# Wave F, the first E54 run's fixes
+
+The user's verdicts on E54 steps 1 to 7. Every item is landed before E54 continues at step 8, and
+each item's look is judged at the controls in E54's remaining run. Evidence for every item is the
+user's verdict (lead-only); an item's code paths are found when it starts.
+
+## F61 ☐ The new-gang logbook's frame rate
+
+**Goal.** Opening a blank log and naming a new gang runs at the game's normal frame rate.
+
+**Evidence (confidence: lead-only).** E54 step 1: "New gang logbook is running at low fps".
+
+**Approach.** Measure the frame time on the roster shelf, the blank log's opening and the naming
+page (the frame instruments, a `--frames` probe), find what costs it (a strip's texture upload, a
+per-frame text layout, the scene behind the book) and fix that.
+
+**Verify.** The measured frame time on those screens before and after, and the user at the controls.
+
+## F62 ☐ The Chart on a pad, and the travel pin
+
+**Goal.** A pad picks ports on the Chart. The travel pin closes on a click anywhere that is not a
+port, and on B. Ports draw above the state lines.
+
+**Evidence (confidence: lead-only).** E54 step 2.
+
+**Approach.** Give the Chart a port cursor the d-pad and stick move between ports (nearest port in
+the pressed direction), A opening its pin. Close the pin on a click off every port and on B or Esc.
+Draw the port layer after the state lines.
+
+**Verify.** A logbook test walks the ports by direction and closes the pin both ways; the user at the
+controls.
+
+## F63 ☐ The port tag: skulls, a crane, day or days
+
+**Goal.** The tag shows threat as skull icons and the shipyard as a crane icon, on one line, and the
+trip's length reads "1 day" or "N days".
+
+**Evidence (confidence: lead-only).** E54 step 2.
+
+**Approach.** Skull and crane glyphs in the logbook's ink, one skull per threat point, the crane
+only at a shipyard port; the day count's word follows the number.
+
+**Verify.** A test of the tag's line for threat 1 and 5, a shipyard and not, 1 day and 3 days; the
+user judges the icons.
+
+## F64 ☐ Region and nation names on the chart
+
+**Goal.** Each region's and nation's name is written on the Chart, and the tag's Region line and the
+ports' nation tooltips go.
+
+**Evidence (confidence: lead-only).** E54 step 2 and its note 1. The new chart map itself is #505;
+this item writes the names on the current chart.
+
+**Approach.** Place each name at its region's or nation's middle in the chart's lettering, sized to
+read at the Chart's zoom.
+
+**Verify.** A capture of the Chart for the user; a test that the tag no longer carries the Region
+line.
+
+## F65 ☐ The moored note: FLY, standing orders, an ambush's raid
+
+**Goal.** With a contract accepted, a FLY button stands under "skip to <event>". A click on the
+standing orders opens CONTRACTS. A pending ambush shows its raid on the right page.
+
+**Evidence (confidence: lead-only).** E54 step 2.
+
+**Approach.** The FLY button launches the accepted contract as CONTRACTS' FLY does. The standing
+orders line is a link to the CONTRACTS tab. The pending defence's raid (raiders, threat, the world
+it is fought over) fills the right page as an offer's terms do.
+
+**Verify.** Logbook tests for the button, the link and the raid page; the user at the controls.
+
+## F66 ☐ Smoother strips: more frames
+
+**Goal.** The log's opening, the page turn and the clipboard's sheet turn look smooth at 60 fps.
+
+**Evidence (confidence: lead-only).** E54 step 3: "animation could use more frames, does not look
+smooth even when running at 60fps". E53 rendered the strips at the frame counts it settled.
+
+**Approach.** Re-render E53's strips with more frames (E51's `logbook_scene.py` `STRIPS`), keeping
+each motion's length, and check the atlas sizes stay within their budget.
+
+**Verify.** The strips' filmstrips for the user, then the user at the controls.
+
+## F67 ☐ CREW: crashes in the statistics, a tooltip on traits
+
+**Goal.** A pilot's statistics count their crashes, and each trait explains itself in a tooltip.
+
+**Evidence (confidence: lead-only).** E54 step 5.
+
+**Approach.** Count a pilot's crashes where the career counts their sorties and kills, saved with the
+pilot (an older save reads 0). A tooltip on each trait gives what it does.
+
+**Verify.** A test that a crash counts and an old save reads 0; the user judges the tooltips.
+
+## F68 ☐ Refit: the leave dialog and the paint page
+
+**Goal.** Leaving the refit with the fit changed asks first: SCRAP IT, another page, LB or RB. The
+paint page is laid out like the Instant Action paint tab (pattern, three colour rows with their
+shades, decals), drawn in the logbook's blueprint style, APPLY TO GANG kept.
+
+**Evidence (confidence: lead-only).** E54 step 7. The Instant Action paint tab already matches the
+original's `CustomPlane Paint*.png` stills (docs/org/menu-inventory.md, Paint).
+
+**Approach.** A dirty flag on the refit's work order; each way out checks it and offers keep or
+discard. Reuse the paint tab's controls and arrangement on the refit's page.
+
+**Verify.** Tests for each way out with and without a change; a capture of the paint page for the
+user.
+
+## F69 ☐ B or Esc on the Chart asks, then returns to the roster shelf
+
+**Goal.** B or Esc on the Chart shows a dialog; OK returns to the roster shelf, not the main menu.
+
+**Evidence (confidence: lead-only).** E54 note 2.
+
+**Approach.** The Chart's back action opens a confirm dialog in the logbook's style; OK closes the
+log onto the roster shelf.
+
+**Verify.** A logbook test of both answers.
+
+## F70 ☐ The pad rule: A on a list focuses the page's action, B returns
+
+**Goal.** On every page with a list on the left and actions on the right (ZEPPELIN, AIRCRAFT,
+CONTRACTS, HANGAR), A on a list row focuses the right page's action button and B returns the focus
+to the list.
+
+**Evidence (confidence: lead-only).** E54 note 6.
+
+**Approach.** One rule in the logbook's page base, so every list page follows it.
+
+**Verify.** A logbook test per page; the user on a pad.
+
+## F71 ☐ STANDING without tooltips, LEDGER summed and plain
+
+**Goal.** STANDING shows no tooltips; each bar's extra facts stand on lines below it. LEDGER sums the
+same category on the same day into one line, drops the "y to x from z" text at the upper right, and
+is a plain list that scrolls with the stick, d-pad, mouse wheel and Page keys, with no row cursor.
+
+**Evidence (confidence: lead-only).** E54 notes 7 and 9. LEDGER's rows take a cursor only because the
+page reuses the generic list rows (`CareerLedgerSpread.ComposeRow`); a row does nothing.
+
+**Approach.** Move the tooltips' text onto the bars' lines. Group the ledger's entries by day and
+category before composing; draw the rows as text without focus.
+
+**Verify.** Tests of the summed ledger and the scrolling; a capture of STANDING for the user.
+
+## F72 ☐ The briefing names its objectives, employer and target
+
+**Goal.** The sortie briefing shows the objectives, the employer and the target.
+
+**Evidence (confidence: lead-only).** E54 note 11. The 16:9 briefing page shows the story prose and
+the orders slip only.
+
+**Approach.** Add the employer, the target and the objective lines to the briefing page, from the
+lines `CareerBriefing` already builds.
+
+**Verify.** A test of the briefing page's lines for a patrol, a strike and an ambush; a capture for
+the user.
