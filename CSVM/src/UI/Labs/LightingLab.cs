@@ -115,9 +115,6 @@ public sealed partial class LightingLab : Node
     /// <summary>The layer the sliders edit and Save writes: <c>gi</c>, <c>clouds</c> or <c>base</c>.</summary>
     public string EditedLayer => Layer ?? "base";
 
-    /// <summary>The parked plane's holder, null until it first parks.</summary>
-    public Node3D? ParkedPlane => _holder;
-
     /// <summary>The parked airframe's node name.</summary>
     public string Plane => _plane;
 
