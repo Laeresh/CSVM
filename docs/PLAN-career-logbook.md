@@ -148,8 +148,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 64. ☑ Region and nation names on the chart
 65. ☑ The moored note: FLY, standing orders, an ambush's raid
 66. ☑ Smoother strips: more frames
-67. ☐ CREW: crashes in the statistics, a tooltip on traits
-68. ☐ Refit: the leave dialog and the paint page
+67. ☑ CREW: crashes in the statistics, a tooltip on traits
+68. ☑ Refit: the leave dialog and the paint page
 69. ☑ B or Esc on the Chart asks, then returns to the roster shelf
 70. ☑ The pad rule: A on a list focuses the page's action, B returns
 71. ☑ STANDING without tooltips, LEDGER summed and plain
@@ -4138,7 +4138,7 @@ load explains; it is left as found. Files: `CSVM/src/UI/Menu/CareerFeature.cs`,
 `CareerLogbookChrome.cs` (`ArtPath`), `CSVM.Tests/CareerFeatureTests.cs`,
 `CSVM.Tests/OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4170,7 +4170,7 @@ pin. Files: `CareerChartPage.cs`, `MapSheets.cs`, `OriginalShell.cs` (`OriginalR
 `OriginalFocus.cs`, `OriginalLogbookScreen.cs` (the pose), `OriginalLogbookTests.cs`,
 `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4197,7 +4197,7 @@ file (orchestrator default, open to the user). The trip reads "1 day" or "N days
 `CareerMapContent.cs`, `CareerChartPage.cs`, `CareerWords.cs`, `CareerLogbookChrome.cs`
 (`TagLine`), `OriginalLogbookTests.cs`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4224,7 +4224,7 @@ on a port to remove. Sizes, the region's place under its cities and the nudge ar
 defaults, open to the user; #505 redraws the map. Files: `MapSheets.cs`, `CareerMapContent.cs`,
 `OriginalLogbookTests.cs`, `docs/architecture/UI.md`, `docs/architecture.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4260,7 +4260,7 @@ the career's own state; the first wave's size would need the mission generator a
 `CareerContractsSpread.cs`, `OriginalLogbookScreen.cs` (the aids), `OriginalLogbookTests.cs`,
 `CareerContractsPage.cs`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4316,7 +4316,7 @@ easing, and the flip keeps its slow rise (the turn's share to the power 1.6).
   strips' `.png.bin`, `LogbookMotion.cs`, `OriginalLogbookScreen.cs`, `CareerClipboard.cs`,
   `LogbookMotionTests`, `LogbookArtTests`, `OriginalLogbookTests`. The `.blend` does not change.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4352,7 +4352,7 @@ pose), `CareerCrewTests.cs`, `CareerBrigTests.cs`, `OriginalLogbookTests.cs`,
 `docs/architecture/UI.md`, `docs/architecture/Session.md`, `docs/career-mode.md`,
 `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4391,7 +4391,7 @@ visit keeps the unbooked picks, as before. Poses: `career:refit-paint-colour`, `
 `OriginalLogbookScreen.cs`, `OriginalLogbookTests.cs`, `OriginalCoverageTests.cs`,
 `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4420,7 +4420,7 @@ Back chain answers OK on the Chart's box, since B there cancels. Files: `Origina
 `OriginalLogbookTests.cs`, `OriginalCareerTests.cs`, `OriginalCoverageTests.cs`, `docs/architecture/UI.md`,
 `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4468,7 +4468,7 @@ pressed, which moves the shell's cursor to the first live row, the CHART tab, as
 `CareerHangarSpread.cs`, `CareerCrewSpread.cs`, `CareerMarketSpread.cs`, `OriginalLogbookTests.cs`,
 `OriginalCoverageTests.cs`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4512,7 +4512,7 @@ Captures in `.scratchKeep/f71/`: `standing-before.png` (Pacifica's tag over the 
 (`StepVertical`, `RevealStanding`, the ledger aid, `Browsing`), `CareerPoseAid.cs`, `OriginalLogbookTests.cs`,
 `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
@@ -4553,7 +4553,7 @@ Captures in `.scratchKeep/f72/`: `briefing-patrol-before.png`/`-after.png` (`car
 client defence). Files: `CareerSortiePages.cs` (`Sides`, `Briefing`), `CareerSortieBriefing.cs`,
 `OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 3d3b72c0c) passed: units 10193/0, engine suites 614/0 with engine errors clean, goldens 14 hash-identical. The look and the feel at the controls are judged in E54 from step 8 on.
 
 **Original approach (kept for reference).**
 
