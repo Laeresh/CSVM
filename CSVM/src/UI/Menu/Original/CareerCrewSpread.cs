@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
@@ -31,6 +32,13 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
 
     /// <summary>The personnel file's paper, a row that is never live, so a click on it misses the page and keeps it open.</summary>
     public const string SheetKey = "LW_SHEET";
+
+    /// <summary>A pilot's trait cell, which wears the trait's tag while focused and does nothing pressed. It is indexed
+    /// by its owner times eight plus the trait's bit: a recruit's slot, or <see cref="FileOwner"/> for the open file.</summary>
+    public const string TraitRowPrefix = "LW_TRAIT_";
+
+    /// <summary>The trait cells' owner for the open file, a member's or a captive's.</summary>
+    internal const int FileOwner = ShownRecruits;
 
     /// <summary>The file's stat rows: the four pilot skills fill four, and two stay ruled and empty for more.</summary>
     internal const int StatRows = 6;
@@ -92,6 +100,11 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private const float RaiseWidth = 64f;
     private const float FileTop = StatTop + (StatRows * StatPitch) + 8f;
     private const float FilePitch = 15f;
+
+    // A trait's cell at its line's right end, wide enough for the longest word at the caption size. The cells take no
+    // more than this share of the line, which leaves the role and wage theirs; a third trait's word may scroll.
+    private const float TraitCell = 84f;
+    private const float TraitShare = 0.5f;
 
     // A captive file's three plaques at its title's end.
     private const float CaptiveWidth = 76f;
@@ -176,6 +189,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
                     controls[(3 * held) + k].Why == null, 0, null));
             }
 
+            rows.AddRange(TraitRows(CaptiveRecruit(state, held).Traits, FileOwner, InX, FileTop, InWidth));
             return;
         }
 
@@ -186,6 +200,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             {
                 rows.Add(new OriginalRow(CareerCrewPage.HireRowPrefix + i.ToString(CultureInfo.InvariantCulture), "HIRE", OriginalRowKind.TextButton,
                     right + TextWidth - HireWidth, BodyTop + (i * RecruitPitch) - 1f, HireWidth, HireHeight, HireRefusal(state, recruits[i]) == null, 0, null));
+                rows.AddRange(TraitRows(recruits[i].Traits, i, right, BodyTop + (i * RecruitPitch) + RecruitLinesDrop, TextWidth));
             }
 
             return;
@@ -207,6 +222,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             rows.Add(new OriginalRow(CareerCrewPage.RaiseRowPrefix + ((at * Skills.Length) + s).ToString(CultureInfo.InvariantCulture), "RAISE",
                 OriginalRowKind.TextButton, InX + InWidth - RaiseWidth, StatTop + (s * StatPitch), RaiseWidth, StatPitch - 4f, CanRaise(state, member, Skills[s]), 0, null));
         }
+
+        rows.AddRange(TraitRows(member.Traits, FileOwner, InX, FileTop, InWidth));
     }
 
     /// <inheritdoc/>
@@ -224,6 +241,11 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     public override void Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (OriginalWidgets.Indexed(row.Key, TraitRowPrefix) is not null)
+        {
+            return;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, MemberRowPrefix) is { } member && Career.Current is { } picking)
         {
             (_pickId, _captive) = (picking.Hands.Crew.ElementAtOrDefault(member)?.Id, null);
@@ -348,6 +370,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         else
         {
             ComposeRecruits(layers, state, right);
+            WriteTraits(rows, layers);
         }
 
         // The tag says what a choice pays and the bill it makes. It hangs over the crew above the Articles, which stay readable.
@@ -360,6 +383,16 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             float x = Math.Clamp(row.X + ((row.Width - TagWidth) / 2f), left, left + TextWidth - TagWidth);
             var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
             ComposeTag(tag, x, top, lines, (row.X + row.Width - TagPinInset, row.Y), height);
+            layers.AddPage(tag, 0f);
+        }
+
+        // A focused trait's tag says what it does. Every trait stands on the right page, so it hangs on the left beside it.
+        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && TraitTipOf(state, rows[focus]) is { } tip)
+        {
+            var row = rows[focus];
+            float height = TagHeightFor(tip), y = Math.Clamp(row.Y + (row.Height / 2f) - (height / 2f), BodyTop, PageFoot - height);
+            var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            ComposeTag(tag, left + TextWidth - TagWidth, y, tip, (row.X, row.Y + (row.Height / 2f)), height);
             layers.AddPage(tag, 0f);
         }
     }
@@ -382,7 +415,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             return;
         }
 
-        if (!OnSheet(row) && row.Key != SheetKey)
+        // A trait's word is the page's or the card's writing; its focus shows as its tag.
+        if (!OnSheet(row) && row.Key != SheetKey && OriginalWidgets.Indexed(row.Key, TraitRowPrefix) is null)
         {
             Chrome.ComposePlaque(row, focused, layers);
         }
@@ -428,6 +462,32 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         Write(layers, rating.ToString(CultureInfo.InvariantCulture), PipsX + (CrewMember.MaxSkill * (Pip + PipGap)) + 4f, y, 24f, DetailSize, bold: true);
     }
 
+    // A pilot's trait cells at the right end of the line whose top is y, each the row its tag hangs from.
+    private static IEnumerable<OriginalRow> TraitRows(PilotTraits traits, int owner, float x, float y, float width)
+    {
+        var held = TraitsOf(traits);
+        // Whole pixels, so one cell's end is exactly the next one's start.
+        float cell = held.Length == 0 ? 0f : MathF.Floor(Math.Min(TraitCell, width * TraitShare / held.Length));
+        return held.Select((t, k) => new OriginalRow(TraitRowPrefix + ((owner * 8) + BitOperations.Log2((uint)t)).ToString(CultureInfo.InvariantCulture),
+            CareerWords.Words(t), OriginalRowKind.ListRow, x + width - ((held.Length - k) * cell), y + 1f, cell, FilePitch - 2f, true, 0, null));
+    }
+
+    // Each trait cell's word on its line, in the ink: the cells are live where the line's other words are not.
+    private static void WriteTraits(IReadOnlyList<OriginalRow> rows, BoardLayers layers)
+    {
+        foreach (var row in rows.Where(r => OriginalWidgets.Indexed(r.Key, TraitRowPrefix) is not null))
+        {
+            Write(layers, row.Label, row.X, row.Y - 1f, row.Width, DetailSize, bold: false);
+        }
+    }
+
+    // What recruiting captive held would enlist, pure in its seed.
+    private static CrewMember CaptiveRecruit(CareerState state, int held)
+    {
+        var captive = state.Spoils.Captives[held];
+        return captive.Recruit(state.Spoils.CapturedAce(captive), AceNames.Shipped, state.Tunes);
+    }
+
     // A faint ruled line across the sheet, as a form's.
     private static void Rule(BoardLayers layers, float x, float y, float width) =>
         layers.Strokes.Add(new BoardStroke(x, y, x + width, y, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
@@ -442,7 +502,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private void ComposeCaptive(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers, CareerState state, int held)
     {
         var captive = state.Spoils.Captives[held];
-        var recruit = captive.Recruit(state.Spoils.CapturedAce(captive), AceNames.Shipped, state.Tunes);
+        var recruit = CaptiveRecruit(state, held);
         var controls = CaptiveLines(Career, state).Skip(3 * held).Take(CaptiveControls.Length).ToList();
         var tag = controls[0].Tag;
         var lines = RecruitLines(recruit).Take(1).Concat(tag.Skip(2)).Select(l => (l, false))
@@ -498,6 +558,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             Write(card, lines[k].Text, InX, FileTop + (k * FilePitch), InWidth, DetailSize, bold: false, lines[k].Alarm ? Alarm : null);
         }
 
+        WriteTraits(rows, card);
+
         for (int i = 0; i < rows.Count; i++)
         {
             if (OnSheet(rows[i]))
@@ -507,6 +569,22 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         }
 
         layers.AddPage(card, 0f);
+    }
+
+    // The tag of the trait a row stands for, or null for any other row. Its owner is the open file's member or captive,
+    // or a shown recruit.
+    private string[]? TraitTipOf(CareerState state, OriginalRow row)
+    {
+        if (OriginalWidgets.Indexed(row.Key, TraitRowPrefix) is not { } at)
+        {
+            return null;
+        }
+
+        int owner = at / 8;
+        var pilot = owner != FileOwner ? state.Voyage.Recruits.Candidates.ElementAtOrDefault(owner)
+            : Pick(state) is { } pick ? state.Hands.Crew[pick]
+            : CaptivePick(state) is { } held ? CaptiveRecruit(state, held) : null;
+        return pilot == null ? null : TraitTip(state, pilot, (PilotTraits)(1 << (at % 8)));
     }
 
     // The picked member's index on the crew, or none while no file is open or its member has left.

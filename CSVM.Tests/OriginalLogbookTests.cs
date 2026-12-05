@@ -3994,6 +3994,57 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void EveryTrait_HasATag_ThatSaysWhatItDoes()
+    {
+        _ = Bridge(out var career);
+        var state = career.Current!;
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
+        pilot.Rival = state.Rivals.All[0].Faction;
+        foreach (var trait in Enum.GetValues<PilotTraits>().Where(t => t != PilotTraits.None))
+        {
+            var tip = CareerCrewContent.TraitTip(state, pilot, trait);
+            Assert.Equal(CareerWords.Words(trait), tip[0]);
+            Assert.True(tip.Length >= 2 && tip.All(l => l.Length > 0), trait.ToString());
+        }
+
+        Assert.Contains("+" + state.Tunes.GunslingerDeadEyeBonus.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            CareerCrewContent.TraitTip(state, pilot, PilotTraits.Gunslinger)[1], StringComparison.Ordinal);
+        Assert.Contains(Factions.Shipped.Of(pilot.Rival)!.Name, CareerCrewContent.TraitTip(state, pilot, PilotTraits.RivalAce)[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCrewSpread_ShowsAPilotsCrashes_AndTagsEachTrait_OnTheFileAndTheRecruits()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
+        (pilot.Sorties, pilot.Kills, pilot.Crashes, pilot.Traits) = (5, 2, 3, PilotTraits.Gunslinger | PilotTraits.Loyal);
+        var recruit = state.Voyage.Recruits.Candidates[0];
+        recruit.Traits = PilotTraits.Greedy;
+        int index = state.Hands.Crew.ToList().IndexOf(pilot);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+
+        // A recruit's trait is a cell of its own on the right page, wearing its tag while focused.
+        string greedy = CareerCrewSpread.TraitRowPrefix + "3";
+        Assert.True(OnPage(Row(shell, greedy), right: true));
+        ((IOriginalScreenHost)shell).FocusKey(greedy);
+        AssertTagLinesWhole(shell, CareerCrewContent.TraitTip(state, recruit, PilotTraits.Greedy));
+
+        // The pilot's file counts the crashes beside the sorties and kills, and each trait is a cell; pressing one does nothing.
+        Press(shell, CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("Record: sorties 5, kills 2, crashes 3", CareerCrewContent.CrewLines(state, pilot));
+        Assert.Contains("Record: sorties 5, kills 2, crashes 3", Lines(shell));
+        int file = CareerCrewSpread.FileOwner * 8;
+        var cells = shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.TraitRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(new[] { file + 0, file + 4 }.Select(i => CareerCrewSpread.TraitRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), cells.Select(r => r.Key));
+        Assert.All(new[] { "Gunslinger", "Loyal" }, w => Assert.Contains(w, Lines(shell)));
+        Press(shell, cells[1].Key);
+        Assert.Contains("PERSONNEL FILE", Lines(shell));
+        Assert.Equal(cells[1].Key, shell.FocusedKey);
+        AssertTagLinesWhole(shell, CareerCrewContent.TraitTip(state, pilot, PilotTraits.Loyal));
+    }
+
+    [Fact]
     public void TheCrewSpread_HiresARecruit_AndFiresAMemberAfterAsking()
     {
         var shell = Bridge(out var career);

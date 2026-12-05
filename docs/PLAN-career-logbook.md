@@ -4249,7 +4249,33 @@ each motion's length, and check the atlas sizes stay within their budget.
 
 **Verify.** The strips' filmstrips for the user, then the user at the controls.
 
-## F67 ☐ CREW: crashes in the statistics, a tooltip on traits
+## F67 ☑ CREW: crashes in the statistics, a tooltip on traits
+
+**Landed.** `CrewMember.Crashes` counts the planes lost under a flier: `Hands.AwardExperience`, which
+credits the sorties and kills, adds one for each report of theirs that went down (`PlaneReport.Crashed`,
+set by the aircraft's `Downed`: shot down, flown into the ground or water, or bailed out of; the game has
+no separate ditching). A relaunched captain who loses both planes counts two; a plane that withdrew or
+came home damaged counts none. A co-op guest's crash is credited to the pilot whose seat it took, as
+its kills are. The save writes `crashes` with the member when above 0, and an older save reads 0. On
+CREW the record reads "sorties N, kills N, crashes N": on the captain's line, and on a pilot's own
+"Record:" line under "Pilot, $N a week". A pilot's list line on the left page is now the role and wage
+alone, as a ground hand's is (orchestrator default, open to the user). Each trait is a cell of its own at
+the end of the role-and-wage line, on the personnel file, a captive's file and a recruit's block, and the
+focused or hovered cell wears a tag on the left page saying what the trait does (`CareerCrewContent.TraitTip`,
+its figures read from `CareerTunes`): Gunslinger's aim and firing-cone points, Careful's repair saving,
+Hothead's orders, Greedy's wage and share factors, Loyal's mutiny, traitor and code-breaking morale,
+and the gang a Rival ace flew for. Rival ace has no effect in flight or aboard beyond naming that gang.
+A trait cell does nothing pressed. Three traits on one line narrow the cells, so a long word may
+scroll. `--menu=career:crew-trait` poses the starting pilot's file with its Gunslinger's tag; the `:crew`
+aid gives the pilots crashes. Files: `CrewMember.cs`, `Hands.cs`, `CareerStore.cs`,
+`CareerCrewContent.cs`, `CareerCrewSpread.cs`, `CareerPoseAid.cs`, `OriginalLogbookScreen.cs` (the
+pose), `CareerCrewTests.cs`, `CareerBrigTests.cs`, `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`, `docs/architecture/Session.md`, `docs/career-mode.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A pilot's statistics count their crashes, and each trait explains itself in a tooltip.
 

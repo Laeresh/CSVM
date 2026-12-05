@@ -802,6 +802,10 @@ public sealed class CareerStore
                 w.WriteNumber("injuryDays", m.InjuryDaysLeft);
                 w.WriteNumber("sorties", m.Sorties);
                 w.WriteNumber("kills", m.Kills);
+                if (m.Crashes > 0)
+                {
+                    w.WriteNumber("crashes", m.Crashes);
+                }
             }
 
             if (m.IsPilot)
@@ -987,6 +991,7 @@ public sealed class CareerStore
             Traits = Word<PilotTraits>("traits"),
             Sorties = Int("sorties"),
             Kills = Int("kills"),
+            Crashes = Int("crashes"),
             Traitor = m.TryGetProperty("traitor", out var traitor) && traitor.GetBoolean(),
             Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
         };

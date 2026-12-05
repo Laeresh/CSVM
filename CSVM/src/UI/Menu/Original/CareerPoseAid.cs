@@ -356,13 +356,13 @@ internal sealed class CareerPoseAid
                 break;
             case "crew":
             case "crew-scrolled":
-                // Every kind of line. The starting pilot has a trait and just the experience to raise
-                // its lowest skill. A badly hurt pilot has two traits. The week's pool is whole.
+                // Every kind of line. The starting pilot has a trait, a crash and just the experience to raise
+                // its lowest skill. A badly hurt pilot has two traits and two crashes. The week's pool is whole.
                 var pilot = state.Hands.Crew.First(c => c.IsPilot);
                 int lowest = CareerCrewContent.Skills.Min(s => pilot[s]);
-                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, PilotTraits.Gunslinger);
+                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Crashes, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, 1, PilotTraits.Gunslinger);
                 var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
-                (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Traits) = (15, 3, 1, PilotTraits.Careful | PilotTraits.Hothead);
+                (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Crashes, hurt.Traits) = (15, 3, 1, 2, PilotTraits.Careful | PilotTraits.Hothead);
                 (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
                 _host.Open(OriginalScreen.CareerCrew);
 
