@@ -376,6 +376,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
     public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
 
+    /// <summary>Buys <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.BuyCargo"/> rules.</summary>
+    public bool BuyCargo(GoodsKind kind, int count) => Change(c => c.Market.BuyCargo(kind, count));
+
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
     public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
 

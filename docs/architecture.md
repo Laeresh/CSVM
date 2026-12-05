@@ -1065,7 +1065,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Jobs.cs`, the gang's work as an owned module of the career state: the contract taken and its negotiation and reveals, the pending events and their answers, base defences, the moneylender's collectors, and event sorties with their rebels.
 - `src/Session/Career/Spoils.cs`, what sorties bring home as an owned module of the career state: the salvage pool and its picks, the cargo hold's crates, found planes, captured zeppelins, and the brig's captives with their ransom, recruiting and release.
 - `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
-- `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.
+- `src/Session/Career/PortShelf.cs`, one port's shelf: weekly-rolled specialist rounds and rockets, the market's planes and parts, and crates of the port's cheap goods.
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
 - `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded offers on the port's world within its region's threat floor, each naming an employer and a target faction.
 - `src/Session/Career/ContractModifiers.cs`, a contract's weather, night, hidden ambush and hidden bonus objectives, pure in its seed, and the committed per-world weather table.

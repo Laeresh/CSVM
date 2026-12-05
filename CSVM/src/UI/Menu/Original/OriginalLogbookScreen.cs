@@ -1514,16 +1514,29 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The Market spread's poses over the port aid. Market-buy picks the first part and leaves the cash a dollar short of
     // it, so its BUY greys over the refusal. Market-sell stocks the hold with a package and a part of rounds, guns,
-    // an engine, rockets and crates, the rounds picked.
+    // an engine, rockets and crates, the rounds picked. Market-goods is CARGO with a captured crate in the hold and the port's
+    // first cheap good picked (#465). Market-goods-bought has bought up to two of it.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
-        if ((!sell && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
+        bool bought = aid == CareerPoseAid.Aid + ":market-goods-bought";
+        bool goods = bought || aid == CareerPoseAid.Aid + ":market-goods";
+        if ((!sell && !goods && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
         {
             return false;
         }
 
         var state = _career.Current!;
+        if (goods)
+        {
+            var cheap = state.Voyage.Moored.Cheap![0];
+            state.Spoils.StowCrates(GoodsKind.Valuables, 1);
+            _ = bought && _career.BuyCargo(cheap, Math.Min(2, state.Voyage.Shelf.CratesOf(cheap)));
+            var cargo = CareerMarketContent.Items(_career, state, MarketFilter.Cargo);
+            ((CareerMarketSpread)_pages[4]).Show(MarketFilter.Cargo, Math.Max(0, cargo.FindIndex(i => i.Crate == cheap)));
+            return true;
+        }
+
         var line = state.Voyage.Shelf.SpecialistStock.FirstOrDefault().Key;
         if (sell)
         {

@@ -507,7 +507,7 @@ public sealed class CareerStore
                 }
                 else
                 {
-                    port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
+                    port.Shelf.Restock(port.Seed, state.Week, state.Tunes, cheap: port.Port.Cheap);
                     port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals);
                 }
             }
@@ -1269,6 +1269,15 @@ public sealed class CareerStore
 
         WriteGuns(w, port.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
         WriteEngines(w, port.Shelf.Engines);
+
+        // The cheap goods' crates by goods name, a sold-out good at zero; a save without it rolls this week's (#465).
+        w.WriteStartObject("goods");
+        foreach (var (kind, n) in port.Shelf.Goods)
+        {
+            w.WriteNumber(kind.ToString(), n);
+        }
+
+        w.WriteEndObject();
         w.WriteEndObject();
         w.WriteStartObject("recruits");
 
@@ -1316,6 +1325,15 @@ public sealed class CareerStore
         {
             // A save from before the market rolls this week's market as the payday did.
             port.Shelf.RestockMarket(port.Seed, state.Week, state.Tunes);
+        }
+
+        if (shelf.TryGetProperty("goods", out var goods))
+        {
+            port.Shelf.RestoreGoods(goods.EnumerateObject().Select(g => KeyValuePair.Create(Enum.Parse<GoodsKind>(g.Name), g.Value.GetInt32())).ToList());
+        }
+        else
+        {
+            port.Shelf.RestockGoods(port.Seed, state.Week, port.Port.Cheap, state.Tunes);
         }
 
         // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.

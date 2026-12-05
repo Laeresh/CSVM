@@ -403,6 +403,10 @@ public sealed record CareerTunes
     /// full. Provisional, the user to confirm.</summary>
     public double CrateAtOnceShare { get; init; } = 0.5;
 
+    /// <summary>The most crates of each of its cheap goods a port stocks in a week (#465). It is the first hold level's cap,
+    /// so a starting zeppelin can fill its hold with one good. Provisional, the user to confirm.</summary>
+    public int MaxGoodsCrates { get; init; } = 4;
+
     /// <summary>A captured zeppelin's price per contract skull, and the share of it its ransom pays.
     /// Provisional, the user to confirm.</summary>
     public int ZeppelinPrizePerThreat { get; init; } = 15000;

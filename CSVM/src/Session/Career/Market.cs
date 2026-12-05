@@ -32,6 +32,9 @@ public sealed class Market
     /// <summary>Why REARM buys nothing at all, null while it may: the market is closed while raiders hold the trip (B14).</summary>
     public string? RearmRefusal => _career.Voyage.Held != null ? "The zeppelin is under way" : null;
 
+    /// <summary>The crates the cargo hold has room for.</summary>
+    public int CargoRoom => Math.Max(0, _career.Zeppelin.CargoHoldCap - _career.Spoils.CrateCount);
+
     private CareerTunes Tunes => _career.Tunes;
 
     private Hold Hold => _career.Hold;
@@ -370,6 +373,27 @@ public sealed class Market
 
         _career.Spoils.StowCrates(kind, -count);
         _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * CargoPrice(kind), FormattableString.Invariant($"{count} x {kind} crate"));
+        return true;
+    }
+
+    /// <summary>One crate of the moored port's cheap <paramref name="kind"/> (#465): its own <see cref="Cargo.PortPrice"/> at
+    /// <see cref="BuyPrice"/>. It is never under <see cref="CargoPrice"/>, so buying and selling back at one port never pays.</summary>
+    public int CargoBuyPrice(GoodsKind kind) => Math.Max(BuyPrice(Cargo.PortPrice(kind, _career.Voyage.Moored, Tunes)), CargoPrice(kind));
+
+    /// <summary>Buys <paramref name="count"/> crates of <paramref name="kind"/> off the moored shelf into the cargo hold at
+    /// <see cref="CargoBuyPrice"/>, a <see cref="LedgerCategory.Market"/> line. Refused as <see cref="BuyRounds"/> is, with
+    /// no room in the hold, or while raiders hold the trip.</summary>
+    public bool BuyCargo(GoodsKind kind, int count)
+    {
+        var shelf = _career.Voyage.Shelf;
+        if (count <= 0 || count > shelf.CratesOf(kind) || count > CargoRoom || _career.Voyage.Held != null
+            || !_career.Pay(LedgerCategory.Market, count * CargoBuyPrice(kind), FormattableString.Invariant($"{count} x {kind} crate")))
+        {
+            return false;
+        }
+
+        shelf.TakeCrates(kind, count);
+        _career.Spoils.StowCrates(kind, count);
         return true;
     }
 

@@ -195,7 +195,7 @@ public sealed class CareerState
         state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
         foreach (var port in state.Voyage.Ports)
         {
-            port.Shelf.Restock(port.Seed, 0, tunes);
+            port.Shelf.Restock(port.Seed, 0, tunes, cheap: port.Port.Cheap);
             port.Recruits.Restock(port.Seed, 0, tunes);
             port.Board.Refresh(port.Seed, 0, tunes, state.Standing, rivals: state.Rivals);
         }
@@ -646,7 +646,7 @@ public sealed class CareerState
         Hands.WeighWeek(wagesMet);
         foreach (var port in Voyage.Ports)
         {
-            port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)]);
+            port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)], port.Port.Cheap);
             port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
         }
 

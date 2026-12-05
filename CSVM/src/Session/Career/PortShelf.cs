@@ -115,6 +115,7 @@ public sealed class PortShelf
     private readonly Dictionary<int, int> _guns = new();
     private readonly Dictionary<EngineStock, int> _engines = new();
     private readonly List<UsedOffer> _used = new();
+    private readonly Dictionary<GoodsKind, int> _goods = new();
 
     public IEnumerable<KeyValuePair<AmmoLine, int>> SpecialistStock =>
         _rounds.OrderBy(p => p.Key.Calibre).ThenBy(p => p.Key.Kind);
@@ -133,6 +134,9 @@ public sealed class PortShelf
     /// <summary>Engines on offer, every one whole.</summary>
     public IEnumerable<KeyValuePair<EngineStock, int>> Engines =>
         _engines.Where(p => p.Value > 0).OrderBy(p => p.Key.Size).ThenBy(p => p.Key.Id);
+
+    /// <summary>Crates of the port's cheap goods on offer (#465), by goods, a good sold out at zero.</summary>
+    public IEnumerable<KeyValuePair<GoodsKind, int>> Goods => _goods.OrderBy(p => p.Key);
 
     /// <summary>Rounds in one package of <paramref name="calibre"/>: a twin mount's full load, the catalogue's magazine.
     /// It is the gun weapon's <c>CLUSTER_SIZE</c>, every kind alike (<c>docs/formats/weapons.md</c>). A single mount flies
@@ -168,10 +172,13 @@ public sealed class PortShelf
 
     public int EnginesOf(EngineStock engine) => Hold.CountOf(_engines, engine.As(false));
 
-    /// <summary>Rolls the week's stock, replacing what was left. Pure in the seed and the week. Every count
-    /// rolled is then times <paramref name="stock"/>, the owner's standing factor, so the draws never move.</summary>
-    public void Restock(ulong careerSeed, int week, CareerTunes tunes, double stock = 1.0)
+    public int CratesOf(GoodsKind kind) => Hold.CountOf(_goods, kind);
+
+    /// <summary>Rolls the week's stock, replacing what was left, <paramref name="cheap"/>'s crates among it. Pure in the seed
+    /// and the week. Every count rolled is then times <paramref name="stock"/>, the owner's standing factor, so the draws never move.</summary>
+    public void Restock(ulong careerSeed, int week, CareerTunes tunes, double stock = 1.0, IReadOnlyList<GoodsKind>? cheap = null)
     {
+        RestockGoods(careerSeed, week, cheap, tunes, stock);
         _rounds.Clear();
         _rockets.Clear();
         var dice = CareerDice.For(careerSeed, "shelf", week);
@@ -259,6 +266,25 @@ public sealed class PortShelf
         }
     }
 
+    /// <summary>Rolls the week's crates of <paramref name="cheap"/>, the port's cheap goods, from 1 to
+    /// <see cref="CareerTunes.MaxGoodsCrates"/> each. A <c>goods</c> stream of their own keeps every other draw. Scaled as
+    /// <see cref="Restock"/> is.</summary>
+    public void RestockGoods(ulong careerSeed, int week, IReadOnlyList<GoodsKind>? cheap, CareerTunes tunes, double stock = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        _goods.Clear();
+        var dice = CareerDice.For(careerSeed, "goods", week);
+        for (int i = 0; i < (cheap?.Count ?? 0); i++)
+        {
+            _goods[cheap![i]] = dice.Range(i, 1, tunes.MaxGoodsCrates);
+        }
+
+        Scale(_goods, stock, _ => 1);
+    }
+
+    /// <summary>Takes <paramref name="count"/> crates of <paramref name="kind"/> off the shelf; false, changing nothing, when it lacks them.</summary>
+    public bool TakeCrates(GoodsKind kind, int count) => TakeAll(_goods, kind, count, count);
+
     /// <summary>Takes <paramref name="rounds"/> rounds off the shelf; false, changing nothing, when it lacks them.</summary>
     public bool TakeRounds(AmmoLine line, int rounds) => TakeAll(_rounds, line, rounds, rounds);
 
@@ -320,6 +346,16 @@ public sealed class PortShelf
         foreach (var (engine, n) in engines)
         {
             _engines[engine.As(false)] = n;
+        }
+    }
+
+    /// <summary>Restores a saved shelf's crates exactly.</summary>
+    internal void RestoreGoods(IEnumerable<KeyValuePair<GoodsKind, int>> goods)
+    {
+        _goods.Clear();
+        foreach (var (kind, n) in goods)
+        {
+            _goods[kind] = n;
         }
     }
 

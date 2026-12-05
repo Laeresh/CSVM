@@ -693,7 +693,7 @@ machine parts, liquor, medicine, valuables, grain, cattle, helium), each with a 
 captured hull's crates are drawn over all of them. The cargo hold stows crates
 up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
 debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for the kinds
-it wants and 0.8 for those it has plenty of. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+it wants and 0.8 for those it has plenty of. A port's market also sells its cheap goods by the crate, at the same 0.8 of the base the port pays for them (less the quartermaster's cut and with the owner's standing, never under what the port pays), from 1 to 4 crates of each a week, restocked on payday. A bought crate takes cargo hold space and sells at any port by that port's price, so a run from a cheap port to a dear one pays 0.5 of the base a crate. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
 its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
 plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
 full the captain sells it or sells one of the gang's planes to make room. A found plane or a

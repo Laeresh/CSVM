@@ -375,9 +375,10 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         string unit = item.Rounds != null ? "rounds" : item.Rocket != null ? "rockets" : string.Empty;
         string Of(int n) => unit.Length == 0 ? string.Empty : string.Format(CultureInfo.InvariantCulture, " ({0:N0} {1})", n, unit);
         yield return "In the hold: " + (item.Held > 0 ? CareerWords.Packages(item.Held, item.Per) + Of(item.Held) : "none");
-        if (item.Crate == null)
+        yield return "On the shelf: " + (item.ShelfPackages > 0 ? item.ShelfPackages.ToString(CultureInfo.InvariantCulture) + Of(item.Shelf) : "none");
+        if (item.Crate != null)
         {
-            yield return "On the shelf: " + (item.ShelfPackages > 0 ? item.ShelfPackages.ToString(CultureInfo.InvariantCulture) + Of(item.Shelf) : "none");
+            yield return string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap);
         }
 
         if (CareerMarketContent.BuyPrice(state, item) is { } price && item.ShelfPackages > 0)

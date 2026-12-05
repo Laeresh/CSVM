@@ -91,7 +91,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, flight check, market and glyphs
 
 31. ☑ REARM buys what the chosen loads are short of (#462)
-32. ☐ A port sells its cheap goods (#465)
+32. ☑ A port sells its cheap goods (#465)
 33. ☐ Controller glyphs for the logbook's tab and filter commands (#463)
 
 ### Wave E, co-op and Legends
@@ -558,7 +558,39 @@ rest, the ledger records it as a Market buy.
 
 **⚠ Traps.** PLAN-career-logbook C38 sells in packages; buy whole packages.
 
-## D32 ☐ A port sells its cheap goods (#465)
+## D32 ☑ A port sells its cheap goods (#465)
+
+**Landed.** The issue held: `Market` had `SellCargo` and no buy, and crates reached the cargo hold only from captured
+hulls and the hooked crate. Each port's shelf now stocks its `Port.Cheap` goods (`PortShelf.Goods`, `CratesOf`,
+`TakeCrates`): `Restock` takes the port's cheap list and `RestockGoods` rolls 1 to `CareerTunes.MaxGoodsCrates` crates
+of each on its own `goods` stream, keyed by the port's seed and the week as the shelf's own stream is, scaled by the
+owner's `StandingStockFactors` like every shelf count. So the stock refreshes each payday and no other draw moves.
+**`MaxGoodsCrates` 4, orchestrator default, open to the user**: the first hold level's cap, so a starting zeppelin can fill
+its hold with one good. `Market.BuyCargo` buys crates into the cargo hold as a `LedgerCategory.Market` line ("2 x Liquor
+crate"); it is refused past the shelf, past the hold's room (`CargoRoom`) and while `Voyage.Held` stands. **The buy price,
+orchestrator default, open to the user**: `CargoBuyPrice` is the port's own crate price (`Cargo.PortPrice`, 0.8 of the
+base at a cheap port) at `Market.BuyPrice` (the quartermaster's cut, the owner's standing, the economy's `CostScale`),
+never under `CargoPrice`, what the port itself pays. The floor stops a skilled quartermaster from buying and selling back at
+one port for a profit; it means the quartermaster's cut rarely lowers a crate's price. With the default tunes a crate costs
+0.8 of the base and fetches 1.3 at a dear port, 0.5 of the base gained a crate (Kapuai's Liquor: $400 bought, $650 at
+Hollywood). Even the Harsh economy at a hostile owner (1.25 x 1.2 x 0.8 = 1.2) stays under the dear 1.3. A bought crate
+is a crate like a captured one: it sells at any port by `CargoPrice` and the save keeps it by goods name. The shelf's
+crates save as the always-written `shelf.goods` (counts by goods name, a sold-out good at zero); an older file rolls the
+week's. A lawless port sells its cheap goods as any port does, and neither a hunt nor a closure adds a rule: a closed port
+refuses the mooring, so its market is out of reach anyway (orchestrator default, open to the user, the issue's open note).
+The MARKET page lists the port's goods on the shelf beside the hold's crates in the same table (CARGO and EVERYTHING):
+the Shelf cell now counts a crate, the price cell reads the buy price while the shelf has some, BUY and BUY ALL stop at
+the hold's room, the refusal reads "The cargo hold is full", and a crate's facts add "Cargo hold: N of M crates". New pose
+aids `career:market-goods` and `career:market-goods-bought`. Files: `CSVM/src/Session/Career/Market.cs`, `PortShelf.cs`,
+`CareerTunes.cs` (`MaxGoodsCrates`, after `CrateAtOnceShare`), `CareerState.cs`, `CareerStore.cs`,
+`CSVM/src/UI/Menu/CareerFeature.cs`, `CSVM/src/UI/Menu/Original/CareerMarketContent.cs`, `CareerMarketSpread.cs`,
+`OriginalLogbookScreen.cs`, `CSVM.Tests/CareerCargoTests.cs`, `CSVM.Tests/CareerMarketContentTests.cs` (the "a crate is never
+on the shelf" test rewritten by design), `docs/architecture.md`, `docs/architecture/Session.md`, `docs/architecture/UI.md`,
+`docs/career-mode.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A port's market sells its cheap goods by the crate, so a cargo run between a cheap and a
 dear port pays.
