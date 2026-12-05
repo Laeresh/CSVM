@@ -365,6 +365,13 @@ internal sealed class Opposition
             }
         }
 
+        if (Raid && pilot.Rocketeer != null)
+        {
+            // Remake-only: at a low rating the decoded launch roll (0.09) cancels nearly every torpedo, so a raid
+            // could never down its hull. A lost roll launches anyway, as a bot's does; range, aim and refire still gate.
+            pilot.Rocketeer.FiresOnFailedRoll = true;
+        }
+
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
         // The ace speaks in its militia's accent, re-rolled as an Instant Action wave's is.
         int? accent = ace == null ? null
