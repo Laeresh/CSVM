@@ -456,9 +456,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // Hollywood picked on the chart, TRAVEL focused; voyage presses it. The hunted chart has heat past the closed line
-        // over the Northwest, so COMING EVENTS names the hunted region.
-        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage";
-        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
+        // over the Northwest, so COMING EVENTS names the hunted region. On chart-cursor B has closed the pin, the cursor on its port.
+        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage", cursor = aid == CareerPoseAid.Aid + ":chart-cursor";
+        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage && !cursor) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
         {
             return _aid.Pose(aid);
         }
@@ -472,6 +472,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         string pin = CareerChartPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood").ToString(CultureInfo.InvariantCulture);
         _pages[0].Activate(new OriginalRow(pin, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
         _host.FocusKey(CareerChartPage.TravelKey);
+        if (cursor)
+        {
+            _pages[0].Back();
+        }
+
         if (voyage)
         {
             // Seen first, so under --menu-time the zeppelin glides rather than the hub's notes dropping.

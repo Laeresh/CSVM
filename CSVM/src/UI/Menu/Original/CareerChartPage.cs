@@ -10,7 +10,8 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The logbook's Chart tab, the career's hub: the strategic map on the table below the rail with the log
-/// closed in its corner. A pin picks its port, whose string tag carries TRAVEL. The moored note heads WAIT A
+/// closed in its corner. A pin picks its port, whose string tag carries TRAVEL, and a pad walks from pin to pin. B or a
+/// press off the ports closes the tag. The moored note heads WAIT A
 /// DAY, the skip and the event sortie. The telegram, the coming events, the stopwatches and the
 /// figures lie where no pin or tag can be. The words are <see cref="CareerChartContent"/>'s and the map's.
 /// </summary>
@@ -55,10 +56,24 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
     private const float PlaqueHeight = 26f;
     private const float PlaquePitch = 29f;
-    private const float PinFocus = 9f;
+    private const float PinFocus = 11f;
+    private const float CursorWidth = 2.5f;
+    private const int CursorSegments = 24;
 
     // A pin's reach when a tag is placed clear of it: the city's blocks round the pin.
     private const float PinClear = 7f;
+
+    // The tag's marks: a skull's pitch along the line, the gap before the crane, and the marks' drop below the line's top.
+    private const float SkullPitch = 12f;
+    private const float CraneGap = 6f;
+    private const float MarkDrop = 1f;
+
+    // The tag card's paper, cut back into a skull's eyes and teeth.
+    private static readonly BoardTint TagPaper = new(255, 230, 170);
+
+    // Each port's neighbours on the pad, up, down, left and right (Toward). The pins never move.
+    private static readonly Lazy<int?[][]> Walks = new(() => Enumerable.Range(0, CareerPorts.All.Count)
+        .Select(i => new[] { Toward(i, 0, -1), Toward(i, 0, 1), Toward(i, -1, 0), Toward(i, 1, 0) }).ToArray());
 
     // The port picked on the chart, an index into CareerPorts.All, and the trip TRAVEL last made, both of
     // the career in _state.
@@ -141,11 +156,19 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
+        // A pad walks from port to port (Toward); a press toward no port leaves the map by the spatial walk.
+        static string? Key(int? port) => port is { } p ? CareerChartPage.PortRowPrefix + p.ToString(CultureInfo.InvariantCulture) : null;
         for (int i = 0; i < CareerPorts.All.Count; i++)
         {
             var (x, y, width, height) = CareerChartPage.Sheets.PinBox(CareerPorts.All[i]);
-            rows.Add(new OriginalRow(CareerChartPage.PortRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerPorts.All[i].Name,
-                OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
+            var walk = Walks.Value[i];
+            rows.Add(new OriginalRow(Key(i)!, CareerPorts.All[i].Name, OriginalRowKind.ListRow, x, y, width, height, true, 0, null)
+            {
+                UpTo = Key(walk[0]),
+                DownTo = Key(walk[1]),
+                LeftTo = Key(walk[2]),
+                RightTo = Key(walk[3]),
+            });
         }
 
         // TRAVEL stands on the picked port's tag, under its lines.
@@ -192,8 +215,20 @@ internal sealed class CareerChartPage : CareerLogbookPage
         Follow();
         if (OriginalWidgets.Indexed(row.Key, CareerChartPage.PortRowPrefix) is { } port && port < CareerPorts.All.Count)
         {
+            // The pin opens with TRAVEL under the cursor where it can go, so A picks and A again travels.
             (_pick, _trip) = (port, null);
+            if (CareerMapContent.CanTravel(_state!, port))
+            {
+                Chrome.Host.FocusKey(CareerChartPage.TravelKey);
+            }
+
             return;
+        }
+
+        // A press anywhere but a port or TRAVEL closes the pin.
+        if (row.Key != CareerChartPage.TravelKey)
+        {
+            _pick = null;
         }
 
         switch (row.Key)
@@ -224,6 +259,12 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
         }
     }
+
+    /// <summary>B or Esc closes an open pin, the cursor back on its port.</summary>
+    public override bool Back() => Unpick();
+
+    /// <summary>A click on no row closes an open pin.</summary>
+    public override bool ClickOff() => Unpick();
 
     /// <summary>The map on the table, under the paper: the sheet, the nations, a city per port with the picked
     /// one ringed, and the zeppelin moored.</summary>
@@ -266,10 +307,18 @@ internal sealed class CareerChartPage : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(layers);
         if (OriginalWidgets.Indexed(row.Key, CareerChartPage.PortRowPrefix) is { } port)
         {
+            // The port cursor is a red ring round the pin: the focus box's grey is lost on the nations' tints.
             if (focused)
             {
                 var (x, y) = CareerChartPage.Sheets.PinAt(CareerPorts.All[port]);
-                layers.Fills.Add(Chrome.Host.FocusMark(row) with { X = x - PinFocus, Y = y - PinFocus, Width = 2f * PinFocus, Height = 2f * PinFocus });
+                var red = CareerLogbookChrome.Alarm;
+                for (int s = 0; s < CursorSegments; s++)
+                {
+                    double a0 = Math.Tau * s / CursorSegments, a1 = Math.Tau * (s + 1) / CursorSegments;
+                    layers.Strokes.Add(new BoardStroke(x + (PinFocus * (float)Math.Cos(a0)), y + (PinFocus * (float)Math.Sin(a0)),
+                        x + (PinFocus * (float)Math.Cos(a1)), y + (PinFocus * (float)Math.Sin(a1)), red.R, red.G, red.B)
+                    { Smooth = true, Width = CursorWidth });
+                }
             }
 
             return;
@@ -322,6 +371,42 @@ internal sealed class CareerChartPage : CareerLogbookPage
             CareerLogbookChrome.ComposeStopwatch(card, watches[i].Item1, watches[i].Item2, at[i].X, at[i].Y, sweep);
             lay?.Invoke(i, card);
             layers.AddPage(card, 0f);
+        }
+    }
+
+    /// <summary>The port a pad press from port <paramref name="from"/> walks to: the nearest by its pin, the distance across
+    /// the press counting double. A pin further across than twice its way along takes none. Null where no port lies that way.</summary>
+    internal static int? Toward(int from, int moveX, int moveY)
+    {
+        var (x, y) = CareerChartPage.Sheets.PinAt(CareerPorts.All[from]);
+        int? best = null;
+        float rank = float.MaxValue;
+        for (int i = 0; i < CareerPorts.All.Count; i++)
+        {
+            var (px, py) = CareerChartPage.Sheets.PinAt(CareerPorts.All[i]);
+            float along = ((px - x) * moveX) + ((py - y) * moveY), across = Math.Abs(((px - x) * moveY) - ((py - y) * moveX));
+            if (i != from && along > 0f && across <= 2f * along && along + (2f * across) < rank)
+            {
+                (best, rank) = (i, along + (2f * across));
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>A tag's marks from (x, y), the top left of their line: a skull per threat point, then a crane at a shipyard.
+    /// They are strokes in the paper's ink, which a card's turn draws smoothed.</summary>
+    internal static void ComposeMarks(BoardLayers layers, float x, float y, int skulls, bool crane)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        for (int i = 0; i < skulls; i++)
+        {
+            Skull(layers, x + (i * SkullPitch), y);
+        }
+
+        if (crane)
+        {
+            Crane(layers, x + (skulls * SkullPitch) + CraneGap, y);
         }
     }
 
@@ -378,6 +463,42 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
     }
 
+    // A skull 9 wide and 10 tall from (x, y): a round cranium over a narrower jaw, in rows of ink. The eyes, the nose and
+    // the gaps between the teeth are cut back in the card's paper.
+    private static void Skull(BoardLayers layers, float x, float y)
+    {
+        const float Radius = 4.2f, Jaw = 7.5f, JawHalf = 2.6f;
+        float cx = x + 4.5f;
+        for (float row = 0.5f; row < 10f; row += 1f)
+        {
+            float dy = row - Radius, half = row < Jaw ? MathF.Sqrt(MathF.Max(0f, (Radius * Radius) - (dy * dy))) : JawHalf;
+            Mark(layers, cx - half, y + row, cx + half, y + row, 1.1f, CareerLogbookChrome.Ink);
+        }
+
+        Mark(layers, cx - 2.8f, y + 4.6f, cx - 0.8f, y + 4.6f, 2f, TagPaper);
+        Mark(layers, cx + 0.8f, y + 4.6f, cx + 2.8f, y + 4.6f, 2f, TagPaper);
+        Mark(layers, cx, y + 6.2f, cx, y + 7.2f, 0.9f, TagPaper);
+        Mark(layers, cx - 1f, y + 8.2f, cx - 1f, y + 10f, 0.6f, TagPaper);
+        Mark(layers, cx + 1f, y + 8.2f, cx + 1f, y + 10f, 0.6f, TagPaper);
+    }
+
+    // A dockside crane 12 wide and 10 tall from (x, y). Its foot, mast and jib carry a counterweight, a tie and a hook.
+    private static void Crane(BoardLayers layers, float x, float y)
+    {
+        var ink = CareerLogbookChrome.Ink;
+        Mark(layers, x + 1f, y + 10f, x + 6f, y + 10f, 1.4f, ink);
+        Mark(layers, x + 3.5f, y + 10f, x + 3.5f, y + 0.5f, 1.4f, ink);
+        Mark(layers, x, y + 2f, x + 12f, y + 2f, 1.2f, ink);
+        Mark(layers, x + 0.8f, y + 2f, x + 0.8f, y + 4.2f, 1.6f, ink);
+        Mark(layers, x + 3.5f, y + 0.5f, x + 12f, y + 2f, 0.6f, ink);
+        Mark(layers, x + 10.5f, y + 2f, x + 10.5f, y + 7.6f, 0.6f, ink);
+        Mark(layers, x + 10.5f, y + 7.6f, x + 9f, y + 7.6f, 1f, ink);
+        Mark(layers, x + 9f, y + 7.6f, x + 9f, y + 6.6f, 1f, ink);
+    }
+
+    private static void Mark(BoardLayers layers, float x1, float y1, float x2, float y2, float width, BoardTint tint) =>
+        layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, tint.R, tint.G, tint.B) { Width = width });
+
     private static bool Covers((float X, float Y) spot, (float X, float Y) pin) =>
         Overlaps((spot.X, spot.Y, TagWidth, TagHeight), (pin.X - PinClear, pin.Y - PinClear, 2f * PinClear, 2f * PinClear));
 
@@ -430,7 +551,11 @@ internal sealed class CareerChartPage : CareerLogbookPage
             // TRAVEL stands on the tag, so it turns with the tag's card.
             var (tx, ty) = TagAt(picked);
             var tag = CareerLogbookChrome.Card(TagTilt, tx + (TagWidth / 2f), ty + (TagHeight / 2f));
-            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked), CareerChartPage.Sheets.PinAt(picked), TagHeight);
+            var lines = CareerMapContent.PortTag(state, picked);
+            CareerLogbookChrome.ComposeTag(tag, tx, ty, lines, CareerChartPage.Sheets.PinAt(picked), TagHeight);
+            var (mx, my) = CareerLogbookChrome.TagLine(tx, ty, lines.IndexOf(CareerMapContent.MarksLine) - 1);
+            var (skulls, crane) = CareerMapContent.Marks(state, picked);
+            ComposeMarks(tag, mx, my + MarkDrop, skulls, crane);
             for (int i = 0; i < rows.Count; i++)
             {
                 if (rows[i].Key == CareerChartPage.TravelKey)
@@ -441,6 +566,19 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
             layers.AddPage(tag, 0f);
         }
+    }
+
+    // Closes the open pin, the cursor on its port; false with none open.
+    private bool Unpick()
+    {
+        if (Follow() == null || _pick is not { } pick)
+        {
+            return false;
+        }
+
+        _pick = null;
+        Chrome.Host.FocusKey(CareerChartPage.PortRowPrefix + pick.ToString(CultureInfo.InvariantCulture));
+        return true;
     }
 
     // The open career. Another gang's opening drops the pick and the trip told of.

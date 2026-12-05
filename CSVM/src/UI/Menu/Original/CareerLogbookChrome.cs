@@ -493,6 +493,9 @@ internal sealed class CareerLogbookChrome
     internal static int WrapRows(string text, float width, float size) =>
         Math.Max(1, (int)Math.Ceiling(text.Length * TagGlyph * size / width));
 
+    /// <summary>The top left of line <paramref name="line"/> of the block under a tag's title, for the tag's body at (x, y).</summary>
+    internal static (float X, float Y) TagLine(float x, float y, int line) => (x + TagInset, y + TagPad + TagTitleRoom + (line * TagPitch));
+
     /// <summary>Where the corner pin's needle stands on a tag <paramref name="height"/> tall at (x, y). It is just
     /// inside the corner nearest <paramref name="anchor"/>, clear of the text.</summary>
     internal static (float X, float Y) TagCorner(float x, float y, float height, (float X, float Y) anchor)

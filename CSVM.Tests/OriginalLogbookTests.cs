@@ -374,12 +374,46 @@ public class OriginalLogbookTests
             var (x, y) = CareerChartPage.Sheets.PinAt(port);
             Assert.True(y - chart.Y >= 40f && chart.Y + chart.Height - y >= 40f, $"{port.Name} at {y}");
             Assert.True(Math.Max(x - chart.X, chart.X + chart.Width - x) >= 250f && Math.Min(x - chart.X, chart.X + chart.Width - x) >= 40f, $"{port.Name} at {x}");
-            Assert.Contains(board.Fills, f => !f.Border && f.Height >= 6f && f.X <= x && x <= f.X + f.Width && f.Y <= y && y <= f.Y + f.Height);
+            Assert.Contains(board.Panels().SelectMany(p => p.Fills), f => !f.Border && f.Height >= 6f && f.X <= x && x <= f.X + f.Width && f.Y <= y && y <= f.Y + f.Height);
         }
 
         // A degree of longitude is three quarters of one of latitude.
         double lon = chart.Width / (chart.East - chart.West), lat = chart.Height / (chart.North - chart.South);
         Assert.InRange(lon / lat, 0.745, 0.755);
+    }
+
+    [Fact]
+    public void TheChart_NamesEachNationAndRegion_AndLaysTheCitiesOverTheNamesAndBorders()
+    {
+        var nations = CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
+        var board = Bridge(out _, nations: () => nations).Compose();
+        var chart = CareerChartPage.Chart;
+
+        // The large nations' names stand on their own land, inside the chart, each once.
+        foreach (string nation in new[] { "Republic of Texas", "Industrial States of America", "Confederation of Dixie", "Estados Unidos de Mexico" })
+        {
+            var line = Assert.Single(board.Lines, l => l.Text == nation);
+            float x = line.X + (line.Width / 2f), y = line.Y + (line.Size / 2f);
+            Assert.True(x >= chart.X && x <= chart.X + chart.Width && y >= chart.Y && y <= chart.Y + chart.Height, nation);
+            double lon = chart.West + ((x - chart.X) / chart.Width * (chart.East - chart.West)), lat = chart.North - ((y - chart.Y) / chart.Height * (chart.North - chart.South));
+            Assert.Equal(nation, nations.NationAt(lat, lon));
+        }
+
+        // Each region's name in bold capitals under its lowest city, about its cities' middle.
+        foreach (var region in CareerPorts.All.GroupBy(p => p.Region))
+        {
+            var pins = region.Select(CareerChartPage.Sheets.PinAt).ToList();
+            var line = Assert.Single(board.Lines, l => l.Text == CareerWords.Words(region.Key).ToUpperInvariant());
+            Assert.True(line.Bold && line.Y > pins.Max(p => p.Y), line.Text);
+            Assert.Equal(pins.Average(p => p.X), line.X + (line.Width / 2f), 1);
+        }
+
+        // The cities are a page over the borders and the names.
+        var order = board.InDrawOrder().ToList();
+        int border = order.FindLastIndex(s => s is BoardStroke { R: 60, G: 40, B: 30 });
+        int name = order.FindLastIndex(s => s is BoardLine { Text: "Republic of Texas" });
+        int city = order.FindIndex(s => s is BoardFill { R: 160, G: 20, B: 20 });
+        Assert.True(border < city && name < city, $"border {border}, name {name}, city {city}");
     }
 
     [Fact]
@@ -484,7 +518,7 @@ public class OriginalLogbookTests
         var (tx, ty) = CareerChartPage.TagAt(CareerPorts.Of("hollywood")!);
         Assert.True(travel.Enabled);
         Assert.True(travel.X >= tx && travel.Y >= ty && travel.X + travel.Width <= tx + CareerChartPage.TagWidth && travel.Y + travel.Height <= ty + CareerChartPage.TagHeight);
-        Assert.Contains("6 day(s), fuel $1,200", Lines(shell));
+        Assert.Contains("6 days, fuel $1,200", Lines(shell));
 
         Press(shell, CareerChartPage.TravelKey);
 
@@ -492,7 +526,7 @@ public class OriginalLogbookTests
         Assert.Equal(("hollywood", 6), (career.Current!.Voyage.Moored.Id, career.Current.Day));
         Assert.DoesNotContain(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
         Assert.Contains("Moored at Hollywood", Lines(shell));
-        Assert.Contains("6 day(s) passed on the way", Lines(shell));
+        Assert.Contains("6 days passed on the way", Lines(shell));
         Assert.Contains("Fuel paid $1,200", Lines(shell));
         bool raided = career.Current.Jobs.PendingDefence != null;
         Assert.True(career.Open(career.Current.Name));
@@ -527,6 +561,131 @@ public class OriginalLogbookTests
         Assert.Contains("Moored at Hollywood", Lines(shell));
         zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         Assert.Equal(CareerChartPage.Sheets.Lifted(to).X, zeppelin.X);
+    }
+
+    [Fact]
+    public void APad_WalksTheChartsPorts_ToTheNearestPinThatWay_AndAOpensItsPin()
+    {
+        var shell = Bridge(out _);
+        string Port(string id) => CareerChartPage.PortRowPrefix + PortIndex(id);
+        void Walk(int x, int y, string to)
+        {
+            shell.Step(new MenuCommands { MoveX = x, MoveY = y, OnPad = true });
+            Assert.Equal(Port(to), shell.FocusedKey);
+        }
+
+        // B on Hollywood's open pin leaves the cursor on Hollywood.
+        Press(shell, Port("hollywood"));
+        shell.Step(new MenuCommands { Back = true, OnPad = true });
+        Assert.Equal(Port("hollywood"), shell.FocusedKey);
+
+        // East along the coast and across: Barstow beside Hollywood, then Amarillo, then Manhattan. West from Manhattan the
+        // nearest pin that way is Sky Haven, and south of Sky Haven, Amarillo. South of Hollywood is Catalina, west of it Waimea.
+        Walk(1, 0, "barstow");
+        Walk(1, 0, "amarillo");
+        Walk(1, 0, "manhattan");
+        Walk(-1, 0, "sky-haven");
+        Walk(0, 1, "amarillo");
+        Assert.Equal(PortIndex("hollywood"), CareerChartPage.Toward(int.Parse(PortIndex("barstow"), System.Globalization.CultureInfo.InvariantCulture), 0, 1)
+            ?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(PortIndex("catalina"), CareerChartPage.Toward(int.Parse(PortIndex("hollywood"), System.Globalization.CultureInfo.InvariantCulture), 0, 1)
+            ?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(PortIndex("waimea"), CareerChartPage.Toward(int.Parse(PortIndex("hollywood"), System.Globalization.CultureInfo.InvariantCulture), -1, 0)
+            ?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // No port lies east of Manhattan, so that press is the spatial walk's and leaves the ports.
+        Assert.Null(CareerChartPage.Toward(int.Parse(PortIndex("manhattan"), System.Globalization.CultureInfo.InvariantCulture), 1, 0));
+
+        // A opens the pin with TRAVEL under the cursor; A again travels.
+        shell.Step(new MenuCommands { Accept = true, OnPad = true });
+        Assert.Equal(CareerChartPage.TravelKey, shell.FocusedKey);
+        Assert.Contains("Amarillo", Lines(shell));
+    }
+
+    [Fact]
+    public void TheTravelPin_ClosesOnB_AndOnAClickOffThePorts_ButTheCareerStaysOpen()
+    {
+        var shell = Bridge(out var career);
+        string hollywood = CareerChartPage.PortRowPrefix + PortIndex("hollywood");
+
+        // B (Esc on the keyboard) closes the pin onto its port.
+        Press(shell, hollywood);
+        Assert.Contains(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
+        Assert.Equal(hollywood, shell.FocusedKey);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+
+        // A click on the open sea, on no row, closes it too; so does a press on another row of the chart.
+        Press(shell, hollywood);
+        Assert.Equal(-1, OriginalRow.HitTest(shell.Rows, 300f, 150f));
+        Click(shell, 300f, 150f);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
+        Press(shell, hollywood);
+        Press(shell, CareerChartPage.ComingKey);
+        Press(shell, OriginalLogbookScreen.TabKey(0));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerChartPage.TravelKey);
+
+        // With no pin open, B leaves the career as before.
+        Assert.NotNull(career.Current);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Null(career.Current);
+    }
+
+    [Fact]
+    public void APortsTag_DrawsASkullPerThreatPoint_ACraneAtAShipyard_AndCountsItsDays()
+    {
+        var tunes = new CareerTunes
+        {
+            ThreatFloors = new System.Collections.Generic.Dictionary<CareerRegion, int>
+            {
+                [CareerRegion.Hawaii] = 1, [CareerRegion.Northwest] = 1, [CareerRegion.Hollywood] = 5, [CareerRegion.Colorado] = 2, [CareerRegion.Manhattan] = 3,
+            },
+        };
+        var state = CareerState.New("Tag Gang", 7, new[] { new CustomPlaneDef { Name = "Tagger", Airframe = 5, Engine = 1 } }, tunes);
+        var (hollywood, neahBay) = (CareerPorts.Of("hollywood")!, CareerPorts.Of("neah-bay")!);
+        Assert.Equal((5, true), CareerMapContent.Marks(state, hollywood));
+        Assert.Equal((1, false), CareerMapContent.Marks(state, neahBay));
+
+        // The name, the marks' blank line, then the trip; no region line and no threat floor in words.
+        foreach (var port in CareerPorts.All)
+        {
+            var lines = CareerMapContent.PortTag(state, port);
+            Assert.Equal((port.Name, CareerMapContent.MarksLine), (lines[0], lines[1]));
+            Assert.DoesNotContain(lines, l => l.StartsWith("Region", StringComparison.Ordinal) || l.Contains("Threat", StringComparison.Ordinal)
+                || l.Contains("shipyard", StringComparison.Ordinal) || l.Contains("day(s)", StringComparison.Ordinal));
+        }
+
+        // A one-day trip reads "1 day", a three-day trip "3 days", from the first mooring that has one.
+        foreach (int days in new[] { 1, 3 })
+        {
+            var port = CareerPorts.All.Select(from => state.Voyage.MoorAt(from.Id) ? CareerPorts.All.FirstOrDefault(p => state.Voyage.TripQuote(p.Id).Days == days) : null)
+                .First(p => p != null)!;
+            var trip = state.Voyage.TripQuote(port.Id);
+            Assert.Equal(days == 1 ? "1 day, fuel " + CareerWords.Money(trip.Fuel) : "3 days, fuel " + CareerWords.Money(trip.Fuel), CareerMapContent.PortTag(state, port)[2]);
+        }
+
+        Assert.Equal(("1 day", "3 days"), (CareerWords.Days(1), CareerWords.Days(3)));
+    }
+
+    [Fact]
+    public void ThePortsTagOnTheChart_DrawsItsMarksInInk_OnTheTurnedCard()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, CareerChartPage.PortRowPrefix + PortIndex("hollywood"));
+        var tag = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)));
+        var alone = new BoardLayers();
+        var (skulls, crane) = CareerMapContent.Marks(career.Current!, CareerPorts.Of("hollywood")!);
+        Assert.Equal((2, true), (skulls, crane));
+        CareerChartPage.ComposeMarks(alone, 0f, 0f, skulls, crane);
+        static bool Marked(BoardStroke s) => (s.R, s.G, s.B) is (40, 28, 20) or (255, 230, 170);
+        Assert.Equal(alone.Strokes.Count, tag.Strokes.Count(Marked));
+        Assert.NotEqual(0f, tag.Revs);
+
+        // One skull fewer draws fewer strokes, and no crane fewer still.
+        var fewer = new BoardLayers();
+        CareerChartPage.ComposeMarks(fewer, 0f, 0f, 1, false);
+        Assert.True(fewer.Strokes.Count < alone.Strokes.Count);
     }
 
     [Fact]
@@ -4727,12 +4886,14 @@ public class OriginalLogbookTests
     private static string CrewRaise(int member, PilotSkill skill) =>
         CareerCrewPage.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar.
+    // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar. It is in the
+    // faded ink, which tells it from a city on the chart under the log.
     private static BoardFill? Thumb(OriginalShell shell, bool right)
     {
         float edge = CareerLogbookChrome.TextX(right) + CareerLogbookChrome.TextWidth;
+        var faded = CareerLogbookChrome.Faded;
         return shell.Compose().Overlays.SelectMany(o => o.Fills)
-            .SingleOrDefault(f => f.X > edge && f.X < edge + 24f && f.Width < 8f && f.Opacity == 1f);
+            .SingleOrDefault(f => f.X > edge && f.X < edge + 24f && f.Width < 8f && f.Opacity == 1f && (f.R, f.G, f.B) == (faded.R, faded.G, faded.B));
     }
 
     // A point of a turned panel where the turn about its pivot lays it on the board.

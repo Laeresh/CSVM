@@ -143,9 +143,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave F, the first E54 run's fixes
 
 61. ☐ The new-gang logbook's frame rate
-62. ☐ The Chart on a pad, and the travel pin
-63. ☐ The port tag: skulls, a crane, day or days
-64. ☐ Region and nation names on the chart
+62. ☑ The Chart on a pad, and the travel pin
+63. ☑ The port tag: skulls, a crane, day or days
+64. ☑ Region and nation names on the chart
 65. ☐ The moored note: FLY, standing orders, an ambush's raid
 66. ☐ Smoother strips: more frames
 67. ☐ CREW: crashes in the statistics, a tooltip on traits
@@ -4095,7 +4095,27 @@ per-frame text layout, the scene behind the book) and fix that.
 
 **Verify.** The measured frame time on those screens before and after, and the user at the controls.
 
-## F62 ☐ The Chart on a pad, and the travel pin
+## F62 ☑ The Chart on a pad, and the travel pin
+
+**Landed.** Each port's row names its neighbour each way (`OriginalRow.LeftTo`/`RightTo`, new beside
+`UpTo`/`DownTo`, which `OriginalFocus.Step` takes first): `CareerChartPage.Toward` picks the nearest
+pin that way, the distance across the press counting double and no pin further across than twice its
+distance along. A press toward no port is the spatial walk's, so the cursor leaves the map at its edges
+(east of Manhattan, for one). The stick walks the same way, since it sends the same moves. The focused
+pin wears a red ring (the focus box's grey is lost on the nations' tints; orchestrator default, open to
+the user). A on a pin opens its tag with TRAVEL under the cursor where the trip can go, so A then A
+travels. B (Esc on the keyboard), a click on no row, or a press on any other row of the Chart but
+TRAVEL closes the tag (`Unpick`, through `CareerLogbookPage.Back`/`ClickOff`); B leaves the cursor on
+the port. With no tag open B leaves the career as before (F69 changes that). The cities are now a page
+laid over the map in `MapSheets.Compose`, so no nation's outline crosses one; the zeppelin stays in the
+map's own layers. `--menu=career:chart-cursor` poses Hollywood's tag closed by B, the cursor on its
+pin. Files: `CareerChartPage.cs`, `MapSheets.cs`, `OriginalShell.cs` (`OriginalRow`),
+`OriginalFocus.cs`, `OriginalLogbookScreen.cs` (the pose), `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A pad picks ports on the Chart. The travel pin closes on a click anywhere that is not a
 port, and on B. Ports draw above the state lines.
@@ -4109,7 +4129,20 @@ Draw the port layer after the state lines.
 **Verify.** A logbook test walks the ports by direction and closes the pin both ways; the user at the
 controls.
 
-## F63 ☐ The port tag: skulls, a crane, day or days
+## F63 ☑ The port tag: skulls, a crane, day or days
+
+**Landed.** The tag's line under the name is left blank (`CareerMapContent.MarksLine`) and the card
+draws its marks on it (`CareerChartPage.ComposeMarks` over `CareerMapContent.Marks`): a skull per
+point of the region's threat floor, then a crane at a shipyard port, as vector strokes in the
+logbook's ink with the eyes and teeth cut back in the card's paper, so they turn with the card. No art
+file (orchestrator default, open to the user). The trip reads "1 day" or "N days"
+(`CareerWords.Days`), on the tag and in the moored note's "N days passed on the way". Files:
+`CareerMapContent.cs`, `CareerChartPage.cs`, `CareerWords.cs`, `CareerLogbookChrome.cs`
+(`TagLine`), `OriginalLogbookTests.cs`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The tag shows threat as skull icons and the shipyard as a crane icon, on one line, and the
 trip's length reads "1 day" or "N days".
@@ -4122,7 +4155,21 @@ only at a shipyard port; the day count's word follows the number.
 **Verify.** A test of the tag's line for threat 1 and 5, a shipyard and not, 1 day and 3 days; the
 user judges the icons.
 
-## F64 ☐ Region and nation names on the chart
+## F64 ☑ Region and nation names on the chart
+
+**Landed.** `MapSheets` writes every nation's name at the middle of its fill (the widest run on the
+row through its centre of area, sized to that run between 8 and 12 and kept inside the window) and
+each region's name in bold capitals under its ports' lowest city. The regions' names are placed
+first, then the nations' from the largest, each moved a line down or up off the names already placed.
+They are in the map's own layers, over the borders and under the cities, so the sortie sheet and the
+refit's table carry them too. The tag's Region line is gone. The current chart had no nation tooltip
+on a port to remove. Sizes, the region's place under its cities and the nudge are orchestrator
+defaults, open to the user; #505 redraws the map. Files: `MapSheets.cs`, `CareerMapContent.cs`,
+`OriginalLogbookTests.cs`, `docs/architecture/UI.md`, `docs/architecture.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Each region's and nation's name is written on the Chart, and the tag's Region line and the
 ports' nation tooltips go.

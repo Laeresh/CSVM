@@ -28,6 +28,9 @@ internal static class CareerWords
     internal static string Money(int amount) =>
         string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
 
+    /// <summary>A count of days with its word: "1 day", "3 days".</summary>
+    internal static string Days(int days) => string.Format(CultureInfo.InvariantCulture, days == 1 ? "{0} day" : "{0} days", days);
+
     /// <summary>An enum value as words: DebtPayment reads "Debt payment".</summary>
     internal static string Words(Enum category) => string.Concat((category ?? throw new ArgumentNullException(nameof(category))).ToString()
         .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
