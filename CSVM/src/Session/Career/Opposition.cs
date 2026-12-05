@@ -48,6 +48,9 @@ internal sealed class Opposition
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
+    // The last waypoint patrol leg whose group has been released; the first leg's flies from the start.
+    private int _legsReleased;
+
     /// <summary>The opposition of <paramref name="director"/>'s sortie. It reads the director's contract, mission, job
     /// flags, hulls, site and mooring. It takes the routes, the sortie's clock and the HUD post here.
     /// <paramref name="captain"/> answers the captain's plane. <paramref name="score"/> credits a down's gang killer,
@@ -178,10 +181,15 @@ internal sealed class Opposition
         }
     }
 
-    /// <summary>The waves due this step, in order. The reserve comes on its trigger, the ambush at half the first wave
-    /// down, and each third party at its time.</summary>
+    /// <summary>The waves due this step, in order. A waypoint patrol's group comes as its leg's start is reached. The reserve
+    /// comes on its trigger, the ambush at half the first wave down, and each third party at its time.</summary>
     internal void StepWaves()
     {
+        while (_legsReleased < _director.Site.Reached)
+        {
+            ReleaseLeg(++_legsReleased);
+        }
+
         if (!ReserveReleased && ReserveDue())
         {
             ReleaseReserve();
@@ -300,7 +308,8 @@ internal sealed class Opposition
 
         var start = new SpawnPoint(flight.Position, flight.HeadingDeg);
         var centre = new Vector3(_director.Mission.Centre.X, flight.Position.Y, _director.Mission.Centre.Z);
-        var pilot = AiPilot.HoldingCourse(flight.Position, centre);
+        // A waypoint patrol's group holds its leg back toward the oncoming flight, not the area's centre.
+        var pilot = AiPilot.HoldingCourse(flight.Position, flight.Leg >= 0 ? flight.Position + start.Forward : centre);
         if (flight.Route != null && _catalogue.Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
         {
             pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
@@ -313,7 +322,7 @@ internal sealed class Opposition
         var skills = ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,
-            Inert: third ? flight.Arrives > 0f || flight.Wave == EnemyWave.DoubleCross : flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
+            Inert: third ? flight.Arrives > 0f || flight.Wave == EnemyWave.DoubleCross : flight.Wave != EnemyWave.Initial || flight.Leg > 0, ShippedSkins: scheme == null, AttackRating: rating,
             Difficulty: DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : _director.Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null && !third));
         if (ai == null)
@@ -518,6 +527,18 @@ internal sealed class Opposition
         {
             _post("ENEMY RESERVE INBOUND");
         }
+    }
+
+    // The group waiting on a waypoint patrol's leg, released where it was spec'd as the flight reaches the leg's start.
+    private void ReleaseLeg(int leg)
+    {
+        var group = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial && e.Flight.Leg == leg).ToList();
+        foreach (var (flight, aircraft) in group)
+        {
+            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
+        }
+
+        Log.Info("core", $"career: leg {leg + 1}'s group released after {_elapsed():0.0} s, {group.Count} aircraft");
     }
 
     // B17: the ambush comes once half the first wave is down, whatever the job's reserve trigger.

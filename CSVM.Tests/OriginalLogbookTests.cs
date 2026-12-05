@@ -2247,6 +2247,47 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AWaypointPatrol_PinsAndStampsEachWaypoint_AndItsRouteRunsFromWaypointToWaypoint()
+    {
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var objectives = new[]
+        {
+            new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 0), new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 1),
+            new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve),
+        };
+        var mission = Sortie(JobType.Patrol) with
+        {
+            PlayerStart = new Godot.Vector3(-3000f, 0f, 2000f),
+            Waypoints = new[] { new Godot.Vector3(-1000f, 400f, -500f), new Godot.Vector3(2000f, 400f, -1500f) },
+            Objectives = objectives,
+        };
+
+        Assert.Equal(new[] { (-1000f, -500f) }, CSVM.UI.Campaign.CareerSortieDraft.Sites(mission, objectives[0]));
+        Assert.Equal(new[] { (2000f, -1500f) }, CSVM.UI.Campaign.CareerSortieDraft.Sites(mission, objectives[1]));
+        Assert.Equal("reach waypoint 2", CareerBriefing.Objective(objectives[1]));
+
+        // A quit past the first waypoint with the first wave down: each waypoint and the wave read their own, though the primary is unmet.
+        var quit = new SortieEnding(false, new[] { objectives[0], objectives[2] }, false, true, 1f, new SortieResult { PrimaryMet = false });
+        Assert.Equal(new[] { true, false, true, false }, CareerSortieDebrief.Stamps(mission, quit));
+        var won = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 1f, new SortieResult { PrimaryMet = true });
+        Assert.Equal(new[] { true, true, true, false }, CareerSortieDebrief.Stamps(mission, won));
+
+        // The route's dashes run on from the first waypoint's pin to the second's.
+        var layers = new BoardLayers();
+        var pins = CareerSortieBriefing.ComposePins(map, layers, mission);
+        var (a, b) = (pins.First(p => p.Objective == 0), pins.First(p => p.Objective == 1));
+        var leg = layers.Strokes.Where(s => OnSegment(s.X1, s.Y1) && OnSegment(s.X2, s.Y2)).ToList();
+        Assert.True(leg.Count >= 3, $"{leg.Count} dashes between the waypoint pins at ({a.X:0},{a.Y:0}) and ({b.X:0},{b.Y:0})");
+
+        bool OnSegment(float x, float y)
+        {
+            float dx = b.X - a.X, dy = b.Y - a.Y, t = (((x - a.X) * dx) + ((y - a.Y) * dy)) / ((dx * dx) + (dy * dy));
+            float px = a.X + (t * dx) - x, py = a.Y + (t * dy) - y;
+            return t > 0f && t < 1f && ((px * px) + (py * py)) < 0.25f;
+        }
+    }
+
+    [Fact]
     public void TheContractsAid_MoorsAtAnyPortOfTheTable_AndOpensItsBoard()
     {
         foreach (string port in CareerPorts.All.Select(p => p.Id))

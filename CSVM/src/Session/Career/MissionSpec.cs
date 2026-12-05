@@ -82,6 +82,10 @@ public enum ObjectiveKind
     /// <summary>Keep <see cref="MissionSpec.Client"/> flying for <see cref="CareerTunes.EscortSeconds"/>, or
     /// until every raider is down, an escort's primary (phase 4 B14). The hull falling fails it.</summary>
     EscortHull,
+
+    /// <summary>Fly within <see cref="CareerTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
+    /// <see cref="MissionObjective.Site"/> names, every earlier one reached first.</summary>
+    ReachWaypoint,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -95,20 +99,22 @@ public enum SkillTier
 }
 
 /// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
-/// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
-/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>.
-/// Its livery and planes are <see cref="Faction"/>'s, null for the contract's target. A third
+/// its patrol route if any, its wave and its cost. The <see cref="Ace"/> flag
+/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>
+/// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
 /// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start. <see cref="Rebel"/> (B16) is the index
-/// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.</summary>
+/// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.
+/// A waypoint patrol's flight meets the flight on its <see cref="Leg"/> (<see cref="MissionGenerator.WithWaypoints"/>), -1 for none.</summary>
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
-    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false);
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
 public readonly record struct TargetPlacement(string Prefab, float X, float Z, int Value, int Site = 0);
 
 /// <summary>One objective. A primary one must be met for the contract to pay; a secondary one
-/// pays extra. A multi-site strike's <see cref="ObjectiveKind.DestroyTargets"/> names its <see cref="Site"/>; -1 is every site.</summary>
+/// pays extra. A multi-site strike's <see cref="ObjectiveKind.DestroyTargets"/> names its <see cref="Site"/>; -1 is every site.
+/// A <see cref="ObjectiveKind.ReachWaypoint"/> names its waypoint's index there.</summary>
 public readonly record struct MissionObjective(ObjectiveKind Kind, bool Primary, EnemyWave Wave = EnemyWave.Initial, int Site = -1);
 
 /// <summary>
@@ -138,6 +144,10 @@ public sealed record MissionSpec
 
     /// <summary>The patrol route the flight is sent along, or null on a strike.</summary>
     public string? Route { get; init; }
+
+    /// <summary>The waypoints the flight flies in order from its start, each at its flying height; empty on a sortie with
+    /// none (<see cref="MissionGenerator.WithWaypoints"/>).</summary>
+    public IReadOnlyList<Vector3> Waypoints { get; init; } = Array.Empty<Vector3>();
 
     public required IReadOnlyList<EnemyFlight> Enemies { get; init; }
 

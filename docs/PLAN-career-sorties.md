@@ -190,7 +190,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, routes with several waypoints
 
 1. ☑ A strike with more than one base to hit
-2. ☐ A patrol flown along waypoints, the enemy met on the way
+2. ☑ A patrol flown along waypoints, the enemy met on the way
 
 ### Wave B, jobs on the routes
 
@@ -300,19 +300,98 @@ and the route's dashes between the site pins. The engine suite `career-multi-sit
 the first site destroyed meets its own objective alone with the sortie still open, a quit stamps it
 MET and the second MISSED, and every site and enemy down wins with every stamp MET.
 
-## A2 ☐ A patrol flown along waypoints, the enemy met on the way
+## A2 ☑ A patrol flown along waypoints, the enemy met on the way
+
+**Landed.** A share of patrols fly a route of three or four waypoints, each its own primary
+`ReachWaypoint`, and meet the first wave in groups along the legs. `MissionGenerator.WithWaypoints`
+decorates a generated patrol in `CareerSorties.Generate` beside `WithSites`, on its own
+`"patrol-checkpoints"` stream (`WaypointsStream`); a patrol it does not roll is returned as the same
+spec. The waypoints are the catalogue's route points, so they lie inside the world's authored nets:
+each leg 2 to 4 km, the first ahead of the launch, every one clear of the launch and its tail cone and
+a leg's length from every earlier one, raised to the start floor. The first wave already bought is
+shared over the legs in bought order, each group abreast three quarters along its leg facing back up
+it, so `Budget`, `Spent`, the enemies, their values and the pay are unchanged; the reserve stays where
+the patrol put it. The route is plain data on the spec, `MissionSpec.Waypoints`, with
+`MissionObjective.Site` naming a waypoint's index and `EnemyFlight.Leg` a group's leg, for B11 and B12
+to reuse. In flight `Site.StepRoute` counts `Site.Reached` on as a gang plane or a guest's copy comes
+within `WaypointRadius` of the next waypoint (in order only), `Site.IsMet` meets each `ReachWaypoint`
+from it, and the existing objective marker (`Site.WaypointSite`, one key whose position moves on)
+shows the next waypoint. The first leg's group flies from the start; each later leg's spawns inert
+and `Opposition.ReleaseLeg` wakes it when the waypoint before its leg is reached. The ending needs
+every waypoint and the first wave down. The briefing pins each waypoint in order and dashes the route
+launch, waypoint 1, waypoint 2 (`CareerSortieDraft.Sites`, `CareerSortieBriefing.ComposePins`), the
+objective reads "reach waypoint N" (`CareerBriefing.Objective`), and the debrief stamps each waypoint
+MET or MISSED (`CareerSortieDebrief.Stamps`). A co-op guest regenerates the same route from the
+`CareerSortieSpec`; its progress rides the existing `CareerMarks` word from bit 6
+(`CareerDirector.RouteShift`), so the guest's marker and the host's agree. Two menu aids pose the
+sortie: `--menu=career:briefing-waypoints` and `debrief-waypoints` (`--career-seed=179`, quit with
+the first waypoint met).
+
+Defaults (each an orchestrator default, open to the user): `CareerTunes.WaypointPatrolChance` 0.5,
+`PatrolWaypoints` (3, 4), `PatrolLeg` (2000 m, 4000 m), `LegPlace` 0.75 (a group's place along its
+leg), `WaypointRadius` 500 m on the ground plane. Reaching every waypoint in order is primary, and
+downing the first wave stays primary. A patrol stays a plain patrol on an event sortie or where the
+route points give fewer than three waypoints.
+
+Where the build bent the brief or chose beyond it:
+- The stream's name was picked to keep the pins: `"patrol-waypoints"` rolled the pinned patrol seeds
+  10 and 46, and `"patrol-circuit"` the weather suite's seed 3. Under `"patrol-checkpoints"` the
+  protected patrols draw 0.556 and above, so the share cannot pass 0.556 without rolling seed 656.
+- A later leg's group is not live from the start: it waits inert and is released at the waypoint
+  before its leg, as the reserve and the ambush are, since a live group far off would fly to the
+  centre before the flight came. A group holds its own heading back up its leg and flies no route net.
+- A won sortie stamps every primary MET (`Stamps`), since a co-op guest's ending carries no met list.
+- `NearMooring` counts the waypoints among the points that must lie near the mooring, so a waypoint
+  patrol rarely moors, and the briefing picks its chapter sheet counting the waypoints
+  (`CareerSortieDraft.Marks`).
+
+Files: `Session/Career/MissionGenerator.cs`, `MissionSpec.cs`, `CareerTunes.cs`, `CareerSorties.cs`,
+`CareerBriefing.cs`, `Site.cs`, `Opposition.cs`, `CareerDirector.cs`; `Net/NetMessages.cs` (the
+`CareerMarks` doc); `UI/Campaign/CareerSortiePages.cs`; `UI/Menu/Original/CareerSortieBriefing.cs`,
+`CareerSortieDebrief.cs`, `CareerPoseAid.cs`; `Testing/CareerSuites.cs`; tests in
+`MissionGeneratorTests.cs`, `OriginalLogbookTests.cs`, `CareerFactionsTests.cs`;
+`analysis/engine-suite-weights.json`; `docs/architecture/Session.md`, `UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A patrol contract flies a route of waypoints, and the enemy is met along it rather than
 waiting at one spot.
 
-**Evidence (confidence: lead-only).** From the same phase 8 idea. <TODO: how a patrol places its
-enemy today.>
+**Evidence (confidence: traced-to-code).** From the same phase 8 idea. A patrol draws one route in
+`MissionGenerator.Patrol` (`CSVM/src/Session/Career/MissionGenerator.cs:686`), a landmark's circuit
+where the catalogue names one, and stands every first-wave plane on that route's points, flying its
+net (`:709`); the reserve comes from the far side of the centre. Its objectives are the first wave
+down. Every enemy spawns holding course on the centre (`CSVM/src/Session/Career/Opposition.cs:303`),
+everything but the first wave inert (`:316`) until `StepWaves` (`:183`) releases it. `Site.IsMet`
+(`CSVM/src/Session/Career/Site.cs:303`) tests each objective every step and the ending waits for
+every primary, so per-waypoint primaries end the sortie correctly. A1's decorator sits at
+`CSVM/src/Session/Career/CareerSorties.cs:93`.
 
-**Approach.** <TODO>
+**Approach.** A decorator after `WithSites` in `CareerSorties.Generate`, on a stream of its own, so
+the generator's property tests and every pinned seed see a patrol unchanged. A1's per-site objective
+shape carries over: one objective per waypoint naming its index in `Site`, which gives the briefing
+its pins and legs and the debrief its stamps with no new UI. The groups ride the existing inert and
+release path, keyed on a leg index on the flight.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: generator, director, opposition, co-op marks, briefing, debrief and
+the pinned seeds all move together, and the no-roll-moves constraint needs care.
 
-**Verify.** <TODO>
+**Verify.** Units in `MissionGeneratorTests`: the share on its own stream over 400 seeds with an
+unrolled patrol returned as the same spec; waypoint counts, leg lengths, clearance, tail cone, the
+first waypoint ahead, catalogue points only; budget, planes and reserve as generated, every group on
+its own leg in order; other jobs and a patrol with no room untouched; on the real C3 catalogue the
+pinned patrol seeds 14136, 10, 656 and 46 fly no waypoints, the weather suite's seed 3 does not roll,
+and seed 179 flies three. `CareerFactionsTests` pins seed 179's job, threat and contract seed;
+`OriginalLogbookTests` checks each waypoint's pin, the objective's text, the per-waypoint stamps
+quit and won, and the route's dashes between the waypoint pins. The engine suite
+`career-waypoint-patrol` flies `--career-seed=179` twice: the route lies in the world's map area, the
+first leg's group flies and the later ones wait inert, a plane twice the radius off waypoint 1
+reaches nothing, waypoint 1 reached meets its own objective alone and wakes the next leg's group, a
+later waypoint reached early counts for nothing, a quit stamps waypoint 1 MET and the rest MISSED,
+and every waypoint reached with every enemy down wins with every stamp MET.
 
 # Wave B, jobs on the routes
 

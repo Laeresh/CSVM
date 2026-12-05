@@ -47,6 +47,10 @@ public static class MissionGenerator
     /// there moves every later one.</summary>
     public const string SitesStream = "strike-sites";
 
+    /// <summary>The dice stream a patrol's waypoints are drawn on (<see cref="WithWaypoints"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string WaypointsStream = "patrol-checkpoints";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -176,7 +180,8 @@ public static class MissionGenerator
         float head = spec.Job == JobType.GroundDefence ? tunes.GroundDefenceHeadStartSeconds : tunes.RaidHeadStartSeconds;
         float lead = Flat(launch - spec.Centre).Length() + (head * tunes.CruiseSpeed);
         bool raid = IsRaid(spec.Job);
-        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 ? e : Clear(e)).ToList() };
+        // A waypoint patrol's group on a later leg is not live at the start.
+        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 || e.Leg > 0 ? e : Clear(e)).ToList() };
 
         EnemyFlight Clear(EnemyFlight e)
         {
@@ -359,6 +364,79 @@ public static class MissionGenerator
             float d = off.Length();
             return p.DistanceTo(first) <= tunes.SiteReach && d >= tunes.SpawnClearance && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone)
                 && taken.All(t => p.DistanceTo(t) >= tunes.SiteSpacing);
+        }
+    }
+
+    /// <summary><paramref name="spec"/>, a patrol, flown along <see cref="CareerTunes.PatrolWaypoints"/> waypoints at <see cref="CareerTunes.WaypointPatrolChance"/>,
+    /// each its own primary before the first wave's. A waypoint is a point of <paramref name="catalogue"/>'s routes a <see cref="CareerTunes.PatrolLeg"/>
+    /// on from the last, the first ahead of the launch, none near its tail. The first wave already bought is shared over the legs, so
+    /// the budget stands. It draws on <see cref="WaypointsStream"/> alone. A patrol whose routes offer too few such points keeps its spec.</summary>
+    public static MissionSpec WithWaypoints(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        tunes ??= CareerTunes.Default;
+        var draw = new Draws(CareerDice.For(spec.Seed, WaypointsStream));
+        if (spec.Job != JobType.Patrol || spec.Event != null || draw.Unit() >= tunes.WaypointPatrolChance)
+        {
+            return spec;
+        }
+
+        int wanted = draw.Range(tunes.PatrolWaypoints.Min, tunes.PatrolWaypoints.Max);
+        var launch = At(spec.PlayerStart);
+        float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
+        var forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var points = catalogue.Routes.SelectMany(r => r.Points).Distinct().ToList();
+        var route = new List<Vector3>();
+        while (route.Count < wanted && points.Where(Next).ToList() is { Count: > 0 } open)
+        {
+            var p = open[draw.Range(0, open.Count - 1)];
+            route.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+        }
+
+        if (route.Count < tunes.PatrolWaypoints.Min)
+        {
+            return spec;
+        }
+
+        // The first wave in its bought order: the first leg's group the leading share, each later leg the next.
+        int n = route.Count;
+        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
+        var enemies = spec.Enemies.ToList();
+        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int next = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var from = k == 0 ? spec.PlayerStart : route[k - 1];
+            var leg = Flat(route[k] - from);
+            float length = leg.Length();
+            var dir = leg / length;
+            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
+            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
+            int group = Share(first.Count, k);
+            for (int j = 0; j < group; j++)
+            {
+                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
+                int index = first[next++];
+                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
+                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
+            }
+        }
+
+        var objectives = Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).Concat(spec.Objectives).ToList();
+        return ClearSpawns(spec with { Waypoints = route, Enemies = enemies, Objectives = objectives }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes);
+
+        static Vector2 At(Vector3 p) => new(p.X, p.Z);
+
+        // A leg's length on from the last waypoint, spaced from every earlier one, out of the launch's bubble and tail cone. The first lies ahead.
+        bool Next(Vector3 p)
+        {
+            var off = At(p) - launch;
+            float d = off.Length(), leg = At(p).DistanceTo(route.Count > 0 ? At(route[^1]) : launch);
+            return leg >= tunes.PatrolLeg.Min && leg <= tunes.PatrolLeg.Max && d >= tunes.SpawnClearance && (route.Count > 0 || off.Dot(forward) > 0f)
+                && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone) && route.All(w => At(w).DistanceTo(At(p)) >= tunes.PatrolLeg.Min);
         }
     }
 

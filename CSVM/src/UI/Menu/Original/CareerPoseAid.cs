@@ -31,6 +31,9 @@ internal sealed class CareerPoseAid
     // The --career-seed= whose first offer is a C3 strike naming two sites (CareerSuites' MultiSiteSeed).
     private const ulong SitesSeed = 108;
 
+    // The --career-seed= whose first offer is a C3 patrol along three waypoints (CareerSuites' WaypointSeed).
+    private const ulong WaypointsSeed = 179;
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -273,7 +276,11 @@ internal sealed class CareerPoseAid
                 break;
             case "briefing-sites":
             case "debrief-sites":
-                PoseSites(state, debrief: page == "debrief-sites");
+                PoseSites(state, SitesSeed, debrief: page == "debrief-sites");
+                break;
+            case "briefing-waypoints":
+            case "debrief-waypoints":
+                PoseSites(state, WaypointsSeed, debrief: page == "debrief-waypoints");
                 break;
             case "debrief-fates":
                 PoseFates(state);
@@ -562,13 +569,14 @@ internal sealed class CareerPoseAid
         }
     }
 
-    // The sites aids: the board's first offer taken as the C3 strike naming two sites, the seed career-multi-site-strike flies.
-    // Its debrief has the first site met and the second missed, so each pin takes its own stamp.
-    private void PoseSites(CareerState state, bool debrief)
+    // The sites and waypoints aids: the board's first offer taken as seed's C3 sortie. That is the strike career-multi-site-strike
+    // flies, or the patrol career-waypoint-patrol flies. Its debrief has the first site or waypoint met and the rest missed, so
+    // each pin takes its own stamp.
+    private void PoseSites(CareerState state, ulong seed, bool debrief)
     {
         FillSeats(state);
         var taken = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
-        var contract = ContractBoard.FirstOffer(SitesSeed) with { Id = taken.Id };
+        var contract = ContractBoard.FirstOffer(seed) with { Id = taken.Id };
         state.Jobs.ActiveContract = contract;
         var draft = CareerSortieDraft.Open(_career, _host.Data);
         _router.OpenSortie(draft);

@@ -38,6 +38,9 @@ internal static class CareerSuites
     // A threat 2 C3 strike far from the mooring naming two sites (MissionGenerator.WithSites), two dumps and two flak at each.
     private const ulong MultiSiteSeed = 108;
 
+    // A threat 2 C3 patrol far from the mooring flown along three waypoints (MissionGenerator.WithWaypoints), its groups two, one and one.
+    private const ulong WaypointSeed = 179;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
@@ -239,6 +242,19 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: false));
         FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: true));
+    }
+
+    [Suite("career-waypoint-patrol",
+        "the --career-seed=179 patrol on C3 flies three waypoints (MissionGenerator.WithWaypoints): the first leg's group flies from the start and "
+        + "each later one waits inert. Reaching the first waypoint meets its objective alone, releases the next leg's group and the sortie flies on; "
+        + "a quit then stamps the first waypoint MET and the rest MISSED, and on a second flight every waypoint reached in order and every enemy down "
+        + "wins it with every objective stamped MET")]
+    internal static void CareerWaypointPatrol(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        // The quit flight keeps the world's map area, so the route is checked inside it.
+        FlySortie(ctx, WaypointSeed, (c, session, career, captain) => FlyWaypoints(c, session, career, captain, all: false), wayOut: true);
+        FlySortie(ctx, WaypointSeed, (c, session, career, captain) => FlyWaypoints(c, session, career, captain, all: true));
     }
 
     [Suite("career-ground-ties",
@@ -2875,8 +2891,8 @@ internal static class CareerSuites
             }
 
             ctx.Same(mission.Enemies.Count, career.Opposition.Enemies.Count, $"every specced enemy spawned");
-            ctx.Check(career.Opposition.Enemies.All(e => e.Flight.Wave != EnemyWave.Initial ? e.Aircraft.Inert : e.Aircraft.InPlay),
-                $"the first wave flies and the reserve and any ambush stand inert ({career.Opposition.Enemies.Count(e => e.Aircraft.Inert)} inert)");
+            ctx.Check(career.Opposition.Enemies.All(e => e.Flight.Wave != EnemyWave.Initial || e.Flight.Leg > 0 ? e.Aircraft.Inert : e.Aircraft.InPlay),
+                $"the first wave flies and the reserve, any ambush and any later leg's group stand inert ({career.Opposition.Enemies.Count(e => e.Aircraft.Inert)} inert)");
             CheckSeats(ctx, session, career, captain);
             if (career.Mission.Zeppelin != null)
             {
@@ -3023,6 +3039,80 @@ internal static class CareerSuites
         var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
         ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && won.Count == career.Mission.Objectives.Count && won.All(met => met),
             $"every site and enemy down wins the strike and the debrief stamps every objective MET: [{string.Join(", ", won)}]");
+    }
+
+    // A waypoint patrol: the first waypoint reached meets its own primary alone and wakes the next leg. Then a quit, or the rest and every enemy.
+    private static void FlyWaypoints(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool all)
+    {
+        PastTheLaunch(session);
+        var route = career.Mission.Waypoints;
+        var points = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.ReachWaypoint).ToList();
+        ctx.Check(route.Count >= 3 && points.All(o => o.Primary) && points.Select(o => o.Site).SequenceEqual(Enumerable.Range(0, route.Count)),
+            $"the patrol flies {route.Count} waypoints, each its own primary");
+        if (career.MapArea is { } area)
+        {
+            ctx.Note($"waypoints {string.Join(", ", route.Select(w => $"({w.X:0},{w.Y:0},{w.Z:0})"))} in the map area {area}, launch ({career.Mission.PlayerStart.X:0},{career.Mission.PlayerStart.Z:0})");
+            ctx.Check(route.All(w => area.HasPoint(new Vector2(w.X, w.Z))),
+                $"every waypoint lies inside the world's map area {area}: {string.Join(", ", route.Select(w => $"({w.X:0},{w.Y:0},{w.Z:0})"))}");
+        }
+
+        var groups = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
+        ctx.Check(groups.Count > 0 && groups.All(e => e.Flight.Leg >= 0 && e.Aircraft.Inert == e.Flight.Leg > 0),
+            $"each leg's group spawned, the first's flying and the later ones inert: {string.Join(", ", groups.GroupBy(e => e.Flight.Leg).Select(g => $"leg {g.Key + 1} {g.Count()}{(g.All(e => e.Aircraft.Inert) ? " inert" : "")}"))}");
+        if (route.Count < 3)
+        {
+            return;
+        }
+
+        void Reach(int k)
+        {
+            captain.WarpTo(route[k], MissionGenerator.HeadingTo(route[k], route[Math.Min(k + 1, route.Count - 1)]), 60f);
+            career.Step(1f / 60f);
+        }
+
+        // The captain flown out of reach first: nothing is met.
+        captain.WarpTo(route[0] + new Vector3(CareerTunes.Default.WaypointRadius * 2f, 0f, 0f), 0f, 60f);
+        career.Step(1f / 60f);
+        ctx.Check(career.Site.Reached == 0 && !career.Site.IsMet(points[0]), $"{CareerTunes.Default.WaypointRadius * 2f:0} m off the first waypoint reaches nothing");
+        Reach(0);
+        ctx.Check(career.Ending == null && career.Site.IsMet(points[0]) && !points.Skip(1).Any(career.Site.IsMet),
+            $"the first waypoint reached meets its own objective alone and the sortie flies on (ending {career.Ending?.ToString() ?? "none"})");
+        ctx.Check(groups.All(e => e.Aircraft.Inert == e.Flight.Leg > 1),
+            $"the second leg's group comes in, the later ones still wait: {string.Join(", ", groups.Select(e => $"leg {e.Flight.Leg + 1} {(e.Aircraft.Inert ? "inert" : "flying")}"))}");
+        if (!all)
+        {
+            // The third waypoint before the second counts for nothing: the route is flown in order.
+            Reach(2);
+            ctx.Check(career.Site.Reached == 1, $"the third waypoint before the second reaches nothing ({career.Site.Reached} reached)");
+            career.Quit();
+            var stamps = career.Ending is { } quit ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, quit) : Array.Empty<bool>();
+            ctx.Check(career.Ending is { PrimaryMet: false, Quit: true } && stamps.Take(points.Count).SequenceEqual(points.Select(o => o.Site == 0)),
+                $"a quit fails the contract and the debrief stamps the first waypoint MET and every other MISSED: [{string.Join(", ", stamps)}]");
+            return;
+        }
+
+        for (int k = 1; k < route.Count; k++)
+        {
+            Reach(k);
+        }
+
+        ctx.Check(career.Ending == null && points.All(career.Site.IsMet) && groups.All(e => !e.Aircraft.Inert),
+            $"every waypoint reached in order with the first wave up leaves the sortie open, every group flying (ending {career.Ending?.ToString() ?? "none"})");
+
+        // The first wave down releases the reserve, which goes down on the next pass.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            foreach (var (_, aircraft) in career.Opposition.Enemies)
+            {
+                aircraft.DebugForceCrash();
+            }
+
+            career.Step(1f / 60f);
+        }
+
+        var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
+        ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && won.Count == career.Mission.Objectives.Count && won.All(met => met),
+            $"every waypoint and enemy down wins the patrol and the debrief stamps every objective MET: [{string.Join(", ", won)}]");
     }
 
     // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.

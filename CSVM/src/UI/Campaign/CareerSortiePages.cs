@@ -281,7 +281,7 @@ public sealed class CareerSortieDraft
     }
 
     /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, every other job's
-    /// first wave. A bounty's ace leads it; an assault's zeppelin comes first.</summary>
+    /// first wave and waypoints. A bounty's ace leads it; an assault's zeppelin comes first.</summary>
     public static IReadOnlyList<(float X, float Z)> Marks(MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
@@ -291,11 +291,12 @@ public sealed class CareerSortieDraft
         }
 
         var hull = mission.EnemyZeppelin is { } zep ? new[] { (zep.Position.X, zep.Position.Z) } : Array.Empty<(float, float)>();
-        return hull.Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z))).ToList();
+        return hull.Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z)))
+            .Concat(mission.Waypoints.Select(w => (w.X, w.Z))).ToList();
     }
 
     /// <summary>Where <paramref name="objective"/> can be pinned before the flight, in world X and Z. That is a strike's
-    /// targets, the ace, the first wave's flights, the enemy hull or the client's. The ace with its own objective leaves
+    /// targets, a waypoint, the ace, the first wave's flights, the enemy hull or the client's. The ace with its own objective leaves
     /// the wave's. The reserve comes in during the flight, so its objective has none.</summary>
     public static IReadOnlyList<(float X, float Z)> Sites(MissionSpec mission, MissionObjective objective)
     {
@@ -315,6 +316,8 @@ public sealed class CareerSortieDraft
             ObjectiveKind.DestroyWave when objective.Wave == EnemyWave.Initial => First(e => !(ace && e.Ace)),
             ObjectiveKind.DestroyCannons or ObjectiveKind.DestroyZeppelin or ObjectiveKind.CaptureCargo => Hull(mission.EnemyZeppelin),
             ObjectiveKind.EscortHull => Hull(mission.Client),
+            ObjectiveKind.ReachWaypoint when objective.Site >= 0 && objective.Site < mission.Waypoints.Count =>
+                new[] { (mission.Waypoints[objective.Site].X, mission.Waypoints[objective.Site].Z) },
             _ => Array.Empty<(float, float)>(),
         };
     }

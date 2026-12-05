@@ -86,6 +86,7 @@ public sealed class CareerDirector
     private const int HookMark = 4;
     private const int ExitMark = 8;
     private const int EdgeShift = 4;
+    private const int RouteShift = 6;
 
     // The films a CareerFilm word names (NetWorldEvent.CareerFilm).
     private const int LaunchFilmWord = 1;
@@ -796,6 +797,9 @@ public sealed class CareerDirector
             return;
         }
 
+        // A waypoint reached releases the group on the leg after it (Opposition.StepWaves), so the route steps first.
+        Site.StepRoute(GangFlight.Flying.Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>()));
+        Site.MarkWaypoint(_rigs);
         Opposition.StepWaves();
 
         // zeppelin-travel decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
@@ -1357,7 +1361,7 @@ public sealed class CareerDirector
     private void SendMarks()
     {
         int marks = (Site.Surrendered ? StruckMark : 0) | (Site.Capture != null ? BoardedMark : 0) | (HookOpen ? HookMark : 0)
-            | (WayOut != null ? ExitMark | ((int)ExitEdge << EdgeShift) : 0);
+            | (WayOut != null ? ExitMark | ((int)ExitEdge << EdgeShift) : 0) | (Site.Reached << RouteShift);
         if (marks == _marks || SendWord == null)
         {
             return;
@@ -1379,7 +1383,7 @@ public sealed class CareerDirector
 
         int rose = marks & ~_marks;
         _marks = marks;
-        Site.Follow((marks & StruckMark) != 0, (marks & BoardedMark) != 0);
+        Site.Follow((marks & StruckMark) != 0, (marks & BoardedMark) != 0, marks >> RouteShift);
         if ((rose & HookMark) != 0)
         {
             Mooring.OpenHook();
@@ -1409,6 +1413,7 @@ public sealed class CareerDirector
         }
 
         Site.MarkBoarding(_rigs);
+        Site.MarkWaypoint(_rigs);
     }
 
     // A guest's last down: its wreck stays held, and its host hears the final report.

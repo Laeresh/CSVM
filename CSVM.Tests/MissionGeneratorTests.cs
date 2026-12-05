@@ -312,6 +312,146 @@ public class MissionGeneratorTests
             (sites.Targets.Count(t => t.Site == k && t.Prefab != MissionGenerator.FlakPrefab), sites.Targets.Count(t => t.Site == k && t.Prefab == MissionGenerator.FlakPrefab))));
     }
 
+    [Fact]
+    public void WithWaypoints_FliesTheTunedShareOfPatrols_AndLeavesEveryOtherPatrolAsGenerated()
+    {
+        var tunes = CareerTunes.Default;
+        int rolled = 0, routed = 0;
+        for (ulong seed = 1; seed <= Seeds; seed++)
+        {
+            var one = MissionGenerator.Generate(Contract(JobType.Patrol, 3, seed), Grid(), 1)!;
+            var spec = MissionGenerator.WithWaypoints(one, Grid());
+            if (CareerDice.For(seed, MissionGenerator.WaypointsStream).Unit(0) >= tunes.WaypointPatrolChance)
+            {
+                // Not rolled: the generated spec itself, so a patrol without waypoints keeps every draw.
+                Assert.Same(one, spec);
+                continue;
+            }
+
+            rolled++;
+            routed += spec.Waypoints.Count > 0 ? 1 : 0;
+        }
+
+        Assert.InRange((double)rolled / Seeds, tunes.WaypointPatrolChance - 0.06, tunes.WaypointPatrolChance + 0.06);
+        Assert.True(routed >= rolled * 0.9, $"{routed} of {rolled} rolled patrols found a route on the open grid");
+    }
+
+    [Fact]
+    public void WithWaypoints_LaysItsLegsAheadOfTheLaunch_AndMeetsTheSameFirstWaveOnThem()
+    {
+        var tunes = CareerTunes.Default;
+        var grid = Grid();
+        var points = grid.Routes.SelectMany(r => r.Points).ToHashSet();
+        int legs = 0;
+        for (ulong seed = 1; seed <= Seeds; seed++)
+        {
+            var one = MissionGenerator.Generate(Contract(JobType.Patrol, 4, seed), grid, 1)!;
+            var spec = MissionGenerator.WithWaypoints(one, grid);
+            var route = spec.Waypoints;
+            if (route.Count == 0)
+            {
+                continue;
+            }
+
+            // Each waypoint its own primary, in order, before the patrol's own objectives.
+            int n = route.Count;
+            Assert.InRange(n, tunes.PatrolWaypoints.Min, tunes.PatrolWaypoints.Max);
+            Assert.Equal(Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).Concat(one.Objectives), spec.Objectives);
+
+            // Each a catalogue route's point, so inside the world; each leg its tuned length, out of the launch's bubble and tail cone, the first ahead.
+            float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
+            var forward = new Vector3(-MathF.Sin(h), 0f, -MathF.Cos(h));
+            Assert.True((route[0] - spec.PlayerStart).Dot(forward) > 0f,$"seed {seed}'s first waypoint lies ahead of the launch");
+            for (int k = 0; k < n; k++)
+            {
+                Assert.Contains(points, p => p.X == route[k].X && p.Z == route[k].Z);
+                float leg = MathF.Sqrt(Flat(route[k].X, route[k].Z, k == 0 ? spec.PlayerStart : route[k - 1]));
+                Assert.InRange(leg, tunes.PatrolLeg.Min, tunes.PatrolLeg.Max);
+                var off = new Vector3(route[k].X - spec.PlayerStart.X, 0f, route[k].Z - spec.PlayerStart.Z);
+                Assert.True(off.Length() >= tunes.SpawnClearance, $"seed {seed} waypoint {k + 1} stands clear of the launch");
+                Assert.False(off.Length() < tunes.TailConeDistance && -off.Dot(forward) > off.Length() * MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg)),
+                    $"seed {seed} waypoint {k + 1} stands out of the tail cone");
+            }
+
+            // The same planes, values and reserve: only the first wave's places, headings and legs move.
+            Assert.Equal((one.Budget, one.Spent), (spec.Budget, spec.Spent));
+            Assert.Equal(one.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)), spec.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)));
+            Assert.Equal(one.Enemies.Where(e => e.Wave != EnemyWave.Initial), spec.Enemies.Where(e => e.Wave != EnemyWave.Initial));
+            Assert.Equal((one.Centre, one.PlayerStart, one.PlayerHeadingDeg), (spec.Centre, spec.PlayerStart, spec.PlayerHeadingDeg));
+
+            // Each group on its own leg, in bought order, the earlier legs the larger; the first leg's live group clear of the launch.
+            var first = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
+            Assert.Equal(first.Select(e => e.Leg).Order(), first.Select(e => e.Leg));
+            Assert.All(first, e => Assert.InRange(e.Leg, 0, n - 1));
+            Assert.All(first, e => Assert.Null(e.Route));
+            foreach (var e in first)
+            {
+                var from = e.Leg == 0 ? spec.PlayerStart : route[e.Leg - 1];
+                var dir = new Vector3(route[e.Leg].X - from.X, 0f, route[e.Leg].Z - from.Z);
+                var at = new Vector3(e.Position.X - from.X, 0f, e.Position.Z - from.Z);
+                float along = at.Dot(dir.Normalized()), across = MathF.Abs(at.Dot(new Vector3(-dir.Z, 0f, dir.X).Normalized()));
+                Assert.True(along > 0f && along <= dir.Length() + 1f && across <= 200f * first.Count(f => f.Leg == e.Leg) / 2f,
+                    $"seed {seed}'s plane on leg {e.Leg + 1} stands on it: {along:0} m along, {across:0} m across");
+            }
+
+            Assert.All(first.Where(e => e.Leg == 0), e => Assert.True(MathF.Sqrt(Flat(e.Position.X, e.Position.Z, spec.PlayerStart)) >= tunes.SpawnClearance - 1f));
+            legs += n;
+        }
+
+        Assert.True(legs > 100, $"{legs} legs checked");
+    }
+
+    [Fact]
+    public void WithWaypoints_LeavesOtherJobs_AndAPatrolWithNoRoom_AsGenerated()
+    {
+        // One net's points within a kilometre: no leg can run far enough.
+        var tight = SiteCatalogue.Build(new[]
+        {
+            new AiNet
+            {
+                Id = 1,
+                Name = "Tight",
+                Nodes = Enumerable.Range(0, 6).Select(i => new AiNetNode(new Vector3(i * 150f, 400f, 0f), new float[0])).ToList(),
+                Edges = Enumerable.Range(0, 5).Select(i => (i, i + 1)).ToList(),
+            },
+        }, new SpawnPoint[0], new ZeppelinSite[0]);
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            foreach (var job in new[] { JobType.Strike, JobType.Bounty })
+            {
+                var other = MissionGenerator.Generate(Contract(job, 3, seed), Grid(), 1)!;
+                Assert.Same(other, MissionGenerator.WithWaypoints(other, Grid()));
+            }
+
+            var patrol = MissionGenerator.Generate(Contract(JobType.Patrol, 3, seed), tight, 1)!;
+            Assert.Same(patrol, MissionGenerator.WithWaypoints(patrol, tight));
+        }
+    }
+
+    [ExtractedDataFact]
+    public void ThePinnedSuitePatrols_FlyNoWaypoints_AndTheWaypointSeed_FliesThreeOnHawaii()
+    {
+        var harvested = CareerLandSites.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json"))
+            .OnLand("C3", CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
+
+        // CareerSuites' patrol, far, third-party and ambush seeds, and the weather suite's contract seed.
+        foreach (ulong careerSeed in new ulong[] { 14136, 10, 656, 46 })
+        {
+            var offer = ContractBoard.FirstOffer(careerSeed);
+            Assert.Equal(JobType.Patrol, offer.Job);
+            Assert.Empty(CareerSorties.Generate("C3", offer, harvested, 1)!.Waypoints);
+        }
+
+        Assert.True(CareerDice.For(3, MissionGenerator.WaypointsStream).Unit(0) >= CareerTunes.Default.WaypointPatrolChance);
+
+        var patrol = ContractBoard.FirstOffer(179);
+        var spec = CareerSorties.Generate("C3", patrol, harvested, 1)!;
+        Assert.Equal(("C3", JobType.Patrol, 2), (patrol.Chapter, patrol.Job, patrol.Threat));
+        Assert.Null(spec.Zeppelin);
+        Assert.Equal(3, spec.Waypoints.Count);
+        Assert.Equal(new[] { 2, 1, 1 },Enumerable.Range(0, 3).Select(k => spec.Enemies.Count(e => e.Wave == EnemyWave.Initial && e.Leg == k)));
+    }
+
     private static Contract Contract(JobType job, int threat, ulong seed) =>
         new(1, job, EmployerKind.Militia, threat, 1000, 0, 5, seed);
 

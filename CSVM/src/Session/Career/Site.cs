@@ -70,6 +70,9 @@ internal sealed class Site
     // The way out's category, the campaign's own fly-over label.
     private const string FlyOverLabel = "MSG_OBJ_FLYOVER";
 
+    // A waypoint patrol's next waypoint, one key whose marker moves on as each is reached.
+    private const string WaypointSite = "career_waypoint";
+
     private readonly CareerDirector _director;
     private readonly SessionSpec _session;
     private readonly IReadOnlySet<FlightController> _down;
@@ -103,6 +106,9 @@ internal sealed class Site
     // A co-op guest's word that its host's captain boarded the prize, whose capture the guest never builds.
     private bool _boarded;
 
+    // The waypoint the first pane's plane last had selected, so each next one is selected once.
+    private int _waypointMarked = -1;
+
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
     /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
     /// <paramref name="post"/> a line on every pane's HUD.</summary>
@@ -129,6 +135,9 @@ internal sealed class Site
 
     /// <summary>Whether the prize has struck its colours (B13).</summary>
     internal bool Surrendered => _surrendered;
+
+    /// <summary>How many of the mission's waypoints the gang has reached, in order; a guest's is its host's word.</summary>
+    internal int Reached { get; private set; }
 
     /// <summary>Whether a boarding plane rides the transport's crane on the docking film. Read by the suites.</summary>
     internal bool OnTheCrane => _docking != null;
@@ -257,7 +266,7 @@ internal sealed class Site
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
     /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
     /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
-    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open.</summary>
+    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol its next waypoint.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -278,6 +287,11 @@ internal sealed class Site
 
         // A win with no hookup ends at the map's edge, marked once it opens.
         keys.Add(CareerDirector.ExitSite);
+        var route = _director.Mission.Waypoints;
+        if (route.Count > 0)
+        {
+            keys.Add(WaypointSite);
+        }
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
         string dock = messages.Get(DockLabel);
@@ -295,7 +309,10 @@ internal sealed class Site
                             : key == CareerDirector.ExitSite
                                 ? new SiteSide(AimAssist.PlayerTeam, "Way Out", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
                                     Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
-                                : null,
+                                : key == WaypointSite
+                                    ? new SiteSide(AimAssist.PlayerTeam, $"Waypoint {Math.Min(Reached, route.Count - 1) + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
+                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: route[Math.Min(Reached, route.Count - 1)])
+                                    : null,
         };
     }
 
@@ -311,6 +328,7 @@ internal sealed class Site
         ObjectiveKind.CaptureCargo => _capture != null && _docking == null,
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
         ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
+        ObjectiveKind.ReachWaypoint => Reached > objective.Site,
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -433,11 +451,34 @@ internal sealed class Site
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
     }
 
-    /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61).</summary>
-    internal void Follow(bool struck, bool boarded)
+    /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61). Its route has the host's waypoints reached.</summary>
+    internal void Follow(bool struck, bool boarded, int reached)
     {
         _surrendered = struck;
         _boarded = boarded;
+        Reached = reached;
+    }
+
+    /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
+    /// it on the ground plane, the earlier ones first.</summary>
+    internal void StepRoute(IEnumerable<FlightController> gang)
+    {
+        var route = _director.Mission.Waypoints;
+        float radius = CareerTunes.Default.WaypointRadius;
+        while (Reached < route.Count && gang.Any(a => a.InPlay && new Vector2(a.WorldPosition.X - route[Reached].X, a.WorldPosition.Z - route[Reached].Z).Length() <= radius))
+        {
+            Log.Info("core", $"career: waypoint {Reached + 1} of {route.Count} reached after {_elapsed():0.0} s");
+            Reached++;
+        }
+    }
+
+    /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>
+    internal void MarkWaypoint(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (_waypointMarked != Reached && Reached < _director.Mission.Waypoints.Count && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(WaypointSite) == true)
+        {
+            _waypointMarked = Reached;
+        }
     }
 
     /// <summary>The boarding point selected for the first pane's plane once its target pool offers it, while it is open.</summary>

@@ -862,6 +862,20 @@ public sealed record CareerTunes
 
     public float SiteReach { get; init; } = 6000f;
 
+    /// <summary>TUNE. The share of patrols flown along waypoints (<see cref="MissionGenerator.WithWaypoints"/>), how many a route
+    /// names, and each leg's length in metres. Provisional, the user to confirm.</summary>
+    public double WaypointPatrolChance { get; init; } = 0.5;
+
+    public (int Min, int Max) PatrolWaypoints { get; init; } = (3, 4);
+
+    public (float Min, float Max) PatrolLeg { get; init; } = (2000f, 4000f);
+
+    /// <summary>TUNE. How far along its leg, as a share of the leg, a waypoint patrol's group waits.</summary>
+    public float LegPlace { get; init; } = 0.75f;
+
+    /// <summary>TUNE. How near, in metres on the ground plane, a gang plane flies to a waypoint to reach it.</summary>
+    public float WaypointRadius { get; init; } = 500f;
+
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
 

@@ -117,10 +117,10 @@ public static class CareerSorties
         _ => true,
     };
 
-    /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
-    /// catalogue, or null where that world cannot place it. A world with no strike target model offers no ground
-    /// site, and one with no flak gun buys no flak. A strike may name several (<see cref="MissionGenerator.WithSites"/>). A sortie <see cref="NearMooring"/> the world's mooring, never a
-    /// duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
+    /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s catalogue, or null where that world cannot place it.
+    /// A world with no strike target model offers no ground site, and one with no flak gun buys no flak. A strike may name several
+    /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
+    /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
     /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
     public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null,
@@ -133,7 +133,7 @@ public static class CareerSorties
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
-            ? MissionGenerator.WithSites(one, catalogue, tunes)
+            ? MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
@@ -147,7 +147,7 @@ public static class CareerSorties
 
     /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
     /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
-    /// every target and the first wave's starts. The reserve flies in to the centre. The radius
+    /// every target, the first wave and every waypoint. The reserve flies in to the centre. The radius
     /// defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
     public static bool NearMooring(MissionSpec mission, Vector3 mooring, float? radius = null)
     {
@@ -155,6 +155,7 @@ public static class CareerSorties
         float within = radius ?? CareerTunes.Default.MooringRadius;
         return mission.Targets.Select(t => new Vector2(t.X, t.Z))
             .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => new Vector2(e.Position.X, e.Position.Z)))
+            .Concat(mission.Waypoints.Select(w => new Vector2(w.X, w.Z)))
             .Append(new Vector2(mission.Centre.X, mission.Centre.Z))
             .All(p => p.DistanceTo(new Vector2(mooring.X, mooring.Z)) <= within);
     }
