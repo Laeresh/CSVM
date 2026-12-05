@@ -150,9 +150,9 @@ public class CareerTravelTests
     }
 
     [Theory]
-    [InlineData(1, 0, 0.15)]
-    [InlineData(3, 0, 0.25)]
-    [InlineData(3, 5, 0.20)]
+    [InlineData(1, 0, 0.075)]
+    [InlineData(3, 0, 0.125)]
+    [InlineData(3, 5, 0.075)]
     public void TheAmbushOdds_OverManySeeds_MatchTheFloorAndTheNavigator(int floor, int navigator, double chance)
     {
         var tunes = CareerTunes.Default;
@@ -176,7 +176,8 @@ public class CareerTravelTests
     public void APendingAmbush_SurvivesTheStore_AndBlocksAcceptTravelAndTheSkip()
     {
         var manhattan = CareerPorts.Of("manhattan")!;
-        ulong seed = Enumerable.Range(0, 1000).Select(s => (ulong)s).First(s => CareerTravel.Ambushed(s, 0, manhattan, 0.25));
+        double chance = CareerTravel.AmbushChance(3, 0, CareerTunes.Default);
+        ulong seed = Enumerable.Range(0, 1000).Select(s => (ulong)s).First(s => CareerTravel.Ambushed(s, 0, manhattan, chance));
         var state = Gang(cash: 100_000, seed: seed);
 
         var trip = state.Travel("manhattan");
@@ -185,9 +186,11 @@ public class CareerTravelTests
 
         string text = CareerStore.Serialize(state);
         Assert.Equal("manhattan", JsonNode.Parse(text)!["defence"]!.GetValue<string>());
+        Assert.Equal(0, JsonNode.Parse(text)!["ambushDay"]!.GetValue<int>());
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.Same(manhattan, loaded.Jobs.PendingDefence);
+        Assert.Equal(0, loaded.Voyage.LastAmbushDay);
 
         int day = loaded.Day;
         Assert.Null(loaded.Jobs.Accept(loaded.Voyage.Board.Offers[0].Id));
@@ -207,15 +210,126 @@ public class CareerTravelTests
     public void ATripWithoutAnAmbush_LeavesNoDefence_AndAnUnknownDefencePortDoesNotLoad()
     {
         var manhattan = CareerPorts.Of("manhattan")!;
-        ulong seed = Enumerable.Range(0, 1000).Select(s => (ulong)s).First(s => !CareerTravel.Ambushed(s, 0, manhattan, 0.25));
+        ulong seed = Enumerable.Range(0, 1000).Select(s => (ulong)s).First(s => !CareerTravel.Ambushed(s, 0, manhattan, CareerTravel.AmbushChance(3, 0, CareerTunes.Default)));
         var state = Gang(cash: 100_000, seed: seed);
 
         Assert.False(state.Travel("manhattan").Ambush);
         Assert.Null(state.Jobs.PendingDefence);
 
+        // An older save, or one never ambushed, reads no last ambush, so no cooldown runs.
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
+        Assert.False(json.ContainsKey("ambushDay"));
+        Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.Voyage.LastAmbushDay);
         json["defence"] = "atlantis";
         Assert.Null(CareerStore.Deserialize(json.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void TheRaidersRate_OverManyCareers_IsTheHalvedBasePlusEachHostileGangsShare(int hostile)
+    {
+        var tunes = CareerTunes.Default;
+        var gangs = Factions.Shipped.All.Where(f => f.Kind == FactionKind.PirateGang).ToList();
+        Assert.Equal(4, gangs.Count);
+        double chance = CareerTravel.AmbushChance(1, 0, tunes, hostile);
+        Assert.Equal(0.075 + (0.05 * hostile), chance, 9);
+
+        // The rate over many careers' first trips, on the roll's own keyed stream.
+        var neahBay = CareerPorts.Of("neah-bay")!;
+        int hits = Enumerable.Range(0, 20_000).Count(s => CareerTravel.Ambushed((ulong)s, 0, neahBay, chance));
+        Assert.InRange(hits / 20_000.0, chance - 0.01, chance + 0.01);
+
+        // A career's roll is that one, its hostile gangs counted from the standing.
+        for (ulong seed = 0; seed < 40; seed++)
+        {
+            var state = Gang(cash: 100_000, seed: seed);
+            foreach (var gang in gangs.Take(hostile))
+            {
+                state.Standing.Change(gang.Id, tunes.StandingTierFloors[tunes.AmbushHostileTier] - 1);
+            }
+
+            Assert.Equal(hostile, state.Voyage.HostileGangs);
+            foreach (var to in CareerPorts.All)
+            {
+                state.Voyage.LastAmbushDay = null;
+                double odds = CareerTravel.AmbushChance(tunes.ThreatFloorOf(to.Region), 0, tunes, hostile);
+                Assert.Equal(CareerTravel.Ambushed(seed, 0, to, odds), state.Voyage.Ambushes(to, 0));
+            }
+        }
+    }
+
+    [Fact]
+    public void AGangOnlyDisliked_IsHostile_ANeutralOneIsNot()
+    {
+        var state = Gang();
+        state.Standing.Change("black-hat", -25);
+        Assert.Equal(0, state.Voyage.HostileGangs);
+        state.Standing.Change("black-hat", -1);
+        state.Standing.Change("british", -100);
+        Assert.Equal(1, state.Voyage.HostileGangs);
+    }
+
+    [Fact]
+    public void OverManyCareers_NoTwoTripAmbushesFallInsideTheCooldown_ThoughTheRollWouldHaveHit()
+    {
+        var tunes = new CareerTunes { StartingCash = 10_000_000, EventChances = CareerTunes.Quiet.EventChances, LegendsOn = false };
+        var gangs = Factions.Shipped.All.Where(f => f.Kind == FactionKind.PirateGang).ToList();
+        int ambushes = 0, held = 0;
+        for (ulong seed = 0; seed < 15; seed++)
+        {
+            var state = CareerState.New("Cooldown Gang", seed, new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1 } }, tunes);
+            gangs.ForEach(g => state.Standing.Change(g.Id, -100));
+            Assert.True(state.Voyage.MoorAt("hollywood"));
+            int? last = null;
+            for (int i = 0; i < 30; i++)
+            {
+                var to = CareerPorts.Of(i % 2 == 0 ? "neah-bay" : "hollywood")!;
+                int day = state.Day;
+                var trip = state.Travel(to.Id);
+                Assert.Null(trip.Refusal);
+                if (last is { } l && day - l < tunes.AmbushCooldownDays)
+                {
+                    Assert.False(trip.Ambush, $"seed {seed}: ambushed on day {day}, {day - l} days after the last");
+                    held += CareerTravel.Ambushed(seed, day, to, CareerTravel.AmbushChance(tunes.ThreatFloorOf(to.Region), 0, tunes, 4)) ? 1 : 0;
+                }
+
+                if (trip.Ambush)
+                {
+                    (last, ambushes) = (day, ambushes + 1);
+                    Assert.Equal(day, state.Voyage.LastAmbushDay);
+                    state.Jobs.PendingDefence = null;
+                }
+            }
+        }
+
+        Assert.True(ambushes > 15 && held > 5,$"{ambushes} ambushes, {held} rolls the cooldown held off");
+    }
+
+    [Fact]
+    public void TheHuntersRoll_StandsOutsideTheCooldown_AndStartsNone()
+    {
+        var haven = CareerPorts.Of("sky-haven")!;
+        int hunted = 0;
+        for (ulong seed = 0; seed < 100; seed++)
+        {
+            var state = Gang(cash: 100_000, seed: seed);
+            state.Notoriety.Heat = Heat.ClosedLine;
+            state.Notoriety.HeatRegion = haven.Region;
+            state.Voyage.LastAmbushDay = state.Day;
+            bool expected = Heat.Hunted(seed, state.Day, haven, state.Tunes);
+            hunted += expected ? 1 : 0;
+            Assert.Equal(expected, state.Voyage.Ambushes(haven, 0));
+            Assert.Equal(state.Day, state.Voyage.LastAmbushDay);
+
+            state.Voyage.LastAmbushDay = null;
+            bool raiders = CareerTravel.Ambushed(seed, state.Day, haven, CareerTravel.AmbushChance(state.Tunes.ThreatFloorOf(haven.Region), 0, state.Tunes));
+            Assert.Equal(raiders || expected, state.Voyage.Ambushes(haven, 0));
+            Assert.Equal(raiders ? state.Day : (int?)null, state.Voyage.LastAmbushDay);
+        }
+
+        Assert.InRange(hunted, 5, 95);
     }
 
     private static CareerState Gang(int cash = 6000, ulong seed = Seed)

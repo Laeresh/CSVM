@@ -192,6 +192,12 @@ public sealed class CareerStore
                 }
             }
 
+            // B11: optional, written only once raiders have ambushed a trip; a file without it has no cooldown running.
+            if (state.Voyage.LastAmbushDay is { } ambushDay)
+            {
+                w.WriteNumber("ambushDay", ambushDay);
+            }
+
             // Optional, written only when set: a file without them has no debt warning and is not finished.
             if (state.Jobs.MissedInstalment > 0)
             {
@@ -510,6 +516,7 @@ public sealed class CareerStore
                 state.Jobs.PendingDefenceKind = root.TryGetProperty("defenceKind", out var kind) ? Enum.Parse<DefenceKind>(kind.GetString() ?? string.Empty) : DefenceKind.Ambush;
             }
 
+            state.Voyage.LastAmbushDay = root.TryGetProperty("ambushDay", out var ambushDay) ? ambushDay.GetInt32() : null;
             state.Jobs.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
             state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
             state.CaptainKilled = root.TryGetProperty("captainKilled", out var killed) && killed.GetBoolean();

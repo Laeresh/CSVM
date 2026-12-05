@@ -576,11 +576,22 @@ public sealed record CareerTunes
     /// <summary>Fuel a trip's day costs at engines level 1, charged once at departure.</summary>
     public int FuelPerDay { get; init; } = 200;
 
-    /// <summary>A trip's ambush chance to a threat floor 1 region (zeppelin-travel decision 16).</summary>
-    public double AmbushChance { get; init; } = 0.15;
+    /// <summary>A trip's ambush chance to a threat floor 1 region, half zeppelin-travel decision 16's 15 % (#502).</summary>
+    public double AmbushChance { get; init; } = 0.075;
 
-    /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 25 %.</summary>
-    public double AmbushChancePerThreatFloor { get; init; } = 0.05;
+    /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 12.5 %.</summary>
+    public double AmbushChancePerThreatFloor { get; init; } = 0.025;
+
+    /// <summary>TUNE. The ambush chance each pirate gang at or below <see cref="AmbushHostileTier"/> adds (#502), so all four
+    /// hostile lift a floor 1 trip to 27.5 %. Orchestrator default, open to the user.</summary>
+    public double AmbushChancePerHostileGang { get; init; } = 0.05;
+
+    /// <summary>TUNE. The highest <see cref="Standing.Tier"/> a pirate gang counts as hostile at: 1, disliked (below -25) or
+    /// hated. Orchestrator default, open to the user.</summary>
+    public int AmbushHostileTier { get; init; } = 1;
+
+    /// <summary>The days after a trip's raiders ambush it in which no other trip's raiders roll (#502). The law's hunters roll regardless.</summary>
+    public int AmbushCooldownDays { get; init; } = 14;
 
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;

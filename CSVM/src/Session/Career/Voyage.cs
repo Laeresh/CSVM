@@ -39,6 +39,13 @@ public sealed class Voyage
     /// <summary>The moored port's board.</summary>
     public ContractBoard Board => _moored.Board;
 
+    /// <summary>The departure day of the last trip raiders ambushed, null before any. No raiders roll within
+    /// <see cref="CareerTunes.AmbushCooldownDays"/> of it; the law's hunters neither wait for it nor set it.</summary>
+    public int? LastAmbushDay { get; internal set; }
+
+    /// <summary>The pirate gangs whose standing is at or below <see cref="CareerTunes.AmbushHostileTier"/>, each adding its share to a trip's raiders.</summary>
+    public int HostileGangs => Factions.Shipped.All.Count(f => f.Kind == FactionKind.PirateGang && _career.Standing.TierOf(f.Id, _career.Tunes) <= _career.Tunes.AmbushHostileTier);
+
     /// <summary>The remembered state of the port with <paramref name="portId"/>, or null.</summary>
     public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
 
@@ -85,12 +92,15 @@ public sealed class Voyage
         return true;
     }
 
-    /// <summary>Whether a trip to <paramref name="to"/> leaving today is ambushed. Raiders roll at the destination's
-    /// threat floor less the navigator's cut, plus <paramref name="rise"/>. A trip into the hunted region also rolls the law's hunters.</summary>
+    /// <summary>Whether a trip to <paramref name="to"/> leaving today is ambushed. Out of the cooldown, raiders roll at the
+    /// destination's threat floor and the hostile gangs' shares, less the navigator's cut, plus <paramref name="rise"/>.
+    /// A trip into the hunted region also rolls the law's hunters.</summary>
     internal bool Ambushes(Port to, double rise)
     {
         var c = _career;
-        return CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.Hands.NavigatorAmbushCut, c.Tunes) + rise)
-            || (to.Region == c.Notoriety.HuntedRegion && HeatRules.Hunted(c.Seed, c.Day, to, c.Tunes));
+        bool raiders = !(LastAmbushDay is { } last && c.Day - last < c.Tunes.AmbushCooldownDays)
+            && CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.Hands.NavigatorAmbushCut, c.Tunes, HostileGangs) + rise);
+        LastAmbushDay = raiders ? c.Day : LastAmbushDay;
+        return raiders || (to.Region == c.Notoriety.HuntedRegion && HeatRules.Hunted(c.Seed, c.Day, to, c.Tunes));
     }
 }

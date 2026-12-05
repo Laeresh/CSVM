@@ -354,6 +354,10 @@ air, every raider down wins it, the captain down loses it, and the wrecks sink, 
 An ambush on a trip into a region whose ports fly a generated biome (the Hollywood region's desert,
 the Colorado region's plains) is met on the way in the same way, over a generated world of that biome
 drawn by its seed. Northwest and Manhattan, with no biome, keep the ambush at the mooring.
+A trip's raiders strike at 7.5 % into a threat floor 1 region plus 2.5 % per floor point, plus 5 % for
+each pirate gang that dislikes or hates the gang, less the navigator's cut. After their ambush, no
+trip's raiders strike for 14 days. The law's hunters on a trip into the hunted region roll apart from
+both (#502).
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the

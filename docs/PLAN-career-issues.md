@@ -78,7 +78,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, travel and standing
 
-11. ☐ Trip ambush rules: a cooldown and hostile gangs (#502)
+11. ☑ Trip ambush rules: a cooldown and hostile gangs (#502)
 12. ☐ A trader's markup on planes (#503)
 13. ☐ Abandoning a contract costs standing (#504)
 14. ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
@@ -264,7 +264,26 @@ settled page.
 
 # Wave B, travel and standing
 
-## B11 ☐ Trip ambush rules: a cooldown and hostile gangs (#502)
+## B11 ☑ Trip ambush rules: a cooldown and hostile gangs (#502)
+
+**Landed.** The issue held: `Voyage.Ambushes` rolled every trip at `AmbushChance` 0.15 plus 0.05 per floor point, with no
+memory of the last ambush and no standing term. The base is halved in the tunes (`AmbushChance` 0.075,
+`AmbushChancePerThreatFloor` 0.025, so Manhattan's floor 3 runs 12.5 %). `CareerTravel.AmbushChance` takes a count of
+hostile gangs and adds `AmbushChancePerHostileGang` 0.05 each, before the navigator's cut; `Voyage.HostileGangs`
+counts the pirate gangs whose standing tier is at or below `AmbushHostileTier` 1 (disliked, below -25, or hated). The
+share and the tier are orchestrator defaults, open to the user: with all four gangs hostile a floor 1 trip runs
+27.5 %. The raiders skip their roll within `AmbushCooldownDays` 14 of `Voyage.LastAmbushDay`, the departure day of
+their last ambush, which a raider ambush sets (a Legends-held one included). The hunters' `Heat.Hunted` roll stays
+outside it: it neither waits for the cooldown nor starts one (Decisions row 6). The roll stays on its `ambush-<port>`
+stream keyed by the day, so a skipped roll moves no other draw. The save writes the root's optional `ambushDay`; an
+older file reads none. A side effect for the user: the navigator's one point a skill now takes a larger share of the
+halved base, so a skill 8 or better navigator makes a floor 1 trip with no hostile gang ambush-free. Files:
+`CareerTunes.cs`, `CareerTravel.cs`, `Voyage.cs`, `CareerStore.cs`, `CSVM.Tests/CareerTravelTests.cs`,
+`docs/architecture/Session.md`, `docs/career-mode.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Trip ambushes follow Decisions row 1: a 2-week cooldown, the base chance halved, each
 hostile pirate gang adding its share.
