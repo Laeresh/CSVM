@@ -124,6 +124,8 @@ internal sealed class SkyStage
     {
         // A global outlives its session: only a biome's own sky with a mist sets it again.
         RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, BiomeSky.NoMistGround);
         if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
@@ -255,7 +257,14 @@ internal sealed class SkyStage
             if (mist.Z > 0f)
             {
                 RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, mist);
-                Log.Info("world", $"sky state: valley mist to {mist.X:0} m, thinning over {mist.Y:0} m, sight {3f / mist.Z:0} m, its top wandering {mist.W:0} m");
+                var floor = BiomeSky.MistFloor(weather.Mission!, state.Gamez?.Generated?.Lines?.River);
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, floor);
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                var (ground, rect) = BiomeSky.MistGround(state.Gamez!.Generated!);
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, ground);
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundRectParam, rect);
+                Log.Info("world", $"sky state: the mist's smoothed ground, {ground.GetWidth()} texels a side over {BiomeSky.MistGroundRadius:0} m, in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
+                Log.Info("world", $"sky state: valley mist to {mist.X:0} m, thinning over {mist.Y:0} m, sight {3f / mist.Z:0} m, its top wandering {mist.W:0} m, a floor layer to {floor.X:0} m {floor.Z:0.#} times as dense at the river");
             }
         }
         else

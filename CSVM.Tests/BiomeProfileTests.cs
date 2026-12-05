@@ -219,7 +219,22 @@ public class BiomeProfileTests
             var mist = BiomeSky.Mist(weather, river);
             Assert.Equal(weather.ValleyMist is { } m ? new Vector4(120f + m.X, m.Y, 3f / m.Z, m.W) : Vector4.Zero, mist);
             Assert.Equal(Vector4.Zero, BiomeSky.Mist(weather, null));
+            // The mist's floor layer thickens from its top over the same median level down to the river.
+            var floor = weather.ValleyMistFloor;
+            Assert.Equal(state == "mist", floor.Y > 0f);
+            Assert.Equal(floor.Y > 0f ? new Vector4(120f + floor.X, floor.X, floor.Y, 0f) : Vector4.Zero, BiomeSky.MistFloor(weather, river));
+            Assert.Equal(Vector4.Zero, BiomeSky.MistFloor(weather, null));
         }
+
+        // The mist's smoothed ground keeps a level ground level and softens a cliff into a ramp whose width the radius sets.
+        var level = BiomeSky.SmoothGround((x, z) => 50f, Vector2.Zero, 512f, 32f, 96f, out int side);
+        Assert.Equal(32, side);
+        Assert.All(level, h => Assert.Equal(50f, h, 3));
+        var cliff = BiomeSky.SmoothGround((x, z) => x < 0f ? 0f : 100f, Vector2.Zero, 512f, 32f, 96f, out _);
+        var row = cliff.Take(side).ToArray();
+        Assert.Equal(0f, row[0], 3);
+        Assert.Equal(100f, row[^1], 3);
+        Assert.True(row.Zip(row.Skip(1)).All(p => p.Second >= p.First) && row[15] > 10f && row[16] < 90f);
 
         Assert.Equal("mist", SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=MIST" }).World.Sky);
         Assert.Equal("afternoon", SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=fog" }).World.Sky);

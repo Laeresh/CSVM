@@ -129,6 +129,7 @@ sky in this plan.
 | 61 | The mist's verdict after the floor layer | **Passed, then taken back.** "Looking at the last picture there are clearly triangles visible that is not visible without fog. in the river, and on the left side of the image there is a hard nearly vertical line in the fog", and "is the fog grid based? that could create those lines". The mist share must depend on the pixel's place alone |
 | 62 | The red light under a firing flak battery in Enhanced | **Tone it down now.** A rocket's in-flight light fades in over the distance it has flown, so it does not flood the gun it leaves; chapter AA guns take the same change |
 | 63 | The brown and pale blades on flat ground | **Add an item (C27) and look in the other biomes too.** "i've seen such streaks too perhaps its a general problem" |
+| 64 | The mist after the smoothed ground (round 4) | **Land it, keep fixing Original.** Enhanced reads clean; under original graphics the vertical edge and the wedges at a hill's foot remain and stay in work |
 
 ## ⚠ Read this before implementing anything
 
@@ -1282,7 +1283,7 @@ what the edge draws.
 
 ## D10 ◐ Morning valley mist, and the sortie's roll
 
-**Landed, the user's verdict owed.** The biome has a second sky state, `mist`: a sun 9 degrees up,
+**Landed, open on the user's verdict (decision 64).** The biome has a second sky state, `mist`: a sun 9 degrees up,
 white mist lying in the valley floors with the crests clear, and smoke rising through its top.
 - **The mist is the fog's own function.** Every fogged surface in both graphics modes calls
   `csky_fog_amount` in `csky_atmosphere.gdshaderinc`, so the mist is a second term there and no new
@@ -1290,9 +1291,19 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
   wanders), zero by default, under which the function returns the haze unchanged. The mist's density
   is integrated in closed form along the sight line, full below the thinning band and none above the
   top, and two octaves of noise make the top wander.
-- **The weather key.** `VALLEY_MIST [top over the river, thinning depth, sight distance, wander]`
-  in a state's weather file, read into `WeatherState.ValleyMist`. `appalachia_mist_weather.zrd.json`
-  sets `[60, 40, 260, 20]`. No other file names the key.
+- **The weather key.** `VALLEY_MIST [top over the river, thinning depth, sight distance, wander,
+  floor layer's top over the river, floor layer's density]` in a state's weather file, read into
+  `WeatherState.ValleyMist` and `ValleyMistFloor`. `appalachia_mist_weather.zrd.json` sets
+  `[60, 40, 450, 20, 20, 2.5]` (decisions 56 and 59). No other file names the key.
+- **The floor layer.** A second ramp, 20 m deep and 2.5 times as dense at the river, lies on the
+  valley floor (`csky_mist_floor`), so the ground there whitens while the sight across the valley at
+  flying height keeps the mist's own distance.
+- **The mist reads a smoothed ground.** `BiomeSky.MistGround` bakes `Grid.HeightAt` once per world
+  into a texture of 32 m texels, blurred over 96 m (`csky_mist_ground`, folded over the border block
+  as the Grid is). A fragment within 4 m of the smoothed ground reads the smoothed height, and from 4
+  to 16 m above it a blend hands over to its true height, so a spoil heap and a tree still rise out
+  of the mist. The top's wander fades out below the full-density level, and the point the wander is
+  read at blends over 20 m each side of the eye's height.
 - **The top follows the world.** `BiomeSky.Mist` puts it at the median water level of the built
   world's river plus the key's height (252 m on seed 1). A world with no river gets no mist.
   `SkyStage.Build` writes zero at every build, since a shader global outlives its session.
@@ -1310,6 +1321,12 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
 - The world arm biases depth by scaling the view-space vertex toward the eye; under mist `fog_world`
   divides the bias back out, so layered ground surfaces read the mist at their own height.
 - The mist wears the haze's colour; there is no mist colour key. The cloud tune stays per biome.
+- Seen from above at a grazing angle the mist's share changes by about 0.4 for each metre of the end
+  point's height. Any height step therefore draws itself in the mist: a 64 m ground facet, a graded
+  flat's border, a river bed. That is why the mist reads the smoothed ground, and why a new surface
+  that sits a few metres off the ground on a straight outline will show in it.
+- No arm fogs per vertex and `fog_world` is continuous across every node and overlay edge; the
+  depth-bias division was checked and is not a cause of lines.
 - The mist's top is one level per world. The river falls about 30 m across a world, so the mist is
   about 30 m deeper downstream than upstream.
 - Nothing in the AI, the lanes or the weapons reads fog distance. The spyglass's range gate, the map
@@ -1318,33 +1335,30 @@ white mist lying in the valley floors with the crests clear, and smoke rising th
 - `CareerDirector` logs which sky a sortie flies; `ContractModifiers`, `CareerWeather`,
   `career_weather.json` and `MissionSpec.WeatherMission` are untouched.
 
-**Verified.** On the merged tree the default unit tier passes (10,174) with the release tier of the
-generated-world, forest, model, island, weather and career classes (31), and the engine suites
-`generated-models`, `career-zeppelin-heights`, `career-weather`, `career-weather-flown`, `fog-state` and
-`fog-per-view` with no engine error. Seven fixed `--det` frames are pixel-identical before and after
-with the mist off: C2, the Plains, the desert and the islands under original graphics, the islands under
-Enhanced, and this biome's afternoon at two poses under original graphics; its Enhanced afternoon frame
-stays within its run-to-run spread of one pixel. An opaque test mist turns every surface one flat colour
-in both graphics modes, which is the proof that no material fogs apart from the others.
+**Verified.** On the merged tree the default unit tier passes (10,199) and the engine suites
+`fog-state`, `fog-per-view`, `career-weather`, `career-weather-flown`, `generated-models` and
+`career-worlds` with no engine error. With the mist off, five fixed `--det` frames are pixel-identical
+before and after: the Plains, the desert and the islands and C2 under original graphics, and the islands
+under Enhanced. The fog share rendered alone (the fog colour forced black, then white, and the two frames
+differenced) shows the floor's panels, the 64 m facets and the river's wedge before the smoothed ground and
+none of them after, in both graphics modes. The ground texture costs about 0.1 ms at one valley pose on
+the desktop (4.73 and 4.78 ms against 4.64 and 4.66), and its bake 31 ms once per world.
 `ACareerSortieRollsTheBiomesOwnSky` holds that 400 contract seeds give both states about evenly and the
-same state for the same seed, and that a chapter and the other three biomes get none. A career sortie
-flown under `--sky=mist` for 3,600 frames logs its sky and no error.
+same state for the same seed, and that a chapter and the other three biomes get none.
 
 **Open.**
-- The user's verdict is not yet (decision 52): the mist is too strong, and the ground's rectangles seen
-  through it are very visible. Both are in work.
-- The morning light reads cool grey-blue; a warmer low sun on the crests was the goal's wording and
-  was not tuned for.
-- From above, the ground's own colour patches show through thin mist as faint rectangles, more under
-  original graphics.
-- The gap reads as a brighter notch on seed 2 toward the sun and weakly on seed 1.
+- Under original graphics a hard, nearly vertical edge and short wedges remain where the mist's top
+  meets a hill's foot: a straight ground facet stands in front of lower ground behind it and the mist
+  shows the step. Enhanced hides it under the forest. In work (decision 64).
+- Faint straight lines remain on the floor (the rail, bank lines near the camera).
 - The canopy's dither is a screen-door pattern over a narrow band of mist share; it was not judged in
   motion.
+- The morning light reads cool grey-blue; a warmer low sun on the crests was the goal's wording and
+  was not tuned for.
+- The gap reads as a brighter notch on seed 2 toward the sun and weakly on seed 1.
 - No AI flight ran inside the mist: the sortie flown starts above it.
-- Frame time is provisional (within 0.05 ms of the afternoon at two poses on a busy desktop); the
-  Deck is not measured (G20).
+- No frame covers the map edge with the smoothed ground; the Deck's cost is not measured (G20).
 - Not seen in motion, in splitscreen, on the Deck or in the headset.
-
 **Original approach (kept for reference).** Mist as a fog layer bounded in height, its top a little
 over the valley floor and under the crests, thinning upward. Add the biome's two states to the
 career's roll for a port with this biome, and a launch flag or lab control to pick a state by hand.

@@ -78,6 +78,10 @@ public sealed class WeatherState
     /// it thins over below that top. Z is the sight distance inside it, W how far the top wanders. Null in a shipped weather.json.</summary>
     public Vector4? ValleyMist { get; private set; }
 
+    /// <summary>The valley mist's floor layer, the key's optional fifth and sixth numbers. X is its top over the river, Y
+    /// its extra density at the river, a multiple of the mist's own. Zero adds none.</summary>
+    public Vector2 ValleyMistFloor { get; private set; }
+
     /// <summary>The cloud band's midpoint: the altitude the fully-opaque core is centred on
     /// (<see cref="WhiteoutAmount"/>) and the altitude the deck's ceiling/floor regime flips at
     /// (<c>WeatherRig.Tick</c>). One spelling for both, because the flip is unobservable
@@ -153,7 +157,12 @@ public sealed class WeatherState
             w.CloudLayer = (layerBottom, layerTop);
         w.Zenith = ParseColor(dict.List(ZenithKey));
         if (dict.List(ValleyMistKey) is { Count: >= 4 } mist && mist[0] is float top && mist[1] is float thin && mist[2] is float sight && mist[3] is float wander)
+        {
             w.ValleyMist = new Vector4(top, thin, sight, wander);
+            if (mist is { Count: >= 6 } && mist[4] is float floorTop && mist[5] is float floorGain)
+                w.ValleyMistFloor = new Vector2(floorTop, floorGain);
+        }
+
         if (dict.List("WIND") is { } wind)
         {
             w.WindStatic = Vec3After(wind, "STATIC_VELOCITY");
