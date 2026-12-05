@@ -2290,6 +2290,7 @@ public partial class GameSession : Node3D
         var padAssignment = _menuPads ?? Pads.AssignPads(_rigs.Count);
         // Ahead of the rigs, because the assembler hands both to the per-pane stunt board.
         _pauseState = new PauseState { Overlay = _wire.Link != null };
+        _worldRoot!.AddChild(new SessionSoundPause(this, _pauseState, _music));
         _boards = new SessionBoards(new SessionBoards.Inputs
         {
             Spec = _spec,

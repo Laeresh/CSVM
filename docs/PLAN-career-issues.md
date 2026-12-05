@@ -73,7 +73,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Co-op: the guest starts in its wingman slot, not on the captain (#479)
 2. ☑ A borrowed zeppelin shows one mesh per part on every mission (#469)
-3. ☐ The pause menu pauses the game's sound (#506)
+3. ☑ The pause menu pauses the game's sound (#506)
 4. ☐ The refit blueprint draws no stray frame on a colour change (#475)
 
 ### Wave B, travel and standing
@@ -192,7 +192,25 @@ no destroyed-state mesh is visible at the start; the C4 client defence capture b
 
 **⚠ Traps.** Do not fix C4's `cargozep2` alone: the issue asks for the generic fix.
 
-## A3 ☐ The pause menu pauses the game's sound (#506)
+## A3 ☑ The pause menu pauses the game's sound (#506)
+
+**Landed.** The issue held: the pause halted the sim clock, but only the own plane's engine, whine and
+rattle loops followed it (`FlightAudio.SetPaused`); every other player under the session (AI engines and
+guns, gun voices, one-shots, world emitters, the mission radio) and the mission's score played on.
+`Launch/SessionSoundPause.cs` follows `PauseState.Changed`: when the pause halts the clock (not a
+network overlay), it pauses every sounding `AudioStreamPlayer` and `AudioStreamPlayer3D` under the
+session in place and the process's `MusicPlayer`, and the resume takes back only what it paused. The
+menu's sounds play on `MenuAudioService`, outside the session, and are untouched. A network pause holds
+nothing. The score pauses too, since the mission cues it and its battle ramp follows the mission's
+combat (orchestrator default, open to the user). A results board's halt is unchanged. A side effect: the
+pause PREFERENCES Music row has no score to judge a level by while paused. Files:
+`CSVM/src/Launch/SessionSoundPause.cs` (new), `CSVM/src/Launch/GameSession.cs` (one line, the build),
+`CSVM/src/Flight/Airframe/FlightController.cs` (comment), `CSVM/src/Testing/NetSessionSuites.cs`
+(`net-pause-overlay` extended), `docs/architecture.md`, `docs/architecture/Launch.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Opening the pause menu over a paused game silences the game's sound until it resumes; the
 menu's own sounds play; in multiplayer, where the game runs on, its sound runs on.
