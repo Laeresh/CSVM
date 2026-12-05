@@ -525,6 +525,69 @@ internal static class CareerSuites
         }
     }
 
+    [Suite("career-crossing",
+        "an ambush on a Hawaii crossing flown the menu's way (C21): the first scratch gang ambushed on its trip from Kapuai to Hollywood "
+        + "takes the defence of no fee at Hollywood's threat floor over the open-sea world its seed draws, not Hollywood's. On C1C and C2B "
+        + "the built world's ground is water under the fight's middle, the start and every raider, and the middle lies beyond the mooring "
+        + "radius of the world's Pandora record. The flight starts in the air at the spec's start with no zeppelin of the gang's, every raider "
+        + "spawns, the second wave holds until half the first is down, and every raider down wins it, paying no fee and clearing the defence; "
+        + "the wrecks sink, so it leaves no salvage. A frame over the water is photographed for the user")]
+    internal static void CareerCrossing(TestContext ctx)
+    {
+        foreach (string sea in CareerSorties.OpenSeaWorlds)
+        {
+            ctx.RequireData(ctx.ChapterGamez(sea), $"{sea}'s world");
+        }
+
+        var tunes = CareerTunes.Default;
+        var stock = StockLoadouts.Load();
+        CareerState? state = null;
+        for (ulong seed = 0; seed < 500 && state == null; seed++)
+        {
+            var gang = CareerState.New("Crossing Gang", seed, tunes.StartingAirframes.Select((airframe, i) =>
+                CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
+            state = gang.Travel("hollywood").Ambush ? gang : null;
+        }
+
+        if (state?.Jobs.TakeDefence() is not { Job: JobType.Defence, Fee: 0, Generated: null } defence || state.Jobs.PendingDefenceKind != DefenceKind.Crossing)
+        {
+            ctx.Check(false, $"a gang ambushed on its crossing to Hollywood takes a defence of no fee at sea ({state?.Jobs.ActiveContract}, {state?.Jobs.PendingDefenceKind})");
+            return;
+        }
+
+        ctx.Check(CareerSorties.OpenSeaWorlds.Contains(defence.Chapter) && defence.Threat == tunes.ThreatFloorOf(CareerRegion.Hollywood),
+            $"career seed {state.Seed}'s crossing flies {defence.Chapter} at threat {defence.Threat}");
+        foreach (string sea in CareerSorties.OpenSeaWorlds)
+        {
+            var catalogue = CareerLandSites.Load().OnLand(sea, CareerSorties.HarvestSites(sea, ctx.Zrdr, ctx.ChapterZrdr(sea), ctx.Data.LoadMissionZrdr));
+            var mission = CareerSorties.Generate(sea, defence with { Chapter = sea }, catalogue, CareerSorties.SeedWingmen, defence: DefenceKind.Crossing);
+            ctx.WithPrivateWorld(sea, collision: true, world =>
+            {
+                var probe = WorldGroundProbe.ForScene(new GodotWorldQuery(world.Session.Root), world.Session.Builder.Scene);
+                var points = mission == null ? new List<Vector3>() : mission.Enemies.Select(e => e.Position).Prepend(mission.PlayerStart).Prepend(mission.Centre).ToList();
+                var dry = points.Where(p => probe.Sample(p.X, p.Z) is not { Water: true }).ToList();
+                float off = mission == null || catalogue.Mooring is not { } m ? 0f : new Vector2(mission.Centre.X - m.Position.X, mission.Centre.Z - m.Position.Z).Length();
+                ctx.Check(mission is { Zeppelin: null } && dry.Count == 0 && off > tunes.MooringRadius,
+                    $"{sea}: water under the middle, the start and {points.Count - 2} raiders ({string.Join(", ", dry.Select(p => $"({p.X:0},{p.Z:0})"))} dry), the middle {off:0} m from the Pandora record");
+            });
+        }
+
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
+        if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
+        {
+            ctx.Check(false, $"the gang makes a flight check order for the crossing: {refusal}");
+            return;
+        }
+
+        var sortie = CareerSorties.SortieOf(order, state);
+        ctx.Check(sortie.Defence?.Kind == (int)DefenceKind.Crossing && sortie.Target == null, $"the launch carries the crossing ({sortie.Defence?.Kind}) and no faction ({sortie.Target})");
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, defence.Chapter, sortie,
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        FlySortie(ctx, PatrolSeed, (c, session, career, captain) => MeetTheRaidersAtSea(c, session, career, captain, state), FromMenu, defence.Chapter);
+    }
+
     [Suite("career-hangar-shots",
         "photographs the gang's Pandora on C3's near patrol (seed 14136) for the user to judge, its hangar's four lamps lit by the launch: the hull whole and stowed, the captain "
         + "launched at five of CM01's launch moments through the film's letterboxed camera and from outside, its hook close up, a second "
@@ -2362,6 +2425,77 @@ internal static class CareerSuites
                 && state.Spoils.Salvage.Count > 0 && state.Spoils.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
                 && state.Zeppelin.GasCellsWrecked == ending.Result.GasbagsLost > 0,
             $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Spoils.Salvage.Count} salvage item(s) on {state.Spoils.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
+    }
+
+    // C21's flight: the raiders met in the air over the open sea, photographed, then every one downed over the water.
+    private static void MeetTheRaidersAtSea(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, CareerState state)
+    {
+        var mission = career.Mission;
+        var tunes = CareerTunes.Default;
+        int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
+        ctx.Check(career.Defence && career.GangHull == null && mission.Centre == CareerSorties.OpenSeaCentre(career.Contract.Chapter)!.Value with { Y = tunes.MinStartAltitude }
+                && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
+            $"a {mission.Job} at sea: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, about ({mission.Centre.X:0},{mission.Centre.Y:0},{mission.Centre.Z:0})");
+        FlyLive(session, 2f);
+        ctx.Check(captain.InPlay && captain.WorldPosition.Y > tunes.MinStartAltitude * 0.5f && captain.WorldVelocity.Length() > 20f,
+            $"the captain flies {captain.WorldPosition.Y:0} m up at {captain.WorldVelocity.Length():0} m/s two seconds in");
+
+        // From behind and above the captain, along its nose toward the fight's middle, the sea below.
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-crossing");
+        System.IO.Directory.CreateDirectory(dir);
+        var at = captain.WorldPosition;
+        var ahead = captain.NoseDirection with { Y = 0f };
+        var eye = Transform3D.Identity.Translated(at - (ahead.Normalized() * 40f) + (Vector3.Up * 12f)).LookingAt(at + (ahead.Normalized() * 600f) + (Vector3.Down * 150f), Vector3.Up);
+        if (Photograph(ctx, session, eye, 70f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(dir, "crossing.png");
+            shot.SavePng(png);
+            ctx.Note($"the crossing's fight over {career.Contract.Chapter}'s sea: {png}");
+        }
+        else
+        {
+            ctx.Note($"the crossing shot: no image, the process draws nothing");
+        }
+
+        void Down(FlightController raider)
+        {
+            raider.WarpTo(mission.Centre + (Vector3.Up * 60f), 0f, 40f);
+            raider.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        var wave = career.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        int half = (wave.Count + 1) / 2;
+        int Downed() => wave.Count(a => !a.InPlay);
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - 1 - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(Downed() >= half || !career.Opposition.ReserveReleased, $"the second wave holds with {Downed()} of {wave.Count} down");
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Opposition.ReserveReleased, $"half the first wave down ({Downed()} of {wave.Count}) releases the second");
+        foreach (var raider in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        if (career.Ending is not { PrimaryMet: true } ending)
+        {
+            ctx.Check(false, $"every raider down wins the crossing ({career.Ending})");
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.Jobs.PendingDefence == null && state.Jobs.ActiveContract == null && state.Spoils.Salvage.Count == 0
+                && ending.Result.EnemyDowns.All(d => !d.OverLand),
+            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, and its {ending.Result.EnemyDowns.Count} wrecks over water leave {state.Spoils.Salvage.Count} salvage item(s)");
     }
 
     // Phase 5 B15: a scratch gang at Kapuai takes a pending defence of kind as its contract, with its flight check's launch.

@@ -40,4 +40,8 @@ internal static class CareerTravel
     /// on the destination's own <c>ambush-</c> stream. One trip leaves a day, so the day keys the trip.</summary>
     public static bool Ambushed(ulong seed, int day, Port to, double chance) =>
         CareerDice.For(seed, "ambush-" + to.Id, day).Unit(0) < chance;
+
+    /// <summary>Whether a trip crosses open water, so its ambush is flown at sea (C21): one end is in Hawaii. Every Hawaii
+    /// port is an island, the mainland lies some 4000 km off, and Kapuai and Waimea lie about 1000 km of sea apart.</summary>
+    public static bool Crossing(Port from, Port to) => from.Region == CareerRegion.Hawaii || to.Region == CareerRegion.Hawaii;
 }

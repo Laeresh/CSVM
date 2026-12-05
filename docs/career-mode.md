@@ -348,6 +348,9 @@ guns the hull's cannons, turrets and engines. Every
 raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
 captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
 are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
+An ambush on a trip to or from a Hawaii port (a crossing) is the same two waves met on the way, over
+the open sea of C1C or C2B drawn by its seed, with no zeppelin on the map: the flight starts in the
+air, every raider down wins it, the captain down loses it, and the wrecks sink, so it leaves no salvage.
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the

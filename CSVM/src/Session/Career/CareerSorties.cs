@@ -34,6 +34,9 @@ public static class CareerSorties
     /// <summary>The dice stream the collectors' security company is drawn on (B15), keyed by the contract's seed.</summary>
     public const string CollectorsStream = "collectors-firm";
 
+    /// <summary>The dice stream a crossing's open-sea world is drawn on (C21), keyed by the contract's seed.</summary>
+    public const string OpenSeaStream = "open sea";
+
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A remake-owned
     // model set replaces this table. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
@@ -45,6 +48,24 @@ public static class CareerSorties
         ["C4"] = new() { ["supply_dump"] = "switchhouse", [MissionGenerator.FlakPrefab] = "aagun95" },
         ["C5"] = new() { ["supply_dump"] = "man_gens" },
     };
+
+    // C21: the day worlds whose ground probe reads water at every 1 km of the map, and the middle of a crossing's fight on each.
+    // It lies over MooringRadius from the world's Pandora record, so no mooring is in reach. The start and raiders round it stay
+    // over the map. career-crossing measures both. C1B is the same sea at night.
+    private static readonly Dictionary<string, Vector3> OpenSea = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["C1C"] = new(-6000f, 0f, -4000f),
+        ["C2B"] = new(-8000f, 0f, -3500f),
+    };
+
+    /// <summary>The open-sea worlds a crossing's ambush may fly, in the install's order.</summary>
+    public static IReadOnlyList<string> OpenSeaWorlds { get; } = OpenSea.Keys.Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>The open-sea world a crossing's ambush seeded <paramref name="seed"/> flies, drawn on <see cref="OpenSeaStream"/>.</summary>
+    public static string OpenSeaWorld(ulong seed) => OpenSeaWorlds[CareerDice.For(seed, OpenSeaStream).Range(0, 0, OpenSeaWorlds.Count - 1)];
+
+    /// <summary>The middle of a crossing's fight on <paramref name="chapter"/> at sea level, or null on a world that is no open sea.</summary>
+    public static Vector3? OpenSeaCentre(string chapter) => OpenSea.TryGetValue(chapter, out var centre) ? centre : null;
 
     /// <summary>The world <paramref name="contract"/> flies, its port's: the one source of a
     /// sortie's chapter.</summary>
@@ -93,8 +114,8 @@ public static class CareerSorties
             ? MissionGenerator.WithSites(one, catalogue, tunes)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
-        // from the hull towards the flight's start, so the first wave is cleared of that launch too.
-        return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring
+        // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing is met on the way.
+        return mission != null && contract.Job != JobType.Duel && defence != DefenceKind.Crossing && catalogue.Mooring is { } mooring
             && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
             ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), tunes)
                 with

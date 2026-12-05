@@ -199,7 +199,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, ambushes over the region's own ground
 
-21. ☐ An ambush on a Hawaii crossing flies over open water
+21. ☑ An ambush on a Hawaii crossing flies over open water
 22. ☐ An ambush elsewhere flies the region biome's generated world
 
 ### Wave D, crates
@@ -353,20 +353,78 @@ detection volume. <TODO>
 
 # Wave C, ambushes over the region's own ground
 
-## C21 ☐ An ambush on a Hawaii crossing flies over open water
+## C21 ☑ An ambush on a Hawaii crossing flies over open water
+
+**Landed.** A trip with a Hawaii port at either end is a crossing (`CareerTravel.Crossing`), and its
+ambush is raised as a new `DefenceKind.Crossing`. Its contract keeps the ambush's `defence` seed, the
+destination's threat floor and no fee, but flies an open-sea world drawn on its own `"open sea"`
+stream by that seed (`CareerSorties.OpenSeaWorld`), C1C or C2B, with no generated stage. The
+generator buys the mooring's same `Raid` on that world's measured sea point (`OpenSeaCentre`) at
+`MinStartAltitude`, and `CareerSorties.Generate` moors no hull, so the flight starts in the air, every
+raider down wins it and the captain down (no relaunch without a zeppelin) loses it. Every other
+trip's ambush is unchanged. Files: `CSVM/src/Session/Career/CareerTravel.cs`, `CareerState.cs`
+(`DefenceKind.Crossing`, `Travel`), `Jobs.cs` (`DefenceContract`), `CareerSorties.cs` (the open-sea
+table and `Generate`), `MissionGenerator.cs` (`Defence` alone), `CSVM.Tests/CareerCrossingTests.cs`,
+the `career-crossing` suite in `CSVM/src/Testing/CareerSuites.cs` (release tier), and its rows in
+`analysis/engine-suite-weights.json` and `analysis/headless-limits.json`.
+
+The defaults below are orchestrator defaults, open to the user:
+
+1. **Which trips are crossings: every trip with a Hawaii port at either end** (orchestrator default,
+   open to the user). Every Hawaii port is an island, the mainland lies some 4000 km off, and Kapuai
+   (12.95 N) and Waimea (21.96 N) lie about 1000 km of sea apart in `career_ports.json`, so a trip
+   between the two is a crossing too.
+2. **The worlds: C1C and C2B, drawn as likely on the `"open sea"` stream** (orchestrator default,
+   open to the user). The built world's ground probe reads water at every 1 km of C1C's, C2B's and
+   C1B's maps (a survey run while building this item); C1B is a night world, and C3 is Hawaii's own
+   islands. The fight's middle is a fixed point per world, (-6000, -4000) on C1C and (-8000, -3500)
+   on C2B, over 6 km (`MooringRadius`) from each world's Pandora record, so no mooring is in reach.
+3. **The fight is the mooring's** (orchestrator default, open to the user): the same raiders, threat,
+   budget, objectives and pay (no fee), only moved out to sea. The base defence's hull cannot exist
+   on the way, so nothing replaces it: the gas cells cannot fall in the fight, and the loss is the
+   captain down with no relaunch, which plunders a quarter of the cash and wrecks the cells as any
+   lost defence does. Wrecks over water give no salvage (`Spoils` takes only downs over land), so a
+   won crossing leaves none; that follows the existing salvage rule and is the user's to keep or change.
+4. **A Legends act holds a crossing's ambush as a plain ambush**, since a held defence comes due at
+   the mooring when the act ends (orchestrator default, open to the user).
+
+The briefing's line still reads "raiders are closing in on the zeppelin" over the sea; the career
+UI is temporary, so it was left.
+
+**Original approach (kept for reference).**
 
 **Goal.** A trip's ambush on the Hawaii crossings flies over open water from an original world such
 as C1C or C2B, not over the destination's mooring.
 
-**Evidence (confidence: lead-only).** From `docs/career-mode.md`'s phase 8 idea "Ambushes over the
-region's own ground", which notes water needs no generator. <TODO: where a travel ambush picks its
-world today.>
+**Evidence (confidence: traced-to-code).** From `docs/career-mode.md`'s phase 8 idea "Ambushes over
+the region's own ground", which notes water needs no generator. A travel ambush picked its world as
+the destination's: `CareerState.Travel` (`CSVM/src/Session/Career/CareerState.cs:254-285`) rolls
+`Voyage.Ambushes` (`Voyage.cs:90-95`, `CareerTravel.Ambushed` on the destination's `ambush-<id>`
+stream), sets `Jobs.PendingDefence` to the destination, and `Jobs.DefenceContract` (`Jobs.cs:116-121`)
+built the contract on `port.World` and `port.StageFor`. `MissionGenerator.Defence`
+(`MissionGenerator.cs:521-560`) centres the `Raid` on `catalogue.Mooring`, and `CareerSorties.Generate`
+(`CareerSorties.cs:104-121`) moors the gang's hull on every other defence. Hawaii's ports are Kapuai (C3)
+and Waimea (the islands biome over C3) in `CSVM/data/career_ports.json:4,13`. C1B, C1C, C2B and C3's
+borders carry only water tiles (`docs/cli.md`, `--map-edge-block`), and C1C and C2B ship no strike
+model (`CareerSorties.cs:43`, `PrefabModels`).
 
-**Approach.** <TODO>
+**Approach.** A new defence kind rides the existing save field, the launch spec's
+`CareerDefenceSpec.Kind` and the director's `Generate` call, so no new plumbing is needed; its world
+is drawn on a stream of its own, so no existing roll moves.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the change crosses travel, the save, the generator and an engine suite.
 
-**Verify.** <TODO>
+**Verify.** `CSVM.Tests/CareerCrossingTests.cs`: a crossing's ambush is a `Crossing` on the ambush's
+seed, threat and fee, over a drawn open-sea world with no stage, surviving the save; trips to and
+from Hawaii and between its islands are crossings; an ambush off Hawaii builds the same contract as
+before, a generated port's stage included; the ambush roll is `CareerTravel.Ambushed` on 200 seeds;
+the world draw is its own stream and both worlds come up; the crossing's spec equals the mooring's
+raid moved to the sea point, with no zeppelin. The release-tier `career-crossing` suite flies the
+first scratch gang ambushed from Kapuai to Hollywood: water under the middle, the start and every
+raider on both worlds, the flight in the air with no gang hull, the waves, the win and the debrief.
+No pinned `--career-seed=` sortie or unit expectation changed.
+
+**Verified.** <pending orchestrator run>
 
 ## C22 ☐ An ambush elsewhere flies the region biome's generated world
 
