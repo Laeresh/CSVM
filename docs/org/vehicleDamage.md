@@ -112,9 +112,11 @@ instructions in the image reference
 
 **Bit `0x1` is a health-fraction test, and the fraction is a quarter.** `FUN_004b1790` runs on an
 aircraft (mode class 0 or 4) whose bit is still clear, walks the per-part array, and takes the
-**lowest health-only fraction** `part[+0x30] / part[+0x2c]` across the parts whose flag byte
-`[part+0x21]` is set; on a vehicle with no parts it takes the whole-vehicle pair
-`[+0x2d0] / [+0x2cc]` instead. If that fraction is strictly below the airframe def's `+0xbc` the bit
+**lowest health-only fraction** `part[+0x30] / part[+0x2c]` across the parts whose `engine` byte
+`[part+0x21]` is set (the parser keeps `critical` in byte `+0x20`, which this test never reads;
+[formats/vehicle.md](../formats/vehicle.md), "What makes an airframe damaged", has the parser
+addresses and the per-airframe engine zones). When no part carries the flag it takes the
+whole-vehicle pair `[+0x2d0] / [+0x2cc]` instead. If that fraction is strictly below the airframe def's `+0xbc` the bit
 goes up. The two callers are the collision function `FUN_0048d2c0` and the take-hit routine
 `FUN_004b9bc0`, so the test is re-run after every damage event and never on a timer.
 
@@ -125,7 +127,7 @@ state earlier than the original does on any zone that carries armour.
 ⚠ **What CLEARS bit `0x1` is undecoded.** `FUN_004b1790` only ever sets it, and guards on the bit
 being clear already, so within that function the state is one-way. `FUN_004b1690` can clear any
 bit, but no caller has been traced clearing this one. CSVM recomputes the test every frame instead
-of latching, so a repair that lifts the worst zone back over a quarter returns the healthy engine
+of latching, so a repair that lifts the worst engine zone back over a quarter returns the healthy engine
 note immediately; whether the original does the same is the part to decode before relying on it.
 
 ⚠ **`def+0xbc` has no authored key.** `FUN_00479240` never writes it. The value comes from the def

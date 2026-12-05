@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
@@ -171,7 +172,7 @@ public class EngineAudioModelTests
             EngineAudioCurves.EngineDefFor(stats, damaged: true, rng: null!, firstPersonView: true));
     }
 
-    /// <summary>The decoded damage gate: the swap needs the worst zone BELOW a quarter health, so a
+    /// <summary>The decoded damage gate: the swap needs the worst engine zone BELOW a quarter health, so a
     /// graze keeps the healthy loop. Engine-out is the mask's other modelled bit and swaps on its
     /// own however healthy the airframe is.</summary>
     [Fact]
@@ -183,6 +184,35 @@ public class EngineAudioModelTests
         Assert.True(EngineAudioCurves.EngineDamaged(0.2499f));
         Assert.True(EngineAudioCurves.EngineDamaged(0f));
         Assert.True(EngineAudioCurves.EngineDamaged(1f, engineDead: true));
+    }
+
+    /// <summary>Only a zone the airframe flags <c>engine</c> trips the damaged loop. Each zone is
+    /// taken below a quarter health on its own, and the loop swaps for the flagged ones alone.
+    /// The table is the shipped vehicle data's (docs/formats/vehicle.md, destroyable_parts).</summary>
+    [ExtractedDataTheory]
+    [InlineData("player_pfighter", "tail")]
+    [InlineData("player_bhawk", "tail")]
+    [InlineData("player_fbrand", "leftwing", "rightwing")]
+    [InlineData("player_avenger", "leftwing", "rightwing")]
+    [InlineData("player_kestrel", "leftwing", "rightwing")]
+    [InlineData("player_brigand", "nose")]
+    [InlineData("player_fury", "nose")]
+    [InlineData("player_autogyro", "nose")]
+    [InlineData("player_peacemaker", "nose")]
+    [InlineData("player_balmoral", "nose")]
+    [InlineData("player_warhawk", "nose")]
+    public void OnlyAnEngineZoneBelowAQuarterSwapsTheLoop(string node, params string[] engineZones)
+    {
+        var stats = PlaneStats.Load(SharedZrdr, node);
+        Assert.Equal(engineZones, stats.DestroyableParts.Where(p => p.Engine).Select(p => p.Name));
+        for (int zone = 0; zone < stats.DestroyableParts.Count; zone++)
+        {
+            var damage = PlaneDamage.For(stats);
+            damage.MirrorZone(zone, 0f, 0.2f);
+            bool engine = engineZones.Contains(damage.Zones[zone].Def.Name);
+            Assert.True(engine == EngineAudioCurves.EngineDamaged(damage.EngineHealthFraction),
+                $"{node} {damage.Zones[zone].Def.Name} at 20 % health");
+        }
     }
 
     /// <summary>The pitch law is a linear DRAW across the entry's own two floats, not a derivation

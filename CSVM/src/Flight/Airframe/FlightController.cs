@@ -2319,9 +2319,9 @@ public partial class FlightController : Node3D
         if (!halted && !Crashed)
         {
             float speedFrac = _model.Speed / _model.Stats.FdSpeed;
-            // Zones where the airframe resolves them, the hull pair where it does not: the two
-            // arms the decoded damage-state test itself has, so nothing here picks between them.
-            float healthFrac = Damage?.WorstHealthFraction ?? 1f;
+            // Engine zones where the airframe flags them, else the hull pair. Those are the decoded
+            // damage-state test's own two arms, so nothing here picks between them.
+            float healthFrac = Damage?.EngineHealthFraction ?? 1f;
             // One drive for both paths: the original runs ONE per-frame routine for the player and
             // every AI vehicle, so the two must never read the airframe differently.
             var engineDrive = EngineAudioCurves.DriveFrom(_model, _model.Boosting);

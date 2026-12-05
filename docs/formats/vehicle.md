@@ -139,8 +139,8 @@ the damage state, raised by `FUN_004b1790` from the health ledger:
 
 ```
 if mode class is 0 or 4 and bit 0x1 is clear:
-    if the vehicle has destroyable parts:
-        worst = min over parts whose flag byte [part+0x21] is set of  part[+0x30] / part[+0x2c]
+    if any destroyable part has its engine byte [part+0x21] set:
+        worst = min over those parts of  part[+0x30] / part[+0x2c]
     else:
         worst = vehicle[+0x2d0] / vehicle[+0x2cc]        ; whole-vehicle health current / max
     if worst < def[+0xbc]:  set bit 0x1
@@ -153,12 +153,19 @@ unchanged. It is the same shape as `ThrustFactor` and `level_off_rate`: a slot w
 token. Every def in the install therefore uses 0.25, and the test is strictly below it, so a zone
 sitting exactly at a quarter health is still healthy.
 
-⚠ **It is health only, and it is the worst ZONE, not the hull.** The divisor pair is the part's
-health max and current; the armour pool at `+0x24`/`+0x28` is not read here. On an airframe that
-resolves no `destroyable_parts` (every AI-roster chain) the whole-vehicle health fraction stands in
-for it, which is the fallback the function itself has rather than a port's substitution. The
-`critical` flag byte at `[part+0x21]` is what selects a zone into the minimum, and all 88 part
-entries in the shipped `vehicle.zrd` carry it, so in this install the minimum is over every zone.
+⚠ **It is health only, and it is the worst ENGINE zone, not the worst zone.** The divisor pair is
+the part's health max and current; the armour pool at `+0x24`/`+0x28` is not read here. The byte
+that selects a zone into the minimum is the `engine` flag, not `critical`: the parser
+`FUN_00479240` looks `critical` up (string `0x00627d90`) and stores the answer in the part
+record's byte `+0x20` (`0x0047945a`), then looks `engine` up (`0x00627d9c`) and stores it in byte
+`+0x21` (`0x00479477`). The record, built at `[ESP+0x84]`, goes into the part vector through
+`FUN_00483a50` (`0x004795af`), whose element copy `FUN_004850a0` keeps both bytes at their
+offsets in the 0x58-byte stride `FUN_004b1790` walks. The engine zones in the shipped data are
+the tail on `pdevastator` and `pbloodhawk`, both wings on `pfirebrand`, `pavenger` and
+`pkestrel`, and the nose on `pbrigand`, `pfury`, `pautogyro`, `ppeacemaker`, `pbalmoral` and
+`pwarhawk`; every `r*` remote-player def flags its tail. When no part carries the flag (every
+AI-roster chain, which resolves no `destroyable_parts`), the whole-vehicle health fraction stands
+in, which is the fallback the function itself has rather than a port's substitution.
 
 **The pitch multiplier is a draw, not a derivation.** On the frame the swap is made, the chosen
 entry's flag byte `[entry+0x10]` gates a single
@@ -361,7 +368,8 @@ A list of part entries:
   `PlaneDamage.Apply(part, healthDamage, armorDamage)`, armour first, 1:1 overflow, landed.
   this install has an unequal pair.)*
 - Flags: `critical`, the plane is destroyed when this part reaches 0 HP (all four player
-  parts carry it); `engine`, engine damage/power loss on that part.
+  parts carry it); `engine`, the zones whose health
+  the damaged-engine test reads ([What makes an airframe damaged](#what-makes-an-airframe-damaged)).
   ⚠ **The `critical` reading is from the flag's name and the executable decode does not
   support it** ([`org/vehicleDamage.md`](../org/vehicleDamage.md)): the death path tests only
   whole-vehicle health, no code on it reads a part flag, and one zone at zero leaves the
