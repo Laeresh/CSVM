@@ -235,8 +235,12 @@ of slot 0 and one cue. There is no sputter or restart sound on the slot.
   `FUN_004897c0` runs `FUN_004b18a0` every frame, and while the slot-0 handle `veh+0x70` is zero
   the healthy arm starts slot 0 and slot 1 with `FUN_004b1470(0, 1.0)` and `FUN_004b1470(1, 1.0)`
   (`0x004b1b72` to `0x004b1b88`), then writes that frame's curve volume through `FUN_005978f0` at
-  `0x004b1e21`. A dead player's frame stops and zeroes all four handles (`FUN_004b1510`, called at
-  `0x004b1910`), so the first frame after a respawn takes the same start. `FUN_004b1470` hands its
+  `0x004b1e21`. The release `FUN_004b1510` at `0x004b1910` stops and zeroes all four handles; it sits
+  on the branch `0x004b18eb`, reached when `+0x91d` is set with `+0x91f` clear or when `+0x944` is
+  clear, and it needs the player with `+0x91e` set and its node `+0xc` inactive. That branch is
+  shared by a dead player and one a film holds out of flight (an active node there plays the engine
+  at the node instead, [cutscenes.md](anim-definitions/cutscenes.md), code 11), so the first frame
+  after a respawn takes the same start. `FUN_004b1470` hands its
   gain straight to the play call (`FUN_00593590` or `FUN_00593b80`, then `FUN_00593680`), which
   converts it to decibels and nothing more, so there is no per-vehicle fade at any start. The only
   other factor on the level is the voice-over duck below, which a start does not reset.

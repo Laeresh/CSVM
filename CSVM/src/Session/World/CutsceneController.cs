@@ -255,7 +255,7 @@ public sealed partial class CutsceneController : Node
     public bool HeldForEnding { get; private set; }
 
     /// <summary>Whether the player is out of flight: input suspended, the airframe pinned and
-    /// undrawn, engine audio released (code 11).</summary>
+    /// undrawn unless posed, the engine heard at the aircraft (code 11).</summary>
     public bool OutOfFlight { get; private set; }
 
     /// <summary>The rate this episode's own definitions are running at, 1 at real speed. A
@@ -1278,11 +1278,10 @@ public sealed partial class CutsceneController : Node
     }
 
     // Out of flight: the airframe holds its pose, takes no input and is neither drawn nor hittable,
-    // and its sound handles go with it. This IS the original's OBJECT_ACTIVE_STATE [player, false]:
-    // its `player` node is the flown aircraft, resolved by name at runtime and carrying whichever
-    // airframe the pilot bought (docs/formats/anim-definitions/cutscenes.md). What CSVM has no node
-    // for is the POSE half, so an intro's own aircraft motion drops instead of playing and the
-    // airframe stays undrawn for the whole cutscene (BL-482).
+    // and its flat loops are released. This IS the original's OBJECT_ACTIVE_STATE [player, false].
+    // Its `player` node is the flown aircraft, resolved by name at runtime, whatever airframe the
+    // pilot bought (docs/formats/anim-definitions/cutscenes.md). The pose half is
+    // StagePlayerAircraft's.
     private void ApplyOutOfFlight(bool on)
     {
         OutOfFlightChanged?.Invoke(on);
@@ -1301,7 +1300,7 @@ public sealed partial class CutsceneController : Node
 
             pilot.Held = on;
             pilot.Inert = on;
-            pilot.Presentation.Audio?.SetPaused(on);
+            pilot.Presentation.Audio?.SetOutOfFlight(on);
         }
 
         if (!on)

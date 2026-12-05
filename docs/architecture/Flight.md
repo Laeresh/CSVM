@@ -1233,14 +1233,14 @@ remote seat or a bot flies on. `Poll` returns a `PauseFrame` and the host perfor
 the audio's hold and the re-entry latch. `FlightController` owns one as `Pause`. Read `PauseState.cs` next.
 
 ## src/Flight/Audio/FlightAudio.cs
-The own plane's non-positional audio: the engine, overspeed whine and rattle loops, plus the
-one-shots a crash, a ground or water explosion, a graze, an engine stop, a stunt run and the Danger Zone camera (`OnDangerZoneCamera`, stunt or campaign) fire, most
-from their own definitions. The incoming-fire cues `OnWarningShot`, `OnBulletHit` and `OnWindowHit`
-are flat group draws, rate-limited by `FlightController`; `OnHitConfirm`, the gunner's hit confirm,
-limits itself (`HitConfirmCue`). The engine slot's pitch, gain, definition and damage phase come from `EngineAudioCurves`,
-under Enhanced Sound (`Utils/SoundModeSetting.cs`) with `EnhancedSoundTuning`'s curves and hit gains;
-`MixGain` scales for splitscreen and `EngineVoiceDuck` lowers both engine slots. `AiEngineAudio`
-and `AiWeaponAudio` are the positional pair an AI aircraft carries instead of this.
+The own plane's audio, flat in flight: the engine, overspeed whine and rattle loops, plus the
+one-shots a crash, a ground or water explosion, a graze, an engine stop, a stunt run and the
+Danger Zone camera (`OnDangerZoneCamera`, stunt or campaign) fire, most from their own definitions.
+The incoming-fire cues `OnWarningShot`, `OnBulletHit` and `OnWindowHit` are flat group draws,
+rate-limited by `FlightController`; `OnHitConfirm` limits itself (`HitConfirmCue`). The engine slot
+comes from `EngineAudioCurves`, under Enhanced Sound with `EnhancedSoundTuning`; `MixGain` scales
+for splitscreen and `EngineVoiceDuck` lowers both slots. A code-11 film releases the flat loops
+(`SetOutOfFlight`); `StepFilmEngine` plays the slot at the posed aircraft, heard from the pane.
 
 ## src/Flight/Audio/EngineAudioCurves.cs
 The engine-audio slot maths both audio paths read, because the original runs one per-frame routine

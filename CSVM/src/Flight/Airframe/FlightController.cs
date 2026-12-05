@@ -1359,6 +1359,11 @@ public partial class FlightController : Node3D
     /// Decode: docs/formats/anim-definitions/cutscenes.md.</summary>
     public void StageAt(Transform3D? pose)
     {
+        // The original's engine routine keeps a posed out-of-flight player's loop sounding at the
+        // aircraft, heard from the film's camera (cutscenes.md, code 11). The pane's own camera is
+        // the listener: in splitscreen the viewport the rig sits under has none current.
+        Presentation.Audio?.StepFilmEngine(pose?.Origin, EngineAudioCurves.DriveFrom(_model, _model.Boosting),
+            GameClock.Current?.FrameDt ?? (float)GetProcessDeltaTime(), _viewCamera?.GlobalPosition);
         if (pose is { } staged)
         {
             // The model itself, before the first held step pins it at zero: captured once, the

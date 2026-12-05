@@ -74,6 +74,11 @@ public partial class FlightAudio : Node
     private AudioStreamPlayer? _countBeat, _countGo;
     private float _engineGain;      // the linear gain Update last wrote to the engine slot
 
+    // The engine slot while a film holds the pilot out of flight. It is positional, at the posed
+    // aircraft, with the decoded falloff to the listener.
+    private AudioStreamPlayer3D? _filmEngine;
+    private string? _damagedName;   // the damaged entry the last swap drew, for its RANGE
+
     // Gun firing: kept references so the looped firing sound + empty-clip cue can be built
     // on demand from any caliber's LOOPED_SOUND_NAME. Own-ship, non-positional (like the engine).
     private SoundArchive? _archive;
@@ -130,6 +135,21 @@ public partial class FlightAudio : Node
     internal bool EngineHoldsCockpitStream => _engine != null && _cockpitStream != null
         && ReferenceEquals(_engine.Stream, _cockpitStream);
 
+    /// <summary>Whether the out-of-flight positional engine voice is sounding.</summary>
+    internal bool FilmEngineSounding => _filmEngine is { Playing: true };
+
+    /// <summary>The level, in decibels, the last <see cref="StepFilmEngine"/> wrote to that voice.</summary>
+    internal float FilmEngineGainDb { get; private set; } = SoundFalloff.FloorDb;
+
+    /// <summary>The listener distance that level was computed at, m.</summary>
+    internal float FilmEngineListenerM { get; private set; }
+
+    /// <summary>How many times that voice has been started from its first sample.</summary>
+    internal int FilmEngineStarts { get; private set; }
+
+    /// <summary>Whether that voice is held where it is by the pause.</summary>
+    internal bool FilmEnginePaused { get; private set; }
+
     /// <summary>The linear gain the last group cue (incoming fire or hit confirm) played at.</summary>
     internal float LastCueGain { get; private set; }
 
@@ -179,6 +199,17 @@ public partial class FlightAudio : Node
         // Same non-player pattern: a swap candidate, not a player of its own (D31).
         if (stats.CockpitEngineSound is { } cockpitName)
             _cockpitStream = LoadStream(archive, defs, cockpitName, out _cockpitVol);
+        if (_engineStream != null)
+        {
+            // ⚠ No attenuation model and no MaxDistance: StepFilmEngine drives the level from SoundFalloff.
+            _filmEngine = new AudioStreamPlayer3D
+            {
+                Stream = _engineStream,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
+                Bus = AudioBuses.Effects,
+            };
+            AddChild(_filmEngine);
+        }
         if (stats.WhineSound is { } whineName)
             _whine = MakeLoop(archive, defs, whineName, out _whineVol);
         _rattle = MakeLoop(archive, defs, stats.RattleSound, out _rattleVol);
@@ -340,6 +371,8 @@ public partial class FlightAudio : Node
     /// short and stopping them mid-sample is the louder artefact.</summary>
     public void SetPaused(bool paused)
     {
+        // Kept here: a stream with no live playback does not remember StreamPaused.
+        FilmEnginePaused = paused;
         if (_engine != null)
         {
             _engine.StreamPaused = paused;
@@ -352,6 +385,67 @@ public partial class FlightAudio : Node
         {
             _rattle.StreamPaused = paused;
         }
+        if (_filmEngine != null)
+        {
+            _filmEngine.StreamPaused = paused;
+        }
+    }
+
+    /// <summary>Code 11 taking the pilot out of flight, or the handoff bringing them back. The
+    /// original releases every own-ship handle on the code (<c>FUN_004b1510</c>). Its next engine
+    /// frame restarts the slot as a positional voice, <see cref="StepFilmEngine"/>.
+    /// Back in flight, <see cref="Update"/> restarts the flat loops.</summary>
+    public void SetOutOfFlight(bool on)
+    {
+        _engine?.Stop();
+        _whine?.Stop();
+        _rattle?.Stop();
+        if (!on)
+            _filmEngine?.Stop();
+    }
+
+    /// <summary>One film frame of the out-of-flight engine: the slot's loop at
+    /// <paramref name="at"/>, the posed aircraft. Its level is the throttle curve's, less the
+    /// decoded falloff to the listener. Null is an unposed or deactivated aircraft, which the original
+    /// keeps released. Always the exterior loop, since the original reads view mode 0 here.
+    /// <paramref name="listener"/> is the pane's film camera; null falls back to the viewport's.
+    /// Decode: docs/formats/anim-definitions/cutscenes.md, code 11.</summary>
+    public void StepFilmEngine(Vector3? at, in EngineDrive drive, float dt, Vector3? listener)
+    {
+        // ⚠ A paused stream reads as not playing, so stepping it here would restart it under the pause sheet.
+        if (_filmEngine == null || FilmEnginePaused)
+            return;
+        bool damaged = _enginePhase == EngineSlotPhase.Damaged;
+        var stream = damaged ? _damagedStream : _enginePhase == EngineSlotPhase.Healthy ? _engineStream : null;
+        string? defName = damaged ? _damagedName : _stats.EngineSound;
+        if (at is not { } pos || stream == null || defName == null || _defs == null
+            || !_defs.TryGetValue(defName, out var def))
+        {
+            _filmEngine.Stop();
+            FilmEngineGainDb = SoundFalloff.FloorDb;
+            return;
+        }
+        if (!ReferenceEquals(_filmEngine.Stream, stream))
+        {
+            _filmEngine.Stop();
+            _filmEngine.Stream = stream;
+        }
+        _filmEngine.GlobalPosition = pos;
+        bool pitchable = damaged ? _enginePitchable : EngineAudioCurves.SlotIsPitched(_defs, defName);
+        var (pitch, volume) = EngineAudioCurves.Engine(_stats, drive, damaged ? _enginePitchMul : 1f, pitchable);
+        FilmEngineListenerM = listener is { } ear ? pos.DistanceTo(ear)
+            : Mathf.Sqrt(AudioListeners.NearestDistanceSq(_filmEngine, null));
+        FilmEngineGainDb = SoundFalloff.SessionGainDb(FilmEngineListenerM, def.RangeMin, def.RangeMax,
+            volume * (damaged ? _damagedVol : _engineVol) * MixGain * (VoiceDuck?.Gain ?? 1f));
+        _filmEngine.PitchScale = pitch;
+        _filmEngine.VolumeDb = FilmEngineGainDb;
+        if (!_filmEngine.Playing)
+        {
+            _filmEngine.Play();
+            FilmEngineStarts++;
+        }
+        // The original steps the duck in this same routine, the whine slot reading zero.
+        VoiceDuck?.Step(dt, _stats.VoiceoverVolumeLimiter, volume, 0f);
     }
 
     /// <summary>Kills the flight loops (dead engine) and fires one of the game's
@@ -596,6 +690,7 @@ public partial class FlightAudio : Node
         if (EngineAudioCurves.StartsDamagedLoop(from, _enginePhase, sounding))
         {
             var (name, pitchMul) = EngineAudioCurves.EngineDefFor(_stats, true, rng);
+            _damagedName = name;
             _enginePitchMul = pitchMul;
             _enginePitchable = EngineAudioCurves.SlotIsPitched(_defs, name);
             _engine.Stop();
