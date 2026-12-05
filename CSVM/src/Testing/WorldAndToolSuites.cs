@@ -2486,6 +2486,95 @@ internal static class WorldAndToolSuites
         ctx.Check(held == heldStill.Count, $"every held-still interior aileron was found held={held}");
     }
 
+    // The drawn canard against the drawn wing, in the airframe's frame, so a yaw-π mount and the
+    // node name cannot hide a wrong side. Able to fail: a canard posed from its whole slot negated
+    // turns against the aileron on its side under roll.
+    [Suite("canard-roll-sense",
+        "every elevator hinged forward of the canard line, outside or in the cockpit interior of every stock airframe, is listed with its hinge and side; under pure roll each turns its trailing edge the way the aileron on its physical side does, and under pure pitch the opposite way to a tail elevator")]
+    internal static void CanardRollSense(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        ctx.RequirePlane("player_pfighter", "player_bhawk");
+        var gamez = ctx.Planes;
+        using var textures = new TextureArchive(texturesPath);
+        int canards = 0;
+        foreach (string plane in CSVM.Flight.Hangar.StockAirframes.Nodes)
+        {
+            if (gamez.FindByName(plane) == null)
+                continue;
+            var model = new PlaneBuilder(gamez, textures, cockpitInterior: true).Build(plane);
+            try
+            {
+                var surfaces = model.FindChildren("*", "Node3D", owned: false).OfType<Node3D>()
+                    .Select(n => (Node: n, Kind: ControlSurfaces.Classify(n)))
+                    .Where(s => s.Kind is ControlSurfaces.Kind.AileronLeft or ControlSurfaces.Kind.AileronRight
+                        or ControlSurfaces.Kind.ElevatorLeft or ControlSurfaces.Kind.ElevatorRight)
+                    .Select(s => (s.Node, s.Kind, Pose: AirframeTransform(s.Node, model))).ToList();
+                var animator = ControlSurfaceAnimator.Build(model);
+                if (animator == null)
+                    continue;
+
+                // Positive when the surface's trailing edge (+Z, aft) rises under the held stick.
+                Dictionary<Node3D, float> Lift(FlightInput input)
+                {
+                    animator.Reset();
+                    animator.Advance(5.0, input, animate: true);
+                    var lift = surfaces.ToDictionary(s => s.Node,
+                        s => (AirframeTransform(s.Node, model).Basis * s.Pose.Basis.Inverse() * Vector3.Back).Y);
+                    animator.Reset();
+                    return lift;
+                }
+                float SideX(Node3D node)
+                {
+                    var xs = node.GetChildren().OfType<MeshInstance3D>().Where(mi => mi.Mesh is ArrayMesh)
+                        .SelectMany(mi => Enumerable.Range(0, mi.Mesh.GetSurfaceCount()).SelectMany(i =>
+                            ((ArrayMesh)mi.Mesh).SurfaceGetArrays(i)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
+                                .Select(v => (AirframeTransform(node, model) * mi.Transform * v).X)))
+                        .ToList();
+                    return xs.Count > 0 ? xs.Average() : AirframeTransform(node, model).Origin.X;
+                }
+
+                var roll = Lift(new FlightInput { Roll = 1f });
+                var pitch = Lift(new FlightInput { Pitch = 1f });
+                var ailerons = surfaces.Where(s => s.Kind is ControlSurfaces.Kind.AileronLeft or ControlSurfaces.Kind.AileronRight)
+                    .Select(s => (X: SideX(s.Node), Lift: roll[s.Node], Left: s.Kind == ControlSurfaces.Kind.AileronLeft)).ToList();
+                // The animator's canard side reads −X as left; every aileron's name anchors that.
+                foreach (var a in ailerons)
+                    ctx.Check((a.X < 0f) == a.Left, $"{plane}: a {(a.Left ? "left" : "right")} aileron sits at x {a.X:F2} m");
+                // A tail elevator's pitch slot carries the left aileron's roll sign (both negative).
+                float tailPitch = ailerons.Where(a => a.Lift != 0f).Select(a => a.X < 0f ? a.Lift : -a.Lift).FirstOrDefault();
+                // The hinge the animator reads: a rig's pivot where one is placed, else the origin.
+                float HingeZ(Node3D n, Transform3D pose) => n.HasMeta(ControlSurfaces.HingePivotMeta)
+                    ? (pose * n.GetMeta(ControlSurfaces.HingePivotMeta).AsVector3()).Z : pose.Origin.Z;
+                foreach (var s in surfaces.Where(s => s.Kind is ControlSurfaces.Kind.ElevatorLeft or ControlSurfaces.Kind.ElevatorRight
+                    && HingeZ(s.Node, s.Pose) < ControlSurfaceAnimator.CanardMaxZ))
+                {
+                    float x = SideX(s.Node);
+                    // Where the yaw π sits: the original overwrites the node's own rotation, so only
+                    // a mount above the node turns its hinge axis there.
+                    string mount = (s.Node.Basis.X.X < 0f ? "node yaw π" : "node upright")
+                        + ((s.Pose.Basis * s.Node.Basis.Inverse()).X.X < 0f ? ", ancestors yaw π" : ", ancestors upright");
+                    ctx.Note($"{plane}/{s.Node.Name}: canard, hinge z {HingeZ(s.Node, s.Pose):F2} m, mesh x {x:F2} m, {mount}; trailing edge lift roll {roll[s.Node]:F3}, pitch {pitch[s.Node]:F3}");
+                    var sameSide = ailerons.Where(a => (a.X < 0f) == (x < 0f) && a.Lift != 0f).ToList();
+                    ctx.Check(sameSide.Count > 0, $"{plane}/{s.Node.Name} has a driven aileron on its side");
+                    foreach (var a in sameSide)
+                        ctx.Check(System.MathF.Sign(roll[s.Node]) == System.MathF.Sign(a.Lift),
+                            $"{plane}/{s.Node.Name} rolls with the aileron on its side canard={roll[s.Node]:F3} aileron={a.Lift:F3}");
+                    ctx.Check(tailPitch != 0f && System.MathF.Sign(pitch[s.Node]) == -System.MathF.Sign(tailPitch),
+                        $"{plane}/{s.Node.Name} pitches against a tail elevator canard={pitch[s.Node]:F3} tail={tailPitch:F3}");
+                    canards++;
+                }
+            }
+            finally
+            {
+                model.Free();
+            }
+        }
+        ctx.Check(canards > 0, $"canards were judged count={canards}");
+    }
+
     internal static Transform3D AirframeTransform(Node3D node, Node3D root)
     {
         var acc = Transform3D.Identity;

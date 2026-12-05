@@ -1102,11 +1102,34 @@ guard while the three appliers do not (`0x48eca9`–`0x48ecb7`, past the guard's
 so **an AI aircraft poses its surfaces every frame from slots that are never written**, which
 leaves them frozen at neutral.
 
-CSVM reproduces the table in `ControlSurfaceMix`, with `ControlSurfaceAnimator` owning only the
-node side: which slot a node takes, its hinge axis, and the two frame flips a rotated mount and a
-nose-mounted canard need. The guard is `FlightController.IsHumanPiloted` rather than a single
-player pointer, which is this plan's Decision 3: every human pilot animates for splitscreen, AI
-stays frozen as the original has it.
+**How a slot reaches the drawn surface.** Each applier walks its two lists and calls
+`FUN_004d1a30(node, x, y, z)` per node: `FUN_004b2f00` (ailerons) and `FUN_004b2f70` (elevators)
+pass `(slot, 0, 0)`, `FUN_004b2fe0` (rudders) passes `(0, slot, 0)`.
+`FUN_004d1a30` writes the three floats into the node's own Object3d rotation (class data
+`+0x18`/`+0x1c`/`+0x20`, replacing it), and `FUN_004cf830` marks the node and its subtree for a
+transform rebuild. The angle is therefore a rotation about the node's own X axis, under every
+ancestor's transform. The canards of both stock canard airframes, the Bloodhawk (`l/r_elevator1`)
+and the Devastator (`l/r_elevator1` outside, `l/r_elevator2` in `cockpit1`), sit upright under an
+ancestor turned yaw π, so their hinge axis points along −X and the original turns them by the
+negated slot in the airframe frame. Both terms reverse:
+
+- **Pitch:** the canard turns against a tail elevator and raises the nose. This is the original's
+  own result, not a remake rule.
+- **Roll:** the canard turns against the tail elevator of its NAME's side. The Bloodhawk's names
+  are swapped against where its canards are drawn (`l_elevator1` sits at +X, on the right), so the
+  two reversals cancel and its canards roll with the wing on their own side. The Devastator's names
+  match their drawn side, so in the original its canards roll against the aileron beside them.
+
+CSVM reproduces the table in `ControlSurfaceMix`, with `ControlSurfaceAnimator` owning the node
+side: which slot a node takes, its hinge axis, and the yaw-π mount flip.
+**Remake-only rule: a canard rolls with the wing on the side it is drawn on.**
+`ControlSurfaceMix.CanardAngle` gives a canard its pitch term reversed, as the original draws it,
+and the roll term of the side its mesh sits on, read from its airframe-frame x rather than its
+name. The Bloodhawk draws exactly as the original does; only the Devastator's canards change, in
+roll. The engine suite `canard-roll-sense` lists every canard and checks both senses on the drawn
+surface. The guard is `FlightController.IsHumanPiloted` rather than a single player pointer, which
+is this plan's Decision 3: every human pilot animates for splitscreen, AI stays frozen as the
+original has it.
 
 ### The low-speed ramp, implemented 2026-08-15 (closing `BL-330`)
 

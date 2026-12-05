@@ -1497,13 +1497,13 @@ node takes which slot: [../org/flightModel.md](../org/flightModel.md).
 
 ## src/Flight/Airframe/ControlSurfaceAnimator.cs
 The node side of `ControlSurfaceMix`: collects every classified surface the original's numbered
-lists reach (`ControlSurfaces.InNumbering`), plus every surface a plane rig names, turning about the rig's hinge (`Mech3/PlaneRigPatch.cs`), and poses it absolutely
-(`Basis = base · Rot(hingeAxis, slotAngle · scale)`) from its build-time local basis rather than
-accumulating, owning the two frame flips the original has no need of, a mount rotated by yaw π and a
-nose-mounted canard that raises the nose the other way. A surface inside the cockpit interior turns
-about its mesh's leading edge (`LeadingEdge`), remake-only: those origins sit up to 0.67 m off the
-hinge. `--fly` only, frozen while paused or crashed, reset on respawn. `FlightController` passes
-its `IsHumanPiloted` as the guard, so every human pilot animates while AI stays frozen.
+lists reach (`ControlSurfaces.InNumbering`), plus every surface a plane rig names, turning about
+the rig's hinge (`Mech3/PlaneRigPatch.cs`), and poses it absolutely (`Basis = base · Rot(hingeAxis,
+slotAngle · scale)`) from its build-time local basis rather than accumulating. It owns the yaw-π
+mount flip and poses a canard from `ControlSurfaceMix.CanardAngle` for the side it is drawn on.
+A cockpit-interior surface turns about its mesh's leading edge (`LeadingEdge`), remake-only: its
+origin sits up to 0.67 m off the hinge. `--fly` only, frozen while paused or crashed, reset on
+respawn. `FlightController` passes `IsHumanPiloted` as the guard: AI surfaces stay frozen.
 
 ## src/Flight/Airframe/WingLightBlinker.cs
 Flashes the wingtip flares for `FlashDuration` (about one frame of the original's own footage) each
