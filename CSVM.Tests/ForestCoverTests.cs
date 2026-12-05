@@ -44,6 +44,79 @@ public class ForestCoverTests
     [Fact]
     public void CutOversAreRecordedAndHoldTheirGrowth() => AssertCuts(One.Value, ForestCover.Of(One.Value)!);
 
+    /// <summary>A creek's strip of trees tapers into its gaps: its cover summed out along a bank's normal seldom jumps
+    /// between normals 4 m apart. A break cut square across the strip jumped on 2.5 % of them; a taper does on about 1 %.</summary>
+    [Fact]
+    public void TheCreekStripTapersIntoItsGaps()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        int jumps = 0, normals = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float prev = -1f;
+                for (float a = 100f; a < line.Points[^1].Along - 100f; a += 4f)
+                {
+                    var p = GeneratedLines.At(line, a);
+                    var across = new Vector2(-p.Direction.Y, p.Direction.X) * side;
+                    float mass = 0f;
+                    for (float o = 0f; o <= 120f; o += 3f)
+                    {
+                        var q = p.At + (across * ((0.5f * p.Width) + o));
+                        mass += 3f * cover.Riparian(q.X, q.Y);
+                    }
+                    normals++;
+                    jumps += prev >= 0f && Math.Abs(mass - prev) > 12f ? 1 : 0;
+                    prev = mass;
+                }
+            }
+        }
+        Assert.True(normals > 10000 && jumps < 0.015f * normals, $"{jumps} of {normals} normals jump");
+    }
+
+    /// <summary>Where a creek runs through closed forest, the far canopy's cover over its bed stays above 0.3. The far edge
+    /// there follows the noise, not a cut. That cover is the mask's mean at the 64 m sheet's step. The mask at the bed is 0.</summary>
+    [Fact]
+    public void AFarCanopyClosesOverAForestCreek()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        int closed = 0, points = 0;
+        foreach (var line in g.Lines!.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek))
+        {
+            foreach (var p in line.Points.Where((_, k) => k % 4 == 0))
+            {
+                var across = new Vector2(-p.Direction.Y, p.Direction.X) * ((0.5f * p.Width) + 40f);
+                if (cover.DensityAt(p.At.X + across.X, p.At.Y + across.Y) < 0.95f || cover.DensityAt(p.At.X - across.X, p.At.Y - across.Y) < 0.95f)
+                    continue;
+                points++;
+                Assert.Equal(0f, cover.DensityAt(p.At.X, p.At.Y));
+                closed += cover.MeanDensity(p.At.X, p.At.Y, 64f / 3f) > 0.3f ? 1 : 0;
+            }
+        }
+        Assert.True(points > 20 && closed > 0.9f * points, $"{closed} of {points} forest creek points stay closed");
+    }
+
+    /// <summary>The canopy surface's mask texture holds the mask at each texel's centre, from the grid's corner.</summary>
+    [Fact]
+    public void TheRasterHoldsTheMaskAtTexelCentres()
+    {
+        var g = One.Value;
+        var cover = ForestCover.Of(g)!;
+        var texels = cover.Raster(256f, out int side);
+        Assert.Equal((int)MathF.Ceiling(2f * g.HalfExtent / 256f), side);
+        float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+        for (int k = 0; k < texels.Length; k += 37)
+        {
+            int i = k % side, j = k / side;
+            Assert.Equal(255f * cover.DensityAt(x0 + ((i + 0.5f) * 256f), z0 + ((j + 0.5f) * 256f)), texels[k], 0.51f);
+        }
+        Assert.Contains(texels, t => t == 0);
+        Assert.Contains(texels, t => t > 200);
+    }
+
     /// <summary>The same slots from many threads hold what they hold from one.</summary>
     [Fact]
     public void TheForestIsTheSameOnAnyThread()

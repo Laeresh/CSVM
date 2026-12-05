@@ -131,6 +131,8 @@ sky in this plan.
 | 63 | The brown and pale blades on flat ground | **Add an item (C27) and look in the other biomes too.** "i've seen such streaks too perhaps its a general problem" |
 | 64 | The mist after the smoothed ground (round 4) | **Land it, keep fixing Original.** Enhanced reads clean; under original graphics the vertical edge and the wedges at a hill's foot remain and stay in work |
 | 65 | The mist after the integer hash and the canopy's fray (round 5) | **Pass, close the mist.** The looks in motion, on the Deck and in the headset stay in the batch at the end |
+| 66 | The forest's outline along the marked hillside creek (C26, round 3) | **Pass, land it.** The per-pixel forest edge lands; the creek's own pale strip is asked separately |
+| 67 | How a creek looks on a hillside | **Narrow, under the trees.** A few metres wide on a slope, trees to its banks, the far canopy closed over it, wider on the valley floor (C28) |
 
 ## ⚠ Read this before implementing anything
 
@@ -250,8 +252,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☑ Tree models for an early-autumn forest
 8. ☑ The forest cover, and the cut-over slopes
-26. ☐ The creek-side vegetation's jagged outline
+26. ☑ The creek-side vegetation's jagged outline
 27. ☐ Stretched ground edge strips on flat ground, in every biome
+28. ☐ Narrow hillside creeks under the trees
 
 ### Wave D, the atmosphere
 
@@ -1158,27 +1161,49 @@ a line, a pad, a building or in water.
 never a quad edge. A layer faded at one distance shows as a stripe; fade tree by tree across a band.
 Subagent captures of forest in one frame may miss streamed cells; confirm in a live launch.
 
-## C26 ☐ The creek-side vegetation's jagged outline
+## C26 ☑ The creek-side vegetation's jagged outline
 
-**Goal.** The trees and brush along a creek follow its course as a soft, irregular band. The user: "the
-vegetation around creeks is very jagged, need to smooth that" (decision 53).
+**Landed, passed by the user (decision 66).** The forest's edge along a creek, and its outer edge on the
+valley floor, is a smooth line at every distance.
+- **The far canopy's edge is drawn per pixel.** `ForestCover.Raster` bakes `DensityAt` over the whole
+  world at 16 m texel centres into an R8 texture with mipmaps (`forest_mask`, `forest_mask_rect`), on a
+  background task started when the forest is constructed. The canopy surface's shader samples it and
+  discards against a two-octave fray. The density carried per vertex (`ForestCover.MeanDensity`, a mean
+  over a 3 by 3 square) now only decides which vertices lift to crown height, and stands in for the
+  texture on the map edge's mirrored copies, which lie outside its rect.
+- **The creek strip tapers.** `ForestCover.Riparian` narrows and thins a stretch into its gap along a
+  warped line, with an edge octave on a lattice turned 37 degrees, so no break cuts square across it.
+- **The bank's clearance wanders** 0 to 20 m by noise in `ForestCover.Clear`, so a creek's bed leaves no
+  straight wall of trunks. The bed itself stays clear.
 
-**Evidence (confidence: lead-only).** The user saw it in the stills sent for D10. <TODO: which pose, and
-whether the jag is the riparian cover's outline following the 64 m quads, the creek's own polyline, or
-trees placed per cell>
+**What later items read.**
+- A threshold on a value carried per vertex of the 32 m grid or the 64 m sheet draws a zigzag wherever
+  the edge runs obliquely to the grid, whatever the vertices hold. Better vertex values and a noise fray
+  only shrink the teeth. An edge finer than the grid needs a per-pixel source.
+- The stepped opening on seed 1's left hill is B24's sandstone face with its ledges, and no creek.
+- `ForestCover` is null outside this biome, so the other biomes and the chapters are unchanged.
 
-**Approach.** <TODO: find where the creek-side cover is decided (`ForestCover` and the line layer's creeks)
-and why its outline steps; C8's rule applies, an edge is a noise field and never a quad edge>
+**Verified.** On the merged tree the default unit tier passes (10,202) with the release tier of the
+generated-world, forest and biome classes (23) and the engine suites `generated-models`, `fog-state` and
+`career-worlds` with no engine error. `TheCreekStripTapersIntoItsGaps`, `AFarCanopyClosesOverAForestCreek`
+and `TheRasterHoldsTheMaskAtTexelCentres` hold the three changes. At the user's marked creek on seed 1
+the regular teeth are gone at 1 km and at 2.5 km in both graphics modes; from 4 km teeth of one or two
+pixels remain. The frame cost at that pose does not move (2.34 and 2.47 ms against 2.58 and 2.37 under
+Enhanced, 0.44 against 0.45 under original graphics); the bake takes 0.67 s on 16 cores off the main
+thread, which waited 1 ms for it. A mist frame at the hill foot under original graphics is unchanged.
 
-**Model recommendation.** high.
+**Open.**
+- From 4 km a few teeth of one or two pixels remain: 16 m texels and a discard with no anti-aliasing.
+- The tree patches along a creek on the valley floor show from far as flat dark blobs.
+- Under original graphics seed 2's creek keeps a stair-stepped bare strip along its bed.
+- The creek on a hillside is a wide pale strip from far; that is C28.
+- The Deck's bake time on four cores and the headset are not measured (G20).
 
-**Verify.** A montage of two creeks from 150 m and from 40 m, before and after, under Extreme and Off and
-under original graphics; no tree in water or on a line; the other biomes byte-identical; the user's verdict.
+**Original approach (kept for reference).** Find where the creek-side cover is decided (`ForestCover` and
+the line layer's creeks) and why its outline steps. The first round fixed the valley creeks' strips; the
+user meant the creek down a hillside, where the cause was the canopy surface's per-vertex edge.
 
-**
-⚠
- Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it.
-
+**⚠ Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it.
 ## C27 ☐ Stretched ground edge strips on flat ground, in every biome
 
 **Goal.** No brown or pale blades lie on flat ground. The user, shown them at a sortie site and near the
@@ -1203,6 +1228,31 @@ the user's verdict.
 
 **⚠ Traps.** A fix in the shared edge strip moves the other biomes' goldens and career-pinned looks;
 show the change per biome before landing it.
+## C28 ☐ Narrow hillside creeks under the trees
+
+**Goal.** A creek on a slope is a few metres wide, the trees stand up to its banks, and from far the
+canopy closes over it. Close up it is still a rocky stream with white water, and it widens where it
+reaches the valley floor (decision 67, "Narrow, under the trees"). The user, on the creek down seed 1's
+middle hill: "But this is a creek? or sandstone? Why is it changing color and only has water at the bottom".
+
+**Evidence (confidence: traced).** The strip is the creek's own water ribbon (`GeneratedWater`), as wide
+as the creek (`creek_width_min` and `creek_width_max`, 8 to 20 m) along its whole length. Where the
+water's slope passes about 0.015 the water shader draws continuous rapids (ledges, broken white water,
+rocks), which blend to a flat pale grey from 2.5 km; on the valley floor the slope drops and it reads as
+water. The bare ground beside it is the bank clearance (`bank_clear` plus C26's 0 to 20 m wander).
+
+**Approach.** <TODO: narrow a creek's width by its grade in the line layer, so its carving, its water
+ribbon and the forest's bank clearance all follow; let the forest mask close over a narrow creek so the
+far canopy covers it; check what reads the creek's width (bridges, the rail's creek crossings, `OnBed`)>
+
+**Model recommendation.** high.
+
+**Verify.** The user's marked creek from 2.5 km, 1 km, 300 m and 40 m, before and after, in both graphics
+modes; a creek mouth on the valley floor; a rail bridge over a creek; the mesh hash proof, with this
+biome's moved hashes named and the other three biomes' unchanged; the user's verdict.
+
+**⚠ Traps.** A creek's width feeds its carving, so this biome's terrain meshes move. The rail's
+creek bridges and the towns' sidings read the creeks.
 # Wave D, the atmosphere
 
 ## D9 ☑ A biome's own sky and light: the hazy afternoon

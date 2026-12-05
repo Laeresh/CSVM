@@ -139,6 +139,30 @@ public sealed class ForestCover
         return clear <= 0f ? 0f : Open(x, z) * clear * (1f - CutAt(x, z));
     }
 
+    /// <summary>The mean of <see cref="DensityAt"/> over a 3 by 3 square of points <paramref name="step"/> metres apart round
+    /// a world point: the canopy surface's cover at a vertex.</summary>
+    public float MeanDensity(float x, float z, float step)
+    {
+        float sum = 0f;
+        for (int k = 0; k < 9; k++)
+            sum += DensityAt(x + (((k % 3) - 1) * step), z + (((k / 3) - 1) * step));
+        return sum / 9f;
+    }
+
+    /// <summary><see cref="DensityAt"/> over the whole grid at <paramref name="cell"/> texel centres, 0 to 255, row-major along
+    /// +X then +Z from the grid's corner; <paramref name="side"/> texels a side.</summary>
+    public byte[] Raster(float cell, out int side)
+    {
+        int n = side = (int)MathF.Ceiling(2f * _grid.HalfExtent / cell);
+        var texels = new byte[n * n];
+        System.Threading.Tasks.Parallel.For(0, n, j =>
+        {
+            for (int i = 0; i < n; i++)
+                texels[(j * n) + i] = (byte)MathF.Round(255f * DensityAt(_x0 + ((i + 0.5f) * cell), _z0 + ((j + 0.5f) * cell)));
+        });
+        return texels;
+    }
+
     /// <summary>The cut-over a world point lies in, by its ragged edge, or null.</summary>
     public CutOver? CutOverAt(float x, float z) => _cuts.Cast<CutOver?>().FirstOrDefault(c => Depth(c!.Value, x, z) > 0f);
 
@@ -273,6 +297,28 @@ public sealed class ForestCover
         foreach (var c in _cuts)
             best = Math.Max(best, Depth(c, x, z));
         return best;
+    }
+
+    /// <summary>The strip of trees along a river or creek, past its bed, 0 to 1. It crowds the outside of a bend, leaves the
+    /// inside's point bar bare, and breaks into stretches along the bank.</summary>
+    internal float Riparian(float x, float z)
+    {
+        if (_t.RiparianMetres <= 0f || _grid.Lines is not { } lines || lines.Nearest(x, z, lines.Reach) is not { } n)
+            return 0f;
+        var turn = GeneratedLines.At(n.Line, n.Point.Along + 80f).Direction - GeneratedLines.At(n.Line, n.Point.Along - 80f).Direction;
+        float bend = SmoothStep(0.15f, 0.6f, turn.Length());
+        bool inside = (new Vector2(x, z) - n.Point.At).Dot(turn) > 0f;
+        // A stretch narrows and thins into its gap along a warped line, so no break cuts square across the strip.
+        float warp = (Noise(x / 40f, z / 40f, _seed + 78) - 0.5f) * 90f;
+        float stretches = SmoothStep(0.2f, 0.5f, Noise((n.Point.Along + warp) / 70f, 0.5f, _seed + 74));
+        float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)))
+            * (0.3f + (0.7f * stretches));
+        // The finer octaves read a lattice turned 37 degrees, so the value noise's square cells do not line up into steps.
+        float u = (0.8f * x) - (0.6f * z), v = (0.6f * x) + (0.8f * z);
+        float edge = n.Distance - (0.5f * n.Point.Width) + ((Noise(x / 35f, z / 35f, _seed + 69) - 0.5f) * 36f) + ((Noise(u / 12f, v / 12f, _seed + 79) - 0.5f) * 16f);
+        // Thickets and thin stretches inside it, so seen from afar it reads as no hedge line.
+        float clumps = 0.3f + (0.7f * SmoothStep(0.3f, 0.7f, (0.6f * Noise(x / 28f, z / 28f, _seed + 76)) + (0.4f * Noise(u / 13f, v / 13f, _seed + 81))));
+        return (1f - SmoothStep(reach * 0.4f, reach, edge)) * stretches * clumps;
     }
 
     private static float Hash(int seed, int a, int b, uint salt) => U(Hash(a, b, (uint)seed, salt));
@@ -457,22 +503,6 @@ public sealed class ForestCover
         return (1f - SmoothStep(width * 0.4f, width, MathF.Abs(across))) * gaps * clumps;
     }
 
-    // The strip of trees along a river or creek, past its bed. It crowds the outside of a bend and leaves the inside's
-    // point bar bare, and it breaks into stretches along the bank.
-    private float Riparian(float x, float z)
-    {
-        if (_t.RiparianMetres <= 0f || _grid.Lines is not { } lines || lines.Nearest(x, z, lines.Reach) is not { } n)
-            return 0f;
-        var turn = GeneratedLines.At(n.Line, n.Point.Along + 80f).Direction - GeneratedLines.At(n.Line, n.Point.Along - 80f).Direction;
-        float bend = SmoothStep(0.15f, 0.6f, turn.Length());
-        bool inside = (new Vector2(x, z) - n.Point.At).Dot(turn) > 0f;
-        float reach = _t.RiparianMetres * (inside ? 1f - (0.85f * bend) : 1f + (0.5f * bend)) * (0.6f + (0.8f * Noise(n.Point.Along / 150f, 1.5f, _seed + 75)));
-        float stretches = SmoothStep(0.3f, 0.42f, Noise(n.Point.Along / 70f, 0.5f, _seed + 74));
-        float edge = n.Distance - (0.5f * n.Point.Width);
-        // Thickets and thin stretches inside it, so seen from afar it reads as no hedge line.
-        float clumps = 0.3f + (0.7f * SmoothStep(0.3f, 0.7f, Noise(x / 28f, z / 28f, _seed + 76)));
-        return (1f - SmoothStep(reach * 0.4f, reach, edge + ((Noise(x / 35f, z / 35f, _seed + 69) - 0.5f) * 36f))) * stretches * clumps;
-    }
     // 1 where trees may stand, 0 where nothing may, easing over a frayed margin round the soft clearings.
     private float Clear(float x, float z)
     {
@@ -481,7 +511,8 @@ public sealed class ForestCover
         float clear = 1f;
         if (_grid.Lines is { } lines)
         {
-            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear))
+            // The bank's clearance wanders up to 20 m by noise, so a creek's drawn bed leaves no straight wall of trunks.
+            if (lines.OnBed(x, z) || (lines.Nearest(x, z, lines.Reach) is { } bank && bank.Distance < (0.5f * bank.Point.Width) + _t.BankClear + (20f * Noise(x / 23f, z / 23f, _seed + 92))))
                 return 0f;
             if (lines.Rail is { } rail)
             {

@@ -34,6 +34,10 @@ public sealed partial class GeneratedForest : Node3D
     // Leaf litter darkens the ground only this near; the canopy surface closes over it farther out.
     private const float LitterReach = 700f;
 
+    // The canopy surface's edge reads the mask per pixel at this texel size. A contour through its 32 and 64 m triangles
+    // is a zigzag whatever their vertices hold.
+    private const float MaskCell = 16f;
+
     // The canopy stands a few metres off the coarse ground, so in valley mist it takes a share of its own, a dark patch.
     // So it frays away crown by crown as the mist at its foot thickens, and the ground under it shows.
     private const string CanopyMistLines =
@@ -76,6 +80,7 @@ public sealed partial class GeneratedForest : Node3D
     private readonly Tour? _tour;
     private readonly float _x0, _z0, _x1, _z1;
     private readonly HashSet<(int Tier, int X, int Z)> _wanted = new();
+    private readonly Task<byte[]> _mask;
 
     // The map edge's canopy sheets by their source cell's corner, null for a bare cell. A copy shares its source's mesh.
     private readonly Dictionary<Vector2, ArrayMesh?> _edgeSheets = new();
@@ -104,6 +109,7 @@ public sealed partial class GeneratedForest : Node3D
         _t = cover.Tune;
         _lab = lab;
         _nearer = (a, b) => Span(a, _eye).Min.CompareTo(Span(b, _eye).Min);
+        _mask = Task.Run(() => cover.Raster(MaskCell, out _));
         _x0 = grid.Centre.X - grid.HalfExtent;
         _z0 = grid.Centre.Y - grid.HalfExtent;
         _x1 = _x0 + (grid.Quads * GeneratedWorld.MeshMetres);
@@ -785,9 +791,10 @@ public sealed partial class GeneratedForest : Node3D
                 // Every level but the sheet keeps the highest dome at its vertex, so a ridge seen edge-on shows a ragged line of crowns.
                 float rise = tier != Sheet && best > float.MinValue ? best - ground : count > 0 ? sum / slots : 0f;
                 int at = (b * n) + a;
-                // Narrow stands (a fencerow, brush at an edge) take no surface: the cover is the mask's least over a 10 m cross.
-                density[at] = count == 0 ? 0f : Math.Min(_cover.DensityAt(x, z), Math.Min(Math.Min(_cover.DensityAt(x + 10f, z), _cover.DensityAt(x - 10f, z)),
-                    Math.Min(_cover.DensityAt(x, z + 10f), _cover.DensityAt(x, z - 10f))));
+                // The cover is the mask's mean round the vertex. The interpolated edge then runs where the mask's does, not
+                // stepping from vertex to vertex. Near, only a mean past 0.5 counts. The surface keeps inside the trees, and
+                // a narrow stand (a fencerow, brush at an edge) takes none.
+                density[at] = count == 0 ? 0f : g >= 32f ? _cover.MeanDensity(x, z, g / 3f) : Math.Clamp((2f * _cover.MeanDensity(x, z, 10f)) - 1f, 0f, 1f);
                 lift[at] = density[at] > 0f ? Math.Max(rise, 1.5f) : 0f;
                 height[at] = ground + lift[at];
                 // The green crowns' mean tint; alpha the turned share, and UV2.y the red share of the turned.
@@ -893,7 +900,7 @@ public sealed partial class GeneratedForest : Node3D
             + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"\n"
             + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
             + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
-            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\n"
+            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
             + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"
             + "float vnoise(vec2 x) {\n    vec2 c = floor(x);\n    vec2 f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(cell_hash(c), cell_hash(c + vec2(1.0, 0.0)), f.x), mix(cell_hash(c + vec2(0.0, 1.0)), cell_hash(c + vec2(1.0, 1.0)), f.x), f.y);\n}\n"
             // Under the stand-ins the surface sinks part of its lift, so it fills the gaps between their crowns without hiding them.
@@ -902,8 +909,12 @@ public sealed partial class GeneratedForest : Node3D
             + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n"
             + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
             + "}\n"
-            // The forest's edge: the surface keeps where the density beats a crown-scale noise, so it frays as the trees do.
-            + "void fragment() {\n    if (v_density < 0.25 + 0.5 * vnoise(v_world.xz / (forest_crown * 2.0))) {\n        discard;\n    }\n"
+            // The forest's edge: the surface keeps where the mask's density beats a crown-scale noise, so it frays as the
+            // trees do. The map edge's copies read their vertices' density instead.
+            + "void fragment() {\n    float fray = 0.6 * vnoise(v_world.xz / (forest_crown * 2.0)) + 0.4 * vnoise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * v_world.xz / 41.0 + 3.7);\n"
+            + "    vec2 mask_uv = (v_world.xz - forest_mask_rect.xy) * forest_mask_rect.zw;\n"
+            + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ?texture(forest_mask, mask_uv).r : v_density;\n"
+            + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
             + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
             + "    if (d < surface_band.y) {\n"
             + "        float w = (surface_band.y - surface_band.x) * 0.25 + 1.0;\n"
@@ -946,6 +957,13 @@ public sealed partial class GeneratedForest : Node3D
         image.GenerateMipmaps();
         var material = new ShaderMaterial { Shader = new Shader { Code = code } };
         material.SetShaderParameter("forest_tile", TextureUpload.Create(image));
+        long baked = Stopwatch.GetTimestamp();
+        int side = (int)MathF.Ceiling(2f * _grid.HalfExtent / MaskCell);
+        var mask = Image.CreateFromData(side, side, false, Image.Format.R8, _mask.Result);
+        mask.GenerateMipmaps();
+        material.SetShaderParameter("forest_mask", TextureUpload.Create(mask));
+        material.SetShaderParameter("forest_mask_rect", new Vector4(_x0, _z0, 1f / (side * MaskCell), 1f / (side * MaskCell)));
+        Log.Info("world", $"generated forest: the canopy mask, {side} texels a side, waited {Stopwatch.GetElapsedTime(baked).TotalMilliseconds:0} ms");
         material.SetShaderParameter("forest_tile_m", _t.TileMetres);
         material.SetShaderParameter("forest_tile_lum", lum / seen);
         material.SetShaderParameter("forest_surface_tint", V3(_t.SurfaceTint));
