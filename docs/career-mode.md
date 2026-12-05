@@ -923,7 +923,9 @@ has the same one relaunch as the captain.
 
 In a contract the host gives each guest an AI wingman's seat (the seats in order unless the host
 picks; a duel takes none). Before launch a guest may ask for another AI wingman's seat on its flight
-check; the host's roster shows it there and the host can move it again (#482). The guest flies that seat's plane with its build, loads and carried
+check; the host's roster shows it there and the host can move it again (#482). A guest's plane pick
+that names an AI wingman's plane swaps the two, as the host's pick does; the captain's plane and
+another guest's stay refused. The guest flies that seat's plane with its build, loads and carried
 damage from the seat's place in the formation, and the wingman stays home: neither machine spawns
 that AI, and the wingman draws no wage, injury or skill from the sortie. A guest's machine flies one
 seat.
