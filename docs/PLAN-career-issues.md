@@ -42,6 +42,8 @@ not answer stops and asks; the answer becomes a Decisions row.
 | 3 | What does the markup apply to (#503)? | **Planes only** (AIRCRAFT BUY); every other price and every sale is unchanged. |
 | 4 | What does abandoning a contract cost (#504)? | **Standing with its employer worth half of what success would have gained.** |
 | 5 | How does this plan run? | **Orchestrated**: per-item agents in their own worktrees off the plan branch, two at a time, the orchestrator reviewing, squashing and landing through Land.ps1 at the end. |
+| 6 | Does the cooldown cover the bounty hunters' ambush (B11)? | **No: the hunters' roll stays separate**, the user's answer. |
+| 7 | Does the markup reach used planes and prizes (B12)? | **Yes, both**, the user's answer. |
 
 ## Ground rules
 
@@ -210,8 +212,8 @@ tunes, flagged for the user.
 **Verify.** A test over many careers: no two ambushes inside the cooldown, a fresh career rarely
 ambushed, one hostile to several gangs often; no other dice draw moves.
 
-**⚠ Traps.** The hunters' separate ambush chance (`HuntedAmbushChance`) is its own roll; say whether
-the cooldown covers it. <TODO: the user did not say.>
+**⚠ Traps.** The hunters' separate ambush chance (`HuntedAmbushChance`) stays its own roll, outside
+the cooldown and the hostile-gang shares (Decisions row 6).
 
 ## B12 ☐ A trader's markup on planes (#503)
 
@@ -228,8 +230,8 @@ BUY prices a plane; show it on the AIRCRAFT page.
 **Verify.** A test: the same port and week draw the same markup, ports and weeks differ inside the
 band, no other price or draw moves.
 
-**⚠ Traps.** Used planes and prizes: say whether the markup applies to them. <TODO: the user said
-planes only, not which offers.>
+**⚠ Traps.** The markup applies to new and used planes alike, and to a prize the port offers for
+sale (Decisions row 7); a plane the gang sells is unchanged.
 
 ## B13 ☐ Abandoning a contract costs standing (#504)
 
