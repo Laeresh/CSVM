@@ -294,7 +294,15 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
         else if (OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is { } pilotSeat && pilotSeat < draft.Picks.Count && PilotLive(pilotSeat))
         {
-            Lift(FlightSheet.Pilots, pilotSeat, Math.Max(0, Pilots.FindIndex(p => p?.Id == draft.Picks[pilotSeat].Pilot)));
+            // A co-op guest's press on another wingman's seat asks its host for that seat (#482).
+            if (Router.Sortie.TakesSeat(pilotSeat))
+            {
+                Router.Sortie.AskSeat(pilotSeat);
+            }
+            else
+            {
+                Lift(FlightSheet.Pilots, pilotSeat, Math.Max(0, Pilots.FindIndex(p => p?.Id == draft.Picks[pilotSeat].Pilot)));
+            }
         }
         else if (Seat(row.Key, BoardButton.ChangePlane) is { } planeSeat && Spare && Router.Sortie.Edits(planeSeat))
         {
@@ -608,8 +616,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         : Router.Sortie.HostDraft is { } word ? word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name
         : Router.Sortie.GuestAt(seat) is { } guest ? CareerSortieHost.GuestName(guest) : null;
 
-    // A wingman's pilot cell lifts its list on a host, and on a guest only its own seat's.
-    private bool PilotLive(int seat) => seat > 0 && (!Following || seat == Router.Sortie.OwnSeat);
+    // A wingman's pilot cell lifts its list on a host, and on a guest only its own seat's. A guest's press on a seat it
+    // may take asks for that seat.
+    private bool PilotLive(int seat) => seat > 0 && (!Following || seat == Router.Sortie.OwnSeat || Router.Sortie.TakesSeat(seat));
 
     // A co-op guest's READY in place of LAUNCH, CANCEL READY once it is Ready; live while the guest has a seat.
     private OriginalRow ReadyPlaque(int index) => CareerClipboard<FlightSheet>.Plaque(ReadyKey,

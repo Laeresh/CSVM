@@ -98,7 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 41. ☑ A downed co-op player with no relaunch gets a free camera (#480)
 42. ☑ The co-op guest sees the full debrief (#481)
-43. ☐ The co-op guest picks which AI wingman's seat it takes (#482)
+43. ☑ The co-op guest picks which AI wingman's seat it takes (#482)
 44. ☑ A Legends briefing plays its narration and timed reveal (#474)
 
 ## Dependency and parallelism notes
@@ -718,7 +718,43 @@ guest; the hangar, market and crew stay the host's.
 
 **⚠ Traps.** A protocol change; check the version handshake.
 
-## E43 ☐ The co-op guest picks which AI wingman's seat it takes (#482)
+## E43 ☑ The co-op guest picks which AI wingman's seat it takes (#482)
+
+**Landed.** The issue held: a guest's seat came only from the host's pilot list (`CareerSortieHost.SeatGuest`) or the
+first free wingman's seat, and the guest's flight check edited its own seat alone. Now, on a guest's flight check, the
+pilot cell of another AI wingman's seat it may take is live (`CareerSortieHost.TakesSeat`: a wingman's seat with a pilot
+that `GuestRefusal` admits and no other guest flies, so never the captain's). A press asks the host for it
+(`AskSeat`). The ask rides on the guest's career pick word (`CareerCoop.WriteGuestPick`'s optional `asks` and `seat`)
+under a count of its own, kept on every later pick so a plane or load pick sent after it never hides it. The host's
+`StepHost` settles the pick first (it was made for the seat the guest flew), then a new ask in join order (`TakeSeat`):
+a seat `GuestRefusal` refuses or another guest flies is refused, the words "a guest already flies it" (`CareerSorties`'
+own) on the guest's pilot cell. Otherwise every other guest is pinned where it flies, so an unplaced one does not slide
+into the seat being left, and the asking guest is pinned on the new seat, as the host's pilot list pins one. The host's
+roster names the guest there with that seat's pilot under it, and the host moves it back through the pilot list as
+before; a host pin stands until the guest asks again, since the host settles an ask only when its count changes. A new
+sortie (`Open`) counts each guest's last ask as settled, so an ask for the sortie before pins nothing on it. LAUNCH
+carries the pinned seats as `GuestSeats`, unchanged. A Legends act's guest flies a spare and asks nothing. The look
+(orchestrator default, open to the user): the pick is a press on the seat's pilot cell, live where it may be taken, with
+no list and no hint; a guest's own seat still lifts its pilot list. Protocol: the field is additive JSON inside the
+existing `CoopCareerMessage` pick (kind 2), so no message byte changes. The join's version handshake compares
+`BuildVersion` major.minor (`docs/tooling.md`, "Which number to bump"), which the release that ships this raises as a
+minor; nothing is bumped here. A build without the field sends no ask and reads one as absent. Poses:
+`career:flight-coop:picked` (Nathan's ask for wingman 3 settled on the host) and `career:coop-guest-sortie:seat` (the
+guest's cursor on wingman 3's live pilot cell). Files: `Session/Career/CareerCoop.cs`,
+`UI/Menu/Original/CareerSortieHost.cs`, `UI/Menu/Original/CareerSortieFlightCheck.cs` (the pilot cell's press and
+liveness, two small edits), `UI/Menu/Original/OriginalPresentation.cs`, `UI/Menu/NetDoorAid.cs` (`TellCareerPick`),
+`CSVM.Tests/OriginalLogbookTests.cs`, `docs/architecture/UI.md`, `docs/career-mode.md`, `docs/org/menu-inventory.md`.
+The test is `OriginalLogbookTests.ACareerCoopGuest_PicksAnAiWingmansSeat_TheHostSeesItAndCanMoveIt_AndTwoGuestsCannotShareOne`,
+a host and two guest logbooks on a three-way loopback wire: the guest's roster offers wingman 3 and not the captain's or
+the other guest's; its press reaches the host, whose roster names it on wingman 3 over that seat's pilot, and the other
+guest keeps its seat; the host opens the sortie afresh and the guest is unplaced on wingman 1 until it asks for
+wingman 3 again; both guests ask for the freed wingman 1 in one frame, the first joined takes it and the second is
+refused, keeping its seat, with the refusal on its cell; the host moves the first back to wingman 3 and the standing ask
+does not undo it; the second then takes wingman 1 by its own pick, and LAUNCH's `GuestSeats` are 3 and 1.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Before launch a guest picks one of the AI wingmen's seats in the co-op lobby; the host sees
 and can override it.

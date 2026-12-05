@@ -235,11 +235,15 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// loopback wire each fly a wingman's seat (phase 6 C23).</summary>
     public const string CareerCoopAid = "career:flight-coop";
 
+    /// <summary>The aid value of <see cref="CareerCoopAid"/> after the first guest asked for the third wingman's seat (#482).</summary>
+    public const string CareerCoopPickedAid = CareerCoopAid + ":picked";
+
     /// <summary>The aid value that shows a co-op guest's page while its host flies a career, after a met sortie.</summary>
     public const string CareerCoopGuestAid = "career:coop-guest";
 
     /// <summary>The aid value that shows a co-op guest on its career host's flight check, flying seat 2 beside a Ready
-    /// guest on seat 3. Its colon argument briefing shows the briefing, planes the guest's plane list.</summary>
+    /// guest on seat 3. Its colon argument briefing shows the briefing, planes the guest's plane list, seat the cursor on
+    /// the seat the guest may take (#482).</summary>
     public const string CareerCoopGuestSortieAid = "career:coop-guest-sortie";
 
     /// <summary>The aid value that shows a co-op guest's page over its career host's last save (G68). Its colon argument
@@ -651,7 +655,8 @@ public sealed class OriginalPresentation : IMenuPresentation
         {
             // A campaign aid over the scratch store.
         }
-        else if (aid is CareerCoopAid or CareerCoopGuestAid && _shell.Logbook is { } book && PoseCareerCoop(book, aid == CareerCoopGuestAid))
+        else if (aid is CareerCoopAid or CareerCoopPickedAid or CareerCoopGuestAid && _shell.Logbook is { } book
+                 && PoseCareerCoop(book, aid == CareerCoopGuestAid, aid == CareerCoopPickedAid))
         {
             // A career co-op aid over the aids' loopback door.
         }
@@ -1814,7 +1819,7 @@ public sealed class OriginalPresentation : IMenuPresentation
     // The third is Ready on the check, so a shot shows another's mark beside this guest's own. The
     // aid pilot's hangar is named first, so the guest stands on the first plane nobody holds.
     // The career co-op poses: the host's flight check with Nathan and Sheila on its wire, or a guest's page.
-    private bool PoseCareerCoop(OriginalLogbookScreen book, bool guest)
+    private bool PoseCareerCoop(OriginalLogbookScreen book, bool guest, bool picked)
     {
         if (guest)
         {
@@ -1834,6 +1839,12 @@ public sealed class OriginalPresentation : IMenuPresentation
         _shell.StepNet(0.0);
         NetDoorAid.NameGuests(door, named);
         _shell.StepNet(0.0);
+        if (picked && book.Draft is { } draft)
+        {
+            NetDoorAid.TellCareerPick(door, named[0], Session.Career.CareerCoop.WriteGuestPick(0, draft.Picks[1], (1, 3)));
+            _shell.StepNet(0.0);
+        }
+
         return true;
     }
 
@@ -1921,6 +1932,10 @@ public sealed class OriginalPresentation : IMenuPresentation
         {
             ((IOriginalScreenHost)_shell).FocusKey(CareerSortieFlightCheck.PlaneKey(1));
             _shell.Step(new MenuCommands { Accept = true });
+        }
+        else if (page == "seat")
+        {
+            ((IOriginalScreenHost)_shell).FocusKey(CareerSortieFlightCheck.PilotKeyPrefix + "3");
         }
 
         return true;

@@ -2063,6 +2063,124 @@ public class OriginalLogbookTests
         Assert.Equal("CANCEL READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
     }
 
+    // #482: a guest picks another AI wingman's seat on its flight check, the host's roster shows it there and the launch seats
+    // it there. Two guests asking for one seat at once leave it to the first, and the host's own pick overrides a guest's.
+    [Fact]
+    public void ACareerCoopGuest_PicksAnAiWingmansSeat_TheHostSeesItAndCanMoveIt_AndTwoGuestsCannotShareOne()
+    {
+        var shell = Checked(out var career);
+        var lucy = Shell(out _, out _);
+        var nat = Shell(out _, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(3, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var lucyDoor = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]) { Identity = { PlayerName = "Lucy" } };
+        var natDoor = new NetPlayFeature((_, _, _) => mesh[2], (_, _) => mesh[2]) { Identity = { PlayerName = "Nat" } };
+        shell.StandInNetDoor(host);
+        lucy.StandInNetDoor(lucyDoor);
+        nat.StandInNetDoor(natDoor);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                lucy.StepNet(0.0);
+                nat.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            lucyDoor.OpenJoin();
+            Run(40);
+            natDoor.OpenJoin();
+            Run(40);
+            Assert.True(lucy.Logbook!.OpenGuest() && nat.Logbook!.OpenGuest());
+            Run(10);
+            var sortie = shell.Logbook!.Sortie;
+            int lucySlot = sortie.Guests[0].Slot, natSlot = sortie.Guests[1].Slot;
+            Press(lucy, CareerSortieBriefing.FlightCheckKey);
+            Press(nat, CareerSortieBriefing.FlightCheckKey);
+            Assert.Equal(OriginalScreen.CareerFlightCheck, lucy.Screen);
+
+            // Unplaced, Lucy flies the first wingman's seat and Nat the second. Lucy's roster offers the third seat alone:
+            // not the captain's, not Nat's, and her own lifts its pilot list as before.
+            Assert.Equal(1, lucy.Logbook.Sortie.OwnSeat);
+            Assert.Equal(new[] { false, true, false, true }, Enumerable.Range(0, 4).Select(s => Row(lucy, CareerSortieFlightCheck.PilotKeyPrefix + s).Enabled));
+            Assert.True(lucy.Logbook.Sortie.TakesSeat(3) && !lucy.Logbook.Sortie.TakesSeat(2) && !lucy.Logbook.Sortie.TakesSeat(0));
+
+            // Her press on the third seat reaches the host: its roster names her there, with that seat's pilot and plane.
+            var third = career.Current!.Hands.Crew.First(c => c.Id == shell.Logbook.Draft!.Picks[3].Pilot).Name;
+            Press(lucy, CareerSortieFlightCheck.PilotKeyPrefix + "3");
+            Run(10);
+            string lucyName = CareerSortieHost.GuestName(sortie.Guests[0]);
+            Assert.Equal(lucySlot, sortie.GuestAt(3)?.Slot);
+            Assert.Equal(lucyName, Row(shell, CareerSortieFlightCheck.PilotKeyPrefix + "3").Label);
+            var shown = Lines(shell);
+            Assert.Equal("Not ready", shown[shown.IndexOf(third) + 1]);
+            Assert.Equal(3, lucy.Logbook.Sortie.OwnSeat);
+            Assert.Equal(lucyName, Row(nat, CareerSortieFlightCheck.PilotKeyPrefix + "3").Label);
+
+            // The host opens the sortie afresh: her ask was for the one before, so she is unplaced again until she asks anew.
+            var before = shell.Logbook.Draft;
+            shell.Logbook.OpenTab(1);
+            Run(10);
+            Press(shell, CareerContractsPage.FlyKey);
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            Run(10);
+            Press(lucy, CareerSortieBriefing.FlightCheckKey);
+            Press(nat, CareerSortieBriefing.FlightCheckKey);
+            Assert.NotSame(before, shell.Logbook.Draft);
+            Assert.Equal(OriginalScreen.CareerFlightCheck, lucy.Screen);
+            Assert.Null(sortie.GuestAt(3));
+            Assert.Equal(lucySlot, sortie.GuestAt(1)?.Slot);
+            Assert.Equal(1, lucy.Logbook.Sortie.OwnSeat);
+            Press(lucy, CareerSortieFlightCheck.PilotKeyPrefix + "3");
+            Run(10);
+            Assert.Equal(lucySlot, sortie.GuestAt(3)?.Slot);
+            Assert.Equal(3, lucy.Logbook.Sortie.OwnSeat);
+
+            // Nat keeps the second seat; the first is free now. Both ask for it in one frame: Lucy joined first and takes it,
+            // Nat is refused and keeps his seat.
+            Assert.Equal(natSlot, sortie.GuestAt(2)?.Slot);
+            Assert.True(lucy.Logbook.Sortie.TakesSeat(1) && nat.Logbook.Sortie.TakesSeat(1));
+            Press(lucy, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+            Press(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+            Run(10);
+            Assert.Equal(lucySlot, sortie.GuestAt(1)?.Slot);
+            Assert.Equal(natSlot, sortie.GuestAt(2)?.Slot);
+            Assert.Equal(2, nat.Logbook.Sortie.OwnSeat);
+            Assert.Equal("a guest already flies it", nat.Logbook.Sortie.GuestState(2)?.Refusal);
+            Assert.False(Row(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1").Enabled);
+
+            // The host moves Lucy back to the third seat, its pilot list's pick; her standing ask does not undo it.
+            Assert.True(sortie.SeatGuest(3, lucySlot));
+            Run(10);
+            Assert.Equal(lucySlot, sortie.GuestAt(3)?.Slot);
+            Assert.Equal(3, lucy.Logbook.Sortie.OwnSeat);
+
+            // Nat now takes the first seat by his own pick, and the launch seats both guests where the roster shows them.
+            Press(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+            Run(10);
+            Assert.Equal(1, nat.Logbook.Sortie.OwnSeat);
+            Press(lucy, CareerSortieFlightCheck.ReadyKey);
+            Press(nat, CareerSortieFlightCheck.ReadyKey);
+            Run(10);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(new[] { 3, 1 }, exit.GuestSeats);
+        }
+        finally
+        {
+            natDoor.Discard();
+            lucyDoor.Discard();
+            host.Discard();
+        }
+    }
+
     [Fact]
     public void ACareerHostsGuest_WaitsOnItsOwnPage_AndBackLeavesWithNoDoor()
     {
