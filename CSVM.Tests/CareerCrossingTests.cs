@@ -10,7 +10,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>C21: a trip's ambush on a Hawaii crossing is flown over an open-sea world with no zeppelin. Its raiders,
-/// threat and budget are a mooring's. Every other trip's ambush is unchanged.</summary>
+/// threat and budget are a mooring's. An ambush into a region with no generated biome is unchanged; C22's are in CareerOverlandTests.</summary>
 public class CareerCrossingTests
 {
     [Theory]
@@ -64,11 +64,6 @@ public class CareerCrossingTests
         var expected = new Contract(0, JobType.Defence, EmployerKind.Militia, state.Tunes.ThreatFloorOf(manhattan.Region), 0, day, day, seed, manhattan.World,
             Generated: manhattan.StageFor(seed, state.Tunes));
         Assert.Equal(expected, state.Jobs.DefenceContract);
-
-        // A generated world's port off Hawaii still flies its own generated world.
-        var amarillo = AmbushedOn("barstow", CareerPorts.Of("amarillo")!);
-        ulong amarilloSeed = CareerDice.For(amarillo.Seed, "defence", amarillo.Day).Next(0);
-        Assert.Equal(CareerPorts.Of("amarillo")!.StageFor(amarilloSeed, amarillo.Tunes), amarillo.Jobs.DefenceContract!.Generated);
     }
 
     [Fact]

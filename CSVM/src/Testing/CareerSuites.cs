@@ -588,6 +588,54 @@ internal static class CareerSuites
         FlySortie(ctx, PatrolSeed, (c, session, career, captain) => MeetTheRaidersAtSea(c, session, career, captain, state), FromMenu, defence.Chapter);
     }
 
+    [Suite("career-overland",
+        "an ambush into a region with a generated biome flown the menu's way (C22): the first scratch gang moored at Hollywood and ambushed "
+        + "on its trip to Sky Haven takes the defence of no fee at Sky Haven's threat floor over a plains world drawn on its own stream from "
+        + "the ambush's seed. The world builds, the flight starts in the air at the spec's start with no zeppelin of the gang's, the captain "
+        + "and every raider stand over the world's square and above its ground, every raider spawns, the second wave holds until half the "
+        + "first is down, and every raider down wins it, paying no fee and clearing the defence. A frame of the fight is photographed for the user")]
+    internal static void CareerOverland(TestContext ctx)
+    {
+        string borrowed = BiomeProfile.Named("plains")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(borrowed), $"{borrowed}'s world");
+        var tunes = CareerTunes.Default;
+        var stock = StockLoadouts.Load();
+        CareerState? state = null;
+        for (ulong seed = 0; seed < 500 && state == null; seed++)
+        {
+            var gang = CareerState.New("Overland Gang", seed, tunes.StartingAirframes.Select((airframe, i) =>
+                CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
+            state = gang.Voyage.MoorAt("hollywood") && gang.Travel("sky-haven").Ambush ? gang : null;
+        }
+
+        if (state?.Jobs.TakeDefence() is not { Job: JobType.Defence, Fee: 0, Generated: { Biome: "plains" } stage } defence || state.Jobs.PendingDefenceKind != DefenceKind.Overland)
+        {
+            ctx.Check(false, $"a gang ambushed on its trip to Sky Haven takes a defence of no fee over the plains ({state?.Jobs.ActiveContract}, {state?.Jobs.PendingDefenceKind})");
+            return;
+        }
+
+        // The seeds, so a later change to the generated ground can refly this fight.
+        ctx.Note($"career seed {state.Seed}'s overland ambush flies the {stage.Biome} world {stage.Seed}{(stage.Coast ? " coast" : "")} over {defence.Chapter} at threat {defence.Threat}, contract seed {defence.Seed}");
+        ctx.Check(defence.Threat == tunes.ThreatFloorOf(CareerRegion.Colorado) && stage == CareerPorts.Of("amarillo")!.StageFor(defence.Seed, tunes, CareerSorties.OverlandStream),
+            $"the ambush flies Amarillo's {stage.Biome} on the overland stream at Sky Haven's threat floor ({defence.Threat})");
+        var grid = GeneratedSites.Solve(stage.Biome, stage.Seed, defence, stage.Coast);
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
+        if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
+        {
+            ctx.Check(false, $"the gang makes a flight check order for the overland ambush: {refusal}");
+            return;
+        }
+
+        var sortie = CareerSorties.SortieOf(order, state);
+        ctx.Check(sortie.Defence?.Kind == (int)DefenceKind.Overland && sortie.Target == null && sortie.Generated == stage,
+            $"the launch carries the overland ambush ({sortie.Defence?.Kind}), its world ({sortie.Generated}) and no faction ({sortie.Target})");
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, defence.Chapter, sortie,
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        FlySortie(ctx, PatrolSeed, (c, session, career, captain) => MeetTheRaidersOverland(c, session, career, captain, state, grid), FromMenu, defence.Chapter);
+    }
+
     [Suite("career-hangar-shots",
         "photographs the gang's Pandora on C3's near patrol (seed 14136) for the user to judge, its hangar's four lamps lit by the launch: the hull whole and stowed, the captain "
         + "launched at five of CM01's launch moments through the film's letterboxed camera and from outside, its hook close up, a second "
@@ -2430,31 +2478,75 @@ internal static class CareerSuites
     // C21's flight: the raiders met in the air over the open sea, photographed, then every one downed over the water.
     private static void MeetTheRaidersAtSea(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, CareerState state)
     {
+        var centre = CareerSorties.OpenSeaCentre(career.Contract.Chapter)!.Value with { Y = CareerTunes.Default.MinStartAltitude };
+        if (MeetTheRaidersOnTheWay(ctx, session, career, captain, centre, "crossing") is not { } ending)
+        {
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.Jobs.PendingDefence == null && state.Jobs.ActiveContract == null && state.Spoils.Salvage.Count == 0
+                && ending.Result.EnemyDowns.All(d => !d.OverLand),
+            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, and its {ending.Result.EnemyDowns.Count} wrecks over water leave {state.Spoils.Salvage.Count} salvage item(s)");
+    }
+
+    // C22's flight: the raiders met in the air over the generated world, photographed, then every one downed. Each, and the
+    // captain, starts over its square and above its ground.
+    private static void MeetTheRaidersOverland(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, CareerState state, GeneratedWorld.Grid grid)
+    {
+        var tunes = CareerTunes.Default;
+        if (CareerSorties.OverlandCentre(GeneratedSites.From(grid), tunes) is not { } centre)
+        {
+            ctx.Check(false, $"the generated world lays lanes for the fight's middle ({grid.Seed})");
+            return;
+        }
+
+        var aircraft = career.Opposition.Enemies.Select(e => e.Aircraft).Prepend(captain).ToList();
+        float Reach(Vector3 p) => MathF.Max(MathF.Abs(p.X - grid.Centre.X), MathF.Abs(p.Z - grid.Centre.Y));
+        var off = aircraft.Select(a => a.WorldPosition).Where(p => Reach(p) >= grid.HalfExtent || p.Y <= grid.HeightAt(p.X, p.Z)).ToList();
+        float reach = aircraft.Max(a => Reach(a.WorldPosition));
+        string offList = string.Join(", ", off.Select(p => $"({p.X:0},{p.Y:0},{p.Z:0})"));
+        ctx.Check(session.Spec.World.GeneratedSeed == grid.Seed && off.Count == 0,
+            $"the {session.Spec.World.GeneratedBiome} world {session.Spec.World.GeneratedSeed} built; the captain and {aircraft.Count - 1} raiders over its {grid.HalfExtent:0} m half-square and above its ground, the farthest {reach:0} m off its middle ({offList} not)");
+        if (MeetTheRaidersOnTheWay(ctx, session, career, captain, centre, "overland") is not { } ending)
+        {
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.Jobs.PendingDefence == null && state.Jobs.ActiveContract == null,
+            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, and its {ending.Result.EnemyDowns.Count} wrecks leave {state.Spoils.Salvage.Count} salvage item(s)");
+    }
+
+    // C21's and C22's flight: the raiders met in the air on the way, about centre with no gang hull, photographed as shot. The
+    // second wave holds until half the first is down, then every one is downed. The ending when that wins, else null.
+    private static SortieEnding? MeetTheRaidersOnTheWay(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Vector3 centre, string shot)
+    {
         var mission = career.Mission;
         var tunes = CareerTunes.Default;
         int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
-        ctx.Check(career.Defence && career.GangHull == null && mission.Centre == CareerSorties.OpenSeaCentre(career.Contract.Chapter)!.Value with { Y = tunes.MinStartAltitude }
+        ctx.Check(career.Defence && career.GangHull == null && mission.Centre == centre
                 && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
-            $"a {mission.Job} at sea: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, about ({mission.Centre.X:0},{mission.Centre.Y:0},{mission.Centre.Z:0})");
+            $"a {mission.Job} on the way: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, about ({mission.Centre.X:0},{mission.Centre.Y:0},{mission.Centre.Z:0})");
         FlyLive(session, 2f);
         ctx.Check(captain.InPlay && captain.WorldPosition.Y > tunes.MinStartAltitude * 0.5f && captain.WorldVelocity.Length() > 20f,
             $"the captain flies {captain.WorldPosition.Y:0} m up at {captain.WorldVelocity.Length():0} m/s two seconds in");
 
-        // From behind and above the captain, along its nose toward the fight's middle, the sea below.
-        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-crossing");
+        // From behind and above the captain, along its nose toward the fight's middle, the ground or sea below.
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-" + shot);
         System.IO.Directory.CreateDirectory(dir);
         var at = captain.WorldPosition;
         var ahead = captain.NoseDirection with { Y = 0f };
         var eye = Transform3D.Identity.Translated(at - (ahead.Normalized() * 40f) + (Vector3.Up * 12f)).LookingAt(at + (ahead.Normalized() * 600f) + (Vector3.Down * 150f), Vector3.Up);
-        if (Photograph(ctx, session, eye, 70f) is { } shot)
+        if (Photograph(ctx, session, eye, 70f) is { } image)
         {
-            string png = System.IO.Path.Combine(dir, "crossing.png");
-            shot.SavePng(png);
-            ctx.Note($"the crossing's fight over {career.Contract.Chapter}'s sea: {png}");
+            string png = System.IO.Path.Combine(dir, shot + ".png");
+            image.SavePng(png);
+            ctx.Note($"the {shot}'s fight over {career.Contract.Chapter}{(session.Spec.World.GeneratedBiome is { } biome ? $"'s generated {biome}" : "'s sea")}: {png}");
         }
         else
         {
-            ctx.Note($"the crossing shot: no image, the process draws nothing");
+            ctx.Note($"the {shot} shot: no image, the process draws nothing");
         }
 
         void Down(FlightController raider)
@@ -2488,14 +2580,11 @@ internal static class CareerSuites
         career.Step(GameClock.FixedDt);
         if (career.Ending is not { PrimaryMet: true } ending)
         {
-            ctx.Check(false, $"every raider down wins the crossing ({career.Ending})");
-            return;
+            ctx.Check(false, $"every raider down wins the {shot} ({career.Ending})");
+            return null;
         }
 
-        var outcome = state.CompleteSortie(ending.Result);
-        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.Jobs.PendingDefence == null && state.Jobs.ActiveContract == null && state.Spoils.Salvage.Count == 0
-                && ending.Result.EnemyDowns.All(d => !d.OverLand),
-            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, and its {ending.Result.EnemyDowns.Count} wrecks over water leave {state.Spoils.Salvage.Count} salvage item(s)");
+        return ending;
     }
 
     // Phase 5 B15: a scratch gang at Kapuai takes a pending defence of kind as its contract, with its flight check's launch.

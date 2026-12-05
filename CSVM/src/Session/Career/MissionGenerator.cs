@@ -607,11 +607,17 @@ public static class MissionGenerator
     // B15: a hunt adds the navy's hull, held HuntStandoff out toward the first wave, and the law's ace 200 m ahead of
     // that wave. Both come on top of the budget. No navy hull where the mooring is that record's own.
     // C21: a crossing's same two waves meet the gang at sea, on the open-sea world's middle at the start floor, with no mooring.
+    // C22: an overland ambush's meet it over the generated world's middle lane point, with no mooring.
     private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, DefenceKind kind, RolledAce? ace)
     {
         if (kind == DefenceKind.Crossing)
         {
             return CareerSorties.OpenSeaCentre(contract.Chapter) is { } sea ? Raid(contract, sea with { Y = tunes.MinStartAltitude }, wingmen, tunes, draw) : null;
+        }
+
+        if (kind == DefenceKind.Overland)
+        {
+            return CareerSorties.OverlandCentre(catalogue, tunes) is { } ground ? Raid(contract, ground, wingmen, tunes, draw) : null;
         }
 
         if (catalogue.Mooring is not { } mooring)

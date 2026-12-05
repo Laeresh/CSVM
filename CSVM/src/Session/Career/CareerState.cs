@@ -50,6 +50,10 @@ public enum DefenceKind
     /// <summary>Raiders who ambushed a trip across open water (<see cref="CareerTravel.Crossing"/>), met on the way over an
     /// open-sea world with no zeppelin (C21). It seeds its contract on the ambush's own stream.</summary>
     Crossing,
+
+    /// <summary>Raiders who ambushed a trip into a region with a generated biome (<see cref="CareerPorts.BiomeOf"/>). They are met
+    /// on the way over that biome's world with no zeppelin (C22). It seeds its contract on the ambush's own stream.</summary>
+    Overland,
 }
 
 /// <summary>The next event as days pass: its kind, the days to it and the plane it concerns, if any.</summary>
@@ -260,7 +264,7 @@ public sealed class CareerState
         }
 
         var to = CareerPorts.Of(portId)!;
-        bool crossing = CareerTravel.Crossing(Voyage.Moored, to);
+        var met = CareerTravel.Crossing(Voyage.Moored, to) ? DefenceKind.Crossing : CareerPorts.BiomeOf(to.Region) != null ? DefenceKind.Overland : DefenceKind.Ambush;
         double tipped = Hands.TippedOff() ? Tunes.TipOffAmbushRise : 0;
         bool ambush = Voyage.Ambushes(to, tipped);
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
@@ -270,10 +274,10 @@ public sealed class CareerState
 
         // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
         // During an act the ambush waits for its end, and the trip rolls no event, as with any ambush. A held one comes due
-        // at the mooring, so it holds as a plain ambush even on a crossing.
+        // at the mooring, so it holds as a plain ambush even on a crossing or over a generated region.
         bool raiders = ambush && !Legends.Hold(DefenceKind.Ambush);
         Jobs.PendingDefence = raiders || Jobs.PendingDefence != null ? to : null;
-        Jobs.PendingDefenceKind = raiders ? (crossing ? DefenceKind.Crossing : DefenceKind.Ambush) : Jobs.PendingDefenceKind;
+        Jobs.PendingDefenceKind = raiders ? met : Jobs.PendingDefenceKind;
         Hands.ArriveCrew(trip.Days);
         if (!ambush)
         {

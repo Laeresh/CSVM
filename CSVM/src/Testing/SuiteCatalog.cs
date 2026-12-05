@@ -252,6 +252,7 @@ public static class SuiteCatalog
         "career-cargo-raid",
         "career-crossing",
         "career-hangar-shots",
+        "career-overland",
         "career-relaunch",
         "career-weather",
         "career-worlds",

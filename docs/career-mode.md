@@ -351,6 +351,9 @@ are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defe
 An ambush on a trip to or from a Hawaii port (a crossing) is the same two waves met on the way, over
 the open sea of C1C or C2B drawn by its seed, with no zeppelin on the map: the flight starts in the
 air, every raider down wins it, the captain down loses it, and the wrecks sink, so it leaves no salvage.
+An ambush on a trip into a region whose ports fly a generated biome (the Hollywood region's desert,
+the Colorado region's plains) is met on the way in the same way, over a generated world of that biome
+drawn by its seed. Northwest and Manhattan, with no biome, keep the ambush at the mooring.
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the

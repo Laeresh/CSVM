@@ -37,6 +37,9 @@ public static class CareerSorties
     /// <summary>The dice stream a crossing's open-sea world is drawn on (C21), keyed by the contract's seed.</summary>
     public const string OpenSeaStream = "open sea";
 
+    /// <summary>The dice stream an overland ambush's generated world is drawn on (C22), keyed by the contract's seed.</summary>
+    public const string OverlandStream = "overland world";
+
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A remake-owned
     // model set replaces this table. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
@@ -66,6 +69,25 @@ public static class CareerSorties
 
     /// <summary>The middle of a crossing's fight on <paramref name="chapter"/> at sea level, or null on a world that is no open sea.</summary>
     public static Vector3? OpenSeaCentre(string chapter) => OpenSea.TryGetValue(chapter, out var centre) ? centre : null;
+
+    /// <summary>The middle of an overland ambush's fight over a generated world's <paramref name="catalogue"/> (C22), held no lower
+    /// than <see cref="CareerTunes.MinStartAltitude"/>. Null with no lanes.</summary>
+    public static Vector3? OverlandCentre(SiteCatalogue catalogue, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(catalogue);
+        ArgumentNullException.ThrowIfNull(tunes);
+        var points = catalogue.Routes.SelectMany(r => r.Points).ToList();
+        if (points.Count == 0)
+        {
+            return null;
+        }
+
+        // The lanes lie inside the world's repeated border. The lane point nearest their bounds' middle keeps the raid's starts,
+        // some 6 km round it, over the map. A lane point flies clear of its own ground.
+        var middle = new Vector2((points.Min(p => p.X) + points.Max(p => p.X)) * 0.5f, (points.Min(p => p.Z) + points.Max(p => p.Z)) * 0.5f);
+        var at = points.MinBy(p => new Vector2(p.X, p.Z).DistanceSquaredTo(middle));
+        return at with { Y = Math.Max(at.Y, tunes.MinStartAltitude) };
+    }
 
     /// <summary>The world <paramref name="contract"/> flies, its port's: the one source of a
     /// sortie's chapter.</summary>
@@ -114,8 +136,8 @@ public static class CareerSorties
             ? MissionGenerator.WithSites(one, catalogue, tunes)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
-        // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing is met on the way.
-        return mission != null && contract.Job != JobType.Duel && defence != DefenceKind.Crossing && catalogue.Mooring is { } mooring
+        // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
+        return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
             && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
             ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), tunes)
                 with

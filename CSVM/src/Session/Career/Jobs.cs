@@ -111,13 +111,18 @@ public sealed class Jobs
 
     /// <summary>The pending base defence as the contract a flight check flies (zeppelin-travel decision 16): no fee, the
     /// destination's threat floor, its world. It names no employer or target faction, and its employer
-    /// kind is never read. Its seed is on the kind's own stream, a crossing's on the ambush's. At a generated world's port it flies
-    /// that world; a crossing flies an open-sea world (<see cref="CareerSorties.OpenSeaWorld"/>). Null with none pending.</summary>
+    /// kind is never read. Its seed is on the kind's own stream, a crossing's and an overland ambush's on the ambush's. At a generated
+    /// world's port it flies that world; a crossing flies an open-sea world (<see cref="CareerSorties.OpenSeaWorld"/>). An overland
+    /// ambush flies the region's biome drawn on <see cref="CareerSorties.OverlandStream"/>. Null with none pending.</summary>
     public Contract? DefenceContract => PendingDefence is { } port
-        && CareerDice.For(_career.Seed, PendingDefenceKind switch { DefenceKind.Ambush or DefenceKind.Crossing => "defence", DefenceKind.Collectors => "collectors", _ => "hunt" }, _career.Day).Next(0) is var seed
-        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed,
-            PendingDefenceKind == DefenceKind.Crossing ? CareerSorties.OpenSeaWorld(seed) : port.World,
-            Generated: PendingDefenceKind == DefenceKind.Crossing ? null : port.StageFor(seed, Tunes))
+        && CareerDice.For(_career.Seed, PendingDefenceKind switch { DefenceKind.Ambush or DefenceKind.Crossing or DefenceKind.Overland => "defence", DefenceKind.Collectors => "collectors", _ => "hunt" }, _career.Day).Next(0) is var seed
+        && (PendingDefenceKind switch
+        {
+            DefenceKind.Crossing => (CareerSorties.OpenSeaWorld(seed), (GeneratedStage?)null),
+            DefenceKind.Overland when CareerPorts.BiomeOf(port.Region) is { } ground => (ground.World, ground.StageFor(seed, Tunes, CareerSorties.OverlandStream)),
+            _ => (port.World, port.StageFor(seed, Tunes)),
+        }) is var (world, stage)
+        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed, world, Generated: stage)
         : null;
 
     /// <summary>Whether the active contract can be flown now: a plane can fly and <see cref="CaptainMayFly"/>.</summary>

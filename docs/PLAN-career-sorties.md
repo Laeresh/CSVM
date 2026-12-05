@@ -200,7 +200,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, ambushes over the region's own ground
 
 21. ☑ An ambush on a Hawaii crossing flies over open water
-22. ☐ An ambush elsewhere flies the region biome's generated world
+22. ☑ An ambush elsewhere flies the region biome's generated world
 
 ### Wave D, crates
 
@@ -426,19 +426,96 @@ No pinned `--career-seed=` sortie or unit expectation changed.
 
 **Verified.** <pending orchestrator run>
 
-## C22 ☐ An ambush elsewhere flies the region biome's generated world
+## C22 ☑ An ambush elsewhere flies the region biome's generated world
+
+**Landed.** A trip that is not a Hawaii crossing, into a region with a generated biome, raises its
+ambush as a new `DefenceKind.Overland` (`CareerState.Travel`). A region's biome is its first biome
+port's (`CareerPorts.BiomeOf`): Barstow's desert for Hollywood, Amarillo's plains for Colorado. The
+contract keeps the ambush's `defence` seed, the destination's threat floor and no fee, and flies that
+port's world (C2) with a stage of its biome drawn by `Port.StageFor` on the new `"overland world"`
+stream (`CareerSorties.OverlandStream`), never `"mission"` nor the port's own `"generated world"`.
+`MissionGenerator.Defence` buys the mooring's same `Raid` on `CareerSorties.OverlandCentre`, the lane
+point nearest the middle of the generated catalogue's lane bounds, held no lower than
+`MinStartAltitude`; `CareerSorties.Generate` moors no hull, so the flight starts in the air as on a
+crossing. The launch's `GeneratedSites.Lift` raises the start and every raider clear of the ground.
+Northwest and Manhattan, with no biome port, keep the ambush at the mooring; a Hawaii crossing keeps
+C21's open sea; a base defence raised by a payday, and an ambush a Legends act holds, stay plain ones
+at the mooring (a biome port's own world). Files: `CSVM/src/Session/Career/CareerState.cs`
+(`DefenceKind.Overland`, `Travel`), `CareerPorts.cs` (`BiomeOf`, `StageFor`'s stream), `Jobs.cs`
+(`DefenceContract`), `CareerSorties.cs` (`OverlandStream`, `OverlandCentre`, `Generate`),
+`MissionGenerator.cs` (`Defence` alone), `CSVM.Tests/CareerOverlandTests.cs`,
+`CSVM.Tests/CareerCrossingTests.cs` (its Amarillo line moved here), the `career-overland` suite in
+`CSVM/src/Testing/CareerSuites.cs` (release tier, sharing `MeetTheRaidersOnTheWay` with
+`career-crossing`), `SuiteCatalog.cs`, `analysis/engine-suite-weights.json`,
+`analysis/headless-limits.json`, `docs/architecture/Session.md`, `docs/career-mode.md`.
+
+The defaults below are orchestrator defaults, open to the user:
+
+1. **A trip is over its destination's region** (orchestrator default, open to the user). The ambush is
+   rolled on the destination's stream and fought at its threat floor, and the data holds no route
+   between ports, so the destination is the one region the trip is known to cross.
+2. **A region's biome is its first biome port's** (orchestrator default, open to the user): the
+   desert for Hollywood, the plains for Colorado. The world's coast is drawn as a board offer's is
+   (`GeneratedCoastShare`), so a Hollywood ambush may fly the desert coast.
+3. **The fight's middle is the generated world's middle lane point** (orchestrator default, open to
+   the user). The lanes lie inside the world's repeated border, and the raid's starts reach some
+   6 km round the middle against the map's 8.2 km half-width.
+4. **The fight is the mooring's, met on the way** (orchestrator default, open to the user), as C21's:
+   the same raiders, threat, budget, objectives and no fee, with no zeppelin, so the captain down with
+   no relaunch loses it. Wrecks over land give salvage as any defence's do.
+5. **The Appalachian ridge-and-valley is left out.** Its profile is on this branch, but no port and no
+   region in `career_ports.json` names it, so no trip's region has it as its biome.
+
+A generated world costs time at launch: the windowed `career-overland` run built the plains ambush in
+12.7 s and 9.4 s against 2.0 s for the same contract on C2's own world (headless 15.0 s and 24.4 s
+against 2.2 s and 1.8 s, with other work on the machine), so it adds some 7 to 11 s.
+
+**Original approach (kept for reference).**
 
 **Goal.** A trip's ambush over a region flies a generated world of that region's biome, so the fight
 looks like the region.
 
-**Evidence (confidence: lead-only).** Same phase 8 idea. <TODO: which regions have a biome, and the
-cost of generating a world for an ambush.>
+**Evidence (confidence: traced-to-code).** From the same phase 8 idea. Three ports name a biome in
+`CSVM/data/career_ports.json:12-14`: Barstow (desert, Hollywood), Waimea (islands, Hawaii) and
+Amarillo (plains, Colorado); the profiles on this branch are `appalachia`, `desert`, `islands` and
+`plains` (`CSVM/data/generated_tiles/*_profile.json`), all but the islands over C2. A contract carries
+its world as `Contract.Generated` (`Port.StageFor`, `CSVM/src/Session/Career/CareerPorts.cs:39`),
+which `CareerSorties.SortieOf` puts on the launch and `WorldSpec.WithCareer` turns into the stage's
+seed and biome; `CareerDirector.TryCreate` solves it and builds its catalogue from
+`GeneratedSites.From` (`CareerDirector.cs:340-344`). Before this item a trip's ambush was a
+`DefenceKind.Ambush` at the destination's mooring, a biome port's on that port's own stage
+(`Jobs.DefenceContract`, `Jobs.cs:117`). The generated catalogue's lanes lie inside the border strip
+(`GeneratedSites.From`, `GeneratedSites.cs:146`), and a `Raid`'s first wave is held out to
+`StartDistance` plus `RaidHeadStartSeconds` at `CruiseSpeed` (5.7 km) from its centre
+(`MissionGenerator.ClearSpawns`).
 
-**Approach.** <TODO>
+**Approach.** C21's shape again: a defence kind set at `CareerState.Travel` (`CareerState.cs:267`),
+riding the save's `defenceKind` and `CareerDefenceSpec.Kind`; its contract world in
+`Jobs.DefenceContract`; a branch in `MissionGenerator.Defence` (`MissionGenerator.cs:610`, `:618-622`)
+and no hull in `CareerSorties.Generate` (`CareerSorties.cs:140`); the world on a stream of its own,
+so no existing roll moves.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the change crosses travel, the save, the generator and an engine
+suite, and must keep every pinned roll.
 
-**Verify.** <TODO>
+**Verify.** `CSVM.Tests/CareerOverlandTests.cs` (23 cases): the regions' biome ports; which trips fly
+overland, keep the mooring or cross (ten trips); the contract's seed, threat, fee, world and stage on
+the overland stream (not the port's), through the save, for Sky Haven, Amarillo, Catalina and Barstow;
+Manhattan's contract and a crossing's unchanged; a payday's defence at Barstow on the port's own
+world; the ambush roll equal to `CareerTravel.Ambushed` over 200 seeds into Colorado and Manhattan;
+the overland mission equal to a mooring's raid at the same centre (raiders, budget, objectives, start
+and raider offsets) with no zeppelin, and after `GeneratedSites.Lift` every point inside the world's
+square and above its ground, on desert worlds 1 and 7 and plains worlds 1 and 3; a world with no
+lanes hosts none. The release-tier `career-overland` suite (14.7 s) flies career seed 0's ambush,
+Hollywood to Sky Haven, contract seed 675517196817763356 over plains world 190239966 (no coast): the
+world builds, the captain and every raider stand over its square and above its ground, the flight
+starts in the air with no gang hull, the second wave holds until half the first is down, every raider
+down wins with no pay, and a frame is photographed. Its assertions are about the fight, not ground
+heights, so a later change to the generated ground keeps them. No pinned `--career-seed=` sortie
+moved; C21's off-Hawaii check on Amarillo's stage moved into this item's tests, since Amarillo's
+region now has a biome.
+
+**Verified.** <pending orchestrator run>
 
 # Wave D, crates
 

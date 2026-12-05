@@ -58,6 +58,7 @@
     "career-relaunch": "photographs the downed captain's open relaunch list over the crash camera for the user, which headless renders nothing of, so it writes no image there and every relaunch check passes",
     "career-defence": "photographs the gang's broadside engaging a raider for the user, which headless renders nothing of, so it writes no image there and every defence check passes",
     "career-crossing": "photographs the crossing's fight over the open sea for the user, which headless renders nothing of, so it writes no image there and every crossing check passes",
+    "career-overland": "photographs the overland ambush's fight over the generated world for the user, which headless renders nothing of, so it writes no image there and every overland check passes",
     "career-borrowed-hulls": "photographs each borrowed hull for the user, which headless renders nothing of, so it writes no image there and every hull check passes",
     "career-bounty-duel": "photographs the duel's and the bounty's ace for the user, which headless renders nothing of, so it writes no image there and every bounty and duel check passes",
     "career-client-defence": "photographs the client's hull and a raider for the user, which headless renders nothing of, so it writes no image there and every client defence check passes",
