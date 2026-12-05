@@ -1118,6 +1118,130 @@
         ]
       }
     },
+    "Recon": {
+      "Corporation": {
+        "story": [
+          "Our analysts are tired of guessing, Captain. {target} has been building something {place}, and we would like to know what before our shareholders read about it in the papers. Fly low over each of its sites, take a good look, and come home. We pay {fee} for eyes, not for kills.",
+          "A competitor that hides its works is a competitor planning a surprise, and {target_epithet} has gone very quiet {place}. We need a pilot willing to fly under its guns and over its yards. Pass every mark we give you, then leave before anyone thinks to follow.",
+          "We are weighing an offer for land {place}, and {target} claims to hold it. Before we sign anything we want to see for ourselves what stands there. Fly the marks low, Captain, and do not stop to fight unless you must."
+        ],
+        "tail": [
+          "The first mark lies to the {direction}. Come down low over each one, then clear out.",
+          "Head {direction} and fly the marks in order. The pictures matter more than any wreck you leave behind.",
+          "Start {direction} of here, Captain, and keep low over every site. {target} will not like being watched."
+        ]
+      },
+      "Militia": {
+        "story": [
+          "Folks in {port} keep hearing engines at night, and the trail points {place}. We think {target} is gathering for something, but thinking is not knowing. Fly low over the sites we mark, see what is there, and bring it home to us for {fee}.",
+          "Our scouts went out {place} and did not come back, and {target_epithet} isn't saying what happened to them. We need a captain with a fast plane and a steady nerve. Get down low over every mark, look hard, and get out.",
+          "We can't fight what we can't see, captain. {target} has been moving men and machines {place}, and our town needs to know how many before they come calling. Pass over each site under their noses and we'll pay {fee} for the knowing."
+        ],
+        "tail": [
+          "Fly {direction} to the first mark and come down low. Don't linger once you've seen it.",
+          "Our lookouts point {direction}. Pass every site low, then head for home.",
+          "Go {direction}, captain, and keep your wheels near the treetops over each mark. {target} has guns out there."
+        ]
+      },
+      "Nation": {
+        "story": [
+          "Captain, the ministry has received reports that {target} is fortifying positions {place}, in breach of understandings we had thought settled. Before we protest we require certainty. You will overfly each site at low altitude and withdraw. The ministry offers {fee} and expects discretion.",
+          "Our attachés are blind, and {target_epithet} prefers it so. We ask you to fly the marked positions {place} low enough to see what they conceal, and then to leave without ceremony. Engagement is permitted but not desired.",
+          "A nation must know its neighbours, Captain, and {target} has become a stranger to us. Its works {place} are closed to our observers. Fly over each of them low, then quit the area, and the ministry will be in your debt."
+        ],
+        "tail": [
+          "The first position lies to the {direction}. Pass low and withdraw, Captain.",
+          "Set your course {direction} and overfly each mark in turn. The ministry wishes no incident it cannot deny.",
+          "Begin {direction} of here and keep low over every site {place}. {target} will be watching the sky."
+        ]
+      },
+      "PirateGang": {
+        "story": [
+          "I hear {target} has been stashing loot {place}, and I want to know where before anybody else does. You fly low over the spots we mark, get a good eyeful, and scram. {fee} for sightseeing, captain, the easiest money you ever made.",
+          "{target_epithet} thinks nobody knows about its hideouts {place}. Prove it wrong. Buzz every one of them low and fast, and get out before they scramble anything worth worrying about.",
+          "Before we hit {target}, I want a look at what it's guarding {place}. You're gonna fly right under its guns, count what's there, and come back in one piece. Shooting's optional, coming home ain't."
+        ],
+        "tail": [
+          "First spot's to the {direction}. Get down low, have a look, keep moving.",
+          "Head {direction} and buzz every mark nice and low. Then make yourself scarce.",
+          "Swing {direction}, captain, and stay low over each one. {target} will be sore when it figures out who came calling."
+        ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "Our clients want a risk assessment, Captain, and risk assessments need eyes. {target} has been active {place}, and we need to see its positions before we quote anyone a rate. Overfly each site low, then exit. {fee} on delivery.",
+          "We have a contract to protect a route that runs past {target_epithet}'s ground {place}. Before we commit our people, we want a look at what they'd be flying past. Pass every mark low and leave. We're paying for information, not a war.",
+          "Something changed {place}, and {target} is behind it. Our underwriters want confirmation. You'll fly low over each marked site and clear the area, and we'll pay {fee} for a clean report."
+        ],
+        "tail": [
+          "The first site is to the {direction}. Low pass, then move to the next.",
+          "Fly {direction} and take each mark in order. Leave the area when you're done.",
+          "Head {direction}, Captain, and keep it low over every site {place}. {target} has guns on the ground."
+        ]
+      }
+    },
+    "Smuggling": {
+      "Corporation": {
+        "story": [
+          "Some of our goods would rather not meet a customs officer, Captain. {target} watches the sky {place}, so the cargo goes in under its patrols and lands where we say. Keep low the whole way and keep to the clock. {fee} for a delivery nobody saw.",
+          "Our books show a shipment that never existed, and we would like it to arrive. {target_epithet} has spotters out {place}. Fly the marks low, make the drop on time, and the fee is yours, less whatever their patrol costs us.",
+          "A partner of ours is waiting on a crate {place} that cannot travel by rail. {target} keeps a patrol aloft for exactly this sort of thing. Stay under its eyes, Captain, and do not be late."
+        ],
+        "tail": [
+          "The first mark is to the {direction}. Stay low and watch the time.",
+          "Head {direction} and keep to the valleys. Every alert costs us money.",
+          "Fly {direction} first, Captain, and never climb where {target} can see you."
+        ]
+      },
+      "Militia": {
+        "story": [
+          "Our people {place} are short of everything, and {target} has closed the roads. We need a pilot who can slip supplies past its patrols, low and quick. Get the load to the drop before the clock runs out and we'll find {fee} somehow.",
+          "There's medicine and rifles that need to reach our friends {place}, and {target_epithet} would hang anyone caught carrying them. Fly low, captain, keep out of sight, and don't stop for a fight.",
+          "We can't fly this run ourselves, {target} knows our planes. You can. Hug the ground past every mark, make the drop in time, and if they spot you, run."
+        ],
+        "tail": [
+          "Go {direction} to the first mark and stay under their patrol.",
+          "The route starts {direction} of here. Low all the way, captain.",
+          "Head {direction} and keep your wheels in the weeds. {target} is watching."
+        ]
+      },
+      "Nation": {
+        "story": [
+          "Captain, certain items must reach our friends {place} without passing through {target}'s inspectors. The ministry cannot be seen to send them. You can. Fly below its patrols, make the drop in the time allowed, and the ministry will pay {fee}.",
+          "There is a delivery the ministry does not acknowledge, bound for {place}. {target_epithet} keeps watch on that sky. Remain low, remain unseen, and arrive on schedule. An alert will be remembered in the fee.",
+          "Our cause {place} needs what we cannot openly send. {target} patrols the region. You will fly the route under its eyes and leave no incident behind you."
+        ],
+        "tail": [
+          "The route begins to the {direction}. Low and on time, Captain.",
+          "Set your course {direction} and keep beneath their patrols.",
+          "Begin {direction} of here. The ministry expects no alert."
+        ]
+      },
+      "PirateGang": {
+        "story": [
+          "Got a hold full of hooch that needs to be {place} by sundown, and {target} has a patrol up looking for it. You fly it in low, real low, and you make the drop on time. {fee} for the run, captain, less a cut every time they spot you.",
+          "{target_epithet} thinks it owns the sky {place}. Show it otherwise. Run the cargo under its nose, past every mark, and get it to our people before the clock runs out.",
+          "Easy job. Stay low, stay quick, don't get seen. {target} has fighters waiting for anybody who climbs, so don't climb. Make the drop and the money's yours."
+        ],
+        "tail": [
+          "First mark's to the {direction}. Keep her low.",
+          "Head {direction} and hug the ground. They spot you, you pay for it.",
+          "Swing {direction}, captain, and stay under {target}'s patrol the whole way."
+        ]
+      },
+      "SecurityCompany": {
+        "story": [
+          "Not every client wants a receipt, Captain. A shipment needs to reach {place}, and {target} has eyes in the air there. Fly the route under its patrol ceiling and make the drop on schedule. Each alert comes off your {fee}.",
+          "We guard cargo for a living, and sometimes guarding means nobody sees it move. {target_epithet} watches the route {place}. Stay low, keep to time, and leave no trace.",
+          "Our client pays well for discretion. {target} would pay better to catch you. Fly the marks low past its patrol and deliver on time."
+        ],
+        "tail": [
+          "The first mark is to the {direction}. Low and steady.",
+          "Fly {direction} and keep under their patrol all the way to the drop.",
+          "Head {direction}, Captain. Climbing costs money on this run."
+        ]
+      }
+    },
     "Strike": {
       "Corporation": {
         "story": [

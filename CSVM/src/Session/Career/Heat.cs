@@ -27,7 +27,7 @@ public static class Heat
     public const int HuntLine = 100;
 
     /// <summary>The heat a flown <paramref name="contract"/> draws, each source once, cut by its No questions
-    /// points (<see cref="Negotiation.HeatShare"/>). Broker work, a nation target, a job on civilians, each prize,
+    /// points (<see cref="Negotiation.HeatShare"/>). Broker work, a nation target, civilians, a smuggling run won, each prize,
     /// a failed primary and each enemy pilot who bailed out (a witness) add. A pirate gang target reports nothing to the law:
     /// it draws no prize, failure or witness heat, broker work only. A witness flies for a faction not a pirate gang, never a
     /// bounty hunter. A base defence draws none.</summary>
@@ -47,6 +47,7 @@ public static class Heat
         int gain = (contract.Employer == EmployerKind.Broker ? tunes.HeatBrokerWork : 0)
             + (target == FactionKind.Nation ? tunes.HeatNationTarget : 0)
             + (tunes.CivilianJobs.Contains(contract.Job) ? tunes.HeatCivilianJob : 0)
+            + (contract.Job == JobType.Smuggling && result.PrimaryMet ? tunes.HeatSmuggleWon : 0)
             + (seen ? result.Prizes.Count * tunes.HeatPerPrize : 0)
             + (seen && !result.PrimaryMet ? tunes.HeatSeenFailed : 0)
             + (result.EnemyDowns.Count(d => d.Bailed && !d.Hunter && factions.Of(d.Faction ?? contract.TargetFaction)?.Kind != FactionKind.PirateGang)

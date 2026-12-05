@@ -43,8 +43,23 @@ public static class MissionGenerator
     /// <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string RaidStream = "raid-side";
 
+    /// <summary>The dice stream a strike's further sites are drawn on (<see cref="WithSites"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string SitesStream = "strike-sites";
+
+    /// <summary>The dice stream a patrol's waypoints are drawn on (<see cref="WithWaypoints"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string WaypointsStream = "patrol-checkpoints";
+
+    /// <summary>The dice stream a strike's loose crate is drawn on (<see cref="WithCrate"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string CrateStream = "hook-crate";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
+
+    /// <summary>How many first checkpoints a recon draws before it gives up on a world (<see cref="CareerTunes.ReconCheckpoints"/>).</summary>
+    public const int ReconAttempts = 8;
 
     /// <summary>The most wingman seats a sortie offers.</summary>
     public const int MaxWingmen = 3;
@@ -116,6 +131,31 @@ public static class MissionGenerator
     public static float HeadingTo(Vector3 from, Vector3 to) =>
         Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
 
+    /// <summary>B12: where a smuggling run on <paramref name="catalogue"/> may end, each at its flying height: its pirate bases.</summary>
+    public static IReadOnlyList<Vector3> Hideouts(SiteCatalogue catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(catalogue);
+        // ponytail: a pirate base's yard stands in for a landing strip, which no port's world lays yet. Offer a strip here once one does.
+        return catalogue.Settlements.Where(s => s.Kind == GeneratedSettlements.Base).Select(s => s.Position with { Y = s.Altitude }).ToList();
+    }
+
+    /// <summary>B12: a smuggling run's seconds: its route on the ground plane from the launch through every waypoint at
+    /// <see cref="CareerTunes.SmuggleCruise"/>, plus <see cref="CareerTunes.SmuggleSlack"/>. A near sortie launches from the moored hull.</summary>
+    public static float SmuggleClock(MissionSpec spec, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(tunes);
+        float length = 0f;
+        var from = spec.Zeppelin?.Position ?? spec.PlayerStart;
+        foreach (var p in spec.Waypoints)
+        {
+            length += Flat(p - from).Length();
+            from = p;
+        }
+
+        return (length / tunes.SmuggleCruise) + tunes.SmuggleSlack;
+    }
+
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
     /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
     /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
@@ -147,6 +187,8 @@ public static class MissionGenerator
                 ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client, Objectives = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) } }
                 : null,
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
+            JobType.Recon => Recon(contract, catalogue, wingmen, tunes, draw),
+            JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }
@@ -172,7 +214,8 @@ public static class MissionGenerator
         float head = spec.Job == JobType.GroundDefence ? tunes.GroundDefenceHeadStartSeconds : tunes.RaidHeadStartSeconds;
         float lead = Flat(launch - spec.Centre).Length() + (head * tunes.CruiseSpeed);
         bool raid = IsRaid(spec.Job);
-        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 ? e : Clear(e)).ToList() };
+        // A waypoint patrol's group on a later leg is not live at the start.
+        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 || e.Leg > 0 ? e : Clear(e)).ToList() };
 
         EnemyFlight Clear(EnemyFlight e)
         {
@@ -271,6 +314,153 @@ public static class MissionGenerator
             Budget = spec.Budget + money,
             Spent = spec.Spent + ambush.Sum(e => e.Value),
         };
+    }
+
+    /// <summary><paramref name="spec"/>, a strike with a supply dump, leaving a loose crate to hook at <see cref="CareerTunes.CrateChance"/>: an
+    /// <see cref="ObjectiveKind.HookCrate"/> secondary (D31). The launch places the crate by its first dump. It draws on
+    /// <see cref="CrateStream"/> alone, so a strike it does not roll, and every other job, is returned as the same spec.</summary>
+    public static MissionSpec WithCrate(MissionSpec spec, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        return spec.Job != JobType.Strike || spec.Event != null || spec.Settlement != null || !spec.Targets.Any(t => t.Prefab != FlakPrefab)
+            || new Draws(CareerDice.For(spec.Seed, CrateStream)).Unit() >= tunes.CrateChance
+            ? spec
+            : spec with { Objectives = spec.Objectives.Append(new MissionObjective(ObjectiveKind.HookCrate, false)).ToList() };
+    }
+
+    /// <summary><paramref name="spec"/>, a strike, naming <see cref="CareerTunes.StrikeSites"/> sites at <see cref="CareerTunes.MultiSiteChance"/>, each
+    /// its own primary. A further site is a cluster of <paramref name="catalogue"/>'s ground, spaced and reached as the tunes say, clear of the launch.
+    /// The flak and first wave already bought are shared over the sites, so the budget stands. It draws on <see cref="SitesStream"/> alone.
+    /// A strike on a generated base or town, or whose ground offers no further site, keeps its one.</summary>
+    public static MissionSpec WithSites(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        tunes ??= CareerTunes.Default;
+        var draw = new Draws(CareerDice.For(spec.Seed, SitesStream));
+        if (spec.Job != JobType.Strike || spec.Event != null || spec.Settlement != null || draw.Unit() >= tunes.MultiSiteChance)
+        {
+            return spec;
+        }
+
+        int wanted = draw.Range(tunes.StrikeSites.Min, tunes.StrikeSites.Max);
+        var first = new Vector2(spec.Centre.X, spec.Centre.Z);
+        var launch = new Vector2(spec.PlayerStart.X, spec.PlayerStart.Z);
+        float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
+        var forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var taken = spec.Targets.Where(t => t.Prefab != FlakPrefab).Select(t => new Vector2(t.X, t.Z)).Append(first).ToList();
+        var sites = new List<(List<GroundCandidate> Cluster, Vector3 Centre)>();
+        while (sites.Count + 1 < wanted && catalogue.GroundCandidates.Where(Free).ToList() is { Count: > 0 } open)
+        {
+            var anchor = open[draw.Range(0, open.Count - 1)];
+            var cluster = open.Where(c => At(c).DistanceTo(At(anchor)) <= tunes.StrikeRadius).OrderBy(c => At(c).DistanceSquaredTo(At(anchor)))
+                .Take(draw.Range(tunes.MinStrikeTargets, tunes.MaxStrikeTargets)).ToList();
+            sites.Add((cluster, new Vector3(cluster.Average(c => c.X), cluster.Average(c => c.Altitude), cluster.Average(c => c.Z))));
+            taken.AddRange(cluster.Select(At));
+        }
+
+        if (sites.Count == 0)
+        {
+            return spec;
+        }
+
+        // Flak and first wave in their bought order: the first site keeps the leading share, each further site the next.
+        int n = sites.Count + 1;
+        int Share(int total, int site) => (total / n) + (site < total % n ? 1 : 0);
+        var flak = spec.Targets.Where(t => t.Prefab == FlakPrefab).ToList();
+        var targets = spec.Targets.Where(t => t.Prefab != FlakPrefab).Concat(flak.Take(Share(flak.Count, 0))).ToList();
+        var enemies = spec.Enemies.ToList();
+        var guarding = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int initial = guarding.Count;
+        int nextFlak = Share(flak.Count, 0), nextPlane = Share(initial, 0);
+        for (int k = 1; k < n; k++)
+        {
+            var (cluster, centre) = sites[k - 1];
+            targets.AddRange(cluster.Select(c => new TargetPlacement(TargetPrefabs[draw.Range(0, TargetPrefabs.Length - 1)], c.X, c.Z, 0, k)));
+            for (int i = 0; i < Share(flak.Count, k); i++)
+            {
+                var t = cluster[i % cluster.Count];
+                float side = (float)(draw.Unit() * Math.Tau);
+                targets.Add(new TargetPlacement(FlakPrefab, t.X + (200f * MathF.Sin(side)), t.Z + (200f * MathF.Cos(side)), flak[nextFlak++].Value, k));
+            }
+
+            // The guards a site takes ring it as the first site's ring its centre.
+            int guards = Share(initial, k);
+            for (int j = 0; j < guards; j++)
+            {
+                int index = guarding[nextPlane++];
+                float angle = (float)(Math.Tau * j / guards);
+                var at = centre + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
+                at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = Mathf.RadToDeg(angle) + 90f };
+            }
+        }
+
+        var objectives = spec.Objectives.SelectMany(o => o.Kind == ObjectiveKind.DestroyTargets ? Enumerable.Range(0, n).Select(k => o with { Site = k }) : new[] { o }).ToList();
+        return ClearSpawns(spec with { Targets = targets, Enemies = enemies, Objectives = objectives }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes);
+
+        static Vector2 At(GroundCandidate c) => new(c.X, c.Z);
+
+        // Within reach of the first site, spaced from every site so far, and out of the launch's bubble and tail cone.
+        bool Free(GroundCandidate c)
+        {
+            var p = At(c);
+            var off = p - launch;
+            float d = off.Length();
+            return p.DistanceTo(first) <= tunes.SiteReach && d >= tunes.SpawnClearance && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone)
+                && taken.All(t => p.DistanceTo(t) >= tunes.SiteSpacing);
+        }
+    }
+
+    /// <summary><paramref name="spec"/>, a patrol, flown along <see cref="CareerTunes.PatrolWaypoints"/> waypoints at <see cref="CareerTunes.WaypointPatrolChance"/>,
+    /// each its own primary before the first wave's. A waypoint is a point of <paramref name="catalogue"/>'s routes a <see cref="CareerTunes.PatrolLeg"/>
+    /// on from the last, the first ahead of the launch, none near its tail. The first wave already bought is shared over the legs, so
+    /// the budget stands. It draws on <see cref="WaypointsStream"/> alone. A patrol whose routes offer too few such points keeps its spec.</summary>
+    public static MissionSpec WithWaypoints(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        tunes ??= CareerTunes.Default;
+        var draw = new Draws(CareerDice.For(spec.Seed, WaypointsStream));
+        if (spec.Job != JobType.Patrol || spec.Event != null || draw.Unit() >= tunes.WaypointPatrolChance)
+        {
+            return spec;
+        }
+
+        int wanted = draw.Range(tunes.PatrolWaypoints.Min, tunes.PatrolWaypoints.Max);
+        var launch = At(spec.PlayerStart);
+        float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
+        var forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var points = catalogue.Routes.SelectMany(r => r.Points).Distinct().ToList();
+        var route = new List<Vector3>();
+        while (route.Count < wanted && points.Where(Next).ToList() is { Count: > 0 } open)
+        {
+            var p = open[draw.Range(0, open.Count - 1)];
+            route.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+        }
+
+        if (route.Count < tunes.PatrolWaypoints.Min)
+        {
+            return spec;
+        }
+
+        var enemies = OnLegs(spec.Enemies, spec.PlayerStart, route, tunes);
+        var objectives = Enumerable.Range(0, route.Count).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).Concat(spec.Objectives).ToList();
+        return ClearSpawns(spec with { Waypoints = route, Enemies = enemies, Objectives = objectives }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes);
+
+        static Vector2 At(Vector3 p) => new(p.X, p.Z);
+
+        // A leg's length on from the last waypoint, spaced from every earlier one, out of the launch's bubble and tail cone. The first lies ahead.
+        bool Next(Vector3 p)
+        {
+            var off = At(p) - launch;
+            float d = off.Length(), leg = At(p).DistanceTo(route.Count > 0 ? At(route[^1]) : launch);
+            return leg >= tunes.PatrolLeg.Min && leg <= tunes.PatrolLeg.Max && d >= tunes.SpawnClearance && (route.Count > 0 || off.Dot(forward) > 0f)
+                && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone) && route.All(w => At(w).DistanceTo(At(p)) >= tunes.PatrolLeg.Min);
+        }
     }
 
     /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (living-sky B11 and decision 6) in
@@ -517,8 +707,20 @@ public static class MissionGenerator
     // zeppelin-travel decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).
     // B15: a hunt adds the navy's hull, held HuntStandoff out toward the first wave, and the law's ace 200 m ahead of
     // that wave. Both come on top of the budget. No navy hull where the mooring is that record's own.
+    // C21: a crossing's same two waves meet the gang at sea, on the open-sea world's middle at the start floor, with no mooring.
+    // C22: an overland ambush's meet it over the generated world's middle lane point, with no mooring.
     private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, DefenceKind kind, RolledAce? ace)
     {
+        if (kind == DefenceKind.Crossing)
+        {
+            return CareerSorties.OpenSeaCentre(contract.Chapter) is { } sea ? Raid(contract, sea with { Y = tunes.MinStartAltitude }, wingmen, tunes, draw) : null;
+        }
+
+        if (kind == DefenceKind.Overland)
+        {
+            return CareerSorties.OverlandCentre(catalogue, tunes) is { } ground ? Raid(contract, ground, wingmen, tunes, draw) : null;
+        }
+
         if (catalogue.Mooring is not { } mooring)
         {
             return null;
@@ -634,6 +836,167 @@ public static class MissionGenerator
         }
 
         return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
+    }
+
+    // The first wave in its bought order over the legs from start through route, the first leg's group the leading share. A
+    // group waits LegPlace along its leg, on that leg's index, and the rest of the enemies stay as placed.
+    private static List<EnemyFlight> OnLegs(IReadOnlyList<EnemyFlight> placed, Vector3 start, IReadOnlyList<Vector3> route, CareerTunes tunes)
+    {
+        int n = route.Count;
+        int Share(int total, int leg) => (total / n) + (leg < total % n ? 1 : 0);
+        var enemies = placed.ToList();
+        var first = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int next = 0;
+        for (int k = 0; k < n; k++)
+        {
+            var from = k == 0 ? start : route[k - 1];
+            var leg = Flat(route[k] - from);
+            float length = leg.Length();
+            var dir = leg / length;
+            // The first leg's group is live from the start, so it stands no nearer the launch than the clearance.
+            float place = k == 0 ? Math.Clamp(tunes.LegPlace * length, Math.Min(tunes.SpawnClearance, length), length) : tunes.LegPlace * length;
+            int group = Share(first.Count, k);
+            for (int j = 0; j < group; j++)
+            {
+                // Abreast across the leg, 200 m apart, nosed back along it at the oncoming flight.
+                int index = first[next++];
+                var at = Flat(from) + (dir * place) + (new Vector3(-dir.Z, 0f, dir.X) * (200f * (j - ((group - 1) / 2f))));
+                at.Y = Mathf.Max(Mathf.Lerp(from.Y, route[k].Y, place / length), tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = HeadingTo(at, from), Route = null, Leg = k };
+            }
+        }
+
+        return enemies;
+    }
+
+    // ReconCheckpoints checkpoints (Checkpoints). Flak is shared over the checkpoints and the first wave over the legs. Every
+    // checkpoint is a primary, and leaving the last the final one. Null with fewer checkpoints than the least.
+    private static MissionSpec? Recon(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (Checkpoints(catalogue, draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max), tunes.ReconCheckpoints.Min, Array.Empty<Vector3>(), tunes, draw)
+            is not var (route, start, heading, bearing))
+        {
+            return null;
+        }
+
+        int n = route.Count;
+        int Share(int total, int k) => (total / n) + (k < total % n ? 1 : 0);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
+        var targets = new List<TargetPlacement>();
+        for (int k = 0; k < n; k++)
+        {
+            for (int i = 0; i < Share(flak, k); i++)
+            {
+                float side = (float)(draw.Unit() * Math.Tau);
+                targets.Add(new TargetPlacement(FlakPrefab, route[k].X + (200f * MathF.Sin(side)), route[k].Z + (200f * MathF.Cos(side)), tunes.FlakBatteryValue, k));
+            }
+        }
+
+        var centre = route.Aggregate(Vector3.Zero, (sum, p) => sum + p) / n;
+        var placed = BuyAir(budget - (flak * tunes.FlakBatteryValue), contract, tunes, draw)
+            .Select(b => b.Wave == EnemyWave.Initial ? new EnemyFlight(b.Airframe, b.Skill, centre, 0f, null, b.Wave, b.Value) : Reserve(b.Airframe, b.Skill, b.Value, centre, bearing, tunes))
+            .ToList();
+        var objectives = Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k))
+            .Append(new MissionObjective(ObjectiveKind.LeaveArea, true)).ToList();
+        return Spec(contract, centre, start, heading, wingmen, null, OnLegs(placed, start, route, tunes), targets, objectives, ReserveTrigger.TimeElapsed, budget, tunes)
+            with
+        { Waypoints = route };
+    }
+
+    // B12: SmuggleCheckpoints checkpoints (Checkpoints), the last the drop: a hideout where one is free. No flak and no first wave: the
+    // whole budget is the patrol, held on the reserve's far side until the first alert. Each checkpoint is a primary.
+    private static MissionSpec? Smuggling(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (Checkpoints(catalogue, draw.Range(tunes.SmuggleCheckpoints.Min, tunes.SmuggleCheckpoints.Max), tunes.SmuggleCheckpoints.Min, Hideouts(catalogue), tunes, draw)
+            is not var (route, start, heading, bearing))
+        {
+            return null;
+        }
+
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var centre = route.Aggregate(Vector3.Zero, (sum, p) => sum + p) / route.Count;
+        var patrol = BuyAir(budget, contract, tunes, draw).Select(b => Reserve(b.Airframe, b.Skill, b.Value, centre, bearing, tunes)).ToList();
+        var objectives = Enumerable.Range(0, route.Count).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).ToList();
+        return Spec(contract, centre, start, heading, wingmen, null, patrol, new List<TargetPlacement>(), objectives, ReserveTrigger.Alert, budget, tunes)
+            with
+        { Waypoints = route };
+    }
+
+    // Wanted checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts StartDistance off
+    // the first drawn. Each later one lies within SiteReach of it, SiteSpacing from every other and clear of the launch; all are flown
+    // nearest first. With ends, one of them free is drawn after the first and flown last. Null with fewer than least.
+    private static (List<Vector3> Route, Vector3 Start, float Heading, float Bearing)? Checkpoints(SiteCatalogue catalogue, int wanted, int least,
+        IReadOnlyList<Vector3> ends, CareerTunes tunes, Draws draw)
+    {
+        var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).ToList();
+        var ground = catalogue.GroundCandidates.Select(c => new Vector3(c.X, c.Altitude, c.Z)).ToList();
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var sites = new List<Vector3>();
+        bool end = false;
+        var (start, heading, bearing) = (Vector3.Zero, 0f, 0f);
+        var forward = Vector2.Zero;
+        // A first checkpoint with no partner in reach is drawn again, a few times, on the same dice.
+        for (int attempt = 0; attempt < ReconAttempts && sites.Count < least; attempt++)
+        {
+            sites.Clear();
+            end = false;
+            while (sites.Count < wanted && (named.Where(Free).ToList() is { Count: > 0 } known ? known : ground.Where(Free).ToList()) is { Count: > 0 } open)
+            {
+                var p = open[draw.Range(0, open.Count - 1)];
+                sites.Add(Raised(p));
+                if (sites.Count == 1)
+                {
+                    (start, heading, bearing) = Approach(sites[0], tunes, draw);
+                    float h = Mathf.DegToRad(heading);
+                    forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+                    if (ends.Where(Free).ToList() is { Count: > 0 } free)
+                    {
+                        sites.Add(Raised(free[draw.Range(0, free.Count - 1)]));
+                        end = true;
+                    }
+                }
+            }
+        }
+
+        if (sites.Count < least)
+        {
+            return null;
+        }
+
+        var route = new List<Vector3> { sites[0] };
+        var rest = sites.Skip(end ? 2 : 1).ToList();
+        while (rest.Count > 0)
+        {
+            var near = rest.MinBy(p => Flat(p - route[^1]).LengthSquared());
+            route.Add(near);
+            rest.Remove(near);
+        }
+
+        if (end)
+        {
+            route.Add(sites[1]);
+        }
+
+        return (route, start, heading, bearing);
+
+        static Vector2 At(Vector3 p) => new(p.X, p.Z);
+
+        Vector3 Raised(Vector3 p) => p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) };
+
+        // Within reach of the first checkpoint, spaced from every one so far, and out of the launch's bubble and tail cone.
+        bool Free(Vector3 p)
+        {
+            if (sites.Count == 0)
+            {
+                return true;
+            }
+
+            var off = At(p) - At(start);
+            float d = off.Length();
+            return At(p).DistanceTo(At(sites[0])) <= tunes.SiteReach && d >= tunes.SpawnClearance && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone)
+                && sites.All(s => At(p).DistanceTo(At(s)) >= tunes.SiteSpacing);
+        }
     }
 
     // B19: the strike's cluster inside GroundDefenceRadius, with the flak the budget's FlakShare buys, on

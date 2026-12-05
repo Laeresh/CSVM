@@ -148,6 +148,14 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             Dashes(layers, start, to, MarkRadius + 2f, (PinHead / 2f) + 2f, motion?.March ?? 0f);
         }
 
+        // A multi-site strike's route runs on from each site's pin to the next site's, a waypoint patrol's from waypoint to waypoint.
+        var legs = spots.Where(s => mission.Objectives[s.Objective] is { Kind: ObjectiveKind.DestroyTargets or ObjectiveKind.ReachWaypoint, Site: >= 0 })
+            .DistinctBy(s => s.Objective).ToList();
+        for (int k = 1; k < legs.Count; k++)
+        {
+            Dashes(layers, (legs[k - 1].X, legs[k - 1].Y), (legs[k].X, legs[k].Y), (PinHead / 2f) + 2f, (PinHead / 2f) + 2f, motion?.March ?? 0f);
+        }
+
         layers.AddPage(pins, 0f);
         return spots;
     }

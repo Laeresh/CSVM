@@ -28,6 +28,21 @@ internal sealed class CareerPoseAid
     // The most days an aid waits for the board offer it poses.
     private const int AwaitDays = 120;
 
+    // The --career-seed= whose first offer is a C3 strike naming two sites (CareerSuites' MultiSiteSeed).
+    private const ulong SitesSeed = 108;
+
+    // The --career-seed= whose first offer is a C3 patrol along three waypoints (CareerSuites' WaypointSeed).
+    private const ulong WaypointsSeed = 179;
+
+    // The --career-seed= whose first offer is a C3 recon over two checkpoints (CareerSuites' ReconSeed).
+    private const ulong ReconSeed = 63;
+
+    // The --career-seed= whose first offer is a C3 smuggling run over three checkpoints (CareerSuites' SmuggleSeed).
+    private const ulong SmuggleSeed = 399;
+
+    // The --career-seed= whose first offer is a Kingdom of Hawaii patrol turned on the British (CareerSuites' RivalNationSeed).
+    private const ulong RivalNationSeed = 360;
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -267,6 +282,26 @@ internal sealed class CareerPoseAid
                 break;
             case "debrief":
                 PoseDebrief(state);
+                break;
+            case "briefing-sites":
+            case "debrief-sites":
+                PoseSites(state, SitesSeed, debrief: page == "debrief-sites");
+                break;
+            case "briefing-waypoints":
+            case "debrief-waypoints":
+                PoseSites(state, WaypointsSeed, debrief: page == "debrief-waypoints");
+                break;
+            case "briefing-recon":
+            case "debrief-recon":
+                PoseSites(state, ReconSeed, debrief: page == "debrief-recon");
+                break;
+            case "briefing-smuggling":
+            case "debrief-smuggling":
+                PoseSites(state, SmuggleSeed, debrief: page == "debrief-smuggling");
+                break;
+            case "briefing-rival-nation":
+            case "debrief-rival-nation":
+                PoseSites(state, RivalNationSeed, debrief: page == "debrief-rival-nation");
                 break;
             case "debrief-fates":
                 PoseFates(state);
@@ -549,6 +584,31 @@ internal sealed class CareerPoseAid
         };
         var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
+        if (_career.CompleteSortie(contract, result) is { } outcome)
+        {
+            _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
+        }
+    }
+
+    // The sites, waypoints, recon, smuggling and rival nation aids: the board's first offer taken as seed's C3 sortie, the one its career- suite
+    // flies. Its debrief has the first site, waypoint or checkpoint met and the rest missed, so each pin takes its own stamp.
+    private void PoseSites(CareerState state, ulong seed, bool debrief)
+    {
+        FillSeats(state);
+        var taken = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var contract = ContractBoard.FirstOffer(seed) with { Id = taken.Id };
+        state.Jobs.ActiveContract = contract;
+        var draft = CareerSortieDraft.Open(_career, _host.Data);
+        _router.OpenSortie(draft);
+        if (!debrief || draft.Mission is not { } mission)
+        {
+            return;
+        }
+
+        // A smuggling run's is won with one alert raised, so its cut fee and its alerts line show.
+        bool run = contract.Job == JobType.Smuggling;
+        var result = new SortieResult { PrimaryMet = run, Alerts = run ? 1 : 0, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 1, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+        var ending = new SortieEnding(run, mission.Objectives.Where(o => run || o.Site == 0).ToList(), false, !run, 402f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)
         {
             _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));

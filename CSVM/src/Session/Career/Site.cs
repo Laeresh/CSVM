@@ -70,12 +70,18 @@ internal sealed class Site
     // The way out's category, the campaign's own fly-over label.
     private const string FlyOverLabel = "MSG_OBJ_FLYOVER";
 
+    // A waypoint patrol's next waypoint, one key whose marker moves on as each is reached.
+    private const string WaypointSite = "career_waypoint";
+
     private readonly CareerDirector _director;
     private readonly SessionSpec _session;
     private readonly IReadOnlySet<FlightController> _down;
     private readonly Func<float> _elapsed;
     private readonly Action<string> _post;
     private readonly List<CareerTarget> _targets = new();
+
+    // B12: each gang plane's watch over a smuggling run's ceiling.
+    private readonly Dictionary<FlightController, CeilingWatch> _watches = new();
     private AnimRuntime? _world;
 
     // An assault's target hull node, and whether its broadside has been engaged on the flight.
@@ -103,6 +109,12 @@ internal sealed class Site
     // A co-op guest's word that its host's captain boarded the prize, whose capture the guest never builds.
     private bool _boarded;
 
+    // The waypoint the first pane's plane last had selected, so each next one is selected once.
+    private int _waypointMarked = -1;
+
+    // A recon checkpoint's ground height under its middle, sampled once the world stands.
+    private float[]? _floors;
+
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
     /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
     /// <paramref name="post"/> a line on every pane's HUD.</summary>
@@ -127,8 +139,17 @@ internal sealed class Site
     /// <summary>The prize once a plane boards it, null before.</summary>
     internal CapturedPrize? Capture => _capture;
 
+    /// <summary>A strike's loose crate on its hook (D31), null on a sortie with none.</summary>
+    internal CrateHook? Crate { get; private set; }
+
     /// <summary>Whether the prize has struck its colours (B13).</summary>
     internal bool Surrendered => _surrendered;
+
+    /// <summary>How many of the mission's waypoints the gang has reached, in order; a guest's is its host's word.</summary>
+    internal int Reached { get; private set; }
+
+    /// <summary>How many alerts a smuggling run's gang has raised over its ceiling (<see cref="StepCeiling"/>); the host's alone.</summary>
+    internal int Alerts { get; private set; }
 
     /// <summary>Whether a boarding plane rides the transport's crane on the docking film. Read by the suites.</summary>
     internal bool OnTheCrane => _docking != null;
@@ -162,6 +183,9 @@ internal sealed class Site
 
     // Whether the prize has struck and no plane has boarded it yet, on this machine or its host's.
     private bool OpenToBoard => _surrendered && _capture == null && !_boarded;
+
+    // A recon's and a smuggling run's checkpoints are zones under a ceiling, a patrol's waypoints a radius alone.
+    private bool Zoned => _director.Mission.Job is JobType.Recon or JobType.Smuggling;
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
     /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius.</summary>
@@ -244,20 +268,21 @@ internal sealed class Site
             }
         }
 
-        if (!_targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab))
+        if (_director.Mission.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab) && !_targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab))
         {
             // ponytail: the sortie still flies but cannot be won; the generator retrying another cluster is the upgrade.
             Log.Warn("core", $"career: every strike target was dropped, the primary cannot be met");
         }
 
-        return $" + {_targets.Count} career targets";
+        PlaceCrate(world, parent, scene, gamez);
+        return $" + {_targets.Count} career targets{(Crate != null ? " and a crate to hook" : "")}";
     }
 
     /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
     /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
     /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
-    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open.</summary>
+    /// Every sortie adds the way out (<see cref="CareerDirector.WayOut"/>), shown while it is open, and a waypoint patrol or a recon its next waypoint.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -278,6 +303,15 @@ internal sealed class Site
 
         // A win with no hookup ends at the map's edge, marked once it opens.
         keys.Add(CareerDirector.ExitSite);
+        var route = _director.Mission.Waypoints;
+        if (route.Count > 0)
+        {
+            keys.Add(WaypointSite);
+        }
+
+        // A recon's or a smuggling run's checkpoint is marked at its ceiling, the height to pass under.
+        bool recon = Zoned;
+        int Next() => Math.Min(Reached, route.Count - 1);
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
         string dock = messages.Get(DockLabel);
@@ -295,15 +329,18 @@ internal sealed class Site
                             : key == CareerDirector.ExitSite
                                 ? new SiteSide(AimAssist.PlayerTeam, "Way Out", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel), CategoryId.None,
                                     Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
-                                : null,
+                                : key == WaypointSite
+                                    ? new SiteSide(AimAssist.PlayerTeam, $"{(recon ? "Checkpoint" : "Waypoint")} {Next() + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
+                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = Ceiling(Next()) } : route[Next()])
+                                    : null,
         };
     }
 
     /// <summary>Whether <paramref name="objective"/> is met now, read off the targets, the hulls, the prize and the enemies down.</summary>
     internal bool IsMet(MissionObjective objective) => objective.Kind switch
     {
-        ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
-            && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
+        ObjectiveKind.DestroyTargets => _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab && (objective.Site < 0 || t.Site == objective.Site)).ToList() is { Count: > 0 } site
+            && site.All(t => t.Destroyed),
         ObjectiveKind.DestroyAce => _director.Opposition.Enemies.Any(e => e.Flight.Ace) && _director.Opposition.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
         ObjectiveKind.DestroyCannons => _director.EnemyHull != null && Zeppelins?.CannonsDown(_director.EnemyHull.Node) == true,
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
@@ -311,6 +348,9 @@ internal sealed class Site
         ObjectiveKind.CaptureCargo => _capture != null && _docking == null,
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
         ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
+        ObjectiveKind.ReachWaypoint => Reached > objective.Site,
+        ObjectiveKind.HookCrate => Crate?.Carried == true,
+        ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -433,11 +473,89 @@ internal sealed class Site
         _bay = _hookpoint == null ? world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
     }
 
-    /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61).</summary>
-    internal void Follow(bool struck, bool boarded)
+    /// <summary>A co-op guest's prize as its host's word leaves it: struck, and boarded (G61). Its route has the host's waypoints reached.</summary>
+    internal void Follow(bool struck, bool boarded, int reached)
     {
         _surrendered = struck;
         _boarded = boarded;
+        Reached = reached;
+    }
+
+    /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
+    /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
+    /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
+    /// counts one more, the leaving.</summary>
+    internal void StepRoute(IEnumerable<FlightController> gang)
+    {
+        var route = _director.Mission.Waypoints;
+        var tunes = CareerTunes.Default;
+        bool zoned = Zoned;
+        float radius = zoned ? tunes.CheckpointRadius : tunes.WaypointRadius;
+        var flying = gang.Where(a => a.InPlay).ToList();
+        while (Reached < route.Count && flying.Any(a => Off(a, route[Reached]) <= radius && (!zoned || a.WorldPosition.Y <= Ceiling(Reached))))
+        {
+            Log.Info("core", $"career: waypoint {Reached + 1} of {route.Count} reached after {_elapsed():0.0} s");
+            Reached++;
+        }
+
+        // Every plane, so the one that passed the last checkpoint has flown on and not merely a wingman left behind.
+        if (_director.Mission.Job == JobType.Recon && Reached == route.Count && flying.Count > 0 && flying.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
+        {
+            Log.Info("core", $"career: the recon leaves its last checkpoint after {_elapsed():0.0} s");
+            Reached++;
+        }
+
+        static float Off(FlightController a, Vector3 p) => new Vector2(a.WorldPosition.X - p.X, a.WorldPosition.Z - p.Z).Length();
+    }
+
+    /// <summary>The highest a plane passes recon checkpoint <paramref name="index"/>: <see cref="CareerTunes.CheckpointCeiling"/> over the
+    /// built world's ground under its middle, else over 0, and a smuggling run's <see cref="CareerTunes.SmuggleCeiling"/>. Read by the suites.</summary>
+    internal float Ceiling(int index)
+    {
+        if (_floors == null && Ground != null)
+        {
+            _floors = _director.Mission.Waypoints.Select(p => Ground.Sample(p.X, p.Z)?.Height ?? 0f).ToArray();
+        }
+
+        var tunes = CareerTunes.Default;
+        return (_floors?[index] ?? 0f) + (_director.Mission.Job == JobType.Smuggling ? tunes.SmuggleCeiling : tunes.CheckpointCeiling);
+    }
+
+    /// <summary>B12: a smuggling run's ceiling over the whole route, <see cref="CareerTunes.SmuggleCeiling"/> over the built ground under
+    /// each seated plane of <paramref name="gang"/> in play. One over it for more than <see cref="CareerTunes.SmuggleGrace"/> in a row raises an
+    /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.</summary>
+    internal FlightController? StepCeiling(float dt, IEnumerable<FlightController> gang)
+    {
+        var tunes = _director.Tunes;
+        FlightController? alerter = null;
+        foreach (var plane in gang.Where(a => a.InPlay))
+        {
+            var at = plane.WorldPosition;
+            // ponytail: "below the crests" on a generated world is this ground-relative ceiling; a crest height read across the valley is the upgrade.
+            bool over = at.Y > (Ground?.Sample(at.X, at.Z)?.Height ?? 0f) + tunes.SmuggleCeiling;
+            if (!_watches.TryGetValue(plane, out var watch))
+            {
+                _watches[plane] = watch = new CeilingWatch();
+            }
+
+            if (watch.Step(over, dt, tunes.SmuggleGrace))
+            {
+                Alerts++;
+                alerter = plane;
+                Log.Info("core", $"career: {plane.Name} over the smuggling ceiling at {at.Y:0} m raises alert {Alerts} after {_elapsed():0.0} s");
+            }
+        }
+
+        return alerter;
+    }
+
+    /// <summary>The next waypoint selected for the first pane's plane once its target pool offers it, once for each waypoint.</summary>
+    internal void MarkWaypoint(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (_waypointMarked != Reached && Reached < _director.Mission.Waypoints.Count && rigs.Count > 0 && rigs[0].Controller?.Targeting.Selection?.Select(WaypointSite) == true)
+        {
+            _waypointMarked = Reached;
+        }
     }
 
     /// <summary>The boarding point selected for the first pane's plane once its target pool offers it, while it is open.</summary>
@@ -567,6 +685,15 @@ internal sealed class Site
         }
     }
 
+    /// <summary>D31: one step of the crate's hook over the humans' <paramref name="rigs"/>, its HUD line posted.</summary>
+    internal void StepCrate(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (Crate?.Step(rigs.Select(r => r.Controller).OfType<FlightController>()) is { } line)
+        {
+            _post(line);
+        }
+    }
+
     /// <summary>One step of the crane's docking film, letting the plane go at its end.</summary>
     internal void StepDocking(float dt)
     {
@@ -580,9 +707,10 @@ internal sealed class Site
     // which the animation index reads, and never clash as siblings.
     private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
-        if (placed.Prefab != MissionGenerator.FlakPrefab && SupplyDump.Buildable(gamez))
+        // #464: our own dump on every world. The world's model is the fallback where our files are missing.
+        if (placed.Prefab != MissionGenerator.FlakPrefab && PlaceDump(placed, team, world, parent, scene, gamez) is { } dump)
         {
-            return PlaceDump(placed, team, world, parent, scene, gamez);
+            return dump;
         }
 
         if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
@@ -621,11 +749,11 @@ internal sealed class Site
         }
 
         Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
-        return new CareerTarget(placed.Prefab, copy, pool, adopted);
+        return new CareerTarget(placed.Prefab, copy, pool, adopted, placed.Site);
     }
 
-    // A dump of our own models where the world built them (SupplyDump). The target is its holder, so the site's fire gate
-    // and the raiders' holder bias reach every part. The counted stack's pool says whether it stands.
+    // A dump of our own models (SupplyDump). The target is its holder, so the site's fire gate and the raiders' holder bias
+    // reach every part. The counted stack's pool says whether it stands.
     private CareerTarget? PlaceDump(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez)
     {
         var holder = new Node3D
@@ -637,6 +765,8 @@ internal sealed class Site
         parent.AddChild(holder);
         if (SupplyDump.Build(holder, world, scene, gamez, Ground, _targets.Count) is not { } pool)
         {
+            // Out of the tree now, so the fallback's holder takes the same name.
+            parent.RemoveChild(holder);
             holder.QueueFree();
             return null;
         }
@@ -644,7 +774,29 @@ internal sealed class Site
         // A team puts the dump on the AI's structure list, as a placed copy's does.
         pool.Team = team;
         Log.Info("core", $"career: {placed.Prefab} of generated models at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool.MaxHealth:0} HP counted");
-        return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>());
+        return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>(), placed.Site);
+    }
+
+    // D31: a strike with a crate to hook stands it CrateOffset off its first site's first dump, along the dump's heading, on
+    // the ground. Every machine places it, so a co-op guest sees it.
+    private void PlaceCrate(AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez)
+    {
+        if (!_director.Mission.Objectives.Any(o => o.Kind == ObjectiveKind.HookCrate)
+            || _targets.FirstOrDefault(t => t.Prefab != MissionGenerator.FlakPrefab && t.Site <= 0) is not { } dump
+            || SupplyDump.Crate(gamez, scene) is not { } crate)
+        {
+            return;
+        }
+
+        var holder = dump.Copy;
+        var tunes = CareerTunes.Default;
+        // ponytail: the ground at the offset is not checked for water or a building; the placer's ring search is the upgrade.
+        var at = holder.Position + (holder.Basis * new Vector3(tunes.CrateOffset, 0f, 0f));
+        at.Y = Ground?.Sample(at.X, at.Z) is { } ground ? ground.Height : holder.Position.Y;
+        crate.Position = at;
+        parent.AddChild(crate);
+        Crate = new CrateHook(crate, world, tunes);
+        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {tunes.CrateOffset:0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
     }
 
     // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team
@@ -678,6 +830,35 @@ internal sealed class Site
         for (Node? at = hull.GetParent(); at != null && Zeppelins == null; at = at.GetParent())
         {
             Zeppelins = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
+        }
+    }
+
+    /// <summary>B12: one plane's watch over a smuggling run's ceiling. Over it for more than the grace in a row raises one alert; the
+    /// plane must drop back under before it can raise another. It watches only once the plane has first flown under, since a
+    /// moored hull's trapeze or the start's floor can stand over the ceiling.</summary>
+    internal sealed class CeilingWatch
+    {
+        private float _over;
+        private bool _raised;
+        private bool _armed;
+
+        /// <summary>One step of <paramref name="dt"/> seconds, <paramref name="over"/> the ceiling or not; true on the step an alert is raised.</summary>
+        internal bool Step(bool over, float dt, float grace)
+        {
+            if (!over)
+            {
+                (_over, _raised, _armed) = (0f, false, true);
+                return false;
+            }
+
+            _over += dt;
+            if (!_armed || _raised || _over <= grace)
+            {
+                return false;
+            }
+
+            _raised = true;
+            return true;
         }
     }
 

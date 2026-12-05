@@ -418,10 +418,11 @@ public sealed class CareerFeature : IMenuFeature
     /// without stock loadouts.</summary>
     public string AmmoLabel(AmmoKind kind) => _stock.Value?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();
 
-    /// <summary>The Ammo Selection dropdown's word for rocket <paramref name="weaponId"/>, or the id
-    /// where the dropdown does not offer it.</summary>
+    /// <summary>The Ammo Selection dropdown's word for rocket <paramref name="weaponId"/>, the glidebomb's
+    /// message 12141 for the career's bomb, which no dropdown offers, or else the id.</summary>
     public string RocketLabel(string weaponId) =>
-        _stock.Value?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label ?? weaponId;
+        _stock.Value?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label
+        ?? (weaponId == WeaponDefs.GlidebombId ? "Glidebomb" : weaponId);
 
     /// <summary>Rocket <paramref name="weaponId"/>'s row in the Ammo Selection screen's rocket table, the index its langui
     /// strings take (<c>docs/formats/campaign-screens.md</c>). It is -1 where the table lacks it or none was read.</summary>
