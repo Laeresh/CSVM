@@ -397,6 +397,11 @@ public sealed class CareerDirector
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
         var modifiers = ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), tunes);
+        // A biome with weather states of its own flies one in place of the rolled chapter weather (WorldSpec.Sky).
+        if (spec.World.Sky is { } own)
+        {
+            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", rolled on contract seed {contract.Seed}")}");
+        }
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),

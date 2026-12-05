@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using CSVM.Effects;
 using CSVM.Mech3;
 using CSVM.Utils;
@@ -16,6 +17,9 @@ namespace CSVM.Session.World;
 /// </summary>
 public static class BiomeSky
 {
+    /// <summary>The shader global the valley mist is drawn from (shaders/csky_atmosphere.gdshaderinc). Zero draws none.</summary>
+    public static readonly StringName MistParam = "csky_mist";
+
     // The dome's shader. The horizon wears the fog's colour, so the far ground meets it unseen, under the state's blue
     // overhead. The sun is a glow and a disc. Unlit and unfogged, as a chapter's dome is.
     // Without the volumetric pass it paints a few clouds of its own, so Original graphics has them too.
@@ -75,9 +79,26 @@ void fragment() {{
         cloud = mix(csky_fog_color_at(CAMERA_POSITION_WORLD), cloud, smoothstep(0.04, 0.3, d.y));
         col = mix(col, cloud, cover * 0.9);
     }}
+    // From inside the valley mist the sky whitens by the mist along the ray, as the ground does. The top stays level here:
+    // its wander read 20 km out changes from one pixel to the next.
+    if (csky_mist.z > 0.0) {{
+        col = mix(col, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_mist_along(CAMERA_POSITION_WORLD + d * 20000.0, CAMERA_POSITION_WORLD, csky_mist.x));
+    }}
     ALBEDO = col;
 }}
 ";
+
+    /// <summary>The <see cref="MistParam"/> value of <paramref name="weather"/>'s valley mist over a world whose river is
+    /// <paramref name="river"/>. The top stands its authored height over the river's median water level, which follows
+    /// each seed's valleys. Zero where the weather names no mist or the world has no river.</summary>
+    public static Vector4 Mist(WeatherState weather, GeneratedLines.Line? river)
+    {
+        if (weather.ValleyMist is not { } mist || river is not { Points.Count: > 0 } || mist.Z <= 0f)
+            return Vector4.Zero;
+        var levels = river.Points.Select(p => p.Water).Order().ToList();
+        // About 3 over the sight distance: 95 % of the light is gone where a pilot loses sight of the ground.
+        return new Vector4(levels[levels.Count / 2] + mist.X, Mathf.Max(mist.Y, 1f), 3f / mist.Z, mist.W);
+    }
 
     /// <summary>The weather file of <paramref name="biome"/>'s <paramref name="state"/> as a mission scope holding it
     /// alone, so <see cref="WeatherState"/> loads it as a chapter's. A missing or unparsable file throws.</summary>

@@ -3236,10 +3236,12 @@ void fragment() {{");
             sb.AppendLine("    SPECULAR = 0.0;");
             sb.AppendLine(giFloor);
         }
-        // Distance fog, cylindrical: VERTEX is the view-space position here under
-        // skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
+        // Distance fog: VERTEX is view space under skip_vertex_transform, and INV_VIEW_MATRIX lifts it back to world.
+        // The valley mist thins over metres of height, so it undoes the depth bias, or a layered ground surface reads too little mist.
         if (fogText)
-            sb.AppendLine("    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;");
+            sb.AppendLine(xrInterior
+                ? "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;"
+                : "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX / (csky_mist.z > 0.0 ? 1.0 - (depth_bias + node_bias) : 1.0), 1.0)).xyz;");
         // Point lights go in before the fog mix, on the same texel as the vertex colour they scale.
         if (fullbright && lit)
             sb.AppendLine("    ALBEDO += base_col.rgb * v_point_gain;");

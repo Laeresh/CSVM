@@ -1148,5 +1148,15 @@ public sealed record BiomeProfile
     public sealed record SkyTune
     {
         public required IReadOnlyList<string> States { get; init; }
+
+        /// <summary>The state a career sortie on contract seed <paramref name="seed"/> flies, every state as likely. Its own
+        /// salt keeps it apart from the contract's other draws on that seed.</summary>
+        public string Roll(ulong seed)
+        {
+            ulong z = seed ^ 0x736B795F7374617EUL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return States[(int)((z ^ (z >> 31)) % (ulong)States.Count)];
+        }
     }
 }

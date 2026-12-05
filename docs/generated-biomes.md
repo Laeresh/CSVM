@@ -20,7 +20,7 @@ A biome is files, with no code list to edit: `BiomeProfile.Known` finds every `<
 | `<biome>_*.png.bin` and `hd/` | The ground pictures, 256 px and 1024 px | `python <biome>_ground.py` |
 | `CSVM/data/generated_tiles/<biome>_lighting.json` | The biome's Enhanced lighting tune, in `lighting.json`'s form under the biome's name in capitals | Copied from the borrowed chapter's entry, retuned in the lighting lab, which saves here |
 | `CSVM/data/generated_tiles/<biome>_cloud_shadows.json` | The biome's cloud shadow and volumetric cloud tune, in `cloud_shadows.json`'s form under the same key | Copied from the borrowed chapter's entry, retuned in the cloud lab, which saves here |
-| `CSVM/data/generated_tiles/<biome>_<state>_weather.zrd.json` | One weather state the profile's `sky.states` names: fog, sun and Original light in a chapter weather reader's keys (unzbd's JSON form), plus `CLOUD_LAYER` and `SKY_ZENITH` | Written by hand |
+| `CSVM/data/generated_tiles/<biome>_<state>_weather.zrd.json` | One weather state the profile's `sky.states` names: fog, sun and Original light in a chapter weather reader's keys (unzbd's JSON form), plus `CLOUD_LAYER`, `SKY_ZENITH` and `VALLEY_MIST` | Written by hand |
 | `career_ports.json` row, its trade goods (`dear`, `cheap`) among its fields | A port whose board offers the biome's contracts | Appended, so saved port indices stand |
 
 Every profile key is required. A group a biome does not use gets values that lay nothing, in every other profile
@@ -31,8 +31,11 @@ too, so a new group never changes an older biome.
 No generated biome reads the shared `lighting.json` or `cloud_shadows.json`: its two tune files are its own, and
 the shared tables hold chapters only. A biome whose `sky.states` is empty still draws the borrowed chapter's weather
 (the install's `weather.json` of the borrowed mission) and its dome. A biome naming a state draws that state's
-weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics; the first
-state is the one a stage flies. In a weather file:
+weather file and a dome built from it (`BiomeSky`) in place of both, in Original and Enhanced graphics. A stage flies
+the first state, or the one `--sky=<state>` names. A career sortie over the biome rolls one of its states on its
+contract seed, every state as likely, in place of the chapter weather its contract rolls. To add a state, add its
+name to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced light under the state's name in
+capitals in the lighting tune. In a weather file:
 
 | Key | What it does |
 |---|---|
@@ -43,10 +46,12 @@ state is the one a stage flies. In a weather file:
 | `ZONE1` `SUNLIGHT_DIFFUSE`, `SUNLIGHT_AMBIENT`, `SUNLIGHT_COLOR_DIFFUSE` | Original's sun and ambient shares and the sun's colour. Enhanced multiplies the shares by the lighting tune's `sun_energy` and `ambient_energy` |
 | `CLOUD_LAYER` | The bottom and top of the scattered volumetric clouds, metres. Their cover and size are the cloud tune's `clouds` layer (`coverage`, `size`) |
 | `SKY_ZENITH` | The sky's colour overhead |
+| `VALLEY_MIST` | Mist lying in the valleys, four numbers in metres: its top over the river's median water level, the depth below the top over which it thins to nothing, the sight distance inside it, and how far the top wanders up and down. It wears the haze colour, covers every fogged surface in both graphics tiers, and whitens the dome seen from inside. The forest's litter sheet multiplies the ground after its fog, so it fades out by the same mist share. The canopy surface dithers away by the mist at its foot, so the ground under it shows, and a depth-biased surface reads the mist where it really lies. A world with no river draws none |
 | `WIND` | As every shipped weather writes it |
 
 A state file names no `CLOUD_COVER` band, so nothing whites out and no cloud deck draws. The lighting tune files a
-state's own values under its name in capitals as the mission key. Where the volumetric clouds do not draw (Original
+state's own values under its name in capitals as the mission key. The cloud tune is the biome's, the same for every
+state. Where the volumetric clouds do not draw (Original
 graphics, or Volumetric Clouds off), the dome paints a few scattered clouds of its own, fixed to the compass and
 kept below the zenith.
 

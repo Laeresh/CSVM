@@ -34,6 +34,13 @@ public sealed partial class GeneratedForest : Node3D
     // Leaf litter darkens the ground only this near; the canopy surface closes over it farther out.
     private const float LitterReach = 700f;
 
+    // A canopy surface lifted to the crowns stands in thinner valley mist than the ground beside it, a hard-edged patch.
+    // So it dithers away by the mist at its foot, and the ground under it, fogged as its neighbours are, shows instead.
+    private const string CanopyMistLines =
+        "    if (csky_mist.z > 0.0) {\n"
+        + "        float under = csky_mist_amount(v_world - vec3(0.0, v_lift, 0.0), CAMERA_POSITION_WORLD);\n"
+        + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, 1.0 - smoothstep(0.2, 0.6, under))) {\n            discard;\n        }\n    }\n";
+
     private static readonly float[] CellM = { 64f, 128f, 256f, 256f, 512f, 1024f, 2048f, 4096f, 512f };
     private static readonly float[] GridM = { 0f, 0f, 0f, 0f, 8f, 16f, 32f, 64f, 0f };
     private static readonly int[] StreamedTiers = { Hero, Mid, Far, Sparse, Litter };
@@ -281,6 +288,7 @@ public sealed partial class GeneratedForest : Node3D
                 Code = """
                     shader_type spatial;
                     render_mode blend_mul, unshaded, cull_back, depth_draw_never, shadows_disabled;
+                    #include "res://shaders/csky_atmosphere.gdshaderinc"
                     uniform sampler2D litter : source_color, filter_linear_mipmap, repeat_enable;
                     uniform vec3 litter_mean = vec3(0.2);
                     uniform float litter_dark = 0.5;
@@ -296,6 +304,8 @@ public sealed partial class GeneratedForest : Node3D
                         brush = mix(brush, vec3(0.62), (1.0 - smoothstep(0.55, 0.75, l)) * (1.0 - far));
                         brush = mix(brush, vec3(cut_pale, cut_pale * 0.97, cut_pale * 0.9), smoothstep(1.4, 1.6, l) * (1.0 - far));
                         ALBEDO = mix(leaf, brush, COLOR.g);
+                        // It multiplies the ground after its fog, so it lets go wherever the valley mist covers the ground.
+                        ALBEDO = mix(ALBEDO, vec3(1.0), csky_mist_amount((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
                     }
                     """,
             },
@@ -877,13 +887,13 @@ public sealed partial class GeneratedForest : Node3D
             + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"\n"
             + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
             + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
-            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\n"
+            + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\n"
             + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"
             + "float vnoise(vec2 x) {\n    vec2 c = floor(x);\n    vec2 f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(cell_hash(c), cell_hash(c + vec2(1.0, 0.0)), f.x), mix(cell_hash(c + vec2(0.0, 1.0)), cell_hash(c + vec2(1.0, 1.0)), f.x), f.y);\n}\n"
             // Under the stand-ins the surface sinks part of its lift, so it fills the gaps between their crowns without hiding them.
             + "void vertex() {\n    float sd = distance(VERTEX, CAMERA_POSITION_WORLD);\n"
             + "    float sunk = UV2.x * forest_sink * (1.0 - smoothstep(forest_stand.x, forest_stand.y, sd));\n    VERTEX.y -= sunk;\n"
-            + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n"
+            + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n"
             + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
             + "}\n"
             // The forest's edge: the surface keeps where the density beats a crown-scale noise, so it frays as the trees do.
@@ -893,6 +903,7 @@ public sealed partial class GeneratedForest : Node3D
             + "        float w = (surface_band.y - surface_band.x) * 0.25 + 1.0;\n"
             + "        float share = clamp((d - mix(surface_band.x, surface_band.y - w, vnoise(v_world.xz / forest_crown))) / w, 0.0, 1.0);\n"
             + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, share)) {\n            discard;\n        }\n    }\n"
+            + CanopyMistLines
             // No crown cells: colour comes in soft patches a few crowns across, and the crowns only from the tile.
             // The tile is sampled twice at turned scales, so neither its repeat nor a lattice shows.
             + "    vec2 q = v_world.xz / forest_tile_m;\n    mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));\n"

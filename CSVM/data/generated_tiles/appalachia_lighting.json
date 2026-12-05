@@ -23,6 +23,12 @@
       "clouds": {
         "god_rays": 1.11
       }
+    },
+    "MIST": {
+      "ZONE1": {
+        "sun_g": 1.12,
+        "ambient_energy": 0.8
+      }
     }
   }
 }

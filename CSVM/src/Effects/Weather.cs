@@ -33,6 +33,9 @@ public sealed class WeatherState
     /// <summary>The remake's own weather key: the sky's colour overhead on a biome's own dome.</summary>
     public const string ZenithKey = "SKY_ZENITH";
 
+    /// <summary>The remake's own weather key: mist lying in a biome's valleys, four metres (<see cref="ValleyMist"/>).</summary>
+    public const string ValleyMistKey = "VALLEY_MIST";
+
     // A no-op fog (nothing fades) for missions/zones without a FOG_RANGES: near/far so far out
     // that smoothstep is 0 across the whole world. WorldLight 1 = fullbright (no darkening).
     internal const float SunIncidence = 0.46f;
@@ -70,6 +73,10 @@ public sealed class WeatherState
 
     /// <summary>The sky's colour overhead on a biome's own dome (<c>BiomeSky</c>), under <see cref="ZenithKey"/>. Null in a shipped weather.json.</summary>
     public Color? Zenith { get; private set; }
+
+    /// <summary>A biome's valley mist under <see cref="ValleyMistKey"/>, metres. X is its top over the river, Y the depth
+    /// it thins over below that top. Z is the sight distance inside it, W how far the top wanders. Null in a shipped weather.json.</summary>
+    public Vector4? ValleyMist { get; private set; }
 
     /// <summary>The cloud band's midpoint: the altitude the fully-opaque core is centred on
     /// (<see cref="WhiteoutAmount"/>) and the altitude the deck's ceiling/floor regime flips at
@@ -145,6 +152,8 @@ public sealed class WeatherState
         if (dict.List(CloudLayerKey) is { Count: >= 2 } layer && layer[0] is float layerBottom && layer[1] is float layerTop)
             w.CloudLayer = (layerBottom, layerTop);
         w.Zenith = ParseColor(dict.List(ZenithKey));
+        if (dict.List(ValleyMistKey) is { Count: >= 4 } mist && mist[0] is float top && mist[1] is float thin && mist[2] is float sight && mist[3] is float wander)
+            w.ValleyMist = new Vector4(top, thin, sight, wander);
         if (dict.List("WIND") is { } wind)
         {
             w.WindStatic = Vec3After(wind, "STATIC_VELOCITY");

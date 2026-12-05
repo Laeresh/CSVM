@@ -238,7 +238,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the atmosphere
 
 9. ☑ A biome's own sky and light: the hazy afternoon
-10. ☐ Morning valley mist, and the sortie's roll
+10. ◐ Morning valley mist, and the sortie's roll
 
 ### Wave E, the models
 
@@ -1164,14 +1164,13 @@ from the eye, full within about 2.5 degrees and gone by 10, drawn on the flow pi
 tiers; outside the band the water is rough and keeps its colour and sky reflection.
 
 **What later items read.**
-- D10 adds a second name to `sky.states` with its weather file; its Enhanced light goes under the
-  state's name as the mission key in `appalachia_lighting.json`.
-- Nothing picks a state yet: `WorldSpec.Sky` takes the first, and the own-sky branch in `SkyStage`
-  ignores a career sortie's rolled weather mission, so a sortie over this biome flies the afternoon.
-  D10's roll must carry a state name into the spec.
-- The cloud tune is per biome, not per state. Mist with a different cloud cover needs a per-state key.
-- The fog is one colour, one distance ramp and one altitude band. A height-bounded mist over the
-  haze needs new fog keys.
+- A state is a name in `sky.states` with its weather file; its Enhanced light goes under the
+  state's name as the mission key in `appalachia_lighting.json`. D10 added `mist`.
+- `WorldSpec.Sky` picks the state: the one `--sky=` names, else a career sortie's roll on its
+  contract seed, else the profile's first (D10).
+- The cloud tune is per biome, not per state.
+- The haze is one colour, one distance ramp and one altitude band; D10's valley mist is a second
+  term beside it with its own key.
 - A `CLOUD_COVER` band would arm the whiteout and the cloud deck, which decision 40 forbids;
   `CLOUD_LAYER` only places the scattered clouds.
 - Under `--det` cloud shadows are off; `CloudShadow.PatternStands` keeps the tuned pattern published
@@ -1215,23 +1214,76 @@ state needed a generated dome and two keys of its own.
 before committing on it. The fog's far distance sizes the repeated edge's window, so heavy haze changes
 what the edge draws.
 
-## D10 ☐ Morning valley mist, and the sortie's roll
+## D10 ◐ Morning valley mist, and the sortie's roll
 
-**Goal.** A second state shows a low morning sun with white mist lying in the valley floors, the crests
-clear and smoke rising through, and a career sortie over the biome rolls one of the two states.
+**Landed, the user's verdict owed.** The biome has a second sky state, `mist`: a sun 9 degrees up,
+white mist lying in the valley floors with the crests clear, and smoke rising through its top.
+- **The mist is the fog's own function.** Every fogged surface in both graphics modes calls
+  `csky_fog_amount` in `csky_atmosphere.gdshaderinc`, so the mist is a second term there and no new
+  pass: a global `csky_mist` (top in world metres, thinning depth, extinction, how far the top
+  wanders), zero by default, under which the function returns the haze unchanged. The mist's density
+  is integrated in closed form along the sight line, full below the thinning band and none above the
+  top, and two octaves of noise make the top wander.
+- **The weather key.** `VALLEY_MIST [top over the river, thinning depth, sight distance, wander]`
+  in a state's weather file, read into `WeatherState.ValleyMist`. `appalachia_mist_weather.zrd.json`
+  sets `[60, 40, 260, 20]`. No other file names the key.
+- **The top follows the world.** `BiomeSky.Mist` puts it at the median water level of the built
+  world's river plus the key's height (252 m on seed 1). A world with no river gets no mist.
+  `SkyStage.Build` writes zero at every build, since a shader global outlives its session.
+- **Picking a state.** `--sky=<state>` picks one by hand; a name the biome does not list is warned
+  about and ignored. A career sortie rolls one from its contract seed
+  (`BiomeProfile.SkyTune.Roll`, every state as likely), as a pure function on the world spec, so
+  the sky stage, the weather rig and a co-op guest agree with nothing saved. A chapter and a biome
+  without states get no sky state and fly the weather their contract rolls, as before.
 
-**Evidence (confidence: lead-only).** A career sortie rolls a chapter weather file from
-`career_weather.json` (`docs/career-mode.md`, the weather section).
-<TODO: how a height-bounded fog layer can be drawn with the existing fog or cloud systems>
+**What later items read.**
+- A surface that multiplies or lifts over the ground must fade by the mist share of the ground under
+  it, or it shows through: the forest's litter sheet (a multiply pass) fades to white by
+  `csky_mist_amount`, and under original graphics the far canopy surface (the ground lifted to the
+  crown tops) dithers away by the mist share at its foot.
+- The world arm biases depth by scaling the view-space vertex toward the eye; under mist `fog_world`
+  divides the bias back out, so layered ground surfaces read the mist at their own height.
+- The mist wears the haze's colour; there is no mist colour key. The cloud tune stays per biome.
+- The mist's top is one level per world. The river falls about 30 m across a world, so the mist is
+  about 30 m deeper downstream than upstream.
+- Nothing in the AI, the lanes or the weapons reads fog distance. The spyglass's range gate, the map
+  edge's window and the clutter read `FOG_RANGES`, which the mist does not change.
+- There is no lab control for the state: switching it live means rebuilding the weather rig.
+- `CareerDirector` logs which sky a sortie flies; `ContractModifiers`, `CareerWeather`,
+  `career_weather.json` and `MissionSpec.WeatherMission` are untouched.
 
-**Approach.** Mist as a fog layer bounded in height, its top a little over the valley floor and under
-the crests, thinning upward. Add the biome's two states to the career's roll for a port with this biome,
-and a launch flag or lab control to pick a state by hand.
+**Verified.** On the merged tree the default unit tier passes (10,174) with the release tier of the
+generated-world, forest, model, island, weather and career classes (31), and the engine suites
+`generated-models`, `career-zeppelin-heights`, `career-weather`, `career-weather-flown`, `fog-state` and
+`fog-per-view` with no engine error. Seven fixed `--det` frames are pixel-identical before and after
+with the mist off: C2, the Plains, the desert and the islands under original graphics, the islands under
+Enhanced, and this biome's afternoon at two poses under original graphics; its Enhanced afternoon frame
+stays within its run-to-run spread of one pixel. An opaque test mist turns every surface one flat colour
+in both graphics modes, which is the proof that no material fogs apart from the others.
+`ACareerSortieRollsTheBiomesOwnSky` holds that 400 contract seeds give both states about evenly and the
+same state for the same seed, and that a chapter and the other three biomes get none. A career sortie
+flown under `--sky=mist` for 3,600 frames logs its sky and no error.
 
-**Model recommendation.** high.
+**Open.**
+- The user has judged none of it. The pictures are `above.jpg`, `inside.jpg`, `gap.jpg`, `top.jpg`,
+  `pairs.jpg` and `original_before_after.jpg`.
+- The morning light reads cool grey-blue; a warmer low sun on the crests was the goal's wording and
+  was not tuned for.
+- From above, the ground's own colour patches show through thin mist as faint rectangles, more under
+  original graphics.
+- The gap reads as a brighter notch on seed 2 toward the sun and weakly on seed 1.
+- The canopy's dither is a screen-door pattern over a narrow band of mist share; it was not judged in
+  motion.
+- No AI flight ran inside the mist: the sortie flown starts above it.
+- Frame time is provisional (within 0.05 ms of the afternoon at two poses on a busy desktop); the
+  Deck is not measured (G20).
+- Not seen in motion, in splitscreen, on the Deck or in the headset.
 
-**Verify.** A montage from above the mist, inside it at 40 m and at a gap; the user's verdict; the roll
-gives both states over many contract seeds; frame time on both machines.
+**Original approach (kept for reference).** Mist as a fog layer bounded in height, its top a little
+over the valley floor and under the crests, thinning upward. Add the biome's two states to the
+career's roll for a port with this biome, and a launch flag or lab control to pick a state by hand.
+The roll was planned at the career director's call site; it sits on the world spec, because the
+director runs after the session spec is fixed and a guest must reach the same state.
 
 **⚠ Traps.** Mist hides the valley floor from above, which the user wants for ambushes, but lanes and
 the AI still fly there; check an AI flight through it. The career's files belong to the career branch;

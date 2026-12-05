@@ -122,6 +122,8 @@ internal sealed class SkyStage
     /// fog. The lens flare follows in every mode, after the domes it anchors to.</summary>
     public void Build(BuildState state, WorldBuilder builder)
     {
+        // A global outlives its session: only a biome's own sky with a mist sets it again.
+        RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, Vector4.Zero);
         if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
@@ -249,6 +251,12 @@ internal sealed class SkyStage
             var own = BiomeSky.Weather(_spec.World.GeneratedBiome!, sky);
             Log.Info("world", $"sky state: {own.Archive}, the biome's own weather and dome in place of {_spec.World.Chapter}'s");
             weather.Build(own, _rigs, Array.Empty<HorizonZone>(), zone => BuildBiomeDomes(weather.Mission!, zone));
+            var mist = weather.Mission is { } read && !_spec.Look.NoFog ? BiomeSky.Mist(read, state.Gamez?.Generated?.Lines?.River) : Vector4.Zero;
+            if (mist.Z > 0f)
+            {
+                RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, mist);
+                Log.Info("world", $"sky state: valley mist to {mist.X:0} m, thinning over {mist.Y:0} m, sight {3f / mist.Z:0} m, its top wandering {mist.W:0} m");
+            }
         }
         else
         {

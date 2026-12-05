@@ -112,10 +112,17 @@ public sealed record WorldSpec
     /// <summary>Resolved. The generated world's biome, a profile's name (<see cref="Mech3.BiomeProfile"/>), set with
     /// <see cref="GeneratedSeed"/>.</summary>
     public string? GeneratedBiome { get; private set; }
-    /// <summary>The generated biome's own weather state this launch flies, its profile's first. Null over a chapter and
-    /// over a biome naming none, which draw the chapter's weather and dome.</summary>
+    /// <summary><c>--sky=&lt;state&gt;</c>: the generated biome's weather state asked for by hand, as given. Null when the
+    /// flag was absent.</summary>
+    public string? SkyAsked { get; private set; }
+    /// <summary>The generated biome's own weather state this launch flies. It is the one <see cref="SkyAsked"/> names,
+    /// else a career sortie's roll on its contract seed (<see cref="Mech3.BiomeProfile.SkyTune.Roll"/>), else the profile's
+    /// first. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
     public string? Sky =>
-        GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome) is { Sky.States: { Count: > 0 } states } ? states[0] : null;
+        GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky is { States.Count: > 0 } sky
+            ? sky.States.FirstOrDefault(s => s.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
+                ?? (CareerSortie is { } sortie ? sky.Roll(sortie.Seed) : sky.States[0])
+            : null;
     /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
     /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>
     public string SkyChapter => GeneratedBiome?.ToUpperInvariant() ?? Chapter;
@@ -277,6 +284,7 @@ public sealed record WorldSpec
         if (arg == "--chapter") { ChapterGiven = true; }
         else if (arg.StartsWith("--chapter=")) { Chapter = arg["--chapter=".Length..]; ChapterGiven = true; }
         else if (arg.StartsWith("--stage=")) { Stage = arg["--stage=".Length..]; }
+        else if (arg.StartsWith("--sky=")) { SkyAsked = arg["--sky=".Length..]; }
         else if (arg.StartsWith("--node=")) { NodeName = arg["--node=".Length..]; }
         else if (arg == "--no-crash-loss") { NoCrashLoss = true; }
         else if (arg.StartsWith("--destroy=")) { DestroyName = arg["--destroy=".Length..]; }
@@ -398,6 +406,11 @@ public sealed record WorldSpec
             {
                 EmptyStage = true;
             }
+        }
+        if (SkyAsked != null && !string.Equals(Sky, SkyAsked, StringComparison.OrdinalIgnoreCase))
+        {
+            var states = GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome)?.Sky.States : null;
+            notes.Add(new SessionSpec.Note("", $"--sky={SkyAsked} names no weather state of {(states is { Count: > 0 } ? $"{GeneratedBiome} ({string.Join(", ", states)})" : "this world, which has none of its own")}; ignoring"));
         }
         // --zep= reads its record's gamez, textures, nets and zeppelins.zrd off the chapter and
         // mission it names. So it takes both rather than threading a second pair through the build.
