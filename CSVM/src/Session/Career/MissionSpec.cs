@@ -62,7 +62,7 @@ public enum ObjectiveKind
     /// <summary>Destroy every enemy aircraft of one wave.</summary>
     DestroyWave,
 
-    /// <summary>Destroy every placed ground target.</summary>
+    /// <summary>Destroy every placed ground target, or with <see cref="MissionObjective.Site"/> set every target of that site.</summary>
     DestroyTargets,
 
     /// <summary>Shoot down the contract's ace, the flight marked <see cref="EnemyFlight.Ace"/>.</summary>
@@ -104,12 +104,12 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
-/// finds the height and refuses a point the built world rejects.</summary>
-public readonly record struct TargetPlacement(string Prefab, float X, float Z, int Value);
+/// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
+public readonly record struct TargetPlacement(string Prefab, float X, float Z, int Value, int Site = 0);
 
 /// <summary>One objective. A primary one must be met for the contract to pay; a secondary one
-/// pays extra.</summary>
-public readonly record struct MissionObjective(ObjectiveKind Kind, bool Primary, EnemyWave Wave = EnemyWave.Initial);
+/// pays extra. A multi-site strike's <see cref="ObjectiveKind.DestroyTargets"/> names its <see cref="Site"/>; -1 is every site.</summary>
+public readonly record struct MissionObjective(ObjectiveKind Kind, bool Primary, EnemyWave Wave = EnemyWave.Initial, int Site = -1);
 
 /// <summary>
 /// A generated sortie, engine-free: the one input the session needs to build it. It names the

@@ -189,7 +189,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, routes with several waypoints
 
-1. ☐ A strike with more than one base to hit
+1. ☑ A strike with more than one base to hit
 2. ☐ A patrol flown along waypoints, the enemy met on the way
 
 ### Wave B, jobs on the routes
@@ -226,21 +226,79 @@ requires). <TODO: name the file-ownership boundary for any two items run in para
 
 # Wave A, routes with several waypoints
 
-## A1 ☐ A strike with more than one base to hit
+## A1 ☑ A strike with more than one base to hit
+
+**Landed.** A share of strikes name two or three ground sites, each its own primary
+`DestroyTargets`, won when every site's targets and the first wave are down.
+`MissionGenerator.WithSites` decorates a generated strike in `CareerSorties.Generate` (so both the
+seed launch and the menu's briefing get it) on its own `"strike-sites"` stream (`SitesStream`); a
+strike it does not roll is returned as the same spec, so no existing draw moves. Each further site is
+a cluster of ground candidates, its dumps drawn from `TargetPrefabs`; the flak and first-wave planes
+already bought are dealt out evenly over the sites (flak 200 m off a site's dumps, defenders re-ringed
+at `DefenderRing`), so `Budget`, `Spent`, the enemy list's airframes and values and the pay are
+unchanged. Site membership rides the data: `TargetPlacement.Site`, `PlacedTarget.Site`,
+`CareerTarget.Site` and `MissionObjective.Site` (-1, every target, on every other spec), which
+`Site.IsMet` reads. The briefing pins each site with its own numbered pin and the route's dashes run
+start, site 1, site 2 (`CareerSortieBriefing.ComposePins`); the objective reads "destroy every ground
+target at site N" (`CareerBriefing.Objective`); the debrief stamps each site MET or MISSED on its own
+(`CareerSortieDebrief.Stamps`). A co-op guest regenerates the same mission from the
+`CareerSortieSpec`, and the debrief word already carries a stamp per objective, so the wire is
+unchanged and `docs/org/multiplayer-messages.md` needs no edit. Two menu aids pose the sortie:
+`--menu=career:briefing-sites` and `debrief-sites` (the first site met, the second missed).
+
+Defaults (each an orchestrator default, open to the user): `CareerTunes.MultiSiteChance` 0.3,
+`StrikeSites` (2, 3), `SiteSpacing` 1500 m between any two sites' targets, `SiteReach` 6000 m from the
+first site's centre. A strike stays single-site when the ground offers no further site that far apart
+and in reach. One addition to the brief: a strike on a generated world's pirate base or town
+(`MissionSpec.Settlement`) stays single-site too, since its targets are that settlement's own models
+and `GeneratedSettlementSitesTests` pins a base strike with no dumps.
+
+Files: `Session/Career/MissionGenerator.cs`, `MissionSpec.cs`, `GroundPlacer.cs`, `CareerDirector.cs`
+(`CareerTarget`), `Site.cs`, `CareerTunes.cs`, `CareerSorties.cs`, `CareerBriefing.cs`;
+`UI/Campaign/CareerSortiePages.cs`; `UI/Menu/Original/CareerSortieBriefing.cs`,
+`CareerSortieDebrief.cs`, `CareerPoseAid.cs`; `Testing/CareerSuites.cs`; tests in
+`MissionGeneratorTests.cs`, `OriginalLogbookTests.cs`, `CareerFactionsTests.cs`;
+`analysis/engine-suite-weights.json`; `docs/architecture/Session.md`, `UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A strike contract can name two or more ground sites to destroy, briefed as one route, each
 a separate objective, and the sortie is won when the primary sites fall.
 
-**Evidence (confidence: lead-only).** From `docs/career-mode.md`'s phase 8 idea "Missions with
-several waypoints". <TODO: where the strike picks its one site today, and how objectives are wired
-(`MissionGenerator`, `Site.cs`).>
+**Evidence (confidence: traced-to-code).** From `docs/career-mode.md`'s phase 8 idea "Missions with
+several waypoints". A strike picks its one cluster in `MissionGenerator.Strike`
+(`CSVM/src/Session/Career/MissionGenerator.cs:748`), all its draws on the `"mission"` stream, and
+writes one `DestroyTargets` primary and one `DestroyWave` secondary. `Site.IsMet`
+(`CSVM/src/Session/Career/Site.cs:303`) met `DestroyTargets` when every non-flak target was
+destroyed; the director's ending counts the primary met when every primary objective is, so several
+primaries already end the sortie correctly. The briefing pins each objective's spots from
+`CareerSortieDraft.Sites` (`CSVM/src/UI/Campaign/CareerSortiePages.cs:311`) and the debrief stamps
+each objective (`CSVM/src/UI/Menu/Original/CareerSortieDebrief.cs:135`), so per-site pins and stamps
+need only a site per objective.
 
-**Approach.** <TODO: how the generator draws several sites, and how the briefing chart pins and
-debrief stamps show them.>
+**Approach.** A decorator after `Generate`, as `WithAmbush` is, on a stream of its own
+(`MissionGenerator.cs:48`, `:284`), applied in `CareerSorties.Generate`
+(`CSVM/src/Session/Career/CareerSorties.cs:93`) so the `MissionGenerator` property tests see the
+generator unchanged. The site index travels on the target and the objective rather than being
+inferred from distance, so placement shifts cannot move a target between sites. The tunes sit in
+`CareerTunes.cs:855`.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the change crosses generator, director, briefing, debrief and the
+pinned seeds, and the no-roll-moves constraint needs care.
 
-**Verify.** <TODO>
+**Verify.** Units in `MissionGeneratorTests`: the share on its own stream over 400 seeds with an
+unrolled strike returned as the same spec; spacing, reach and launch clearance of every further site;
+budget, flak count, enemy values and site 0's dumps as generated; other jobs and a strike with no room
+untouched; on the real C3 catalogue the pinned strike seeds 70 and 1707 stay single-site and seed 108
+names two sites. `CareerFactionsTests` pins seed 108's job, threat and contract seed;
+`OriginalLogbookTests` checks each site's pin spots, the site objective's text, the per-site stamps
+and the route's dashes between the site pins. The engine suite `career-multi-site-strike`
+(`CSVM/src/Testing/CareerSuites.cs:233`) flies `--career-seed=108` twice: both sites' targets stand,
+the first site destroyed meets its own objective alone with the sortie still open, a quit stamps it
+MET and the second MISSED, and every site and enemy down wins with every stamp MET.
 
 ## A2 ☐ A patrol flown along waypoints, the enemy met on the way
 

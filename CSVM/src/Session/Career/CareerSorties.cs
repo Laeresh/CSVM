@@ -76,7 +76,7 @@ public static class CareerSorties
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
     /// catalogue, or null where that world cannot place it. A world with no strike target model offers no ground
-    /// site, and one with no flak gun buys no flak. A sortie <see cref="NearMooring"/> the world's mooring, never a
+    /// site, and one with no flak gun buys no flak. A strike may name several (<see cref="MissionGenerator.WithSites"/>). A sortie <see cref="NearMooring"/> the world's mooring, never a
     /// duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
     /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
@@ -89,7 +89,9 @@ public static class CareerSorties
         }
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence);
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
+            ? MissionGenerator.WithSites(one, catalogue, tunes)
+            : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too.
         return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring

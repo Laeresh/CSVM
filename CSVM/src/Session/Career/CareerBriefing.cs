@@ -124,6 +124,7 @@ public static class CareerBriefing
     /// <summary>What <paramref name="objective"/> asks, in the briefing's words.</summary>
     public static string Objective(MissionObjective objective) => objective.Kind switch
     {
+        ObjectiveKind.DestroyTargets when objective.Site >= 0 => Inv($"destroy every ground target at site {objective.Site + 1}"),
         ObjectiveKind.DestroyTargets => "destroy every ground target",
         ObjectiveKind.DestroyAce => "shoot down the ace",
         ObjectiveKind.DestroyCannons => "destroy the zeppelin's cannons",

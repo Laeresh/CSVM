@@ -302,8 +302,8 @@ internal sealed class Site
     /// <summary>Whether <paramref name="objective"/> is met now, read off the targets, the hulls, the prize and the enemies down.</summary>
     internal bool IsMet(MissionObjective objective) => objective.Kind switch
     {
-        ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
-            && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
+        ObjectiveKind.DestroyTargets => _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab && (objective.Site < 0 || t.Site == objective.Site)).ToList() is { Count: > 0 } site
+            && site.All(t => t.Destroyed),
         ObjectiveKind.DestroyAce => _director.Opposition.Enemies.Any(e => e.Flight.Ace) && _director.Opposition.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
         ObjectiveKind.DestroyCannons => _director.EnemyHull != null && Zeppelins?.CannonsDown(_director.EnemyHull.Node) == true,
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
@@ -621,7 +621,7 @@ internal sealed class Site
         }
 
         Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
-        return new CareerTarget(placed.Prefab, copy, pool, adopted);
+        return new CareerTarget(placed.Prefab, copy, pool, adopted, placed.Site);
     }
 
     // A dump of our own models where the world built them (SupplyDump). The target is its holder, so the site's fire gate
@@ -644,7 +644,7 @@ internal sealed class Site
         // A team puts the dump on the AI's structure list, as a placed copy's does.
         pool.Team = team;
         Log.Info("core", $"career: {placed.Prefab} of generated models at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool.MaxHealth:0} HP counted");
-        return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>());
+        return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>(), placed.Site);
     }
 
     // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team

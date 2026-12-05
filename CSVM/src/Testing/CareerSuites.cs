@@ -35,6 +35,9 @@ internal static class CareerSuites
     // A threat 3 C3 strike on Black Swan whose first dump an ordered top wingman destroys in about 30 s. Most seeds take over 75 s.
     private const ulong WingmanStrikeSeed = 1707;
 
+    // A threat 2 C3 strike far from the mooring naming two sites (MissionGenerator.WithSites), two dumps and two flak at each.
+    private const ulong MultiSiteSeed = 108;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
@@ -225,6 +228,17 @@ internal static class CareerSuites
         ctx.Check(few.Enemies != many.Enemies && few.Specced.SequenceEqual(many.Specced),
             $"threat 1 and threat {MaxThreat} spec the same {few.Specced.Count} targets over {few.Enemies} and {many.Enemies} enemies");
         ctx.Check(few.Placed == many.Placed, $"every target stands at the same spot on both flights: [{few.Placed}] and [{many.Placed}]");
+    }
+
+    [Suite("career-multi-site-strike",
+        "the --career-seed=108 strike on C3 names two sites: each site's targets stand in the world and each site is its own primary. "
+        + "The first site destroyed meets its objective alone and the sortie flies on; a quit then stamps the first site MET and the second "
+        + "MISSED, and on a second flight every site and enemy down wins it with every site stamped MET")]
+    internal static void CareerMultiSiteStrike(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: false));
+        FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: true));
     }
 
     [Suite("career-ground-ties",
@@ -2738,6 +2752,54 @@ internal static class CareerSuites
         string listed = string.Join("; ", downs.Select(d => FormattableString.Invariant($"airframe {d.Airframe} guns {string.Join("/", d.Guns.Select(g => g.Calibre?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"))} rockets {d.Rockets.Values.Sum()} {(d.OverLand ? "land" : "water")} bailed={d.Bailed} gang={d.ByGang}")));
         ctx.Check(matched && downs.Count > 0 && downs[0].ByGang && downs.Skip(1).All(d => !d.ByGang) && downs.All(d => d.Guns.Any(g => !g.IsEmpty)),
             $"every enemy down leaves a record with its airframe, guns and the stock engine, the captain's kill alone by the gang ({downs.Count} of {enemies.Count}: {listed})");
+    }
+
+    // A strike naming several sites: the first site down meets its own primary alone. Then a quit, or every site and enemy down.
+    private static void StrikeSites(TestContext ctx, GameSession session, CareerDirector career, bool all)
+    {
+        PastTheLaunch(session);
+        var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
+        var standing = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        ctx.Check(sites.Count >= 2 && sites.All(o => o.Primary) && sites.Select(o => o.Site).SequenceEqual(Enumerable.Range(0, sites.Count)),
+            $"the strike names {sites.Count} sites, each its own primary");
+        ctx.Check(sites.All(o => standing.Any(t => t.Site == o.Site)),
+            $"every site's targets stand in the world: {string.Join(", ", sites.Select(o => $"site {o.Site + 1} {standing.Count(t => t.Site == o.Site)}"))}");
+        if (sites.Count < 2 || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        foreach (var target in standing.Where(t => t.Site == 0))
+        {
+            Destroy(world, target);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending == null && career.Site.IsMet(sites[0]) && !sites.Skip(1).Any(career.Site.IsMet),
+            $"the first site destroyed meets its own objective alone and the sortie flies on (ending {career.Ending?.ToString() ?? "none"})");
+        if (!all)
+        {
+            career.Quit();
+            var stamps = career.Ending is { } quit ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, quit) : Array.Empty<bool>();
+            ctx.Check(career.Ending is { PrimaryMet: false, Quit: true } && stamps.Take(sites.Count).SequenceEqual(sites.Select(o => o.Site == 0)),
+                $"a quit fails the contract and the debrief stamps the first site MET and every other MISSED: [{string.Join(", ", stamps)}]");
+            return;
+        }
+
+        foreach (var target in standing)
+        {
+            Destroy(world, target);
+        }
+
+        foreach (var (_, aircraft) in career.Opposition.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
+        ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && won.Count == career.Mission.Objectives.Count && won.All(met => met),
+            $"every site and enemy down wins the strike and the debrief stamps every objective MET: [{string.Join(", ", won)}]");
     }
 
     // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.

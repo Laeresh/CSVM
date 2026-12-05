@@ -40,8 +40,8 @@ public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Sea
 public sealed record SortieEnding(bool PrimaryMet, IReadOnlyList<MissionObjective> Met, bool CaptainDown, bool Quit, float Elapsed, SortieResult Result);
 
 /// <summary>One placed ground target: its prefab, the copy standing in the world, the copy's own
-/// damage pool and the guns adopted on it.</summary>
-public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegistry.Instance? Pool, IReadOnlyList<TurretController> Guns)
+/// damage pool and the guns adopted on it. Its strike site is <see cref="Site"/>.</summary>
+public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegistry.Instance? Pool, IReadOnlyList<TurretController> Guns, int Site = 0)
 {
     public bool Destroyed => Pool?.Status == DestructibleRegistry.State.Destroyed;
 }

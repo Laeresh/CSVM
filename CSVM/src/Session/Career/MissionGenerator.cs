@@ -43,6 +43,10 @@ public static class MissionGenerator
     /// <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string RaidStream = "raid-side";
 
+    /// <summary>The dice stream a strike's further sites are drawn on (<see cref="WithSites"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string SitesStream = "strike-sites";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -271,6 +275,91 @@ public static class MissionGenerator
             Budget = spec.Budget + money,
             Spent = spec.Spent + ambush.Sum(e => e.Value),
         };
+    }
+
+    /// <summary><paramref name="spec"/>, a strike, naming <see cref="CareerTunes.StrikeSites"/> sites at <see cref="CareerTunes.MultiSiteChance"/>, each
+    /// its own primary. A further site is a cluster of <paramref name="catalogue"/>'s ground, spaced and reached as the tunes say, clear of the launch.
+    /// The flak and first wave already bought are shared over the sites, so the budget stands. It draws on <see cref="SitesStream"/> alone.
+    /// A strike on a generated base or town, or whose ground offers no further site, keeps its one.</summary>
+    public static MissionSpec WithSites(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        tunes ??= CareerTunes.Default;
+        var draw = new Draws(CareerDice.For(spec.Seed, SitesStream));
+        if (spec.Job != JobType.Strike || spec.Event != null || spec.Settlement != null || draw.Unit() >= tunes.MultiSiteChance)
+        {
+            return spec;
+        }
+
+        int wanted = draw.Range(tunes.StrikeSites.Min, tunes.StrikeSites.Max);
+        var first = new Vector2(spec.Centre.X, spec.Centre.Z);
+        var launch = new Vector2(spec.PlayerStart.X, spec.PlayerStart.Z);
+        float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
+        var forward = new Vector2(-MathF.Sin(h), -MathF.Cos(h));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        var taken = spec.Targets.Where(t => t.Prefab != FlakPrefab).Select(t => new Vector2(t.X, t.Z)).Append(first).ToList();
+        var sites = new List<(List<GroundCandidate> Cluster, Vector3 Centre)>();
+        while (sites.Count + 1 < wanted && catalogue.GroundCandidates.Where(Free).ToList() is { Count: > 0 } open)
+        {
+            var anchor = open[draw.Range(0, open.Count - 1)];
+            var cluster = open.Where(c => At(c).DistanceTo(At(anchor)) <= tunes.StrikeRadius).OrderBy(c => At(c).DistanceSquaredTo(At(anchor)))
+                .Take(draw.Range(tunes.MinStrikeTargets, tunes.MaxStrikeTargets)).ToList();
+            sites.Add((cluster, new Vector3(cluster.Average(c => c.X), cluster.Average(c => c.Altitude), cluster.Average(c => c.Z))));
+            taken.AddRange(cluster.Select(At));
+        }
+
+        if (sites.Count == 0)
+        {
+            return spec;
+        }
+
+        // Flak and first wave in their bought order: the first site keeps the leading share, each further site the next.
+        int n = sites.Count + 1;
+        int Share(int total, int site) => (total / n) + (site < total % n ? 1 : 0);
+        var flak = spec.Targets.Where(t => t.Prefab == FlakPrefab).ToList();
+        var targets = spec.Targets.Where(t => t.Prefab != FlakPrefab).Concat(flak.Take(Share(flak.Count, 0))).ToList();
+        var enemies = spec.Enemies.ToList();
+        var guarding = Enumerable.Range(0, enemies.Count).Where(i => enemies[i].Wave == EnemyWave.Initial).ToList();
+        int initial = guarding.Count;
+        int nextFlak = Share(flak.Count, 0), nextPlane = Share(initial, 0);
+        for (int k = 1; k < n; k++)
+        {
+            var (cluster, centre) = sites[k - 1];
+            targets.AddRange(cluster.Select(c => new TargetPlacement(TargetPrefabs[draw.Range(0, TargetPrefabs.Length - 1)], c.X, c.Z, 0, k)));
+            for (int i = 0; i < Share(flak.Count, k); i++)
+            {
+                var t = cluster[i % cluster.Count];
+                float side = (float)(draw.Unit() * Math.Tau);
+                targets.Add(new TargetPlacement(FlakPrefab, t.X + (200f * MathF.Sin(side)), t.Z + (200f * MathF.Cos(side)), flak[nextFlak++].Value, k));
+            }
+
+            // The guards a site takes ring it as the first site's ring its centre.
+            int guards = Share(initial, k);
+            for (int j = 0; j < guards; j++)
+            {
+                int index = guarding[nextPlane++];
+                float angle = (float)(Math.Tau * j / guards);
+                var at = centre + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
+                at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+                enemies[index] = enemies[index] with { Position = at, HeadingDeg = Mathf.RadToDeg(angle) + 90f };
+            }
+        }
+
+        var objectives = spec.Objectives.SelectMany(o => o.Kind == ObjectiveKind.DestroyTargets ? Enumerable.Range(0, n).Select(k => o with { Site = k }) : new[] { o }).ToList();
+        return ClearSpawns(spec with { Targets = targets, Enemies = enemies, Objectives = objectives }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes);
+
+        static Vector2 At(GroundCandidate c) => new(c.X, c.Z);
+
+        // Within reach of the first site, spaced from every site so far, and out of the launch's bubble and tail cone.
+        bool Free(GroundCandidate c)
+        {
+            var p = At(c);
+            var off = p - launch;
+            float d = off.Length();
+            return p.DistanceTo(first) <= tunes.SiteReach && d >= tunes.SpawnClearance && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone)
+                && taken.All(t => p.DistanceTo(t) >= tunes.SiteSpacing);
+        }
     }
 
     /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (living-sky B11 and decision 6) in

@@ -126,13 +126,13 @@ internal sealed class CareerSortieDebrief : CareerSortiePage
     }
 
     /// <summary>Whether each of <paramref name="mission"/>'s objectives was met, in order. A primary reads as the report's
-    /// primary line does; a secondary is met when the ending counts it.</summary>
+    /// primary line does; a secondary, and a multi-site strike's site, is met when the ending counts it.</summary>
     public static IReadOnlyList<bool> Stamps(MissionSpec mission, SortieEnding ending)
     {
         ArgumentNullException.ThrowIfNull(mission);
         ArgumentNullException.ThrowIfNull(ending);
         var met = ending.Met.ToList();
-        return mission.Objectives.Select(o => o.Primary ? ending.PrimaryMet : met.Remove(o)).ToList();
+        return mission.Objectives.Select(o => o.Primary && o.Site < 0 ? ending.PrimaryMet : met.Remove(o)).ToList();
     }
 
     /// <summary>The marks <paramref name="debrief"/>'s chart draws over <paramref name="mission"/>, the flown contract's (none for

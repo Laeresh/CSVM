@@ -2208,6 +2208,45 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AMultiSiteStrike_PinsAndStampsEachSiteOnItsOwn_AndItsRouteRunsOnToTheNextSite()
+    {
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var sites = new[]
+        {
+            new MissionObjective(ObjectiveKind.DestroyTargets, true, Site: 0), new MissionObjective(ObjectiveKind.DestroyTargets, true, Site: 1),
+            new MissionObjective(ObjectiveKind.DestroyWave, false),
+        };
+        var mission = Sortie(JobType.Strike) with
+        {
+            PlayerStart = new Godot.Vector3(-3000f, 0f, 2000f),
+            Targets = new[] { new TargetPlacement("supply_dump", -1000f, 0f, 0), new TargetPlacement("supply_dump", 2000f, -1000f, 0, 1), new TargetPlacement("flak_battery", 2200f, -1000f, 1500, 1) },
+            Objectives = sites,
+        };
+
+        Assert.Equal(new[] { (-1000f, 0f) }, CSVM.UI.Campaign.CareerSortieDraft.Sites(mission, sites[0]));
+        Assert.Equal(new[] { (2000f, -1000f) }, CSVM.UI.Campaign.CareerSortieDraft.Sites(mission, sites[1]));
+        Assert.Equal("destroy every ground target at site 2", CareerBriefing.Objective(sites[1]));
+
+        // The first site met and the second not: each stamp reads its own site, though the primary as a whole is unmet.
+        var ending = new SortieEnding(false, new[] { sites[0] }, false, true, 1f, new SortieResult { PrimaryMet = false });
+        Assert.Equal(new[] { true, false, false }, CareerSortieDebrief.Stamps(mission, ending));
+
+        // The route's dashes run on from the first site's pin to the second's.
+        var layers = new BoardLayers();
+        var pins = CareerSortieBriefing.ComposePins(map, layers, mission);
+        var (a, b) = (pins.First(p => p.Objective == 0), pins.First(p => p.Objective == 1));
+        var leg = layers.Strokes.Where(s => OnSegment(s.X1, s.Y1) && OnSegment(s.X2, s.Y2)).ToList();
+        Assert.True(leg.Count >= 3, $"{leg.Count} dashes between the site pins at ({a.X:0},{a.Y:0}) and ({b.X:0},{b.Y:0})");
+
+        bool OnSegment(float x, float y)
+        {
+            float dx = b.X - a.X, dy = b.Y - a.Y, t = (((x - a.X) * dx) + ((y - a.Y) * dy)) / ((dx * dx) + (dy * dy));
+            float px = a.X + (t * dx) - x, py = a.Y + (t * dy) - y;
+            return t > 0f && t < 1f && ((px * px) + (py * py)) < 0.25f;
+        }
+    }
+
+    [Fact]
     public void TheContractsAid_MoorsAtAnyPortOfTheTable_AndOpensItsBoard()
     {
         foreach (string port in CareerPorts.All.Select(p => p.Id))

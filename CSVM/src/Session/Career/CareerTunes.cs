@@ -850,6 +850,18 @@ public sealed record CareerTunes
     /// <summary>How far, in metres, a strike's targets may lie from its first target.</summary>
     public float StrikeRadius { get; init; } = 2500f;
 
+    /// <summary>TUNE. The share of strikes that name several sites (<see cref="MissionGenerator.WithSites"/>), and how many
+    /// sites one names. Provisional, the user to confirm.</summary>
+    public double MultiSiteChance { get; init; } = 0.3;
+
+    public (int Min, int Max) StrikeSites { get; init; } = (2, 3);
+
+    /// <summary>TUNE. The least distance, in metres, between two strike sites' targets, and the most from the first site's
+    /// centre to any other site's target. So the sites read as separate bases on one route.</summary>
+    public float SiteSpacing { get; init; } = 1500f;
+
+    public float SiteReach { get; init; } = 6000f;
+
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
 

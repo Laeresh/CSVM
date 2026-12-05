@@ -28,6 +28,9 @@ internal sealed class CareerPoseAid
     // The most days an aid waits for the board offer it poses.
     private const int AwaitDays = 120;
 
+    // The --career-seed= whose first offer is a C3 strike naming two sites (CareerSuites' MultiSiteSeed).
+    private const ulong SitesSeed = 108;
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -267,6 +270,10 @@ internal sealed class CareerPoseAid
                 break;
             case "debrief":
                 PoseDebrief(state);
+                break;
+            case "briefing-sites":
+            case "debrief-sites":
+                PoseSites(state, debrief: page == "debrief-sites");
                 break;
             case "debrief-fates":
                 PoseFates(state);
@@ -549,6 +556,29 @@ internal sealed class CareerPoseAid
         };
         var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
+        if (_career.CompleteSortie(contract, result) is { } outcome)
+        {
+            _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
+        }
+    }
+
+    // The sites aids: the board's first offer taken as the C3 strike naming two sites, the seed career-multi-site-strike flies.
+    // Its debrief has the first site met and the second missed, so each pin takes its own stamp.
+    private void PoseSites(CareerState state, bool debrief)
+    {
+        FillSeats(state);
+        var taken = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var contract = ContractBoard.FirstOffer(SitesSeed) with { Id = taken.Id };
+        state.Jobs.ActiveContract = contract;
+        var draft = CareerSortieDraft.Open(_career, _host.Data);
+        _router.OpenSortie(draft);
+        if (!debrief || draft.Mission is not { } mission)
+        {
+            return;
+        }
+
+        var result = new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 1, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+        var ending = new SortieEnding(false, mission.Objectives.Where(o => o.Site == 0).ToList(), false, true, 402f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)
         {
             _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));

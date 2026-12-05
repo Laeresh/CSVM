@@ -309,7 +309,8 @@ public sealed class CareerSortieDraft
         {
             // A pirate base's targets are its own models, pinned at its middle.
             ObjectiveKind.DestroyTargets when mission.Settlement is { Kind: GeneratedSettlements.Base } camp => new[] { (camp.Position.X, camp.Position.Z) },
-            ObjectiveKind.DestroyTargets => mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList(),
+            ObjectiveKind.DestroyTargets => mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab && (objective.Site < 0 || t.Site == objective.Site))
+                .Select(t => (t.X, t.Z)).ToList(),
             ObjectiveKind.DestroyAce => First(e => e.Ace),
             ObjectiveKind.DestroyWave when objective.Wave == EnemyWave.Initial => First(e => !(ace && e.Ace)),
             ObjectiveKind.DestroyCannons or ObjectiveKind.DestroyZeppelin or ObjectiveKind.CaptureCargo => Hull(mission.EnemyZeppelin),
