@@ -3883,7 +3883,8 @@ themselves, and the gameplay of career phases 2 to 5, whose at-the-controls batc
 
 **Evidence (confidence: lead-only).** The checks owed by decisions 3 and 11 and by E52 and E53, and
 the batches of PLAN-career-zeppelin-travel D31, PLAN-career-living-sky D31,
-PLAN-career-wingmen-market D32 and PLAN-career-full-board D31. Those plans are closed; a step cites
+PLAN-career-wingmen-market D32 and PLAN-career-full-board D31, and the sortie features of
+PLAN-career-sorties, which had no batch of its own. Those plans are closed; a step cites
 their items by short name and item ("zeppelin-travel B13"), and this plan's as "logbook C37".
 
 **Approach.** One career on the career branch's build, started fresh from the CAREER door in a 16:9
@@ -3958,8 +3959,10 @@ reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or
 12. **A far sortie and the other worlds** (zeppelin-travel B11, B12). Fly a contract far from the
     mooring: it starts at the flight's start, with no hookup and no ferry fee. Moor at La Push
     (C1B), Astoria (C1C) or Catalina (C2B): the board offers no strike or ground defence. Strike a
-    target on C1, C2, C4 and C5 and judge the stand-in ground targets (C1's military building,
-    C2's grass hut, C4's rail switch house, C5's generators).
+    target on C1, C2, C4 and C5 and judge our own supply dump (sorties D31): a fenced pen of crate
+    stacks and tents, standing on clear ground off rails, roads and water, inside a city block on
+    C5, its flak beside it. A strike may name several sites (sorties A1): each one's dump down
+    is its own objective, and the briefing pins them all.
 13. **Every job type** (full-board A3 to A6, B11 to B19; living-sky A9; loop B12). Enemies fly
     their faction's airframes (Black Hat's Hoplites, Brigands, Warhawks). Over the run fly a patrol, a
     strike, a bounty (the rolled ace; the debrief names his fate), a duel (the captain alone), a
@@ -3970,11 +3973,28 @@ reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or
     objective met and paid. The prizes: crates in the cargo hold, sold one or ALL on MARKET SELL; a
     found plane's SELL IT and KEEP IT on AIRCRAFT SELL, with a full deck once; a captured
     zeppelin's SELL and RANSOM on ZEPPELIN; captives into the brig (step 19).
+    The sortie plan's work, on the same run or a seed launch where the board is slow to offer it:
+    - a patrol flown along waypoints (sorties A2, `--career-seed=179`): each waypoint stamped in
+      turn, the enemy met in groups along the legs;
+    - a recon (sorties B11, `--career-seed=63`): pass each checkpoint under its ceiling, then take
+      the whole flight 2 km clear; a pass above the ceiling counts nothing;
+    - a smuggling run from a broker (sorties B12, `--career-seed=399`): stay under 120 m through
+      every checkpoint against the clock; climb over for 3 s once to raise an alert, see the
+      patrol wake and hunt, and the debrief pay 80 %;
+    - a nation's contract against a rival nation (sorties F51, `--career-seed=360`): the Kingdom of
+      Hawaii against the British, flown by British planes in their livery; STANDING moves both;
+    - the crate hook (sorties D31, `--career-seed=2198`): fly level past the loose crate by the
+      dump, hook it, carry it home under the plane, and find it in the cargo hold;
+    - the glidebomb (sorties E41): buy it on MARKET's rocket shelf, fit it to a pylon at REFIT,
+      and drop it from level flight on a dump. Judge the fall, the whistle and the burst.
 14. **The base defence, won and lost** (zeppelin-travel B15, A5). FIGHT THE RAIDERS from step 2's
     ambush. Do the torpedo raiders go for the gas bags often enough to threaten the hull, and do
     the broadside's volleys and the gunner's aim read? Win once: salvage, no fee, the cells
     wrecked if a gas bag fell. Lose once: the debrief's plunder and wrecked cells, LEDGER's plunder
     line, ZEPPELIN's REPAIR AT YARD and QUEUE FOR MECHANIC rows, slower trips.
+    Travel until an ambush rolls on the way (sorties C21, C22): a trip to or from a Hawaii port is
+    fought over open sea, and an ambush elsewhere over the region's generated ground. The briefing
+    reads "Ambush", there is no hull, the flight starts in the air, and the captain down loses it.
 15. **The broker** (zeppelin-travel A6). In a week a port has a broker, MARKET's right page names
     it, and a salvaged stock sells on MARKET SELL at the broker's rate.
 16. **STANDING, heat, fame and No questions** (living-sky A2, A3, C21). Fly for one faction and
