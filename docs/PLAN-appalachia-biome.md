@@ -123,6 +123,7 @@ sky in this plan.
 | 55 | The talus, blended | **Yes, land it and close B24.** The talus at the rock's repeat, blended with a soft fade, its tone between the rock and the meadow |
 | 56 | The mist's strength | **A sight distance of 450 m** inside the mist, picked from 260 (judged too strong), 450, 700 and 1100 m |
 | 57 | The coal towns and spoil heaps (F14) | **Pass, land and close.** Tidy house rows, towns on the flat floor, a short plume in the stills and the older brown hatched streaks near the heaps were named and not picked |
+| 58 | The desert's rail share | **Leave it.** The desert lays a rail on 35 of 60 worlds, a little under two in three; `rail_share` stays, so no career-pinned seed moves |
 
 ## ⚠ Read this before implementing anything
 
@@ -941,9 +942,8 @@ its place and height, and every moved height sample lies within 250 m of the rai
 **Open.**
 - A turnout is small from 50 m and hard to make out in the stills.
 - At the grid's edge the line ends on a visible earthwork end face (desert 17 from the side).
-- The desert lays a rail on 35 of 60 worlds and the desert coast on 18, both under two in three.
-  Raising the desert's `rail_share` would restore the share and would move which career-pinned seeds
-  are railed.
+- The desert lays a rail on 35 of 60 worlds and the desert coast on 18, both under two in three,
+  which the user accepted (decision 58).
 - `Ease` moves this biome's line off the exact folded place by up to a few metres in the border
   block.
 - B23's side pose on Plains 1 now looks at pale farmland, because the line moved away from it.
