@@ -2061,7 +2061,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // The node-state prerequisite is the data's own fork: CM07's hangar drop calls both camera
         // legs and lets hdrop_direction's state pick one, so an unmet leg is skipped in silence,
         // the way the hull-death gate is.
-        if (!NodePrerequisitesMet(def, anchor))
+        if (!PrerequisitesMet(def, anchor, checkAnims: false, checkNodes: true))
         {
             Count("Start(prerequisite unmet)");
             return;
@@ -3204,7 +3204,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                         // ⚠ Before the staging below and before the wait list: an unmet call
                         // starts nothing, so a WAIT_FOR_COMPLETION on it would hold for a callee
                         // that never runs. Silent like the node-state gate in Start.
-                        if (!AnimPrerequisitesMet(target))
+                        if (!PrerequisitesMet(target, null, checkAnims: true, checkNodes: false))
                         {
                             Count("CallAnimation(anim prerequisite unmet)");
                             continue;
@@ -4210,48 +4210,58 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Log.Info("anim", $"anim: conditions evaluated (lod {QualityLod}): {string.Join(", ", parts)}");
     }
 
-    // Every REQUIRED node prerequisite reads the state it asks for. Active is what
-    // OBJECT_ACTIVE_STATE writes, the subtree's visibility. A path that resolves to no node
-    // passes: the optional entries and MINIMUM_TO_SATISFY are parsed, not enforced.
-    // ⚠ Bind the leaf through its compiled node pointer first, as Targets binds an event's node.
-    // A gasbag finisher starts on the dead CANNON's anchor (its call chain), and the name search
-    // from there met the intact panels of the nine other zeppelins sharing the Dante's node names.
-    private bool NodePrerequisitesMet(AnimDefinition def, Node3D? anchor)
+    // The original's one ACTIVATION_PREREQUISITE gate and its call-site split are decoded in
+    // docs/formats/anim-definitions.md. An unchecked kind reads as held; no shipped definition
+    // carries both kinds.
+    // ⚠ Check anims at CALL_ANIMATION only. ZeppelinRuntime fires hull deaths of the anim shape
+    // through Play and owns that kill, so checking there leaves every zeppelin unkillable.
+    private bool PrerequisitesMet(AnimDefinition def, Node3D? anchor, bool checkAnims, bool checkNodes)
     {
+        if (def.PrereqAnims.Count == 0 && def.PrereqNodes.Count == 0)
+            return true;
+        int optionalHeld = 0;
+        foreach (var name in def.PrereqAnims)
+        {
+            bool required = def.RequiredPrereqAnims.Contains(name);
+            if (!Tally(!checkAnims || HasRun(name), required, ref optionalHeld))
+                return false;
+        }
         foreach (var prereq in def.PrereqNodes)
         {
-            if (!prereq.Required)
-                continue;
-            if (prereq.Ptr is { } ptr && prereq.Path.Count > 0
-                && _resolver.ClaimedNode(ptr, prereq.Path[^1], anchor) is { } own)
-            {
-                if (IsInstanceValid(own) && own.Visible != prereq.Active)
-                    return false;
-                continue;
-            }
-            foreach (var node in ResolveScoped(new List<string>(prereq.Path), def, anchor))
-                if (IsInstanceValid(node) && node.Visible != prereq.Active)
-                    return false;
+            bool? holds = checkNodes ? NodePrereqHolds(prereq, def, anchor) : true;
+            if (holds is { } h && !Tally(h, prereq.Required, ref optionalHeld))
+                return false;
         }
-        return true;
+        return optionalHeld >= def.PrereqMinToSatisfy;
+
+        // False when a REQUIRED entry fails; an OPTIONAL entry that holds adds to the count.
+        static bool Tally(bool holds, bool required, ref int optionalHeld)
+        {
+            if (holds && !required)
+                optionalHeld++;
+            return holds || !required;
+        }
     }
 
-    // The anim-list ACTIVATION_PREREQUISITE, a counter over the def's own callers
-    // (docs/formats/anim-definitions.md). ⚠ Gate CALL_ANIMATION with it and nothing else: a
-    // zeppelin hull death carries the same shape and is also fired from ZeppelinRuntime's damage
-    // model through Play, which owns that kill, and gating that path leaves every zeppelin in the
-    // game unkillable.
-    private bool AnimPrerequisitesMet(AnimDefinition def)
+    // Null when the path resolves to no live node. Active is the subtree's visibility.
+    // ⚠ Bind the leaf through its compiled node pointer first, as Targets binds an event's node.
+    // A gasbag finisher starts on the dead CANNON's anchor. A name search from there meets the
+    // intact panels of the zeppelins that share the Dante's node names.
+    private bool? NodePrereqHolds(AnimNodePrereq prereq, AnimDefinition def, Node3D? anchor)
     {
-        if (def.PrereqAnims.Count == 0)
-            return true;
-        int met = 0;
-        foreach (var name in def.PrereqAnims)
-            if (HasRun(name))
-                met++;
-        // An unauthored minimum means every entry, the same "absent is all" rule the objective
-        // script's completion counts keep; no shipped carrier leaves it out.
-        return met >= (def.PrereqMinToSatisfy > 0 ? def.PrereqMinToSatisfy : def.PrereqAnims.Count);
+        if (prereq.Ptr is { } ptr && prereq.Path.Count > 0
+            && _resolver.ClaimedNode(ptr, prereq.Path[^1], anchor) is { } own)
+            return IsInstanceValid(own) ? own.Visible == prereq.Active : null;
+        bool? holds = null;
+        foreach (var node in ResolveScoped(new List<string>(prereq.Path), def, anchor))
+        {
+            if (!IsInstanceValid(node))
+                continue;
+            if (node.Visible != prereq.Active)
+                return false;
+            holds = true;
+        }
+        return holds;
     }
 
     // ⚠ STARTED, not finished: the last caller's own animation is on the list it must satisfy, so

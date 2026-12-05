@@ -45,6 +45,7 @@
     "anim-call-start-order": 0.076,
     "anim-clock-realtime": 0.009,
     "anim-mission-trigger-range": 3.657,
+    "anim-node-prerequisite-minimum": 9.89,
     "audio-buses": 0.251,
     "audio-levels-launch": 0.029,
     "barracuda-drive": 3.452,

@@ -142,7 +142,11 @@ public static class AnimDefs
                                 {
                                     foreach (var entry in v)
                                         if (entry is string anim)
+                                        {
                                             def.PrereqAnims.Add(anim);
+                                            if (required)
+                                                def.RequiredPrereqAnims.Add(anim);
+                                        }
                                 }
                                 else if (v != null
                                     && (k.Equals("OBJECT_ACTIVE_LIST", StringComparison.OrdinalIgnoreCase)

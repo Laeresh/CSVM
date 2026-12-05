@@ -179,10 +179,10 @@ public sealed class AnimArchive
 }
 
 /// <summary>One node-state activation prerequisite: the node <paramref name="Path"/> names must
-/// read <paramref name="Active"/> for the definition to start. An optional entry counts toward
-/// <see cref="AnimDefinition.PrereqMinToSatisfy"/> and is parsed but not enforced.
-/// <paramref name="Ptr"/> is the leaf's compiled gamez node index, the definition's OWN node of
-/// that name; null on a reader definition.</summary>
+/// read <paramref name="Active"/> for the definition to start. An optional entry that holds counts
+/// toward <see cref="AnimDefinition.PrereqMinToSatisfy"/>. The leaf's compiled gamez node index,
+/// the definition's OWN node of that name, is <paramref name="Ptr"/>; null on a reader
+/// definition.</summary>
 public sealed record AnimNodePrereq(IReadOnlyList<string> Path, bool Active, bool Required, int? Ptr = null);
 
 /// <summary>
@@ -226,6 +226,10 @@ public sealed class AnimDefinition
     /// <see cref="PrereqMinToSatisfy"/>).</summary>
     public readonly List<string> PrereqAnims = new();
 
+    /// <summary>The <see cref="PrereqAnims"/> entries marked REQUIRED; the rest are optional and
+    /// count toward <see cref="PrereqMinToSatisfy"/>.</summary>
+    public readonly HashSet<string> RequiredPrereqAnims = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The ACTIVATION_PREREQUISITE node-state form: a node path and the active state it
     /// must read for this definition to start. Compiled as a run of <c>Parent</c> entries closed
     /// by one <c>Object</c> leaf; reader <c>REQUIRED [OBJECT_ACTIVE_LIST [[path...]]]</c>. CM07's
@@ -236,10 +240,10 @@ public sealed class AnimDefinition
     public string? AnimName;              // ANIMATION_NAME, what startanims/CALL_ANIMATION use
     public string? RootName;              // ANIMATION_ROOT_NAME, attach node inside each instance
 
-    /// <summary>ACTIVATION_PREREQUISITE OPTIONS: how many of <see cref="PrereqAnims"/> must have
-    /// run before this definition may activate. 0 when the def authors no prerequisite. The
-    /// zeppelin hull deaths are the shipped carriers (<c>all_pzep_gasbags</c>: 3 of the 6
-    /// <c>finish_pzepgasbag*</c>), which is how F18 finds a zeppelin's authored death def.</summary>
+    /// <summary>ACTIVATION_PREREQUISITE OPTIONS: how many optional entries, animations run or node
+    /// states held, must hold before this definition may activate; 0 asks for none. The zeppelin
+    /// hull deaths carry the anim form (<c>all_pzep_gasbags</c>: 3 of 6 <c>finish_pzepgasbag*</c>),
+    /// and F18 finds a death def by it.</summary>
     public int PrereqMinToSatisfy;
     public bool LocalNodesOnly;
 
@@ -328,8 +332,12 @@ public sealed class AnimDefinition
         var path = new List<string>();
         foreach (var prereq in d.Objects("activ_prereqs"))
         {
-            if (prereq.Obj("Animation")?.Str("name") is { } prereqName)
+            if (prereq.Obj("Animation") is { } anim && anim.Str("name") is { } prereqName)
+            {
                 def.PrereqAnims.Add(prereqName);
+                if (anim.Bool("required"))
+                    def.RequiredPrereqAnims.Add(prereqName);
+            }
             else if (prereq.Obj("Parent")?.Str("name") is { } parentName)
                 path.Add(parentName);
             else if (prereq.Obj("Object") is { } leaf && leaf.Str("name") is { } leafName)

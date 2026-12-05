@@ -943,6 +943,113 @@ internal static class AnimationAndEffectsSuites
         });
     }
 
+    // ---- the node-state ACTIVATION_PREREQUISITE: optional entries under a minimum --------------------
+
+    // Every shipped carrier of optional node entries is one of these two shapes
+    // (docs/formats/anim-definitions.md). The crane calls its escape branch after every cycle, so an
+    // unenforced minimum ends the torpedo loading after the first one.
+    [Suite("anim-node-prerequisite-minimum",
+        "a definition whose node-state ACTIVATION_PREREQUISITE lists optional entries starts only once MINIMUM_TO_SATISFY of them hold: CM19's pzep_emergencyexit_1 stays shut while the Pandora's crane cycles with all twelve engines healthy and with three dead, and fires once the fourth dies; C1/M04's sinklocklear2 refuses with one Locklear gasbag panel gone and starts with two")]
+    internal static void NodePrerequisiteMinimum(TestContext ctx)
+    {
+        // Coarse: the crane's events sit seconds apart. One crane cycle runs about 45 s.
+        const float Tick = 0.1f;
+        const float CycleCapSeconds = 60f;
+        var report = new StringBuilder();
+
+        ctx.WithWorld("C4", collision: false, "M04", world =>
+        {
+            var runtime = world.Runtime;
+            var exits = world.Session.Program.ByAnimName("pzep_emergencyexit_1");
+            ctx.Same(1, exits.Count, $"C4/M04 carries one pzep_emergencyexit_1");
+            if (exits.Count != 1)
+            {
+                return;
+            }
+            var engines = exits[0].PrereqNodes.Where(p => !p.Required && p.Ptr != null).ToList();
+            ctx.Check(engines.Count == 12 && exits[0].PrereqMinToSatisfy == 4,
+                $"its prerequisite is 4 of 12 optional engine nodes ({exits[0].PrereqMinToSatisfy} of {engines.Count})");
+            if (engines.Count != 12)
+            {
+                return;
+            }
+            ctx.Check(engines.All(p => runtime.FindNodeByIndex(p.Ptr!.Value) is { Visible: true }),
+                $"every engine's healthy node is built and shown at load");
+
+            int cranes = 0, fired = 0;
+            runtime.OnInstanceStarted += (def, _) =>
+            {
+                cranes += def.AnimName == "pzep_crane" ? 1 : 0;
+                fired += def.AnimName == "pzep_emergencyexit_1" ? 1 : 0;
+            };
+            // Steps until the condition holds, capped; a crane start means the previous cycle has
+            // already made its call to the emergency exit.
+            float RunUntil(System.Func<bool> done, float capSeconds)
+            {
+                float t = 0f;
+                while (!done() && t < capSeconds)
+                {
+                    runtime.Advance(Tick);
+                    t += Tick;
+                }
+                return t;
+            }
+
+            runtime.Play("activate_pzep_crane");
+            float t1 = RunUntil(() => cranes >= 2, CycleCapSeconds);
+            report.AppendLine($"intact: crane start {cranes} at {t1:0.0} s, emergency exits {fired}");
+            ctx.Check(cranes >= 2, $"with every engine healthy the crane starts a second cycle ({cranes} in {t1:0.0} s)");
+            ctx.Same(0, fired, $"so the first cycle's call left the emergency exit shut");
+
+            for (int i = 0; i < 3; i++)
+            {
+                runtime.SetSubtreeActiveByIndex(engines[i].Ptr!.Value, false);
+            }
+            float t2 = RunUntil(() => cranes >= 3, CycleCapSeconds);
+            report.AppendLine($"three engines dead: crane start {cranes} after {t2:0.0} s, emergency exits {fired}");
+            ctx.Check(cranes >= 3, $"three dead engines leave the crane cycling ({cranes} starts)");
+            ctx.Same(0, fired, $"three of the required four leave the emergency exit shut");
+
+            runtime.SetSubtreeActiveByIndex(engines[3].Ptr!.Value, false);
+            float t3 = RunUntil(() => fired > 0, CycleCapSeconds);
+            report.AppendLine($"four engines dead: emergency exits {fired} after {t3:0.0} s, crane state {runtime.AnimStateOf("activate_pzep_crane")}");
+            ctx.Check(fired >= 1, $"the fourth dead engine lets the next crane cycle's call fire the emergency exit ({fired})");
+            ctx.Check(runtime.AnimStateOf("activate_pzep_crane") != 2, $"and the exit stops the crane loop");
+        });
+
+        ctx.WithWorld("C1", collision: false, "M04", world =>
+        {
+            var runtime = world.Runtime;
+            var sinks = world.Session.Program.ByAnimName("sinklocklear2");
+            ctx.Same(1, sinks.Count, $"C1/M04 carries one sinklocklear2");
+            if (sinks.Count != 1)
+            {
+                return;
+            }
+            var panels = sinks[0].PrereqNodes.Where(p => !p.Required && p.Ptr != null).ToList();
+            ctx.Check(panels.Count == 4 && sinks[0].PrereqMinToSatisfy == 2,
+                $"its prerequisite is 2 of 4 optional gasbag panels ({sinks[0].PrereqMinToSatisfy} of {panels.Count})");
+            if (panels.Count != 4)
+            {
+                return;
+            }
+            int started = 0;
+            runtime.OnInstanceStarted += (def, _) => started += def.AnimName == "sinklocklear2" ? 1 : 0;
+
+            runtime.Play("sinklocklear2", applyReset: false);
+            ctx.Same(0, started, $"every panel intact refuses the start");
+            runtime.SetSubtreeActiveByIndex(panels[0].Ptr!.Value, false);
+            runtime.Play("sinklocklear2", applyReset: false);
+            ctx.Same(0, started, $"one panel gone refuses the start");
+            runtime.SetSubtreeActiveByIndex(panels[1].Ptr!.Value, false);
+            runtime.Play("sinklocklear2", applyReset: false);
+            ctx.Same(1, started, $"two panels gone start it");
+            report.AppendLine($"sinklocklear2: started {started} time(s) across 0, 1 and 2 panels gone");
+        });
+
+        ctx.WriteArtifact("test-node-prerequisite-minimum.txt", report.ToString());
+    }
+
     // ---- a mission trigger's EXECUTION_BY_RANGE: the wake arms, the band starts it ------------------
 
     // CM18's call_destroy_the_cargozep authors a 600 m band, and the objective script wakes it when
