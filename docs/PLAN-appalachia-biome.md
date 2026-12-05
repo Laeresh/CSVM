@@ -169,11 +169,11 @@ place to re-read, not a traced fact.
   C5's `citytree`. A host chapter's own plants come with its vegetation and are dropped with
   `plants.drop_models`, as the Plains drop C2's palms.
 - **Sortie models come from the chapter today.** A strike's dump and flak battery are the host
-  chapter's models by name (`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`), and a chapter with
-  no gun gets no flak (`CareerSorties.cs:91`, #470). A biome cannot yet name its own.
+  chapter's models by name (`CareerSorties.PrefabModels`, `CareerSorties.cs:47`), and a chapter with
+  no gun gets no flak (`CareerSorties.cs:136`, #470). A biome cannot yet name its own.
 - **Jobs.** The board offers Patrol, Strike, Bounty, Duel, ClientDefence, ZeppelinAssault, CargoRaid,
   Escort and GroundDefence (`ContractBoard.cs:9-44`). A strike or ground defence needs the borrowed
-  chapter's target models (`CareerSorties.cs:40-47`), ground the placer accepts, and settlements or pads
+  chapter's target models (`CareerSorties.cs:47`), ground the placer accepts, and settlements or pads
   from `SiteCatalogue`.
 - **Career data.** The atlas has an `Appalachian Territory` polygon (`career_nations.json:7`).
   `GoodsKind` has no coal (`Cargo.cs:10-21`). `CareerRegion` is Hawaii, Northwest, Hollywood, Colorado
@@ -1495,17 +1495,22 @@ sortie places, so a strike or a ground defence over this biome has flak that fir
 destroyed, and no chapter model appears in it.
 
 **Evidence (confidence: lead-only).** Decision 15. A sortie copies the host chapter's models by name
-(`CareerSorties.PrefabModels`, `CareerSorties.cs:40-47`) and sets `MaxFlakBatteries` to 0 where the
-chapter ships no gun (`CareerSorties.cs:91`). #470 asks for a battery of our own built as the Plains
+(`CareerSorties.PrefabModels`, `CareerSorties.cs:47`) and sets `MaxFlakBatteries` to 0 where the
+chapter ships no gun (`CareerSorties.cs:136`). #470 asks for a battery of our own built as the Plains
 models are, with a wreck, a far stand-in and a destructible definition built in code, firing as a
 chapter AA gun does with the same gunner AI and the same `flak_battery` value.
+A sortie's dump is our own already: `Site.PlaceCopy` (`Site.cs:711`) tries `PlaceDump` for every
+prefab but the flak gun, and `SupplyDump` builds the Plains' crate and tent models into a GameZ of its
+own on a world without the Plains set, so the chapter building in `PrefabModels` is only the fallback
+when our model files are missing. A biome's own dump and battery plug in there, as a per-biome model
+choice inside `SupplyDump` and `PlaceDump`, not as a new `PrefabModels` table.
 <TODO: how a chapter AA gun's turret and gunner are bound to its model, and what a generated model
 needs to take that binding>
 
 **Approach.** Build the battery (sandbagged gun pit, gun on a turning mount, ammunition stack) and a
 dump (stacked crates, drums and a tarpaulin shelter) on E11's pipeline. Let a biome's profile name its
-own sortie models, falling back to the chapter's where it names none, so every other world places what
-it places today. #470's wider ask (C5 and the desert and the Plains getting the battery) stays with the
+own dump and battery models, chosen inside `SupplyDump` and `PlaceDump` and falling back to what they
+build today where it names none, so every other world places what it places today. #470's wider ask (C5 and the desert and the Plains getting the battery) stays with the
 issue; this item makes it possible and turns it on here only.
 
 **Model recommendation.** high. The gun has to aim and fire, which no generated model does yet.
