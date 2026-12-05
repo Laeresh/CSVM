@@ -29,7 +29,7 @@ re-verified still-open against the code. Each item carries a re-verify TODO.
 - A trip's ambush flies over ground that looks like the region it happens in: open water on the
   Hawaii crossings, the region biome's generated world elsewhere.
 - A career sortie can carry a crate to pick up, and supply dumps everywhere are our own models, not
-  the C2 hut.
+  an original chapter building.
 - The gang's planes can carry a bomb.
 - Map nations hire the gang against rival nations at a tuned share.
 
@@ -61,10 +61,107 @@ worktree session here; use a local commit or a file copy.
 
 ## What the data actually ships
 
-<TODO: survey before wave E and wave D: the original's bomb weapons (career-mode.md's full-board
-decision 14 names a glidebomb `wep_25`, "gb", in the weapon table; which aircraft and loadouts carry
-it), and what the original ships for a crate pickup (CM missions' crates and their trigger). Cite
-files by path.>
+Paths under `extracted/` are the local zrdr extraction of the install (not in git); the rest are in
+this repo.
+
+### The glidebomb (E41)
+
+**The table entry (traced).** `wep_25` in `extracted/zrdr/weapons.zrd.json` (line 2362): `DESC`
+`MSG_WEAP_GLIDEBOMB` ("Glidebomb", message id 12141), `NAME` `gb`, `ARMOR_DAMAGE` 10,
+`HEALTH_DAMAGE` 10, `IMPACT_PROXIMITY` 155 (blast radius, stored raw and squared), `DETONATION_DISTANCE`
+15, `VELOCITY` 450, `ACCELERATION` 150, `GRAVITY` 0, `RANGE` 900, `LOCK_ON` 3, `LOCK_ON_LEAD` [4, 8],
+`TURN_RATE` 0.001, `FIRE_RATE` 3, `CLUSTER_SIZE` 1, `AMMO_LIMIT` 100, `PRIORITY` 4, `CRATER` [0]. No
+`ROCKET` flag and no `HIGH_EXPLOSIVE` (`docs/org/tracers.md` line 237). `FIRE` sound `snd_missile_sm`;
+`FLYOUT` model and model animation `incendiary` (the incendiary rocket `wep_04`'s, not `glidebomb.flt`), flyout
+sound `snd_bombwhitle`; `IMPACT` `large_fireball` with `ground_mixed_exp_sg` on ground and buildings,
+`bsplsh.flt` with `snd_bsplash` on water. Its 10/10 damage over 155 m is the glidebomb's whole warhead
+as authored; the falloff is `1 − d²/155²` (`docs/formats/weapons.md`, "Three radii are stored
+squared").
+
+**Who carries it (traced).** No aircraft. In `extracted/zrdr/vehicle.zrd.json` the id appears once
+(line 358), in `player_airplane`'s `weapons` catalogue (`[wep_25, 1000, 1.0, 100.0, 10000.0]`), which
+is the buyable-id list at a UI-sentinel range, not a loadout (`docs/formats/vehicle.md` line 581). No
+AI def carries it (`analysis/ai-ordnance-census/FINDINGS.md`, lines 13 to 31). The player's pylon
+vocabulary is closed at ids 0 to 10, `wep_05` to `wep_15` with no `wep_25` (`FUN_004440f0`,
+`docs/formats/saved-games.md` lines 231 to 249). So the original sells no glidebomb and mounts it on
+no pylon.
+
+**Where it flies (traced).** Two missions drop it by script, as a mission object, never from a
+weapon slot:
+
+| Mission | Dropper | Model and trigger | What the script does |
+|---|---|---|---|
+| CM02 `C3/M05` | the three British Balmorals `britbalmoral_1..3` | C3 `load.gw` loads `common\weapons\glidebomb.flt` as `glide_bomb` (`extracted/interp.json` line 3159); objectives 35 onward `WAKE_ANIM bombs_away1..3` (`extracted/C3/M05/zrdr/objectives.zrd.json` lines 713 to 1014) | `britbalmoral_*`'s `bombs_away*` calls `bomb_away` while the plane's `healthy` node is active; that activates `glide_bomb`, runs `OBJECT_MOTION` on node `glideb` with `GRAVITY DEFAULT` and `TRANSLATION [0, 0, 80, 1]`, rotates it from `[0, 0, 0]` to `[-90, 0, 0]` over 10 s (`rotdown`), and on its bounce (ground or water) plays `he_ground_effect` and `DETONATE_WEAPON wep_25` at the node (`extracted/C3/M05/zrdr/glidebomb.zrd.json`, line 186) |
+| CM24 `C5/M04` | the zeppelin `dantezep` | C5 `load.gw` loads the same model as `glide_bombC5` (`extracted/interp.json` line 5324); objective 45 wakes `call_bombs_away` after 120 s (`extracted/C5/M04/zrdr/objectives.zrd.json` line 1184) | `call_bombs_away` loops every 12 s while `underneath` is active, dropping from `cargobay` the same push, rotation and bounce-detonate of `wep_25` (`extracted/C5/M04/zrdr/glidebomb.zrd.json`, line 249) |
+
+So the shipped glidebomb is a scripted object that falls under gravity and detonates `wep_25`'s
+warhead where it lands. The table's motor figures (450 m/s, 150 m/s², no gravity) describe a
+straight-flying round that no shipped path ever fires.
+
+**What CSVM has (traced).** `WeaponDefs.Load` (`CSVM/src/Flight/Weapons/WeaponDefs.cs` line 211) reads
+all 48 entries, so `wep_25` is a `WeaponDef` today. A pylon could name it (`Loadout.Hardpoint` carries
+any id, `docs/formats/loadouts.md` "Schema limit"), but `ProjectilePool`'s fire path builds the flyout
+model and starts its animation only for `IsRocket` (`CSVM/src/Flight/Weapons/Projectile.cs` lines
+1213 and 1259), and with `GRAVITY` 0 the round would fly straight at up to 450 m/s above the launcher:
+a rocket, not a bomb. No code reads `glidebomb.flt`. `DETONATE_WEAPON` is a named but deferred anim
+op (`CSVM/src/Mech3/AnimZbdEvents.cs` line 115; `docs/formats/anim-definitions.md` line 513), so the
+two scripted drops fall and bounce through `MotionRuntime`'s `BOUNCE_SEQUENCE` but deal no warhead
+damage (lead-only: not run). The career market's rocket shelf lists `wep_05` to `wep_15` only
+(`CareerTunes.RocketPrices`, `CSVM/src/Session/Career/CareerTunes.cs` lines 739 to 752).
+
+**What this means for E41.** The bomb is a new weapon kind with no original loadout behind it: the
+data gives a warhead (`wep_25`'s damage, radius, impact effects and whistle) and a model
+(`glidebomb.flt`), and the two scripts give the drop (gravity fall, a 90° rotation over 10 s,
+detonate on contact). Fitting it to a pylon, its price, rack size and which planes take it are ours to decide.
+The fire path needs a falling round (gravity on, launched at the plane's own velocity), which
+`ProjectilePool` does not do for any shipped weapon.
+
+### The crate pickup (D31)
+
+**The original ships no crate pickup (traced).** No reader, node tree or `.gw` script names an ammo,
+supply or crate pickup (`docs/org/weaponFire.md` lines 42 to 44, decoded from `crimson.exe`). A search
+of every `extracted/` JSON for `crate`, `pickup` and `hook` finds only these:
+
+- **Shootable scenery crates.** C1's `crate01` to `crate12` (health 5) and C5's `crtsk01` to
+  `crtsk23` (`explode_crate*`, health 15), each a `WeaponHit` destroy animation
+  (`extracted/C1/cam_anim/crate01-crate01-healthy.json`, `extracted/C5/cam_anim/crtsk01-explode_crate01-healthy.json`).
+- **Person pickups.** The four `pickups.zrd` files (`C1/M02`, `C2/M02`, `C4/M01`, `C5/M02`) are one
+  sensor each (`ladder_pickup_sensor` or `pickup_cpilot`, 100 m), the rope-ladder rescue's sphere
+  (`docs/org/ladderSwitch.md` lines 113 to 130). Its gate is the plane's attitude (`up.Y > 0.707`)
+  and being inside an active sensor, nothing more.
+- **The plane's hook.** `player_extend_hook` / `player_retract_hook` and each airframe's
+  `*_hook_extend` / `*_hook_retract` (`extracted/C1/cam_anim/`), used for the zeppelin hookup.
+- **The `MSG_OBJ_PICKUP` objective label** ("Pickup", message id 8008), and CM15 `C2/M05`'s "cargo",
+  which is the cargo zeppelin and its falling hull sections (`brokezep_fall0..2`), not a crate.
+
+**What CSVM has (traced).** The ladder switch (`CSVM/src/Session/Campaign/LadderSwitch.cs`,
+`LadderSwitchRuntime.cs`, `CSVM/src/Mech3/Pickups.cs`), the zeppelin hookup and hook swing
+(`CSVM/src/Session/Career/Mooring.cs`, `HookExtend`, `SwingHook`), and boarding a surrendered
+zeppelin, which takes its crates into the hold as a number, with no crate in the world
+(`CSVM/src/Session/Career/Boarding.cs` lines 67 to 88). Nothing places a crate to collect.
+
+**What this means for D31.** The crate hook is a new mechanic with no original data behind it.
+Full-board decision 12 records the user's direction: a hook on the plane, animated like the ladder
+pickup, to lift crates from the ground. The nearest original parts to reuse are the ladder switch's
+sensor rule (sphere plus attitude gate) and the plane's own hook animations.
+
+### Our crate models (D31, #464)
+
+**What the supply dump is today (traced).** `MissionGenerator.TargetPrefabs` is `{ "supply_dump" }`
+(`CSVM/src/Session/Career/MissionGenerator.cs` line 54). On a chapter world the prefab copies a
+different original building per chapter, not the C2 hut everywhere: C1 `m_build01`, C2 `grasshut`, C3
+`unit31`, C4 `switchhouse`, C5 `man_gens`; C1B, C1C and C2B have none, so they offer no strike or
+ground defence (`CSVM/src/Session/Career/CareerSorties.cs` lines 40 to 47 and 70 to 75). The issue's
+"the C2 hut" is the C2 case.
+
+**Our dump (traced).** `SupplyDump` (`CSVM/src/Session/Career/SupplyDump.cs`) lays two or three
+`crate_stack`s, loose `crate`s and up to two tents (`tent_wall`, `tent_bell`) inside a post-and-rail
+pen, chain-wired so the cluster falls together, the first stack counted. The models are
+`CSVM/data/plains_models/models/crate_stack.glb.bin`, `crate.glb.bin` (with `crate.png.bin`),
+`tent_bell.glb.bin` and `tent_wall.glb.bin`. It builds only where the world built all four
+(`SupplyDump.Buildable`, line 47, through `GeneratedModels.TemplateOf`), which is a generated world
+carrying the Plains set; `Site.cs` lines 223, 583 and 638 choose it over the chapter prefab. No chapter
+map loads the set today, which is the gap #464 names.
 
 ## Ground rules
 
@@ -169,8 +266,8 @@ contract's threat. It is won by passing every checkpoint and leaving, and lost b
 over a chapter world and over each generated biome that exposes at least two sites.
 
 **Evidence (confidence: lead-only).** Issue #471. Sites come from `GeneratedSites` landmarks and
-`SiteCatalogue.Settlements` on a generated world, and authored zones on a chapter. <TODO: re-verify
-still-open against gh issue view 471 --json state + the code.>
+`SiteCatalogue.Settlements` on a generated world, and authored zones on a chapter. #471 is OPEN
+(`gh issue view 471 --json state,title`). <TODO: re-verify against the code.>
 
 **Approach.** A new `JobType` on A1/A2's routes, with stunt zones as the camera checkpoints. <TODO>
 
@@ -186,8 +283,8 @@ more than a moment alerts a patrol that hunts the plane. It is won by reaching t
 the time (a landing strip where the world has one), with the pay cut or the patrol called by each
 alert.
 
-**Evidence (confidence: lead-only).** Issue #472. <TODO: re-verify still-open against gh issue view
-472 --json state + the code.>
+**Evidence (confidence: lead-only).** Issue #472, OPEN (`gh issue view 472 --json state,title`).
+<TODO: re-verify against the code.>
 
 **Approach.** A new `JobType` on A2's routes, the stunt danger zones as the route and a hidden
 detection volume. <TODO>
@@ -232,15 +329,17 @@ cost of generating a world for an ambush.>
 ## D31 ☐ A crate pickup hook, with our own crate models on every map (#464)
 
 **Goal.** A career sortie can carry a crate to hook and bring home. Every career strike or ground
-defence places a supply dump built from our own models (crate stacks, crates, tents), never the C2
-hut, still destroyable, counted, marked "Supply Dump" and aimed at by raiders; the original missions
+defence places a supply dump built from our own models (crate stacks, crates, tents), never an
+original chapter building, still destroyable, counted, marked "Supply Dump" and aimed at by raiders; the original missions
 that place huts themselves are untouched.
 
 **Evidence (confidence: lead-only).** Issue #464: `MissionGenerator.TargetPrefabs` places
 `supply_dump`, the C2 hut; the Plains biome (#450) already builds a dump from
 `CSVM/data/plains_models`, which is the path to reuse. The crate hook is the phase 8 idea "A crate
-pickup hook". <TODO: re-verify #464 still-open against gh issue view 464 --json state + the code; how
-the original's crate pickup works.>
+pickup hook". #464 is OPEN (`gh issue view 464 --json state,title,body`), and the code still places an
+original building: per chapter, not the C2 hut alone (see "What the data actually ships", "Our crate
+models"). The original ships no crate pickup to copy, so the hook is a new mechanic (same section,
+"The crate pickup").
 
 **Approach.** Reuse the Plains dump builder, loaded on chapter maps too. <TODO: the hook.>
 
@@ -276,8 +375,8 @@ any region meets nation-against-nation work regularly. Standing follows as for a
 
 **Evidence (confidence: lead-only).** Issue #477: `Factions.Assign` draws the target from the
 employer's `enemies` in `CSVM/data/career_factions.json`; most nations list only pirate gangs, and
-the port's own nation is the likeliest employer (`HomeNationWeight` 4). <TODO: re-verify still-open
-against gh issue view 477 --json state + the code.>
+the port's own nation is the likeliest employer (`HomeNationWeight` 4). #477 is OPEN
+(`gh issue view 477 --json state,title`). <TODO: re-verify against the code.>
 
 **Approach.** <TODO>
 
