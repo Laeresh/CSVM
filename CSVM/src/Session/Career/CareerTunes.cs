@@ -876,6 +876,22 @@ public sealed record CareerTunes
     /// <summary>TUNE. How near, in metres on the ground plane, a gang plane flies to a waypoint to reach it.</summary>
     public float WaypointRadius { get; init; } = 500f;
 
+    /// <summary>TUNE. The share of strikes that leave a loose crate to hook (<see cref="MissionGenerator.WithCrate"/>, D31).
+    /// Provisional, the user to confirm.</summary>
+    public double CrateChance { get; init; } = 0.3;
+
+    /// <summary>TUNE. Metres on the ground plane from the first dump's middle to its loose crate, outside the dump's pen.</summary>
+    public float CrateOffset { get; init; } = 30f;
+
+    /// <summary>TUNE. The crate hook's sensor (<see cref="CrateHook"/>): a sphere of this radius in metres, its middle this
+    /// high over the crate. The ladder pickup's sphere is 100 m round a caboose; a crate's asks a low pass.</summary>
+    public float CrateSensorRadius { get; init; } = 25f;
+
+    public float CrateSensorHeight { get; init; } = 15f;
+
+    /// <summary>TUNE. Metres from the crate's sensor within which a level plane's hook swings out.</summary>
+    public float CrateHookOutRadius { get; init; } = 300f;
+
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
 

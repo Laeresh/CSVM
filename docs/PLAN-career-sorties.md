@@ -204,7 +204,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, crates
 
-31. ☐ A crate pickup hook, with our own crate models on every map (#464)
+31. ☑ A crate pickup hook, with our own crate models on every map (#464)
 
 ### Wave E, the bomb
 
@@ -598,7 +598,77 @@ region now has a biome.
 
 # Wave D, crates
 
-## D31 ☐ A crate pickup hook, with our own crate models on every map (#464)
+## D31 ☑ A crate pickup hook, with our own crate models on every map (#464)
+
+**Landed.** Two halves.
+
+Our own dump on every world (#464). Every career strike and ground defence on a chapter world now
+stands a `SupplyDump` of our crates and tents in place of the chapter's building (`Site.PlaceCopy`
+tries `PlaceDump` first for any prefab but flak). Where the world built no Plains set, `SupplyDump`
+builds the four models (`crate_stack`, `crate`, `tent_wall`, `tent_bell` from
+`CSVM/data/plains_models`) once per process into a gamez of its own through
+`GeneratedModels.Builder`, with an archive of their textures and a `SceneBuilder` set as
+`WorldBuilder` sets the world's, since a chapter's gamez is shared and read-only. The dump stays
+destroyable, counted on its first stack, labelled "Supply Dump" and on the AI's structure list. The
+chapter building is copied only where our model files are missing, and the flak guns and the
+original missions are untouched. Chapter world loads do not change: the kit builds only when a
+career dump is placed. The issue's "the C2 hut" is in fact a different original building per
+chapter (C1 `m_build01`, C2 `grasshut`, C3 `unit31`, C4 `switchhouse`, C5 `man_gens`).
+
+The crate hook (a mechanic of ours; the original ships no crate pickup). `MissionGenerator.WithCrate`,
+applied in `CareerSorties.Generate` after `WithSites` on its own `"hook-crate"` stream
+(`CrateStream`), appends an `ObjectiveKind.HookCrate` secondary to a share of strikes. `Site` stands
+a lone `SupplyDump.Crate` (no collider, no pool) `CrateOffset` off the first site's first dump on
+every machine, as its `CrateHook`. A level plane (`LadderSwitch.IsLevel`, `up.Y > 0.707`) within
+`CrateHookOutRadius` of the sensor puts the hook out (`Mooring.SwingHook`); with the hook out, level
+and inside `CrateSensorRadius` of a point `CrateSensorHeight` over the crate it hooks it, and the
+crate hangs `CrateHook.HangMetres` under the plane's model on a line. The director latches the
+secondary (SECONDARY COMPLETE on the HUD), never lets it hold the ending, drops it at the ending
+unless the crate is still carried by a plane in play, and leaves it out of `SecondariesMet`. A met
+crate adds one crate (`CrateHook.Cargo`, its goods drawn on the crate stream's draw 1) to
+`SortieResult.Crates`, which the hold takes as boarding's crates do: no new pay line, no economy
+change. The briefing reads "hook the loose crate by the supply dump and carry it home".
+
+Defaults (each an orchestrator default, open to the user): `CrateChance` 0.3, `CrateOffset` 30 m
+(outside the counted stack's 20 m blast), `CrateSensorRadius` 25 m, `CrateSensorHeight` 15 m,
+`CrateHookOutRadius` 300 m, `HangMetres` 6 m. Co-op: a guest regenerates the spec, so it places the
+crate and lists the objective with no wire change, but only the host's own planes hook it and a
+guest's copy of the host's plane shows no hanging crate.
+
+Pinned content that changes by design: every strike and the ground defence on a chapter world now
+stand our dumps (seeds 70, 108, 1707, 623 and each `career-worlds` chapter's strike); the counted
+stack has 10 HP (30 under `GroundDefenceHealthScale`) where C3's `unit31` had 60, so
+`career-wingman-runs`' ordered dump falls sooner. The wingman strike seed 1707 rolls a crate, an
+extra secondary that holds no ending, so its flight is unchanged. No job, threat, seed or other draw
+moved, and no assertion changed.
+
+Files: `Session/Career/SupplyDump.cs`, `Site.cs`, `CrateHook.cs` (new), `CareerDirector.cs`,
+`MissionGenerator.cs`, `MissionSpec.cs`, `CareerSorties.cs`, `CareerTunes.cs`, `CareerBriefing.cs`;
+`Testing/CareerSuites.cs`, `SuiteCatalog.cs`; `CSVM.Tests/CrateHookTests.cs` (new),
+`MissionGeneratorTests.cs`; `analysis/engine-suite-weights.json`, `analysis/headless-limits.json`;
+`docs/architecture/Session.md`.
+
+**Model recommendation.** Opus: it crosses the model loader, the site, the director's ending, the
+generator's streams and the engine suites.
+
+**Verify.** Units: `CrateHookTests` (the hook-out radius and level gate; the hook gate inside and
+outside the sensor, banked 40 and 50 degrees, inverted, hook in; the cargo one crate of one goods,
+pure in the seed and varied over seeds; a result with the crate puts one crate in the hold and pays
+the same as one without); `MissionGeneratorTests.WithCrate_*` (the share within 0.06 of
+`CrateChance` over 400 seeds, rolled only where the crate stream's draw says, a rolled strike only
+gaining the objective, other jobs returned as the same spec) and
+`ThePinnedSuiteStrikes_KeepTheirObjectives_AndTheCrateSeed_LeavesOneOnHawaii`. Engine:
+`career-worlds` checks our dump standing, counted, labelled and destroyed on C1 to C5 and
+photographs each; `career-multi-site-strike` checks every site's dump is ours; the release-tier
+`career-crate-hook` flies `--career-seed=136` (a far single-site C3 strike with a crate): the crate
+stands 30 m off the dump with no collider or pool, a level run-in puts the hook out and hooks it, it
+hangs 6 m under the plane with the secondary met and the hook swinging out, and a won ending stamps
+every objective MET with the crate in the result's crates and no secondary pay for it; a second
+flight's carrier down leaves it unmet with no crate. Both are photographed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A career sortie can carry a crate to hook and bring home. Every career strike or ground
 defence places a supply dump built from our own models (crate stacks, crates, tents), never an
@@ -613,11 +683,9 @@ original building: per chapter, not the C2 hut alone (see "What the data actuall
 models"). The original ships no crate pickup to copy, so the hook is a new mechanic (same section,
 "The crate pickup").
 
-**Approach.** Reuse the Plains dump builder, loaded on chapter maps too. <TODO: the hook.>
-
-**Model recommendation.** <TODO>
-
-**Verify.** <TODO>
+**Approach.** Reuse the Plains dump builder, loaded on chapter maps too. The hook: a share of
+strikes on a new stream leave one loose crate at a dump, hooked through a sensor over it with the
+hook out, gated as the rope-ladder pickup is, and carried home into the hold.
 
 **⚠ Traps.** Existing mission draws stay where they are: the pinned career tests must not change.
 

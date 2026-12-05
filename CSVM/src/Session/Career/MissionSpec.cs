@@ -86,6 +86,10 @@ public enum ObjectiveKind
     /// <summary>Fly within <see cref="CareerTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
     /// <see cref="MissionObjective.Site"/> names, every earlier one reached first.</summary>
     ReachWaypoint,
+
+    /// <summary>Hook the loose crate a strike leaves by its first site's dump and carry it to the sortie's end, a secondary
+    /// (D31, <see cref="CrateHook"/>). It pays no bonus: the crate goes into the hold. It never holds the ending.</summary>
+    HookCrate,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the

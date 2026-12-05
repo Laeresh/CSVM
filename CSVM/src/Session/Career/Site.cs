@@ -133,6 +133,9 @@ internal sealed class Site
     /// <summary>The prize once a plane boards it, null before.</summary>
     internal CapturedPrize? Capture => _capture;
 
+    /// <summary>A strike's loose crate on its hook (D31), null on a sortie with none.</summary>
+    internal CrateHook? Crate { get; private set; }
+
     /// <summary>Whether the prize has struck its colours (B13).</summary>
     internal bool Surrendered => _surrendered;
 
@@ -259,7 +262,8 @@ internal sealed class Site
             Log.Warn("core", $"career: every strike target was dropped, the primary cannot be met");
         }
 
-        return $" + {_targets.Count} career targets";
+        PlaceCrate(world, parent, scene, gamez);
+        return $" + {_targets.Count} career targets{(Crate != null ? " and a crate to hook" : "")}";
     }
 
     /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
@@ -329,6 +333,7 @@ internal sealed class Site
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
         ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
         ObjectiveKind.ReachWaypoint => Reached > objective.Site,
+        ObjectiveKind.HookCrate => Crate?.Carried == true,
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -608,6 +613,15 @@ internal sealed class Site
         }
     }
 
+    /// <summary>D31: one step of the crate's hook over the humans' <paramref name="rigs"/>, its HUD line posted.</summary>
+    internal void StepCrate(IReadOnlyList<PlayerRig> rigs)
+    {
+        if (Crate?.Step(rigs.Select(r => r.Controller).OfType<FlightController>()) is { } line)
+        {
+            _post(line);
+        }
+    }
+
     /// <summary>One step of the crane's docking film, letting the plane go at its end.</summary>
     internal void StepDocking(float dt)
     {
@@ -621,9 +635,10 @@ internal sealed class Site
     // which the animation index reads, and never clash as siblings.
     private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
-        if (placed.Prefab != MissionGenerator.FlakPrefab && SupplyDump.Buildable(gamez))
+        // #464: our own dump on every world. The world's model is the fallback where our files are missing.
+        if (placed.Prefab != MissionGenerator.FlakPrefab && PlaceDump(placed, team, world, parent, scene, gamez) is { } dump)
         {
-            return PlaceDump(placed, team, world, parent, scene, gamez);
+            return dump;
         }
 
         if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
@@ -665,8 +680,8 @@ internal sealed class Site
         return new CareerTarget(placed.Prefab, copy, pool, adopted, placed.Site);
     }
 
-    // A dump of our own models where the world built them (SupplyDump). The target is its holder, so the site's fire gate
-    // and the raiders' holder bias reach every part. The counted stack's pool says whether it stands.
+    // A dump of our own models (SupplyDump). The target is its holder, so the site's fire gate and the raiders' holder bias
+    // reach every part. The counted stack's pool says whether it stands.
     private CareerTarget? PlaceDump(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez)
     {
         var holder = new Node3D
@@ -678,6 +693,8 @@ internal sealed class Site
         parent.AddChild(holder);
         if (SupplyDump.Build(holder, world, scene, gamez, Ground, _targets.Count) is not { } pool)
         {
+            // Out of the tree now, so the fallback's holder takes the same name.
+            parent.RemoveChild(holder);
             holder.QueueFree();
             return null;
         }
@@ -686,6 +703,28 @@ internal sealed class Site
         pool.Team = team;
         Log.Info("core", $"career: {placed.Prefab} of generated models at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool.MaxHealth:0} HP counted");
         return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>(), placed.Site);
+    }
+
+    // D31: a strike with a crate to hook stands it CrateOffset off its first site's first dump, along the dump's heading, on
+    // the ground. Every machine places it, so a co-op guest sees it.
+    private void PlaceCrate(AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez)
+    {
+        if (!_director.Mission.Objectives.Any(o => o.Kind == ObjectiveKind.HookCrate)
+            || _targets.FirstOrDefault(t => t.Prefab != MissionGenerator.FlakPrefab && t.Site <= 0) is not { } dump
+            || SupplyDump.Crate(gamez, scene) is not { } crate)
+        {
+            return;
+        }
+
+        var holder = dump.Copy;
+        var tunes = CareerTunes.Default;
+        // ponytail: the ground at the offset is not checked for water or a building; the placer's ring search is the upgrade.
+        var at = holder.Position + (holder.Basis * new Vector3(tunes.CrateOffset, 0f, 0f));
+        at.Y = Ground?.Sample(at.X, at.Z) is { } ground ? ground.Height : holder.Position.Y;
+        crate.Position = at;
+        parent.AddChild(crate);
+        Crate = new CrateHook(crate, world, tunes);
+        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {tunes.CrateOffset:0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
     }
 
     // A strike on a pirate base: the base's own generated models, its tents, crates and derelict buildings, join the enemy team

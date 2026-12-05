@@ -830,6 +830,7 @@ public sealed class CareerDirector
         Site.StepDocking(dt);
 
         Site.StepPrize(_rigs);
+        Site.StepCrate(_rigs);
         for (int i = 0; i < Mission.Objectives.Count; i++)
         {
             var objective = Mission.Objectives[i];
@@ -844,8 +845,8 @@ public sealed class CareerDirector
         Opposition.StepCross(Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)));
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
-        // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone.
-        if (((_met.Count == Mission.Objectives.Count && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
+        // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone. D31: the crate never holds the ending.
+        if (((Enumerable.Range(0, Mission.Objectives.Count).All(i => _met.Contains(i) || Mission.Objectives[i].Kind == ObjectiveKind.HookCrate) && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
         {
             // E48: with no zeppelin to hook up on, the captain flies out past the map's edge to end a win.
             if (MapArea is { } area && !Mooring.HookArmed && Relaunch.Offered == null && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
@@ -993,6 +994,13 @@ public sealed class CareerDirector
             }
         }
 
+        // D31: the crate counts only still hooked under a plane in play at the end. It goes into the hold and pays no bonus.
+        int hooked = Mission.Objectives.ToList().FindIndex(o => o.Kind == ObjectiveKind.HookCrate);
+        if (hooked >= 0 && Site.Crate?.Carried != true)
+        {
+            _met.Remove(hooked);
+        }
+
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         // Every primary: a base defence has two, one per raider wave.
         bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
@@ -1004,7 +1012,7 @@ public sealed class CareerDirector
         var result = new SortieResult
         {
             PrimaryMet = primary,
-            SecondariesMet = met.Count(o => !o.Primary),
+            SecondariesMet = met.Count(o => !o.Primary && o.Kind != ObjectiveKind.HookCrate),
             // zeppelin-travel decision 21: the captain's down withdraws every wingman still flying.
             Planes = GangFlight.Reports(captainDown),
             EnemyDowns = Opposition.EnemyDowns.ToList(),
@@ -1027,6 +1035,14 @@ public sealed class CareerDirector
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, Tunes)
                 : Boarding.ZeppelinCargo(Contract.Seed, Tunes),
         };
+        if (hooked >= 0 && _met.Contains(hooked))
+        {
+            foreach (var (kind, n) in CrateHook.Cargo(Contract.Seed))
+            {
+                result.Crates[kind] = result.Crates.GetValueOrDefault(kind) + n;
+            }
+        }
+
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)

@@ -41,8 +41,9 @@ public static class CareerSorties
     public const string OverlandStream = "overland world";
 
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
-    // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A remake-owned
-    // model set replaces this table. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
+    // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
+    // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
+    // where our files are missing. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
     private static readonly Dictionary<string, Dictionary<string, string>> PrefabModels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["C1"] = new() { ["supply_dump"] = "m_build01", [MissionGenerator.FlakPrefab] = "aagun32" },
@@ -133,7 +134,7 @@ public static class CareerSorties
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
-            ? MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes)
+            ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes), tunes)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.

@@ -41,6 +41,9 @@ internal static class CareerSuites
     // A threat 2 C3 patrol far from the mooring flown along three waypoints (MissionGenerator.WithWaypoints), its groups two, one and one.
     private const ulong WaypointSeed = 179;
 
+    // D31: the board's first offer, a single-site C3 strike flown from the launch point that leaves a crate to hook.
+    private const ulong CrateSeed = 136;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
@@ -234,7 +237,8 @@ internal static class CareerSuites
     }
 
     [Suite("career-multi-site-strike",
-        "the --career-seed=108 strike on C3 names two sites: each site's targets stand in the world and each site is its own primary. "
+        "the --career-seed=108 strike on C3 names two sites: each site's targets stand in the world, every dump our own crate models "
+        + "(#464), and each site is its own primary. "
         + "The first site destroyed meets its objective alone and the sortie flies on; a quit then stamps the first site MET and the second "
         + "MISSED, and on a second flight every site and enemy down wins it with every site stamped MET")]
     internal static void CareerMultiSiteStrike(TestContext ctx)
@@ -255,6 +259,17 @@ internal static class CareerSuites
         // The quit flight keeps the world's map area, so the route is checked inside it.
         FlySortie(ctx, WaypointSeed, (c, session, career, captain) => FlyWaypoints(c, session, career, captain, all: false), wayOut: true);
         FlySortie(ctx, WaypointSeed, (c, session, career, captain) => FlyWaypoints(c, session, career, captain, all: true));
+    }
+
+    [Suite("career-crate-hook",
+        "the --career-seed=136 strike on C3 leaves a loose crate beside its dump (D31). A level pass through the sensor over it puts the "
+        + "hook out and hooks it, and the crate hangs under the plane and meets its secondary. Carried to a won ending it goes into the "
+        + "result's crates with no secondary pay; on a second flight the carrier down loses it")]
+    internal static void CareerCrateHook(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, CrateSeed, (c, session, career, captain) => HookTheCrate(c, session, career, captain, carry: true));
+        FlySortie(ctx, CrateSeed, (c, session, career, captain) => HookTheCrate(c, session, career, captain, carry: false));
     }
 
     [Suite("career-ground-ties",
@@ -939,6 +954,8 @@ internal static class CareerSuites
         + "over them loses a target to placement; each world's target models copy, die through their own death sequence and leave "
         + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
         + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
+        + "its supply dumps stand our own crate models, never the world's building (#464), counted on the enemy team, marked "
+        + "Supply Dump, and destroyed they meet the strike; "
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
@@ -1499,6 +1516,52 @@ internal static class CareerSuites
         bool guns = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
             $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
+        if (career.Contract.Job == JobType.Strike)
+        {
+            OwnDumps(ctx, session, career, destroy: true);
+        }
+    }
+
+    // #464: every supply dump stands our own models, never the world's building. Its counted stack is on the site's team,
+    // marked "Supply Dump". Destroyed, every dump meets the strike's sites.
+    private static void OwnDumps(TestContext ctx, GameSession session, CareerDirector career, bool destroy)
+    {
+        string chapter = session.Spec.World.Chapter;
+        var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        string? world = CareerSorties.ModelFor(chapter, MissionGenerator.TargetPrefabs[0]);
+        bool Ours(CareerTarget t) => t.Pool?.Anchor.Name.ToString().StartsWith("pm_crate_stack_dump", StringComparison.Ordinal) == true
+            && t.Copy.IsAncestorOf(t.Pool.Anchor) && t.Copy.FindChild(world ?? "-", recursive: true, owned: false) == null;
+        var sides = career.Site.Sites(ctx.Data.Messages);
+        ctx.Check(dumps.Count > 0 && dumps.All(Ours) && dumps.All(t => t.Pool!.Team == InstantActionRuntime.EnemyTeam)
+                && dumps.All(t => sides?.Sides?.Invoke(Site.KeyOf(t)) is { Name: "Supply Dump" }),
+            $"{chapter}'s {dumps.Count} supply dump(s) stand our own models, not {world}, counted on the enemy team and marked Supply Dump ({string.Join(", ", dumps.Select(t => $"{t.Copy.Name}: {t.Pool?.Anchor.Name} of {t.Copy.GetChildCount()} part(s), {t.Pool?.MaxHealth:0} HP"))})");
+        if (!destroy || session.WorldRuntime is not { } runtime)
+        {
+            return;
+        }
+
+        // #464's look: the first dump on each chapter world, for the user.
+        if (dumps.FirstOrDefault()?.Copy is { } first)
+        {
+            var at = first.GlobalPosition;
+            var eye = Transform3D.Identity.Translated(at + new Vector3(70f, 35f, 55f)).LookingAt(at + (Vector3.Up * 3f), Vector3.Up);
+            if (Photograph(ctx, session, eye, 50f) is { } shot)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"dump-{chapter}.png");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+                shot.SavePng(png);
+                ctx.Note($"{chapter}'s supply dump: {png}");
+            }
+        }
+
+        foreach (var dump in dumps)
+        {
+            Destroy(runtime, dump);
+        }
+
+        var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
+        ctx.Check(dumps.All(t => t.Destroyed) && sites.Count > 0 && sites.All(career.Site.IsMet),
+            $"{chapter}'s dumps destroyed meet the strike's {sites.Count} site objective(s)");
     }
 
     // A near sortie's zeppelin: the mooring's hull first, shown at its seat, every pool and gun on it on
@@ -2997,6 +3060,7 @@ internal static class CareerSuites
     private static void StrikeSites(TestContext ctx, GameSession session, CareerDirector career, bool all)
     {
         PastTheLaunch(session);
+        OwnDumps(ctx, session, career, destroy: false);
         var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
         var standing = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         ctx.Check(sites.Count >= 2 && sites.All(o => o.Primary) && sites.Select(o => o.Site).SequenceEqual(Enumerable.Range(0, sites.Count)),
@@ -3113,6 +3177,112 @@ internal static class CareerSuites
         var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
         ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && won.Count == career.Mission.Objectives.Count && won.All(met => met),
             $"every waypoint and enemy down wins the patrol and the debrief stamps every objective MET: [{string.Join(", ", won)}]");
+    }
+
+    // D31: a level pass through the crate's sensor hooks it. Then a win carries it home, or the carrier down loses it.
+    private static void HookTheCrate(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, bool carry)
+    {
+        PastTheLaunch(session);
+        var tunes = career.Tunes;
+        var objectives = career.Mission.Objectives.ToList();
+        int index = objectives.FindIndex(o => o.Kind == ObjectiveKind.HookCrate);
+        var dump = career.Site.Targets.FirstOrDefault(t => t.Prefab != MissionGenerator.FlakPrefab);
+        if (career.Site.Crate is not { } crate || index < 0 || dump?.Copy is not { } holder || captain.PlaneModel is not { } model)
+        {
+            ctx.Check(false, $"the strike specs a crate to hook (objective {index}) and places it ({career.Site.Crate != null}) by a dump ({dump != null})");
+            return;
+        }
+
+        // The crate stands clear of the dump's blast, on no collider and no pool, its hook in and its secondary open.
+        float off = new Vector2(crate.Node.GlobalPosition.X - holder.GlobalPosition.X, crate.Node.GlobalPosition.Z - holder.GlobalPosition.Z).Length();
+        ctx.Check(crate.Node.IsVisibleInTree() && Mathf.Abs(off - tunes.CrateOffset) < 0.5f && crate.Node.FindChildren("*", "CollisionObject3D", true, false).Count == 0
+                && career.Site.Targets.All(t => t.Copy != crate.Node) && !crate.HookOut && !career.Site.IsMet(objectives[index]),
+            $"the crate stands {off:0.0} m off {holder.Name} with no collider and no pool, the hook in and its secondary open");
+        var ground = crate.Node.GlobalPosition.Lerp(holder.GlobalPosition, 0.5f);
+        var standing = Transform3D.Identity.Translated(ground + (holder.GlobalBasis.Z * 60f) + new Vector3(0f, 30f, 0f)).LookingAt(ground, Vector3.Up);
+        if (carry && Photograph(ctx, session, standing, 55f) is { } before)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-crate-hook", "standing.png");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+            before.SavePng(png);
+            ctx.Note($"the dump and its loose crate: {png}");
+        }
+
+        // The enemies down first, so nothing but the pass moves the sortie.
+        foreach (var (_, aircraft) in career.Opposition.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        // The run in from the side where the ground lies lowest, so the pass never meets the hill a site stands under.
+        float Rise(Vector3 way) => new[] { 20f, 40f, 60f, 80f }.Max(d =>
+            career.Site.Ground?.Sample(crate.Sensor.X + (way.X * d), crate.Sensor.Z + (way.Z * d)) is { } g ? g.Height : float.MaxValue);
+        var away = Enumerable.Range(0, 16).Select(i => new Vector3(Mathf.Sin(i * Mathf.Tau / 16f), 0f, Mathf.Cos(i * Mathf.Tau / 16f))).MinBy(Rise);
+        var from = crate.Sensor + (away * 80f);
+        captain.WarpTo(from, MissionGenerator.HeadingTo(from, crate.Sensor), 40f);
+        StepLive(session);
+        ctx.Check(crate.HookOut && crate.Carrier == null, $"a level plane {from.DistanceTo(crate.Sensor):0} m off the sensor puts the hook out (out {crate.HookOut})");
+        float closest = float.MaxValue;
+        for (int step = 0; step < 6f / GameClock.FixedDt && crate.Carrier == null; step++)
+        {
+            StepLive(session);
+            closest = Mathf.Min(closest, captain.WorldPosition.DistanceTo(crate.Sensor));
+        }
+
+        StepLive(session);
+        var hung = model.GlobalPosition - crate.Node.GlobalPosition;
+        ctx.Check(crate.Carrier == captain && crate.Node.GetParent() == model && Mathf.Abs(hung.Length() - CrateHook.HangMetres) < 0.5f && crate.Node.IsVisibleInTree(),
+            $"the pass hooks the crate {closest:0.0} m from the sensor's middle and it hangs {hung.Length():0.0} m under the plane (carrier {crate.Carrier?.Name})");
+        ctx.Check(career.Site.IsMet(objectives[index]) && HudLines(captain).Contains("SECONDARY COMPLETE: HOOK THE LOOSE CRATE", StringComparison.Ordinal) && career.Ending == null,
+            $"the hooked crate meets its secondary and the sortie flies on: {HudLines(captain)}");
+        var hook = DockingHook(captain);
+        ctx.Check(hook != null && hook.IsVisibleInTree() && HookReach(hook) > 0f,
+            $"the plane's hook {hook?.Name.ToString() ?? "(none found)"} is swinging out (arm scale {(hook == null ? 0f : HookReach(hook)):0.00})");
+
+        // The crate under the plane in flight, for the user.
+        var at = model.GlobalPosition;
+        var side = captain.GlobalBasis.X;
+        var eye = Transform3D.Identity.Translated(at + (side * 22f) + (captain.NoseDirection * 10f) + (Vector3.Down * 2f)).LookingAt(at + (Vector3.Down * (CrateHook.HangMetres * 0.5f)), Vector3.Up);
+        if (carry && Photograph(ctx, session, eye, 50f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-crate-hook", "hooked.png");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+            shot.SavePng(png);
+            ctx.Note($"the hooked crate under the plane: {png}");
+        }
+
+        if (!carry)
+        {
+            captain.DebugForceCrash();
+            career.Step(1f / 60f);
+            ctx.Check(career.Ending is { CaptainDown: true } lost && !lost.Met.Contains(objectives[index]) && lost.Result.Crates.Values.Sum() == 0 && !crate.Carried,
+                $"the carrier down loses the crate: the secondary unmet and no crate in the result ({career.Ending})");
+            return;
+        }
+
+        if (session.WorldRuntime is { } world)
+        {
+            foreach (var target in career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab))
+            {
+                Destroy(world, target);
+            }
+        }
+
+        // The first target down released the reserve, so it goes down too.
+        foreach (var (_, aircraft) in career.Opposition.Enemies.Where(e => e.Aircraft.InPlay))
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        var stamps = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
+        var result = career.Ending?.Result;
+        var cargo = CrateHook.Cargo(career.Contract.Seed);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } && stamps.Count == objectives.Count && stamps.All(met => met),
+            $"the dump destroyed wins the strike with the crate still hooked, every objective stamped MET: [{string.Join(", ", stamps)}]");
+        ctx.Check(result != null && result.SecondariesMet == objectives.Count(o => !o.Primary && o.Kind != ObjectiveKind.HookCrate)
+                && result.Crates.Count == cargo.Count && result.Crates.All(c => cargo.GetValueOrDefault(c.Key) == c.Value),
+            $"the result carries the crate as cargo and pays no secondary for it: {result?.SecondariesMet} secondaries, crates [{string.Join(", ", result?.Crates.Select(c => $"{c.Key} {c.Value}") ?? Array.Empty<string>())}]");
     }
 
     // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.

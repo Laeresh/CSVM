@@ -131,6 +131,7 @@ public static class CareerBriefing
         ObjectiveKind.DestroyZeppelin => "bring the hull down or capture it",
         ObjectiveKind.CaptureCargo => "board the transport once it strikes and take its cargo",
         ObjectiveKind.ReachWaypoint => Inv($"reach waypoint {objective.Site + 1}"),
+        ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
         ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };

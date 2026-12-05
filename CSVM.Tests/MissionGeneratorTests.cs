@@ -428,6 +428,46 @@ public class MissionGeneratorTests
         }
     }
 
+    [Fact]
+    public void WithCrate_LeavesACrate_AtTheTunedShare_AndEveryOtherStrikeAsGenerated()
+    {
+        var tunes = CareerTunes.Default;
+        int rolled = 0;
+        for (ulong seed = 1; seed <= Seeds; seed++)
+        {
+            var one = MissionGenerator.WithSites(MissionGenerator.Generate(Contract(JobType.Strike, 3, seed), Grid(), 1)!, Grid());
+            var spec = MissionGenerator.WithCrate(one);
+            if (CareerDice.For(seed, MissionGenerator.CrateStream).Unit(0) >= tunes.CrateChance)
+            {
+                // Not rolled: the spec itself, so a strike with no crate keeps every draw.
+                Assert.Same(one, spec);
+                continue;
+            }
+
+            // Rolled: one secondary appended and nothing else moved.
+            rolled++;
+            Assert.Equal(one.Objectives.Append(new MissionObjective(ObjectiveKind.HookCrate, false)), spec.Objectives);
+            Assert.Equal(one with { Objectives = spec.Objectives }, spec);
+        }
+
+        Assert.InRange((double)rolled / Seeds, tunes.CrateChance - 0.06, tunes.CrateChance + 0.06);
+    }
+
+    [Fact]
+    public void WithCrate_LeavesOtherJobs_AsGenerated()
+    {
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            foreach (var job in new[] { JobType.Patrol, JobType.GroundDefence, JobType.Bounty })
+            {
+                if (MissionGenerator.Generate(Contract(job, 3, seed), Grid(), 1) is { } spec)
+                {
+                    Assert.Same(spec, MissionGenerator.WithCrate(spec));
+                }
+            }
+        }
+    }
+
     [ExtractedDataFact]
     public void ThePinnedSuitePatrols_FlyNoWaypoints_AndTheWaypointSeed_FliesThreeOnHawaii()
     {
@@ -450,6 +490,27 @@ public class MissionGeneratorTests
         Assert.Null(spec.Zeppelin);
         Assert.Equal(3, spec.Waypoints.Count);
         Assert.Equal(new[] { 2, 1, 1 },Enumerable.Range(0, 3).Select(k => spec.Enemies.Count(e => e.Wave == EnemyWave.Initial && e.Leg == k)));
+    }
+
+    [ExtractedDataFact]
+    public void ThePinnedSuiteStrikes_KeepTheirObjectives_AndTheCrateSeed_LeavesOneOnHawaii()
+    {
+        var harvested = CareerLandSites.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json"))
+            .OnLand("C3", CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
+        bool Crate(MissionSpec spec) => spec.Objectives.Any(o => o.Kind == ObjectiveKind.HookCrate);
+
+        // CareerSuites' strike seed and multi-site seed roll no crate. The wingman strike seed 1707 rolls one, a secondary that holds no ending.
+        Assert.False(Crate(CareerSorties.Generate("C3", ContractBoard.FirstOffer(70), harvested, 1)!));
+        Assert.False(Crate(CareerSorties.Generate("C3", ContractBoard.FirstOffer(108), harvested, 1)!));
+        Assert.True(Crate(CareerSorties.Generate("C3", ContractBoard.FirstOffer(1707), harvested, 1)!));
+
+        // career-crate-hook's seed: a far single-site strike on Hawaii with a crate.
+        var offer = ContractBoard.FirstOffer(136);
+        var crate = CareerSorties.Generate("C3", offer, harvested, 1)!;
+        Assert.Equal(("C3", JobType.Strike), (offer.Chapter, offer.Job));
+        Assert.Null(crate.Zeppelin);
+        Assert.Equal(new MissionObjective(ObjectiveKind.HookCrate, false), crate.Objectives[^1]);
+        Assert.Single(crate.Objectives, o => o.Kind == ObjectiveKind.DestroyTargets);
     }
 
     private static Contract Contract(JobType job, int threat, ulong seed) =>

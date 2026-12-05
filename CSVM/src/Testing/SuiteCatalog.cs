@@ -250,6 +250,7 @@ public static class SuiteCatalog
         "canopy-models",
         "career-borrowed-hulls",
         "career-cargo-raid",
+        "career-crate-hook",
         "career-crossing",
         "career-hangar-shots",
         "career-overland",

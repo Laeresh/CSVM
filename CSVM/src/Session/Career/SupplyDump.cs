@@ -9,8 +9,8 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// A supply dump built from our own generated models instead of a chapter's hut. Each dump draws its own layout
-/// (<see cref="Layout"/>): two or three crate stacks, loose crates and up to two tents. Each is copied from a model the world built and wired
-/// as its own destructible. The first stack is the counted target; its neighbours die in its blast and it in theirs, so
+/// (<see cref="Layout"/>): two or three crate stacks, loose crates and up to two tents. Each is copied from a model the world built,
+/// else from our own set built off the world, and wired as its own destructible. The first stack is the counted target; its neighbours die in its blast and it in theirs, so
 /// the cluster falls together.
 /// Module entry: docs/architecture/Session.md on src/Session/Career/SupplyDump.cs.
 /// </summary>
@@ -42,6 +42,10 @@ internal static class SupplyDump
     private const int NudgeBearings = 12;
 
     private static readonly string[] Models = { "crate_stack", "crate", "tent_wall", "tent_bell" };
+
+    // #464: the four models built once off any world, for a world that built none of its own. A chapter's gamez is shared
+    // and read-only, so they stand in a gamez of their own. Its builder is set as WorldBuilder sets the world's.
+    private static Kit? _own;
 
     /// <summary>Whether the world built every model a dump copies, which only a generated world with them does.</summary>
     internal static bool Buildable(GameZ gamez) => Models.All(m => GeneratedModels.TemplateOf(gamez, m) != null);
@@ -87,11 +91,12 @@ internal static class SupplyDump
         int seed = unchecked((number * 7919) + ((int)MathF.Round(at0.X) * 104729) + ((int)MathF.Round(at0.Z) * 1299709));
         var layout = Layout(seed);
         var parts = new List<(GeneratedModels.Placed, Node3D)>();
+        var kit = KitFor(gamez, scene);
         for (int k = 0; k < layout.Count; k++)
         {
             var (model, x, z, heading) = layout[k];
-            if (GeneratedModels.TemplateOf(gamez, model) is not { } template
-                || scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(gamez, n), applyActive: true) is not { } copy)
+            if (kit?.Template(model) is not { } template
+                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
             {
                 Log.Warn("core", $"career: no generated '{model}' to copy, the supply dump is not built");
                 return null;
@@ -111,6 +116,21 @@ internal static class SupplyDump
         holder.AddChild(Fence(holder, ground, (int)((uint)seed % 4)));
         Log.Info("core", $"career: supply dump {number} of {parts.Count} generated model(s), {models?.Models.Count ?? 0} wired{(chapter > 0 ? Log.Format($", {chapter} chapter pool(s) on them") : "")}");
         return models?.Models.FirstOrDefault(m => m.Pool.Anchor == parts[0].Item2)?.Pool;
+    }
+
+    /// <summary>A loose crate to hook (D31), a copy of the dump's crate model. It has no collider, so its carrier never strikes
+    /// it, and no pool, so it is no target. Null where the model did not build.</summary>
+    internal static Node3D? Crate(GameZ gamez, SceneBuilder scene)
+    {
+        var kit = KitFor(gamez, scene);
+        if (kit?.Template("crate") is not { } template || kit.Scene.BuildSubtree(template, collisionSkip: _ => true, applyActive: true) is not { } copy)
+        {
+            Log.Warn("core", $"career: no generated 'crate' to copy, the loose crate is not placed");
+            return null;
+        }
+
+        copy.Name = "career_hook_crate";
+        return copy;
     }
 
     /// <summary>Moves each supply dump of <paramref name="placed"/> whose pen would straddle two grounds of
@@ -166,6 +186,28 @@ internal static class SupplyDump
         return true;
     }
 
+    // The models a dump on gamez copies: the world's own where it built every one, else our own set loaded off the world
+    // (#464). Null where the files are missing.
+    private static Kit? KitFor(GameZ gamez, SceneBuilder scene) =>
+        Buildable(gamez) ? new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m)) : _own ??= Own();
+
+    private static Kit? Own()
+    {
+        var gamez = new GameZ();
+        var builder = new GeneratedModels.Builder(gamez);
+        var roots = new Dictionary<string, GameZNode>(StringComparer.Ordinal);
+        foreach (string model in Models)
+        {
+            if (builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, Vector3.Zero, 0f, 0f), IndexBase - 1, (_, _) => 0f) is not { } root)
+                return null;
+            roots[model] = gamez.Nodes[root];
+        }
+        var textures = new TextureArchive(TextureSet.Empty);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
+        Log.Info("core", $"career: the supply dump's {Models.Length} models built off the world, {loaded} of {builder.Stems.Count} textures");
+        return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
+    }
+
     // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
     // part in the chain or the count. Its posts stand on the ground probe.
     private static MeshInstance3D Fence(Node3D holder, IGroundProbe? ground, int open)
@@ -208,4 +250,7 @@ internal static class SupplyDump
     }
 
     private static float Near((string Model, float X, float Z, float Heading) p, float x, float z) => MathF.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z)));
+
+    // Where a dump's parts are copied from: a gamez, the builder drawing it and each model's root in it.
+    private sealed record Kit(GameZ Gamez, SceneBuilder Scene, Func<string, GameZNode?> Template);
 }

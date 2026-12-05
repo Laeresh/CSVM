@@ -51,6 +51,10 @@ public static class MissionGenerator
     /// there moves every later one.</summary>
     public const string WaypointsStream = "patrol-checkpoints";
 
+    /// <summary>The dice stream a strike's loose crate is drawn on (<see cref="WithCrate"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string CrateStream = "hook-crate";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -280,6 +284,19 @@ public static class MissionGenerator
             Budget = spec.Budget + money,
             Spent = spec.Spent + ambush.Sum(e => e.Value),
         };
+    }
+
+    /// <summary><paramref name="spec"/>, a strike with a supply dump, leaving a loose crate to hook at <see cref="CareerTunes.CrateChance"/>: an
+    /// <see cref="ObjectiveKind.HookCrate"/> secondary (D31). The launch places the crate by its first dump. It draws on
+    /// <see cref="CrateStream"/> alone, so a strike it does not roll, and every other job, is returned as the same spec.</summary>
+    public static MissionSpec WithCrate(MissionSpec spec, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        return spec.Job != JobType.Strike || spec.Event != null || spec.Settlement != null || !spec.Targets.Any(t => t.Prefab != FlakPrefab)
+            || new Draws(CareerDice.For(spec.Seed, CrateStream)).Unit() >= tunes.CrateChance
+            ? spec
+            : spec with { Objectives = spec.Objectives.Append(new MissionObjective(ObjectiveKind.HookCrate, false)).ToList() };
     }
 
     /// <summary><paramref name="spec"/>, a strike, naming <see cref="CareerTunes.StrikeSites"/> sites at <see cref="CareerTunes.MultiSiteChance"/>, each
