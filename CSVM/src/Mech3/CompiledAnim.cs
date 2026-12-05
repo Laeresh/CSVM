@@ -266,6 +266,12 @@ public sealed class AnimDefinition
     public int[] SiScriptIds = Array.Empty<int>();
     public AnimSequence? ResetState;
 
+    /// <summary>RESET_TIME, seconds: what the def does when it ends. Negative (-1, the default and the
+    /// compiled <c>null</c>) tears it down at once with no <see cref="ResetState"/>. Zero or more
+    /// applies the reset that long after the end, then tears it down. Decode: docs/org/sequences.md,
+    /// "What a definition does when it ends".</summary>
+    public float ResetTime = -1f;
+
     /// <summary>The compiled destruction slot, mech3ax's <c>unknown_seq</c> (decode and census:
     /// docs/formats/destructibles.md). ⚠ Deliberately kept OFF <see cref="Sequences"/> so
     /// bootstrap and every sequence-walking derivation stay untouched;
@@ -299,6 +305,7 @@ public sealed class AnimDefinition
             LocalNodesOnly = d.Bool("local_nodes_only"),
             Activation = d.Str("activation") ?? "OnCall",
             Health = d.Num("health") ?? 0f,
+            ResetTime = d.Num("reset_time") ?? -1f,
             SourceFile = sourceFile,
         };
         // execution is a one-key union: "None" (a bare string) or {ByRange: {min, max}}.

@@ -390,6 +390,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// ⚠ Drive the copy, never the def's whole <see cref="TemplateStage{TNode}.RootsFor"/>.</summary>
     internal Func<string, Node3D, object?, Node3D?>? ResolveLibraryRoot;
 
+    /// <summary>Whether an ending definition runs the original's end step: RESET_STATE after
+    /// RESET_TIME, and removing a library copy a call placed in the world. Decode:
+    /// docs/org/sequences.md, "What a definition does when it ends". Set on the mission world's
+    /// runtime alone; the effects and crash runtimes reset and hide their copies their own way.</summary>
+    internal bool EndsDefinitions;
+
     /// <summary>The world-space velocity an <c>IMPACT_FORCE</c> launch adds, transformed into the
     /// launched node's parent frame. Written only by <c>Callback 16</c>, which is the original's
     /// only single-player path to it, and taken WHOLE: the original applies no fraction anywhere
@@ -496,6 +502,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // Retired instances the original would still be running, kept for a stop of their name to reach
     // their callees (HoldOpenIfWaiting).
     private readonly List<AnimInstance> _heldOpen = new();
+
+    // RESET_TIME and the template-root removal, read only when EndsDefinitions is set.
+    private readonly DefinitionEnds _ends;
 
     // _instances as a set, for the walks' per-instance liveness test. ⚠ Every Add, Remove and Clear
     // of _instances updates it too; a missed site advances a stopped instance or skips a live one.
@@ -785,6 +794,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     internal AnimRuntime(TemplateStage<Node3D> stage)
     {
         _templateStage = stage;
+        _ends = new DefinitionEnds(() => _root, (def, anchor) => ApplyInstant(def.ResetState!.Events, def, anchor));
         _resolver = new NameResolver<Node3D>(Node3DIdentity.Instance, _templateStage.RootsFor, IsInstanceValid,
             StagingAdmits, StagedCopyRootOf)
         {
@@ -1600,6 +1610,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Sounds?.Tick();
         SweepEffectTtls(dt);
         _templateStage.Sweep();
+        if (_ends.HasPending)
+            _ends.Tick(dt);
+        if (EndsDefinitions && _heldOpen.Count > 0)
+            SettleHeldOpen();
         TickDeferredByRange();
         if (DebugMotions)
             LogMotions(dt);
@@ -2020,6 +2034,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// quiet-stage pose that mission gives a hull built here. Returns how many anchored there.</summary>
     internal int ApplyResetsWithin(Node3D subtree, IEnumerable<AnimDefinition> defs) => ApplyResetStatesWithin(subtree, defs);
 
+    /// <summary>Names a library root the world build staged at the world root. A definition rooted
+    /// on it then removes it as it ends, as with a call's library copy.</summary>
+    internal void MarkWorldCopy(Node3D root) => _ends.Mark(root);
+
     /// <summary>Indexes one pooled copy of a library-root call template: everything
     /// <see cref="IndexStage"/> does, except the resolver's by-index map.
     /// ⚠ Never add a pooled copy to that map. Every copy carries the same compiled node indices, so
@@ -2071,11 +2089,18 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // them cleared calls Stop directly.
         RemoveInstances(def.AnimName, anchor, tearDown: false);
         _everStarted.Add(def);
+        if (EndsDefinitions)
+            _ends.Started(def, anchor);
         var inst = new AnimInstance(def, anchor);
         foreach (var seq in def.Sequences.Where(s => !s.OnCallOnly))
             inst.AddRunner(seq);
         if (inst.Finished)
+        {
+            // Every sequence ON_CALL: FUN_004ecd20's first update finds none in state 0 or 1 and
+            // ends it (004ecd29, 004ecf95).
+            EndDefinition(def, anchor);
             return;
+        }
         AddLive(inst);
         // A call made by the tick's own walk hands its callee to the drain that closes the walk;
         // everything else fires whatever is due at t=0 immediately, so instantaneous sequences
@@ -2281,7 +2306,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (Retirable(inst) && _live.Remove(inst))
         {
             _instances.Remove(inst);
-            HoldOpenIfWaiting(inst);
+            if (!HoldOpenIfWaiting(inst))
+                EndDefinition(inst.Def, inst.Anchor);
             FinishInputGoverned(inst.Def, inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
@@ -2904,6 +2930,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 _heldOpen.RemoveAt(i);
                 (callees ??= new()).AddRange(held.Callees!);
                 held.Callees = null;
+                EndDefinition(held.Def, held.Anchor);
             }
         }
         // ⚠ After the walk, not inside it: a callee's removal shifts the indices it is walking.
@@ -2913,13 +2940,29 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // The original keeps running an instance whose waited callee is still live, since the wait
     // holds even its last event. CSVM retires it, so it is parked for a later stop of its name.
     // Decode: docs/org/sequences.md, "Stopping a caller".
-    private void HoldOpenIfWaiting(AnimInstance inst)
+    // Returns whether it parked the instance, whose end then waits for its callees.
+    private bool HoldOpenIfWaiting(AnimInstance inst)
     {
         if (inst.Callees is not { } callees || !callees.Exists(c => c.Waited && _live.Contains(c.Callee)))
-            return;
+            return false;
         // Pruned here so a long session's finished callers do not pile up.
-        _heldOpen.RemoveAll(h => !h.Callees!.Exists(c => _live.Contains(c.Callee)));
+        SettleHeldOpen();
         _heldOpen.Add(inst);
+        return true;
+    }
+
+    // Ends each parked caller none of whose callees is still live: where the original's wait lets
+    // the caller run out.
+    private void SettleHeldOpen()
+    {
+        for (int i = _heldOpen.Count - 1; i >= 0; i--)
+        {
+            var held = _heldOpen[i];
+            if (held.Callees!.Exists(c => _live.Contains(c.Callee)))
+                continue;
+            _heldOpen.RemoveAt(i);
+            EndDefinition(held.Def, held.Anchor);
+        }
     }
 
     // Removes one live instance, returning the callees a tearing-down stop owes a stop too.
@@ -2938,6 +2981,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             _templateStage.Reveal(inst.Def, inst.Anchor, visible: false);
             callees = inst.Callees;
             inst.Callees = null;
+            // A stop ends the definition the way its own end does (FUN_004ebc80 -> FUN_004ebbb0).
+            EndDefinition(inst.Def, inst.Anchor);
         }
         // Start's seamless restart (tearDown false) keeps the entry, exactly as it keeps
         // the resources the new instance re-asserts.
@@ -2958,6 +3003,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             if (at >= 0 && RemoveInstance(at, callee, tearDown: true) is { } more)
                 callees.AddRange(more);
         }
+    }
+
+    // The original's end of a definition, FUN_004ebbb0 (Anim/DefinitionEnds.cs).
+    private void EndDefinition(AnimDefinition def, Node3D? anchor)
+    {
+        if (EndsDefinitions)
+            _ends.Ended(def, anchor);
     }
 
     // An input-governed effect instance (one PlayEffectAt gave a real site node and whose def loops
@@ -3246,6 +3298,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                     libraryCopy = ResolveLibraryRoot(rootName, callAnchor,
                                         siteNode != null ? ev : null);
                                     relocate = libraryCopy != null;
+                                    if (libraryCopy != null)
+                                        _ends.Mark(libraryCopy);
                                 }
                             }
                         }
@@ -4389,7 +4443,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (Retirable(inst) && _live.Remove(inst))
         {
             _instances.Remove(inst);
-            HoldOpenIfWaiting(inst);
+            if (!HoldOpenIfWaiting(inst))
+                EndDefinition(inst.Def, inst.Anchor);
             FinishInputGoverned(inst.Def, inst.Anchor);
             FinishEffectInstance(inst.Def, inst.Anchor);
             _templateStage.RetireWhenIdle(inst.Def, inst.Anchor);

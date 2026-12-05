@@ -47,7 +47,8 @@ internal static class CaptureChuteSuites
         + "capture played through the cutscene host from the approach row's trigger: the wing "
         + "walk's player definition calls the chute definition three times, each figure is "
         + "placed at the walk frame the call sites it on rather than at the archive's own "
-        + "origin, three hang in the air at once, and each stays drawn for its whole drift")]
+        + "origin, three hang in the air at once, each stays drawn for its whole drift, and "
+        + "each leaves the world when its definition ends")]
     internal static void CaptureChutes(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -148,11 +149,16 @@ internal static class CaptureChuteSuites
             }
         }
 
+        var endedAt = new Dictionary<ulong, float>();
         void Finished(AnimDefinition def, Node3D? anchor)
         {
             if (string.Equals(def.AnimName, ChuteAnim, StringComparison.OrdinalIgnoreCase))
             {
                 chuteEnds.Add((now, ChainOf(anchor)));
+                if (anchor != null)
+                {
+                    endedAt[anchor.GetInstanceId()] = now;
+                }
             }
         }
 
@@ -262,6 +268,26 @@ internal static class CaptureChuteSuites
 
             ctx.Check(visibleSpans.Count == CrewCount && shortest >= DriftS,
                 $"and each figure stays drawn for its whole authored drift, at least {DriftS:0.#} s (shortest {shortest:0.##} s)");
+
+            // The original deletes a template copy from the world as its definition ends.
+            int outlived = 0;
+            foreach (var (id, span) in visibleSpans)
+            {
+                if (!endedAt.TryGetValue(id, out float end) || span.To > end + 0.001f)
+                {
+                    outlived++;
+                }
+            }
+
+            int stillDrawn = 0;
+            foreach (var chute in world.Runtime.FindNodes(AircraftStage.ChuteNode))
+            {
+                stillDrawn += chute.IsVisibleInTree() ? 1 : 0;
+            }
+
+            report.AppendLine($"figures drawn past their own end: {outlived}; drawn after the run: {stillDrawn}");
+            ctx.Check(chuteEnds.Count == CrewCount && outlived == 0 && stillDrawn == 0,
+                $"and each figure leaves the world the moment its definition ends rather than hanging in its last pose (outlived {outlived}, left {stillDrawn})");
         }
         finally
         {

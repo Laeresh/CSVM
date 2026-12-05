@@ -122,8 +122,8 @@ The def is `ON_CALL` and every call site gives it the local name `local_letterbo
 install ever stops it: a scan of every `STOP_ANIMATION`, `INVALIDATE_ANIMATION` and
 `RESET_ANIMATION` in every reader finds **zero** that names `letterbox` or `local_letterbox`. The
 bars go away when the node returns to `INACTIVE`, which is what the def's own `RESET_STATE` does.
-`RESET_TIME [0]` is the scheduling field whose detail this project has not decoded, so the exact
-moment of that reset is an open question; see [limits](#evidence-and-limits).
+`RESET_TIME [0]` runs that reset in the frame the def ends, and the def ends when its calling
+cutscene's teardown stops it; see [limits](#evidence-and-limits).
 
 ### Where it is called from
 
@@ -1397,10 +1397,11 @@ beat deactivating it; the smooth phase between them is
 - Exe claims name the function they came from. The registration census is complete: `FUN_004ee160`
   is the only writer of the host pointer at `anim+0x74` on an animation instance, and its 13 call
   sites were each read.
-- **Undecoded: `RESET_TIME`.** The letterbox def's `RESET_TIME [0]` is the scheduling field the
-  landing page also marks undecoded, so *when* a running letterbox returns to its `INACTIVE` base
-  state inside a mission is not established here. Nothing stops the def by name, so a consumer has
-  to retract the bars itself at the handoff (`CutsceneController`, `docs/architecture.md`).
+- **When the bars go.** The letterbox def's `RESET_TIME [0]` applies its `INACTIVE` reset in the
+  frame the def ends ([sequences.md](../../org/sequences.md#what-a-definition-does-when-it-ends)).
+  Its loop never ends it, so what ends it is the teardown of the cutscene definition that called it,
+  which stops the callees in its call table. CSVM does not port that stop at a natural end, so the
+  host retracts the bars itself at the handoff (`CutsceneController`, `docs/architecture.md`).
 - **Undecoded: what field of view a cutscene is framed at.** The bars are a fixed card 7.5 m ahead
   of the eye, 13.2924 by 8.0948, so the frame they letterbox is 56.7° vertical on any window, the
   card's own height, and the card overhangs it horizontally up to its own 1.642 ratio and has to be

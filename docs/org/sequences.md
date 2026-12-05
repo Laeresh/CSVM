@@ -981,6 +981,82 @@ stops its callees as the original's would. ⚠ `ANIM_STATE` still reads that cal
 ⚠ The second guard, the entry's `+0x40`, is not decoded. CSVM stops every recorded callee, which
 reads `+0x40` as always set on an entry that has started one.
 
+## What a definition does when it ends
+
+A definition ends in one place, `FUN_004ebbb0`, whether its last sequence ran out (the per-frame
+update, `004ecf95`) or a `STOP_ANIMATION` named it (`FUN_004ebc80`). It acts only on a running
+record (`+0xa0` 2 or 6) and branches on `RESET_TIME`, the float at `+0xac`:
+
+- **Negative** (−1, 13,311 of the 14,963 compiled definitions, and every definition that authors no
+  `RESET_TIME`): it calls the teardown `FUN_004ed190` at once, then parks the record in state 3
+  (4 from a pause). No `RESET_STATE` runs.
+- **Zero or more** (0.0 on 1,651 definitions, 5.0 on `wv_hookup_lights` alone): it zeroes the
+  instance clock `+0xb0` and hands `FUN_004ed6e0` to the action list. That step adds the frame
+  time to `+0xb0` each tick and, once the clock exceeds `RESET_TIME`, calls `FUN_004ed4d0(inst,
+  0)` → `FUN_004ed340(inst, 0, 1)`. A `RESET_TIME` of 0 is called directly and passes on its first
+  add, so it resets in the frame it ends. Until then the record stays in state 2, so a call to it
+  is refused. When the global `DAT_00727fcc` is set the clock starts past `RESET_TIME` and every
+  reset is immediate; what sets that global was not traced.
+
+`FUN_004ed340` restores saved node states through `FUN_004ed090` only when `+0x9c` bit `0x40000`
+is set, which the extraction reports as `auto_reset_node_states` and no shipped definition sets.
+Then it runs the reset sequence at `+0xd0`, the `RESET_STATE`, as a sequence through
+`FUN_004ecbb0` (so its callbacks fire), and calls the same teardown `FUN_004ed190` once it is done.
+`FUN_004ed4d0` then raises the network/save log entry (`FUN_00525ba0`).
+
+The teardown `FUN_004ed190`:
+
+1. **Deletes the template root.** When `+0x9c` bit `0x100` is set it removes the record's root
+   node (`+0x48`) from the world with `FUN_004db220`, logging *"Error deleting anim root node"*
+   from `zeff_ani*.c` line `0x1d2a` when that fails, and clears the bit. The start set the bit:
+   `FUN_004ed600` climbs the root's parent chain (`FUN_004cf730`) and, when the tree root's type
+   at `+0x34` is neither 1 (camera) nor 2 and `+0x9c` bit `0x800000` is clear, adds the root to the
+   world (`FUN_004db0c0`) and sets `0x100`. A definition rooted on a library root, a parentless
+   gamez record, is therefore added to the world when it starts and removed when it ends.
+   `FUN_004db220` succeeds only on a direct world child, so a root the definition reparented
+   elsewhere stays.
+2. Stops its lights (`FUN_004eba60`), puffers (`FUN_004ebae0`) and dynamic sounds
+   (`FUN_004ebb30`).
+3. Stops every callee its call table holds (the previous section).
+4. Takes the record to state 1 (4 from a pause).
+
+**The reported cases.** C3/M05's three `ww_chuteman` calls run on copies of the parentless
+`chuteman` root, with `RESET_TIME` −1: each figure is deleted as its scripts end, rather than
+hanging in its last frame. C2/M02's `trailerpickup` authors `RESET_TIME 0` and a `RESET_STATE`
+that switches `marypickford` off, so the figure leaves as the film ends. The other chute legs
+(`hdchute1`, `paratrooper`, `tdchute`, `bdchute`, `mileschute`) are `ww_chuteman`'s shape.
+
+CSVM ports this on the mission world's runtime (`AnimRuntime.EndsDefinitions`):
+
+- `AnimZbd` reads `RESET_TIME` from the compiled record at `+0xac` (byte 172), the field the end
+  reads; the reader front-end keeps the key's first value.
+- The reset is applied instantly, as every CSVM reset is: it raises no callback, makes no
+  reparent and logs no `FUN_00525ba0` entry. A reset block that raises a callback (the intros',
+  the hand-offs', `player` and the three `player_crash_*`) is left to `CutsceneController`, which
+  runs it at the hand-off; a destructible's reset is its healthy pose and stays
+  `DestructibleDamage`'s.
+- The deletion is a hide of the copy `ResolveLibraryRoot` handed to the call, or of the staged
+  `chuteman` and `piratefighter` roots, while it is still a direct child of the world root
+  (`Anim/DefinitionEnds.cs`). Only the definition whose start found the root out of the world
+  owns it, as only that record sets `0x100`; another definition running on it neither keeps it
+  nor removes it. The next start on a removed root shows it again and owns it.
+- A definition with every sequence `ON_CALL` ends on its first update: `FUN_004ecd20` starts its
+  "all done" flag at 1 (`004ecd29`) and clears it only for a sequence in state 0 or 1, and the
+  start copies the authored state (3, OnCall) into `+0x20` (`FUN_004ebfa0`). CSVM ends it at the
+  start, so its reset or removal runs there.
+- C1/M04's `piratefighter`: the first `pfighter1x` leg to start on the staged root owns it, and
+  its end removes the plane until the next leg's start puts it back; `pfighter13`'s end removes it
+  at the end of the dive, before the hand-off's own hide. Whether a gap between two legs leaves
+  the plane missing for a moment has not been measured.
+- A start during a positive `RESET_TIME` wait drops the pending reset where the original refuses
+  the start. Only `wv_hookup_lights` authors one, and it loops until stopped.
+- The world-effects and crash runtimes keep their own stand-ins: a pooled copy is reset at its
+  checkout and hidden when its effect is over.
+- Not ported: the teardown's stop of lights and callees at a natural end. A callee keeps running
+  after its caller ends unless a stop reaches it.
+- Not censused: which of the 856 `RESET_TIME` 0 definitions carrying a `RESET_STATE` leave an end
+  state that should persist and is now reset.
+
 ## Timed events, and what a handler reports back
 
 The stepper needs each dispatched event's run time to place the next one. Two handlers traced

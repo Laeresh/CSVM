@@ -192,6 +192,8 @@ public static class AnimDefs
                         def.RangeMax = range * range;
                     }
                     break;
+                // The loader keeps the first value alone (0051f553/0051f566).
+                case "RESET_TIME": def.ResetTime = FirstNumber(value) ?? -1f; break;
                 case "RESET_STATE":
                     if (value != null)
                     {

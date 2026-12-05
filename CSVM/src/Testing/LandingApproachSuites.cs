@@ -278,7 +278,8 @@ internal static class LandingApproachSuites
         "CM11's trailer pickup through the objective script's own WAKE_ANIM: the dock "
         + "objective's definition stages the approach cone from its library root under the "
         + "trailer's sensor, the landing trigger discovers that late-created cone, and flying "
-        + "it starts the hosted pickup cutscene, runs to handoff and clears the dock objective")]
+        + "it starts the hosted pickup cutscene, runs to handoff and clears the dock objective; "
+        + "when the pickup film ends, its RESET_STATE switches the passenger figure off")]
     internal static void TrailerPickupGate(TestContext ctx) =>
         DriveMission(ctx, TrailerPickupSeq, "test-trailer-pickup-gate", DriveTrailerPickup);
 
@@ -3030,7 +3031,28 @@ internal static class LandingApproachSuites
             ctx.Check(graph.CompletedOf(wakes.Number),
                 $"finishing the trailer pickup clears OBJECTIVE{wakes.Number}, the dock");
             CheckSeated(ctx, rig, "p_pick", report);
+            CheckFigureResetAtEnd(ctx, world, report);
         }, aircraft: world.Session.Aircraft, interior: true);
+    }
+
+    // The figure the pickup film climbs aboard leaves with its definition: `trailerpickup`'s
+    // RESET_TIME 0 applies its RESET_STATE, which switches `marypickford` off, as the film ends.
+    private static void CheckFigureResetAtEnd(TestContext ctx, TestWorld world, StringBuilder report)
+    {
+        const string Film = "trailerpickup";
+        const string Figure = "marypickford";
+        float waited = 0f;
+        for (; waited < PlayBudgetS && world.Runtime.ClockOf(Film) != null; waited += StepDt)
+        {
+            world.Runtime.Advance(StepDt);
+        }
+
+        var figures = world.Runtime.FindNodes(Figure);
+        report.AppendLine($"'{Film}' ended {waited:0.##} s after the hand-off; '{Figure}' " +
+            string.Join(", ", figures.Select(f => $"visible={f.Visible}")));
+        ctx.Check(world.Runtime.ClockOf(Film) == null, $"'{Film}' runs to its own end");
+        ctx.Check(figures.Count > 0 && figures.All(f => !f.Visible),
+            $"and its RESET_STATE takes '{Figure}' out of the shot when it ends, rather than leaving her frozen in its last pose");
     }
 
     // CM16's armoured-car pickup. The mission stages it itself: the train's definition opens the

@@ -333,6 +333,7 @@ public sealed class WorldSession
             DebugMotions = o.DebugAnim,
             QualityLod = o.AnimLod,
             AutoStart = o.AutoStart,
+            EndsDefinitions = true,
             Seed = o.RuntimeSeed,
             Setup = missionSetup,
             EmitterFactory = o.EmitterFactory ?? o.ArchiveEmitterFactory(textures, o.EffectsParent),
@@ -413,6 +414,13 @@ public sealed class WorldSession
             s.Aircraft = AircraftStage.Build(root, gamez.ShippedNodeCount, planesGamez, textures);
             // speed_cue's puffers ride `player`; parked, it stands for no aircraft pose to emit at.
             animRuntime.HostUnposed = s.Aircraft.IsParkedMarker;
+            // Parentless in the archive: the original adds each to the world as a definition rooted
+            // on it starts, and removes it as that ends (docs/org/sequences.md).
+            foreach (var staged in new[] { s.Aircraft.Prop, s.Aircraft.Chuteman })
+            {
+                if (staged != null)
+                    animRuntime.MarkWorldCopy(staged);
+            }
         }
         // The emitter pool has to be in the tree before the bootstrap builds into it.
         if (animRuntime.Sounds is { } worldSounds)

@@ -46,6 +46,8 @@
     "anim-clock-realtime": 0.009,
     "anim-mission-trigger-range": 3.657,
     "anim-node-prerequisite-minimum": 9.89,
+    "anim-reset-time": 0.005,
+    "anim-template-copy-removed": 0.004,
     "audio-buses": 0.251,
     "audio-levels-launch": 0.029,
     "barracuda-drive": 3.452,

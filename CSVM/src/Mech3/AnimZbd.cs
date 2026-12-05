@@ -107,6 +107,7 @@ public static class AnimZbd
             ("anim_root_name", rootName),
             ("activation", Activations[activation]),
             ("execution", (flags & 0x02) != 0 ? Bag(("ByRange", d.Range(164))) : "None"),
+            ("reset_time", F(d.F32(172))),
             ("health", F(d.F32(180))),
             ("activ_prereq_min_to_satisfy", N(d.U8(225))),
             ("si_script_ids", scriptIds),
