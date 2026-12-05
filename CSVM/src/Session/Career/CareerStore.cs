@@ -192,6 +192,20 @@ public sealed class CareerStore
                 }
             }
 
+            // B11: optional, written only once raiders have ambushed a trip; a file without it has no cooldown running.
+            if (state.Voyage.LastAmbushDay is { } ambushDay)
+            {
+                w.WriteNumber("ambushDay", ambushDay);
+            }
+
+            // B14: optional, written only while raiders hold a trip; a file without it is moored.
+            if (state.Voyage.Held is { } held)
+            {
+                w.WriteString("heldFrom", held.From.Id);
+                w.WriteNumber("heldDays", held.Trip.Days);
+                w.WriteNumber("heldFuel", held.Trip.Fuel);
+            }
+
             // Optional, written only when set: a file without them has no debt warning and is not finished.
             if (state.Jobs.MissedInstalment > 0)
             {
@@ -493,7 +507,7 @@ public sealed class CareerStore
                 }
                 else
                 {
-                    port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
+                    port.Shelf.Restock(port.Seed, state.Week, state.Tunes, cheap: port.Port.Cheap);
                     port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals);
                 }
             }
@@ -510,6 +524,11 @@ public sealed class CareerStore
                 state.Jobs.PendingDefenceKind = root.TryGetProperty("defenceKind", out var kind) ? Enum.Parse<DefenceKind>(kind.GetString() ?? string.Empty) : DefenceKind.Ambush;
             }
 
+            state.Voyage.LastAmbushDay = root.TryGetProperty("ambushDay", out var ambushDay) ? ambushDay.GetInt32() : null;
+            state.Voyage.Held = root.TryGetProperty("heldFrom", out var heldFrom)
+                ? (CareerPorts.Of(heldFrom.GetString() ?? string.Empty) ?? throw new FormatException("unknown held port"),
+                    new Trip(root.GetProperty("heldDays").GetInt32(), root.GetProperty("heldFuel").GetInt32(), null, Ambush: true))
+                : null;
             state.Jobs.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
             state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
             state.CaptainKilled = root.TryGetProperty("captainKilled", out var killed) && killed.GetBoolean();
@@ -1250,6 +1269,15 @@ public sealed class CareerStore
 
         WriteGuns(w, port.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
         WriteEngines(w, port.Shelf.Engines);
+
+        // The cheap goods' crates by goods name, a sold-out good at zero; a save without it rolls this week's (#465).
+        w.WriteStartObject("goods");
+        foreach (var (kind, n) in port.Shelf.Goods)
+        {
+            w.WriteNumber(kind.ToString(), n);
+        }
+
+        w.WriteEndObject();
         w.WriteEndObject();
         w.WriteStartObject("recruits");
 
@@ -1297,6 +1325,15 @@ public sealed class CareerStore
         {
             // A save from before the market rolls this week's market as the payday did.
             port.Shelf.RestockMarket(port.Seed, state.Week, state.Tunes);
+        }
+
+        if (shelf.TryGetProperty("goods", out var goods))
+        {
+            port.Shelf.RestoreGoods(goods.EnumerateObject().Select(g => KeyValuePair.Create(Enum.Parse<GoodsKind>(g.Name), g.Value.GetInt32())).ToList());
+        }
+        else
+        {
+            port.Shelf.RestockGoods(port.Seed, state.Week, port.Port.Cheap, state.Tunes);
         }
 
         // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.

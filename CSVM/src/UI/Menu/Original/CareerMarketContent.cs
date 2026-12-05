@@ -62,7 +62,7 @@ internal static class CareerMarketContent
     /// <summary>The filter tabs' words, in <see cref="MarketFilter"/> order.</summary>
     public static IReadOnlyList<string> FilterWords { get; } = new[] { "EVERYTHING", "AMMUNITION", "PARTS", "CARGO" };
 
-    /// <summary>The table under <paramref name="filter"/>: rounds, rockets, guns, engines, then the hold's crates. The rounds
+    /// <summary>The table under <paramref name="filter"/>: rounds, rockets, guns, engines, then the port's goods and the hold's crates. The rounds
     /// are the shelf's in the calibres the gang mounts and every one the hold has, slug never. A stock both on the shelf and
     /// in the hold is one line.</summary>
     public static List<MarketItem> Items(CareerFeature career, CareerState state, MarketFilter filter)
@@ -108,16 +108,17 @@ internal static class CareerMarketContent
 
         if (filter is MarketFilter.Everything or MarketFilter.Cargo)
         {
-            items.AddRange(state.Spoils.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key).Select(c => new MarketItem(
-                "c:" + c.Key, MarketFilter.Cargo, Words(c.Key), c.Value, 0, 1)
-            { Crate = c.Key }));
+            var crates = shelf.Goods.Where(g => g.Value > 0).Select(g => g.Key).Concat(state.Spoils.Crates.Where(c => c.Value > 0).Select(c => c.Key)).Distinct().Order();
+            items.AddRange(crates.Select(k => new MarketItem(
+                "c:" + k, MarketFilter.Cargo, Words(k), state.Spoils.Crates.GetValueOrDefault(k), shelf.CratesOf(k), 1)
+            { Crate = k }));
         }
 
         return items;
     }
 
     /// <summary>What one package, part or crate of <paramref name="item"/> costs; null for what the shelf never sells
-    /// (a crate, a damaged part).</summary>
+    /// (a damaged part).</summary>
     public static int? BuyPrice(CareerState state, MarketItem item)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -129,6 +130,7 @@ internal static class CareerMarketContent
             { Rocket: { } id } => market.RackBuyPrice(id),
             { Gun: { Damaged: false } gun } => market.BuyPrice(gun.CataloguePrice),
             { Engine: { Damaged: false } engine } => market.BuyPrice(engine.CataloguePrice),
+            { Crate: { } kind } => market.CargoBuyPrice(kind),
             _ => null,
         };
     }
@@ -156,13 +158,18 @@ internal static class CareerMarketContent
     public static int Price(CareerState state, MarketItem item) =>
         item.ShelfPackages > 0 && BuyPrice(state, item) is { } price ? price : SalePrice(state, item);
 
-    /// <summary>How many packages BUY takes, up to <paramref name="want"/>: what the shelf has and the cash covers.</summary>
+    /// <summary>How many packages BUY takes, up to <paramref name="want"/>: what the shelf has, the cash covers and, for a
+    /// crate, the cargo hold has room for.</summary>
     public static int BuyCount(CareerState state, MarketItem item, int want) =>
-        BuyPrice(state, item) is { } price ? Math.Min(Math.Max(0, want), state.Market.Affordable(price, item.ShelfPackages)) : 0;
+        BuyPrice(state, item) is { } price
+            ? Math.Min(Math.Min(Math.Max(0, want), state.Market.Affordable(price, item.ShelfPackages)), item.Crate != null ? state.Market.CargoRoom : int.MaxValue)
+            : 0;
 
-    /// <summary>Why BUY is refused while the shelf has some: the cash; null otherwise.</summary>
+    /// <summary>Why BUY is refused while the shelf has some: a full cargo hold for a crate, else the cash; null otherwise.</summary>
     public static string? BuyRefusal(CareerState state, MarketItem item) =>
-        item.ShelfPackages > 0 && BuyPrice(state, item) is { } price ? Short(state, price) : null;
+        item.ShelfPackages > 0 && BuyPrice(state, item) is { } price
+            ? item.Crate != null && state.Market.CargoRoom == 0 ? "The cargo hold is full" : Short(state, price)
+            : null;
 
     /// <summary>Buys up to <paramref name="want"/> packages, parts or crates of <paramref name="item"/> as far as the shelf
     /// and the cash go (<see cref="BuyCount"/>); false when not one.</summary>
@@ -176,6 +183,7 @@ internal static class CareerMarketContent
             { Rocket: { } id } => career.BuyRockets(id, n),
             { Gun: { } gun } => career.BuyGuns(gun.Calibre, n),
             { Engine: { } engine } => career.BuyEngine(engine, n),
+            { Crate: { } kind } => career.BuyCargo(kind, n),
             _ => false,
         };
     }
@@ -200,7 +208,7 @@ internal static class CareerMarketContent
 
     /// <summary>A line's four cells: held, name, shelf and price, the counts in packages ("1.4"), a nought as "-".</summary>
     public static string[] Cells(CareerState state, MarketItem item) =>
-        new[] { Count(item.Held, item.Per), item.Name, item.Crate != null ? string.Empty : Count(item.ShelfPackages, 1), Money(Price(state, item)) };
+        new[] { Count(item.Held, item.Per), item.Name, Count(item.ShelfPackages, 1), Money(Price(state, item)) };
 
     /// <summary>The flavour text: the data file's entry for the item, else the original game's prose (ammunition, rockets,
     /// guns), else none.</summary>

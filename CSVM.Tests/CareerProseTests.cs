@@ -6,13 +6,15 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.UI.Menu;
+using CSVM.UI.Menu.Original;
 using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
 
 /// <summary>The committed prose pool and the stories drawn from it. Every job a faction offers, every event kind with
-/// a story of its own, every faction and every port has its cells. Every slot is one the game fills.
+/// a story of its own, every faction and every port has its cells. So does every base defence kind. Every slot is one the game fills.
 /// A contract's story is the same on every read, with no slot left unfilled.</summary>
 public class CareerProseTests
 {
@@ -22,6 +24,7 @@ public class CareerProseTests
     private static readonly string[] StorySlots = { "employer", "target", "target_epithet", "place", "port", "fee" };
     private static readonly string[] TailSlots = { "direction", "ace", "target", "place" };
     private static readonly string[] EventSlots = { "port", "place", "crew", "rival" };
+    private static readonly string[] DefenceSlots = { "raiders", "port", "place", "crew" };
 
     [Fact]
     public void EveryBoardJob_EventKind_Faction_AndPort_HasItsCells_WithKnownSlotsOnly()
@@ -62,6 +65,12 @@ public class CareerProseTests
             AssertSlots(Cell("events", kind.ToString(), "story"), EventSlots);
         }
 
+        // Every base defence a career can launch, so none falls back to the generated lines.
+        foreach (var kind in Enum.GetValues<DefenceKind>())
+        {
+            AssertSlots(Cell("defences", kind.ToString(), "story"), DefenceSlots);
+        }
+
         Assert.All(CareerPorts.All, p => Cell("ports", p.Id, "areas"));
     }
 
@@ -92,11 +101,47 @@ public class CareerProseTests
         Assert.Contains("south", CareerProse.Shipped.Tail(offer, new Vector3(0f, 0f, 1000f), "Kid Malone"), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ABaseDefence_HasNoStory()
+    // #468/#508: a base defence and each ambush brief with the crew chief's story alone, naming who raids, the port and where.
+    [Theory]
+    [InlineData(DefenceKind.Ambush, "kapuai")]
+    [InlineData(DefenceKind.Crossing, "hollywood")]
+    [InlineData(DefenceKind.Overland, "sky-haven")]
+    [InlineData(DefenceKind.Collectors, "manhattan")]
+    [InlineData(DefenceKind.Hunt, "manhattan")]
+    public void ABaseDefence_OrAnAmbush_BriefsWithItsStory_NamingTheRaidersAndWhere(DefenceKind kind, string portId)
     {
-        var defence = new Contract(1, JobType.Defence, EmployerKind.Nation, 2, 0, 0, 1, 5UL);
-        Assert.Null(CareerProse.Shipped.Story(Gang(), defence, 0));
+        var career = new CareerFeature(() => new CareerStore(Path.Combine(TestData.TempDir(), "Careers")), newSeed: () => 7);
+        Assert.True(career.Start("Prose Gang"));
+        var state = career.Current!;
+        var port = CareerPorts.Of(portId)!;
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (port, kind);
+        var defence = state.Jobs.TakeDefence()!;
+        var mission = new MissionSpec
+        {
+            Job = JobType.Defence, Threat = defence.Threat, Seed = defence.Seed, Centre = new Vector3(0f, 0f, -3000f), PlayerStart = Vector3.Zero,
+            PlayerHeadingDeg = 0f, WingmanSeats = 0, Enemies = Array.Empty<EnemyFlight>(), Targets = Array.Empty<TargetPlacement>(),
+            Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyWave, true) }, ReserveTrigger = ReserveTrigger.HalfFirstWaveDown,
+            ReserveDelaySeconds = 0, Budget = 0, Spent = 0, OnTheWay = kind is DefenceKind.Crossing or DefenceKind.Overland ? kind : null,
+        };
+
+        string story = Assert.Single(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, null, _ => 0).Briefing);
+        string? party = CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, defence.Seed);
+        string[] raiders = party == null ? new[] { "raiders under no flag" } : Pool("factions", party, "names");
+        Assert.Contains(raiders, r => story.Contains(r, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(port.Name, story, StringComparison.Ordinal);
+        string[] places = kind switch
+        {
+            DefenceKind.Ambush => Pool("ports", portId, "areas"),
+            DefenceKind.Overland => new[] { "over " + CareerPorts.PlaceOf(defence.Generated) },
+            _ => new[] { string.Empty },
+        };
+        Assert.Contains(places, p => story.Contains(p, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("threat", story, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain('{', story);
+
+        // The slip's head and THE JOB's: one met on the way is an ambush.
+        Assert.StartsWith(kind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH *" : "BASE DEFENCE *",
+            CareerContractsContent.JobHead(state, defence, career.Weather), StringComparison.Ordinal);
     }
 
     /// <summary>Binds <see cref="CareerProse.Shipped"/> to the repository's file before any test runs.</summary>
@@ -112,6 +157,19 @@ public class CareerProseTests
                 Assert.True(known.Contains(m.Groups[1].Value), $"unknown slot {m.Value} in: {text}");
             }
         }
+    }
+
+    // The pool's strings at a path.
+    private static string[] Pool(params string[] path)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(PoolPath));
+        var node = doc.RootElement;
+        foreach (string step in path)
+        {
+            node = node.GetProperty(step);
+        }
+
+        return node.EnumerateArray().Select(e => e.GetString()!).ToArray();
     }
 
     private static CareerState Gang()

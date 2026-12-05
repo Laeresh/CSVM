@@ -147,6 +147,85 @@ internal static class MenuOriginalCampaignSuites
         ctx.Check(host.Active == null && !campaign.IsOpen, $"Deactivate leaves no presentation and no open campaign (open={campaign.IsOpen})");
     }
 
+    [Suite("menu-career-legends-briefing",
+        "a career Legends briefing through the presentation boundary (#474), over the suite's scratch career store: the "
+        + "legends-briefing aid's sortie window runs the original's reveal on the presentation's clock and begins the mission's "
+        + "narration through the host's audio once, the contents binding and the REPLAY plaque each begin it again from a blank "
+        + "map, FLIGHT CHECK ends it, and Back onto the briefing plays it afresh")]
+    internal static void MenuCareerLegendsBriefing(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        MenuSuiteHost.RequireLayout(ctx);
+        ctx.RequireZrdrEntry(ctx.Zrdr, Mech3.CampaignSequence.FileName);
+        _ = ctx.Sounds;
+        var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
+        ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
+        if (layout == null)
+        {
+            return;
+        }
+
+        var audio = new RecordingAudio();
+        var seat = new ScriptedSeat();
+        var registry = new PresentationRegistry();
+        registry.Register(PresentationId.Original, () => new OriginalPresentation(
+            ctx.Host, ctx.DataRoot, layout, string.Empty, new MenuInput { Keyboard = true }, data: ctx.Data));
+        var host = new MenuHost(registry, audio, _ => { });
+        MenuSuiteHost.AddFeatures(host, ctx.DataRoot, ctx.Data);
+        host.AddSeat(seat);
+        try
+        {
+            host.Select("original");
+            host.Show(MenuReturnDestination.TopLevel);
+            var shell = (host.Active as OriginalPresentation)?.Shell;
+            bool posed = shell?.Logbook?.Pose(CareerPoseAid.Aid + ":legends-briefing") ?? false;
+            var playing = shell?.Logbook?.Draft?.Story?.Playing;
+            ctx.Check(posed && shell!.Screen == OriginalScreen.CareerBriefing && playing?.Reveal != null && playing.NarrationWav.Length > 0,
+                $"the aid opens a Legends briefing that plays its reveal and narration ({shell?.Screen}, wav '{playing?.NarrationWav}')");
+            if (shell == null || playing?.Reveal is not { } reveal)
+            {
+                return;
+            }
+
+            audio.Reset();
+            for (int frame = 0; frame < 300; frame++)
+            {
+                host.Tick(Dt);
+            }
+
+            ctx.Check(reveal.Clock > 4.9 && audio.Begins == 1 && audio.LastWav == playing.NarrationWav && audio.Ends == 0,
+                $"five seconds of ticks run the reveal and begin the mission's narration once ({reveal.Clock:0.0}s, begins {audio.Begins}, '{audio.LastWav}', ends {audio.Ends})");
+
+            Press(host, seat, new MenuCommands { Contents = true });
+            host.Tick(Dt);
+            ctx.Check(reveal.Clock < 0.1 && audio.Begins == 2, $"the contents binding restarts the reveal and the narration ({reveal.Clock:0.00}s, begins {audio.Begins})");
+
+            OriginalWalk.WalkTo(shell, CareerSortieBriefing.ReplayKey, frame => Press(host, seat, frame));
+            Press(host, seat, Accept);
+            host.Tick(Dt);
+            ctx.Check(shell.FocusedKey == CareerSortieBriefing.ReplayKey && reveal.Clock < 0.1 && audio.Begins == 3,
+                $"the REPLAY plaque restarts them too ({shell.FocusedKey}, {reveal.Clock:0.00}s, begins {audio.Begins})");
+
+            OriginalWalk.WalkTo(shell, CareerSortieBriefing.FlightCheckKey, frame => Press(host, seat, frame));
+            Press(host, seat, Accept);
+            host.Tick(Dt);
+            ctx.Check(shell.Screen == OriginalScreen.CareerFlightCheck && audio.Ends == 1 && audio.Begins == 3,
+                $"FLIGHT CHECK ends the narration and begins none ({shell.Screen}, begins {audio.Begins}, ends {audio.Ends})");
+
+            Press(host, seat, Back);
+            host.Tick(Dt);
+            ctx.Check(shell.Screen == OriginalScreen.CareerBriefing && reveal.Clock < 0.1 && audio.Begins == 4,
+                $"Back onto the briefing plays it afresh ({shell.Screen}, {reveal.Clock:0.00}s, begins {audio.Begins})");
+        }
+        finally
+        {
+            host.Deactivate();
+            Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible;
+        }
+
+        ctx.Check(audio.Ends == 2, $"Deactivate ends the narration playing ({audio.Ends})");
+    }
+
     // The Campaign row under the pointer, the empty profile screen, a typed name, Enter onto the cabin.
     private static void Roster(TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit,
         CampaignFeature campaign, CampaignProfileStore store, RecordingAudio audio)

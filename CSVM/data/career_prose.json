@@ -1,4 +1,66 @@
 {
+  "defences": {
+    "Ambush": {
+      "story": [
+        "Trouble at home, Captain: {raiders} have jumped our zeppelin where it rides at its mooring {place}. The hull can't slip away while it's tied up at {port}, and those gunners know it. Get your fighters up and drive them off before they open her like a tin of beans.",
+        "{crew} just came pounding down from the mooring mast at {port}, yelling that {raiders} are tearing into our airship {place}. That zeppelin is our home, our hangar and our livelihood. If you don't fly now, we'll be sweeping it up in pieces.",
+        "You can finish that coffee some other day, Captain. {raiders} are making gun runs on our zeppelin {place}, right where we moored it at {port}. A tied-up gasbag is the fattest target in the sky, so get to your cockpit and save that hull.",
+        "I've patched every seam on that airship, and I won't watch {raiders} shred it. They've struck {place}, while she sits helpless on her mooring at {port}. Take the fighters up and put yourself between those guns and our hull.",
+        "Hear that racket, Captain? That's our zeppelin taking lead {place}, because {raiders} have decided a moored ship at {port} is easy pickings. Launch now and teach them otherwise.",
+        "Somebody figured we'd be napping at {port}. {raiders} have pounced on our zeppelin {place}, and its mooring lines hold it as steady as a target at a county fair. {crew} is warming up your engine, so grab your goggles and go save the hull.",
+        "Bad news from the mooring, and it won't wait: {raiders} are swarming our airship {place}. They show no colours and send no word, but their guns make the meaning plain enough. Lose that hull at {port} and this gang is grounded for good, so fly, Captain.",
+        "Our zeppelin came to {port} for a quiet spell on the mooring mast, but {raiders} have other ideas. They're hammering the hull {place}, and she can't dodge so much as a spitball while she's tied fast. {crew} says your fighter is ready, so get up there and run them off."
+      ]
+    },
+    "Collectors": {
+      "story": [
+        "Captain, we missed the second payment, and our moneylender has stopped writing letters. Now {raiders} has been hired to take what we owe out of our hide, and its fliers are falling on our mooring at {port}. If they get the zeppelin, there's no gang left, so get your boots on and get up there.",
+        "Wake up, Captain, that racket over {port} is the bill coming due. Our moneylender has hired {raiders} to collect by force, and it is going straight for the zeppelin at her mooring. She's the only home and hangar we've got, so fly now or start looking for honest work.",
+        "I told you that second instalment wouldn't forget itself, Captain. The moneylender has put the matter in the hands of {raiders}, and those polite folks have just hit our mooring at {port}. {crew} is yelling that they mean to haul the zeppelin off whole. Lose her and we're finished, so I need you in that cockpit.",
+        "Our mooring at {port} is under attack, Captain, and this is no pirate raid. It's {raiders}, a private security outfit with a clean letterhead and loaded guns, hired because we came up short on our debt again. The zeppelin is what it came for. Get airborne before there's nothing left to defend.",
+        "{crew} just ran in white as a sail with the bad news, Captain. Seems our moneylender got tired of waiting on that second payment and hired {raiders} to repossess us the hard way. It has struck at {port}, right where the zeppelin rides at her mooring, and if she goes, the gang goes with her.",
+        "There's a kind of collector who knocks, Captain, and then there's {raiders}. It has come down on our mooring at {port} to seize the zeppelin against the instalment we missed, which makes two. Without her we're just a bunch of broke drifters in leather jackets. Take your plane up and change its mind.",
+        "Captain, the moneylender has quit asking nicely. Since we missed the second instalment, {raiders} has taken the job of collecting, and it has opened the proceedings with gunfire over {port}. That zeppelin is all that stands between this gang and the breadline, so you fly this minute.",
+        "Trouble at {port}, Captain, and it carries a signed contract. Our creditor has hired {raiders} to grab the zeppelin right off her mooring, and its people are already at it while {crew} scrambles to get your engine turning. We can argue about the money later. Right now, get up there and keep our ship ours."
+      ]
+    },
+    "Crossing": {
+      "story": [
+        "Bad news, captain: {raiders} have jumped our fighters out over the open sea, with no coast anywhere in sight. They struck on the crossing to {port}, and the zeppelin is not in this fight. Our fighters are meeting them alone, so get in your cockpit and fly.",
+        "You'd better pull your boots on, captain. Our fighters were making the long water crossing to {port} when {raiders} came tearing into them. There's nothing under those wings but deep ocean, and they need you up there now.",
+        "{crew} came running to me with the word, and I'm bringing it straight to you. Out on the empty sea along the way to {port}, {raiders} have pounced on our fighters. The zeppelin is out of this one, which leaves our people to face them alone unless you lead them.",
+        "I never trusted that stretch of blue water, captain, and now you see why. On the crossing to {port}, far from any shore, {raiders} have fallen on our fighters. They fly no colours and they answer to nobody, so don't count on talking your way past. Strap in and take the fight to them.",
+        "Captain, we've got trouble on the way to {port}. It's {raiders}, and they've caught our fighters over open ocean where there isn't so much as a rock to hide behind. The zeppelin won't be in this scrap, so it's wings against wings. Fly now, before they cut our formation to ribbons.",
+        "Somebody out there figured a lonely sea makes a fine place for an ambush. Now {raiders} are all over our fighters on the crossing to {port}, a long way from any land. You're the captain, and those pilots need you in the thick of it right away.",
+        "Drop that coffee, captain, because {raiders} have hit our fighters on the run to {port}. They picked their spot well, out on the wide water where no coast can be seen. {crew} says your machine is ready, so climb in and show them whose gang they tangled with.",
+        "The crossing to {port} just turned ugly. Our fighters are out over the deep, far from any coast, and {raiders} have jumped them. Whatever grudge or greed is driving that bunch, our fighters have to meet it without the zeppelin. Get airborne, captain, and lead them through."
+      ]
+    },
+    "Hunt": {
+      "story": [
+        "Wake up, Captain, because {raiders} has finally put a price on us and come to collect it at {port}. Fighters are strafing the mooring and a navy hull is closing in behind them, with our zeppelin hanging there like a prize hog. Get your crate in the air and keep them off the gasbag while we cast loose.",
+        "I always said our wanted posters would catch up with us, and now {raiders} is here to prove it. The law has hit our mooring at {port} with fighters overhead and a navy hull behind them. If the zeppelin burns, we've got no home left, so fly now, Captain.",
+        "That racket over {port} is {raiders} making its arrest the hard way. Their fighters are going for our zeppelin at the mooring, and a navy hull has come along to finish whatever the planes start. {crew} is working the lines, but those lines won't matter unless you get up there and fight.",
+        "Captain, {crew} just ran in yelling that the law is on us, and the kid isn't exaggerating. It's {raiders}, with fighters and a navy hull, falling on our mooring at {port}. They want the gang in irons and the zeppelin in pieces. Strap in and show them we don't come quietly.",
+        "They've found us. {raiders} has sent fighters and a navy hull to {port}, and they're hammering the mooring where our zeppelin sits tied up. She can't slip away with those guns on her, so you'd better take off and make them look somewhere else.",
+        "Remember all those jobs you swore nobody would trace back to us? Well, {raiders} traced them, and its fighters are tearing into our mooring at {port} while a navy hull closes in behind them. Get airborne, Captain, before our zeppelin becomes government property or a bonfire.",
+        "There's no talking our way out of this one, Captain. {raiders} has us down as wanted outlaws, and it has brought fighters and a navy hull to {port} to make that stick. Our zeppelin is still at the mooring, fat and helpless. Climb into your cockpit and cut us a way out.",
+        "Down at {port}, the mooring crew is diving for cover and {crew} is cussing a blue streak. The reason is {raiders}, which has come for our zeppelin with fighters in the sky and a navy hull behind them. Every moment you stand here gaping is a gift to them, so get flying."
+      ]
+    },
+    "Overland": {
+      "story": [
+        "Bad news, Captain: {raiders} have jumped our fighters {place} while they were making for {port}. The zeppelin isn't in this scrap, so our people are facing them alone. Get your boots on and get up there before those buzzards pick them apart!",
+        "Our fighters ran into trouble {place} on the trip to {port}. It's {raiders}, and their manners are about what you'd expect from folks who won't own a banner. The zeppelin can't lend a gun in this one, so I need you in the cockpit now.",
+        "Drop that coffee, Captain, because {crew} just came running with word from our fighters. Seems {raiders} are all over them {place}, right on the road to {port}. The zeppelin is out of this fight, and that leaves you as the one I'm sending.",
+        "You always said the run to {port} was too quiet to trust, and you called it. Now {raiders} have pounced on our fighters {place}. There's no zeppelin backing them in this brawl, so climb in and show those mongrels whose sky it is!",
+        "I've got your engine turning over, so listen while you buckle up. Our fighters were headed for {port} when {raiders} fell on them {place}. They're meeting that pack without the zeppelin, and they need their captain.",
+        "{place}, that's where {raiders} chose to spring their ambush on our fighters. The trip to {port} has turned into a regular dogfight, and the zeppelin has no part in it. Our fliers are on their own out there unless you get moving, Captain.",
+        "Here's the story, and it isn't pretty: {raiders} are tearing into our fighters {place}. Whoever they are, they picked the trip to {port} to try their luck against us. The zeppelin won't be in this one, so strap in and go teach them better!",
+        "{crew} says I shouldn't sugar it for you, so I won't. While our fighters were bound for {port}, {raiders} jumped them {place}. A gang that flies no colours won't stop to parley, and the zeppelin isn't in the fight to cover our people. Get airborne, Captain!"
+      ]
+    }
+  },
   "events": {
     "CameraPlane": {
       "story": [

@@ -12,7 +12,7 @@ namespace CSVM.Session.Career;
 /// <summary>
 /// A contract's story, read from the committed <c>CSVM/data/career_prose.json</c>, which
 /// <c>CSVM/data/career_prose.py</c> writes. A template per job and employer faction kind is the employer's pitch,
-/// a template per event kind the crew chief's. Faction names, faction epithets and port areas fill its slots. Every
+/// a template per event kind or base defence kind the crew chief's. Faction names, faction epithets and port areas fill its slots. Every
 /// pick is a draw on the contract's seed on <see cref="Stream"/>, so the board, the briefing and a reload read the same text.
 /// No other stream's draws move. A template whose slot this contract cannot fill is passed over.
 /// </summary>
@@ -77,7 +77,8 @@ public sealed partial class CareerProse
     }
 
     /// <summary>The board's story of <paramref name="contract"/>, its fee shown as <paramref name="fee"/>; null with no
-    /// template for its job and employer, or an event with none. An event's story names a crew member and the top rival gang.</summary>
+    /// template for its job and employer or its kind. An event's story names a crew member and the top rival gang. A base
+    /// defence's names the raiders and its port.</summary>
     public string? Story(CareerState state, Contract contract, int fee)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -93,6 +94,11 @@ public sealed partial class CareerProse
             }
 
             return Pick(contract.Seed, 0, Texts("events", kind.ToString(), "story"), slots);
+        }
+
+        if (contract.Job == JobType.Defence)
+        {
+            return Defence(state, contract);
         }
 
         return Pick(contract.Seed, 0, Texts("jobs", contract.Job.ToString(), KindOf(contract), "story"), slots);
@@ -181,6 +187,25 @@ public sealed partial class CareerProse
         }
 
         return slots;
+    }
+
+    // The crew chief's story of the pending base defence or ambush, by its kind: who raids, its port and where it strikes.
+    // An ambush's raiders fly no flag, as the slip's Target line says. A hunt with no law to send has no story.
+    private string? Defence(CareerState state, Contract contract)
+    {
+        var kind = state.Jobs.PendingDefenceKind;
+        var port = state.Jobs.PendingDefence ?? state.Voyage.Moored;
+        var slots = new Dictionary<string, string[]>(StringComparer.Ordinal) { ["port"] = new[] { port.Name } };
+        string? party = CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, contract.Seed);
+        Add(slots, "raiders", party != null ? Names(party) : kind is DefenceKind.Collectors or DefenceKind.Hunt ? Array.Empty<string>() : new[] { "raiders under no flag" });
+        Add(slots, "place", kind switch
+        {
+            DefenceKind.Crossing => Array.Empty<string>(),
+            DefenceKind.Overland => CareerPorts.PlaceOf(contract.Generated) is { } land ? new[] { "over " + land } : Array.Empty<string>(),
+            _ => Texts("ports", port.Id, "areas"),
+        });
+        Add(slots, "crew", state.Hands.Crew.Select(c => c.Name).ToArray());
+        return Pick(contract.Seed, 0, Texts("defences", kind.ToString(), "story"), slots);
     }
 
     private string[] Names(string? faction) => Texts("factions", faction, "names");

@@ -93,7 +93,9 @@ internal static class NetCoopCareerSuites
         + "career of its own; the guest flies the AI wingman's seat in that plane with its carried wear, and neither end "
         + "spawns that wingman; its damage and spent rounds reach the host as report words, its crash rolls no injury and "
         + "offers the zeppelin's spare, its pick is an ask the host grants, and both ends fly its seat in the spare; its "
-        + "kill claim downs an enemy the host credits to the spare, a second crash offers no second relaunch, the captain "
+        + "kill claim downs an enemy the host credits to the spare, a second crash offers no second relaunch and hands the "
+        + "guest's pane a spectator following the captain, whose move keys fly it free and whose target key locks it back "
+        + "on, sending nothing more than as long idle and changing neither sortie (#480; photographed for the user), the captain "
         + "then finds the spare gone, and the host's ending reaches the guest, whose two rows in the host's result carry "
         + "the damage, the rounds and the kill with no pilot")]
     internal static void ACoopCareerPatrol(TestContext ctx) =>
@@ -747,6 +749,7 @@ internal static class NetCoopCareerSuites
         Fly(ReportSteps, ends, doors);
         ctx.Check(rebuilt.Crashed && guest.Relaunch.Offered == null && host.Ending == null,
             $"the spare's crash offers no second relaunch and ends nothing (copy crashed {rebuilt.Crashed})");
+        FreeCamera(ctx, host, guest, hostEnd, guestEnd, relaunched, rebuilt, ends, doors);
         captain.Held = false;
         captain.DebugForceCrash();
         Fly(SettleSteps, ends, doors);
@@ -766,6 +769,89 @@ internal static class NetCoopCareerSuites
                   && result.Planes[0] is { Plane: 0, Crashed: true } && result.Planes[0].Pilot == seated.Seats[0].Pilot?.Id,
             $"and the guest's spare with its kill and no injury, both rows naming the guest (C23), beside the captain's own row ({result?.Planes.Count} row(s))");
         ctx.Note($"guest fold: zones [{string.Join(",", zones)}], rounds {rounds}, spare kills {second?.Kills}");
+    }
+
+    // #480: the guest down with its relaunch spent watches the captain. The move keys fly a free camera off it, and
+    // the target key locks back on. Its machine sends what it sends idle as long, and neither sortie moves.
+    private static void FreeCamera(TestContext ctx, CareerDirector host, CareerDirector guest, Ends hostEnd, Ends guestEnd,
+        FlightController wreck, FlightController copy, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var watchers = guestEnd.Session.SpectatorCameras;
+        var watcher = watchers.FirstOrDefault();
+        var captainCopy = guestEnd.Session.SeatRigs[0].Controller;
+        ctx.Check(watchers.Count == 1 && wreck.Spectating && watcher?.Follow != null && ReferenceEquals(watcher.Follow, captainCopy)
+                  && hostEnd.Session.SpectatorCameras.Count == 0 && !copy.Spectating,
+            $"the guest's last down hands its pane to a spectator following its copy of the captain, and nothing on the host ({watchers.Count} on the guest, {hostEnd.Session.SpectatorCameras.Count} on the host, following {watcher?.Follow?.Name} from {watcher?.Camera.GlobalPosition.DistanceTo(captainCopy?.GlobalPosition ?? Vector3.Zero):0} m)");
+        if (watcher == null || guestEnd.Session.Wire.Link is not { } link)
+        {
+            return;
+        }
+
+        // The spare's launch film handed the captain back flying; held again, it stays up for the camera to come back to.
+        hostEnd.Session.Rigs[0].Controller!.Held = true;
+        var keys = new HeldKeys();
+        watcher.KeysForTest = keys;
+        Shoot(ctx, guestEnd, "following");
+        string Sortie() => $"host ending {host.Ending}, guest ending {guest.Ending}, "
+            + $"host's row {(Report(host, 2) is { } r ? $"{r.Kills} kill(s), crashed {r.Crashed}, [{string.Join(",", r.ZoneDamage)}]" : "none")}, "
+            + $"guest's words {string.Join(",", guest.GangFlight.ReportWords().Select(w => $"{w.Key}={w.Value}"))}, "
+            + $"enemies up {host.Opposition.Enemies.Count(e => e.Aircraft.InPlay)}/{guest.Opposition.Enemies.Count(e => e.Aircraft.InPlay)}, "
+            + $"wreck {wreck.Crashed}/{wreck.ControlHold}, host's copy {copy.Crashed}, captain {hostEnd.Session.Rigs[0].Controller?.Crashed}/{captainCopy?.Crashed}"; int Watch(int steps)
+        {
+            int sent = link.Sent;
+            for (int i = 0; i < steps; i++)
+            {
+                FlyOnce(ends, doors);
+                watcher._Process(GameClock.FixedDt);
+            }
+
+            return link.Sent - sent;
+        }
+
+        // The control: two idle seconds of watching, then two with the back and up keys held, which keeps the captain in view.
+        int idle = Watch(BurstSteps * 2);
+        string before = Sortie();
+        var from = watcher.Camera.GlobalPosition;
+        keys.Down.Add((int)Key.S);
+        keys.Down.Add((int)Key.E);
+        int moving = Watch(BurstSteps * 2);
+        keys.Down.Clear();
+        float moved = watcher.Camera.GlobalPosition.DistanceTo(from);
+        ctx.Check(watcher.Follow == null && moved > MovedM * 20f,
+            $"the move keys free the camera, which flies {moved:0} m off the captain in two seconds (following {watcher.Follow?.Name ?? "nothing"})");
+        Shoot(ctx, guestEnd, "free");
+        string after = Sortie();
+        ctx.Check(before == after && moving == idle,
+            $"the free camera changes nothing in the sortie on either machine and sends nothing: {moving} payload(s) sent moving, {idle} idle ({before} | {after})");
+
+        watcher.PressLockForTest();
+        Watch(SettleSteps);
+        var eye = watcher.Camera.GlobalTransform;
+        float off = watcher.Follow is { } locked ? Mathf.RadToDeg((-eye.Basis.Z).AngleTo(locked.GlobalPosition - eye.Origin)) : 180f;
+        ctx.Check(watcher.Follow is FlightController { Crashed: false } && off < 1f,
+            $"the target key locks the camera back onto a plane still up, {watcher.Follow?.Name}, held centred ({off:0.0} deg off, crashed {(watcher.Follow as FlightController)?.Crashed})");
+        Shoot(ctx, guestEnd, "relocked");
+        ctx.Note($"guest's free camera: flew {moved:0} m, sent {moving} payload(s) moving and {idle} idle, relocked on {watcher.Follow?.Name}");
+    }
+
+    // The guest's own pane, drawn once into a PNG for the user. Headless draws nothing, and writes nothing.
+    private static void Shoot(TestContext ctx, Ends end, string name)
+    {
+        CareerSuites.Settle(end.Pane);
+        end.Pane.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+        RenderingServer.ForceDraw();
+        RenderingServer.ForceDraw();
+        var image = end.Pane.GetTexture()?.GetImage();
+        end.Pane.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+        if (image == null || image.IsEmpty())
+        {
+            return;
+        }
+
+        string png = System.IO.Path.Combine(ctx.ScratchDir, "net-coop-career", $"guest-{name}.png");
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+        image.SavePng(png);
+        ctx.Note($"the downed guest's camera, {name}: {png}");
     }
 
     // One job driven to its goal on the host: enemies down, a strike's dumps destroyed, a prize struck and boarded by the captain.
@@ -1003,5 +1089,21 @@ internal static class NetCoopCareerSuites
             ends[e].Session._PhysicsProcess(GameClock.FixedDt);
             doors[e].Step(GameClock.FixedDt);
         }
+    }
+
+    // The keys a suite holds down on one camera's keyboard half, and nothing else.
+    private sealed class HeldKeys : Bindings.IDeviceState
+    {
+        public HashSet<int> Down { get; } = new();
+
+        public bool IsKeyDown(Bindings.DeviceId device, int keyCode) => device == Bindings.DeviceId.Keyboard && Down.Contains(keyCode);
+
+        public bool IsButtonDown(Bindings.DeviceId device, int button) => false;
+
+        public bool IsMouseButtonDown(Bindings.DeviceId device, int button) => false;
+
+        public float AxisValue(Bindings.DeviceId device, int axis) => 0f;
+
+        public Bindings.HatDirection HatState(Bindings.DeviceId device, int hat) => Bindings.HatDirection.None;
     }
 }

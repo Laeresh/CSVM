@@ -68,7 +68,8 @@
     "career-ground-defence": "photographs the client's site and a raider for the user, which headless renders nothing of, so it writes no image there and every ground defence check passes",
     "career-crate-hook": "photographs the hooked crate under the plane for the user, which headless renders nothing of, so it writes no image there and every hook check passes",
     "career-worlds": "photographs each chapter's supply dump for the user, which headless renders nothing of, so it writes no image there and every world check passes",
-    "career-zeppelin-assault": "photographs the assault's target and a gang plane for the user, which headless renders nothing of, so it writes no image there and every assault check passes"
+    "career-zeppelin-assault": "photographs the assault's target and a gang plane for the user, which headless renders nothing of, so it writes no image there and every assault check passes",
+    "net-coop-career": "photographs the downed guest's pane following the captain and flown free for the user, which headless renders nothing of, so it writes no image there and every co-op check passes"
   },
   "headlessShaders": {
     "alpha-coverage-text": "switches graphics modes, and a switch makes texts for every shader key the process holds, so what it makes depends on the shard",

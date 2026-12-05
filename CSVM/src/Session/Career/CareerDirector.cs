@@ -309,6 +309,10 @@ public sealed class CareerDirector
     /// <summary>Rebuilds a network seat, its own or a copy, on a relaunch spare's build and fit: the session's swap.</summary>
     internal Func<int, CareerSeatSpec, FlightController?>? SwapSeat { get; set; }
 
+    /// <summary>Hands a guest's pane to the spectator camera at its last down: the session's <c>SpectateHandoff</c>.
+    /// It is local to this machine, so nothing it does reaches the wire.</summary>
+    internal Action<FlightController>? BeginSpectate { get; set; }
+
     private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
     // The seat a guest's machine flies, which its host gave it.
@@ -1486,12 +1490,13 @@ public sealed class CareerDirector
         Site.MarkWaypoint(_rigs);
     }
 
-    // A guest's last down: its wreck stays held, and its host hears the final report.
+    // A guest's last down: its wreck stays held, its pane watches the planes still up, and its host hears the final report.
     private void HoldDown()
     {
         if (_rigs.Count > 0 && _rigs[0].Controller is { } wreck)
         {
             wreck.ControlHold = FlightControlHold.All;
+            BeginSpectate?.Invoke(wreck);
         }
 
         SendReports(force: true);

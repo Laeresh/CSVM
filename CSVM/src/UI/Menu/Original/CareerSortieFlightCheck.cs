@@ -31,6 +31,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     /// <summary>A pick list's entry ahead of its index: a plane's index, or a pilot's place with no pilot first.</summary>
     public const string PickKeyPrefix = "LB_PICK_";
 
+    /// <summary>The chit's REARM beside BACK TO THE ROSTER, which buys what every flying seat's chosen loads lack (#462).</summary>
+    public const string RearmKey = "LB_REARM";
+
     /// <summary>BACK TO THE ROSTER under a lifted sheet.</summary>
     public const string RosterKey = "LB_ROSTER";
 
@@ -291,7 +294,15 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         }
         else if (OriginalWidgets.Indexed(row.Key, PilotKeyPrefix) is { } pilotSeat && pilotSeat < draft.Picks.Count && PilotLive(pilotSeat))
         {
-            Lift(FlightSheet.Pilots, pilotSeat, Math.Max(0, Pilots.FindIndex(p => p?.Id == draft.Picks[pilotSeat].Pilot)));
+            // A co-op guest's press on another wingman's seat asks its host for that seat (#482).
+            if (Router.Sortie.TakesSeat(pilotSeat))
+            {
+                Router.Sortie.AskSeat(pilotSeat);
+            }
+            else
+            {
+                Lift(FlightSheet.Pilots, pilotSeat, Math.Max(0, Pilots.FindIndex(p => p?.Id == draft.Picks[pilotSeat].Pilot)));
+            }
         }
         else if (Seat(row.Key, BoardButton.ChangePlane) is { } planeSeat && Spare && Router.Sortie.Edits(planeSeat))
         {
@@ -605,8 +616,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         : Router.Sortie.HostDraft is { } word ? word.Guests.FirstOrDefault(g => g.Seat == seat)?.Name
         : Router.Sortie.GuestAt(seat) is { } guest ? CareerSortieHost.GuestName(guest) : null;
 
-    // A wingman's pilot cell lifts its list on a host, and on a guest only its own seat's.
-    private bool PilotLive(int seat) => seat > 0 && (!Following || seat == Router.Sortie.OwnSeat);
+    // A wingman's pilot cell lifts its list on a host, and on a guest only its own seat's. A guest's press on a seat it
+    // may take asks for that seat.
+    private bool PilotLive(int seat) => seat > 0 && (!Following || seat == Router.Sortie.OwnSeat || Router.Sortie.TakesSeat(seat));
 
     // A co-op guest's READY in place of LAUNCH, CANCEL READY once it is Ready; live while the guest has a seat.
     private OriginalRow ReadyPlaque(int index) => CareerClipboard<FlightSheet>.Plaque(ReadyKey,
@@ -721,6 +733,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
                 actionWidth, LinePitch, ammo.Loadout.Pylons[_mount - CustomPlaneDef.GunSlots] != null, 0, null));
         }
 
+        if (!Following)
+        {
+            // REARM with the cost of what it buys, greyed while it buys nothing.
+            var buys = Router.Draft!.RearmLines(Router.Sortie.Edits).Where(l => l.Short == null).ToList();
+            rows.Add(CareerClipboard<FlightSheet>.Plaque(RearmKey, buys.Count > 0 ? "REARM " + CareerWords.Money(buys.Sum(l => l.Cost)) : "REARM", 0, 2, buys.Count > 0));
+        }
+
         rows.Add(CareerClipboard<FlightSheet>.Plaque(RosterKey, "BACK TO THE ROSTER", 1, 2, true));
     }
 
@@ -731,6 +750,11 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         if (row.Key == RosterKey)
         {
             Drop();
+        }
+        else if (row.Key == RearmKey && !Following)
+        {
+            Router.Draft!.Rearm(Router.Sortie.Edits);
+            ammo.Discard();
         }
         else if (row.Key == AllPylonsKey && _mount >= CustomPlaneDef.GunSlots)
         {
@@ -793,6 +817,17 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         if (ammo.Combo(_mount) is { } field)
         {
             ComposeHold(draft, ammo, field, MountY(mounts.Count) + HoldGap, layers);
+        }
+
+        if (!Following)
+        {
+            // REARM's refusal, else each line it cannot buy and why, on the foot line.
+            string foot = draft.State.Market.RearmRefusal ?? string.Join(". ", draft.RearmLines(Router.Sortie.Edits).Where(l => l.Short != null)
+                .Select(l => (l.Rounds is { } line ? CareerWords.RoundsName(Career, line) : Career.RocketLabel(l.Rocket!)) + ": " + l.Short));
+            layers.Lines.Add(new BoardLine(foot, CareerClipboard<FlightSheet>.WritingX, FootY, CareerClipboard<FlightSheet>.WritingWidth, DetailSize, BoardInk.Row, Colour: Alarm)
+            {
+                Height = FootRoom,
+            });
         }
     }
 

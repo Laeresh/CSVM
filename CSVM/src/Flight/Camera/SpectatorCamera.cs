@@ -140,6 +140,10 @@ public sealed partial class SpectatorCamera : Node
     /// pattern). Null, the default, is the real desktop.</summary>
     internal Input.MouseModeEnum? ModeForTest { get; set; }
 
+    /// <summary>The keyboard half's hardware while set, standing in for the desktop's key state, which
+    /// one process flying two machines shares. Null, the default, reads the real keyboard.</summary>
+    internal IDeviceState? KeysForTest { get; set; }
+
     // True while a text input owns keyboard focus (the picker's filter): the camera polls raw key
     // state, which bypasses GUI focus, so without this typing WASD would fly the camera.
     private bool KeyboardCaptured => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
@@ -270,7 +274,7 @@ public sealed partial class SpectatorCamera : Node
         // consistent tick.
         _keyState.Refresh();
         _padState.Refresh();
-        _keyActions.Poll(_keyState);
+        _keyActions.Poll(KeysForTest ?? _keyState);
         _padActions.Poll(_padState);
         // Locked onto a target: orbit it, unless the user asks to translate (WASD/QE / pad),
         // that releases the lock and this frame flies freely instead.

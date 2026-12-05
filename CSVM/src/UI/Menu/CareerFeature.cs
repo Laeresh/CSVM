@@ -178,10 +178,10 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Lets one day pass, for a gang with nothing better to do. Refused while raiders close
-    /// in or an event waits: the base defence is flown, and the event answered, before any day passes.</summary>
+    /// in, an event waits or raiders hold the trip: the defence is flown, and the event answered, before a day passes.</summary>
     public bool Wait() => Change(c =>
     {
-        if (c.Jobs.PendingDefence != null || c.Jobs.PendingEvent != null)
+        if (c.Jobs.PendingDefence != null || c.Jobs.PendingEvent != null || c.Voyage.Held != null)
         {
             return false;
         }
@@ -207,6 +207,9 @@ public sealed class CareerFeature : IMenuFeature
 
         return trip;
     }
+
+    /// <summary>CONTINUE TRAVEL, as <see cref="CareerState.ContinueTravel"/> rules.</summary>
+    public bool ContinueTravel() => Change(c => c.ContinueTravel());
 
     /// <summary>Sets the moored shipyard raising <paramref name="module"/> a level, as <see cref="Zeppelin.Upgrade"/> rules.</summary>
     public bool Upgrade(ZeppelinModule module) => Change(c => c.Zeppelin.Upgrade(module));
@@ -372,6 +375,9 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
     public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
+
+    /// <summary>Buys <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.BuyCargo"/> rules.</summary>
+    public bool BuyCargo(GoodsKind kind, int count) => Change(c => c.Market.BuyCargo(kind, count));
 
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
     public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));

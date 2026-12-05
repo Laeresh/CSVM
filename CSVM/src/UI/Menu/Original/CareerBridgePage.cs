@@ -49,7 +49,7 @@ internal sealed class CareerBridgePage : CareerActionPage
                 Career.Wait();
                 AskEvent();
                 break;
-            case SkipKey when FightRaiders():
+            case SkipKey when FightRaiders() || Career.ContinueTravel():
                 break;
             case SkipKey:
                 Career.SkipToNextEvent();

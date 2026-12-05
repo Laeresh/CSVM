@@ -917,6 +917,16 @@ internal static class CareerSuites
         }
     }
 
+    // A suite never reaches the frame's transform flush, so every pose a render reads is pushed first.
+    internal static void Settle(Node node)
+    {
+        (node as Node3D)?.ForceUpdateTransform();
+        foreach (var child in node.GetChildren())
+        {
+            Settle(child);
+        }
+    }
+
     [Suite("career-escort",
         "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): M01's cargozep1, deactivated in its record, is woken, "
         + "shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
@@ -2267,16 +2277,6 @@ internal static class CareerSuites
         finally
         {
             view.Free();
-        }
-    }
-
-    // A suite never reaches the frame's transform flush, so every pose a render reads is pushed first.
-    private static void Settle(Node node)
-    {
-        (node as Node3D)?.ForceUpdateTransform();
-        foreach (var child in node.GetChildren())
-        {
-            Settle(child);
         }
     }
 

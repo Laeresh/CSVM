@@ -271,8 +271,9 @@ public static class CareerCoop
             g.GetProperty("refusal").GetString())).ToList(), Int(o, "legends")));
 
     /// <summary>A co-op guest's pick for its seat as one line of JSON, its <paramref name="count"/> telling the host a new
-    /// one from a repeat (phase 6 C23).</summary>
-    public static string WriteGuestPick(int count, SeatPick pick)
+    /// one from a repeat (phase 6 C23). The <paramref name="ask"/> is the seat the guest last asked to fly, with its own count
+    /// (#482). It rides on every later pick, so a newer pick never hides it.</summary>
+    public static string WriteGuestPick(int count, SeatPick pick, (int Count, int Seat)? ask = null)
     {
         ArgumentNullException.ThrowIfNull(pick);
         return Json(w =>
@@ -281,13 +282,17 @@ public static class CareerCoop
             w.WriteNumber("count", count);
             w.WritePropertyName("pick");
             WritePick(w, pick);
+            WriteInt(w, "asks", ask?.Count);
+            WriteInt(w, "seat", ask?.Seat);
             w.WriteEndObject();
         });
     }
 
-    /// <summary>The pick <see cref="WriteGuestPick"/> wrote, or null for text that is not one.</summary>
-    public static (int Count, SeatPick Pick)? ReadGuestPick(string json) =>
-        Parse(json, o => (o.GetProperty("count").GetInt32(), ReadPick(o.GetProperty("pick"))));
+    /// <summary>The pick <see cref="WriteGuestPick"/> wrote, or null for text that is not one. A pick with no ask, as a
+    /// build before #482 sends, reads with a null <c>Ask</c>.</summary>
+    public static (int Count, SeatPick Pick, (int Count, int Seat)? Ask)? ReadGuestPick(string json) =>
+        Parse(json, o => (o.GetProperty("count").GetInt32(), ReadPick(o.GetProperty("pick")),
+            Int(o, "asks") is { } asks && Int(o, "seat") is { } seat ? (asks, seat) : ((int, int)?)null));
 
     /// <summary><paramref name="word"/> as one line of JSON: each line an array, a flight line's guest after its text.</summary>
     public static string WriteDebrief(CareerDebriefWord word)

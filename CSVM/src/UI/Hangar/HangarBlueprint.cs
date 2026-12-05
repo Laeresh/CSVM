@@ -114,9 +114,10 @@ public static class HangarBlueprint
     private static bool _landed;
     private static (TextureArchive Textures, SceneBuilder? RocketScene, GameZNode? Rocket)? _parts;
 
-    /// <summary><paramref name="pose"/>'s blueprint, or null until it is rendered; a miss asks for it.</summary>
+    /// <summary><paramref name="pose"/>'s blueprint whatever its paint, or null until it is rendered; a miss asks for it.</summary>
     public static Blueprint? For(HangarPreviewPose pose)
     {
+        pose = Unpainted(pose);
         lock (Drawn)
         {
             if (Drawn.TryGetValue(pose, out var shot))
@@ -260,9 +261,13 @@ public static class HangarBlueprint
     {
         lock (Drawn)
         {
-            Drawn[pose] = blueprint;
+            Drawn[Unpainted(pose)] = blueprint;
         }
     }
+
+    // The drawing reads no paint, so a repaint keeps its picture rather than the page's stand-in until a render lands.
+    private static HangarPreviewPose Unpainted(HangarPreviewPose pose) =>
+        pose with { Pattern = 0, Colour1 = default, Colour2 = default, Colour3 = default, NoseDecal = 0, TailDecal = 0, WingDecal = 0 };
 
     // The plane built and drawn once in a viewport of its own, as ModPlaneArt renders a mod's pictures.
     private static Blueprint? Render(Node host, GameData data, HangarPreviewPose pose)
