@@ -116,6 +116,10 @@ public sealed class AiRocketeer
     /// or Instant Action AI; they keep the decoded launch gates (docs/org/aiPilot/aiWeapons.md).</summary>
     public bool IsBotSeat;
 
+    /// <summary>A floor on a <c>DAMAGES_ZEPPELIN</c> pylon's band, metres, over whatever window it flies;
+    /// 0 for none. Remake-only: a career raider's, so its torpedo flies long enough to be shot down.</summary>
+    public float GasbagMinRangeM;
+
     private readonly Func<float> _roll;
     private readonly Dictionary<int, float> _slotLockouts = new();
     private readonly List<int> _slotKeys = new(); // Tick's reused copy of the keys it writes through
@@ -310,6 +314,8 @@ public sealed class AiRocketeer
             if (_slotLockouts.TryGetValue(p.Index, out float slotLockout) && slotLockout > 0f)
                 continue;
             float minRange = !WingmanRule && p.MinRangeM > 0f ? p.MinRangeM : MinRangeM;
+            if (p.DamagesZeppelin)
+                minRange = Mathf.Max(minRange, GasbagMinRangeM);
             float maxRange = !WingmanRule && p.MaxRangeM > 0f ? p.MaxRangeM : MaxRangeM;
             float sep2 = p.MountPos.DistanceSquaredTo(targetPos);
             if (sep2 < minRange * minRange || sep2 > maxRange * maxRange)
