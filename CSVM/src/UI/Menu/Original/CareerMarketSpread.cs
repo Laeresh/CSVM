@@ -184,11 +184,6 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
                 int count = press.Shift ? CareerMarketContent.Ten : 1;
                 Trade(state, item, buy: cell > 0, count);
             }
-            else if (!press.Pointer)
-            {
-                // A key or a pad goes on to the buttons, BUY where it is live.
-                Chrome.Host.FocusKey(CareerMarketContent.BuyCount(state, item, 1) > 0 || item.Held == 0 ? BuyKey : SellKey);
-            }
 
             return;
         }
@@ -216,21 +211,25 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
         // A button greys once nothing more trades, so a key or a pad goes back to the line.
         if (!press.Pointer && (row.Key is BuyAllKey or SellAllKey || !Live(state, row.Key == BuyKey)))
         {
-            FocusPick(state);
+            FocusPick();
         }
     }
 
-    /// <summary>Back on a button returns to the picked line; elsewhere it is the router's, which closes the log.</summary>
-    public override bool Back()
+    /// <summary>The picked line's row.</summary>
+    public override string? PickKey()
     {
-        if (Career.Current is not { } state || Chrome.Host.FocusedKey is not (BuyKey or BuyAllKey or SellKey or SellAllKey))
+        var items = Career.Current is { } state ? Items(state) : new();
+        if (Pick(items) is not { } pick)
         {
-            return false;
+            return null;
         }
 
-        FocusPick(state);
-        return true;
+        _table.Reveal(pick, items.Count, RowPitch);
+        return ItemRowPrefix + pick.ToString(CultureInfo.InvariantCulture);
     }
+
+    /// <summary>BUY, then SELL.</summary>
+    public override IEnumerable<string> PickActions() => new[] { BuyKey, SellKey };
 
     /// <summary>The filter tabs, THE MARKET's table under its column heads; the pick's name, text, figures, facts and the
     /// port's lines on the right.</summary>
@@ -459,13 +458,11 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
     }
 
     // The picked line's row, scrolled into view, takes the focus.
-    private void FocusPick(CareerState state)
+    private void FocusPick()
     {
-        var items = Items(state);
-        if (Pick(items) is { } pick)
+        if (PickKey() is { } pick)
         {
-            _table.Reveal(pick, items.Count, RowPitch);
-            Chrome.Host.FocusKey(ItemRowPrefix + pick.ToString(CultureInfo.InvariantCulture));
+            Chrome.Host.FocusKey(pick);
         }
     }
 

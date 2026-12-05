@@ -170,7 +170,7 @@ internal sealed class CareerPoseAid
                 break;
             case "reputation":
                 // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
-                // The hated nation's row is focused, so its tag shows its ports refuse a mooring.
+                // The hated nation's row is scrolled into view and focused, its facts saying its ports refuse a mooring.
                 (state.Notoriety.Heat, state.Notoriety.Fame, state.Notoriety.HeatRegion) = (80, 14, CareerRegion.Northwest);
                 string nation = CareerPorts.All[1].Nation;
                 state.Standing.Change(nation, -70);
@@ -186,6 +186,7 @@ internal sealed class CareerPoseAid
                 }
 
                 _host.Open(OriginalScreen.CareerReputation);
+                _router.RevealStanding(nation);
                 _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
                 break;
             case "briefing-prose":
@@ -356,13 +357,13 @@ internal sealed class CareerPoseAid
                 break;
             case "crew":
             case "crew-scrolled":
-                // Every kind of line. The starting pilot has a trait and just the experience to raise
-                // its lowest skill. A badly hurt pilot has two traits. The week's pool is whole.
+                // Every kind of line. The starting pilot has a trait, a crash and just the experience to raise
+                // its lowest skill. A badly hurt pilot has two traits and two crashes. The week's pool is whole.
                 var pilot = state.Hands.Crew.First(c => c.IsPilot);
                 int lowest = CareerCrewContent.Skills.Min(s => pilot[s]);
-                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, PilotTraits.Gunslinger);
+                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Crashes, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, 1, PilotTraits.Gunslinger);
                 var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
-                (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Traits) = (15, 3, 1, PilotTraits.Careful | PilotTraits.Hothead);
+                (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Crashes, hurt.Traits) = (15, 3, 1, 2, PilotTraits.Careful | PilotTraits.Hothead);
                 (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
                 _host.Open(OriginalScreen.CareerCrew);
 

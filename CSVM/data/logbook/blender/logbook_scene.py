@@ -38,10 +38,27 @@ SLOTS = ["table", "log_board_left", "log_board_right", "page_left", "page_right"
 FRAMED = {"spine": 2, "port_pin": 4, "slot_pin": 2, "zeppelin_highlight": 9}
 
 # The strips: one rig posed for each frame and rendered apart, its frames laid left to right as a framed slot's.
-# Frame k of n poses the motion (k + 1) / (n + 1) of the way, so the board's still art stands for both ends. A strip that holds its end
-# poses (k + 1) / n instead: its last frame is the end, which the board keeps showing (the turned-up sheet over the clip).
+# Frame k of n is the pose at (k + 1) / (n + 1) of the motion's time, eased by the strip's CSS cubic-bezier
+# (LogbookMotion's), so the board's still art stands for both ends and the game plays the frames evenly in time.
+# A strip that holds its end uses (k + 1) / n instead: its last frame is the end, which the board keeps showing (the
+# turned-up sheet over the clip).
 STRIPS = {"log_open", "leaf_turn", "sheet_flip"}
 HOLDS_END = {"sheet_flip"}
+EASE = {"log_open": (0.45, 0.0, 0.2, 1.0), "leaf_turn": (0.42, 0.0, 0.58, 1.0), "sheet_flip": (0.42, 0.0, 0.58, 1.0)}
+
+
+def eased(p, x1, y1, x2, y2):
+    """CSS's cubic-bezier at p, as LogbookMotion.Ease solves it: the curve's parameter whose x is p, by halving."""
+    if p <= 0.0 or p >= 1.0:
+        return min(1.0, max(0.0, p))
+
+    def at(t, a, b):
+        return 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t
+    low, high = 0.0, 1.0
+    for _ in range(24):
+        mid = (low + high) / 2
+        low, high = (mid, high) if at(mid, x1, x2) < p else (low, mid)
+    return at((low + high) / 2, y1, y2)
 
 # Strips seen in perspective from CAMERA_HEIGHT px over (x, y): the table's plane maps as the still art's
 # orthographic view does, and whatever rises from it looms toward the eye.
@@ -1472,7 +1489,7 @@ def build_sheet_flip(c, o):
     steps = 400
 
     def pose(share):
-        # Past upright the sheet is mostly above the frame, so the frames gather where it rises.
+        # Past upright the sheet is mostly above the frame, so it lingers where it rises and hurries over the top.
         theta = FLIP_END * share ** 1.6
         lag = FLIP_LAG * math.sin(theta)
         # The sheet's line from the clip's foot toward its own foot, down the screen at rest, each step turned up theta.
@@ -1749,7 +1766,7 @@ def main():
         parts = []
         for k, child in enumerate(shots):
             if poser:
-                poser((k + 1) / (frames if name in HOLDS_END else frames + 1))
+                poser(eased((k + 1) / (frames if name in HOLDS_END else frames + 1), *EASE[name]))
             for other in shots if not poser else []:
                 if other is not None:
                     other.hide_render = other is not child

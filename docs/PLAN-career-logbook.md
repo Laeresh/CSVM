@@ -140,6 +140,21 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 53. ☐ The opening and the page turn as frame strips
 54. ☐ At-the-controls batch
 
+### Wave F, the first E54 run's fixes
+
+61. ☑ The new-gang logbook's frame rate
+62. ☑ The Chart on a pad, and the travel pin
+63. ☑ The port tag: skulls, a crane, day or days
+64. ☑ Region and nation names on the chart
+65. ☑ The moored note: FLY, standing orders, an ambush's raid
+66. ☑ Smoother strips: more frames
+67. ☐ CREW: crashes in the statistics, a tooltip on traits
+68. ☐ Refit: the leave dialog and the paint page
+69. ☑ B or Esc on the Chart asks, then returns to the roster shelf
+70. ☑ The pad rule: A on a list focuses the page's action, B returns
+71. ☑ STANDING without tooltips, LEDGER summed and plain
+72. ☑ The briefing names its objectives, employer and target
+
 ## Dependency and parallelism notes
 
 #429's page split is on the career branch. A1 blocks A2, and A2 blocks
@@ -3883,7 +3898,8 @@ themselves, and the gameplay of career phases 2 to 5, whose at-the-controls batc
 
 **Evidence (confidence: lead-only).** The checks owed by decisions 3 and 11 and by E52 and E53, and
 the batches of PLAN-career-zeppelin-travel D31, PLAN-career-living-sky D31,
-PLAN-career-wingmen-market D32 and PLAN-career-full-board D31. Those plans are closed; a step cites
+PLAN-career-wingmen-market D32 and PLAN-career-full-board D31, and the sortie features of
+PLAN-career-sorties, which had no batch of its own. Those plans are closed; a step cites
 their items by short name and item ("zeppelin-travel B13"), and this plan's as "logbook C37".
 
 **Approach.** One career on the career branch's build, started fresh from the CAREER door in a 16:9
@@ -3958,8 +3974,10 @@ reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or
 12. **A far sortie and the other worlds** (zeppelin-travel B11, B12). Fly a contract far from the
     mooring: it starts at the flight's start, with no hookup and no ferry fee. Moor at La Push
     (C1B), Astoria (C1C) or Catalina (C2B): the board offers no strike or ground defence. Strike a
-    target on C1, C2, C4 and C5 and judge the stand-in ground targets (C1's military building,
-    C2's grass hut, C4's rail switch house, C5's generators).
+    target on C1, C2, C4 and C5 and judge our own supply dump (sorties D31): a fenced pen of crate
+    stacks and tents, standing on clear ground off rails, roads and water, inside a city block on
+    C5, its flak beside it. A strike may name several sites (sorties A1): each one's dump down
+    is its own objective, and the briefing pins them all.
 13. **Every job type** (full-board A3 to A6, B11 to B19; living-sky A9; loop B12). Enemies fly
     their faction's airframes (Black Hat's Hoplites, Brigands, Warhawks). Over the run fly a patrol, a
     strike, a bounty (the rolled ace; the debrief names his fate), a duel (the captain alone), a
@@ -3970,11 +3988,28 @@ reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or
     objective met and paid. The prizes: crates in the cargo hold, sold one or ALL on MARKET SELL; a
     found plane's SELL IT and KEEP IT on AIRCRAFT SELL, with a full deck once; a captured
     zeppelin's SELL and RANSOM on ZEPPELIN; captives into the brig (step 19).
+    The sortie plan's work, on the same run or a seed launch where the board is slow to offer it:
+    - a patrol flown along waypoints (sorties A2, `--career-seed=179`): each waypoint stamped in
+      turn, the enemy met in groups along the legs;
+    - a recon (sorties B11, `--career-seed=63`): pass each checkpoint under its ceiling, then take
+      the whole flight 2 km clear; a pass above the ceiling counts nothing;
+    - a smuggling run from a broker (sorties B12, `--career-seed=399`): stay under 120 m through
+      every checkpoint against the clock; climb over for 3 s once to raise an alert, see the
+      patrol wake and hunt, and the debrief pay 80 %;
+    - a nation's contract against a rival nation (sorties F51, `--career-seed=360`): the Kingdom of
+      Hawaii against the British, flown by British planes in their livery; STANDING moves both;
+    - the crate hook (sorties D31, `--career-seed=2198`): fly level past the loose crate by the
+      dump, hook it, carry it home under the plane, and find it in the cargo hold;
+    - the glidebomb (sorties E41): buy it on MARKET's rocket shelf, fit it to a pylon at REFIT,
+      and drop it from level flight on a dump. Judge the fall, the whistle and the burst.
 14. **The base defence, won and lost** (zeppelin-travel B15, A5). FIGHT THE RAIDERS from step 2's
     ambush. Do the torpedo raiders go for the gas bags often enough to threaten the hull, and do
     the broadside's volleys and the gunner's aim read? Win once: salvage, no fee, the cells
     wrecked if a gas bag fell. Lose once: the debrief's plunder and wrecked cells, LEDGER's plunder
     line, ZEPPELIN's REPAIR AT YARD and QUEUE FOR MECHANIC rows, slower trips.
+    Travel until an ambush rolls on the way (sorties C21, C22): a trip to or from a Hawaii port is
+    fought over open sea, and an ambush elsewhere over the region's generated ground. The briefing
+    reads "Ambush", there is no hull, the flight starts in the air, and the captain down loses it.
 15. **The broker** (zeppelin-travel A6). In a week a port has a broker, MARKET's right page names
     it, and a salvaged stock sells on MARKET SELL at the broker's rate.
 16. **STANDING, heat, fame and No questions** (living-sky A2, A3, C21). Fly for one faction and
@@ -4018,5 +4053,517 @@ reaches slowly (a traitor, heat 100, a missed instalment); a throwaway career or
 **Verify.** Each step's verdict is recorded in this item's Landed text; a failed step becomes a fix
 or an issue.
 
+**Verdicts.** Steps 1 to 7 are flown. Wave F holds the fixes and is worked before steps 8 to 27.
+
+1. The new-gang logbook runs at a low frame rate (F61). The rest passes.
+2. The Chart: no port can be picked on a pad, and the travel pin does not close on a click off a port
+   or on B (F62); ports draw under the state lines (F62); the tag wants skulls for threat and a
+   crane for the shipyard on one line, and "day" or "days" (F63); the Region line goes once the
+   names are on the map (F64). The moored note wants a FLY button once a contract is accepted,
+   standing orders opening CONTRACTS, and an ambush's raid on the right page (F65). An ambush should
+   strike during the trip, not on arrival (#501). The rest passes.
+3. The motion wants more frames: it does not look smooth at 60 fps (F66). The rest passes.
+4. Passes.
+5. CREW wants crashes in the pilots' statistics and a tooltip on traits (F67). The rest passes.
+6. Planes are cheap against the fees: a trader's markup (#503).
+7. The refit wants a dialog on leaving with the fit changed, and a paint page like the original's
+   (F68).
+
+Notes beside the steps: a new chart map (#505); B or Esc on the Chart (F69); abandoning a contract
+costs standing (#504); the pause menu's sound (#506); ambush rules (#502); the pad rule on list
+pages (F70); STANDING's tooltips and LEDGER (F71); rivals beyond the gangs (#507); prose for
+ambushes (#508); the briefing lacks its objectives, employer and target (F72).
+
 **⚠ Traps.** A symptom seen in the run is evidence about the build that was running; check which
 worktree the user launched before filing anything.
+
+# Wave F, the first E54 run's fixes
+
+The user's verdicts on E54 steps 1 to 7. Every item is landed before E54 continues at step 8, and
+each item's look is judged at the controls in E54's remaining run. Evidence for every item is the
+user's verdict (lead-only); an item's code paths are found when it starts.
+
+## F61 ☑ The new-gang logbook's frame rate
+
+**Landed.** The roster shelf read every save on the disk several times a frame. `CareerFeature.Careers`
+listed the gangs through `CareerStore.List`, which deserialises each save to learn its name, and the
+shelf asked for it in `BuildRows`, twice in `Compose` and, on the blank log, twice more through
+`NameRefusal` (START's enabled state and the refusal line). `Careers` is now read once and dropped on a
+save, a delete or a `Close`, as `IsFinished` already was. A player's own saves are larger than the
+pose aid's fresh ones, so their shelf ran slower than the table below shows.
+
+Measured through `RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --no-det --perf --no-vsync --frames=400` (the blank log's before run 600), the
+mean of every 60-frame `[perf] window` after the first two, uncapped, on the pose aid's scratch store:
+
+| Screen | Pose | Before: frame / script pass | After: frame / script pass |
+|---|---|---|---|
+| The roster shelf | `roster-shelf` | 35.5 ms (28 fps) / 32.8 ms | 0.70 ms / 0.28 ms |
+| The blank log, naming the gang | `roster-blank` | 86.1 ms (12 fps) / 79.8 ms | 0.82 ms / 0.28 ms |
+| An existing gang's Chart (the control) | `chart` | 3.45 ms / 0.58 ms | 4.79 ms / 0.76 ms (unchanged code, load noise) |
+
+The blank log opens on the shelf with no strip, so no strip decode is in it, and START's arrival on
+the Chart is the flat hub motion. The other suspects are ruled out by the after column: with the store
+reads gone, the board's compose, the caret and the scene behind the book cost under 0.3 ms of script a
+frame.
+
+The first spread opened in a session also stalled once, on the frame the `log_open` strip starts: the
+board decoded the strip on its first draw (70 to 100 ms; F66 doubled it), with the open log's right
+board and page beside it (about 20 ms). The upload after a decode costs 1 to 3 ms, so the whole stall
+is the decode. A preload on the main thread would have put that stall on the shelf's first frames, so
+the art decodes on a worker instead. `ComposedBoardView.Warm(path)` starts a loose file's decode on a
+worker on its first call and uploads it on a later call once the decode is done. `Load` takes a decode
+still running and waits for it. A part view now reads its board's file textures, since the strip is
+drawn by a part and a part's own cache would have missed the warmed one. `OriginalPresentation` warms
+`OriginalLogbookScreen.WarmArt` while a career screen shows, one upload a frame: the three strips, the
+open log's two boards and its two pages. The warm-up starts on the roster shelf, and again on the first
+career screen after a flight, when the view is new.
+
+Measured per frame on `career:contracts-taken` (the same probe, 600 frames), two runs each on one build
+with the warm-up switched off by a temporary switch and on. A pose starts the warm-up and the opening
+together, so its uploads land in the log's flight; in play they land on the shelf.
+
+| Frame | Warm-up off | Warm-up on |
+|---|---|---|
+| The strip's first frame | 138.4 ms and 105.2 ms | 23.0 ms and 15.7 ms at worst near it, its loads 0 |
+| The landing (the left board and page) | 83.5 ms and 24.8 ms | under 8 ms, its loads 0 (one earlier warmed run showed a 97 ms frame there with no load, on a machine under other agents' load) |
+| The frames the warm-up uploads on | | one file each, 0.2 to 3.5 ms of upload |
+
+On `career:roster-shelf` the seven uploads land on the shelf's frames 1 to 10 at 0.2 to 3.1 ms each.
+The shelf's own first frames (its wall and shelf art, 20 to 45 ms) cost the same with the warm-up off.
+Both opening runs, warmed or not, also show one frame of about 35 ms about 0.6 s in, which no file
+load explains; it is left as found. Files: `CSVM/src/UI/Menu/CareerFeature.cs`,
+`CSVM/src/UI/Boards/ComposedBoardView.cs` (`Warm`, `LooseImage`, the parts' shared cache),
+`CSVM/src/UI/Menu/Original/OriginalPresentation.cs`, `OriginalLogbookScreen.cs` (`WarmArt`),
+`CareerLogbookChrome.cs` (`ArtPath`), `CSVM.Tests/CareerFeatureTests.cs`,
+`CSVM.Tests/OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** Opening a blank log and naming a new gang runs at the game's normal frame rate.
+
+**Evidence (confidence: lead-only).** E54 step 1: "New gang logbook is running at low fps".
+
+**Approach.** Measure the frame time on the roster shelf, the blank log's opening and the naming
+page (the frame instruments, a `--frames` probe), find what costs it (a strip's texture upload, a
+per-frame text layout, the scene behind the book) and fix that.
+
+**Verify.** The measured frame time on those screens before and after, and the user at the controls.
+
+## F62 ☑ The Chart on a pad, and the travel pin
+
+**Landed.** Each port's row names its neighbour each way (`OriginalRow.LeftTo`/`RightTo`, new beside
+`UpTo`/`DownTo`, which `OriginalFocus.Step` takes first): `CareerChartPage.Toward` picks the nearest
+pin that way, the distance across the press counting double and no pin further across than twice its
+distance along. A press toward no port is the spatial walk's, so the cursor leaves the map at its edges
+(east of Manhattan, for one). The stick walks the same way, since it sends the same moves. The focused
+pin wears a red ring (the focus box's grey is lost on the nations' tints; orchestrator default, open to
+the user). A on a pin opens its tag with TRAVEL under the cursor where the trip can go, so A then A
+travels. B (Esc on the keyboard), a click on no row, or a press on any other row of the Chart but
+TRAVEL closes the tag (`Unpick`, through `CareerLogbookPage.Back`/`ClickOff`); B leaves the cursor on
+the port. With no tag open B leaves the career as before (F69 changes that). The cities are now a page
+laid over the map in `MapSheets.Compose`, so no nation's outline crosses one; the zeppelin stays in the
+map's own layers. `--menu=career:chart-cursor` poses Hollywood's tag closed by B, the cursor on its
+pin. Files: `CareerChartPage.cs`, `MapSheets.cs`, `OriginalShell.cs` (`OriginalRow`),
+`OriginalFocus.cs`, `OriginalLogbookScreen.cs` (the pose), `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** A pad picks ports on the Chart. The travel pin closes on a click anywhere that is not a
+port, and on B. Ports draw above the state lines.
+
+**Evidence (confidence: lead-only).** E54 step 2.
+
+**Approach.** Give the Chart a port cursor the d-pad and stick move between ports (nearest port in
+the pressed direction), A opening its pin. Close the pin on a click off every port and on B or Esc.
+Draw the port layer after the state lines.
+
+**Verify.** A logbook test walks the ports by direction and closes the pin both ways; the user at the
+controls.
+
+## F63 ☑ The port tag: skulls, a crane, day or days
+
+**Landed.** The tag's line under the name is left blank (`CareerMapContent.MarksLine`) and the card
+draws its marks on it (`CareerChartPage.ComposeMarks` over `CareerMapContent.Marks`): a skull per
+point of the region's threat floor, then a crane at a shipyard port, as vector strokes in the
+logbook's ink with the eyes and teeth cut back in the card's paper, so they turn with the card. No art
+file (orchestrator default, open to the user). The trip reads "1 day" or "N days"
+(`CareerWords.Days`), on the tag and in the moored note's "N days passed on the way". Files:
+`CareerMapContent.cs`, `CareerChartPage.cs`, `CareerWords.cs`, `CareerLogbookChrome.cs`
+(`TagLine`), `OriginalLogbookTests.cs`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** The tag shows threat as skull icons and the shipyard as a crane icon, on one line, and the
+trip's length reads "1 day" or "N days".
+
+**Evidence (confidence: lead-only).** E54 step 2.
+
+**Approach.** Skull and crane glyphs in the logbook's ink, one skull per threat point, the crane
+only at a shipyard port; the day count's word follows the number.
+
+**Verify.** A test of the tag's line for threat 1 and 5, a shipyard and not, 1 day and 3 days; the
+user judges the icons.
+
+## F64 ☑ Region and nation names on the chart
+
+**Landed.** `MapSheets` writes every nation's name at the middle of its fill (the widest run on the
+row through its centre of area, sized to that run between 8 and 12 and kept inside the window) and
+each region's name in bold capitals under its ports' lowest city. The regions' names are placed
+first, then the nations' from the largest, each moved a line down or up off the names already placed.
+They are in the map's own layers, over the borders and under the cities, so the sortie sheet and the
+refit's table carry them too. The tag's Region line is gone. The current chart had no nation tooltip
+on a port to remove. Sizes, the region's place under its cities and the nudge are orchestrator
+defaults, open to the user; #505 redraws the map. Files: `MapSheets.cs`, `CareerMapContent.cs`,
+`OriginalLogbookTests.cs`, `docs/architecture/UI.md`, `docs/architecture.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** Each region's and nation's name is written on the Chart, and the tag's Region line and the
+ports' nation tooltips go.
+
+**Evidence (confidence: lead-only).** E54 step 2 and its note 1. The new chart map itself is #505;
+this item writes the names on the current chart.
+
+**Approach.** Place each name at its region's or nation's middle in the chart's lettering, sized to
+read at the Chart's zoom.
+
+**Verify.** A capture of the Chart for the user; a test that the tag no longer carries the Region
+line.
+
+## F65 ☑ The moored note: FLY, standing orders, an ambush's raid
+
+**Landed.** While a board contract is taken, FLY stands under the skip row on the Chart (`CareerBridgePage.FlyKey`),
+greyed while `Jobs.CanFlyContract` is false, and opens the contract's briefing through the same call as CONTRACTS' FLY.
+A taken base defence or event sortie shows no FLY: FIGHT THE RAIDERS and FLY THE EVENT fly those. The standing-orders telegram is a row
+(`CareerChartPage.OrdersKey`) drawn only as its focus mark, as the coming events' note is; a click or A on it opens
+CONTRACTS. A raid closing in (`Jobs.PendingDefence`, not yet taken) stands on CONTRACTS' right page as THE JOB
+(`CareerContractsContent.Job`): its head reads AMBUSH for one met on the way (a crossing or overland ambush) or BASE
+DEFENCE at the mooring, with the threat in stars and no fee, and its lines (`RaidLines`) name who raids ("Raiders of"
+the collectors' firm or the law's nation, else "Raiders under no flag"), the ground ("Over the open sea", "Over" the
+generated place, or "Round the zeppelin at" the port) with the weather and night, and "No fee". A taken defence keeps
+those lines. While the raid stands the offers grey and none picks, as under a taken contract, ACCEPT and ABANDON stay
+grey, and CONTRACTS' FLY flies the raid through FIGHT THE RAIDERS' own call (`CareerBridgePage.FightRaiders`): it takes
+the defence and opens its briefing, a hurt captain included, or stays on CONTRACTS when no plane can fly. The raid's lines are
+the career's own state; the first wave's size would need the mission generator and stays on the briefing. Two pose aids:
+`--menu=career:contracts-raid` (raiders met on the crossing, on CONTRACTS) and `career:chart-leave` (F69's box); the
+`bridge` aid shows FLY. Files: `CareerBridgePage.cs`, `CareerChartPage.cs`, `CareerContractsContent.cs`,
+`CareerContractsSpread.cs`, `OriginalLogbookScreen.cs` (the aids), `OriginalLogbookTests.cs`,
+`CareerContractsPage.cs`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** With a contract accepted, a FLY button stands under "skip to <event>". A click on the
+standing orders opens CONTRACTS. A pending ambush shows its raid on the right page.
+
+**Evidence (confidence: lead-only).** E54 step 2.
+
+**Approach.** The FLY button launches the accepted contract as CONTRACTS' FLY does. The standing
+orders line is a link to the CONTRACTS tab. The pending defence's raid (raiders, threat, the world
+it is fought over) fills the right page as an offer's terms do.
+
+**Verify.** Logbook tests for the button, the link and the raid page; the user at the controls.
+
+## F66 ☑ Smoother strips: more frames
+
+**Goal.** The log's opening, the page turn and the clipboard's sheet turn look smooth at 60 fps.
+
+**Landed.** The strips' frames are evenly spaced in time, with each motion's easing rendered into
+them, and there are more of them. E53's frames were evenly spaced in pose and picked through the
+easing, so the slow ends of a motion held one frame for up to 10 refreshes at 60 Hz (the opening's
+landed pose from 0.43 s on, its start for 0.1 s) and the fast middle stepped 20 to 30 degrees at an
+uneven beat. `logbook_scene.py` now poses frame k of n at the strip's CSS cubic-bezier of
+(k + 1) / (n + 1) (`EASE`, `eased`, the same halving `LogbookMotion.Ease` solves it by), and
+`LogbookMotion.Strip` picks the frame by the share of the time alone. `LogbookMotion.Posed` gives
+the share of the motion a frame poses, which the leaf's writing (`ComposeLeafWriting`) and the
+plate's words (`ComposePlateWords`) read; the sheet's writing rides its first nine frames, those
+within about 20 degrees of flat (`CareerClipboard.FlatFrames`). Each motion keeps its length and
+easing, and the flip keeps its slow rise (the turn's share to the power 1.6).
+
+| Slot | Frames | At 60 Hz | File | Bytes | Texture (RGBA8) |
+|---|---|---|---|---|---|
+| `log_open` | 17 (was 8) | a new frame every other refresh | 15470x576 | 4,733,740 | 35.6 MB (was 16.8) |
+| `leaf_turn` | 17 (was 8) | a new frame every other refresh | 13804x540 | 3,018,202 | 29.8 MB (was 14.0) |
+| `sheet_flip` | 26 and the held end (was 8) | a new frame every refresh | 12339x481 | 3,097,061 | 23.7 MB (was 7.9) |
+
+- *The budget.* One frame every 60 Hz refresh is 35 frames for the opening and the turn. That row
+  would be 31,850 px and 28,420 px wide, past the 16,384 px a GPU texture takes, so the strips would
+  need a grid layout, and the three would hold about 158 MB of texture memory against E53's 39 MB.
+  The texture loads on the strip's first frame: the opening's PNG alone would take about 0.19 s to
+  decode (PIL on this machine, a stand-in for Godot's libpng), a hitch at the motion's start. The
+  orchestrator default, open to the user: the opening and the turn at the fewest frames that change
+  every other refresh (0.6 s over 18 steps), which fit one row; the flip at one frame a refresh,
+  which fits one row at 23.7 MB. The three take about 89 MB of texture memory while loaded and
+  10.85 MB of files (E53's 4.21 MB), so the logbook's `.png.bin` art is 25.01 MB. Decoding them on first use takes 81, 28 and 48 ms (E53's 43, 13 and 19 ms, PIL as above). The scene rendered the 61 frames in 26 minutes at 96 samples.
+- *What the player sees.* `.scratchKeep/f66/` holds, for each strip, a contact sheet of its frames
+  before and after (`<slot>-frames.png`) and what each 60 Hz refresh shows over the motion before
+  and after (`<slot>-per-refresh.png`).
+- *E52's flat motions.* The flight, the drops, the unroll, the document, the stamps, the bob, the march and
+  the pulse are computed every frame from the clock and interpolate. The stopwatch hands step in 18
+  ticks over 1.5 s by design, a stopwatch's tick, and stay.
+- Files: `CSVM/data/logbook/blender/logbook_scene.py`, `CSVM/data/logbook/slots.json`, the three
+  strips' `.png.bin`, `LogbookMotion.cs`, `OriginalLogbookScreen.cs`, `CareerClipboard.cs`,
+  `LogbookMotionTests`, `LogbookArtTests`, `OriginalLogbookTests`. The `.blend` does not change.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Evidence (confidence: lead-only).** E54 step 3: "animation could use more frames, does not look
+smooth even when running at 60fps". E53 rendered the strips at the frame counts it settled.
+
+**Approach.** Re-render E53's strips with more frames (E51's `logbook_scene.py` `STRIPS`), keeping
+each motion's length, and check the atlas sizes stay within their budget.
+
+**Verify.** The strips' filmstrips for the user, then the user at the controls.
+
+## F67 ☑ CREW: crashes in the statistics, a tooltip on traits
+
+**Landed.** `CrewMember.Crashes` counts the planes lost under a flier: `Hands.AwardExperience`, which
+credits the sorties and kills, adds one for each report of theirs that went down (`PlaneReport.Crashed`,
+set by the aircraft's `Downed`: shot down, flown into the ground or water, or bailed out of; the game has
+no separate ditching). A relaunched captain who loses both planes counts two; a plane that withdrew or
+came home damaged counts none. A co-op guest's crash is credited to the pilot whose seat it took, as
+its kills are. The save writes `crashes` with the member when above 0, and an older save reads 0. On
+CREW the record reads "sorties N, kills N, crashes N": on the captain's line, and on a pilot's own
+"Record:" line under "Pilot, $N a week". A pilot's list line on the left page is now the role and wage
+alone, as a ground hand's is (orchestrator default, open to the user). Each trait is a cell of its own at
+the end of the role-and-wage line, on the personnel file, a captive's file and a recruit's block, and the
+focused or hovered cell wears a tag on the left page saying what the trait does (`CareerCrewContent.TraitTip`,
+its figures read from `CareerTunes`): Gunslinger's aim and firing-cone points, Careful's repair saving,
+Hothead's orders, Greedy's wage and share factors, Loyal's mutiny, traitor and code-breaking morale,
+and the gang a Rival ace flew for. Rival ace has no effect in flight or aboard beyond naming that gang.
+A trait cell does nothing pressed. Three traits on one line narrow the cells, so a long word may
+scroll. `--menu=career:crew-trait` poses the starting pilot's file with its Gunslinger's tag; the `:crew`
+aid gives the pilots crashes. Files: `CrewMember.cs`, `Hands.cs`, `CareerStore.cs`,
+`CareerCrewContent.cs`, `CareerCrewSpread.cs`, `CareerPoseAid.cs`, `OriginalLogbookScreen.cs` (the
+pose), `CareerCrewTests.cs`, `CareerBrigTests.cs`, `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`, `docs/architecture/Session.md`, `docs/career-mode.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** A pilot's statistics count their crashes, and each trait explains itself in a tooltip.
+
+**Evidence (confidence: lead-only).** E54 step 5.
+
+**Approach.** Count a pilot's crashes where the career counts their sorties and kills, saved with the
+pilot (an older save reads 0). A tooltip on each trait gives what it does.
+
+**Verify.** A test that a crash counts and an old save reads 0; the user judges the tooltips.
+
+## F68 ☑ Refit: the leave dialog and the paint page
+
+**Landed.** A refit visit is "changed" when the career's snapshot differs from the one it took on
+opening (`CareerRefitPage.Changed`), so every pick that saved counts, and a pick put back exactly does
+not. Every way out of a changed visit but BOOK THE WORK asks first: SCRAP IT, Back (B or Esc) on the
+work order, another tab's plate, LB and RB. A click off the log does not leave a refit. The box
+(`CareerHangarSpread.AskLeave`, the shell's `RaiseDialog` with the query icon, the logbook's FIRE and
+SCUTTLE style) reads "The work order on <plane> is not booked." with Book it (books the work as BOOK
+THE WORK does, then leaves), Scrap it (puts the career back, then leaves) and Stay (also Back's answer);
+an unchanged visit leaves at once (orchestrator default, open to the user). A tab change goes on to the
+tab named after Book it or Scrap it. The paint sheet now follows the Instant Action paint tab's
+arrangement in the clipboard's ink: Pattern over its box, a rule, Colour and Shade over three rows of
+swatch boxes, a rule, Decal with Nose, Tail and Wing tiles, a rule, and the paint's description where
+the original's ABOUT box stands, then BACK TO THE WORK ORDER and APPLY TO GANG. Each box carries its
+drop arrow; a press opens its list over the sheet, and a pick or Back closes it. The picks go through
+`HangarFeature`'s paint rules, now statics over any plane that the Instant Action tab's members call,
+so the two painters share one rule set. Orchestrator defaults, open to the user: the lists show every
+item without a scroll (27 swatches, the colour's shades, the airframe's patterns), and the decals open
+as a 10 by 5 grid across the sheet's writing rather than the original's scrolling five by two; left and
+right step a box's pick and wrap; up and down walk the boxes in reading order (pattern, each colour
+then its shade, nose, tail, wing). The refit still saves each pick at once, so quitting the game mid
+visit keeps the unbooked picks, as before. Poses: `career:refit-paint-colour`, `refit-paint-decal` and
+`refit-leave`. Files: `HangarFeature.cs`, `CareerRefitPage.cs`, `CareerHangarSpread.cs`,
+`OriginalLogbookScreen.cs`, `OriginalLogbookTests.cs`, `OriginalCoverageTests.cs`,
+`docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** Leaving the refit with the fit changed asks first: SCRAP IT, another page, LB or RB. The
+paint page is laid out like the Instant Action paint tab (pattern, three colour rows with their
+shades, decals), drawn in the logbook's blueprint style, APPLY TO GANG kept.
+
+**Evidence (confidence: lead-only).** E54 step 7. The Instant Action paint tab already matches the
+original's `CustomPlane Paint*.png` stills (docs/org/menu-inventory.md, Paint).
+
+**Approach.** A dirty flag on the refit's work order; each way out checks it and offers keep or
+discard. Reuse the paint tab's controls and arrangement on the refit's page.
+
+**Verify.** Tests for each way out with and without a change; a capture of the paint page for the
+user.
+
+## F69 ☑ B or Esc on the Chart asks, then returns to the roster shelf
+
+**Landed.** B or Esc on the Chart with no tag open raises "Close the log of <gang>?" with OK and Cancel. OK closes the
+career onto the roster's shelf, as the CAREER door opens it, with the cursor on the gang's spine; Cancel, or B again,
+stays on the Chart. B on the shelf with no log open still leaves for the main menu, and a co-op guest's Chart still
+closes onto its CO-OP page. The box is the shell's message box, the one SCUTTLE, FIRE and GIVE UP THE ACT raise; the
+logbook draws no dialog of its own (orchestrator default, open to the user). B on any other tab closes the spread onto
+the Chart, as it did, so the box is always one press away (orchestrator default, open to the user). The coverage test's
+Back chain answers OK on the Chart's box, since B there cancels. Files: `OriginalLogbookScreen.cs` (`Back`, `Leave`),
+`OriginalLogbookTests.cs`, `OriginalCareerTests.cs`, `OriginalCoverageTests.cs`, `docs/architecture/UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** B or Esc on the Chart shows a dialog; OK returns to the roster shelf, not the main menu.
+
+**Evidence (confidence: lead-only).** E54 note 2.
+
+**Approach.** The Chart's back action opens a confirm dialog in the logbook's style; OK closes the
+log onto the roster shelf.
+
+**Verify.** A logbook test of both answers.
+
+## F70 ☑ The pad rule: A on a list focuses the page's action, B returns
+
+**Landed.** One rule in `CareerLogbookPage`, which the router applies to every spread. A page with a list on the left and
+the pick's actions on the right names its picked row (`PickKey`, scrolled into view) and those actions best first
+(`PickActions`). A key's or a pad's press on the picked row moves the focus to the first live action (`ActionAfter`), and
+stays on the row when none is live; a click only picks, as before (`IOriginalScreenHost.Press`). Back with the focus on a
+row of the right page returns it to the picked row while that row is live (`BackTo`), ahead of the page's own Back, so it
+is not the tab and not the Chart; Back on the list is as it was (the Chart, which asks per F69). The pages and their
+actions (orchestrator defaults, open to the user):
+
+- ZEPPELIN: UPGRADE, then the wrecked cells' REPAIR AT YARD and REPAIR IN SHOP. The row Back returns to is the one
+  pressed, a repair row included, so a greyed UPGRADE on the cells goes on to the live repair.
+- AIRCRAFT, both sub-pages: the line's BUY or SELL, then a prize's KEEP. None while the full deck's question asks, whose
+  Back still puts it away.
+- CONTRACTS: ACCEPT, then FLY. ABANDON is never reached for. A taken contract greys the offers, so Back from FLY then
+  closes onto the Chart as before.
+- HANGAR: QUEUE REPAIR, then REFIT (QUEUE ALL and STRIP ALL are not reached for). The hold and a refit have no pick, so
+  F68's refit keeps its own Back chain and leave dialog untouched; after BOOK THE WORK the cursor stands on REFIT, and Back
+  from there returns to the plane.
+- CREW, included: the member list is the left page and the file's buttons the right. A pilot's first live RAISE, then FIRE
+  (which asks first); a captive's RANSOM, RECRUIT, RELEASE. Back from the file returns to the member's row; Back there
+  closes the file as before, then the Chart. The recruits' HIRE has no pick, so Back on it is as before.
+- MARKET, included: it already went on to BUY and back on its own (C39), and now does so through the rule: BUY, then SELL.
+  One change: where neither moves one, A stays on the line instead of landing on a greyed BUY.
+- STANDING, LEDGER and TIMELINE have no list of this shape and are left out.
+
+`OriginalCoverageTests`' `career-refit` journey ends on REFIT after BOOK THE WORK, so its Back chain takes one more Back
+(`LeavePick`). The others keep `LeaveSpread`: `career-hangar`'s QUEUE ALL and `career-zeppelin`'s UPGRADE grey once
+pressed, which moves the shell's cursor to the first live row, the CHART tab, as before.
+`--menu=career:aircraft-pad` poses AIRCRAFT after a pad's A on the first line, the cursor on BUY. Capture:
+`.scratchKeep/f70/aircraft-pad-buy.png`. Files: `CareerLogbookPage.cs`, `OriginalLogbookScreen.cs` (`Activate`, `Back`,
+`BackToPick`, the pose), `CareerZeppelinSpread.cs`, `CareerAircraftSpread.cs`, `CareerContractsSpread.cs`,
+`CareerHangarSpread.cs`, `CareerCrewSpread.cs`, `CareerMarketSpread.cs`, `OriginalLogbookTests.cs`,
+`OriginalCoverageTests.cs`, `docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** On every page with a list on the left and actions on the right (ZEPPELIN, AIRCRAFT,
+CONTRACTS, HANGAR), A on a list row focuses the right page's action button and B returns the focus
+to the list.
+
+**Evidence (confidence: lead-only).** E54 note 6.
+
+**Approach.** One rule in the logbook's page base, so every list page follows it.
+
+**Verify.** A logbook test per page; the user on a pad.
+
+## F71 ☑ STANDING without tooltips, LEDGER summed and plain
+
+**Landed.** STANDING draws no tag. What the tag said stands on lines under each gauge in the note type
+(`CareerReputationContent.Facts`, `Tip` renamed and without the faction's name, which the row carries): the
+faction's kind and ports, then the same facts for every tier: what its tier gives in figures (the offers' fee and
+negotiation points, prices and stock at its ports, a refused mooring, a trusted faction's support flights), then the
+next tier up and down with its floor and what changes there (`At +25 liked: negotiation +1`). The tier's
+name stays on the row with its standing. A rival's facts stand between its strength line and its aces. The spread keeps
+its fixed-pitch scroll, so every block on a page takes the height of the one with the most facts: on the `:reputation`
+aid the left page shows 4 of its 7 factions and scrolls (orchestrator default, open to the user; blocks of their own
+heights would need a scroll with a pitch per entry). The `:reputation` aid now scrolls Pacifica into view before it
+focuses it (`OriginalLogbookScreen.RevealStanding`). What moved a standing last is not shown: the career keeps no
+history of standing changes, only the current value.
+
+LEDGER sums one day's entries of one category into one line (`CareerLedgerContent.Entries`, a day's categories in
+their latest entry's order), drops the "1 to 17 of 18" count, and is text with no rows, so no cursor lands on it. It
+scrolls a line under the wheel, the right stick, and up or down on the d-pad, left stick or arrow keys
+(`CareerLedgerSpread.StepVertical`, a new `CareerLogbookPage.StepVertical` the router asks before the cursor moves,
+as the debrief's report does). The cursor stays on the LEDGER tab throughout, and a press at either end moves nothing.
+The Page keys are not bound to the ledger: Page Up and Page Down are the logbook's tab step (`MenuPreviousTab` and
+`MenuNextTab`, shared with LB and RB), so they still turn to STANDING and TIMELINE (orchestrator default, open to the
+user). `career:ledger-payday` writes its sale as two on one day, which read as one $1,240 line.
+
+Captures in `.scratchKeep/f71/`: `standing-before.png` (Pacifica's tag over the rivals) and `standing-after.png`
+(Pacifica's five facts under its gauge, the page scrolled 4 to 7 of 7); `ledger-before.png` and `ledger-after.png`
+(day 29's two sales as one Sale line, no count). Files: `CareerReputationContent.cs`, `CareerStandingSpread.cs`,
+`CareerLedgerContent.cs`, `CareerLedgerSpread.cs`, `CareerLogbookPage.cs`, `OriginalLogbookScreen.cs`
+(`StepVertical`, `RevealStanding`, the ledger aid, `Browsing`), `CareerPoseAid.cs`, `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** STANDING shows no tooltips; each bar's extra facts stand on lines below it. LEDGER sums the
+same category on the same day into one line, drops the "y to x from z" text at the upper right, and
+is a plain list that scrolls with the stick, d-pad, mouse wheel and Page keys, with no row cursor.
+
+**Evidence (confidence: lead-only).** E54 notes 7 and 9. LEDGER's rows take a cursor only because the
+page reuses the generic list rows (`CareerLedgerSpread.ComposeRow`); a row does nothing.
+
+**Approach.** Move the tooltips' text onto the bars' lines. Group the ledger's entries by day and
+category before composing; draw the rows as text without focus.
+
+**Verify.** Tests of the summed ledger and the scrolling; a capture of STANDING for the user.
+
+## F72 ☑ The briefing names its objectives, employer and target
+
+**Landed.** The orders slip writes "Employer: " and "Target: " under the job's head (`CareerSortieDraft.Sides`, the
+names `Briefing` used to put in a "For X, against Y." line), and OBJECTIVES at its foot lists every objective of the
+sortie, numbered as its pin on the chart, "Primary: " or "Secondary: " and `CareerBriefing.Objective`, then the
+bonuses the radio revealed as before. The story prose, which every contract with a pool entry shows alone, sits between
+them and shrinks to fit the room left. `CareerSortieDraft.Briefing` no longer carries the sides line or the objectives'
+lines, so the generated text does not repeat them. A side with no faction is left out: a base defence or an ambush has
+no employer, and raiders under no flag read "Target: raiders under no flag", as CONTRACTS' raid lines word them.
+Which kinds carry what: every board contract (patrol, strike, escort, recon, smuggling, the defence, cargo and zeppelin
+jobs) names its employer, and its target unless the employer has no enemy (`Factions.Assign`). A base defence or an
+ambush has a target only, or none under no flag. The event sorties: the merchant's defence an employer only, the
+merchant raid a target only, the bounty hunters a target only, a pilot duel and a mutiny neither, so their slips show
+no side lines. The objectives come from the generator: a patrol's waypoints then its fighters, a strike's sites then a reserve,
+a recon's checkpoints then the leave, a smuggling run's checkpoints, an escort's hull, a defence's fighters and reserve.
+An objective with no site (the reserve, the leave) has a number and no pin. Overflow: the sections stack from the foot
+and the prose takes what is left; the test checks every slip line inside the slip for a patrol of five, a strike of
+three and an ambush of two.
+
+Captures in `.scratchKeep/f72/`: `briefing-patrol-before.png`/`-after.png` (`career:briefing-waypoints`,
+`--career-seed=179`), `briefing-strike-before.png`/`-after.png` (`career:briefing-sites`, `--career-seed=108`) and
+`briefing-clientdefence-before.png`/`-after.png` (`career:briefing`, whose board offers no strike today, so it takes a
+client defence). Files: `CareerSortiePages.cs` (`Sides`, `Briefing`), `CareerSortieBriefing.cs`,
+`OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
+
+**Goal.** The sortie briefing shows the objectives, the employer and the target.
+
+**Evidence (confidence: lead-only).** E54 note 11. The 16:9 briefing page shows the story prose and
+the orders slip only.
+
+**Approach.** Add the employer, the target and the objective lines to the briefing page, from the
+lines `CareerBriefing` already builds.
+
+**Verify.** A test of the briefing page's lines for a patrol, a strike and an ambush; a capture for
+the user.

@@ -33,6 +33,10 @@ public sealed class CareerFeature : IMenuFeature
     // Each saved career's Finished by name, read once for the roster; a save or a delete drops it.
     private readonly Dictionary<string, bool> _finished = new(StringComparer.OrdinalIgnoreCase);
 
+    // ⚠ The saved careers' names, read once. The store reads every save to list them. The roster asks several times a
+    // frame, and a read per ask held the blank log near 12 fps (F61). A save, a delete or a close drops them.
+    private IReadOnlyList<string>? _careers;
+
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
     /// stock guns off <paramref name="stock"/> when it answers, read on first ask and kept; <paramref name="newSeed"/> draws a new
     /// career's seed, the clock's by default. The map's nation polygons, the board's weather table and
@@ -70,7 +74,7 @@ public sealed class CareerFeature : IMenuFeature
     public AceNames Names => _names.Value;
 
     /// <summary>The saved careers' names, sorted.</summary>
-    public IReadOnlyList<string> Careers => _store().List();
+    public IReadOnlyList<string> Careers => _careers ??= _store().List();
 
     /// <summary>Whether the saved career <paramref name="name"/> is over (<see cref="CareerState.Finished"/>); false when it does not read.</summary>
     public bool IsFinished(string name)
@@ -154,10 +158,11 @@ public sealed class CareerFeature : IMenuFeature
 
         _store().Delete(name);
         _finished.Remove(name);
+        _careers = null;
     }
 
-    /// <summary>Closes the open career, which is already saved.</summary>
-    public void Close() => (Current, Following) = (null, false);
+    /// <summary>Closes the open career, which is already saved. The roster it returns to reads the store afresh.</summary>
+    public void Close() => (Current, Following, _careers) = (null, false, null);
 
     /// <summary>Opens a co-op host's career from its <paramref name="snapshot"/> on a guest, which keeps no career, so
     /// nothing saves it. False, opening nothing, for text that does not read.</summary>
@@ -449,6 +454,7 @@ public sealed class CareerFeature : IMenuFeature
         {
             _store().Save(Current);
             _finished.Remove(Current.Name);
+            _careers = null;
         }
     }
 

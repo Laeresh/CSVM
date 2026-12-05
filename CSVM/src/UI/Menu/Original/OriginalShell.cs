@@ -240,6 +240,12 @@ public sealed record OriginalRow(
     /// <summary>The key a Down press lands on, as <see cref="UpTo"/> is for Up.</summary>
     public string? DownTo { get; init; }
 
+    /// <summary>The key a Left press lands on, as <see cref="UpTo"/> is for Up: the Chart's walk between ports.</summary>
+    public string? LeftTo { get; init; }
+
+    /// <summary>The key a Right press lands on, as <see cref="UpTo"/> is for Up.</summary>
+    public string? RightTo { get; init; }
+
     /// <summary>Whether the row only stands for a page laid over the screen, which no press reaches.</summary>
     public bool Covers { get; init; }
 

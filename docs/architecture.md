@@ -673,7 +673,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCredits.cs`, the shell's credits screen (a `partial`): the painted background pane, ABOUT drawn disabled, the DONE plaque.
 - `src/UI/Menu/Original/OriginalJoinBoard.cs`, the join board as one standalone module: the crew manifest, the articles of the crew, the one place a pad signs onto a seat, and a Dogfight's bot rows.
 - `src/UI/Menu/Original/LogbookMotion.cs`, the career logbook's flat motion: one clock, the arrival a screen change plays, the prototype's timings and easing, settled under `--det`.
-- `src/UI/Menu/Original/MapSheets.cs`, a map on paper: the Natural Earth ground on a deckled sheet, the nations over it, a city per port and the gang's zeppelin, through linear latitude/longitude windows.
+- `src/UI/Menu/Original/MapSheets.cs`, a map on paper: the Natural Earth ground on a deckled sheet, the nations and their names over it, the regions' names, a city per port and the gang's zeppelin, through linear latitude/longitude windows.
 - `src/UI/Menu/Original/CareerMapContent.cs`, what the Chart writes of travel: a port's tag, the moored note's lines and whether TRAVEL can go.
 - `src/UI/Menu/Original/CareerContractsPage.cs`, the contract board's keys and presses: the pick and its negotiation, ACCEPT, FLY and ABANDON.
 - `src/UI/Menu/Original/CareerContractsContent.cs`, what the contract board shows: offers' heads, sides and terms, the reveals, THE JOB's lines, the negotiation's terms and ACCEPT's refusal.

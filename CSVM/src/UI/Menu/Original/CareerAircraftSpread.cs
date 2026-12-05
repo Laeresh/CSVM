@@ -152,6 +152,32 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         _port.Activate(row);
     }
 
+    /// <summary>The picked table line, none while the full deck's question asks.</summary>
+    public override string? PickKey()
+    {
+        if (_port.Keeping != null || Career.Current is not { } state)
+        {
+            return null;
+        }
+
+        var lines = Lines(state);
+        if (Pick(lines) is not { } pick)
+        {
+            return null;
+        }
+
+        _table.Reveal(pick, lines.Count, RowPitch);
+        return ItemRowPrefix + Index(pick);
+    }
+
+    /// <summary>BUY or SELL, then a prize's KEEP.</summary>
+    public override IEnumerable<string> PickActions()
+    {
+        var lines = Career.Current is { } state ? Lines(state) : new();
+        return Pick(lines) is not { } pick ? Array.Empty<string>()
+            : lines[pick].KeepKey is { } keep ? new[] { lines[pick].Key, keep } : new[] { lines[pick].Key };
+    }
+
     /// <summary>Back puts the full deck's question away, keeping no plane; otherwise it is the router's.</summary>
     public override bool Back() => ClickOff();
 

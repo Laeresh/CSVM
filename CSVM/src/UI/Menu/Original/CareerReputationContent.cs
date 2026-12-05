@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
+using static System.FormattableString;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -35,58 +36,58 @@ internal static class CareerReputationContent
             TierWords[Standing.Tier(standing, state.Tunes)]);
     }
 
-    /// <summary>A standing row's tag: the faction, its kind and ports, and what its tier gives, which the
-    /// row does not say. A tier's factor of 1 is left out.</summary>
-    public static string[] Tip(CareerState state, string faction)
+    /// <summary>The lines under a standing's gauge (F71), alike for every tier. They give the faction's kind and ports and
+    /// its tier's figures. Then come the next tier up and down, each with its floor and what changes.</summary>
+    public static string[] Facts(CareerState state, string faction)
     {
         ArgumentNullException.ThrowIfNull(state);
         var t = state.Tunes;
         int standing = state.Standing.Of(faction), tier = Standing.Tier(standing, t);
         var ports = CareerPorts.All.Where(p => p.Nation == faction).ToList();
-        bool closes = ports.Any(p => !p.Lawless);
+        bool closes = ports.Any(p => !p.Lawless), refused = closes && standing < t.MooringRefusedBelow;
         string kind = Factions.Shipped.Of(faction) is { } known ? CareerWords.Words(known.Kind) : "Unknown";
-        var lines = new List<string> { Name(faction), kind + (ports.Count > 0 ? ": " + string.Join(", ", ports.Select(p => p.Name)) : string.Empty) };
-        if (t.StandingFeeFactors[tier] != 1.0)
+        var lines = new List<string> { kind + (ports.Count > 0 ? ": " + string.Join(", ", ports.Select(p => p.Name)) : string.Empty) };
+        var gives = Gives(t, tier, ports.Count > 0);
+        lines.Add(char.ToUpperInvariant(TierWords[tier][0]) + TierWords[tier][1..] + ": " + gives[0] + ", " + gives[1]);
+        if (ports.Count > 0)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Its offers pay x{0:0.##}", t.StandingFeeFactors[tier]));
-        }
-
-        if (t.StandingNegotiationPoints[tier] is var points and not 0)
-        {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0:+0;-0} negotiation point{1}", points, Math.Abs(points) == 1 ? string.Empty : "s"));
-        }
-
-        if (ports.Count > 0 && t.StandingPriceFactors[tier] != 1.0)
-        {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Prices x{0:0.##} at its ports", t.StandingPriceFactors[tier]));
-        }
-
-        if (ports.Count > 0 && t.StandingStockFactors[tier] != 1.0)
-        {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Stock x{0:0.##} at its ports", t.StandingStockFactors[tier]));
+            lines.Add("Its ports: " + gives[2] + ", " + gives[3] + (refused ? ", no mooring" : string.Empty));
         }
 
         if (tier == Standing.Trusted)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Richer offers, {0:0} % with support", t.SupportFlightChance * 100));
+            lines.Add(Invariant($"Support flights on {t.SupportFlightChance * 100:0} % of its offers"));
         }
 
-        if (closes && standing < t.MooringRefusedBelow)
+        if (tier < Standing.Trusted)
         {
-            lines.Add("Its ports refuse a mooring");
+            lines.Add(Step(Invariant($"At {t.StandingTierFloors[tier]:+0;-0;0} "), tier + 1));
         }
 
-        // The next step either way that the tier's own lines do not already say.
-        if (closes && standing >= t.MooringRefusedBelow && tier < Standing.Neutral)
+        if (tier > 0)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Below {0} its ports refuse a mooring", t.MooringRefusedBelow));
+            lines.Add(Step(Invariant($"Below {t.StandingTierFloors[tier - 1]:+0;-0;0} "), tier - 1));
         }
-        else if (tier == Standing.Trusted - 1)
+
+        // The mooring floor sits inside the disliked tier, so neither step says it.
+        if (closes && !refused && tier < Standing.Neutral)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "From {0}: support flights", t.StandingTierFloors[^1]));
+            lines.Add(Invariant($"Below {t.MooringRefusedBelow} its ports refuse a mooring"));
         }
 
         return lines.ToArray();
+
+        // A step to tier `to`: its word and what differs from this tier's figures.
+        string Step(string at, int to)
+        {
+            var changes = Gives(t, to, ports.Count > 0).Except(gives).ToList();
+            if (tier == Standing.Trusted)
+            {
+                changes.Add("no support flights");
+            }
+
+            return at + TierWords[to] + ": " + string.Join(", ", changes.DefaultIfEmpty("the same"));
+        }
     }
 
     /// <summary>One rival's lines: its name and home region, then its strength and grudge. Its aces follow, the leader
@@ -126,6 +127,29 @@ internal static class CareerReputationContent
         _ when week < ace.ReturnsOnWeek => string.Format(CultureInfo.InvariantCulture, "away wk {0}", ace.ReturnsOnWeek + 1),
         _ => "active",
     };
+
+    // What a tier gives, as phrases: the offers' pay, the negotiation points, with ports the prices and stock, and the
+    // trusted tier's support flights.
+    private static List<string> Gives(CareerTunes t, int tier, bool ports)
+    {
+        var gives = new List<string>
+        {
+            Invariant($"offers pay x{t.StandingFeeFactors[tier]:0.##}"),
+            Invariant($"negotiation {t.StandingNegotiationPoints[tier]:+0;-0;+0}"),
+        };
+        if (ports)
+        {
+            gives.Add(Invariant($"prices x{t.StandingPriceFactors[tier]:0.##}"));
+            gives.Add(Invariant($"stock x{t.StandingStockFactors[tier]:0.##}"));
+        }
+
+        if (tier == Standing.Trusted)
+        {
+            gives.Add("support flights");
+        }
+
+        return gives;
+    }
 
     private static string Name(string faction) => Factions.Shipped.Of(faction)?.Name ?? faction;
 }

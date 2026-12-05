@@ -37,6 +37,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>The capture's texels per authored pixel, the logbook art's own scale.</summary>
     public const float LeafTexels = 2f;
 
+    /// <summary>The art a motion first draws part way through: the three strips and the open log's boards and pages. The presentation
+    /// readies them while the career's screens show (<c>ComposedBoardView.Warm</c>). Decoded on its first frame, the
+    /// opening's strip stalled it about 80 ms (F61).</summary>
+    internal static readonly string[] WarmArt =
+        Array.ConvertAll(new[] { "log_open", "leaf_turn", "sheet_flip", "log_board_left", "log_board_right", "page_left", "page_right" },
+            CareerLogbookChrome.ArtPath);
+
     /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
     internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
     {
@@ -80,7 +87,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
         CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerMarketSpread.FilterPrefix, CareerMarketSpread.ItemRowPrefix,
         CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
-        CareerZeppelinSpread.CellsRowPrefix, CareerLedgerSpread.EntryRowPrefix, CareerStandingSpread.StandingRowPrefix,
+        CareerZeppelinSpread.CellsRowPrefix, CareerStandingSpread.StandingRowPrefix,
     };
 
     private readonly CareerFeature _career;
@@ -307,19 +314,20 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
             }
 
-            ((CareerStandingSpread)_pages[7]).Reveal(gang);
+            RevealStanding(gang);
             _host.FocusKey(CareerStandingSpread.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(gang).ToString(CultureInfo.InvariantCulture));
             return true;
         }
 
-        // The ledger aid with a fee that pays three more paydays in full, then a sale. The week has money in and out, and the
-        // entries scroll. One advance: a payday's pending event would stop a second.
+        // The ledger aid with a fee that pays three more paydays in full, then two sales the ledger sums into one line. The week
+        // has money in and out, and the entries scroll. One advance: a payday's pending event would stop a second.
         if (aid == CareerPoseAid.Aid + ":ledger-payday" && _aid.Pose(CareerPoseAid.Aid + ":ledger"))
         {
             var state = _career.Current!;
             state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 6700, "aid");
             state.AdvanceDays(3 * CareerTunes.DaysPerWeek);
-            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1240, "aid");
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 840, "aid");
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 400, "aid");
             return true;
         }
 
@@ -344,6 +352,21 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (aid == CareerPoseAid.Aid + ":contracts-taken" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);
+            return true;
+        }
+
+        // The map aid's gang with raiders met on the crossing, their raid on the Contracts spread.
+        if (aid == CareerPoseAid.Aid + ":contracts-raid" && _aid.Pose(CareerPoseAid.Aid + ":map"))
+        {
+            (_career.Current!.Jobs.PendingDefence, _career.Current.Jobs.PendingDefenceKind) = (_career.Current.Voyage.Moored, DefenceKind.Crossing);
+            OpenTab(1);
+            return true;
+        }
+
+        // The bridge aid's Chart under the box B raises before closing the log.
+        if (aid == CareerPoseAid.Aid + ":chart-leave" && _aid.Pose(CareerPoseAid.Aid + ":bridge"))
+        {
+            Back();
             return true;
         }
 
@@ -456,9 +479,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // Hollywood picked on the chart, TRAVEL focused; voyage presses it. The hunted chart has heat past the closed line
-        // over the Northwest, so COMING EVENTS names the hunted region.
-        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage";
-        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
+        // over the Northwest, so COMING EVENTS names the hunted region. On chart-cursor B has closed the pin, the cursor on its port.
+        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted", voyage = aid == CareerPoseAid.Aid + ":voyage", cursor = aid == CareerPoseAid.Aid + ":chart-cursor";
+        if ((aid is not (CareerPoseAid.Aid + ":chart" or CareerPoseAid.Aid + ":map") && !hunted && !voyage && !cursor) || !_aid.Pose(CareerPoseAid.Aid + ":map"))
         {
             return _aid.Pose(aid);
         }
@@ -472,6 +495,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         string pin = CareerChartPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood").ToString(CultureInfo.InvariantCulture);
         _pages[0].Activate(new OriginalRow(pin, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
         _host.FocusKey(CareerChartPage.TravelKey);
+        if (cursor)
+        {
+            _pages[0].Back();
+        }
+
         if (voyage)
         {
             // Seen first, so under --menu-time the zeppelin glides rather than the hub's notes dropping.
@@ -561,12 +589,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         SortiePage?.Lists(lists);
     }
 
-    /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load.</summary>
-    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepSideways(rows, focus, direction) ?? false;
+    /// <summary>A sideways step on a sortie step's focused row, such as the armourer's chit stepping a mount's load, or on a
+    /// refit's paint box.</summary>
+    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) =>
+        SortiePage?.StepSideways(rows, focus, direction) ?? (Tab == 2 && (Hangar.Refit?.StepSideways(rows, focus, direction) ?? false));
 
-    /// <summary>An up or down press that scrolls a sortie step's document under its focused row, such as the debrief's
-    /// report under its buttons. False off a sortie step or where the press moves the focus.</summary>
-    public bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction) => SortiePage?.StepVertical(rows, focus, direction) ?? false;
+    /// <summary>An up or down press that scrolls text. It is a sortie step's document under its focused row (the debrief's
+    /// report), or a tab's with no rows (the Ledger's). False where the press moves the focus.</summary>
+    public bool StepVertical(IReadOnlyList<OriginalRow> rows, int focus, int direction) =>
+        SortiePage?.StepVertical(rows, focus, direction) ?? Page?.StepVertical(direction) ?? false;
 
     /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close
     /// (<see cref="CareerLogbookPage.ClickOff"/>). When that closed nothing, a click off a spread's paper closes it onto the
@@ -624,6 +655,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             (Page ?? Shelf)?.Activate(row);
         }
 
+        // A key's or a pad's pick goes on to the right page's action; a click only picks.
+        if (!_host.Press.Pointer && Page is { } page && page.ActionAfter(row, ShownRows()) is { } action)
+        {
+            _host.FocusKey(action);
+        }
+
         return null;
     }
 
@@ -635,12 +672,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return _guest.Back();
         }
 
-        if ((Tab == 0 && Chart.Skip()) || (Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
+        if ((Tab == 0 && Chart.Skip()) || BackToPick() || (Page?.Back() ?? false) || (SortiePage?.Back() ?? false) || (Shelf?.Back() ?? false))
         {
             return true;
         }
 
-        // A spread closes onto the chart; the chart leaves the career, as the bridge's Back does.
+        // A spread closes onto the chart; the chart asks before putting the log back on the shelf, which leaves the career.
         if (Tab > 0)
         {
             OpenTab(0);
@@ -651,16 +688,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _host.Open(OriginalScreen.CareerGuest);
             _host.FocusKey(CareerGuestPage.LogKey);
         }
+        else if (Tab == 0 && _career.Current is { } state)
+        {
+            _host.RaiseDialog("Close the log of " + state.Name + "?", Campaign.DialogIcon.Query,
+                new OriginalDialogAnswer(OriginalShell.DialogYesKey, Campaign.CampaignBoards.DialogLeftKey, "OK", () => Leave(state.Name)),
+                new OriginalDialogAnswer(OriginalShell.DialogNoKey, Campaign.CampaignBoards.DialogRightKey, "Cancel", null));
+        }
         else
         {
-            // Leaving the career shuts its co-op door, as leaving the campaign shuts the cabin's.
-            if (_net() is { IsCoopHost: true } door)
-            {
-                door.Close();
-            }
-
-            _career.Close();
-            _host.Open(OriginalScreen.TopLevel);
+            Leave(null);
         }
 
         return true;
@@ -894,6 +930,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
     }
 
+    /// <summary>Scrolls <paramref name="faction"/>'s row into view on the Standing spread, for a pose that focuses it.</summary>
+    internal void RevealStanding(string faction) => ((CareerStandingSpread)_pages[7]).Reveal(faction);
+
     /// <summary>Leaves with the sortie's order, the flight check's LAUNCH; null while the picks make none.</summary>
     internal MenuExit? Launch() => _sortie.Launch();
 
@@ -937,9 +976,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
-        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would. Its plate on the hold turns back.
+        // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would, asking first when it changed. Its
+        // plate on the hold turns back.
         if (Tab == 2 && tab != 2)
         {
+            if (Hangar.AskLeave(() => OpenTab(tab)))
+            {
+                return;
+            }
+
             Hangar.LeaveRefit();
         }
         else if (Tab == 2)
@@ -969,7 +1014,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // upright the left's. The leaf rises along its length, so later strips draw over earlier.
     private static void ComposeLeafWriting(BoardLayers layers, int frame)
     {
-        double theta = Math.PI * (frame + 1) / (LogbookMotion.TurnFrames + 1), lag = LeafLag * Math.Sin(theta);
+        double theta = Math.PI * LogbookMotion.Posed(frame, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut), lag = LeafLag * Math.Sin(theta);
         var line = new (double X, double Z)[LeafSteps + 1];
         var angle = new double[LeafSteps];
         for (int k = 0; k < LeafSteps; k++)
@@ -1012,6 +1057,57 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Motion.Pin = pin;
     }
 
+    // The rows as the shell sees them, the guest's greying included.
+    private List<OriginalRow> ShownRows()
+    {
+        var rows = new List<OriginalRow>();
+        BuildRows(rows);
+        return rows;
+    }
+
+    // Back from the right page to the picked row (CareerLogbookPage.BackTo).
+    private bool BackToPick()
+    {
+        // The focused key is read before the pick scrolls into view, which may shift the list's rows under the focus.
+        string focused = _host.FocusedKey;
+        if (Page?.PickKey() is not { } pick)
+        {
+            return false;
+        }
+
+        var rows = ShownRows();
+        if (CareerLogbookPage.BackTo(pick, rows.Find(r => r.Key == focused), rows) is not { } to)
+        {
+            return false;
+        }
+
+        _host.FocusKey(to);
+        return true;
+    }
+
+    // Leaves the career: onto the roster with the cursor on `gang`'s spine, else to the main menu. Leaving shuts the
+    // career's co-op door, as leaving the campaign shuts the cabin's.
+    private void Leave(string? gang)
+    {
+        if (_net() is { IsCoopHost: true } door)
+        {
+            door.Close();
+        }
+
+        if (gang == null)
+        {
+            _career.Close();
+            _host.Open(OriginalScreen.TopLevel);
+            return;
+        }
+
+        Open();
+        if (_career.Careers.ToList().IndexOf(gang) is >= 0 and var spine)
+        {
+            _host.FocusKey(CareerRosterPage.GangRowPrefix + spine.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
     // Reads the arrival at the screen showing against the one last composed, and starts its motion. A leaf turns back to a tab
     // left of the last. A step between one sortie page's two screens, the debrief's report and salvage, rolls its clipboard's sheet.
     private void See()
@@ -1037,8 +1133,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // leaf and the cover are drawn over the writing, so none rides them (slots.json's frames).
     private void ComposeSpread(BoardLayers layers, BoardLayers log, float? flying)
     {
-        int? swing = Motion.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing);
-        int? leaf = Motion.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
+        int? swing = Motion.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames);
+        int? leaf = Motion.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames);
         if (flying is { } flown)
         {
             ComposeFlight(layers, flown, LogbookMotion.Ease(Motion.Progress(LogbookArrival.Open, 0d, LogbookMotion.VeilInTime)));
@@ -1100,7 +1196,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // plane, so the words keep their shape. They move with the plate's middle, grow with its nearness and narrow by its slant.
     private void ComposePlateWords(BoardLayers layers, int frame)
     {
-        double open = Math.PI * (frame + 1) / (LogbookMotion.OpenFrames + 1);
+        double open = Math.PI * LogbookMotion.Posed(frame, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing);
         float slant = (float)Math.Cos(open);
         if (slant < PlateWordsSlant)
         {
@@ -1135,15 +1231,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The refit's poses over the hangar aid. Refit-blueprint and -N open its first or Nth plane's work order. Refit takes the
     // first plane's third gun off and arms its nose a press more, so the work order shows changes. Refit-parts lifts its
-    // first gun slot's parts, refit-armour the presses and refit-paint the paint.
+    // first gun slot's parts, refit-armour the presses and refit-paint the paint. Refit-leave is refit after RB, under its
+    // leave box. Refit-paint-colour and -decal open the paint's first colour list or nose decal grid.
     private bool PoseRefit(string aid)
     {
         const string blueprint = CareerPoseAid.Aid + ":refit-blueprint";
         int plane = 0;
+        string name = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
         string? sheet = aid.StartsWith(blueprint, StringComparison.Ordinal)
             && int.TryParse(aid.Length > blueprint.Length ? aid[(blueprint.Length + 1)..] : "0", NumberStyles.None, CultureInfo.InvariantCulture, out plane) ? string.Empty
-            : aid is CareerPoseAid.Aid + ":refit" or CareerPoseAid.Aid + ":refit-parts" or CareerPoseAid.Aid + ":refit-armour" or CareerPoseAid.Aid + ":refit-paint"
-                ? aid[(CareerPoseAid.Aid.Length + 1)..] : null;
+            : name is "refit" or "refit-parts" or "refit-armour" or "refit-paint" or "refit-leave" or "refit-paint-colour" or "refit-paint-decal" ? name : null;
         if (sheet == null || !_aid.Pose(CareerPoseAid.Aid + ":hangar"))
         {
             return false;
@@ -1151,7 +1248,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         ShowBlueprint(plane);
         static OriginalRow Press(string key) => new(key, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null);
-        if (sheet == "refit")
+        if (sheet is "refit" or "refit-leave")
         {
             Hangar.Activate(Press(CareerRefitPage.SlotKey(3)));
             Hangar.Activate(Press(CareerRefitPage.PickKeyPrefix + "1"));
@@ -1164,7 +1261,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             "refit-parts" => CareerRefitPage.SlotKey(1),
             "refit-armour" => CareerRefitPage.SlotKey(CareerRefitBlueprint.ArmourSlot),
-            "refit-paint" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
+            "refit-paint" or "refit-paint-colour" or "refit-paint-decal" => CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot),
             _ => null,
         };
         if (lift != null)
@@ -1172,17 +1269,28 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             Hangar.Activate(Press(lift));
         }
 
+        if (sheet is "refit-paint-colour" or "refit-paint-decal")
+        {
+            Hangar.Activate(Press(CareerRefitPage.PaintKey(sheet == "refit-paint-colour" ? 1 : 7)));
+        }
+
+        if (sheet == "refit-leave")
+        {
+            StepTab(1);
+        }
+
         return true;
     }
 
     // The Crew spread's poses over the crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
-    // member. Crew-hire spends the cash below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
+    // member. Crew-trait is crew-picked with the cursor on its Gunslinger, wearing its tag. Crew-hire spends the cash
+    // below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
     // Crew-brig and brig pick the brig aid's last captive, the rival ace.
     private bool PoseCrew(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("crew-picked" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
-            || !_aid.Pose(CareerPoseAid.Aid + (page == "crew-hire" || page == "crew-picked" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
+        if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
+            || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-hire" or "crew-picked" or "crew-trait" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
         {
             return false;
         }
@@ -1207,7 +1315,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         int? pick = page switch
         {
-            "crew-picked" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
+            "crew-picked" or "crew-trait" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
             "crew-scrolled" => state.Hands.Crew.Count - 1,
             _ => null,
         };
@@ -1215,6 +1323,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (key.Length > 0)
         {
             crew.Activate(new OriginalRow(key, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
+        if (page == "crew-trait")
+        {
+            _host.FocusKey(CareerCrewSpread.TraitRowPrefix + (CareerCrewSpread.FileOwner * 8).ToString(CultureInfo.InvariantCulture));
         }
 
         if (page == "crew-hire")
@@ -1377,13 +1490,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     // The Aircraft spread's poses. Aircraft-buy is the port aid's shelf with the cash for its first plane, aircraft-used for its
-    // first used offer, picked. Aircraft-sell is the
+    // first used offer, picked. Aircraft-pad is aircraft-buy after a pad's A on the first line, the cursor on BUY.
+    // Aircraft-sell is the
     // prizes aid's capture on SELL, its waiting prize picked, as is prizes; aircraft-full presses that prize's KEEP on the full deck.
     private bool PoseAircraft(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        bool buy = page is "aircraft-buy" or "aircraft-used";
-        if (page is not ("aircraft-buy" or "aircraft-used" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (buy ? ":port" : ":prizes")))
+        bool buy = page is "aircraft-buy" or "aircraft-used" or "aircraft-pad";
+        if (page is not ("aircraft-buy" or "aircraft-used" or "aircraft-pad" or "aircraft-sell" or "aircraft-full" or "prizes") || !_aid.Pose(CareerPoseAid.Aid + (buy ? ":port" : ":prizes")))
         {
             return false;
         }
@@ -1404,6 +1518,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (page == "aircraft-full" && CareerPortContent.AircraftLines(_career, state, sell: true).FirstOrDefault().KeepKey is { } keep)
         {
             spread.Activate(new OriginalRow(keep, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
+        if (page == "aircraft-pad")
+        {
+            _ = Activate(new OriginalRow(CareerAircraftSpread.ItemRowPrefix + "0", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
         }
 
         return true;

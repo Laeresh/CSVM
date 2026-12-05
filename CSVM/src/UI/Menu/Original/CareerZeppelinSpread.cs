@@ -44,6 +44,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
     private const float AboutTop = CutawayY + CutawayHeight + 6f;
 
     private ZeppelinModule _pick;
+    private string? _pickRow;
     private List<(ZeppelinModule? Module, bool InShop, string Text, string? Why, Func<bool> Act, string[] Tip)> _yard = new();
 
     /// <summary>The Zeppelin spread of <paramref name="router"/>'s.</summary>
@@ -92,13 +93,13 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(row);
         if (OriginalWidgets.Indexed(row.Key, ModuleRowPrefix) is { } module)
         {
-            _pick = (ZeppelinModule)module;
+            (_pick, _pickRow) = ((ZeppelinModule)module, row.Key);
             return;
         }
 
         if (OriginalWidgets.Indexed(row.Key, CellsRowPrefix) is not null)
         {
-            _pick = ZeppelinModule.GasCells;
+            (_pick, _pickRow) = (ZeppelinModule.GasCells, row.Key);
             return;
         }
 
@@ -115,6 +116,15 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         Router.Port.Activate(row);
     }
+
+    /// <summary>The row last pressed to pick, a repair's while the cells stay wrecked, else the picked module's.</summary>
+    public override string? PickKey() =>
+        _pickRow != null && (OriginalWidgets.Indexed(_pickRow, CellsRowPrefix) == null || Career.Current?.Zeppelin.GasCellsWrecked == true)
+            ? _pickRow : RowKey(_pick, inShop: false);
+
+    /// <summary>UPGRADE, then the wrecked cells' repairs at the yard and in the shop.</summary>
+    public override IEnumerable<string> PickActions() =>
+        new[] { CareerPortPage.ModuleRowPrefix + ((int)_pick).ToString(CultureInfo.InvariantCulture), CareerPortPage.CellsYardKey, CareerPortPage.CellsQueueKey };
 
     /// <summary>The table's heads and the lines under it on the left; the pick on the cutaway, its tag and its refusals on the right.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)

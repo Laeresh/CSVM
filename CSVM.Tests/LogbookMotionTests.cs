@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;
@@ -153,33 +155,60 @@ public class LogbookMotionTests
     }
 
     [Fact]
-    public void AStrip_ShowsTheFrameItsEasedShareReaches_AndABackwardOne_RunsBack()
+    public void AStrip_ShowsTheFrameItsTimeReaches_EachFramePosedOnItsEasing_AndABackwardOne_RunsBack()
     {
-        // Frame k poses (k + 1) / 9 of the way: the start's still art before frame 0, the end's past frame 7.
+        // Frame k is the pose at (k + 1) / 9 of the time. The start's still art comes before frame 0, the end's after frame 7.
         Assert.Equal(-1, LogbookMotion.Frame(0f, 8));
         Assert.Equal(0, LogbookMotion.Frame(1f / 9f, 8));
         Assert.Equal(7, LogbookMotion.Frame(8f / 9f, 8));
         Assert.Equal(8, LogbookMotion.Frame(1f, 8));
+        Assert.Equal(0f, LogbookMotion.Posed(-1, 8, LogbookMotion.EaseSwing));
+        Assert.Equal(LogbookMotion.EaseSwing(3f / 9f), LogbookMotion.Posed(2, 8, LogbookMotion.EaseSwing));
+        Assert.Equal(1f, LogbookMotion.Posed(8, 8, LogbookMotion.EaseSwing));
 
         double at = LogbookMotion.TurnTime / 3d;
         var forward = new LogbookMotion(at);
         forward.Arrive(LogbookArrival.Turn);
         var back = new LogbookMotion(at);
         back.Arrive(LogbookArrival.Turn, backward: true);
-        int? ahead = forward.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
-        int? behind = back.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut);
-        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(1f / 3f), 8), ahead);
-        Assert.Equal(LogbookMotion.Frame(LogbookMotion.EaseInOut(2f / 3f), 8), behind);
+        int? ahead = forward.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames);
+        int? behind = back.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames);
+        Assert.Equal(LogbookMotion.Frame(1f / 3f, LogbookMotion.TurnFrames), ahead);
+        Assert.Equal(LogbookMotion.Frame(2f / 3f, LogbookMotion.TurnFrames), behind);
         Assert.True(ahead < behind);
 
         // Landed, on another arrival and under the settled pin, no strip shows.
         var done = new LogbookMotion(LogbookMotion.TurnTime);
         done.Arrive(LogbookArrival.Turn);
-        Assert.Null(done.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames, LogbookMotion.EaseInOut));
-        Assert.Null(forward.Strip(LogbookArrival.Flip, 0d, LogbookMotion.FlipTime, LogbookMotion.FlipFrames, LogbookMotion.EaseInOut));
+        Assert.Null(done.Strip(LogbookArrival.Turn, 0d, LogbookMotion.TurnTime, LogbookMotion.TurnFrames));
+        Assert.Null(forward.Strip(LogbookArrival.Flip, 0d, LogbookMotion.FlipTime, LogbookMotion.FlipFrames));
         var settled = new LogbookMotion(LogbookMotion.Settled);
         settled.Arrive(LogbookArrival.Open);
-        Assert.Null(settled.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames, LogbookMotion.EaseSwing));
+        Assert.Null(settled.Strip(LogbookArrival.Open, LogbookMotion.FlightTime, LogbookMotion.SwingTime, LogbookMotion.OpenFrames));
+    }
+
+    [Theory]
+    [InlineData("log_open", LogbookMotion.SwingTime, LogbookMotion.OpenFrames, 2)]
+    [InlineData("leaf_turn", LogbookMotion.TurnTime, LogbookMotion.TurnFrames, 2)]
+    [InlineData("sheet_flip", LogbookMotion.FlipTime, LogbookMotion.FlipFrames, 1)]
+    public void AStrip_PlayedOnA60HzScreen_ChangesFrameEveryRefreshItsCountAllows_NeverSkippingOne(string strip, double duration, int frames, int refreshes)
+    {
+        // The user: "animation could use more frames, does not look smooth even when running at 60fps".
+        var motion = new LogbookMotion(null);
+        motion.Arrive(LogbookArrival.Turn);
+        var shown = new List<int>();
+        while (motion.Strip(LogbookArrival.Turn, 0d, duration, frames) is { } frame)
+        {
+            shown.Add(frame);
+            motion.Advance(1d / 60d);
+        }
+
+        // Every frame in order from the start's still art; a refresh landing on a frame's edge may hold it one refresh more.
+        Assert.Equal(-1, shown[0]);
+        Assert.All(shown.Zip(shown.Skip(1)), step => Assert.InRange(step.Second - step.First, 0, 1));
+        Assert.InRange(shown[^1], frames - 1, frames);
+        Assert.All(shown.GroupBy(f => f), held => Assert.InRange(held.Count(), 1, refreshes + 1));
+        Assert.True(duration / (frames + 1) <= (refreshes / 60d) + 1e-9, $"{strip}'s frame lasts {duration / (frames + 1):F4} s");
     }
 
     [Fact]

@@ -104,11 +104,13 @@ internal sealed class LogbookMotion
     public const double TurnTime = 0.6;
     public const double FlipTime = 0.45;
 
-    /// <summary>The frames of the strips <c>log_open</c>, <c>leaf_turn</c> and <c>sheet_flip</c> (<c>slots.json</c>). The flip holds its end,
-    /// the sheet turned up over the clip, as frame <see cref="FlipFrames"/>.</summary>
-    public const int OpenFrames = 8;
-    public const int TurnFrames = 8;
-    public const int FlipFrames = 8;
+    /// <summary>The frames of the strips <c>log_open</c>, <c>leaf_turn</c> and <c>sheet_flip</c> (<c>slots.json</c>), evenly spaced in time.
+    /// The opening and the turn change every other 60 Hz refresh, the flip every refresh. The user: "animation could use more
+    /// frames". A 60 Hz opening or turn would pass the 16,384 px texture row. The flip holds its end, the sheet turned up over the
+    /// clip, as frame <see cref="FlipFrames"/>.</summary>
+    public const int OpenFrames = 17;
+    public const int TurnFrames = 17;
+    public const int FlipFrames = 26;
 
     /// <summary>A stamp's landing, its wait on an unroll and on a step, and the stagger between stamps.</summary>
     public const double StampTime = 0.25;
@@ -239,9 +241,17 @@ internal sealed class LogbookMotion
     /// <summary>The glide of a voyage of <paramref name="km"/>, so a short hop lands quickly and a long voyage takes longer.</summary>
     public static double VoyageTime(double km) => Math.Clamp(km / VoyagePace, VoyageShortest, VoyageLongest);
 
-    /// <summary>The frame of a strip of <paramref name="frames"/> that poses <paramref name="along"/> of its motion: -1 for the
-    /// still art of its start, <paramref name="frames"/> for its end. Frame k poses (k + 1) / (frames + 1) of the way.</summary>
+    /// <summary>The frame of a strip of <paramref name="frames"/> shown <paramref name="along"/> of its motion's time: -1 for the
+    /// still art of its start, <paramref name="frames"/> for its end. Frame k is the pose at (k + 1) / (frames + 1) of the time.</summary>
     public static int Frame(float along, int frames) => Math.Clamp((int)MathF.Round(along * (frames + 1)) - 1, -1, frames);
+
+    /// <summary>The share of its motion that frame <paramref name="frame"/> of a strip eased by <paramref name="ease"/> poses, as
+    /// <c>logbook_scene.py</c> rendered it. The start's still art is 0, the end 1.</summary>
+    public static float Posed(int frame, int frames, Func<float, float> ease)
+    {
+        ArgumentNullException.ThrowIfNull(ease);
+        return ease((frame + 1f) / (frames + 1f));
+    }
 
     /// <summary>A rectangle <paramref name="p"/> of the way from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public static (float X, float Y, float Width, float Height) Lerp(
@@ -267,13 +277,12 @@ internal sealed class LogbookMotion
     public void Arrive(LogbookArrival arrival, bool backward = false) => (Arrival, Backward, _start) = (arrival, backward, _now);
 
     /// <summary>The frame a strip of <paramref name="frames"/> shows on arrival <paramref name="on"/>, <paramref name="duration"/>
-    /// long after <paramref name="delay"/> and eased by <paramref name="ease"/>, as <see cref="Frame"/> numbers them. A backward
-    /// strip is the forward one run back in time. Null once it has landed, on any other arrival and under the settled pin.</summary>
-    public int? Strip(LogbookArrival on, double delay, double duration, int frames, Func<float, float> ease)
+    /// long after <paramref name="delay"/>, as <see cref="Frame"/> numbers them; its easing is in its frames. A backward strip is
+    /// the forward one run back in time. Null once it has landed, on any other arrival and under the settled pin.</summary>
+    public int? Strip(LogbookArrival on, double delay, double duration, int frames)
     {
-        ArgumentNullException.ThrowIfNull(ease);
         float p = Progress(on, delay, duration);
-        return p >= 1f ? null : Frame(Backward ? ease(1f - p) : ease(p), frames);
+        return p >= 1f ? null : Frame(Backward ? 1f - p : p, frames);
     }
 
     /// <summary>Runs the clock on <paramref name="seconds"/>; a pinned one stays. True while it runs, so the screen moves.</summary>

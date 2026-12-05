@@ -203,6 +203,24 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void Careers_AreReadOnce_UntilASaveADeleteOrAClose()
+    {
+        // The roster asks for the names several times a frame, and listing them reads every save (F61).
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        var names = feature.Careers;
+        Assert.True(new CareerFeature(() => store, newSeed: () => 8).Start("Black Kestrels"));
+        Assert.Same(names, feature.Careers);
+
+        feature.Close();
+        Assert.Equal(new[] { "Black Kestrels", "Rusty Gulls" }, feature.Careers);
+        feature.Delete("Black Kestrels");
+        Assert.Equal(new[] { "Rusty Gulls" }, feature.Careers);
+        Assert.True(feature.Start("Gulf Raiders"));
+        Assert.Equal(new[] { "Gulf Raiders", "Rusty Gulls" }, feature.Careers);
+    }
+
+    [Fact]
     public void WithNoCareerOpen_ActionsDoNothing()
     {
         var (feature, _) = Feature();

@@ -198,9 +198,12 @@ public class CareerBrigTests
     }
 
     [Fact]
-    public void ARivalAcesTraits_ReadAsWords_OnItsFile() =>
-        Assert.Equal("Pilot, $500 a week, Greedy, Rival ace",
-            CSVM.UI.Menu.Original.CareerCrewContent.RecruitLines(new CrewMember("Ida Quill", CrewRole.Pilot) { Wage = 500, Traits = PilotTraits.Greedy | PilotTraits.RivalAce })[0]);
+    public void ARivalAcesTraits_ReadAsWords_OnItsFile()
+    {
+        var ace = new CrewMember("Ida Quill", CrewRole.Pilot) { Wage = 500, Traits = PilotTraits.Greedy | PilotTraits.RivalAce };
+        Assert.Equal("Pilot, $500 a week", CSVM.UI.Menu.Original.CareerCrewContent.RecruitLines(ace)[0]);
+        Assert.Equal(new[] { "Greedy", "Rival ace" }, CSVM.UI.Menu.Original.CareerCrewContent.TraitsOf(ace.Traits).Select(t => CSVM.UI.Menu.Original.CareerWords.Words(t)));
+    }
 
     [Fact]
     public void ACapturedAce_ReleasedOrRansomed_GoesBackToItsGang()

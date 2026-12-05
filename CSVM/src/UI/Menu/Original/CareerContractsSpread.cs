@@ -12,7 +12,8 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Contracts tab, the contract board as a spread. The offers stand down the left page, the picked
 /// one washed, and the focused other offer wears a string tag with what the radio reveals. The right page shows
-/// the taken job, else the pick with its terms' minus and plus rows, over ACCEPT, FLY and ABANDON at its foot.
+/// the taken job, else the raid closing in, else the pick with its terms' minus and plus rows. ACCEPT, FLY and ABANDON stand
+/// at its foot.
 /// The rows keep <see cref="CareerContractsPage"/>'s keys, and a press goes to that page, which keeps the pick.
 /// </summary>
 internal sealed class CareerContractsSpread : CareerLogbookPage
@@ -71,7 +72,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         foreach (int i in _offers.Shown(offers.Count, OfferPitch))
         {
             rows.Add(CareerLogbookChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather), x - 4f,
-                _offers.Y(i, OfferPitch) - 2f, state.Jobs.ActiveContract == null) with
+                _offers.Y(i, OfferPitch) - 2f, Job(state) == null) with
             { Width = TextWidth + 8f, Height = OfferPitch - 3f });
         }
 
@@ -83,7 +84,9 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         }
 
         rows.Add(FootPlaque(CareerContractsPage.AcceptKey, "ACCEPT", 0, 3, Picked(state, pick) != null && AcceptRefusal(state) == null));
-        rows.Add(FootPlaque(CareerContractsPage.FlyKey, "FLY", 1, 3, state.Jobs.CanFlyContract));
+        // A raid not yet taken flies as the skip row's FIGHT THE RAIDERS, live while the career runs.
+        bool raid = state.Jobs.ActiveContract == null && Job(state) != null && !state.Finished;
+        rows.Add(FootPlaque(CareerContractsPage.FlyKey, "FLY", 1, 3, state.Jobs.CanFlyContract || raid));
         rows.Add(FootPlaque(CareerContractsPage.AbandonKey, "ABANDON", 2, 3, state.Jobs.ActiveContract != null));
     }
 
@@ -99,6 +102,23 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
 
     /// <inheritdoc/>
     public override void Activate(OriginalRow row) => _board.Activate(row);
+
+    /// <summary>The picked offer's row.</summary>
+    public override string? PickKey()
+    {
+        var offers = Career.Current?.Voyage.Board.Offers.ToList() ?? new();
+        int at = offers.FindIndex(o => o.Id == _board.Bargain.Pick);
+        if (_board.Bargain.Pick == null || at < 0)
+        {
+            return null;
+        }
+
+        _offers.Reveal(at, offers.Count, OfferPitch);
+        return CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>ACCEPT, then FLY; ABANDON is left to a deliberate press.</summary>
+    public override IEnumerable<string> PickActions() => new[] { CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey };
 
     /// <summary>The board with each offer's two lines, and THE JOB with its lines. A pick adds its points, its terms
     /// and ACCEPT's refusal; the focused other offer wears a tag.</summary>
@@ -127,10 +147,10 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         ComposeHeading(layers, "THE JOB", right: true);
         var (pick, terms) = _board.Bargain;
         var picked = Picked(state, pick);
-        var job = state.Jobs.ActiveContract ?? picked;
+        var job = Job(state) ?? picked;
         if (job != null)
         {
-            Write(layers, BoardHead(state, job, weather), right, BodyTop, TextWidth, RowSize, bold: true);
+            Write(layers, JobHead(state, job, weather), right, BodyTop, TextWidth, RowSize, bold: true);
             var lines = JobLines(state, job, weather);
 
             // The story takes the room the lines leave above the sides, and shrinks to fit it.

@@ -1161,6 +1161,19 @@ public sealed class OriginalPresentation : IMenuPresentation
         changed |= Hangar.HangarBlueprint.TakeLanded();
         // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
         changed |= _shell.Logbook?.Advance(dt) ?? false;
+        // Its motions' art decodes on a worker while its screens show, so a motion's first frame only draws it. One upload
+        // a frame, so the uploads never stack (F61).
+        if (_shell.Logbook is { } logbook && logbook.Owns(_shell.Screen))
+        {
+            foreach (string art in OriginalLogbookScreen.WarmArt)
+            {
+                if (_view.Warm(art))
+                {
+                    break;
+                }
+            }
+        }
+
         SyncShotViewer();
         if (changed)
         {

@@ -87,7 +87,7 @@ internal static class CareerChartContent
 
         if (state.Hands.CaptainDaysToFit > 0)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Captain hurt: fit to fly in {0} day(s)", state.Hands.CaptainDaysToFit));
+            lines.Add("Captain hurt: fit to fly in " + CareerWords.Days(state.Hands.CaptainDaysToFit));
         }
 
         if (state.Zeppelin.Work is { } work)

@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using CSVM.Mech3;
+using CSVM.UI.Menu.Original;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -52,6 +53,21 @@ public sealed class LogbookArtTests
                 }
             }
         }
+    }
+
+    /// <summary>Each strip holds the frames its motion plays, the flip one more for its held end. Its row stays within the
+    /// 16,384 px a GPU's texture takes.</summary>
+    [Theory]
+    [InlineData("log_open", LogbookMotion.OpenFrames)]
+    [InlineData("leaf_turn", LogbookMotion.TurnFrames)]
+    [InlineData("sheet_flip", LogbookMotion.FlipFrames + 1)]
+    public void AStrip_HoldsTheFramesItsMotionPlays_InOneTextureRow(string name, int frames)
+    {
+        string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "logbook");
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "slots.json")));
+        var strip = doc.RootElement.GetProperty("slots").EnumerateArray().Single(s => s.GetProperty("name").GetString() == name);
+        Assert.Equal(frames, strip.GetProperty("frames").GetInt32());
+        Assert.InRange(strip.GetProperty("scale").GetInt32() * strip.GetProperty("width").GetInt32() * frames, 1, 16384);
     }
 
     /// <summary>The cutaway's highlight frames stand in the game's module order, so the Zeppelin tab draws module n's frame n.</summary>

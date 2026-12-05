@@ -66,8 +66,8 @@ internal static class CareerZeppelinContent
         if (zeppelin.Work is { } work)
         {
             lines.Add(work.Repair
-                ? string.Format(CultureInfo.InvariantCulture, "Yard: gas cells mended in {0} day(s)", work.DaysLeft)
-                : string.Format(CultureInfo.InvariantCulture, "Yard: {0} to level {1} in {2} day(s)", Words(work.Module), zeppelin.Level(work.Module) + 1, work.DaysLeft));
+                ? "Yard: gas cells mended in " + CareerWords.Days(work.DaysLeft)
+                : string.Format(CultureInfo.InvariantCulture, "Yard: {0} to level {1} in {2}", Words(work.Module), zeppelin.Level(work.Module) + 1, CareerWords.Days(work.DaysLeft)));
         }
 
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Planes {0} of {1} on the hangar deck", state.Planes.Count, state.Zeppelin.HangarDeckCap));
