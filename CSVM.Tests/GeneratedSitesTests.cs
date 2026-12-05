@@ -88,6 +88,32 @@ public class GeneratedSitesTests
         }
     }
 
+    /// <summary>#470: Appalachia borrows C2, which ships no gun. With the biome's own battery a strike and a ground
+    /// defence over these sites buy flak; without it neither does.</summary>
+    [Fact]
+    public void AppalachiasOwnBatteryBuysFlakWhereItsChapterHasNoGun()
+    {
+        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area, LaneClearance);
+        var profile = BiomeProfile.Named("appalachia")!;
+        Assert.Null(CareerSorties.ModelFor(profile.Chapter, MissionGenerator.FlakPrefab));
+        foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
+        {
+            int flak = 0;
+            for (ulong seed = 1; seed <= 8; seed++)
+            {
+                var contract = new Contract(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed);
+                var bare = CareerSorties.Generate(profile.Chapter, contract, catalogue, 1);
+                var own = CareerSorties.Generate(profile.Chapter, contract, catalogue, 1, battery: profile.Sortie.Battery);
+                Assert.NotNull(bare);
+                Assert.NotNull(own);
+                Assert.DoesNotContain(bare!.Targets, t => t.Prefab == MissionGenerator.FlakPrefab);
+                Assert.Contains(own!.Targets, t => t.Prefab != MissionGenerator.FlakPrefab);
+                flak += own.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+            }
+            Assert.True(flak > 0, $"{job}: no flak bought in eight sorties");
+        }
+    }
+
     /// <summary>The desert's catalogue lies in the solved middle, inside the repeated border, and
     /// flies over its highest ground. The grid's height read matches the built chunk vertices.</summary>
     [Fact]

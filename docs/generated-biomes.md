@@ -214,6 +214,14 @@ kept below the zenith.
   likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
   enemy team for that sortie only; a town holds the sortie's placed buildings (a medium pad's count) in its back lots,
   the town's own buildings staying scenery.
+- Its own sortie models, named in the profile's `sortie` group (#470). `battery` is a generated model with a gun rig
+  that a strike's or a ground defence's flak battery stands as, its gun bound by the chapter AA gun's gunner, and its
+  presence buys flak over a borrowed chapter that ships no gun. `dump` maps each supply dump part (`crate_stack`,
+  `crate`, `tent_wall`, `tent_bell`) to the biome's own model, the layout spacing each by that model's footprint. A
+  biome that names none, `"sortie": { "battery": null, "dump": {} }`, places the shared Plains dump and the chapter's
+  gun, or no flak where the chapter has none. A new sortie model goes in `GeneratedModels.Specs` (a battery with a
+  `Gun` rig matching its file's `turret`, `gun` and `firepoint` empties) and, for a dump part,
+  `GeneratedSettlements.Halves`. Appalachia's are in `data/appalachia_models/sortie.py`.
 - Flat pads for bases in three sizes: small and medium field pads (60 m and 170 m radius) levelled in world space, and
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.

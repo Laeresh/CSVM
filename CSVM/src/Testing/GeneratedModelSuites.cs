@@ -112,9 +112,23 @@ internal static class GeneratedModelSuites
         ctx.Check(hulls.Count > 0 && hulls.All(m => !m.Visible), $"{name} draws none of its hull meshes ({hulls.Count})");
         var near = Meshes(anchor).Where(m => m.GetParent().Name == "pm_near" || m.GetParent().Name == "pm_wreck").ToList();
         var far = Meshes(anchor).Where(m => m.GetParent().Name == "pm_far" || m.GetParent().Name == "pm_wreck_far").ToList();
-        ctx.Check(near.Count == 2 && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
+        // A rigged model's turning traverse and gun each draw a near mesh of their own.
+        var rig = GeneratedModels.GunOf(name);
+        ctx.Check(near.Count == (rig == null ? 2 : 4) && far.Count == 2 && near.All(m => m.VisibilityRangeEnd == GeneratedModels.LodMetres)
                 && far.All(m => m.VisibilityRangeBegin == GeneratedModels.LodMetres),
             $"{name} hands its near and wreck meshes ({near.Count}) over to their far ones ({far.Count}) at {GeneratedModels.LodMetres} m");
+        if (rig != null)
+        {
+            // The gunner's site under the healthy group, its three parts at the rig's points.
+            var site = healthy.FindChild("aagun", recursive: false, owned: false) as Node3D;
+            var turret = site?.FindChild("turret", recursive: false, owned: false) as Node3D;
+            var barrel = turret?.FindChild("gun", recursive: false, owned: false) as Node3D;
+            var muzzle = barrel?.FindChild("firepoint", recursive: false, owned: false) as Node3D;
+            ctx.Check(muzzle != null && turret!.Position.IsEqualApprox(rig.Yaw) && (turret.Position + barrel!.Position).IsEqualApprox(rig.Pitch)
+                    && (turret.Position + barrel.Position + muzzle.Position).IsEqualApprox(rig.Muzzle)
+                    && new[] { turret, barrel }.All(n => n.FindChild("pm_near", recursive: false, owned: false) is Node3D { Position: var p } && p.IsZeroApprox()),
+                $"{name} builds its gun site aagun > turret > gun > firepoint at the rig's points under {GeneratedModels.HealthyName}");
+        }
 
         var fx = GeneratedModels.EffectsOf(name);
         float hp = live.Pool.MaxHealth;

@@ -148,6 +148,8 @@ public sealed record BiomeProfile
 
     public required SkyTune Sky { get; init; }
 
+    public required SortieTune Sortie { get; init; }
+
     /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
@@ -195,6 +197,11 @@ public sealed record BiomeProfile
         if (p.Sky.States.Any(s => s.Length == 0) || p.Sky.States.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.Sky.States.Count)
         {
             throw new JsonException("a sky state has a name of its own");
+        }
+        if ((p.Sortie.Battery is { } battery && (!GeneratedModels.Names.Contains(battery) || GeneratedModels.GunOf(battery) == null))
+            || p.Sortie.Dump.Values.Any(m => !GeneratedModels.Names.Contains(m)))
+        {
+            throw new JsonException("a biome's sortie models are generated models, its battery one with a gun rig");
         }
 
         return p;
@@ -1185,5 +1192,17 @@ public sealed record BiomeProfile
             z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
             return States[(int)((z ^ (z >> 31)) % (ulong)States.Count)];
         }
+    }
+
+    /// <summary>The models a career sortie over the biome places in place of the shared ones (#470). The battery is a
+    /// generated model with a gun rig, null for none. The dump map renames a supply dump part to the biome's model.</summary>
+    public sealed record SortieTune
+    {
+        public required string? Battery { get; init; }
+
+        public required IReadOnlyDictionary<string, string> Dump { get; init; }
+
+        /// <summary>The model a supply dump's <paramref name="part"/> is built from here.</summary>
+        public string DumpPart(string part) => Dump.GetValueOrDefault(part, part);
     }
 }

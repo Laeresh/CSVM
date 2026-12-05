@@ -120,20 +120,20 @@ public static class CareerSorties
     };
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s catalogue, or null where that world cannot place it.
-    /// A world with no strike target model offers no ground site, and one with no flak gun buys no flak. A strike may name several
+    /// A world with no strike target model offers no ground site, and one with no flak gun or biome <paramref name="battery"/> buys no flak (#470). A strike may name several
     /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
     /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
     /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
     public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null,
-        DefenceKind defence = DefenceKind.Ambush)
+        DefenceKind defence = DefenceKind.Ambush, string? battery = null)
     {
         if (!CanFly(chapter, JobType.Strike))
         {
             catalogue = catalogue.WithGround(_ => false);
         }
 
-        var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
+        var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null && battery == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
             ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes), tunes)
             : null;

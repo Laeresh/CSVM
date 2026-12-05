@@ -1853,6 +1853,12 @@ public static class GeneratedWorld
             Log.Info("world", $"generated world: tile object {o.Chapter ?? grid.Profile.Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
         }
 
+        // #470: a career sortie stands the biome's own models after the build, so the build stages the effects they call.
+        if (grid.Profile.Sortie.Battery != null || grid.Profile.Sortie.Dump.Count > 0)
+        {
+            GeneratedEffects.Stage(gamez);
+            models.Stems.UnionWith(GeneratedEffects.Stems);
+        }
         grid.Models = models.Placed;
         grid.ModelStems = models.Stems;
         gamez.TablesGrew();

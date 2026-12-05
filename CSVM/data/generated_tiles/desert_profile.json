@@ -139,5 +139,6 @@
     "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,
     "surface_tint": [0, 0, 0], "litter_dark": 0, "cut_pale": 0
   },
-  "sky": { "states": [] }
+  "sky": { "states": [] },
+  "sortie": { "battery": null, "dump": {} }
 }

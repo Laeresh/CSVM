@@ -98,6 +98,10 @@ internal static class CareerSuites
     // The contract seed each world's sortie in career-worlds flies.
     private const ulong WorldSeed = 1;
 
+    // #470: career-worlds' sorties over Appalachia, a contract seed and a world seed whose strike and ground defence buy flak.
+    private const ulong AppalachiaSeed = 1;
+    private const int AppalachiaWorld = 1;
+
     // The crew id of career-event-sorties' first deserter, past any fresh gang's.
     private const int DeserterCrew = 90;
 
@@ -1045,6 +1049,8 @@ internal static class CareerSuites
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
+        + "a threat 3 strike and ground defence over Appalachia (#470) place the biome's own flak batteries, each gun adopted and awake "
+        + "on the dumps' team, and its own dump parts, no C2 model; a battery killed shows its wreck and its gun dies; "
         + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
         + "measured file is written to the scratch folder")]
     internal static void CareerWorlds(TestContext ctx)
@@ -1076,6 +1082,13 @@ internal static class CareerSuites
             }, OnWorld(chapter, job, seed), chapter);
             FlySortie(ctx, WorldSeed, TransportBuilt, OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
             FlySortie(ctx, WorldSeed, (c, s, career, captain) => CheckClient(c, s, career, captain), OnWorld(chapter, JobType.Escort, WorldSeed), chapter);
+        }
+
+        // #470: Appalachia borrows C2, which ships no gun, and names its own battery and dump.
+        foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
+        {
+            var contract = Job(job, AppalachiaSeed, "C2") with { Generated = new GeneratedStage("appalachia", AppalachiaWorld, false) };
+            FlySortie(ctx, contract.Seed, OwnSortieModels, Flying(contract), contract.Chapter);
         }
 
         OpenBriefings(ctx);
@@ -1671,6 +1684,41 @@ internal static class CareerSuites
         var sites = career.Mission.Objectives.Where(o => o.Kind == ObjectiveKind.DestroyTargets).ToList();
         ctx.Check(dumps.All(t => t.Destroyed) && sites.Count > 0 && sites.All(career.Site.IsMet),
             $"{chapter}'s dumps destroyed meet the strike's {sites.Count} site objective(s)");
+    }
+
+    // #470: a sortie over a biome that names its own models places its battery and dump parts and no chapter model. Each
+    // battery's gun is adopted, awake on the dumps' team; one killed shows its wreck and takes its gun down with it.
+    private static void OwnSortieModels(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var sortie = BiomeProfile.Named(session.Spec.World.GeneratedBiome ?? "-")?.Sortie;
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        int team = dumps.FirstOrDefault()?.Pool?.Team ?? -1;
+        string? chapterModel = CareerSorties.ModelFor(session.Spec.World.Chapter, MissionGenerator.TargetPrefabs[0]);
+        bool NoChapterModel(CareerTarget t) => t.Copy.FindChild(chapterModel ?? "-", recursive: true, owned: false) == null;
+        ctx.Check(sortie?.Battery is { } battery && flak.Count > 0 && flak.Count == career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)
+                && flak.All(f => f.Pool is { MaxHealth: 30f } && f.Pool.Anchor.Name.ToString() == $"pm_{battery}_battery" && f.Guns.Count == 1
+                    && f.Guns.All(g => g.Activated && g.Alive && g.Team == team)),
+            $"{career.Contract.Job} over {session.Spec.World.GeneratedBiome}: {flak.Count} of the biome's own batteries, each with one gun awake on team {team} ({string.Join(", ", flak.Select(f => $"{f.Pool?.Anchor.Name}: {f.Pool?.MaxHealth:0} HP, {f.Guns.Count} gun(s) {string.Join("/", f.Guns.Select(g => $"{(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))})");
+        ctx.Check(sortie != null && dumps.Count > 0 && dumps.All(d => d.Pool?.Anchor.Name.ToString().StartsWith($"pm_{sortie.DumpPart("crate_stack")}_dump", StringComparison.Ordinal) == true)
+                && career.Site.Targets.All(NoChapterModel),
+            $"its {dumps.Count} dump(s) stand the biome's own parts and no target holds {chapterModel} ({string.Join(", ", dumps.Select(d => $"{d.Pool?.Anchor.Name} of {d.Copy.GetChildCount()} part(s)"))})");
+        if (flak.FirstOrDefault() is not { Pool: not null } first || session.WorldRuntime is not { } runtime)
+        {
+            return;
+        }
+
+        Destroy(runtime, first);
+        for (int i = 0; i < 60; i++)
+        {
+            runtime.Advance(1f / 60f);
+        }
+
+        var healthy = first.Copy.FindChild(GeneratedModels.HealthyName, recursive: true, owned: false) as Node3D;
+        var wreck = first.Copy.FindChild(GeneratedModels.DestroyedName, recursive: true, owned: false) as Node3D;
+        ctx.Check(first.Destroyed && first.Guns.All(g => !g.Alive) && healthy is { Visible: false } && wreck is { Visible: true }
+                && flak.Skip(1).All(f => f.Guns.All(g => g.Alive)),
+            $"a battery killed shows its wreck and its gun dies with it (destroyed {first.Destroyed}, gun alive {first.Guns.Any(g => g.Alive)}, healthy shown {healthy?.Visible}, wreck shown {wreck?.Visible}), the others stand");
     }
 
     // A near sortie's zeppelin: the mooring's hull first, shown at its seat, every pool and gun on it on

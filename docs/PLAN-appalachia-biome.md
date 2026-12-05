@@ -125,6 +125,10 @@ sky in this plan.
 | 57 | The coal towns and spoil heaps (F14) | **Pass, land and close.** Tidy house rows, towns on the flat floor, a short plume in the stills and the older brown hatched streaks near the heaps were named and not picked |
 | 58 | The desert's rail share | **Leave it.** The desert lays a rail on 35 of 60 worlds, a little under two in three; `rail_share` stays, so no career-pinned seed moves |
 | 59 | The mist's straight patches on the valley floor | **A floor layer, 20 m deep and 2.5 times as dense at the river.** The fog is even on every surface; the patches are ground kinds with straight borders seen through thin mist. Picked from three columns over no layer, a 25 m layer at 4 times, and softening the ground's own borders |
+| 60 | The flak battery and supply dump models (E21) | **Pass.** Judged on `models.jpg` at 12 m and 30 m, healthy and wrecked, in both graphics modes |
+| 61 | The mist's verdict after the floor layer | **Passed, then taken back.** "Looking at the last picture there are clearly triangles visible that is not visible without fog. in the river, and on the left side of the image there is a hard nearly vertical line in the fog", and "is the fog grid based? that could create those lines". The mist share must depend on the pixel's place alone |
+| 62 | The red light under a firing flak battery in Enhanced | **Tone it down now.** A rocket's in-flight light fades in over the distance it has flown, so it does not flood the gun it leaves; chapter AA guns take the same change |
+| 63 | The brown and pale blades on flat ground | **Add an item (C27) and look in the other biomes too.** "i've seen such streaks too perhaps its a general problem" |
 
 ## ⚠ Read this before implementing anything
 
@@ -245,6 +249,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☑ Tree models for an early-autumn forest
 8. ☑ The forest cover, and the cut-over slopes
 26. ☐ The creek-side vegetation's jagged outline
+27. ☐ Stretched ground edge strips on flat ground, in every biome
 
 ### Wave D, the atmosphere
 
@@ -256,7 +261,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ The generator with photo materials, and the coal-town set
 12. ☑ Farm, lumber-camp and hideout models
 13. ☑ Set-piece models: viaduct, tunnel portals, dam
-21. ☐ Our own flak battery and sortie dump (#470)
+21. ☑ Our own flak battery and sortie dump (#470)
 22. ☑ Our own explosion, fire, smoke and debris effects (#455)
 
 ### Wave F, the settlement
@@ -1172,6 +1177,30 @@ under original graphics; no tree in water or on a line; the other biomes byte-id
 ⚠
  Traps.** The plan's standing trap: the 64 m quad shows wherever a natural edge follows it.
 
+## C27 ☐ Stretched ground edge strips on flat ground, in every biome
+
+**Goal.** No brown or pale blades lie on flat ground. The user, shown them at a sortie site and near the
+coal heaps: "yes add it, and look in the other biomes i've seen such streaks too perhaps its a general
+problem" (decision 63).
+
+**Evidence (confidence: direction-sound).** The blades are alpha-scissor ground surfaces: they stay with
+every model moved 250 m away and with vegetation off, and go only when the `scissor-surfaces` class is
+hidden (E21's probes). Near the seed 2 heaps they go with `ground_edges.fade` at 0 and show with the
+coal towns off (F14), which points at B11's scrub and rock edge strips mapped along the strip on ground
+with almost no slope. <TODO: which overlay and which mapping stretches, and where the Plains, the desert
+and the islands show the same>
+
+**Approach.** <TODO: survey the four biomes for the blades first, then fix the mapping or the fade where
+the edge field's gradient is near zero; B24's talus went from scissored to blended for the same reason>
+
+**Model recommendation.** high.
+
+**Verify.** A montage per biome of a site that shows them, before and after, in both graphics modes; the
+mesh hash proof for every biome whose output must not move, or a named and shown change where it must;
+the user's verdict.
+
+**⚠ Traps.** A fix in the shared edge strip moves the other biomes' goldens and career-pinned looks;
+show the change per biome before landing it.
 # Wave D, the atmosphere
 
 ## D9 ☑ A biome's own sky and light: the hazy afternoon
@@ -1577,38 +1606,67 @@ in a live `--fly` session.
 **⚠ Traps.** A one-frame harness can miss enabled collision shapes; settle a collider claim in a live
 session.
 
-## E21 ☐ Our own flak battery and sortie dump (#470)
+## E21 ☑ Our own flak battery and sortie dump (#470)
 
-**Goal.** A generated flak battery and a generated supply dump stand in for the chapter models a
-sortie places, so a strike or a ground defence over this biome has flak that fires and can be
-destroyed, and no chapter model appears in it.
+**Landed.** The user passed the models (decision 60). A strike or a ground defence over this biome
+places a flak battery and a supply dump of the biome's own, named in the profile group `sortie`,
+which the other three profiles carry empty.
+- **Models** (`data/appalachia_models/sortie.py`, `-Species sortie`): `flak_battery`, a sandbagged pit
+  with a gun on a pedestal mount and an ammunition stack beside it, and the dump's `dump_stack`,
+  `dump_tarp` and `dump_drums`, each with a wreck and a far stand-in. The battery's file carries
+  `turret0` and `gun0` beside `near0` and the empties `turret`, `gun` and `firepoint`.
+- **The gun is the chapter AA gun's.** `SupplyDump.Battery` builds the model under a node named so
+  that `ai.zrd`'s `MSG_TUR_AAA` entry (`aagun**`, parts `turret`, `gun`, `firepoint`) binds it, and
+  `TurretEmplacementRuntime.Adopt` wakes it as it wakes a chapter copy. It fires the same round at
+  the same rate: the adoption line reads `MSG_TUR_AAA wep_27 refire 1-1.8 s range 500 m ammo 9999`
+  for our battery and for a chapter `aagun01` copy alike.
+- **Its pool is its own.** The battery dies by a `GeneratedModels` pool of 30 HP (class `Ammo`) into
+  its wreck with debris. `AnimRuntime.IndexNames` indexes the copy's names without the pool of the
+  chapter definition its name matches, so no `destroy_aagun**` write runs against it.
+- **A biome's battery buys flak.** `CareerSorties.Generate` takes the profile's battery name, so a
+  borrowed chapter that ships no gun still gets flak here; `CareerDirector` passes
+  `grid.Profile.Sortie.Battery`. A profile with `"sortie": { "battery": null, "dump": {} }` places
+  what it placed before.
+- **The dump is per biome inside `SupplyDump`.** `KitFor` takes the profile's map from dump part to
+  model, and the layout spaces each part by its model's footprint.
+- **Guns follow their dump on a generated world.** `Site.PlaceTargets` wraps the grid `Settle` in
+  `SupplyDump.Follow`, as main does on a chapter world, so a battery keeps its place on the dump's
+  ring when the dump moves to clear ground.
 
-**Evidence (confidence: lead-only).** Decision 15. A sortie copies the host chapter's models by name
-(`CareerSorties.PrefabModels`, `CareerSorties.cs:47`) and sets `MaxFlakBatteries` to 0 where the
-chapter ships no gun (`CareerSorties.cs:136`). #470 asks for a battery of our own built as the Plains
-models are, with a wreck, a far stand-in and a destructible definition built in code, firing as a
-chapter AA gun does with the same gunner AI and the same `flak_battery` value.
-A sortie's dump is our own already: `Site.PlaceCopy` (`Site.cs:711`) tries `PlaceDump` for every
-prefab but the flak gun, and `SupplyDump` builds the Plains' crate and tent models into a GameZ of its
-own on a world without the Plains set, so the chapter building in `PrefabModels` is only the fallback
-when our model files are missing. A biome's own dump and battery plug in there, as a per-biome model
-choice inside `SupplyDump` and `PlaceDump`, not as a new `PrefabModels` table.
-<TODO: how a chapter AA gun's turret and gunner are bound to its model, and what a generated model
-needs to take that binding>
+**What later items read.**
+- A new sortie model goes in `GeneratedModels.Specs` (a battery with a `Gun` rig matching its file's
+  empties, which `AppalachiaModelsTests` compares) and, for a dump part, `GeneratedSettlements.Halves`.
+- The battery's rounds are `wep_27`, the AA flak rocket. Under Enhanced each round in flight carries
+  the rocket light (`Projectile.SubmitInFlight`, `RocketGlow`), and a flak rocket leaves the gun
+  slowly, so a firing battery stands in a red pool of light. Chapter AA guns do the same.
+- `--reduce-flashing` takes a word: the bare flag reads as off.
+- #470's wider ask (the battery for C5, the desert and the Plains) is a profile line per biome now.
 
-**Approach.** Build the battery (sandbagged gun pit, gun on a turning mount, ammunition stack) and a
-dump (stacked crates, drums and a tarpaulin shelter) on E11's pipeline. Let a biome's profile name its
-own dump and battery models, chosen inside `SupplyDump` and `PlaceDump` and falling back to what they
-build today where it names none, so every other world places what it places today. #470's wider ask (C5 and the desert and the Plains getting the battery) stays with the
-issue; this item makes it possible and turns it on here only.
+**Verified.** On the merged tree the default unit tier passes (10,199) with the release tier of the
+generated-world, model, career, supply dump and turret classes (32), and the engine suites
+`generated-models`, `career-overland`, `career-worlds` and `career-zeppelin-heights` with no engine error.
+In a seed 14 Appalachia strike under `--det` our battery logs the chapter gun's adoption line, its rounds
+hit the player (`shot hit P1 (tail->tail): wep_27`), it dies under fire into its wreck with 7 debris
+pieces, and no `destroy_aagun**` no-op line is written; `career-worlds` logs 23 adoption lines, all the
+same. `SupplyDumpTests.DumpsSettleOnOneGround` holds a gun to its moved dump.
 
-**Model recommendation.** high. The gun has to aim and fire, which no generated model does yet.
+**Open.**
+- Pale and brown blades lie flat on the ground round some sites (the debug row at -1660, -6066 and a
+  field in the seed 14 sortie). They are the world's alpha-scissor ground surfaces, not a model part:
+  they stay with the models moved 250 m away and with vegetation off, and go only when the
+  `scissor-surfaces` class is hidden.
+- A battery that follows its dump can move up to 72 m; one unit assertion and one sortie cover it.
+- The battery dies sooner under `--fire` from the nose view than from the chase view; the cause is
+  the player's own fire path and is not traced.
+- Not seen in motion, in multiplayer, on the Deck or in the headset.
 
-**Verify.** A threat 2 or 3 strike and a ground defence over the biome each place batteries that fire
-at the player and die into their wreck, in a live session; the career-worlds suite; sorties over the
-chapters and the other biomes place the same models at the same seeds as before.
+**Original approach (kept for reference).** Build the battery and a dump on E11's pipeline. Let a
+biome's profile name its own dump and battery models, chosen inside `SupplyDump` and `PlaceDump` and
+falling back to what they build today where it names none, so every other world places what it
+places today. The first round set the chapter's `destroy_aagun**` pool dormant on the copy; the
+second indexes names only.
 
-**⚠ Traps.** The career branch owns `CareerSorties.cs`; announce the change to the Career-Mode session
+**⚠ Traps.** The career branch owns `CareerSorties.cs`; announce a change to the Career-Mode session
 before it lands. A changed model table moves no draw only if the fallback path draws exactly as today.
 
 ## E22 ☑ Our own explosion, fire, smoke and debris effects (#455)

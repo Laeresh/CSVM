@@ -140,5 +140,6 @@
     "bump": 0.35, "tile_gain": 1.18, "tile_metres": 96, "crown_metres": 7.5, "sheen": 0.3, "sink": 0.35,
     "surface_tint": [1.04, 1, 0.94], "litter_dark": 0.5, "cut_pale": 1.2
   },
-  "sky": { "states": ["afternoon", "mist"] }
+  "sky": { "states": ["afternoon", "mist"] },
+  "sortie": { "battery": "flak_battery", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
 }

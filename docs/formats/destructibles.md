@@ -517,6 +517,8 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | springhouse, wagon_shed, camp_stable, log_loader, log_car, radio_mast, fuel_dump | 20 | (TUNE); the fuel dump a building's burst and a 25 m blast of 20 |
 | corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
 | pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
+| flak_battery | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
+| dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the Plains crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 
 Two things no chapter definition authors are done in code on the definition's death
 (`AnimRuntime.DestructibleDamaged`): the wreck's `debris` pieces are thrown from 0.6 of the

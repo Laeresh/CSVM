@@ -44,23 +44,28 @@ internal static class SupplyDump
     private const float NudgeStep = 6f, NudgeReach = 72f;
     private const int NudgeBearings = 12;
 
+    // Each battery takes an index in its own block past the dumps'.
+    private const int BatteryBase = IndexBase + 500_000;
+
     private static readonly string[] Models = { "crate_stack", "crate", "tent_wall", "tent_bell" };
 
-    // #464: the four models built once off any world, for a world that built none of its own. A chapter's gamez is shared
-    // and read-only, so they stand in a gamez of their own. Its builder is set as WorldBuilder sets the world's.
-    private static Kit? _own;
+    // #464: the models built once off any world, for a world that built none of its own, one kit per model set. A
+    // chapter's gamez is shared and read-only, so they stand in a gamez of their own, its builder set as the world's.
+    private static readonly Dictionary<string, Kit?> Own = new(StringComparer.Ordinal);
 
     /// <summary>Whether the world built every model a dump copies, which only a generated world with them does.</summary>
-    internal static bool Buildable(GameZ gamez) => Models.All(m => GeneratedModels.TemplateOf(gamez, m) != null);
+    internal static bool Buildable(GameZ gamez) => Models.All(m => GeneratedModels.TemplateOf(gamez, PartOf(gamez, m)) != null);
 
-    /// <summary>A dump's parts drawn from <paramref name="seed"/>: each model, its middle (x, z) in the dump's frame in
-    /// metres and its heading. The first is the counted stack at the middle.</summary>
-    internal static List<(string Model, float X, float Z, float Heading)> Layout(int seed)
+    /// <summary>A dump's parts drawn from <paramref name="seed"/>: each shared part, its middle (x, z) in the dump's frame
+    /// in metres and its heading. The first is the counted stack at the middle. Each part is spaced by the footprint of
+    /// the model <paramref name="model"/> builds it from, by default its own.</summary>
+    internal static List<(string Model, float X, float Z, float Heading)> Layout(int seed, Func<string, string>? model = null)
     {
         var rng = new Random(seed);
         var parts = new List<(string Model, float X, float Z, float Heading)> { ("crate_stack", 0f, 0f, Square()) };
         float Square() => (rng.Next(4) * 90f) + ((float)rng.NextDouble() * 16f) - 8f;
-        float Radius(string model) => MathF.Max(GeneratedSettlements.HalfOf(model).X, GeneratedSettlements.HalfOf(model).Y);
+        Vector2 Half(string part) => GeneratedSettlements.HalfOf(model?.Invoke(part) ?? part);
+        float Radius(string part) => MathF.Max(Half(part).X, Half(part).Y);
         void Add(string model, bool squared)
         {
             for (int t = 0; t < Tries; t++)
@@ -92,12 +97,13 @@ internal static class SupplyDump
     {
         var at0 = holder.Position;
         int seed = unchecked((number * 7919) + ((int)MathF.Round(at0.X) * 104729) + ((int)MathF.Round(at0.Z) * 1299709));
-        var layout = Layout(seed);
+        var layout = Layout(seed, m => PartOf(gamez, m));
         var parts = new List<(GeneratedModels.Placed, Node3D)>();
-        var kit = KitFor(gamez, scene);
+        var kit = KitFor(gamez, scene, Models.Select(m => PartOf(gamez, m)).ToArray());
         for (int k = 0; k < layout.Count; k++)
         {
-            var (model, x, z, heading) = layout[k];
+            var (part, x, z, heading) = layout[k];
+            string model = PartOf(gamez, part);
             if (kit?.Template(model) is not { } template
                 || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
             {
@@ -121,11 +127,34 @@ internal static class SupplyDump
         return models?.Models.FirstOrDefault(m => m.Pool.Anchor == parts[0].Item2)?.Pool;
     }
 
+    /// <summary>Builds the biome's flak battery <paramref name="model"/> as battery <paramref name="number"/> under
+    /// <paramref name="holder"/>, already in the world, wired as a destructible. The chapter AA gun's definition matches
+    /// its gun site's name, so the copy's names are indexed without registering that definition's pool. The battery dies by its own pool,
+    /// whose death swap hides the gunner's site. Returns the copy and its pool, or null where it did not build.</summary>
+    internal static (Node3D Copy, DestructibleRegistry.Instance? Pool)? Battery(Node3D holder, AnimRuntime world, SceneBuilder scene, GameZ gamez, string model, int number)
+    {
+        var kit = KitFor(gamez, scene, model);
+        if (kit?.Template(model) is not { } template
+            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+        {
+            Log.Warn("core", $"career: no generated '{model}' to copy, the flak battery is not built");
+            return null;
+        }
+
+        copy.Name = $"pm_{model}_battery";
+        copy.Transform = GeneratedModels.StandAt(model, Vector3.Zero, 0f);
+        holder.AddChild(copy);
+        world.IndexNames(holder);
+        var models = GeneratedModels.Wire(world, holder, new[] { (new GeneratedModels.Placed(model, copy.Name, BatteryBase + number), (Node3D)copy) }, gamez.Generated?.Seed ?? 0);
+        Log.Info("core", $"career: flak battery {number} of generated '{model}', {models?.Models.Count ?? 0} wired");
+        return (copy, models?.Models.FirstOrDefault()?.Pool);
+    }
+
     /// <summary>A loose crate to hook (D31), a copy of the dump's crate model. It has no collider, so its carrier never strikes
     /// it, and no pool, so it is no target. Null where the model did not build.</summary>
     internal static Node3D? Crate(GameZ gamez, SceneBuilder scene)
     {
-        var kit = KitFor(gamez, scene);
+        var kit = KitFor(gamez, scene, PartOf(gamez, "crate"));
         if (kit?.Template("crate") is not { } template || kit.Scene.BuildSubtree(template, collisionSkip: _ => true, applyActive: true) is not { } copy)
         {
             Log.Warn("core", $"career: no generated 'crate' to copy, the loose crate is not placed");
@@ -200,8 +229,9 @@ internal static class SupplyDump
         return true;
     }
 
-    // The models a dump on gamez copies: the world's own where it built every one, else our own set loaded off the world
-    // (#464). Null where the files are missing.
+    // The model a dump's shared part is built from on gamez: the generated biome's own (BiomeProfile.Sortie), else the part.
+    private static string PartOf(GameZ gamez, string part) => gamez.Generated?.Profile.Sortie.DumpPart(part) ?? part;
+
     // The first spot in fixed rings round `from`, its middle first, that suits target k. It is clear, apart from every
     // other target and fits the placer's rules.
     private static Vector3? Nearest(List<PlacedTarget> settled, int k, Vector3 from, Func<float, float, bool> clear, IGroundProbe ground, CareerTunes tunes, float reach, bool spaced)
@@ -222,15 +252,22 @@ internal static class SupplyDump
         return null;
     }
 
-    private static Kit? KitFor(GameZ gamez, SceneBuilder scene) =>
-        Buildable(gamez) ? new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m)) : _own ??= Own();
+    // Where models are copied from on gamez: the world's own where it built every one, else our own set loaded off the
+    // world (#464). Null where the files are missing.
+    private static Kit? KitFor(GameZ gamez, SceneBuilder scene, params string[] models)
+    {
+        if (models.All(m => GeneratedModels.TemplateOf(gamez, m) != null))
+            return new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m));
+        string key = string.Join(",", models);
+        return Own.TryGetValue(key, out var kit) ? kit : Own[key] = OwnKit(models);
+    }
 
-    private static Kit? Own()
+    private static Kit? OwnKit(string[] models)
     {
         var gamez = new GameZ();
         var builder = new GeneratedModels.Builder(gamez);
         var roots = new Dictionary<string, GameZNode>(StringComparer.Ordinal);
-        foreach (string model in Models)
+        foreach (string model in models)
         {
             if (builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, Vector3.Zero, 0f, 0f), IndexBase - 1, (_, _) => 0f) is not { } root)
                 return null;
@@ -238,7 +275,7 @@ internal static class SupplyDump
         }
         var textures = new TextureArchive(TextureSet.Empty);
         int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
-        Log.Info("core", $"career: the supply dump's {Models.Length} models built off the world, {loaded} of {builder.Stems.Count} textures");
+        Log.Info("core", $"career: {string.Join(", ", models)} built off the world, {loaded} of {builder.Stems.Count} textures");
         return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
     }
 

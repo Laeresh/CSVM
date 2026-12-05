@@ -135,6 +135,12 @@ public class GeneratedEffectsTests
         Assert.Contains(GeneratedEffects.OilFire, GeneratedModels.EffectsOf("fuel_dump").Death);
         Assert.Same(GeneratedModels.EffectsOf("fuel_dump"), GeneratedModels.EffectsOf("still"));
         Assert.True(GeneratedModels.EffectsOf("still").Pops > 0);
+        // The sortie models: ammunition cooks off after a small blast, the drums burn as fuel, the tarpaulin as a shed.
+        Assert.Contains(GeneratedEffects.SmallBlast, GeneratedModels.EffectsOf("flak_battery").Death);
+        Assert.True(GeneratedModels.EffectsOf("flak_battery").Pops > 0);
+        Assert.Same(GeneratedModels.EffectsOf("flak_battery"), GeneratedModels.EffectsOf("dump_stack"));
+        Assert.Same(GeneratedModels.EffectsOf("fuel_dump"), GeneratedModels.EffectsOf("dump_drums"));
+        Assert.Same(GeneratedModels.EffectsOf("boxcar"), GeneratedModels.EffectsOf("dump_tarp"));
         Assert.DoesNotContain(GeneratedModels.EffectsOf("log_deck").Death, n => n.EndsWith("_blast", StringComparison.Ordinal));
         Assert.Contains(GeneratedEffects.TimberFire, GeneratedModels.EffectsOf("fence_split").Death);
         var mast = GeneratedModels.EffectsOf("radio_mast");

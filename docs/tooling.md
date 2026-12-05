@@ -1065,6 +1065,14 @@ reads `farmhouse`'s. `FARMSTEAD`, `CAMP` and `HIDEOUT` in the script and `Genera
 (`farmstead`, `lumber_camp`, `hideout`) hold the same offsets; the hideout adds the Plains' tents and
 crates. `--only` names the models to write; the script never writes another generator's files.
 
+The career sortie's own models (#470) are `sortie.py` beside it (`-Species sortie`), on `farms.py`'s
+blocks and bake: a flak battery (a sandbagged pit with a gun of about three inches on a pedestal mount
+and an ammunition stack outside it) and the dump's three parts, `dump_stack`, `dump_tarp` and
+`dump_drums`. The battery's file adds `turret0` (the mount that traverses) and `gun0` (the cradle
+and barrel along -Z, which elevate) beside `near0`, and three empties, `turret`, `gun` and
+`firepoint`, at the traverse pivot, the trunnions and the muzzle. Its `BATTERY_RIG` and
+`GeneratedModels`' rig hold the same points, which `AppalachiaModelsTests` compares.
+
 ## `tools/` (git-ignored)
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use

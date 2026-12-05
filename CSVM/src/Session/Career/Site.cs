@@ -254,7 +254,7 @@ internal sealed class Site
             ? ClearGround.Of(gamez, scene.Ground is { } city ? CityTraffic.Streets(gamez, city) : Array.Empty<CityTraffic.Run>()) : null;
         double indexed = clock.Elapsed.TotalMilliseconds;
         var standing = gamez.Generated is { } grid && SupplyDump.Buildable(gamez)
-            ? SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default)
+            ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default), Ground!, CareerTunes.Default)
             : chapter != null ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, (x, z) => chapter.Clear(x, z, SupplyDump.PenReach), Ground!, CareerTunes.Default, ClearGround.DumpReach, spaced: true), Ground!, CareerTunes.Default)
             : placement.Placed;
         Moves = placement.Placed.Zip(standing).ToList();
@@ -743,6 +743,13 @@ internal sealed class Site
             return dump;
         }
 
+        // #470: a generated biome that names its own battery places it; the chapter's AA gun is the fallback.
+        if (placed.Prefab == MissionGenerator.FlakPrefab && gamez.Generated?.Profile.Sortie.Battery is { } battery
+            && PlaceBattery(placed, team, world, parent, scene, gamez, guns, battery) is { } own)
+        {
+            return own;
+        }
+
         if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
             || gamez.FindByName(modelName) is not { } model
             || scene.BuildSubtree(model) is not { } copy)
@@ -805,6 +812,36 @@ internal sealed class Site
         pool.Team = team;
         Log.Info("core", $"career: {placed.Prefab} of generated models at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool.MaxHealth:0} HP counted");
         return new CareerTarget(placed.Prefab, holder, pool, Array.Empty<TurretController>(), placed.Site);
+    }
+
+    // A flak battery of the biome's own model (SupplyDump.Battery), its gun adopted and woken as a chapter copy's is. Its
+    // pool stays unowned, as the copy's does.
+    private CareerTarget? PlaceBattery(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns, string model)
+    {
+        var holder = new Node3D
+        {
+            Name = $"{TargetHolder}{_targets.Count}",
+            Position = placed.Position,
+            Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
+        };
+        parent.AddChild(holder);
+        if (SupplyDump.Battery(holder, world, scene, gamez, model, _targets.Count) is not { } built)
+        {
+            parent.RemoveChild(holder);
+            holder.QueueFree();
+            return null;
+        }
+
+        IReadOnlyList<TurretController> adopted = guns?.Adopt(built.Copy) ?? Array.Empty<TurretController>();
+        int woke = 0;
+        if (adopted.Count > 0)
+        {
+            guns!.SetTeamUnder(built.Copy, team);
+            woke = guns.SetActivatedUnder(built.Copy, true);
+        }
+
+        Log.Info("core", $"career: {placed.Prefab} of generated '{model}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {built.Pool?.MaxHealth ?? 0f:0} HP, {adopted.Count} gun(s) adopted, {woke} woken on team {team}");
+        return new CareerTarget(placed.Prefab, built.Copy, built.Pool, adopted, placed.Site);
     }
 
     // D31: a strike with a crate to hook stands it by its first site's first dump on clear, flat, dry ground
