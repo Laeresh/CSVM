@@ -32,7 +32,8 @@ public class CareerSpawnRulesTests
                 }
 
                 checkedJobs++;
-                Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => AssertClear(e, spec.PlayerStart, spec.PlayerHeadingDeg, $"{job} seed {seed}",
+                // A later leg's group is not live at the start, as ClearSpawns has it.
+                Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial && e.Leg <= 0), e => AssertClear(e, spec.PlayerStart, spec.PlayerHeadingDeg, $"{job} seed {seed}",
                     guard: !MissionGenerator.IsRaid(job) && Flat(e.Position - spec.Centre).Length() <= Tunes.DefenderRing + 1f));
             }
         }

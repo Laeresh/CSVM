@@ -315,6 +315,30 @@ documented on the sibling pages **[weapon-effects.md](weapon-effects.md)** (the 
 impact effect readers), [effects.md](effects.md) (the `PUFFER_STATE` particle system), and
 [sounds.md](sounds.md) (the sound defs). They are not repeated here.
 
+## The glidebomb on a pylon
+
+`wep_25` (`gb`, `MSG_WEAP_GLIDEBOMB`, message 12141) is a warhead the original never fires from a
+weapon slot. No aircraft def carries it, and the player's pylon vocabulary (`FUN_004440f0`,
+[saved-games.md](saved-games.md)) stops at `wep_15`. Two mission scripts drop it as an object:
+C3/M05's Balmorals and C5/M04's `dantezep` activate `glidebomb.flt` (loaded as `glide_bomb` in C3
+and `glide_bombC5` in C5, absent from every other chapter's gamez), push it along its nose, let
+`OBJECT_MOTION` `GRAVITY DEFAULT` pull it down, rotate it 90° nose-down over 10 s, and on its bounce
+`DETONATE_WEAPON wep_25` at the node. The table's `VELOCITY` 450, `ACCELERATION` 150, `GRAVITY` 0,
+`RANGE` 900 and `LOCK_ON` 3 describe a straight-flying round that no shipped path launches.
+
+The remake's career hangs it on a rocket pylon, rack of one (`WeaponDef.IsBomb`, set by id; the
+table has no flag for it). A released bomb ignores every motor figure: it leaves at the launcher's
+own velocity with no inherited-velocity decay, no thrust, no target and no steering, and falls at
+9.8 m/s², the `GRAVITY` both scripts author (`ProjectilePool.BombGravity`). Its range cap is 20 km
+so the 900 m `RANGE` never bursts it in the air. The flyout body is posed along the round's
+velocity, so it turns nose-down along its path rather than on the scripts' fixed 10 s turn. It
+hangs and falls as `glide_bomb` or `glide_bombC5` where the chapter loads one, and as the entry's
+own `FLYOUT` `MODEL` (`incendiary`) elsewhere. Contact, the 15 m `DETONATION_DISTANCE` fuse against
+an enemy aircraft and the `IMPACT` rows are the table's, so the burst is `large_fireball` with
+`ground_mixed_exp_sg` on ground and buildings and `bsplsh.flt` on water, 10 `HEALTH_DAMAGE` falling
+off as `1 − d²/155²`. It whistles `snd_bombwhitle` (its `FLYOUT` sound) on release instead of the
+`FIRE` row's `snd_missile_sm`, and draws no muzzle flash, trail or tracer streak.
+
 ## Display names
 
 `DESC` is an `MSG_WEAP_*` key resolved through the game's string table (the same

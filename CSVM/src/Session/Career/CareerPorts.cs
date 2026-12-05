@@ -35,8 +35,8 @@ public sealed record Port(string Id, string Name, string World, CareerRegion Reg
 
     /// <summary>The generated world a contract seeded <paramref name="seed"/> flies at this port, null at an original world's.
     /// Its world seed and coast are draws on the contract's seed, so a contract always flies the same world (PLAN-generated-worlds decision 28).
-    /// A biome whose profile lays no coast (the islands' archipelago) never flies one.</summary>
-    public GeneratedStage? StageFor(ulong seed, CareerTunes tunes)
+    /// A biome whose profile lays no coast (the islands' archipelago) never flies one. Another <paramref name="stream"/> draws another world.</summary>
+    public GeneratedStage? StageFor(ulong seed, CareerTunes tunes, string stream = StageStream)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         if (Biome == null)
@@ -44,7 +44,7 @@ public sealed record Port(string Id, string Name, string World, CareerRegion Reg
             return null;
         }
 
-        var dice = CareerDice.For(seed, StageStream);
+        var dice = CareerDice.For(seed, stream);
         bool coast = BiomeProfile.Named(Biome)?.Sea.Layouts.Contains(BiomeProfile.Coast) == true && dice.Unit(1) < tunes.GeneratedCoastShare;
         return new GeneratedStage(Biome, dice.Range(0, 0, int.MaxValue), coast);
     }
@@ -92,6 +92,10 @@ public static class CareerPorts
 
     /// <summary>The port with <paramref name="id"/>, or null.</summary>
     public static Port? Of(string id) => All.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>The first port of <paramref name="region"/> that flies a generated biome, or null for a region with none. An
+    /// overland ambush there flies its biome and world (C22).</summary>
+    public static Port? BiomeOf(CareerRegion region) => All.FirstOrDefault(p => p.Region == region && p.Biome != null);
 
     /// <summary>The place the board and briefing name for <paramref name="stage"/>: its biome's port's, a coast's with
     /// " coast" after it. A biome no port flies takes the name of the port flying the chapter it borrows. Null for no stage.

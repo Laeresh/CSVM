@@ -397,7 +397,7 @@ public enum NetWorldEvent : ushort
     /// <summary>A co-op career sortie's objective markers on the host, sent when they change. The subject's
     /// bits are the prize struck (0), the prize boarded (1), the hookup open (2) and the way out open (3).
     /// Bits 4 and 5 are the way out's <c>MapEdge</c>, the argument its height as float bits, the value its
-    /// place along that edge.</summary>
+    /// place along that edge. The bits from 6 count a waypoint patrol's waypoints reached.</summary>
     CareerMarks = 11,
 
     /// <summary>A co-op career film began on the machine that moves its plane: the host's to every guest, a guest's to

@@ -156,6 +156,10 @@ public sealed class CareerDebriefPage
         {
             yield return string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(_contract.Job)} contract, threat {_contract.Threat} of 5.");
             yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job)) + ".";
+            if (_contract.Job == JobType.Smuggling)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"Alerts raised: {_ending.Result.Alerts}, the fee paid at {_state.Tunes.SmugglePay(_ending.Result.Alerts) * 100:0} %.");
+            }
         }
 
         foreach (var met in _ending.Met.Where(o => !o.Primary))

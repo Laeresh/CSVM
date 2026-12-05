@@ -20,8 +20,8 @@ public interface IGroundProbe
 /// <summary>What the ground is at one point: its height, and whether it is water.</summary>
 public readonly record struct GroundSample(float Height, bool Water);
 
-/// <summary>A target the placer stood on the ground: its prefab, position and yaw.</summary>
-public readonly record struct PlacedTarget(string Prefab, Vector3 Position, float YawDeg, int Value);
+/// <summary>A target the placer stood on the ground: its prefab, position and yaw, and its strike site.</summary>
+public readonly record struct PlacedTarget(string Prefab, Vector3 Position, float YawDeg, int Value, int Site = 0);
 
 /// <summary>The placer's answer: what stands, and the requests it had to drop.</summary>
 public sealed record PlacementResult(IReadOnlyList<PlacedTarget> Placed, IReadOnlyList<TargetPlacement> Dropped)
@@ -56,7 +56,7 @@ public static class GroundPlacer
             if (FindSpot(target.X, target.Z, footprint, ground, placed, tunes) is { } spot)
             {
                 float yaw = (float)(dice.Unit(index) * 360.0);
-                placed.Add(new PlacedTarget(target.Prefab, spot, yaw, target.Value));
+                placed.Add(new PlacedTarget(target.Prefab, spot, yaw, target.Value, target.Site));
             }
             else
             {

@@ -616,6 +616,10 @@ public sealed record CareerTunes
     /// (<see cref="Factions.Assign"/>). A region's own gangs are met most there. Provisional.</summary>
     public int HomeGangWeight { get; init; } = 3;
 
+    /// <summary>TUNE. F51: the share of a nation's offers of <see cref="Factions.RivalJobs"/> turned on one of its rival nations
+    /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
+    public double RivalTargetChance { get; init; } = 0.3;
+
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
     public int StandingGain { get; init; } = 10;
 
@@ -734,8 +738,9 @@ public sealed record CareerTunes
     public int MaxRoundPackages { get; init; } = 3;
 
     /// <summary>Price of one rocket by <c>wep_*</c> id; an id not listed costs <see cref="DefaultRocketPrice"/>.
-    /// The keys are the ids the shelf stocks, the Ammo Selection dropdown's. No pylon takes the
-    /// incendiary <c>wep_04</c>, so it is not one.</summary>
+    /// The keys are the ids the shelf stocks: the Ammo Selection dropdown's and the career's glidebomb
+    /// <c>wep_25</c>, last so no rocket's weekly draw moves. No pylon takes the incendiary <c>wep_04</c>.
+    /// TUNE: the bomb's price, above the dearest rocket's.</summary>
     public IReadOnlyDictionary<string, int> RocketPrices { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["wep_05"] = 90,
@@ -749,6 +754,7 @@ public sealed record CareerTunes
         ["wep_13"] = 40,
         ["wep_14"] = 250,
         ["wep_15"] = 50,
+        [Flight.Weapons.WeaponDefs.GlidebombId] = 300,
     };
 
     public int DefaultRocketPrice { get; init; } = 100;
@@ -769,6 +775,7 @@ public sealed record CareerTunes
         ["wep_13"] = 6,
         ["wep_14"] = 1,
         ["wep_15"] = 2,
+        [Flight.Weapons.WeaponDefs.GlidebombId] = 1,
     };
 
     /// <summary>TUNE. Most racks of one rocket id a shelf stocks in a week.</summary>
@@ -849,6 +856,94 @@ public sealed record CareerTunes
 
     /// <summary>How far, in metres, a strike's targets may lie from its first target.</summary>
     public float StrikeRadius { get; init; } = 2500f;
+
+    /// <summary>TUNE. The share of strikes that name several sites (<see cref="MissionGenerator.WithSites"/>), and how many
+    /// sites one names. Provisional, the user to confirm.</summary>
+    public double MultiSiteChance { get; init; } = 0.3;
+
+    public (int Min, int Max) StrikeSites { get; init; } = (2, 3);
+
+    /// <summary>TUNE. The least distance, in metres, between two strike sites' targets, and the most from the first site's
+    /// centre to any other site's target. So the sites read as separate bases on one route.</summary>
+    public float SiteSpacing { get; init; } = 1500f;
+
+    public float SiteReach { get; init; } = 6000f;
+
+    /// <summary>TUNE. The share of patrols flown along waypoints (<see cref="MissionGenerator.WithWaypoints"/>), how many a route
+    /// names, and each leg's length in metres. Provisional, the user to confirm.</summary>
+    public double WaypointPatrolChance { get; init; } = 0.5;
+
+    public (int Min, int Max) PatrolWaypoints { get; init; } = (3, 4);
+
+    public (float Min, float Max) PatrolLeg { get; init; } = (2000f, 4000f);
+
+    /// <summary>TUNE. How far along its leg, as a share of the leg, a waypoint patrol's group waits.</summary>
+    public float LegPlace { get; init; } = 0.75f;
+
+    /// <summary>TUNE. How near, in metres on the ground plane, a gang plane flies to a waypoint to reach it.</summary>
+    public float WaypointRadius { get; init; } = 500f;
+
+    /// <summary>TUNE. The share of strikes that leave a loose crate to hook (<see cref="MissionGenerator.WithCrate"/>, D31).
+    /// Provisional, the user to confirm.</summary>
+    public double CrateChance { get; init; } = 0.3;
+
+    /// <summary>TUNE. Metres on the ground plane from the first dump's middle to its loose crate, outside the dump's pen.</summary>
+    public float CrateOffset { get; init; } = 30f;
+
+    /// <summary>TUNE. The crate hook's sensor (<see cref="CrateHook"/>): a sphere of this radius in metres, its middle this
+    /// high over the crate. The ladder pickup's sphere is 100 m round a caboose; a crate's asks a low pass.</summary>
+    public float CrateSensorRadius { get; init; } = 25f;
+
+    public float CrateSensorHeight { get; init; } = 15f;
+
+    /// <summary>TUNE. Metres from the crate's sensor within which a level plane's hook swings out.</summary>
+    public float CrateHookOutRadius { get; init; } = 300f;
+
+    /// <summary>TUNE. The share of board offers a recon takes (<see cref="ContractBoard.ReconStream"/>) and how many checkpoints
+    /// one names. Its checkpoints are spaced and reached as a strike's sites are. Provisional, the user to confirm.</summary>
+    public double ReconChance { get; init; } = 0.1;
+
+    public (int Min, int Max) ReconCheckpoints { get; init; } = (2, 4);
+
+    /// <summary>TUNE. A recon checkpoint's zone: its radius on the ground plane and its ceiling over the ground under its middle,
+    /// metres. Passing it means flying inside both. Provisional, the user to confirm.</summary>
+    public float CheckpointRadius { get; init; } = 400f;
+
+    public float CheckpointCeiling { get; init; } = 150f;
+
+    /// <summary>TUNE. How far, in metres on the ground plane, a recon flies from its last checkpoint to leave.</summary>
+    public float ReconLeave { get; init; } = 2000f;
+
+    /// <summary>TUNE. B12: the share of a broker's board offers a smuggling run takes (<see cref="ContractBoard.SmuggleStream"/>), and how
+    /// many checkpoints one names, the last the drop. Provisional, the user to confirm.</summary>
+    public double SmuggleChance { get; init; } = 0.1;
+
+    public (int Min, int Max) SmuggleCheckpoints { get; init; } = (3, 4);
+
+    /// <summary>TUNE. A smuggling run's ceiling over the built ground under the plane, metres, and the seconds a plane may stay
+    /// over it unseen. Provisional, the user to confirm.</summary>
+    public float SmuggleCeiling { get; init; } = 120f;
+
+    public float SmuggleGrace { get; init; } = 3f;
+
+    /// <summary>TUNE. A smuggling run's clock: its route's length at <see cref="SmuggleCruise"/> m/s plus <see cref="SmuggleSlack"/>
+    /// seconds (<see cref="MissionGenerator.SmuggleClock"/>). Provisional, the user to confirm.</summary>
+    public float SmuggleCruise { get; init; } = 60f;
+
+    public float SmuggleSlack { get; init; } = 60f;
+
+    /// <summary>TUNE. The share of a smuggling run's fee each alert cuts, and the least share it pays (<see cref="SmugglePay"/>).
+    /// Provisional, the user to confirm.</summary>
+    public double SmuggleAlertCut { get; init; } = 0.2;
+
+    public double SmugglePayFloor { get; init; } = 0.4;
+
+    /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Under 1.5, since a threat 3 run at 1.5
+    /// would match a Legends mission's 9,000 (CareerLegendsTests). Provisional, the user to confirm.</summary>
+    public double SmugglingFeeFactor { get; init; } = 1.45;
+
+    /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
+    public int HeatSmuggleWon { get; init; } = 5;
 
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
@@ -1211,15 +1306,21 @@ public sealed record CareerTunes
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
-    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault and the three defences.</summary>
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault, the three
+    /// defences and a smuggling run.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
         JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => ClientDefenceFeeFactor,
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
+        JobType.Smuggling => SmugglingFeeFactor,
         _ => 1.0,
     };
+
+    /// <summary>The share of its fee a smuggling run pays after <paramref name="alerts"/> alerts: <see cref="SmuggleAlertCut"/> less
+    /// per alert, never under <see cref="SmugglePayFloor"/>.</summary>
+    public double SmugglePay(int alerts) => Math.Max(SmugglePayFloor, 1.0 - (Math.Max(0, alerts) * SmuggleAlertCut));
 
     /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
     public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);

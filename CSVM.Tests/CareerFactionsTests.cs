@@ -83,8 +83,16 @@ public class CareerFactionsTests
                         Assert.Contains(c.Job, employer.Jobs);
                     }
 
+                    // F51: a nation's offer may be turned on one of its rival nations (CareerNationRivalsTests).
+                    if (employer.RivalNations?.Contains(target!.Id) == true && !employer.Enemies.Contains(target.Id))
+                    {
+                        offers++;
+                        continue;
+                    }
+
                     Assert.Contains(target!.Id, employer.Enemies);
-                    if (c.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence)
+                    if (c.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence
+                        && employer.RivalNations?.Contains(target.Id) != true)
                     {
                         Assert.Equal(FactionKind.PirateGang, target.Kind);
                     }
@@ -162,6 +170,8 @@ public class CareerFactionsTests
     [InlineData(10UL, JobType.Patrol, 4, 5886406798780808996UL)]
     [InlineData(70UL, JobType.Strike, 3, 16341571705256496426UL)]
     [InlineData(1707UL, JobType.Strike, 3, 10333988126897653559UL)]
+    [InlineData(108UL, JobType.Strike, 2, 12882400979064554684UL)]
+    [InlineData(179UL, JobType.Patrol, 2, 9951570726537717244UL)]
     [InlineData(598UL, JobType.Bounty, 3, 13469625339353930865UL)]
     [InlineData(129UL, JobType.Duel, 3, 3341905684178651877UL)]
     [InlineData(662UL, JobType.ClientDefence, 3, 8476718966207877444UL)]
@@ -171,6 +181,8 @@ public class CareerFactionsTests
     [InlineData(9UL, JobType.Escort, 3, 16307479332434564481UL)]
     [InlineData(51UL, JobType.GroundDefence, 3, 16791610379300194332UL)]
     [InlineData(46UL, JobType.Patrol, 2, 9253810349974942533UL)]
+    [InlineData(63UL, JobType.Recon, 2, 7374302895180970713UL)]
+    [InlineData(399UL, JobType.Smuggling, 1, 13708246764262209212UL)]
     public void EveryPinnedSuiteSeed_KeepsItsJobThreatAndSeed(ulong careerSeed, JobType job, int threat, ulong seed)
     {
         var offer = ContractBoard.FirstOffer(careerSeed);

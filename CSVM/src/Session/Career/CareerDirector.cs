@@ -40,8 +40,8 @@ public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Sea
 public sealed record SortieEnding(bool PrimaryMet, IReadOnlyList<MissionObjective> Met, bool CaptainDown, bool Quit, float Elapsed, SortieResult Result);
 
 /// <summary>One placed ground target: its prefab, the copy standing in the world, the copy's own
-/// damage pool and the guns adopted on it.</summary>
-public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegistry.Instance? Pool, IReadOnlyList<TurretController> Guns)
+/// damage pool and the guns adopted on it. Its strike site is <see cref="Site"/>.</summary>
+public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegistry.Instance? Pool, IReadOnlyList<TurretController> Guns, int Site = 0)
 {
     public bool Destroyed => Pool?.Status == DestructibleRegistry.State.Destroyed;
 }
@@ -86,6 +86,7 @@ public sealed class CareerDirector
     private const int HookMark = 4;
     private const int ExitMark = 8;
     private const int EdgeShift = 4;
+    private const int RouteShift = 6;
 
     // The films a CareerFilm word names (NetWorldEvent.CareerFilm).
     private const int LaunchFilmWord = 1;
@@ -111,6 +112,9 @@ public sealed class CareerDirector
     // A near win's way home: the result is fixed but not yet handed on, until the hookup or the
     // window's end (Hand).
     private bool _homeward;
+
+    // B12: whether a smuggling run's last minute has been posted.
+    private bool _lastMinute;
 
     // Whether the way out is selected for the captain.
     private bool _exitMarked;
@@ -239,6 +243,9 @@ public sealed class CareerDirector
     /// fit go for its buildings, lost when <see cref="CareerSorties.SiteLost"/> holds (B19).</summary>
     public bool GroundDefence => Contract.Job == JobType.GroundDefence;
 
+    /// <summary>Whether this sortie is a smuggling run (B12): its route flown under a ceiling inside <see cref="SmuggleClock"/>.</summary>
+    public bool Smuggling => Contract.Job == JobType.Smuggling;
+
     /// <summary>Whether the fly-out after the ending has run: the cue to leave for the menu. A quit
     /// leaves at once.</summary>
     public bool FlownOut => Ending != null && _flyOut <= 0f;
@@ -256,6 +263,9 @@ public sealed class CareerDirector
 
     /// <summary>The edge <see cref="WayOut"/> stands inside, whose line alone ends the sortie.</summary>
     internal MapEdge ExitEdge { get; private set; }
+
+    /// <summary>A smuggling run's time in seconds (<see cref="MissionGenerator.SmuggleClock"/>), from the sortie's own spec.</summary>
+    internal float SmuggleClock => MissionGenerator.SmuggleClock(Mission, Tunes);
 
     /// <summary>The world's area on the ground plane, X and Z in world space, which the session sets from
     /// <c>world1</c>. Null leaves a win with no hookup ending at once.</summary>
@@ -705,6 +715,12 @@ public sealed class CareerDirector
             Post("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING");
         }
 
+        // B12: no HUD shows a career clock, so the run's time and its last minute are posted.
+        if (Smuggling)
+        {
+            Post($"MAKE THE DROP IN {CareerBriefing.Clock(SmuggleClock)}, UNDER {Tunes.SmuggleCeiling:0} M");
+        }
+
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
             WireCaptain(captain);
@@ -763,6 +779,13 @@ public sealed class CareerDirector
         JoinGuests();
         GangFlight.StepParts();
         _elapsed += dt;
+        // A guest posts its own last minute, since it reads the same spec and its host's waypoints reached.
+        if (Smuggling && !_lastMinute && Site.Reached < Mission.Waypoints.Count && SmuggleClock - _elapsed <= 60f)
+        {
+            _lastMinute = true;
+            Post("ONE MINUTE TO THE DROP");
+        }
+
         if (Replicated)
         {
             // ⚠ Decide nothing here: the host owns the waves, the hulls, the objectives and the ending.
@@ -796,7 +819,33 @@ public sealed class CareerDirector
             return;
         }
 
+        // A waypoint reached releases the group on the leg after it (Opposition.StepWaves), so the route steps first.
+        var gang = GangFlight.Flying.Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>()).ToList();
+        Site.StepRoute(gang);
+        Site.MarkWaypoint(_rigs);
+        // B12: an alert before the waves, so the first releases the patrol this step; none once the drop is made. Only seated
+        // planes are watched, since a wingman's AI flies its own height.
+        bool running = Smuggling && Site.Reached < Mission.Waypoints.Count;
+        var seated = gang.Where(p => !GangFlight.Flying.Contains(p) || _rigs.Any(r => r.Controller == p));
+        var alerter = running ? Site.StepCeiling(dt, seated) : null;
+        if (alerter != null)
+        {
+            Post($"SPOTTED OVER THE CEILING, ALERT {Site.Alerts}");
+        }
+
         Opposition.StepWaves();
+        if (alerter != null)
+        {
+            Opposition.Hunt(alerter);
+        }
+
+        if (running && _elapsed >= SmuggleClock)
+        {
+            Log.Info("core", $"career: the smuggling run is out of time after {_elapsed:0.0} s, {Site.Reached} of {Mission.Waypoints.Count} checkpoints reached");
+            Post("OUT OF TIME");
+            Finish(captainDown: Relaunch.Offered != null);
+            return;
+        }
 
         // zeppelin-travel decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
         if (Defence && GangHull != null && Site.Zeppelins?.IsDead(GangHull.Node) == true)
@@ -826,6 +875,7 @@ public sealed class CareerDirector
         Site.StepDocking(dt);
 
         Site.StepPrize(_rigs);
+        Site.StepCrate(_rigs);
         for (int i = 0; i < Mission.Objectives.Count; i++)
         {
             var objective = Mission.Objectives[i];
@@ -840,8 +890,8 @@ public sealed class CareerDirector
         Opposition.StepCross(Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)));
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
-        // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone.
-        if (((_met.Count == Mission.Objectives.Count && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
+        // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone. D31: the crate never holds the ending.
+        if (((Enumerable.Range(0, Mission.Objectives.Count).All(i => _met.Contains(i) || Mission.Objectives[i].Kind == ObjectiveKind.HookCrate) && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
         {
             // E48: with no zeppelin to hook up on, the captain flies out past the map's edge to end a win.
             if (MapArea is { } area && !Mooring.HookArmed && Relaunch.Offered == null && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
@@ -989,6 +1039,13 @@ public sealed class CareerDirector
             }
         }
 
+        // D31: the crate counts only still hooked under a plane in play at the end. It goes into the hold and pays no bonus.
+        int hooked = Mission.Objectives.ToList().FindIndex(o => o.Kind == ObjectiveKind.HookCrate);
+        if (hooked >= 0 && Site.Crate?.Carried != true)
+        {
+            _met.Remove(hooked);
+        }
+
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         // Every primary: a base defence has two, one per raider wave.
         bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
@@ -1000,7 +1057,7 @@ public sealed class CareerDirector
         var result = new SortieResult
         {
             PrimaryMet = primary,
-            SecondariesMet = met.Count(o => !o.Primary),
+            SecondariesMet = met.Count(o => !o.Primary && o.Kind != ObjectiveKind.HookCrate),
             // zeppelin-travel decision 21: the captain's down withdraws every wingman still flying.
             Planes = GangFlight.Reports(captainDown),
             EnemyDowns = Opposition.EnemyDowns.ToList(),
@@ -1011,6 +1068,7 @@ public sealed class CareerDirector
             GunHits = gunHits,
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
+            Alerts = Site.Alerts,
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             HullLost = hullLost,
             Prizes = Site.Capture == null ? new() : new() { Site.Capture },
@@ -1023,6 +1081,14 @@ public sealed class CareerDirector
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, Tunes)
                 : Boarding.ZeppelinCargo(Contract.Seed, Tunes),
         };
+        if (hooked >= 0 && _met.Contains(hooked))
+        {
+            foreach (var (kind, n) in CrateHook.Cargo(Contract.Seed))
+            {
+                result.Crates[kind] = result.Crates.GetValueOrDefault(kind) + n;
+            }
+        }
+
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
@@ -1357,7 +1423,7 @@ public sealed class CareerDirector
     private void SendMarks()
     {
         int marks = (Site.Surrendered ? StruckMark : 0) | (Site.Capture != null ? BoardedMark : 0) | (HookOpen ? HookMark : 0)
-            | (WayOut != null ? ExitMark | ((int)ExitEdge << EdgeShift) : 0);
+            | (WayOut != null ? ExitMark | ((int)ExitEdge << EdgeShift) : 0) | (Site.Reached << RouteShift);
         if (marks == _marks || SendWord == null)
         {
             return;
@@ -1379,7 +1445,7 @@ public sealed class CareerDirector
 
         int rose = marks & ~_marks;
         _marks = marks;
-        Site.Follow((marks & StruckMark) != 0, (marks & BoardedMark) != 0);
+        Site.Follow((marks & StruckMark) != 0, (marks & BoardedMark) != 0, marks >> RouteShift);
         if ((rose & HookMark) != 0)
         {
             Mooring.OpenHook();
@@ -1409,6 +1475,7 @@ public sealed class CareerDirector
         }
 
         Site.MarkBoarding(_rigs);
+        Site.MarkWaypoint(_rigs);
     }
 
     // A guest's last down: its wreck stays held, and its host hears the final report.

@@ -34,9 +34,16 @@ public static class CareerSorties
     /// <summary>The dice stream the collectors' security company is drawn on (B15), keyed by the contract's seed.</summary>
     public const string CollectorsStream = "collectors-firm";
 
+    /// <summary>The dice stream a crossing's open-sea world is drawn on (C21), keyed by the contract's seed.</summary>
+    public const string OpenSeaStream = "open sea";
+
+    /// <summary>The dice stream an overland ambush's generated world is drawn on (C22), keyed by the contract's seed.</summary>
+    public const string OverlandStream = "overland world";
+
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
-    // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A remake-owned
-    // model set replaces this table. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
+    // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
+    // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
+    // where our files are missing. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
     private static readonly Dictionary<string, Dictionary<string, string>> PrefabModels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["C1"] = new() { ["supply_dump"] = "m_build01", [MissionGenerator.FlakPrefab] = "aagun32" },
@@ -45,6 +52,43 @@ public static class CareerSorties
         ["C4"] = new() { ["supply_dump"] = "switchhouse", [MissionGenerator.FlakPrefab] = "aagun95" },
         ["C5"] = new() { ["supply_dump"] = "man_gens" },
     };
+
+    // C21: the day worlds whose ground probe reads water at every 1 km of the map, and the middle of a crossing's fight on each.
+    // It lies over MooringRadius from the world's Pandora record, so no mooring is in reach. The start and raiders round it stay
+    // over the map. career-crossing measures both. C1B is the same sea at night.
+    private static readonly Dictionary<string, Vector3> OpenSea = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["C1C"] = new(-6000f, 0f, -4000f),
+        ["C2B"] = new(-8000f, 0f, -3500f),
+    };
+
+    /// <summary>The open-sea worlds a crossing's ambush may fly, in the install's order.</summary>
+    public static IReadOnlyList<string> OpenSeaWorlds { get; } = OpenSea.Keys.Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>The open-sea world a crossing's ambush seeded <paramref name="seed"/> flies, drawn on <see cref="OpenSeaStream"/>.</summary>
+    public static string OpenSeaWorld(ulong seed) => OpenSeaWorlds[CareerDice.For(seed, OpenSeaStream).Range(0, 0, OpenSeaWorlds.Count - 1)];
+
+    /// <summary>The middle of a crossing's fight on <paramref name="chapter"/> at sea level, or null on a world that is no open sea.</summary>
+    public static Vector3? OpenSeaCentre(string chapter) => OpenSea.TryGetValue(chapter, out var centre) ? centre : null;
+
+    /// <summary>The middle of an overland ambush's fight over a generated world's <paramref name="catalogue"/> (C22), held no lower
+    /// than <see cref="CareerTunes.MinStartAltitude"/>. Null with no lanes.</summary>
+    public static Vector3? OverlandCentre(SiteCatalogue catalogue, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(catalogue);
+        ArgumentNullException.ThrowIfNull(tunes);
+        var points = catalogue.Routes.SelectMany(r => r.Points).ToList();
+        if (points.Count == 0)
+        {
+            return null;
+        }
+
+        // The lanes lie inside the world's repeated border. The lane point nearest their bounds' middle keeps the raid's starts,
+        // some 6 km round it, over the map. A lane point flies clear of its own ground.
+        var middle = new Vector2((points.Min(p => p.X) + points.Max(p => p.X)) * 0.5f, (points.Min(p => p.Z) + points.Max(p => p.Z)) * 0.5f);
+        var at = points.MinBy(p => new Vector2(p.X, p.Z).DistanceSquaredTo(middle));
+        return at with { Y = Math.Max(at.Y, tunes.MinStartAltitude) };
+    }
 
     /// <summary>The world <paramref name="contract"/> flies, its port's: the one source of a
     /// sortie's chapter.</summary>
@@ -65,19 +109,20 @@ public static class CareerSorties
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
-    /// defence need a model for every target prefab. A base defence is never offered. Every other job flies
-    /// on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// defence need a model for every target prefab. A recon and a smuggling run need the ground candidates, which <see cref="Generate"/> keeps
+    /// only on such a world. A base defence is never offered. Every other job flies on every world, whose <c>IA1</c>
+    /// authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
-        JobType.Strike or JobType.GroundDefence => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
         JobType.Defence => false,
         _ => true,
     };
 
-    /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
-    /// catalogue, or null where that world cannot place it. A world with no strike target model offers no ground
-    /// site, and one with no flak gun buys no flak. A sortie <see cref="NearMooring"/> the world's mooring, never a
-    /// duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
+    /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s catalogue, or null where that world cannot place it.
+    /// A world with no strike target model offers no ground site, and one with no flak gun buys no flak. A strike may name several
+    /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
+    /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
     /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
     public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null,
@@ -89,10 +134,12 @@ public static class CareerSorties
         }
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence);
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
+            ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes), tunes)
+            : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
-        // from the hull towards the flight's start, so the first wave is cleared of that launch too.
-        return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring
+        // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
+        return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
             && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
             ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), tunes)
                 with
@@ -102,7 +149,7 @@ public static class CareerSorties
 
     /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
     /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
-    /// every target and the first wave's starts. The reserve flies in to the centre. The radius
+    /// every target, the first wave and every waypoint. The reserve flies in to the centre. The radius
     /// defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
     public static bool NearMooring(MissionSpec mission, Vector3 mooring, float? radius = null)
     {
@@ -110,6 +157,7 @@ public static class CareerSorties
         float within = radius ?? CareerTunes.Default.MooringRadius;
         return mission.Targets.Select(t => new Vector2(t.X, t.Z))
             .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => new Vector2(e.Position.X, e.Position.Z)))
+            .Concat(mission.Waypoints.Select(w => new Vector2(w.X, w.Z)))
             .Append(new Vector2(mission.Centre.X, mission.Centre.Z))
             .All(p => p.DistanceTo(new Vector2(mooring.X, mooring.Z)) <= within);
     }
@@ -453,12 +501,13 @@ public static class CareerSorties
 
     /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
     /// wave is all down, whichever is first. The others are the first target destroyed and, on a base
-    /// defence, half the first wave down.</summary>
-    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown, bool firstWaveHalfDown = false) =>
+    /// defence, half the first wave down, and on a smuggling run its first alert.</summary>
+    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown, bool firstWaveHalfDown = false, bool alerted = false) =>
         mission.ReserveTrigger switch
         {
             ReserveTrigger.TimeElapsed => elapsed >= mission.ReserveDelaySeconds || firstWaveDown,
             ReserveTrigger.HalfFirstWaveDown => firstWaveHalfDown || firstWaveDown,
+            ReserveTrigger.Alert => alerted,
             _ => targetDown,
         };
 

@@ -348,6 +348,12 @@ guns the hull's cannons, turrets and engines. Every
 raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
 captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
 are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
+An ambush on a trip to or from a Hawaii port (a crossing) is the same two waves met on the way, over
+the open sea of C1C or C2B drawn by its seed, with no zeppelin on the map: the flight starts in the
+air, every raider down wins it, the captain down loses it, and the wrecks sink, so it leaves no salvage.
+An ambush on a trip into a region whose ports fly a generated biome (the Hollywood region's desert,
+the Colorado region's plains) is met on the way in the same way, over a generated world of that biome
+drawn by its seed. Northwest and Manhattan, with no biome, keep the ambush at the mooring.
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
@@ -540,8 +546,8 @@ offer expires.
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
 | **Patrol** | Fly a route of waypoints and deal with whatever is there | AI nets, enemy generators |
 | **Bounty** | Find and kill the contract's rolled ace, who leads an escort bought from the budget the ace leaves along a patrol route; the ace is the primary, the escort a secondary. Pays the fee band times 1.1 | the career's enemy spawn with the ace's skills, name, militia paint and the `Ace` flag |
-| **Smuggling run** | Fly a cargo plane through a valley or a city below the patrol altitude, against the clock | stunt danger zones as the route, a hidden detection volume |
-| **Recon** | Photograph listed sites by flying through their zones, then get home | stunt zones as camera checkpoints |
+| **Smuggling run** | Pass three or four checkpoints in order to the drop, the last a pirate base where one stands free on the world (the plains), inside a clock of the route at 60 m/s plus 60 s, under a ceiling 120 m over the ground under the plane the whole way. More than 3 s over it in a row raises an alert; the plane must drop back under before it can raise another. The whole threat budget is a patrol held back until the first alert, which then hunts the plane that raised it; there is no flak and no first wave. Each alert cuts the fee by a fifth, never below two fifths of it. Every checkpoint is a primary, and reaching the drop in time wins it; downing the patrol is not asked. Lost unpaid when the clock runs out or the captain is down with no relaunch. A tenth of a broker's offers become smuggling runs on a dice stream of their own, on every world with a target model. Pays the fee band times 1.45, and a won run draws 5 heat over a broker's 10 | the recon's checkpoints, ceiling and marker, the reserve wave held on a trigger of its own |
+| **Recon** | Pass two to four checkpoints in order, each a zone within 400 m of its middle on the ground plane and under a ceiling 150 m over the ground there, then fly 2 km clear of the last. The checkpoints stand on the world's landmarks and settlements, else its ground, spaced and reached as a multi-site strike's sites and flown nearest first from the launch. The threat budget buys flak at the checkpoints and fighters waiting on the legs between them, a later leg's group released as the checkpoint before it is passed. Every checkpoint and the leaving are primaries; downing the enemy is not asked. Lost unpaid when the captain is down with no relaunch. A tenth of the board's offers become recons on a dice stream of their own, on every world with a target model (C1, C2, C3, C4, C5 and the generated biomes'). Pays the fee band, as a patrol | the waypoint patrol's route, legs and marker, the strike's site spacing and flak |
 | **Rescue** | Reach a downed pilot or a captive, hold the area while the pickup lands | pickups, landing approaches, wave generators |
 | **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
 | **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
@@ -724,6 +730,18 @@ hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 **Standing** is one number per power (each nation, corporation and militia), from -100 to 100. It
 gates the contract board, market shelves and whether a port lets the zeppelin moor. Working for
 one power usually costs standing with its enemies.
+
+**Nation against nation (#477).** Each nation of `career_factions.json` lists its rival nations
+(`rivalNations`) apart from its enemies. A nation hiring the gang on a patrol, strike, zeppelin
+assault, cargo raid, escort, client defence or ground defence aims it at one of those rivals at
+`CareerTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
+roll moves. The sortie flies the rival's planes and livery where the rival has an Instant Action
+group (the British, Russians and Germans); a map nation flies the unlocked airframes in the shipped
+skins until it has a livery (#489). The employer's standing rises and the rival's falls as for any
+target, and a nation target draws `HeatNationTarget`. The pairs are proposals for the user to
+confirm: the Kingdom of Hawaii and the British, the Nation of Hollywood with Pacifica and with the
+Republic of Texas, Texas and the Colorado Free State, the Empire State and the British (no other
+eastern nation is a faction yet), and the British, Russians and Germans with each other.
 
 **Heat** is how wanted the gang is, from 0 to 100, and decays by a few points a week while the
 gang lies low. Heat rises with underworld work, attacks on civilian targets, captures, and being
