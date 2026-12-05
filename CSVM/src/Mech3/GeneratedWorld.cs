@@ -1239,16 +1239,17 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
-    // A face's fringe as a tiling picture on the face's tilted map at the ground's repeat, so nothing in it stretches. The
-    // fade rides as vertex alpha, 0.49 to 1, and the picture's alpha cutout erodes it into stones (appalachia_scree.py).
+    // A face's fringe as a tiling picture on the face's tilted map at the rock's repeat, so nothing stretches. Its
+    // fade rides as vertex alpha over the picture's soft alpha, blended. A corner is whole to three quarters of the reach.
+    // A mesh quad (64 m) is wider than the reach, so the fade runs across the next triangle (appalachia_scree.py).
     private static void AddScree(GameZPolygon poly, GameZMesh mesh, int material, Func<int, float> field, float fade, RockFace face, Vector2 fall)
     {
-        var alphas = poly.VertexIndices.Select(c => 0.49f + (0.51f * Math.Clamp(1f + (field(c) / fade), 0f, 1f))).ToList();
-        if (alphas.Max() <= 0.5f)
+        var alphas = poly.VertexIndices.Select(c => Math.Clamp(4f * (1f + (field(c) / fade)), 0f, 1f)).ToList();
+        if (alphas.Max() <= 0f)
         {
             return;
         }
-        var uv = poly.VertexIndices.Select(c => (face.Map(mesh.Vertices[c], fall) / MetresPerRepeat) + UvOffset).ToList();
+        var uv = poly.VertexIndices.Select(c => (face.Map(mesh.Vertices[c], fall) / LedgeMetresPerRepeat) + UvOffset).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv, Alphas = alphas });
     }
 

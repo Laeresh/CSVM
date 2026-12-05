@@ -120,6 +120,9 @@ sky in this plan.
 | 52 | The morning mist (D10) | **Not yet.** "Reduce the fogs strength. Try to reduce the rectangles they are very visible." The mist thins, and the ground's rectangles seen through it are found and reduced |
 | 53 | The vegetation along the creeks | A new item (C26): "the vegetation around creeks is very jagged, need to smooth that" |
 | 54 | When the branch lands on main | After the look verdicts, through `Land.ps1` |
+| 55 | The talus, blended | **Yes, land it and close B24.** The talus at the rock's repeat, blended with a soft fade, its tone between the rock and the meadow |
+| 56 | The mist's strength | **A sight distance of 450 m** inside the mist, picked from 260 (judged too strong), 450, 700 and 1100 m |
+| 57 | The coal towns and spoil heaps (F14) | **Pass, land and close.** Tidy house rows, towns on the flat floor, a short plume in the stills and the older brown hatched streaks near the heaps were named and not picked |
 
 ## ⚠ Read this before implementing anything
 
@@ -232,7 +235,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☑ Inland water: the river, the creeks and a lake level
 6. ☑ The rail line
 23. ☑ A rail across the Plains and the desert
-24. ◐ The sandstone's look: soft edges, talus and ledges
+24. ☑ The sandstone's look: soft edges, talus and ledges
 25. ☑ The rail's follow-ups: a bent Plains line, the map-edge seam, the pale patches
 
 ### Wave C, the forest
@@ -807,9 +810,9 @@ any golden shot over a railed seed change: this item replaces the "other biomes 
 for those two, and Career-Mode is told before it lands, since its ports and sorties stand on those
 worlds. A site, a pad's approach or a zeppelin mooring placed before the rail must not end up in a
 cutting. The many-seed sweeps live in the release tier, which a `Tier!=Release` run does not include.
-## B24 ◐ The sandstone's look: soft edges, talus and ledges
+## B24 ☑ The sandstone's look: soft edges, talus and ledges
 
-**Landed, the user's verdict owed.** A sandstone face is its own piece of ground (`RockFace.cs`),
+**Landed.** The user passed it with the talus reworked (decisions 51 and 55). A sandstone face is its own piece of ground (`RockFace.cs`),
 turned on by the profile group `rock_face`, which the other three profiles carry at zero.
 - **The outline leaves the quads.** A 64 m quad the rock's outline crosses is cut into cells of
   `cut_metres` (21 m, three a side), and the outline is frayed by noise (`fray`, `fray_metres`), so
@@ -825,15 +828,22 @@ turned on by the profile group `rock_face`, which the other three profiles carry
   that way, so the picture's stretch stays between 1 and 1.41 within a heading and 2.13 at worst on
   seed 1. A riser's lip is shaded and tilted (`lip_shade`, `lip_tilt`) for the low sun.
 - **Talus lies below a face.** For `talus_metres` (48 m) below a face the ground shows a tiling scree
-  picture (`appalachia_talus_scree`, from `appalachia_scree.py`) on the same map. The fade travels
-  as vertex alpha (`GameZPolygonPass.Alphas`) and the picture's stone-sized noise alpha cuts it out,
-  so the talus ends in stones. Stones stand on it at `talus_per_ha`, and the forest opens over its
-  upper half.
+  picture (`appalachia_talus_scree`, from `appalachia_scree.py`) on the same map at the rock's 48 m
+  repeat, so its grain matches the rock's. It is blended: the fade travels as vertex alpha
+  (`GameZPolygonPass.Alphas`) over the picture's own soft alpha, so the talus thins into the ground
+  with no cut line, and its colours sit between the sandstone's and the meadow's. Stones stand on it
+  at `talus_per_ha`, and the forest opens over its upper half.
 
 **What later items read.**
 - A texture coordinate cannot be laid along a fade that is interpolated over uncut 64 m triangles:
   a strip mapped that way smears along whatever direction the fade changes slowly. Carry a fade as
   vertex alpha under a tiling picture's own alpha.
+- A picture is blended and not scissored when fewer than 45 % of its texels stand at alpha 200 or
+  above (`TextureArchive.AlphaIsSoft`), judged on the 256 px picture, whose box filter raises that
+  share. A blended pass multiplies vertex alpha by picture alpha, so the whole band fades together;
+  patches that thin out one by one would need a soft threshold in the shader.
+- A ground picture drawn beside the rock takes the rock's repeat. At the ground's 256 m repeat a
+  texel is 25 cm and reads blurred beside rock at 5 cm.
 - Within a face's reach (two quads) no rock-edge strip is drawn; the cut outline and the talus draw
   that border. Elsewhere the edge strips are as before.
 - `GameZPolygonPass.Alphas` is null for every pass but the scree's, and `SceneBuilder.EmitTriangle`
@@ -857,13 +867,14 @@ rock with the benches held, and the map's stretch at 2.25 or less. The solved he
 biome's seeds 1 and 2 hash as before.
 
 **Open.**
-- The user passed it with a follow-up (decision 51): the talus at the rock's repeat, its colours nearer the rock's and a soft outline, which is in work. The pictures are `gap.jpg`, `flank.jpg`, `close.jpg`, `talus.jpg`
-  and `original.jpg`, with the earlier rounds beside them.
+- The pictures the user judged are `gap.jpg`, `flank.jpg`, `close.jpg`, `talus.jpg`, `original.jpg`,
+  `scale.jpg` and `soft.jpg`, with the earlier rounds beside them.
 - The rock under Enhanced is olive and fairly dark, not pale sandstone; the rock picture itself was
   not retuned.
-- From 60 m the talus reads as large pale blotches more than as stones, soft at grazing angles, and
-  under original graphics the blotches are coarse.
-- Where the talus reaches a 64 m quad edge outside its two-quad reach it can end on a straight line.
+- Under Enhanced from 150 m the talus is subdued, a grey-olive stone field; more stone contrast was
+  offered and not picked (decision 55).
+- The talus's fade is linear across a 64 m triangle and not along the fall line, and where the talus
+  reaches a 64 m quad edge outside its two-quad reach it can end on a straight line.
 - A straight seam shows where `Fall` flips between neighbouring quads, at a crest, a gap corner or on
   flat ground.
 - Seed 2's ground mesh is 434,459 triangles; the cost on the Deck is not measured (G20).
