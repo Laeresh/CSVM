@@ -50,6 +50,9 @@ internal static class CareerSuites
     // A threat 1 smuggling run on Hawaii over three checkpoints, launched from the moored hull (B12).
     private const ulong SmuggleSeed = 399;
 
+    // F51: a threat 3 Kingdom of Hawaii patrol on C3 turned on its rival nation, the British.
+    private const ulong RivalNationSeed = 360;
+
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
     private const ulong DuelSeed = 129;
@@ -306,6 +309,25 @@ internal static class CareerSuites
         FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => FlySmuggling(c, session, career, captain, climb: false));
         FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => FlySmuggling(c, session, career, captain, climb: true));
         FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => OutOfTime(c, session, career, captain));
+    }
+
+    [Suite("career-rival-nation",
+        "the --career-seed=360 patrol on C3, a Kingdom of Hawaii contract turned on its rival nation the British (F51, Factions.RivalStream), "
+        + "builds with every enemy but an ace in the British livery and on the British group's airframes")]
+    internal static void CareerRivalNation(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, RivalNationSeed, (c, _, career, _) =>
+        {
+            var contract = career.Contract;
+            c.Check(contract.EmployerFaction == "Kingdom of Hawaii" && contract.TargetFaction == "british",
+                $"the contract is the Kingdom of Hawaii's against the British ({contract.EmployerFaction} against {contract.TargetFaction})");
+            CheckLivery(c, career, contract);
+            var own = Factions.Shipped.AirframesOf(contract.TargetFaction);
+            var flown = career.Mission.Enemies.Where(e => e.Faction == null && !e.Ace).Select(e => e.Airframe).Distinct().ToList();
+            c.Check(own.Count > 0 && flown.Count > 0 && flown.All(own.Contains),
+                $"the enemies fly airframes [{string.Join(", ", flown)}] of the British group's [{string.Join(", ", own)}]");
+        });
     }
 
     [Suite("career-ground-ties",

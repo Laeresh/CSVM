@@ -212,7 +212,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, nation against nation
 
-51. ☐ Map nations hire the gang against rival nations (#477)
+51. ☑ Map nations hire the gang against rival nations (#477)
 
 ## Dependency and parallelism notes
 
@@ -985,7 +985,88 @@ market and an engine suite, and must keep every existing loadout, save and roll.
 
 # Wave F, nation against nation
 
-## F51 ☐ Map nations hire the gang against rival nations (#477)
+## F51 ☑ Map nations hire the gang against rival nations (#477)
+
+**Landed.** Every nation row of `CSVM/data/career_factions.json` gains `rivalNations`, a list apart
+from `enemies`, read into `Faction.RivalNations`. `Factions.Assign` draws the employer and the target
+exactly as before, then `RivalOf` may turn the target: an offer whose `EmployerKind` is `Nation`,
+whose employer faction is a nation with rival nations, whose job is one of `Factions.RivalJobs`
+(patrol, strike, zeppelin assault, cargo raid, escort, client defence, ground defence) and which
+carries no `Contract.Event` draws on `Factions.RivalStream` (`"nation-rival"`), keyed by the
+contract's seed: draw 0 under `CareerTunes.RivalTargetChance` (0.3) turns it, draw 1 picks the rival
+evenly. An offer that does not turn is the offer it was, field for field; a turned one differs in
+`TargetFaction` alone. Because the turn sits in `Assign`, the board, an older save's contract rolled
+on load and every port's neighbour offers all turn alike. Nothing else needed code: the generator's
+`EnemyAirframes`, the sortie's livery, the prose's `{target}` slots, `Standing.Weigh` and `Heat.GainOf`
+all read `TargetFaction`. Two menu aids pose it: `--menu=career:briefing-rival-nation` and
+`debrief-rival-nation` (`--career-seed=360`, a threat 3 Kingdom of Hawaii patrol turned on the
+British).
+
+Re-verified against the code before building: #477 is OPEN. `Factions.Assign` drew the target from
+`enemies` alone; the Kingdom of Hawaii, Colorado Free State, Empire State and Republic of Texas listed
+only the four pirate gangs, Pacifica and Hollywood each other, and the British, Russians and Germans
+each other; client defence, escort and ground defence forced a pirate gang where the employer had
+one. No code turned a nation's offer on another nation.
+
+The rival pairs (orchestrator default, open to the user: **confirm or redraw**). Only nations the
+table already has; every pair goes both ways.
+
+| Nation | Rival nations | Why |
+|---|---|---|
+| Kingdom of Hawaii | British | #477's example; British Balmorals bomb in the Hawaii chapter (CM02, C3/M05) |
+| Pacifica | Nation of Hollywood | already each other's enemy |
+| Nation of Hollywood | Pacifica, Republic of Texas | #477's example for Texas |
+| Republic of Texas | Nation of Hollywood, Colorado Free State | Amarillo, Texas's port, shares the Colorado region with Sky Haven |
+| Colorado Free State | Republic of Texas | as above |
+| Empire State | British | #477 names "the other eastern nations", but no other eastern nation is a faction; the British across the Atlantic stand in until one is |
+| British | Kingdom of Hawaii, Empire State, Russian, German | the pairs above, and the Instant Action powers' existing enmity |
+| Russian | British, German | already each other's enemies |
+| German | British, Russian | already each other's enemies |
+
+Defaults (each an orchestrator default, open to the user):
+1. The pairs above, in a list of their own (`rivalNations`) so no `enemies` draw moves.
+2. `RivalTargetChance` 0.3 on the new stream, the rival drawn there too. Gang, corporation, militia
+   and broker offers never turn, a broker's work for a nation faction included. Event and Legends
+   contracts never turn (an event names its factions itself and never passes `Assign`; the guard on
+   `Contract.Event` covers an older save's). A bounty and a duel keep their target, since the ace
+   they hunt is a rival gang's roster ace; a recon and a smuggling run are left as they were.
+3. The opposition: the existing faction map already serves. A turned contract against the British,
+   Russians or Germans flies their Instant Action group's airframes in their livery; one against a map
+   nation flies the unlocked airframes in the shipped skins, as a Pacifica or Hollywood target did
+   before. No hull is picked by faction anywhere (zeppelin assault and cargo raid take the world's
+   records), so a nation's zeppelin is the world's hull. Map-nation looks wait for #489.
+4. Standing: `Standing.Weigh` moves the employer up and the target nation down with no new rule. A
+   nation brought low is the port owner whose tier prices and stocks its own ports
+   (`StandingPriceFactors`, `StandingStockFactors`), so a gang working against Texas pays more at
+   Amarillo. That rule existed; F51 only makes the six map nations reachable as targets (before, only
+   Pacifica, Hollywood and the three powers were). No port closes on standing; closing is heat's
+   (`HeatRules.ClosedLine`), and a nation target draws `HeatNationTarget` as before.
+5. Prose: the nation employer's stories already speak of "our nation and {target}" and fill
+   `{target}` from the faction's names, so no cell was added. One Strike story calls `{target}` "that
+   pack of sky-jackals", which a nation target read the same way before F51.
+
+Where the build bent the brief or chose beyond it:
+- The list is `rivalNations` (`Faction.RivalNations`), not `rivals`, and the test is
+  `CareerNationRivalsTests`, because `Rivals` and `CareerRivalsTests` are the rival gangs already.
+- The stream's name was picked to keep the pins: under `"faction-rival-nation"` seed 179 (the waypoint
+  patrol, a British employer) drew 0.268 and turned. Under `"nation-rival"` the pinned first offers a
+  nation employs on a turnable job (seeds 7, 9, 32, 38, 179) draw 0.379 (seed 7), 0.382, 0.387, 0.565
+  and 0.652.
+- `CareerFactionsTests`' every-contract check now lets a turned offer name a rival nation outside the
+  employer's enemies, and lets a defence job's target be a rival nation rather than a pirate gang.
+
+Files: `Session/Career/Factions.cs`, `CareerTunes.cs`; `data/career_factions.json`;
+`Testing/CareerSuites.cs` (the `career-rival-nation` suite); `UI/Menu/Original/CareerPoseAid.cs`;
+tests in the new `CareerNationRivalsTests.cs` and `CareerFactionsTests.cs`;
+`analysis/engine-suite-weights.json`; `docs/architecture/Session.md`, `UI.md`, `docs/career-mode.md`,
+`docs/org/menu-inventory.md`.
+
+Left open: the pairs and the share are the user's to confirm; map nations fly the shipped skins and
+the unlocked set until #489 gives them liveries; no faction picks a zeppelin hull.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Every map nation lists rival nations among its enemies, pairs proposed for the user to
 confirm. A nation's contracts aim at a rival nation at a tuned share (`CareerTunes`), so a career in
@@ -994,14 +1075,26 @@ any region meets nation-against-nation work regularly. Standing follows as for a
 **Evidence (confidence: lead-only).** Issue #477: `Factions.Assign` draws the target from the
 employer's `enemies` in `CSVM/data/career_factions.json`; most nations list only pirate gangs, and
 the port's own nation is the likeliest employer (`HomeNationWeight` 4). #477 is OPEN
-(`gh issue view 477 --json state,title`). <TODO: re-verify against the code.>
+(`gh issue view 477 --json state,title`). Re-verified against the code: see **Landed.**
 
-**Approach.** <TODO>
+**Approach.** A list of rival nations apart from the enemies, and a turn of a nation's target drawn on
+a stream of its own inside `Factions.Assign`, so the board and every pinned roll stay as they are.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the pinned seeds and the share test need care; the code is small.
 
-**Verify.** A test over many boards in each region checks the share of nation targets lands near the
-tune. <TODO: the rest.>
+**Verify.** Units in `CareerNationRivalsTests`: every `rivalNations` entry names a nation of the
+table, never itself, both ways, and every port's nation has one, while no other kind lists any; every
+port's board over 200 seeds of its own and ten refreshes over 40 days against `RivalTargetChance` 0
+holds the same offer ids and differs only where a nation employs a `RivalJobs` offer, in
+`TargetFaction` alone and onto one of the employer's rival nations; the share of those offers turned
+(counting only offers whose unturned target is not already a rival) is within 0.03 of 0.3 overall and
+0.1 at every port; every pinned seed's first offer equals its unturned board's, and each a nation
+employs on a turnable job draws at or over the tune; for every employer kind and job over 300 seeds
+at chance 1, only a nation's `RivalJobs` offer turns, and an event contract and a base defence never
+do; a won turned strike raises its employer by `StandingGain` and lowers the target nation by
+`StandingTargetLoss`. The engine suite `career-rival-nation` builds the `--career-seed=360` sortie on
+C3 and checks the contract is the Kingdom of Hawaii's against the British, every enemy but an ace
+wears the British livery and every enemy flies an airframe of the British group.
 
 **⚠ Traps.** No new draw may move an existing roll: the pinned `--career-seed=` sorties keep their
 job, threat and seed.

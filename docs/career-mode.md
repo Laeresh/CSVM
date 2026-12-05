@@ -731,6 +731,18 @@ hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 gates the contract board, market shelves and whether a port lets the zeppelin moor. Working for
 one power usually costs standing with its enemies.
 
+**Nation against nation (#477).** Each nation of `career_factions.json` lists its rival nations
+(`rivalNations`) apart from its enemies. A nation hiring the gang on a patrol, strike, zeppelin
+assault, cargo raid, escort, client defence or ground defence aims it at one of those rivals at
+`CareerTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
+roll moves. The sortie flies the rival's planes and livery where the rival has an Instant Action
+group (the British, Russians and Germans); a map nation flies the unlocked airframes in the shipped
+skins until it has a livery (#489). The employer's standing rises and the rival's falls as for any
+target, and a nation target draws `HeatNationTarget`. The pairs are proposals for the user to
+confirm: the Kingdom of Hawaii and the British, the Nation of Hollywood with Pacifica and with the
+Republic of Texas, Texas and the Colorado Free State, the Empire State and the British (no other
+eastern nation is a faction yet), and the British, Russians and Germans with each other.
+
 **Heat** is how wanted the gang is, from 0 to 100, and decays by a few points a week while the
 gang lies low. Heat rises with underworld work, attacks on civilian targets, captures, and being
 seen. At thresholds:

@@ -616,6 +616,10 @@ public sealed record CareerTunes
     /// (<see cref="Factions.Assign"/>). A region's own gangs are met most there. Provisional.</summary>
     public int HomeGangWeight { get; init; } = 3;
 
+    /// <summary>TUNE. F51: the share of a nation's offers of <see cref="Factions.RivalJobs"/> turned on one of its rival nations
+    /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
+    public double RivalTargetChance { get; init; } = 0.3;
+
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
     public int StandingGain { get; init; } = 10;
 

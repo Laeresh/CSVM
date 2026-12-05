@@ -20,8 +20,10 @@ public enum FactionKind
 
 /// <summary>One faction of the table. Its <see cref="Livery"/> is the Instant Action militia its planes
 /// are painted as, null for the shipped skins. Its <see cref="Enemies"/> are faction ids. Its
-/// <see cref="Jobs"/> are the jobs it offers as an employer.</summary>
-public sealed record Faction(string Id, string Name, FactionKind Kind, string? Livery, IReadOnlyList<string> Enemies, IReadOnlyList<JobType> Jobs);
+/// <see cref="Jobs"/> are the jobs it offers as an employer. A nation's <see cref="RivalNations"/> are the nation ids it
+/// hires the gang against (F51), drawn apart from its enemies so no enemy draw moves.</summary>
+public sealed record Faction(string Id, string Name, FactionKind Kind, string? Livery, IReadOnlyList<string> Enemies, IReadOnlyList<JobType> Jobs,
+    IReadOnlyList<string>? RivalNations = null);
 
 /// <summary>
 /// The career's factions, read from the committed <c>CSVM/data/career_factions.json</c>, so a later
@@ -38,6 +40,16 @@ public sealed class Factions
     /// <summary>The dice stream every faction draw takes. ⚠ Never the board's <c>"board"</c> stream:
     /// a draw there re-rolls every pinned seed's offer.</summary>
     public const string Stream = "faction";
+
+    /// <summary>The dice stream turning a nation's offer on a rival nation (F51), keyed by the contract's seed: the chance, then
+    /// the rival. Its name keeps every pinned suite seed's first offer unconverted.</summary>
+    public const string RivalStream = "nation-rival";
+
+    /// <summary>The jobs whose target a rival nation can be: its patrols, airfields, zeppelins and the raiders on a client.</summary>
+    public static readonly IReadOnlyList<JobType> RivalJobs = new[]
+    {
+        JobType.Patrol, JobType.Strike, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.ClientDefence, JobType.GroundDefence,
+    };
 
     private const int EmployerDraw = 0;
     private const int TargetDraw = 1;
@@ -75,7 +87,7 @@ public sealed class Factions
         var doc = JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc();
         return new Factions((doc.Factions ?? new List<Row>())
             .Where(r => !string.IsNullOrEmpty(r.Id))
-            .Select(r => new Faction(r.Id!, r.Name ?? r.Id!, r.Kind, r.Livery, r.Enemies ?? new List<string>(), r.Jobs ?? new List<JobType>())));
+            .Select(r => new Faction(r.Id!, r.Name ?? r.Id!, r.Kind, r.Livery, r.Enemies ?? new List<string>(), r.Jobs ?? new List<JobType>(), r.RivalNations)));
     }
 
     /// <summary>The committed file, or <see cref="None"/> when it is missing or unreadable.</summary>
@@ -126,7 +138,7 @@ public sealed class Factions
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs
     /// <see cref="CareerTunes.HomeNationWeight"/>: the port flying the contract's generated biome, else its chapter's. The target is one of the employer's enemies, a pirate
     /// gang on a defence job where it has one. A gang of <paramref name="rivals"/> homed in that port's region
-    /// weighs <see cref="CareerTunes.HomeGangWeight"/>. A base defence names none.</summary>
+    /// weighs <see cref="CareerTunes.HomeGangWeight"/>, and a nation's offer may then turn on a rival nation (<see cref="RivalStream"/>). A base defence names none.</summary>
     public Contract Assign(Contract contract, CareerTunes tunes, Rivals? rivals = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -157,7 +169,7 @@ public sealed class Factions
         // With no home gang among them every weight is 1, which draws exactly the even pick pinned seeds keep.
         var target = enemies.Count == 0 ? null
             : enemies[Weighted(dice, TargetDraw, enemies.Select(f => homeGangs?.Contains(f.Id) == true ? Math.Max(1, tunes.HomeGangWeight) : 1).ToList())];
-        return contract with { EmployerFaction = employer.Id, TargetFaction = target?.Id };
+        return contract with { EmployerFaction = employer.Id, TargetFaction = RivalOf(contract, employer, tunes)?.Id ?? target?.Id };
     }
 
     // Index into weights drawn on dice draw: each index as likely as its weight.
@@ -171,6 +183,19 @@ public sealed class Factions
         }
 
         return at;
+    }
+
+    // F51: a nation hiring as a nation turns a RivalJobs offer on one of its rival nations at RivalTargetChance, both on RivalStream.
+    private Faction? RivalOf(Contract contract, Faction employer, CareerTunes tunes)
+    {
+        if (contract.Employer != EmployerKind.Nation || employer.Kind != FactionKind.Nation || contract.Event != null || !RivalJobs.Contains(contract.Job))
+        {
+            return null;
+        }
+
+        var rivals = (employer.RivalNations ?? Array.Empty<string>()).Select(Of).Where(f => f?.Kind == FactionKind.Nation && f.Id != employer.Id).ToList();
+        var dice = CareerDice.For(contract.Seed, RivalStream);
+        return rivals.Count == 0 || dice.Unit(0) >= tunes.RivalTargetChance ? null : rivals[dice.Range(1, 0, rivals.Count - 1)];
     }
 
     private sealed class Doc
@@ -191,5 +216,7 @@ public sealed class Factions
         public List<string>? Enemies { get; set; }
 
         public List<JobType>? Jobs { get; set; }
+
+        public List<string>? RivalNations { get; set; }
     }
 }

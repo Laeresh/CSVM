@@ -40,6 +40,9 @@ internal sealed class CareerPoseAid
     // The --career-seed= whose first offer is a C3 smuggling run over three checkpoints (CareerSuites' SmuggleSeed).
     private const ulong SmuggleSeed = 399;
 
+    // The --career-seed= whose first offer is a Kingdom of Hawaii patrol turned on the British (CareerSuites' RivalNationSeed).
+    private const ulong RivalNationSeed = 360;
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -295,6 +298,10 @@ internal sealed class CareerPoseAid
             case "briefing-smuggling":
             case "debrief-smuggling":
                 PoseSites(state, SmuggleSeed, debrief: page == "debrief-smuggling");
+                break;
+            case "briefing-rival-nation":
+            case "debrief-rival-nation":
+                PoseSites(state, RivalNationSeed, debrief: page == "debrief-rival-nation");
                 break;
             case "debrief-fates":
                 PoseFates(state);
@@ -583,7 +590,7 @@ internal sealed class CareerPoseAid
         }
     }
 
-    // The sites, waypoints, recon and smuggling aids: the board's first offer taken as seed's C3 sortie, the one its career- suite
+    // The sites, waypoints, recon, smuggling and rival nation aids: the board's first offer taken as seed's C3 sortie, the one its career- suite
     // flies. Its debrief has the first site, waypoint or checkpoint met and the rest missed, so each pin takes its own stamp.
     private void PoseSites(CareerState state, ulong seed, bool debrief)
     {

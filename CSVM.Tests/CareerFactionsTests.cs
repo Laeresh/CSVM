@@ -83,8 +83,16 @@ public class CareerFactionsTests
                         Assert.Contains(c.Job, employer.Jobs);
                     }
 
+                    // F51: a nation's offer may be turned on one of its rival nations (CareerNationRivalsTests).
+                    if (employer.RivalNations?.Contains(target!.Id) == true && !employer.Enemies.Contains(target.Id))
+                    {
+                        offers++;
+                        continue;
+                    }
+
                     Assert.Contains(target!.Id, employer.Enemies);
-                    if (c.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence)
+                    if (c.Job is JobType.ClientDefence or JobType.Escort or JobType.GroundDefence
+                        && employer.RivalNations?.Contains(target.Id) != true)
                     {
                         Assert.Equal(FactionKind.PirateGang, target.Kind);
                     }
