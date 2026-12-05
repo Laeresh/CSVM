@@ -590,15 +590,26 @@ public sealed class CareerSortieDraft
     public int PilotHolder(int seat, int? pilot) =>
         pilot == null ? -1 : Enumerable.Range(0, Picks.Count).FirstOrDefault(s => s != seat && Picks[s].Pilot == pilot, -1);
 
+    /// <summary>The seat other than <paramref name="seat"/> a player flies that holds plane <paramref name="plane"/>, or -1: the
+    /// captain's, or one <paramref name="guestFlies"/> names a co-op guest's. An AI wingman's plane is not held, so a
+    /// guest's pick swaps with it as <see cref="SeatPlane"/> does.</summary>
+    public int PlayerPlaneHolder(int seat, int plane, Func<int, bool> guestFlies)
+    {
+        ArgumentNullException.ThrowIfNull(guestFlies);
+        int holder = PlaneHolder(seat, plane);
+        return holder == 0 || (holder > 0 && guestFlies(holder)) ? holder : -1;
+    }
+
     /// <summary>A co-op guest's pick for seat <paramref name="seat"/>, settled as it arrives (phase 6 C23). It names the plane,
-    /// the pilot the guest takes over (null keeps the seat's) and the loads. A plane or pilot another seat holds is refused,
-    /// so the first pick holds it. Null when taken whole; else the refusal, with the seat unchanged.</summary>
-    public string? SettleGuestPick(int seat, SeatPick pick)
+    /// the pilot the guest takes over (null keeps the seat's) and the loads. A plane a player flies
+    /// (<see cref="PlayerPlaneHolder"/>) or a pilot another seat names is refused, so the first pick holds it. An AI
+    /// wingman's plane swaps. Null when taken whole; else the refusal, with every seat unchanged.</summary>
+    public string? SettleGuestPick(int seat, SeatPick pick, Func<int, bool> guestFlies)
     {
         ArgumentNullException.ThrowIfNull(pick);
         var before = Picks.ToList();
         string? refusal = pick.Plane != Picks[seat].Plane && !CanSeatPlane(pick.Plane) ? "That plane cannot fly"
-            : pick.Plane != Picks[seat].Plane && PlaneHolder(seat, pick.Plane) >= 0 ? "Another seat flies that plane"
+            : pick.Plane != Picks[seat].Plane && PlayerPlaneHolder(seat, pick.Plane, guestFlies) >= 0 ? "Another seat flies that plane"
             : PilotHolder(seat, pick.Pilot) >= 0 ? "Another seat's pilot"
             : pick.Pilot != null && !CanSwapPilot(seat, pick.Pilot) ? "That pilot cannot fly"
             : null;

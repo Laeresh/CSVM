@@ -2005,18 +2005,45 @@ public class OriginalLogbookTests
         var mine = draft.Picks[1];
         var pick = draft.Picks[3] with { Pilot = null };
 
-        Assert.Null(draft.SettleGuestPick(1, pick));
+        Func<int, bool> guests = s => s is 1 or 2;
+
+        Assert.Null(draft.SettleGuestPick(1, pick, guests));
         Assert.Equal(spare, draft.Picks[1].Plane);
         var second = draft.Picks[2];
-        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(2, pick));
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(2, pick, guests));
         Assert.Equal(second, draft.Picks[2]);
         Assert.Equal(1, draft.PlaneHolder(2, spare));
 
         // The first guest goes back to its own plane, which frees the spare for the second.
-        Assert.Null(draft.SettleGuestPick(1, mine));
-        Assert.Null(draft.SettleGuestPick(2, pick));
+        Assert.Null(draft.SettleGuestPick(1, mine, guests));
+        Assert.Null(draft.SettleGuestPick(2, pick, guests));
         Assert.Equal(spare, draft.Picks[2].Plane);
-        Assert.Equal("Another seat's pilot", draft.SettleGuestPick(1, draft.Picks[1] with { Pilot = draft.Picks[2].Pilot }));
+        Assert.Equal("Another seat's pilot", draft.SettleGuestPick(1, draft.Picks[1] with { Pilot = draft.Picks[2].Pilot }, guests));
+    }
+
+    [Fact]
+    public void AGuestPickingAnAiWingmansPlane_SwapsTheTwo_AndAPlayersPlaneStaysRefused()
+    {
+        var shell = Armed(out _);
+        var draft = shell.Logbook!.Draft!;
+        Func<int, bool> guests = s => s is 1 or 2;
+        var before = draft.Picks.ToList();
+        var mine = before[1];
+
+        // The captain's plane and the other guest's are refused, and no seat moves.
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(1, mine with { Plane = before[0].Plane }, guests));
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(1, mine with { Plane = before[2].Plane }, guests));
+        Assert.Equal(before, draft.Picks);
+
+        // The hold still checks the swap: a load it cannot fill puts both seats back.
+        var magnesium = Enumerable.Repeat(AmmoKind.Magnesium, mine.Guns.Count).ToArray();
+        Assert.Equal("The hold cannot load that", draft.SettleGuestPick(1, mine with { Plane = before[3].Plane, Guns = magnesium }, guests));
+        Assert.Equal(before, draft.Picks);
+
+        // The AI wingman's plane swaps: it flies the guest's old plane, each seat keeping its pilot.
+        Assert.Null(draft.SettleGuestPick(1, mine with { Plane = before[3].Plane }, guests));
+        Assert.Equal((before[3].Plane, mine.Pilot), (draft.Picks[1].Plane, draft.Picks[1].Pilot));
+        Assert.Equal((mine.Plane, before[3].Pilot), (draft.Picks[3].Plane, draft.Picks[3].Pilot));
     }
 
     [Fact]
@@ -2167,6 +2194,19 @@ public class OriginalLogbookTests
             Press(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1");
             Run(10);
             Assert.Equal(1, nat.Logbook.Sortie.OwnSeat);
+
+            // Nat's plane list greys the captain's plane and Lucy's but offers the AI wingman's on the second seat. His pick
+            // swaps the two on the host: the wingman flies Nat's old plane, and each seat keeps its pilot.
+            var picks = shell.Logbook.Draft!.Picks.ToList();
+            Press(nat, CareerSortieFlightCheck.PlaneKey(1));
+            Assert.Equal(new[] { false, false, true }, new[] { 0, 3, 2 }.Select(s => Row(nat, Pick(picks[s].Plane)).Enabled));
+            Press(nat, Pick(picks[2].Plane));
+            Run(10);
+            var swapped = shell.Logbook.Draft!.Picks;
+            Assert.Equal((picks[2].Plane, picks[1].Pilot), (swapped[1].Plane, swapped[1].Pilot));
+            Assert.Equal((picks[1].Plane, picks[2].Pilot), (swapped[2].Plane, swapped[2].Pilot));
+            Assert.Null(nat.Logbook.Sortie.GuestState(1)?.Refusal);
+            Assert.Equal(picks[2].Plane, nat.Logbook.Draft!.Picks[1].Plane);
             Press(lucy, CareerSortieFlightCheck.ReadyKey);
             Press(nat, CareerSortieFlightCheck.ReadyKey);
             Run(10);
