@@ -78,7 +78,7 @@ public class CareerMarketTests
             + Enumerable.Range(0, CustomPlaneDef.GunSlots).Sum(s => HangarEconomy.GunLine(stats, stock.Guns[s], s).Cost)
             + ((stock.ArmourNose + stock.ArmourTail + stock.ArmourLeftWing + stock.ArmourRightWing) * HangarEconomy.ArmourStepCost)
             + ((stock.LeftHardpoints + stock.RightHardpoints) * HangarEconomy.HardpointCost);
-        int price = state.Market.BuyPrice(HangarEconomy.Airframes[airframe].Cost + parts);
+        int price = state.Market.MarkedUp(state.Market.BuyPrice(HangarEconomy.Airframes[airframe].Cost + parts));
         Assert.True(parts > 0);
         Assert.Equal(price, state.Market.PlaneBuyPrice(airframe, fit));
         Assert.Equal(cash - price, state.Ledger.Cash);
@@ -339,18 +339,18 @@ public class CareerMarketTests
         int floor = state.Market.UsedPlaneFloor(airframe, fit);
         Assert.Equal((int)System.Math.Round(state.Market.PlaneBuyPrice(airframe, fit) * 0.25, System.MidpointRounding.AwayFromZero), floor);
 
-        // Mended, it costs its whole value at the buy price; worn, that less the quote.
+        // Mended, it costs its whole value at the buy price; worn, that less the quote; either with the trader's markup.
         var plane = state.Market.UsedPlane(0, "Plane", fit);
         plane.Repair();
-        Assert.Equal(state.Market.BuyPrice(plane.WholeValue), state.Market.UsedPlaneBuyPrice(plane, fit));
+        Assert.Equal(state.Market.MarkedUp(state.Market.BuyPrice(plane.WholeValue)), state.Market.UsedPlaneBuyPrice(plane, fit));
         plane.Damage(System.Enum.GetValues<ArmourZone>().MaxBy(plane.ZoneCapacity), 5);
         int quote = state.Workshop.ShopQuote(plane).Cost;
         Assert.True(quote > 0);
-        Assert.Equal(state.Market.BuyPrice(plane.WholeValue) - quote, state.Market.UsedPlaneBuyPrice(plane, fit));
+        Assert.Equal(state.Market.MarkedUp(state.Market.BuyPrice(plane.WholeValue) - quote), state.Market.UsedPlaneBuyPrice(plane, fit));
 
         // A wreck whose quote passes its value costs the floor, a quarter of a new one.
         plane.Wreck();
-        Assert.True(state.Market.BuyPrice(plane.WholeValue) - state.Workshop.ShopQuote(plane).Cost < floor);
+        Assert.True(state.Market.MarkedUp(state.Market.BuyPrice(plane.WholeValue) - state.Workshop.ShopQuote(plane).Cost) < floor);
         Assert.Equal(floor, state.Market.UsedPlaneBuyPrice(plane, fit));
     }
 
@@ -383,6 +383,67 @@ public class CareerMarketTests
         var old = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
         old["ports"]![CareerPorts.Start.Id]!["shelf"]!.AsObject().Remove("used");
         Assert.Empty(CareerStore.Deserialize(old.ToJsonString())!.Voyage.Shelf.Used);
+    }
+
+    [Fact]
+    public void TheTradersMarkup_IsPureInThePortAndWeek_AndDrawnInsideItsBand()
+    {
+        var a = Market(out _);
+        var b = Market(out _);
+        Assert.Equal(CSVM.Session.Career.Market.PlaneMarkupOf(a.Voyage.Ports[0].Seed, 0, a.Tunes), a.Market.PlaneMarkup);
+        Assert.All(a.Voyage.Ports, p => Assert.Equal(CSVM.Session.Career.Market.PlaneMarkupOf(p.Seed, 3, a.Tunes), CSVM.Session.Career.Market.PlaneMarkupOf(b.Voyage.PortAt(p.Port.Id)!.Seed, 3, b.Tunes)));
+
+        // The payday restock brings the new week's.
+        a.AdvanceDays(CareerTunes.DaysPerWeek);
+        Assert.Equal(CSVM.Session.Career.Market.PlaneMarkupOf(a.Voyage.Ports[0].Seed, 1, a.Tunes), a.Market.PlaneMarkup);
+
+        // Every whole percent from 20 to 40 turns up, and ports differ in a week as weeks do at a port.
+        var drawn = a.Voyage.Ports.SelectMany(p => Enumerable.Range(0, 100).Select(w => CSVM.Session.Career.Market.PlaneMarkupOf(p.Seed, w, a.Tunes))).ToList();
+        Assert.All(drawn, m => Assert.InRange(m, 20, 40));
+        Assert.Equal(Enumerable.Range(20, 21), drawn.Distinct().Order());
+        Assert.True(a.Voyage.Ports.Select(p => CSVM.Session.Career.Market.PlaneMarkupOf(p.Seed, 0, a.Tunes)).Distinct().Count() > 1);
+        Assert.True(Enumerable.Range(0, 10).Select(w => CSVM.Session.Career.Market.PlaneMarkupOf(a.Voyage.Ports[0].Seed, w, a.Tunes)).Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void TheTradersMarkup_PricesEveryPlaneThePortSells_AndMovesNoOtherPriceOrDraw()
+    {
+        // The same career without a markup: every draw, the shelf's, board's and pool's, is the same.
+        var marked = Market(out int airframe);
+        var bare = Market(out _, markup: 0);
+        Assert.Equal(CareerStore.Serialize(bare), CareerStore.Serialize(marked));
+        int percent = marked.Market.PlaneMarkup;
+        Assert.InRange(percent, 20, 40);
+        Assert.Equal(0, bare.Market.PlaneMarkup);
+
+        var fit = Stock.ForModel(StockAirframes.Node(airframe));
+        int price = bare.Market.PlaneBuyPrice(airframe, fit);
+        Assert.Equal((int)System.Math.Round(price * (1 + (percent / 100.0)), System.MidpointRounding.AwayFromZero), marked.Market.PlaneBuyPrice(airframe, fit));
+
+        // Every other buy and every sale stands, the gang's planes' included.
+        var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
+        Assert.Equal(bare.Market.PackageBuyPrice(line), marked.Market.PackageBuyPrice(line));
+        Assert.Equal(bare.Market.RackBuyPrice("wep_07"), marked.Market.RackBuyPrice("wep_07"));
+        Assert.Equal(bare.Market.BuyPrice(new GunStock(2).CataloguePrice), marked.Market.BuyPrice(new GunStock(2).CataloguePrice));
+        Assert.Equal(Enumerable.Range(0, bare.Planes.Count).Select(bare.Market.PlaneSalePrice), Enumerable.Range(0, marked.Planes.Count).Select(marked.Market.PlaneSalePrice));
+
+        // A bought plane costs the marked-up price, and the ledger records it.
+        int cash = marked.Ledger.Cash;
+        var plane = marked.Market.BuyAirframe(airframe, "Plane", fit);
+        Assert.NotNull(plane);
+        int paid = marked.Market.PlaneBuyPrice(airframe, fit);
+        Assert.Equal(cash - paid, marked.Ledger.Cash);
+        Assert.Equal(new LedgerEntry(marked.Day, LedgerCategory.Market, -paid, 0, "Plane 1"), marked.Ledger.Entries[^1]);
+
+        // Its resale pays the same whatever it cost.
+        Assert.NotNull(bare.Market.BuyAirframe(airframe, "Plane", fit));
+        Assert.Equal(bare.Market.PlaneSalePrice(bare.Planes.Count - 1), marked.Market.PlaneSalePrice(marked.Planes.Count - 1));
+
+        // Weeks on, the two careers still draw alike.
+        marked.AdvanceDays(3 * CareerTunes.DaysPerWeek);
+        bare.AdvanceDays(3 * CareerTunes.DaysPerWeek);
+        Assert.Equal(bare.Voyage.Shelf.Airframes, marked.Voyage.Shelf.Airframes);
+        Assert.Equal(bare.Voyage.Board.Offers.Select(o => o.Seed), marked.Voyage.Board.Offers.Select(o => o.Seed));
     }
 
     // The part kinds a used build changed from the stock one: engine, guns, armour, hardpoints.
@@ -447,12 +508,16 @@ public class CareerMarketTests
 
     // A two-plane gang rich enough for any airframe, and the cheapest airframe its market offers.
     // No broker at any port, so a part sells at the port's rate (CareerBrokerTests has the broker's).
-    private static CareerState Market(out int airframe)
+    // A markup pins the trader's band to that one percent.
+    private static CareerState Market(out int airframe, int? markup = null)
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, LeftHardpoints = 1 };
         warhawk.Guns[0] = new GunChoice(2, false);
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2 };
-        var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = 50_000, BrokerChance = 0 });
+        var tunes = markup is { } m
+            ? new CareerTunes { StartingCash = 50_000, BrokerChance = 0, PlaneMarkupMin = m, PlaneMarkupMax = m }
+            : new CareerTunes { StartingCash = 50_000, BrokerChance = 0 };
+        var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, tunes);
         airframe = state.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => HangarEconomy.Airframes[a].Cost);
         return state;
     }

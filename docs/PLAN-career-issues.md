@@ -79,7 +79,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, travel and standing
 
 11. ☑ Trip ambush rules: a cooldown and hostile gangs (#502)
-12. ☐ A trader's markup on planes (#503)
+12. ☑ A trader's markup on planes (#503)
 13. ☐ Abandoning a contract costs standing (#504)
 14. ☐ An ambush interrupts the trip, then CONTINUE TRAVEL (#501)
 
@@ -304,7 +304,30 @@ ambushed, one hostile to several gangs often; no other dice draw moves.
 **⚠ Traps.** The hunters' separate ambush chance (`HuntedAmbushChance`) stays its own roll, outside
 the cooldown and the hostile-gang shares (Decisions row 6).
 
-## B12 ☐ A trader's markup on planes (#503)
+## B12 ☑ A trader's markup on planes (#503)
+
+**Landed.** The issue held: `Market.PlaneBuyPrice` and `UsedPlaneBuyPrice` priced a plane at the
+catalogue's `BuyPrice` with nothing on top. `Market.PlaneMarkupOf(portSeed, week, tunes)` now draws a whole
+percent from `CareerTunes.PlaneMarkupMin` (20) to `PlaneMarkupMax` (40) on its own `plane-markup` stream,
+keyed by the port's seed and the week, the way `RollsBroker` draws the broker. It is pure, so it changes
+with the payday's restock, needs no save field and moves no other draw. `PlaneMarkup` is the moored
+port's this week, and `MarkedUp` puts it on a price. `PlaneBuyPrice` (and so `BuyAirframe`'s charge) and
+`UsedPlaneBuyPrice` (and `BuyUsedPlane`'s) are marked up; every AIRCRAFT BUY line, sheet price, cash
+refusal (`CareerPortContent.TradeLines`' `Short`), the pad pick and the pose aids read those two, so
+the shown price is the price charged. A used plane is its value less its repair quote, marked up,
+never under `UsedPlaneFloor`, a quarter of the marked-up new price (orchestrator default, open to the
+user: the floor scales with the markup too). Rounds, rockets, guns, engines and every sale, a plane
+sold by the gang included, are unchanged. No port offers a prize plane for sale in the code: a found
+plane is the gang's own and only sells, so Decisions row 7's prize case has nothing to price. The
+AIRCRAFT page shows "Markup 34 %" faded at the right end of BUY's heading line, where a scroll count
+stands (orchestrator default, open to the user: the place and the word). Files:
+`CSVM/src/Session/Career/Market.cs`, `CareerTunes.cs` (the two band values, after `UsedPlaneFloor`),
+`CSVM/src/UI/Menu/Original/CareerAircraftSpread.cs`, `CSVM.Tests/CareerMarketTests.cs`,
+`docs/architecture/Session.md`, `docs/architecture/UI.md`, `docs/career-mode.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** AIRCRAFT BUY prices carry a markup between 20 % and 40 %, drawn per port per week, on
 planes only (Decisions rows 2 and 3).

@@ -804,6 +804,13 @@ public sealed record CareerTunes
     /// whose repair quote passes its value still costs this.</summary>
     public double UsedPlaneFloor { get; init; } = 0.25;
 
+    /// <summary>The trader's markup on every plane a port sells, a whole percent drawn per port per week between these
+    /// two, both included (#503).</summary>
+    public int PlaneMarkupMin { get; init; } = 20;
+
+    /// <summary>The top of <see cref="PlaneMarkupMin"/>'s band.</summary>
+    public int PlaneMarkupMax { get; init; } = 40;
+
     /// <summary>Most guns of one calibre the market stocks in a week, counted by the barrel.</summary>
     public int MaxMarketGuns { get; init; } = 4;
 

@@ -22,6 +22,9 @@ public sealed class Market
     /// for every hold part, a gun or an engine.</summary>
     public bool BrokerInPort => BrokerAt(_career.Voyage.Moored);
 
+    /// <summary>The trader's markup, in percent, on every plane the moored port sells this week (<see cref="PlaneMarkupOf"/>).</summary>
+    public int PlaneMarkup => PlaneMarkupOf(_career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Seed, _career.Week, Tunes);
+
     private CareerTunes Tunes => _career.Tunes;
 
     private Hold Hold => _career.Hold;
@@ -90,8 +93,12 @@ public sealed class Market
     }
 
     /// <summary>What <see cref="BuyAirframe"/> charges for <paramref name="airframe"/> in <paramref name="fit"/>:
-    /// the stock-fitted plane's <see cref="PlaneInstance.WholeValue"/> at <see cref="BuyPrice"/>.</summary>
-    public int PlaneBuyPrice(int airframe, LoadoutDef? fit = null) => BuyPrice(new PlaneInstance(CareerState.Starter(airframe, 0, fit)).WholeValue);
+    /// the stock-fitted plane's <see cref="PlaneInstance.WholeValue"/> at <see cref="BuyPrice"/>, <see cref="MarkedUp"/>.</summary>
+    public int PlaneBuyPrice(int airframe, LoadoutDef? fit = null) => MarkedUp(BuyPrice(new PlaneInstance(CareerState.Starter(airframe, 0, fit)).WholeValue));
+
+    /// <summary><paramref name="price"/> with the moored port's <see cref="PlaneMarkup"/> on it; only a plane the port sells
+    /// takes it.</summary>
+    public int MarkedUp(int price) => (int)Math.Round(price * (1 + (PlaneMarkup / 100.0)), MidpointRounding.AwayFromZero);
 
     /// <summary>Buys a shelf <paramref name="airframe"/> into the gang's planes in its type's stock fit, the
     /// <see cref="CareerState.Starter"/> build of <paramref name="fit"/> a found plane takes. It is gunless
@@ -103,7 +110,7 @@ public sealed class Market
         var build = CareerState.Starter(airframe, 0, fit);
         build.Name = _career.FreeName(type);
         var plane = new PlaneInstance(build);
-        if (_career.HangarFull || shelf.AirframesOf(airframe) == 0 || !_career.Pay(LedgerCategory.Market, BuyPrice(plane.WholeValue), build.Name))
+        if (_career.HangarFull || shelf.AirframesOf(airframe) == 0 || !_career.Pay(LedgerCategory.Market, MarkedUp(BuyPrice(plane.WholeValue)), build.Name))
         {
             return null;
         }
@@ -124,13 +131,13 @@ public sealed class Market
 
     /// <summary>What <see cref="BuyUsedPlane"/> charges for used <paramref name="plane"/> of stock loadout <paramref name="fit"/>.
     /// It is the whole value at <see cref="BuyPrice"/> less the repair's <see cref="Workshop.ShopQuote(PlaneInstance)"/>, as a
-    /// sale prices wear, never under <see cref="UsedPlaneFloor"/>.</summary>
+    /// sale prices wear, <see cref="MarkedUp"/>, never under <see cref="UsedPlaneFloor"/>.</summary>
     public int UsedPlaneBuyPrice(PlaneInstance plane, LoadoutDef? fit = null) => Math.Max(
         UsedPlaneFloor((plane ?? throw new ArgumentNullException(nameof(plane))).Build.Airframe, fit),
-        BuyPrice(plane.WholeValue) - _career.Workshop.ShopQuote(plane).Cost);
+        MarkedUp(BuyPrice(plane.WholeValue) - _career.Workshop.ShopQuote(plane).Cost));
 
     /// <summary>The least a used <paramref name="airframe"/> sells for: <see cref="CareerTunes.UsedPlaneFloor"/> of a new one's
-    /// <see cref="PlaneBuyPrice"/>.</summary>
+    /// <see cref="PlaneBuyPrice"/>, markup and all.</summary>
     public int UsedPlaneFloor(int airframe, LoadoutDef? fit = null) =>
         (int)Math.Round(PlaneBuyPrice(airframe, fit) * Tunes.UsedPlaneFloor, MidpointRounding.AwayFromZero);
 
@@ -311,6 +318,12 @@ public sealed class Market
     /// for <paramref name="week"/>, at <see cref="CareerTunes.BrokerChance"/>. Pure in the seed and the week.</summary>
     internal static bool RollsBroker(ulong portSeed, int week, CareerTunes tunes) =>
         CareerDice.For(portSeed, "broker", week).Unit(0) < tunes.BrokerChance;
+
+    /// <summary>The trader's markup, in percent, on every plane the port of <paramref name="portSeed"/> sells in
+    /// <paramref name="week"/>, a whole percent in the tunes' band. Its own stream moves no other draw. Pure in the
+    /// seed and the week, so it changes as the payday restocks the shelf and needs no save.</summary>
+    internal static int PlaneMarkupOf(ulong portSeed, int week, CareerTunes tunes) =>
+        CareerDice.For(portSeed, "plane-markup", week).Range(0, tunes.PlaneMarkupMin, tunes.PlaneMarkupMax);
 
     /// <summary>Puts a broker at <paramref name="port"/> for this week; the store's seam.</summary>
     internal void RestoreBroker(Port port) => _brokers.Add(port.Id);
