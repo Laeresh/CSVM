@@ -18,7 +18,7 @@ public class SoundDefsTests
     public void EverySetsBlockContributesItsEntries()
     {
         var defs = Defs();
-        Assert.Equal(4, defs.Count);
+        Assert.Equal(5, defs.Count);
         Assert.Contains("snd_probe_second", defs.Keys); // from the second SETS block
     }
 
@@ -33,6 +33,16 @@ public class SoundDefsTests
         Assert.Equal(50f, def.RangeMin);
         Assert.Equal(400f, def.RangeMax);
         Assert.Equal(0.75f, def.Volume);
+    }
+
+    // The original's loader sets one positional bit for 3D or RANGE; no shipped entry has RANGE alone.
+    [Fact]
+    public void RangeWithoutThe3DFlagIsPositional()
+    {
+        var def = Defs()["snd_probe_rangeonly"];
+        Assert.True(def.Is3D);
+        Assert.Equal(60f, def.RangeMin);
+        Assert.Equal(500f, def.RangeMax);
     }
 
     [Fact]

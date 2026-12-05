@@ -697,7 +697,8 @@ following its host's pose each frame. `PlayOneShot(name, worldPos, rng)` is the 
 name to a member first. Radio lines, combat voice included, never come here: they are flat and
 belong to `MissionRadio.cs`. `HasStream` answers availability after the prewarm, `OneShotsStarted` that a cue fired. `LateBy`, set only during a guest's catch-up, starts a one-shot that far in and skips one already over. Who hears
 an emitter is `Display/SplitScreen.cs`'s per-pane model, fed by `SetListeners`: `Tick` measures to the
-nearest and levels every player from `SoundFalloff.cs`, never Godot's. Next: `SoundFalloff.cs`.
+nearest and levels every player from `SoundFalloff.cs`, never Godot's; a definition without `3D`
+keeps its `VOLUME` level at any distance, unpanned. Next: `SoundFalloff.cs`.
 
 ## src/Mech3/SoundFalloff.cs
 The original's positional gain law, engine-free: what a listener distance, a definition's `RANGE`

@@ -196,6 +196,7 @@ public sealed partial class WorldSounds : Node3D
             VolumeDb = SoundFalloff.VolumeDb(def.Volume),
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
             Bus = AudioBuses.Effects,
+            PanningStrength = def.Is3D ? 1f : 0f,
         };
         AddChild(player);
         var emitter = new Emitter
@@ -203,6 +204,7 @@ public sealed partial class WorldSounds : Node3D
             Name = name,
             Player = player,
             Looped = def.Looped,
+            Positional = def.Is3D,
             RangeMin = def.RangeMin,
             RangeMax = def.RangeMax,
             Volume = def.Volume,
@@ -304,7 +306,7 @@ public sealed partial class WorldSounds : Node3D
                 _oneShots.RemoveAt(i);
                 continue;
             }
-            ApplyFalloff(shot.Player, ears, shot.RangeMin, shot.RangeMax, shot.Volume);
+            ApplyFalloff(shot.Player, ears, shot.Positional, shot.RangeMin, shot.RangeMax, shot.Volume);
         }
 
         for (int i = _emitters.Count - 1; i >= 0; i--)
@@ -335,7 +337,7 @@ public sealed partial class WorldSounds : Node3D
                 continue;
             }
             e.Player.GlobalPosition = pos;
-            ApplyFalloff(e.Player, ears, e.RangeMin, e.RangeMax, e.Volume);
+            ApplyFalloff(e.Player, ears, e.Positional, e.RangeMin, e.RangeMax, e.Volume);
             // A LOOPED stream is marked as a forward loop by SoundArchive, so one Play() runs
             // forever; the one non-looping SOUND_NODE name in the data (snd_freighter) fires once
             // and is deliberately not restarted here.
@@ -350,11 +352,12 @@ public sealed partial class WorldSounds : Node3D
 
     // Drives one player's level off the decoded curve (SoundFalloff), measured to the nearest
     // listener because that is the pane whose volume wins the mix. A caller that supplied no
-    // listeners leaves the player at its authored level rather than guessing a distance.
+    // listeners leaves the player at its authored level rather than guessing a distance. So does a
+    // definition without the 3D flag, which has no distance model and no pan (docs/formats/sounds.md).
     private static void ApplyFalloff(AudioStreamPlayer3D player, IReadOnlyList<Vector3>? ears,
-        float rangeMin, float rangeMax, float volume)
+        bool positional, float rangeMin, float rangeMax, float volume)
     {
-        if (ears == null || ears.Count == 0 || !IsInstanceValid(player))
+        if (!positional || ears == null || ears.Count == 0 || !IsInstanceValid(player))
         {
             return;
         }
@@ -421,6 +424,7 @@ public sealed partial class WorldSounds : Node3D
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
             Bus = AudioBuses.Effects,
             PitchScale = rate,
+            PanningStrength = def.Is3D ? 1f : 0f,
         };
         AddChild(player);
         player.GlobalPosition = worldPos;
@@ -428,12 +432,13 @@ public sealed partial class WorldSounds : Node3D
         var shot = new OneShot
         {
             Player = player,
+            Positional = def.Is3D,
             RangeMin = def.RangeMin,
             RangeMax = def.RangeMax,
             Volume = def.Volume,
         };
         // Set here as well as in Tick: a short cue can finish before the next frame's pass.
-        ApplyFalloff(player, _listeners?.Invoke(), shot.RangeMin, shot.RangeMax, shot.Volume);
+        ApplyFalloff(player, _listeners?.Invoke(), shot.Positional, shot.RangeMin, shot.RangeMax, shot.Volume);
         _oneShots.Add(shot);
         player.Play(LateBy > 0f ? LateBy * rate : 0f);
         OneShotsStarted++;
@@ -485,6 +490,7 @@ public sealed partial class WorldSounds : Node3D
     {
         public AudioStreamPlayer3D Player = null!;
         public float Age;
+        public bool Positional;   // the 3D flag: without it no distance term applies
         public float RangeMin;    // RANGE's full-volume distance, m
         public float RangeMax;    // RANGE's audible distance, m
         public float Volume;      // VOLUME's linear gain
@@ -499,6 +505,7 @@ public sealed partial class WorldSounds : Node3D
         public Vector3 Offset;    // in the host's own frame
         public bool Active;       // OBJECT_ACTIVE_STATE / the compiled event's active_state
         public bool Looped;
+        public bool Positional;   // the 3D flag: without it no distance term applies
         public float RangeMin;    // RANGE's full-volume distance, m
         public float RangeMax;    // RANGE's audible distance, m
         public float Volume;      // VOLUME's linear gain

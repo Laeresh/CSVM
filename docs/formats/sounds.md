@@ -44,6 +44,24 @@ at all. The flags sort the whole library into four channels, and the classes do 
 | Music | `MUSIC`, or a `mu`-prefixed WAV or group | 33 | the streaming channel |
 | Cockpit and UI | none of the above | 71 | flat: briefings, `*_cp` engine loops, menu clicks |
 
+⚠ **A definition without `3D` stays flat even when the animation starts it at a point.** The
+loader `FUN_00592c90` sets bit `0x4` of the flag word `+0x0c` when the entry carries `3D` (the
+string at `0x0063a020`) or `RANGE`. The play path `FUN_00593840` hands a voice with a position to
+the dispatcher `FUN_00597af0` and from there to the software 3D update `FUN_00597c20`, whose first
+test (`0x00597c42` to `0x00597c49`) returns 1 when a position is given and that bit is clear.
+That return comes before the position copy, the distance, the pan and the `SetVolume` write, and
+the caller then plays the voice without falling back to its own flat `SetVolume` (`0x00593984` is
+taken only when no position was passed). So neither a distance term nor a pan reaches such a
+voice. The non-3D definitions a mission or cutscene starts this way are the cockpit-and-UI class:
+the launch cutscenes' `snd_scene1` to `snd_scene5`, the dry-dock crane `snd_mechanicalmove`, the
+hook, door and klaxon effects. `WorldSounds` plays them at their `VOLUME` level, unpanned,
+wherever the listener stands, and `SoundDefs` reads `RANGE` alone as positional, as the loader
+does (no shipped entry has one without the other).
+
+⚠ The original skips the gain write on that path too, so such a voice plays at whatever level its buffer last
+held rather than at `VOLUME`. No definition in the class carries `VOLUME`, so both read full
+scale on a fresh buffer.
+
 ⚠ **`QUEUE` and `3D` never co-occur**, over all 2,766 definitions. Every mission-VO and
 combat-voice definition is a radio line, so a callout is heard the same wherever the player is;
 placing one in the world is an invention the data does not support. `QUEUE`'s value is how long
