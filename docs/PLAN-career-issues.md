@@ -90,7 +90,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, flight check, market and glyphs
 
-31. ☐ REARM buys what the chosen loads are short of (#462)
+31. ☑ REARM buys what the chosen loads are short of (#462)
 32. ☐ A port sells its cheap goods (#465)
 33. ☐ Controller glyphs for the logbook's tab and filter commands (#463)
 
@@ -515,7 +515,32 @@ re-pin only by design.
 
 # Wave D, flight check, market and glyphs
 
-## D31 ☐ REARM buys what the chosen loads are short of (#462)
+## D31 ☑ REARM buys what the chosen loads are short of (#462)
+
+**Landed.** The issue held: the flight check had no way to buy, and a plane's kept specialist round the hold no longer
+covered flew slug (`CareerSortieDraft.Kept`) until the gang went to the Market tab. `Market.RearmLines(seats, cluster)` sums
+each line's claims over the flying seats as `SortieOrder.Create` makes them (a gun group's full load, a pylon's rack, slug
+never), rounds what passes the hold up to whole packages or racks (`RearmLine`), and prices them at `PackageBuyPrice` and
+`RackBuyPrice`. A line the shelf, or the cash the lines before it left, cannot cover whole is named (`RearmLine.Short`, "the
+shelf is short" or "the cash is short") and not bought; the rest is (orchestrator default, open to the user: a line is bought
+whole or not at all, never the part that would arm some seats). `Market.Rearm` buys through `BuyRounds` and `BuyRockets`, so
+price, `LedgerCategory.Ammunition` line and shelf are the Market tab's; `Market.RearmRefusal` ("The zeppelin is under way")
+refuses it all while B14's `Voyage.Held` stands, the gang's only state away from a moored shelf. `CareerSortieDraft.RearmLines`
+and `Rearm` ask, for each flying seat the machine edits, for its plane's kept rounds and racks (what `Kept` reads), and for any
+other seat (a co-op guest's) for its pick as it stands; after the buy each such seat is seated again through `Kept`, so the
+loads stand as chosen. A spare left aboard and a seat with no pilot are not rearmed. REARM stands on the armourer's chit, in the
+free plaque slot beside BACK TO THE ROSTER, and buys for every flying seat, not only the chit's (orchestrator default, open to
+the user). It reads "REARM $N", the cost of what it buys, and greys as plain REARM when nothing is short, when every short line
+is uncovered, or while the trip is held (orchestrator default, open to the user). The chit's foot names in red the refusal, else
+each uncovered line and why. A co-op guest has no REARM. New pose aid `career:flight-rearm`. No CareerTunes value. Files:
+`CSVM/src/Session/Career/Market.cs`, `CSVM/src/UI/Campaign/CareerSortiePages.cs`,
+`CSVM/src/UI/Menu/Original/CareerSortieFlightCheck.cs`, `CSVM/src/UI/Menu/Original/OriginalLogbookScreen.cs`,
+`CSVM.Tests/CareerRearmTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/architecture/Session.md`,
+`docs/architecture/UI.md`, `docs/career-mode.md`, `docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** One press on the flight check buys from the moored port's shelf exactly the packages the
 seats' chosen loads lack, showing the cost before the press and naming what cannot be covered.

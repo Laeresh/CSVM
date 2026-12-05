@@ -6,6 +6,10 @@ using CSVM.Flight.Weapons;
 
 namespace CSVM.Session.Career;
 
+/// <summary>One line REARM buys (<see cref="Market.RearmLines"/>): a round's line or a rocket, and the whole packages (racks)
+/// the chosen loads lack. <c>Short</c> says why the shelf or the cash cannot cover it, null when bought.</summary>
+public readonly record struct RearmLine(AmmoLine? Rounds, string? Rocket, int Packages, int Cost, string? Short);
+
 /// <summary>
 /// The port's trade, owned by <see cref="CareerState"/> as <c>Market</c>: the prices, the brokers and every
 /// purchase and sale. Stock moves between the moored port's shelf and the hold, hangar deck and cargo hold. Every price
@@ -24,6 +28,9 @@ public sealed class Market
 
     /// <summary>The trader's markup, in percent, on every plane the moored port sells this week (<see cref="PlaneMarkupOf"/>).</summary>
     public int PlaneMarkup => PlaneMarkupOf(_career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Seed, _career.Week, Tunes);
+
+    /// <summary>Why REARM buys nothing at all, null while it may: the market is closed while raiders hold the trip (B14).</summary>
+    public string? RearmRefusal => _career.Voyage.Held != null ? "The zeppelin is under way" : null;
 
     private CareerTunes Tunes => _career.Tunes;
 
@@ -90,6 +97,58 @@ public sealed class Market
         shelf.TakeRockets(weaponId, count);
         Hold.AddRockets(weaponId, count);
         return true;
+    }
+
+    /// <summary>
+    /// What <see cref="Rearm"/> buys for the flying <paramref name="seats"/> (#462). A line's claims are summed over the seats,
+    /// as <see cref="SortieOrder.Create"/> claims them in seat order. What passes the hold is bought in whole packages (racks)
+    /// at <see cref="PackageBuyPrice"/> (<see cref="RackBuyPrice"/>). Slug is never bought. A line the shelf or
+    /// the cash left after the lines before it cannot cover whole names why and is not bought. Empty under <see cref="RearmRefusal"/>.
+    /// </summary>
+    public IReadOnlyList<RearmLine> RearmLines(IReadOnlyList<SeatPick> seats, Func<string, int> cluster)
+    {
+        ArgumentNullException.ThrowIfNull(seats);
+        ArgumentNullException.ThrowIfNull(cluster);
+        var lines = new List<RearmLine>();
+        if (RearmRefusal != null)
+        {
+            return lines;
+        }
+
+        var shelf = _career.Voyage.Shelf;
+        int cash = _career.Ledger.Cash;
+        foreach (var want in seats.SelectMany(s => Claims(s, cluster)).GroupBy(w => (w.Line, w.Rocket), w => w.Count))
+        {
+            var (line, rocket) = want.Key;
+            int lacking = want.Sum() - (line is { } held ? Hold.RoundsOf(held) : Hold.RocketsOf(rocket!));
+            if (lacking <= 0)
+            {
+                continue;
+            }
+
+            int per = line is { } l ? PortShelf.RoundsPerPackage(l.Calibre) : Tunes.RocketRack(rocket!);
+            int packages = (lacking + per - 1) / per;
+            int cost = packages * (line is { } priced ? PackageBuyPrice(priced) : RackBuyPrice(rocket!));
+            string? why = packages > (line is { } stocked ? shelf.PackagesOf(stocked) : shelf.RacksOf(rocket!, Tunes)) ? "the shelf is short"
+                : cost > cash ? "the cash is short" : null;
+            cash -= why == null ? cost : 0;
+            lines.Add(new RearmLine(line, rocket, packages, cost, why));
+        }
+
+        return lines;
+    }
+
+    /// <summary>REARM: buys each <see cref="RearmLines"/> line that names no shortfall through <see cref="BuyRounds"/> or
+    /// <see cref="BuyRockets"/>, so price, ledger line and shelf are the Market tab's. Returns the lines.</summary>
+    public IReadOnlyList<RearmLine> Rearm(IReadOnlyList<SeatPick> seats, Func<string, int> cluster)
+    {
+        var lines = RearmLines(seats, cluster);
+        foreach (var line in lines.Where(l => l.Short == null))
+        {
+            _ = line.Rounds is { } rounds ? BuyRounds(rounds, line.Packages) : BuyRockets(line.Rocket!, line.Packages);
+        }
+
+        return lines;
     }
 
     /// <summary>What <see cref="BuyAirframe"/> charges for <paramref name="airframe"/> in <paramref name="fit"/>:
@@ -352,6 +411,27 @@ public sealed class Market
 
     private static string Describe(EngineStock engine, int count) =>
         FormattableString.Invariant($"{count} x engine {engine.Id}, size {engine.Size}{(engine.Damaged ? ", damaged" : string.Empty)}");
+
+    // One seat's specialist claims on the hold as SortieOrder.Create makes them: each gun group's full load, each pylon's rack.
+    private IEnumerable<(AmmoLine? Line, string? Rocket, int Count)> Claims(SeatPick seat, Func<string, int> cluster)
+    {
+        var build = _career.Planes[seat.Plane].Build;
+        for (int g = 0; g < seat.Guns.Count && g < CustomPlaneDef.GunSlots; g++)
+        {
+            if (seat.Guns[g] != AmmoKind.Slug && build.Guns[g].Calibre is { } calibre)
+            {
+                yield return (new AmmoLine(calibre, seat.Guns[g]), null, SortieOrder.FullLoad(build.Guns[g], seat.Guns[g], cluster));
+            }
+        }
+
+        for (int c = 0; c < seat.Pylons.Count && c < CustomPlaneDef.MaxHardpointsPerWing * 2; c++)
+        {
+            if (seat.Pylons[c] is { } rocket && SortieOrder.HasPylon(build, c))
+            {
+                yield return (null, rocket, cluster(rocket));
+            }
+        }
+    }
 
     // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (wingmen-market decision 25).
     private int QuartermasterSkill() =>

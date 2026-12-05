@@ -637,6 +637,29 @@ public sealed class CareerSortieDraft
     /// <summary>Seat <paramref name="seat"/>'s <see cref="LoadRows"/> on one line, the load cell's label.</summary>
     public string LoadLine(int seat) => string.Join(", ", LoadRows(seat).Select(r => (r.Gun + " " + r.Rocket).Trim()).Where(r => r.Length > 0));
 
+    /// <summary>What REARM buys for the flying seats (<see cref="Market.RearmLines"/>, #462). A seat <paramref name="rearms"/>
+    /// takes asks for its plane's chosen loads, the ones <see cref="Kept"/> reads; any other seat for its pick as it stands.</summary>
+    public IReadOnlyList<RearmLine> RearmLines(Func<int, bool> rearms) => State.Market.RearmLines(Wanted(rearms), _cluster);
+
+    /// <summary>REARM: buys <see cref="RearmLines"/>, then each flying seat <paramref name="rearms"/> takes loads its plane's
+    /// chosen loads where the hold now covers them, the other seats' claims kept. Saved.</summary>
+    public IReadOnlyList<RearmLine> Rearm(Func<int, bool> rearms)
+    {
+        ArgumentNullException.ThrowIfNull(rearms);
+        var lines = State.Market.Rearm(Wanted(rearms), _cluster);
+        for (int seat = 0; seat < Picks.Count; seat++)
+        {
+            if (rearms(seat) && (seat == 0 || Picks[seat].Pilot != null))
+            {
+                int s = seat;
+                Picks[seat] = Kept(Picks[seat].Plane, Flying(Picks).Where(p => p.Plane != Picks[s].Plane)) with { Pilot = Picks[seat].Pilot };
+            }
+        }
+
+        Career.Save();
+        return lines;
+    }
+
     // Where a point falls on the map's sheet, on its window or past it.
     private static BriefingPoint Projected(EscapeMap sheet, (float X, float Z) point)
     {
@@ -693,6 +716,11 @@ public sealed class CareerSortieDraft
 
         return SeatPick.Slug(plane) with { Guns = guns, Pylons = State.Planes[plane].Rockets.ToArray() };
     }
+
+    // The flying seats as REARM asks for them: a seat `rearms` takes with its plane's kept rounds and racks, the rest as picked.
+    private List<SeatPick> Wanted(Func<int, bool> rearms) => Flying(Picks.Select((p, seat) => rearms(seat)
+        ? p with { Guns = State.Planes[p.Plane].GunAmmo.ToArray(), Pylons = State.Planes[p.Plane].Rockets.ToArray() }
+        : p));
 
     // The hold's rounds a pick's specialist loads take, slug drawing none.
     private IEnumerable<(AmmoLine Line, int Rounds)> GunClaims(SeatPick pick)

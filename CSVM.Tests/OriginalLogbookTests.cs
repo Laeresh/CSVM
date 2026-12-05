@@ -2586,6 +2586,44 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheChitsRearm_ShowsItsCost_BuysWhatTheKeptLoadsLack_ThenGreys_AndIsRefusedWhileTheTripIsHeld()
+    {
+        var ap = new AmmoLine(2, AmmoKind.ArmourPiercing);
+        var shell = Armed(out var career, s =>
+        {
+            foreach (var plane in s.Planes)
+            {
+                plane.GunAmmo[1] = AmmoKind.ArmourPiercing;
+            }
+
+            s.Voyage.Shelf.Restore(new[] { new System.Collections.Generic.KeyValuePair<AmmoLine, int>(ap, 3 * PortShelf.RoundsPerPackage(2)) },
+                Array.Empty<System.Collections.Generic.KeyValuePair<string, int>>());
+        });
+        var state = career.Current!;
+        var draft = shell.Logbook!.Draft!;
+        Press(shell, CareerSortieFlightCheck.LoadKey(1));
+
+        // The kept armour-piercing flies slug for want of stock; one package covers every seat's .50.
+        Assert.Equal(AmmoKind.Slug, draft.Picks[1].Guns[1]);
+        var rearm = Row(shell, CareerSortieFlightCheck.RearmKey);
+        Assert.Equal(("REARM " + CareerWords.Money(state.Market.PackageBuyPrice(ap)), true), (rearm.Label, rearm.Enabled));
+
+        // Raiders holding the trip close the market: REARM greys with the refusal on the chit's foot.
+        state.Voyage.Held = (state.Voyage.Moored, new Trip(2, 10, null, Ambush: true));
+        shell.Step(new MenuCommands());
+        Assert.False(Row(shell, CareerSortieFlightCheck.RearmKey).Enabled);
+        Assert.Contains(state.Market.RearmRefusal!, Lines(shell));
+        state.Voyage.Held = null;
+        shell.Step(new MenuCommands());
+
+        Press(shell, CareerSortieFlightCheck.RearmKey);
+        Assert.Equal(PortShelf.RoundsPerPackage(2), state.Hold.RoundsOf(ap));
+        Assert.All(draft.Picks.Where((p, seat) => seat == 0 || p.Pilot != null), p => Assert.Equal(AmmoKind.ArmourPiercing, p.Guns[1]));
+        rearm = Row(shell, CareerSortieFlightCheck.RearmKey);
+        Assert.Equal(("REARM", false), (rearm.Label, rearm.Enabled));
+    }
+
+    [Fact]
     public void TheDebrief_StampsEachObjectivesPin_AndPencilsTheWrecksAndTheAmbushWhereTheyCameDown()
     {
         var (shell, map) = Debriefed(out _, result =>

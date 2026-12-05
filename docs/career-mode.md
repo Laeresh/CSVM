@@ -1042,7 +1042,7 @@ career without touching its logic.
 | Ledger | The week's money in and out by kind, the cash, the debt and every entry |
 | Timeline | This week and the next, each dated fact on its day, WAIT A DAY and the skip |
 | Briefing | The sortie chart unrolled over the strategic chart, the objectives and known threats pinned on the sortie's map, and the typed orders |
-| Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition |
+| Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition, whose REARM buys from the moored shelf, at the Market tab's prices, the whole packages and racks every flying seat's kept loads lack in the hold, refused while raiders hold the trip |
 | Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet for the wreck pool's picks |
 | Event | One text event and its choices, as a message box over the Chart |
 

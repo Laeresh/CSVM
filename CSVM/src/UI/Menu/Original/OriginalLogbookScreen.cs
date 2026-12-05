@@ -1385,11 +1385,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // a sheet, one of them hurt, and lifts wingman 1's pilot list. Flight-planes sends the last plane to the shop before the
     // sortie opens again, and lifts wingman 1's plane list. Flight-chit lifts the captain's armourer's chit, the hold
     // holding one full load of magnesium for its first gun and a rocket short of a rack. Ammo and planepick lift the captain's chit
-    // and plane list over their own aids. Flight-chit-pad is flight-chit with the pad stepped down to the second mount.
+    // and plane list over their own aids. Flight-chit-pad steps its pad a mount down; flight-rearm's planes keep
+    // armour-piercing past the hold, the captain's a rocket the shelf lacks.
     private bool PoseFlightCheck(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "flight-chit-pad" or "ammo" or "planepick")
+        if (page is not ("flight-check" or "flight-pilots" or "flight-planes" or "flight-chit" or "flight-chit-pad" or "flight-rearm" or "ammo" or "planepick")
             || !_aid.Pose(CareerPoseAid.Aid + ":" + (page is "ammo" or "planepick" ? page : "flightcheck")))
         {
             return false;
@@ -1427,12 +1428,27 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
         }
 
+        if (page == "flight-rearm")
+        {
+            foreach (var plane in state.Planes)
+            {
+                Array.Fill(plane.GunAmmo, AmmoKind.ArmourPiercing);
+            }
+
+            if (state.Tunes.RocketPrices.Keys.FirstOrDefault(k => state.Voyage.Shelf.RacksOf(k, state.Tunes) == 0) is { } unstocked)
+            {
+                state.Planes[0].Rockets[1] = unstocked;
+            }
+
+            OpenSortie(Campaign.CareerSortieDraft.Open(_career, _host.Data));
+        }
+
         _host.Open(OriginalScreen.CareerFlightCheck);
         string? lift = page switch
         {
             "flight-pilots" => CareerSortieFlightCheck.PilotKeyPrefix + "1",
             "flight-planes" => CareerSortieFlightCheck.PlaneKey(1),
-            "flight-chit" or "flight-chit-pad" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
+            "flight-chit" or "flight-chit-pad" or "flight-rearm" or "ammo" => CareerSortieFlightCheck.LoadKey(0),
             "planepick" => CareerSortieFlightCheck.PlaneKey(0),
             _ => null,
         };
