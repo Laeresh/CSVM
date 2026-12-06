@@ -178,7 +178,9 @@ public class ForestCoverTests
     {
         foreach (var p in BiomeProfile.Known.Select(BiomeProfile.Named))
         {
-            Assert.Equal((5, 5), (p!.Forest.HeroFade.Count, p.Forest.MidFade.Count));
+            Assert.Equal((5, 5, 5, 5), (p!.Forest.HeroFade.Count, p.Forest.MidFade.Count, p.Forest.HeroDither.Count, p.Forest.MidDither.Count));
+            Assert.All(p.Forest.HeroDither.Concat(p.Forest.MidDither), d => Assert.Equal(0.25f, d));
+            Assert.Equal(1f, p.Forest.CardSaturation);
         }
         var extreme = ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, true);
         Assert.Equal(Tune.HeroMetres[4] * Tune.HeroFade[4], extreme.Hero.X, 3);
@@ -186,9 +188,10 @@ public class ForestCoverTests
         var profile = ParallelRidgesTests.Profile;
         // Each slider's key names a number of the profile, or Number throws.
         Assert.All(UI.Labs.ForestLab.KeysFor(VegetationModelsSetting.Extreme), key => Assert.True(profile.Number(key) >= 0));
-        var edited = profile.With("forest.hero_metres.4", 200).With("forest.hero_fade.4", 0.5);
+        var edited = profile.With("forest.hero_metres.4", 200).With("forest.hero_fade.4", 0.5).With("forest.mid_dither.4", 0.1);
         var bands = ForestCover.BandsFor(edited.Forest, VegetationModelsSetting.Extreme, true);
         Assert.Equal(new Vector2(100f, 200f), bands.Hero);
+        Assert.Equal(new Vector2(0.25f, 0.1f), bands.Dither);
         Assert.Equal(ForestCover.BandsFor(Tune, VegetationModelsSetting.Far, true), ForestCover.BandsFor(edited.Forest, VegetationModelsSetting.Far, true));
     }
 

@@ -116,9 +116,11 @@ public static class VegetationModels
     public static bool On => Band.Y > 0f;
 
     /// <summary>The forest's look uniforms: bark tint, the crown tint's gain and saturation, and how much of the ground's
-    /// facing term the trees take. Shared with <see cref="GeneratedForest"/>'s canopy surface.</summary>
+    /// facing term the trees take. Also the hero and middle bands' per-tree fade share and the stand-ins' saturation.
+    /// Shared with <see cref="GeneratedForest"/>'s canopy surface.</summary>
     public static string ForestLookLines =>
         "uniform vec3 bark_tint = vec3(1.0);\nuniform vec4 forest_grade = vec4(1.0);\nuniform float forest_facing = 1.0;\nuniform vec4 forest_light = vec4(1.0, 1.0, 1.0, 100.0);\n"
+        + "uniform vec2 forest_dither = vec2(0.25);\nuniform float forest_card_saturation = 1.0;\n"
         // The light: a gain, the sun term's share, the sun-side gain's share, and a highlight shoulder that keeps the hue.
         + "float forest_sun(float l) {\n    return mix(1.0, l, forest_light.y);\n}\n"
         + "vec3 forest_finish(vec3 c) {\n    vec3 x = c * forest_light.x;\n    float l = dot(x, vec3(0.2126, 0.7152, 0.0722));\n    float knee = forest_light.w * 0.5;\n"
@@ -254,7 +256,7 @@ public static class VegetationModels
             + "    v.xz *= (trunk ? MODEL_MATRIX[2].z : abs(MODEL_MATRIX[0].x)) / MODEL_MATRIX[1].y;\n"
             + "    float fd = distance(origin, CAMERA_POSITION_WORLD);\n"
             + "    float fj = float(h & 1023u) / 1023.0;\n"
-            + $"    vec3 fw = vec3({ForestBandsParam}.y - {ForestBandsParam}.x, {ForestBandsParam}.w - {ForestBandsParam}.z, {ForestEndParam}.y - {ForestEndParam}.x) * 0.25 + 1.0;\n"
+            + $"    vec3 fw = vec3({ForestBandsParam}.y - {ForestBandsParam}.x, {ForestBandsParam}.w - {ForestBandsParam}.z, {ForestEndParam}.y - {ForestEndParam}.x) * vec3(forest_dither, 0.25) + 1.0;\n"
             + $"    float fa = clamp((fd - mix({ForestBandsParam}.x, {ForestBandsParam}.y - fw.x, fj)) / fw.x, 0.0, 1.0);\n"
             + $"    float fb = clamp((fd - mix({ForestBandsParam}.z, {ForestBandsParam}.w - fw.y, fj)) / fw.y, 0.0, 1.0);\n"
             + $"    v_far = 1.0 - clamp((fd - mix({ForestEndParam}.x, {ForestEndParam}.y - fw.z, fj)) / fw.z, 0.0, 1.0);\n"
@@ -279,7 +281,9 @@ public static class VegetationModels
         // the bark tint instead, or the crown tint times dark grey reads black from 60 m.
         code = Swap(code, "    ALBEDO = col.rgb * grade",
             $"    if ({ForestTierParam} == 2 && !forest_wood) {{\n        vec4 fs = {SceneBuilder.SampleAlbedo("UV")};\n"
-            + "        col.rgb = mix(col.rgb, bark_tint * COLOR.a * fs.rgb, 1.0 - smoothstep(0.06, 0.085, fs.g));\n    }\n    ALBEDO = col.rgb * grade");
+            + "        col.rgb = mix(col.rgb, bark_tint * COLOR.a * fs.rgb, 1.0 - smoothstep(0.06, 0.085, fs.g));\n"
+            // Skipped at 1, so a mix compiled as a fused multiply-add cannot move a pixel of the default look.
+            + "        if (forest_card_saturation != 1.0) {\n            col.rgb = mix(vec3(dot(col.rgb, vec3(0.2126, 0.7152, 0.0722))), col.rgb, forest_card_saturation);\n        }\n    }\n    ALBEDO = col.rgb * grade");
         code = Swap(code, "ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);",
             "ALBEDO *= forest_sun(csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3));");
         code = Swap(code, "* vec3(1.6, 1.5, 1.2);", "* vec3(1.6, 1.5, 1.2) * forest_light.z;");

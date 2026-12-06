@@ -25,8 +25,8 @@ public class MouseCaptureTests
         Assert.False(MouseCapture.Allowed(realDisplay: true, det: true, scripted: true));
     }
 
-    /// <summary>A lab panel marks itself open until it hides or leaves, whatever the other panels do. A take after it resumes
-    /// at the parked cursor rather than the middle.</summary>
+    /// <summary>A lab panel marks itself open until it hides or leaves, whatever the other panels do. The seat reads no mouse
+    /// button meanwhile. A take after it resumes at the parked cursor rather than the middle.</summary>
     [Fact]
     public void Panel_HoldsTheMouseOffUntilEveryPanelHides()
     {
@@ -35,6 +35,9 @@ public class MouseCaptureTests
         MouseCapture.Panel(forest, true);
         MouseCapture.Panel(damage, false);
         Assert.True(MouseCapture.PanelOpen);
+        // The flight seat's hardware reads every mouse button up while a panel is open, so a slider click fires nothing.
+        var seat = new CSVM.Bindings.SeatDeviceState(CSVM.Bindings.DefaultBindings.AnyPad, () => null, readsPads: false, mouseMuted: () => MouseCapture.PanelOpen);
+        Assert.False(seat.IsMouseButtonDown(CSVM.Bindings.DeviceId.Mouse, (int)MouseButton.Left));
         MouseCapture.Panel(forest, false);
         MouseCapture.Panel(forest, false);
         Assert.False(MouseCapture.PanelOpen);

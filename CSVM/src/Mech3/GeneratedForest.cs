@@ -401,7 +401,10 @@ public sealed partial class GeneratedForest : Node3D
         _wantedAt = new Vector3(float.NaN, 0f, 0f);
         _settled = false;
         if (_surface != null)
+        {
+            Dress(_surface);
             Band(_surface);
+        }
     }
 
     // A species' tier looks under the current bands. A stand-in is the variant's baked impostor at its hero's size, else the far model.
@@ -978,7 +981,7 @@ public sealed partial class GeneratedForest : Node3D
             + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
             + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
             + "    if (d < surface_band.y) {\n"
-            + "        float w = (surface_band.y - surface_band.x) * 0.25 + 1.0;\n"
+            + "        float w = (surface_band.y - surface_band.x) * forest_dither.y + 1.0;\n"
             + "        float share = clamp((d - mix(surface_band.x, surface_band.y - w, vnoise(v_world.xz / forest_crown))) / w, 0.0, 1.0);\n"
             + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, share)) {\n            discard;\n        }\n    }\n"
             + CanopyMistLines
@@ -1057,6 +1060,8 @@ public sealed partial class GeneratedForest : Node3D
         m.SetShaderParameter("forest_grade", V4(_t.Grade));
         m.SetShaderParameter("forest_facing", _t.Facing);
         m.SetShaderParameter("forest_light", V4(_t.Light));
+        m.SetShaderParameter("forest_dither", _b.Dither);
+        m.SetShaderParameter("forest_card_saturation", _t.CardSaturation);
     }
 
     // Trees alive per tree tier and how many stand inside their reach, before the per-tree dither. Then the surface's cells and

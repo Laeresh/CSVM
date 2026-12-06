@@ -219,7 +219,8 @@ kept below the zenith.
   `fray_metres` and `fray_depth` (the edge), the woodlot, fencerow and riparian keys (the open floors), and the
   clearance keys round the lines, the rail, its sidings and spans, the pads, the pins and the rock. The per-word lists
   (`hero_metres` to `sheet_metres`, one entry per 3D Scenery word, Off first) set its cost. `hero_fade` and `mid_fade`
-  give, per word, the share of a tier's reach where its trees start to hand over to the next tier, and the forest
+  give, per word, the share of a tier's reach where its trees start to hand over to the next tier, `hero_dither` and
+  `mid_dither` the share of that band one tree fades over, `card_saturation` the stand-ins' saturation, and the forest
   distance lab (Ctrl+F9) tunes them all in flight; Off must still read as
   forest from a plane, since it is the Deck's default. The other biomes carry the group inert, every key 0.
 

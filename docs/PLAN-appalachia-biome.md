@@ -1355,6 +1355,7 @@ narrow creek so the far canopy covers it; check what reads the creek's width.
 
 **⚠ Traps.** A creek's width feeds its carving, so this biome's terrain meshes move. The rail's
 creek bridges and the towns' sidings read the creeks.
+
 ## C29 ◐ The forest's switch rings in flight, and a lab to tune them
 
 **The lab and a first retune are landed; the user's own tune in flight is open (decision 86).** The
@@ -1369,14 +1370,17 @@ tuning lab to control/tune the lod distance".
 - **The forest lab (Ctrl+F9).** In every session over a generated forest, flight included, a panel
   holds a slider per band of the current 3D Scenery word: `hero_metres`, `hero_fade`, `mid_metres`,
   `mid_fade`, `stand_metres`, `thin_metres`, `thin_keep`, `surface_metres`, `surface_far_metres`,
-  `sheet_metres`. An edit reaches the forest a moment after the last move through
+  `sheet_metres`, the share of a band one tree dithers over (`hero_dither`, `mid_dither`, a quarter by
+  default; the canopy surface follows the mid value) and the stand-in cards' saturation
+  (`card_saturation`, 1 by default). An edit reaches the forest a moment after the last move through
   `GeneratedForest.Retune`, the rebuild the 3D Scenery option uses, with no restart. The panel shows the
   frame and GPU time and the trees and triangles each tier draws. Save writes the numbers into the
   biome's profile through `BiomeProfile.Write` and is refused in an exported build.
   `CSVM_DEBUG_FOREST_LAB` scripts it.
 - **The mouse.** `MouseCapture.Panel` marks a panel open; `FlightController.OwnsDesktopMouse` leaves
   the mouse free while one is, and the capture returns at the same cursor on close. The damage lab,
-  the sound lab and the forest lab mark themselves. Keys and pads keep flying.
+  the sound lab and the forest lab mark themselves. Keys and pads keep flying, and the seat reads every
+  mouse button as up while a panel is open (`SeatDeviceState`), so a click on a slider fires nothing.
 - **Profile.** `hero_fade` and `mid_fade` are lists with a value per 3D Scenery word in all four
   profiles. The retune widens the fades for Very Far and Extreme (`hero_fade` 0.82 to 0.5, `mid_fade`
   0.7 to 0.55 and 0.5, `mid_metres` 350 to 400 on Extreme, `thin_metres` 550 to 650 and 750); Off, Near

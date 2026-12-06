@@ -1269,6 +1269,9 @@ public sealed record BiomeProfile
         public required IReadOnlyList<float> HeroFade { get; init; }
         public required IReadOnlyList<float> MidMetres { get; init; }
         public required IReadOnlyList<float> MidFade { get; init; }
+        public required IReadOnlyList<float> HeroDither { get; init; }
+        public required IReadOnlyList<float> MidDither { get; init; }
+        public required float CardSaturation { get; init; }
         public required IReadOnlyList<float> StandMetres { get; init; }
         public required IReadOnlyList<float> CrestMetres { get; init; }
         public required IReadOnlyList<float> ThinMetres { get; init; }

@@ -59,14 +59,15 @@ public sealed partial class ForestLab : Node
         Name = "forest_lab";
     }
 
-    /// <summary>The profile keys the sliders edit for <paramref name="word"/>: its entry of each per-word list, and the
-    /// thinning share, which every word shares.</summary>
+    /// <summary>The profile keys the sliders edit for <paramref name="word"/>: its entry of each per-word list. The
+    /// stand-ins' saturation and the thinning share serve every word.</summary>
     public static IReadOnlyList<string> KeysFor(string word)
     {
         int k = Math.Max(0, VegetationModelsSetting.Words.ToList().IndexOf(word));
         return new[]
         {
-            $"forest.hero_metres.{k}", $"forest.hero_fade.{k}", $"forest.mid_metres.{k}", $"forest.mid_fade.{k}", $"forest.stand_metres.{k}",
+            $"forest.hero_metres.{k}", $"forest.hero_fade.{k}", $"forest.hero_dither.{k}", $"forest.mid_metres.{k}", $"forest.mid_fade.{k}",
+            $"forest.mid_dither.{k}", "forest.card_saturation", $"forest.stand_metres.{k}",
             $"forest.thin_metres.{k}", "forest.thin_keep", $"forest.surface_metres.{k}", $"forest.surface_far_metres.{k}", $"forest.sheet_metres.{k}",
         };
     }
@@ -233,7 +234,8 @@ public sealed partial class ForestLab : Node
         _list.AddChild(new Label { Text = _builtFor.ToUpperInvariant(), Modulate = Amber });
         foreach (string key in KeysFor(_builtFor))
         {
-            bool share = key.EndsWith("_fade", StringComparison.Ordinal) || key.EndsWith("_keep", StringComparison.Ordinal);
+            bool saturation = key.EndsWith("saturation", StringComparison.Ordinal);
+            bool share = saturation || !key.Contains("metres", StringComparison.Ordinal);
             var head = new HBoxContainer();
             var name = Small(key["forest.".Length..]);
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -244,8 +246,8 @@ public sealed partial class ForestLab : Node
             // No keyboard focus, so the flight keys keep flying after a click.
             var slider = new HSlider
             {
-                MinValue = share ? 0.05 : 0,
-                MaxValue = share ? 1 : Math.Max(500, Math.Ceiling(2 * _edit.Number(key) / 100) * 100),
+                MinValue = saturation ? 0 : share ? 0.05 : 0,
+                MaxValue = saturation ? 2 : share ? 1 : Math.Max(500, Math.Ceiling(2 * _edit.Number(key) / 100) * 100),
                 Step = share ? 0.01 : 5,
                 FocusMode = Control.FocusModeEnum.None,
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,

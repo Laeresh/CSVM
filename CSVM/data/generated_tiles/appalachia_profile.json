@@ -152,7 +152,7 @@
     "fencerow_width": 14, "riparian_metres": 85, "brush_share": 0.35, "bank_clear": 2, "rail_clear": 15, "siding_clear": 150,
     "span_clear": 40, "pad_clear": 60, "pin_clear": 30, "cuts_min": 2, "cuts_max": 4, "cut_min": 300, "cut_max": 900,
     "cut_slope_min": 0.08, "cut_slope_max": 0.35, "cut_near": 900, "cut_rag": 0.25, "cut_young": 0.25, "cut_stumps": 0.2,
-    "cut_slash": 0.1, "hero_metres": [0, 0, 0, 120, 120], "hero_fade": [0.82, 0.82, 0.82, 0.5, 0.5], "mid_metres": [0, 275, 350, 350, 400], "mid_fade": [0.7, 0.7, 0.7, 0.55, 0.5],
+    "cut_slash": 0.1, "hero_metres": [0, 0, 0, 120, 120], "hero_fade": [0.82, 0.82, 0.82, 0.5, 0.5], "mid_metres": [0, 275, 350, 350, 400], "mid_fade": [0.7, 0.7, 0.7, 0.55, 0.5], "hero_dither": [0.25, 0.25, 0.25, 0.25, 0.25], "mid_dither": [0.25, 0.25, 0.25, 0.25, 0.25], "card_saturation": 1,
     "stand_metres": [700, 1200, 1600, 1800, 2000], "crest_metres": [700, 2000, 2500, 2700, 3000],
     "thin_metres": [150, 450, 500, 650, 750], "thin_keep": 0.3, "surface_metres": [500, 800, 1000, 1100, 1100],
     "surface_far_metres": [1100, 1600, 2000, 2200, 2200], "sheet_metres": [2500, 2500, 3200, 3600, 4000],

@@ -177,7 +177,8 @@ public sealed class ForestCover
         int k = richOn ? Math.Max(0, Utils.VegetationModelsSetting.Words.ToList().IndexOf(word)) : 0;
         float hero = t.HeroMetres[k], mid = t.MidMetres[k];
         return new Bands(hero > 0f ? new Vector2(hero * t.HeroFade[k], hero) : Vector2.Zero, mid > 0f ? new Vector2(mid * t.MidFade[k], mid) : Vector2.Zero,
-            t.StandMetres[k], t.CrestMetres[k], t.ThinMetres[k], t.ThinKeep, new Vector2(t.SurfaceMetres[k], t.SurfaceFarMetres[k]), t.SheetMetres[k]);
+            t.StandMetres[k], t.CrestMetres[k], t.ThinMetres[k], t.ThinKeep, new Vector2(t.SurfaceMetres[k], t.SurfaceFarMetres[k]), t.SheetMetres[k],
+            new Vector2(t.HeroDither[k], t.MidDither[k]));
     }
 
     /// <summary>The share of ground the standing forest covers at a world point, 0 to 1. The mask's terms are in
@@ -899,8 +900,9 @@ public sealed class ForestCover
     public readonly record struct CutOver(int Index, Vector2 Centre, Vector2 Radii, float Heading);
 
     /// <summary>One 3D Scenery word's draw bands in metres. Hero and Mid fade from x to y, zero for none. Stand and Crest
-    /// reach the stand-ins, Thin and Keep thin them, Surface reaches the 8 m and 16 m levels, and Sheet starts the sheet.</summary>
-    public readonly record struct Bands(Vector2 Hero, Vector2 Mid, float Stand, float Crest, float Thin, float Keep, Vector2 Surface, float Sheet);
+    /// reach the stand-ins, Thin and Keep thin them, Surface reaches the 8 m and 16 m levels, and Sheet starts the sheet.
+    /// Dither is the share of the hero and middle bands one tree fades over.</summary>
+    public readonly record struct Bands(Vector2 Hero, Vector2 Mid, float Stand, float Crest, float Thin, float Keep, Vector2 Surface, float Sheet, Vector2 Dither);
 
     /// <summary>A species: palette share, tints, and the model names of each tier, with each middle model's crown width and
     /// height (palette.json's <c>width_m</c>, <c>height_m</c>).</summary>
