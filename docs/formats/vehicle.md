@@ -163,7 +163,9 @@ record's byte `+0x20` (`0x0047945a`), then looks `engine` up (`0x00627d9c`) and 
 offsets in the 0x58-byte stride `FUN_004b1790` walks. The engine zones in the shipped data are
 the tail on `pdevastator` and `pbloodhawk`, both wings on `pfirebrand`, `pavenger` and
 `pkestrel`, and the nose on `pbrigand`, `pfury`, `pautogyro`, `ppeacemaker`, `pbalmoral` and
-`pwarhawk`; every `r*` remote-player def flags its tail. When no part carries the flag (every
+`pwarhawk`; every `r*` remote-player def flags its tail, and another player's aeroplane is built
+from that def, so its loop swaps on the tail alone ([org/vehicleDamage.md](../org/vehicleDamage.md),
+"A remote player's aircraft"). When no part carries the flag (every
 AI-roster chain, which resolves no `destroyable_parts`), the whole-vehicle health fraction stands
 in, which is the fallback the function itself has rather than a port's substitution.
 

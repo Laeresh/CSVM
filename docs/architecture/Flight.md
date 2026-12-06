@@ -778,7 +778,7 @@ the def's `turrets` block as `TurretMount`s, engines.json stock engine power, an
 globals, which are the flight constants plus the tuning the cue, aim-assist, head-look and damage
 paths read. It also carries the `crash` block's restitution ceiling, the engine sound defs and their
 curves, `destroyable_parts` as `DestroyablePart` records with the def-level injure anims, and the
-`collision` probe list, and `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`.
+`collision` probe list, and `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`. `RemoteEngineZones` is the airframe's `r*` remote-player def's engine zones.
 
 ## src/Flight/Airframe/PlaneRoster.cs
 Static display-name lookups: `PlaneDisplayName(stats)` and `Humanize(s)`. A plane's display name is
@@ -1650,7 +1650,7 @@ it does not. `Apply` is the decoded take-hit flow, spending armour first on the 
 redirecting a dead or unknown zone to a random survivor, recomputing the whole pair after every
 part spend and draining it directly with whatever is left over, so a kill stays reachable with
 every zone still healthy. The four fraction readings differ on purpose, each saying at its own
-member which scale it is on. Decode: [../org/vehicleDamage.md](../org/vehicleDamage.md).
+member which scale it is on. `UseEngineZones` names the engine zones in place of the parts' own flags, which a copy of another player's aeroplane takes from the `r*` def. Decode: [../org/vehicleDamage.md](../org/vehicleDamage.md).
 
 ## src/Flight/Airframe/DamageVisuals.cs
 Visible damage driven purely by data thresholds: as a part's health-only fraction crosses an

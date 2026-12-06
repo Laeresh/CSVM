@@ -136,6 +136,26 @@ each `kind_of` chain. Do not look for a `vehicle.zrd` key to tune: every def in 
 a quarter, and the test is strictly below it. What the bit then drives is the engine-audio swap
 ([formats/vehicle.md](../formats/vehicle.md), "What makes an airframe damaged").
 
+### A remote player's aircraft
+
+**The original builds another player's aeroplane from the airframe's `r*` def, not its `p*` one.**
+`FUN_00497990` (the remote-player constructor, source file `remote.cpp`) passes
+`FUN_00426d00(index)` to the vehicle factory `FUN_0047b650` (the call at `0x00497c7b`, then
+`0x00497c84`). `FUN_00426d00` reads the plane table at `0x00620c7c` with a 7-dword stride, the
+column after `FUN_00426d40`'s at `0x00620c84`. Each row holds the display name, `player_*`, `p*`,
+`r*`, `w*` and the bare AI def twice (the autogyro row: `0x00620da4`, `0x00620db0`, `0x00620dc0`,
+`0x00620dcc`, `0x00620dd8`, `0x00620de4`, `0x00620df0`), so the column is `rautogyro`,
+`rdevastator` and the rest. `FUN_004b1790` walks the vehicle's own part array, so a remote copy's
+damaged state reads the `r*` def's engine flags, and every `r*` def flags its tail.
+
+CSVM's copy keeps the owner's `p*` def for everything else and mirrors the owner's pools as
+fractions zone by zone, so the two defs' zone sizes never meet. Only the engine flags are taken
+from the `r*` def (`PlaneStats.RemoteEngineZones`). The `r*` defs also differ in their seven-entry
+`injure_anims` ladder (`random_remote_damage`, `pfsmoketrail` at 0.40), their `thirdp`-only
+turrets and the AI base def's whole-vehicle pair their chain resolves. The copy plays the stages
+the owner's machine played instead of that ladder; what the original's remote ladder shows is not
+decoded.
+
 ## Where the numbers come from at spawn
 
 Four things can write the pools, in this order.

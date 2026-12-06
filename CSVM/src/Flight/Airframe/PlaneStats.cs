@@ -365,6 +365,12 @@ public sealed class PlaneStats
     /// the kind_of chain). Empty when the def has none (damage model disabled).</summary>
     public List<DestroyablePart> DestroyableParts = new();
 
+    /// <summary>The zones the airframe's <c>r*</c> remote-player def flags <c>engine</c> (the tail
+    /// on every shipped one), or null with no such def. The original builds a remote player's plane
+    /// from that def (docs/org/vehicleDamage.md, "A remote player's aircraft"). A remote copy's
+    /// damaged-engine loop gates on these zones.</summary>
+    public IReadOnlyCollection<string>? RemoteEngineZones;
+
     /// <summary>The def-authored whole-vehicle pair ('armor'/'health', nearest def in the
     /// damage chain), the AI base defs carry one (docs/formats/vehicle.md, fighters
     /// 64/64…100/100) and an AI load resolves it alongside an empty
@@ -942,6 +948,20 @@ public sealed class PlaneStats
                 stats.DestroyableParts.Add(part);
             }
             break;
+        }
+
+        // pdevastator -> rdevastator: the original's plane table pairs the two on one row.
+        if (!forAi && found.StartsWith("p", StringComparison.OrdinalIgnoreCase)
+            && defs.TryGetValue("r" + found[1..], out var remoteDef) && remoteDef.List("destroyable_parts") is { } remoteParts)
+        {
+            var zones = new List<string>();
+            foreach (var item in remoteParts)
+            {
+                if (item is List<object?> { Count: > 0 } p && p[0] is string zone && p.Contains("engine"))
+                    zones.Add(zone);
+            }
+
+            stats.RemoteEngineZones = zones;
         }
 
         // stock engine power factor: 'engine' prop → engines.json row [id, name, power]

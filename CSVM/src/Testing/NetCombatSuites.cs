@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Audio;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -1612,6 +1613,15 @@ internal static class NetCombatSuites
             $"a ram on the guest's own aeroplane reaches the host's copy as its whole ledger, every pool within a 16-bit step ({host.Wire.DamageTaken - taken} report(s), {off}; {Pools(owned.Damage!)})");
         ctx.Check(ownStages.Count > 0 && shownStages.SequenceEqual(ownStages),
             $"and the copy plays the stages the owner played, in order (owner [{string.Join(", ", ownStages)}], copy [{string.Join(", ", shownStages)}])");
+
+        // The copy's damaged-engine loop gates on the r* def's engine zones, the tail, whatever the
+        // owner's own def flags (the Firebrand's are its wings).
+        if (shown.Stats?.RemoteEngineZones is { } remoteEngine)
+        {
+            bool sputters = EngineAudioCurves.EngineDamaged(shown.Damage!.EngineHealthFraction);
+            ctx.Check(sputters == remoteEngine.Contains("tail"),
+                $"the copy's engine reads its r* engine zones [{string.Join(", ", remoteEngine)}] off the mirrored tail (copy {shown.Damage.EngineHealthFraction:0.000}, owner {owned.Damage!.EngineHealthFraction:0.000}, {shown.Stats.DefName})");
+        }
 
         // A ledger counting other zones, as around an airframe swap: the whole pair is taken and
         // every zone stays as it stood.

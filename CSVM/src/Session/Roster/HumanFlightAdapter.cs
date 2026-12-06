@@ -324,8 +324,8 @@ internal sealed class HumanFlightAdapter
             // on those pools' own scale; structure stays the def's and the vehicle totals stay
             // the sum over zones. Nothing scales a human rig's pools, so the player never is.
             Damage = stats.DestroyableParts.Count == 0 ? null
-                : custom != null ? Flight.Hangar.CustomPlaneBuild.DamageFor(stats, custom)
-                : PlaneDamage.For(stats),
+                : RemoteCopyEngine(custom != null ? Flight.Hangar.CustomPlaneBuild.DamageFor(stats, custom)
+                    : PlaneDamage.For(stats), stats, flownElsewhere),
             CollideDamageSink = _world.WorldRuntime != null ? _world.WorldRuntime.CollideDamageAt : null,
             GrazeEffectSink = _world.WorldEffects is { } fx ? (name, pt) => fx.PlayEffectAt(name, pt) : null,
             TouchdownDefs = _world.TouchdownDefs,
@@ -859,6 +859,15 @@ internal sealed class HumanFlightAdapter
         WhatSuffix = state.WhatSuffix;
         _aircraft.PaintRng.State = state.PaintRngState;
         _starts = state.Starts;
+    }
+
+    // The original builds another player's plane from the airframe's r* def. A copy flown elsewhere
+    // takes that def's engine zones while it mirrors the owner's pools zone by zone.
+    private static PlaneDamage RemoteCopyEngine(PlaneDamage damage, PlaneStats stats, bool flownElsewhere)
+    {
+        if (flownElsewhere && stats.RemoteEngineZones is { } zones)
+            damage.UseEngineZones(zones);
+        return damage;
     }
 
     /// <summary>Pane <paramref name="pi"/>'s menu-chosen fit, or null to fly the stock one. An

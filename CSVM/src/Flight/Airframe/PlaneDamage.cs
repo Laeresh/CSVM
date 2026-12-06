@@ -24,6 +24,7 @@ public sealed class PlaneDamage
     private float _wholeArmor;
     private float _wholeHealth;
     private uint _rng = RngSeed;
+    private HashSet<string>? _engineZones;
 
     public PlaneDamage(IEnumerable<DestroyablePart> defs,
         float? wholeArmorMax = null, float? wholeHealthMax = null)
@@ -96,7 +97,7 @@ public sealed class PlaneDamage
             float worst = float.PositiveInfinity;
             foreach (var p in _order)
             {
-                if (p.Def.Engine)
+                if (_engineZones?.Contains(p.Def.Name) ?? p.Def.Engine)
                     worst = Mathf.Min(worst, p.HealthFraction);
             }
 
@@ -132,6 +133,11 @@ public sealed class PlaneDamage
         "tail" => "tail",
         _ => localImpact.Z < 0f ? "nose" : "tail", // fuselage / center backstop
     };
+
+    /// <summary>Names the engine zones in place of the parts' own flags. A remote copy takes the
+    /// <c>r*</c> def's, <see cref="PlaneStats.RemoteEngineZones"/>.</summary>
+    public void UseEngineZones(IEnumerable<string> zones) =>
+        _engineZones = new HashSet<string>(zones, System.StringComparer.OrdinalIgnoreCase);
 
     public void Reset()
     {

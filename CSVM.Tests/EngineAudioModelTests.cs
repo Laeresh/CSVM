@@ -215,6 +215,35 @@ public class EngineAudioModelTests
         }
     }
 
+    /// <summary>A copy of another player's plane gates on its airframe's <c>r*</c> def, which flags
+    /// the tail on every airframe. A tail hit swaps the copy's loop and a nose hit never does.</summary>
+    [ExtractedDataTheory]
+    [InlineData("player_pfighter")]
+    [InlineData("player_bhawk")]
+    [InlineData("player_fbrand")]
+    [InlineData("player_avenger")]
+    [InlineData("player_kestrel")]
+    [InlineData("player_brigand")]
+    [InlineData("player_fury")]
+    [InlineData("player_autogyro")]
+    [InlineData("player_peacemaker")]
+    [InlineData("player_balmoral")]
+    [InlineData("player_warhawk")]
+    public void ARemoteCopySwapsTheLoopOnItsTailAlone(string node)
+    {
+        var stats = PlaneStats.Load(SharedZrdr, node);
+        Assert.Equal(new[] { "tail" }, stats.RemoteEngineZones);
+        for (int zone = 0; zone < stats.DestroyableParts.Count; zone++)
+        {
+            var damage = PlaneDamage.For(stats);
+            damage.UseEngineZones(stats.RemoteEngineZones!);
+            damage.MirrorZone(zone, 0f, 0.2f);
+            bool tail = damage.Zones[zone].Def.Name == "tail";
+            Assert.True(tail == EngineAudioCurves.EngineDamaged(damage.EngineHealthFraction),
+                $"{node} remote copy {damage.Zones[zone].Def.Name} at 20 % health");
+        }
+    }
+
     /// <summary>The pitch law is a linear DRAW across the entry's own two floats, not a derivation
     /// from damage: the draw's ends are the range's ends, its middle is the range's middle, and a
     /// CLEAR flag byte holds the multiplier at 1 instead of drawing. The last case is what keeps an
