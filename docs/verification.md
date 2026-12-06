@@ -869,6 +869,13 @@ on the unchanged build (METHOD-8); green alone, the landing carries a `Waiver:` 
 owner. An entry leaves when its owner closes. A `DEFERRED` result (`memory`, `rebuild`, `quiet`, `gaming mode`) is
 not a red: re-run, with `-WaitQuiet` when other sessions' Godots are live (`docs/tooling.md`).
 
+- **A windowed shard crashed mid-run without a report**: `!! wN: Godot exited -1073741819` (or
+  `-1073740940`) and no `test-report.json`, its `.log.err` ending in `Fatal error. 0xC0000005` under
+  `Godot.Collections.Array.Finalize` or `Godot.StringName.Finalize`, the `.log.out` ending inside a
+  world build; or its engine-errors check failed on `Parameter "_p" is null. at: _unref` under
+  `Godot.Collections.Dictionary.Finalize`. Owner #546. Rerun: `.\scripts\RunTests.ps1 -Filter career- -SkipUnits -SkipGoldens
+  -WaitQuiet`.
+
 ## The standing checklist
 
 - [ ] `.\scripts\RunTests.ps1` exits 0; every `SKIP` is understood as not checked.
