@@ -197,8 +197,7 @@ public sealed class ModPlane
         }
     }
 
-    /// <summary>The paint the plane brings: its <see cref="Tint"/>, its pattern-named tint images and its
-    /// <c>paint/</c> masks. Throws <see cref="InvalidDataException"/> for a tint image that does not read or decode.</summary>
+    /// <summary>The paint the plane brings: its <see cref="Tint"/> and its <c>paint/</c> masks. Throws <see cref="InvalidDataException"/> for a tint image that does not read or decode.</summary>
     public AirframeLivery Livery() =>
         new(Tint is { } t ? new RigTint(t.Mask, t.Detail, t.Materials) : null, _files.Keys, Read);
 
