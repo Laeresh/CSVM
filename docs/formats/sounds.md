@@ -262,8 +262,12 @@ call site (a bomb's whistle, a torpedo's run) is not decoded; the remake plays i
 
 `ProjectilePool.OneShotGainDb` is that rule: `SoundFalloff.VolumeDb(VOLUME)`, plus
 `SoundFalloff.AttenuationDb` at the session's range scale for a `3D` definition, plus the
-splitscreen share. The distance is to the nearest human pilot, not the camera. ⚠ The pool's players
-are flat, so no pan is applied. Every weapon one-shot the shipped data binds carries `3D` and
+splitscreen share. The distance is to the nearest human pilot, not the camera. The pool's players
+are `AudioStreamPlayer3D`s placed at the launch or hit point with the attenuation model `Disabled`,
+`panning_strength` 1 for a `3D` definition and 0 without it, the shape `WorldSounds` gives a world
+one-shot. So a weapon one-shot pans as a world voice does, by the engine's stereo law against each
+pane's own listener (the last row of the table below), where the original applies the `SetPan`
+rule of that row against the one listener matrix `FUN_00597a00` holds. Every weapon one-shot the shipped data binds carries `3D` and
 `RANGE` and no `VOLUME`, so each plays at 0 dB inside its shelf, which is the original's level.
 Past the shelf the level follows the bands at the session's range scale. At the default of 1, the
 original's, before the category level, in decibels:

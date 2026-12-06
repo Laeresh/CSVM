@@ -472,7 +472,7 @@ public sealed partial class ProjectilePool : Node3D
     // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
     // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
     private readonly List<TanglerCloud> _tanglerClouds = new();
-    private readonly List<AudioStreamPlayer> _sfxPool = new();
+    private readonly List<AudioStreamPlayer3D> _sfxPool = new();
     // The stand-in fireball's sprite scatter and the muzzle-flash roll (gun dispersion itself
     // was removed). Held rather than resolved per draw.
     private readonly RandomNumberGenerator _rng = Rng.Stream(Rng.Weapons);
@@ -1148,9 +1148,13 @@ public sealed partial class ProjectilePool : Node3D
         AddChild(_casingModels);
         for (int i = 0; i < 8; i++)
         {
-            // The bus is set here and never per shot: the pool is built once and every player in it
-            // is handed back and reused, so a per-shot write would be the same value every time.
-            var p = new AudioStreamPlayer { Bus = AudioBuses.Effects };
+            // The bus is set once here: every player is reused, so a per-shot write repeats it.
+            // ⚠ Do not restore an attenuation model or a MaxDistance: OneShotGainDb is the level.
+            var p = new AudioStreamPlayer3D
+            {
+                Bus = AudioBuses.Effects,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
+            };
             AddChild(p);
             _sfxPool.Add(p);
         }
@@ -3445,9 +3449,9 @@ public sealed partial class ProjectilePool : Node3D
     private float RandRange(float a, float b) => a + _rng.Randf() * (b - a);
 
     // A weapon's SOUND binding may name a SOUND_GROUPS entry rather than a SETS def. It resolves
-    // through the group first, as WorldSounds.PlayOneShot does, or the lookup below misses. These
-    // players are non-positional, so OneShotGainDb applies the distance and MixGain by hand.
-    // ⚠ No pan is modelled.
+    // through the group first, as WorldSounds.PlayOneShot does, or the lookup below misses. The
+    // player stands at the point and pans to each pane's listener as WorldSounds' one-shots do,
+    // while OneShotGainDb sets the level, distance and MixGain included.
     private void PlaySound(string sndName, Vector3 worldPos)
     {
         if (_sounds == null || _soundDefs == null)
@@ -3463,6 +3467,8 @@ public sealed partial class ProjectilePool : Node3D
         var player = _sfxPool[_sfxNext];
         _sfxNext = (_sfxNext + 1) % _sfxPool.Count;
         player.Stream = stream;
+        player.GlobalPosition = worldPos;
+        player.PanningStrength = def.Is3D ? 1f : 0f;
         float nearest = NearestPlayerDistance(worldPos);
         float gainDb = OneShotGainDb(def, nearest, SoundFalloff.RangeScale, MixGain);
         player.VolumeDb = gainDb;
