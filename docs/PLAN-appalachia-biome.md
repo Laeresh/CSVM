@@ -2306,8 +2306,7 @@ captures of seeds 1 and 2 at full size.
   by something other than the forest), the drawn track bed stands proud of the portal floor, the
   bore's crown reads as flat black panels, and one side of seed 1's cutting is a tall sheer rock face
   with the fan house standing on it.
-- On a graded bore the floor steps at every lining joint and the riser shows white (the user in
-  freecam on seed 1); a fix is in work.
+- On a curved bore faint white seam lines run along the ballast edges (seed 27).
 - White glowing blobs sit on straight stretches of the rail line, a NaN pixel the glow spreads; the
   user saw them before the viaduct and the tunnel were built.
 - No plane is flown through a bore; the short curved bores and the border block's images are not seen.

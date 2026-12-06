@@ -88,6 +88,7 @@ public class GeneratedTunnelTests
             float lined = s.Pieces!.Where(p => p.Model.StartsWith("tunnel_lining", StringComparison.Ordinal))
                 .Sum(p => p.Model.Contains("_mouth", StringComparison.Ordinal) ? 2f * SetPieceKit.Segment : SetPieceKit.Segment);
             Assert.Equal(length - (2f * SetPieceKit.PortalDepth), lined, 0.01f);
+            float worst = Joints(rail, s, at, half, wall + rise);
 
             // No drawn ground in the bore, from floor to crown, nor in front of a mouth over the cutting's floor.
             var near = ground.Where(t => t.Any(v => rail.Nearest(v.X, v.Z, 200f) is { } n && n.Point.Along > s.From - 80f && n.Point.Along < s.To + 80f)).ToList();
@@ -140,10 +141,47 @@ public class GeneratedTunnelTests
                 Assert.Equal(g.HeightAt(far.X, far.Y), rail.PortalGround(far.X, far.Y, g.HeightAt(far.X, far.Y)));
             }
             float clear = half - (0.5f * PlaneSpan);
-            report.Add($"{at}: {length:0} m, {(length - 32f) / 24f:0} segments, the Balmoral {clear:0.0} m a side and {wall + rise - PlaneHeight:0.0} m under the crown; faces at "
+            report.Add($"{at}: {length:0} m, {(length - 32f) / 24f:0} segments, the Balmoral {clear:0.0} m a side and {wall + rise - PlaneHeight:0.0} m under the crown, joints within {worst:0.00} m; faces at "
                 + $"({s.Start.X:0},{s.Start.Y:0},{s.Start.Z:0}) and ({s.End.X:0},{s.End.Y:0},{s.End.Z:0}), headings {s.StartHeading:0} and {s.EndHeading:0}");
         }
         return string.Join("\n", report);
+    }
+
+    // Every joint between neighbouring bore pieces. Each piece's floor edges and crown there meet the other's within 2 cm up
+    // and 5 cm across, at its end or inside it. Returns the largest gap along the bore, metres.
+    private static float Joints(GeneratedRail rail, GeneratedRail.Span s, string at, float half, float crown)
+    {
+        var pieces = s.Pieces!.Where(p => SetPieceKit.LengthOf(p.Model) > 0f).Zip(rail.BoreOf(s))
+            .OrderBy(q => q.First.Heading == 180f ? q.First.Along - SetPieceKit.LengthOf(q.First.Model) : q.First.Along).ToList();
+        float worst = 0f;
+        for (int k = 0; k + 1 < pieces.Count; k++)
+        {
+            foreach (var (from, to, fromHigh) in new[] { (pieces[k], pieces[k + 1], true), (pieces[k + 1], pieces[k], false) })
+            {
+                float lf = SetPieceKit.LengthOf(from.First.Model), lt = SetPieceKit.LengthOf(to.First.Model);
+                // The end of `from` facing `to`, in its own frame: its high end looking up the span, else its low end.
+                float x = (from.First.Heading == 180f) != fromHigh ? lf : 0f;
+                bool atZero = (to.First.Heading != 180f) == fromHigh;
+                var inTo = to.Second.OriginTransform.AffineInverse() * from.Second.OriginTransform;
+                var (xa, xb) = (from.Second.OriginTransform.Basis.X, to.Second.OriginTransform.Basis.X);
+                float turn = MathF.Abs(MathF.Sin(new Vector2(xa.X, xa.Z).AngleTo(new Vector2(xb.X, xb.Z))));
+                float grade = MathF.Abs(MathF.Tan(Mathf.DegToRad(to.Second.Pitch)));
+                foreach (var (y, z) in new[] { (0f, half), (0f, -half), (crown, 0f) })
+                {
+                    var q = inTo * new Vector3(x, y, z);
+                    float beyond = atZero ? -q.X : q.X - lt;
+                    worst = Math.Max(worst, beyond);
+                    string where = $"{at}: the joint after {pieces[k].First.Model} at {pieces[k].First.Along:0} m, corner ({y:0},{z:0})";
+                    Assert.True(beyond <= 0.05f, $"{where} stops {beyond:0.00} m short");
+                    // Planar floors on one grade but turned apart cross at the line. An edge z out differs by grade, z and the turn's sine.
+                    Assert.True(MathF.Abs(q.Y - y) <= 0.02f + (0.01f * Math.Max(0f, -beyond)) + (grade * MathF.Abs(z) * turn), $"{where} steps {q.Y - y:0.000} m");
+                    // A corner outside the other's wall is hidden behind it. Inside a turn it stands in by the turn over its reach and offset.
+                    float lean = (MathF.Abs(z) * (1f - MathF.Sqrt(1f - (turn * turn)))) + (Math.Max(0f, -beyond) * turn);
+                    Assert.True(MathF.Abs(z) - MathF.Abs(q.Z) <= 0.05f + lean, $"{where} stands {MathF.Abs(z) - MathF.Abs(q.Z):0.000} m into the bore");
+                }
+            }
+        }
+        return worst;
     }
 
     // The height of triangle t over a ground point, null where the point lies outside it.

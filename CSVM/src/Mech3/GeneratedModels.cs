@@ -1054,7 +1054,7 @@ public sealed partial class GeneratedModels : Node
             int destroyed = Group(DestroyedName, false, destroyedChildren.ToArray());
             int site = Group(SiteName, true);
             string name = $"pm_{o.Name}_{index}";
-            var local = o.Origin ? new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(o.Heading)), o.Position) : GeneratedWorld.Stand(box, o, ground);
+            var local = o.Origin ? o.OriginTransform : GeneratedWorld.Stand(box, o, ground);
             var root = new GameZNode { Kind = "Object3d", Name = name, Index = _gamez.Nodes.Count, Local = local };
             root.Children.AddRange(new[] { healthy, destroyed, site });
             _gamez.Nodes.Add(root);

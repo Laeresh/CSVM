@@ -59,6 +59,13 @@ public static class SetPieceKit
     /// one passes the Balmoral (27.2 m span) with 6.4 m a side; the small one the fighters up to the Kestrel.</summary>
     public static (float HalfWidth, float Wall, float Rise) Bore(bool small) => small ? (12f, 6f, 9f) : (20f, 8f, 14f);
 
+    /// <summary>A bore piece's length along its +X: a portal's own lining, a mouth piece's two segments, a lining's one;
+    /// 0 for any other model.</summary>
+    public static float LengthOf(string model) =>
+        model.StartsWith("tunnel_portal", StringComparison.Ordinal) ? PortalDepth
+        : model.StartsWith("tunnel_lining_mouth", StringComparison.Ordinal) ? 2f * Segment
+        : model.StartsWith("tunnel_lining", StringComparison.Ordinal) ? Segment : 0f;
+
     /// <summary>The lamps' glass points in a lining or mouth piece's frame, its file's <c>lamp0</c>, <c>lamp1</c> ... nodes,
     /// in order; none for another model.</summary>
     public static IReadOnlyList<Vector3> LampsOf(string model)

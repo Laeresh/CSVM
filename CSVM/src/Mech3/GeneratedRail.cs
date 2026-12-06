@@ -109,6 +109,9 @@ public sealed class GeneratedRail
     // Metres behind a face the ground first rises: past an 8 m cell's diagonal, so no cell crossing the face rises in the mouth.
     private const float FaceClear = 12f;
 
+    // Metres a portal's cutting floor lies under the formation: just under the bore's floor, so the two never fight.
+    private const float PortalFloor = 0.05f;
+
     // The hill raised over the bore behind a portal, metres over the formation, and how far in it reaches.
     private const float HillRise = 28f, HillReach = 160f;
 
@@ -258,17 +261,22 @@ public sealed class GeneratedRail
     {
         foreach (var s in _tunnels.Where(s => s.Pieces != null))
         {
-            foreach (var p in s.Pieces!)
+            foreach (var o in BoreOf(s))
+            {
+                yield return o;
+            }
+            foreach (var p in s.Pieces!.Where(p => SetPieceKit.LengthOf(p.Model) == 0f))
             {
                 var on = GeneratedLines.At(Line, s.From + p.Along);
                 var at = on.At + (new Vector2(-on.Direction.Y, on.Direction.X) * p.Across);
-                float heading = Heading(on.Direction) + p.Heading;
-                yield return float.IsNaN(p.Y)
-                    ? new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground(at.X, at.Y), at.Y), heading, 8f)
-                    : new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, on.Water + p.Y, at.Y), heading, 8f, Origin: true);
+                yield return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground(at.X, at.Y), at.Y), Heading(on.Direction) + p.Heading, 8f);
             }
         }
     }
+
+    /// <summary>A built tunnel's bore pieces, the portals and linings, in the order its <see cref="Span.Pieces"/> hold them.</summary>
+    public IEnumerable<GeneratedWorld.PlacedObject> BoreOf(Span s) =>
+        s.Pieces!.Where(p => SetPieceKit.LengthOf(p.Model) > 0f).Select(p => Bored(s, p, SetPieceKit.LengthOf(p.Model)));
 
     /// <summary>The ground under a world point where a built portal cuts or covers it, from the <paramref name="plain"/>
     /// ground there. Before each face a cutting at the formation runs between the wing walls; behind it a hill closes over
@@ -285,9 +293,16 @@ public sealed class GeneratedRail
             }
             float wide = HeadwallHalf + Math.Clamp(-s * MathF.Tan(Mathf.DegToRad(30f)), 0f, WingSplay);
             // The cutting's floor falls at the ruling grade before the face, so it never stands over a line falling away.
-            float cut = floor - (_t.RailGrade * Math.Max(0f, -s)) + (CutSlope * Math.Max(Math.Max(0f, c - wide), Math.Max(s - FaceClear, -s - CutReach)));
+            // The cutting's floor stands at the bore's own floor, so the track bed meets both at the ballast's toe.
+            float cut = y - PortalFloor - (_t.RailGrade * Math.Max(0f, -s)) + (CutSlope * Math.Max(Math.Max(0f, c - wide), Math.Max(s - FaceClear, -s - CutReach)));
             float hill = floor + Math.Min(HillRise, CutSlope * Math.Min(s - FaceClear, reach - s)) - (CutSlope * Math.Max(0f, c - HeadwallHalf));
-            plain = Math.Max(Math.Min(plain, cut), hill);
+            bool onFloor = s > -CutReach && s < FaceClear && c < wide;
+            if (onFloor && Nearest(x, z, wide + 8f) is { } n)
+            {
+                // On the floor the formation is the line's own height, whichever way it grades, so the track bed sits flush.
+                cut = n.Point.Water - PortalFloor;
+            }
+            plain = Math.Max(onFloor ? cut : Math.Min(plain, cut), hill);
         }
         return plain;
     }
@@ -1426,6 +1441,33 @@ public sealed class GeneratedRail
         float H(int i, int j) => h[(j * stride * n) + (i * stride)];
         float h00 = H(a, b), h01 = H(a, b + 1), h11 = H(a + 1, b + 1), h10 = H(a + 1, b);
         return fv >= fu ? h00 + (fu * (h11 - h01)) + (fv * (h01 - h00)) : h00 + (fu * (h10 - h00)) + (fv * (h11 - h10));
+    }
+
+    // A bore piece `length` metres long, laid on the chord of the line it covers and pitched and turned to it. So each floor
+    // meets the next at the line. A lining also stretches past each end by the wedge a turn opens there.
+    private GeneratedWorld.PlacedObject Bored(Span s, SetPieceKit.Piece p, float length)
+    {
+        float s0 = s.From + (p.Heading == 180f ? p.Along - length : p.Along), s1 = s0 + length;
+        Vector3 On(float along) => GeneratedLines.At(Line, along) is var q ? new Vector3(q.At.X, q.Water, q.At.Y) : default;
+        var (a, b) = p.Heading == 180f ? (On(s1), On(s0)) : (On(s0), On(s1));
+        var d = (b - a).Normalized();
+        float ea = 0f, eb = 0f;
+        if (p.Model.StartsWith("tunnel_lining", StringComparison.Ordinal))
+        {
+            // The wedge at a joint is the reach of the lining's widest point times the turn between this chord and the next.
+            float reach = Math.Max(Bore.HalfWidth, Bore.Wall + Bore.Rise) + Lining;
+            // Two linings each close half the wedge; one beside a portal closes all of it, as a portal never stretches.
+            float Wedge(Vector3 next, float at) => (reach * MathF.Tan(d.AngleTo(next) * (Portal(at) ? 1f : 0.5f))) + 0.02f;
+            bool Portal(float at) => MathF.Abs(at - s.From - SetPieceKit.PortalDepth) < 0.01f || MathF.Abs(s.To - SetPieceKit.PortalDepth - at) < 0.01f;
+            // The neighbour's chord: a portal's, a mouth's two segments, or one lining's.
+            float Up(float at) => Portal(at) ? SetPieceKit.PortalDepth : MathF.Abs(s.To - SetPieceKit.PortalDepth - (2f * SetPieceKit.Segment) - at) < 0.01f ? 2f * SetPieceKit.Segment : SetPieceKit.Segment;
+            float Down(float at) => Portal(at) ? SetPieceKit.PortalDepth : MathF.Abs(at - s.From - SetPieceKit.PortalDepth - (2f * SetPieceKit.Segment)) < 0.01f ? 2f * SetPieceKit.Segment : SetPieceKit.Segment;
+            ea = p.Heading == 180f ? Wedge((On(s1) - On(s1 + Up(s1))).Normalized(), s1) : Wedge((On(s0) - On(s0 - Down(s0))).Normalized(), s0);
+            eb = p.Heading == 180f ? Wedge((On(s0 - Down(s0)) - On(s0)).Normalized(), s0) : Wedge((On(s1 + Up(s1)) - On(s1)).Normalized(), s1);
+        }
+        var origin = a - (d * ea);
+        return new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, origin, Mathf.RadToDeg(MathF.Atan2(d.Z, d.X)), 8f, Origin: true,
+            Pitch: Mathf.RadToDeg(MathF.Asin(Math.Clamp(d.Y, -1f, 1f))), Stretch: ((b - a).Length() + ea + eb) / length);
     }
 
     // Whether a point lies in a built portal's cutting, where nothing is placed.
