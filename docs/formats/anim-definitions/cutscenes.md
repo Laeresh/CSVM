@@ -191,6 +191,31 @@ mission's roster rig answers for the vehicle's own library-root name so the `AT_
 host (`Mech3/RosterMarkers.cs`). ⚠ The frame is placed rather than authored, so its motion must
 launch from where the definition put it: see `docs/org/objectMotion.md`'s re-home rule.
 
+### A composition frame turns with its host
+
+CM22's `carney_front`, `carney_middle` and `carney_back` move `carney_pickup_parent` under
+`gasbag8`, `gasbag5` or `gasbag2` of `workersvoyagezep` and then write only its translation
+(`(0, 37.6, 0)`). The gas bags are translate-only children of the hull, so the frame, and the
+ladder, Waldo, the aircraft and the camera keyed inside it, run along the zeppelin's own axis
+whatever heading the zeppelin flies.
+
+`OBJECT_ADD_CHILD` is dispatch slot 15 (`LAB_004eab20`, written to `DAT_00727e1c` by
+`FUN_004ee1a0`). It skips a child the parent already lists and otherwise calls `FUN_004cd500`,
+which for an `Object3d` parent reaches `FUN_004cd610` through `FUN_004d1390`. `FUN_004cd610`
+appends each node to the other's child and parent arrays and sets dirty flags (`FUN_004cf830`
+propagates `0x2000000` down the subtree). It writes nothing into the child's class data, so the
+child keeps its local transform and its world pose becomes the new parent's world pose times that
+local.
+
+CSVM stands a composition frame up `TopLevel`, so the adoption in `AnimRuntime.HandleReparent`
+clears that flag and writes the frame's rest pose back as its local transform. Godot keeps the
+global pose when `TopLevel` is cleared, so a rest first recorded at that point is the inverse of
+the parent's rotation, and the whole shot stays world-aligned while the zeppelin turns.
+`WorldSession.BuildCompositionFrames` therefore records the frame's authored rest when it stands
+the frame up. A template copy the stage placed `TopLevel` is a different case: its pool records
+its rest when the copy is built, and `apassengers`, adopted under `pass_st` after a placement, keeps
+the adoption's existing reading.
+
 ### `AT_NODE_XYZ` takes the host's ROTATION FIELDS, `AT_NODE_MATRIX` its composed matrix
 
 `OBJECT_ROTATE_STATE` is dispatch slot 9, `004e8b80` (the 47-slot table at `DAT_00727de0`, populated

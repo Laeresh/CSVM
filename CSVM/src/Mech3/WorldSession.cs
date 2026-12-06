@@ -395,7 +395,7 @@ public sealed class WorldSession
         bool cutscenes = intro || s.Landings.Count > 0 || s.MissionCutsceneAnims.Count > 0 || o.ScriptedFilms;
         if (o.Cutscenes is { } rootNames && cutscenes)
         {
-            BuildCutsceneRoots(root, gamez, builder, animProgram, rootNames);
+            BuildCutsceneRoots(root, gamez, builder, animProgram, animRuntime, rootNames);
         }
 
         // Not gated on cutscenes: a staged prop is ordinary mission content, and its definitions run
@@ -616,9 +616,9 @@ public sealed class WorldSession
     // off. Standing them up before the bind is what makes the bars data rather than an overlay
     // (docs/formats/anim-definitions/cutscenes.md).
     private static void BuildCutsceneRoots(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, CutsceneNames names)
+        AnimProgram program, AnimRuntime runtime, CutsceneNames names)
     {
-        BuildCompositionFrames(root, gamez, program);
+        BuildCompositionFrames(root, gamez, program, runtime);
         var camera = new Node3D { Name = names.CameraNode };
         // ⚠ Stamp the gamez index a scene-built node would carry. Every compiled cutscene binds
         // `camera1` through its symbol table, and a claimed index with no node behind it makes
@@ -647,11 +647,12 @@ public sealed class WorldSession
 
     // The composition frames this program reparents into: a bodiless, childless gamez library root
     // the world1 walk never reaches, named as an OBJECT_ADD_CHILD parent. A cutscene writes its
-    // keyframes in such a frame's space and moves the camera under it, so a frame with no node
+    // keyframes in such a frame's space and moves the camera under it. A frame with no node
     // behind it leaves the whole shot in world space at the gamez origin. Two exist in this
-    // install, CM02's `wingwalk_parent` and CM07's `carney_pickup_parent`
+    // install, CM02's `wingwalk_parent` and CM22's `carney_pickup_parent`
     // (docs/formats/anim-definitions/cutscenes.md).
-    private static void BuildCompositionFrames(Node3D root, GameZ gamez, AnimProgram program)
+    private static void BuildCompositionFrames(Node3D root, GameZ gamez, AnimProgram program,
+        AnimRuntime runtime)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var def in program.Defs)
@@ -678,6 +679,9 @@ public sealed class WorldSession
                     frame.SetMeta(AnimRuntime.IndexMeta, node.Index);
                     root.AddChild(frame);
                     frame.Transform = node.Local ?? Transform3D.Identity;
+                    // ⚠ Bank the authored rest before TopLevel: an adoption reads it after clearing
+                    // TopLevel, which keeps the global pose (cutscenes.md, "turns with its host").
+                    runtime.RestOf(frame);
                     // ⚠ Keep this: a placed root, and its motion must launch from where the
                     // definition put it rather than re-home to its authored rest at the map
                     // origin (docs/org/objectMotion.md, "The re-home rule").
