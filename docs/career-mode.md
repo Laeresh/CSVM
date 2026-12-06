@@ -799,6 +799,15 @@ chain, a signature plane and paint, and skills above any generated pilot. An ace
 fight remembers it and comes back better armed. Beating a rival leader ends that gang and pays a
 large bounty; their surviving pilots may ask to join.
 
+The pirate gangs are rivals from the start. A **security company or a nation** becomes a rival
+when the gang's standing with it falls to hated: it names a leader and lieutenant aces in its own
+planes and colours, starts at the grudge line so it flies after the gang in its home region (a
+nation's is the region of its first port), and appears on STANDING's RIVALS. A map nation has no
+Instant Action livery yet, so its aces share one stand-in militia that no pirate gang wears. It
+stops being a rival when its standing climbs back above hated; its aces stay on the roster and fly
+for it again if it is hated again. A nation's law ace for the heat hunt is never one of its rival
+aces.
+
 ## Between missions: events
 
 Short text events fire on arrival at a port, during travel and at the weekly payday. Each offers

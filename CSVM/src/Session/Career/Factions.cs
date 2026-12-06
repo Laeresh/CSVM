@@ -122,6 +122,14 @@ public sealed class Factions
         _ => Enum.GetValues<FactionKind>(),
     };
 
+    /// <summary>The stock airframe ids Instant Action militia <paramref name="livery"/> flies; empty for none or an unknown one.</summary>
+    public static IReadOnlyList<int> AirframesOfLivery(string? livery)
+    {
+        var group = Mech3.InstantAction.Militias.FirstOrDefault(m => m.Name == livery).Aircraft ?? Array.Empty<string>();
+        var stock = Mech3.InstantAction.Airframes;
+        return Enumerable.Range(0, stock.Count).Where(a => group.Contains(stock[a].Name)).ToList();
+    }
+
     /// <summary>Whether a faction of <paramref name="employer"/>'s kinds offers <paramref name="job"/>.</summary>
     public bool Offers(EmployerKind employer, JobType job) => _all.Any(f => KindsOf(employer).Contains(f.Kind) && f.Jobs.Contains(job));
 
@@ -130,13 +138,7 @@ public sealed class Factions
 
     /// <summary>The stock airframe ids faction <paramref name="id"/> flies: its livery's Instant Action
     /// group's aircraft. Empty for none, an unknown id or a faction with no livery.</summary>
-    public IReadOnlyList<int> AirframesOf(string? id)
-    {
-        string? livery = Of(id)?.Livery;
-        var group = Mech3.InstantAction.Militias.FirstOrDefault(m => m.Name == livery).Aircraft ?? Array.Empty<string>();
-        var stock = Mech3.InstantAction.Airframes;
-        return Enumerable.Range(0, stock.Count).Where(a => group.Contains(stock[a].Name)).ToList();
-    }
+    public IReadOnlyList<int> AirframesOf(string? id) => AirframesOfLivery(Of(id)?.Livery);
 
     /// <summary><paramref name="contract"/> with its employer and target faction. The employer is of its
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs

@@ -203,7 +203,7 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
     // One rival block's height, from the most facts and the longest roster.
     private static float GangPitch(CareerState state, List<string> gauged, List<int> gangs) =>
-        AcesDrop + ((MostFacts(state, gauged, gangs) + state.Rivals.All.Select(r => state.Rivals.Aces.Count(a => a.Gang == r.Faction)).DefaultIfEmpty(0).Max()) * LinePitch) + BlockGap;
+        AcesDrop + ((MostFacts(state, gauged, gangs) + state.Rivals.All.Select(r => state.Rivals.RosterOf(r.Faction).Count()).DefaultIfEmpty(0).Max()) * LinePitch) + BlockGap;
 
     // The most fact lines of the factions at `list` in `gauged`.
     private static int MostFacts(CareerState state, List<string> gauged, List<int> list) =>

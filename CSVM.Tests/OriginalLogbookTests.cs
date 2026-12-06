@@ -4293,11 +4293,11 @@ public class OriginalLogbookTests
         Shown(Key(captive.Gang), right: true);
         Assert.Contains(Lines(shell), l => l.Contains("Lt " + captive.Name + ", " + career.AirframeLabel(captive.Airframe) + ", captive", StringComparison.Ordinal));
 
-        // The hated nation's row: its name on the left page, the career's tier word and standing, a red fill 70 of 200 long.
+        // The hated nation is a rival: its row on the right page, the career's tier word and standing, a red fill 70 of 200 long.
         string hatedKey = Key(nation);
-        var hated = Shown(hatedKey, right: false);
-        Assert.Equal(Factions.Shipped.Of(nation)!.Name, hated.Label);
-        Assert.True(OnPage(hated, right: false));
+        var hated = Shown(hatedKey, right: true);
+        Assert.Equal(CareerReputationContent.Gang(state, state.Rivals.Of(nation)!, career.AirframeLabel)[0], hated.Label);
+        Assert.True(OnPage(hated, right: true));
         Assert.Contains("hated -70", Lines(shell));
         var fills = shell.Compose().Overlays.SelectMany(o => o.Fills).ToList();
         Assert.Contains(fills, f => f.R == CareerLogbookChrome.Alarm.R && f.Opacity == 1f && Math.Abs(f.Width - (CareerLogbookChrome.TextWidth * 0.35f)) < 0.01f);
@@ -4313,8 +4313,8 @@ public class OriginalLogbookTests
         Assert.Contains("At -60 disliked: offers pay x0.85, negotiation -1", facts);
         Assert.DoesNotContain(facts, f => f.StartsWith("Below ", StringComparison.Ordinal));
         Assert.DoesNotContain(Factions.Shipped.Of(nation)!.Name, facts);
-        var under = Lines(shell, page: false).Where(l => l.Y > hatedRow.Y + 20f && l.Y + l.Size <= hatedRow.Y + hatedRow.Height).Select(l => l.Text);
-        Assert.Equal(facts, under);
+        var under = Lines(shell, page: true).Where(l => l.Y > Row(shell, hatedKey).Y + 20f).OrderBy(l => l.Y).Select(l => l.Text).ToList();
+        Assert.Equal(facts, under.Skip(under.FindIndex(t => t.StartsWith("Strength ", StringComparison.Ordinal)) + 1).Take(facts.Length));
 
         // A neutral faction's block says the same kinds of facts: its tier in figures and both next steps.
         string neutral = gauged.First(f => f != nation && state.Standing.Of(f) == 0 && CareerStandingSpread.RivalOf(state, f) == null);

@@ -457,6 +457,8 @@ public sealed class CareerStore
             state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
 
             // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
+            // Its replay goes through Standing.Change, which reviews the rivals assigned above (Rivals.Review). A saved hated
+            // rival is already there; an older file's hated security company or nation becomes one.
             if (root.TryGetProperty("standing", out var standing))
             {
                 foreach (var faction in standing.EnumerateObject())
@@ -972,6 +974,12 @@ public sealed class CareerStore
                 w.WriteBoolean("leader", true);
             }
 
+            // Written for every ace outside a pirate gang, since a file without the key reads such an ace as law.
+            if (a.Law || !PirateGang(a.Gang))
+            {
+                w.WriteBoolean("law", a.Law);
+            }
+
             w.WriteEndObject();
         }
 
@@ -990,6 +998,8 @@ public sealed class CareerStore
         w.WriteEndArray();
         w.WriteEndObject();
     }
+
+    private static bool PirateGang(string? faction) => Factions.Shipped.Of(faction)?.Kind == FactionKind.PirateGang;
 
     private static Rivals ReadRivals(JsonElement r, ulong seed)
     {
@@ -1022,6 +1032,9 @@ public sealed class CareerStore
             Grudge = Flag(a, "grudge"),
             ReturnsOnWeek = a.TryGetProperty("returns", out var returns) ? returns.GetInt32() : 0,
             Leader = Flag(a, "leader"),
+
+            // Before hated rivals only a nation's law ace sat outside a pirate gang, so a file without the key reads it so.
+            Law = a.TryGetProperty("law", out var law) ? law.GetBoolean() : !PirateGang(a.GetProperty("gang").GetString()),
         }).ToList();
         var taken = r.GetProperty("taken").EnumerateArray().Select(t => new TakenOffer(
             t.GetProperty("port").GetString() ?? string.Empty,

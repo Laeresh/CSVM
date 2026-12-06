@@ -88,7 +88,7 @@ public sealed partial class CareerProse
         if (contract.Event is { } kind and not EventSortieKind.CameraPlane)
         {
             Add(slots, "crew", state.Hands.Crew.Select(c => c.Name).ToArray());
-            if (state.Rivals.All.OrderByDescending(r => r.Grudge).FirstOrDefault() is { } rival)
+            if (state.Rivals.Gangs.OrderByDescending(r => r.Grudge).FirstOrDefault() is { } rival)
             {
                 Add(slots, "rival", Names(rival.Faction));
             }

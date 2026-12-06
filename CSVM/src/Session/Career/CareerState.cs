@@ -83,6 +83,7 @@ public sealed class CareerState
         Hands = new Hands(this);
         Jobs = new Jobs(this);
         Legends = new Legends(this);
+        Standing.Moved = f => Rivals.Review(f, Standing.TierOf(f, Tunes) == Standing.Hated, Tunes);
     }
 
     public string Name { get; }
@@ -159,8 +160,8 @@ public sealed class CareerState
     /// <summary>The gang's standing with every faction, which the store saves.</summary>
     public Standing Standing { get; } = new();
 
-    /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday.
-    /// The setter is the store's seam.</summary>
+    /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday. A security
+    /// company or nation joins while its standing is hated (<see cref="Rivals.Review"/>). The setter is the store's seam.</summary>
     public Rivals Rivals { get; internal set; } = new(0, Factions.None, AceNames.None);
 
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
@@ -368,7 +369,7 @@ public sealed class CareerState
             return null;
         }
 
-        if (downed && Rivals.Of(ace.Gang) is { } rival)
+        if (downed && !ace.Law && Rivals.Of(ace.Gang) is { } rival)
         {
             rival.Grudge += Tunes.RivalGrudgePerAce;
             rival.Beaten = true;

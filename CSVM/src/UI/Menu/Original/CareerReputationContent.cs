@@ -102,7 +102,7 @@ internal static class CareerReputationContent
             Name(rival.Faction).ToUpperInvariant() + ", " + CareerWords.Words(rival.Home),
             string.Format(CultureInfo.InvariantCulture, "Strength {0}, grudge {1}", rival.Strength, rival.Grudge),
         };
-        foreach (var ace in state.Rivals.Aces.Where(a => a.Gang == rival.Faction).OrderByDescending(a => a.Leader))
+        foreach (var ace in state.Rivals.RosterOf(rival.Faction).OrderByDescending(a => a.Leader))
         {
             rows.Add(string.Join('\t', ace.Leader ? "Ldr" : "Lt", ace.Name, airframe(ace.Airframe), AceState(ace, state.Week)));
         }

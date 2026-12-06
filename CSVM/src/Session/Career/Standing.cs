@@ -16,6 +16,9 @@ public sealed class Standing
     public const int Min = -100;
     public const int Max = 100;
 
+    /// <summary>The lowest tier, at which a security company or nation becomes a rival (<see cref="Rivals.Review"/>).</summary>
+    public const int Hated = 0;
+
     /// <summary>The tier of standing 0, whose rows leave every roll as it fell.</summary>
     public const int Neutral = 2;
 
@@ -31,6 +34,10 @@ public sealed class Standing
     /// <summary>Every faction whose standing is off 0, by id.</summary>
     public IReadOnlyDictionary<string, int> All => _of;
 
+    /// <summary>Called with the faction after every <see cref="Change"/>: <see cref="CareerState"/> points it at
+    /// <see cref="Rivals.Review"/>, so every standing change, a save's replay included, reviews the rivals.</summary>
+    internal Action<string>? Moved { get; set; }
+
     /// <summary>The tier of <paramref name="standing"/>, 0 (hated) to 4 (trusted): the count of
     /// <see cref="CareerTunes.StandingTierFloors"/> at or below it.</summary>
     public static int Tier(int standing, CareerTunes tunes) => tunes.StandingTierFloors.Count(f => standing >= f);
@@ -41,7 +48,8 @@ public sealed class Standing
     /// <summary>The tier of the standing with <paramref name="faction"/>.</summary>
     public int TierOf(string? faction, CareerTunes tunes) => Tier(Of(faction), tunes);
 
-    /// <summary>Moves the standing with <paramref name="faction"/> by <paramref name="delta"/>, clamped; a null faction moves nothing.</summary>
+    /// <summary>Moves the standing with <paramref name="faction"/> by <paramref name="delta"/>, clamped; a null faction moves nothing.
+    /// Then calls <see cref="Moved"/>, which can make the faction a rival or drop it.</summary>
     public void Change(string? faction, int delta)
     {
         if (faction == null)
@@ -58,6 +66,8 @@ public sealed class Standing
         {
             _of[faction] = v;
         }
+
+        Moved?.Invoke(faction);
     }
 
     /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,

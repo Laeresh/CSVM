@@ -1095,7 +1095,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.
-- `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
+- `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions and the hated security companies and nations, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
 - `src/Session/Career/CareerEvents.cs`, the committed table of events between sorties (trigger, conditions, weight, text, choices and their outcomes) and the draw that fires one on arrival, at payday or on a trip.
 - `src/Session/Career/Legends.cs`, the Legends acts on the calendar as an owned module of the career state: the committed act table, each act's day and outcome, starting or skipping it on its day, the running act's next mission, the events and base defences it holds until it ends, giving it up, and a met mission's pay, fame, standing and story plane.
 

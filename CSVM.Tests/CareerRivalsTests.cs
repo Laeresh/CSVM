@@ -339,6 +339,123 @@ public class CareerRivalsTests
         Assert.NotEqual(law.Id, next.Id);
     }
 
+    [Fact]
+    public void AHatedSecurityCompanyOrNation_BecomesARival_UntilItsStandingClimbsAboveHated()
+    {
+        var state = Gang();
+        string before = Describe(state.Rivals);
+        int hated = Tunes.StandingTierFloors[0] - 1;
+
+        // Disliked is not enough, a corporation is never one, and a pirate gang stays one whatever its standing.
+        state.Standing.Change("sacred-trust", hated + 1);
+        state.Standing.Change("blake-aviation", Standing.Min);
+        state.Standing.Change(state.Rivals.All[0].Faction, Standing.Max);
+        Assert.Equal(before, Describe(state.Rivals));
+
+        state.Standing.Change("sacred-trust", -1);
+        var rival = state.Rivals.Of("sacred-trust")!;
+        Assert.Equal(Tunes.RivalCount + 1, state.Rivals.All.Count);
+        Assert.Same(rival, state.Rivals.All[^1]);
+        Assert.Equal(Tunes.RivalGrudgeLine, rival.Grudge);
+        Assert.InRange(rival.Strength, Tunes.RivalStrength.Min, Tunes.RivalStrength.Max);
+        var aces = state.Rivals.Aces.Where(a => a.Gang == "sacred-trust").ToList();
+        Assert.Single(aces, a => a.Leader);
+        Assert.Equal(rival.Lieutenants + 1, aces.Count);
+        Assert.All(aces, a =>
+        {
+            Assert.Equal("Sacred Trust", a.Militia);
+            Assert.Contains(a.Airframe, Factions.Shipped.AirframesOf("sacred-trust"));
+        });
+
+        // The same career hating it the same way rolls the same rival; a save keeps it.
+        var twin = Gang();
+        twin.Standing.Change("sacred-trust", hated);
+        Assert.Equal(Describe(state.Rivals).Split('\n').Last(l => l.StartsWith("sacred-trust", StringComparison.Ordinal)),
+            Describe(twin.Rivals).Split('\n').Last(l => l.StartsWith("sacred-trust", StringComparison.Ordinal)));
+        Assert.Equal(Describe(state.Rivals), Describe(CareerStore.Deserialize(CareerStore.Serialize(state))!.Rivals));
+
+        // Above hated it is no rival; hated again, its aces return and none is minted.
+        state.Standing.Change("sacred-trust", 1);
+        Assert.Null(state.Rivals.Of("sacred-trust"));
+        Assert.Equal(Tunes.RivalCount, state.Rivals.All.Count);
+        int next = state.Rivals.NextAceId;
+        state.Standing.Change("sacred-trust", -1);
+        Assert.NotNull(state.Rivals.Of("sacred-trust"));
+        Assert.Equal(next, state.Rivals.NextAceId);
+
+        // A map nation's home is its first port's region.
+        state.Standing.Change("Pacifica", Standing.Min);
+        Assert.Equal(CareerPorts.All.First(p => p.Nation == "Pacifica").Region, state.Rivals.Of("Pacifica")!.Home);
+    }
+
+    [Fact]
+    public void AHatedMapNationsAces_WearOneMilitiaOfTheirOwn_NeverAPirateGangs()
+    {
+        var pirate = Factions.Shipped.All.Where(f => f.Kind == FactionKind.PirateGang).Select(f => f.Livery).ToHashSet();
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5, 6, 7, 8 })
+        {
+            var state = Gang(seed: seed);
+            state.Standing.Change("Republic of Texas", Standing.Min);
+            var aces = state.Rivals.RosterOf("Republic of Texas").ToList();
+            Assert.NotEmpty(aces);
+            string militia = aces[0].Militia;
+            Assert.DoesNotContain(militia, pirate);
+            Assert.NotEqual(Mech3.InstantAction.PlayerMilitia, militia);
+            Assert.All(aces, a =>
+            {
+                Assert.Equal(militia, a.Militia);
+                Assert.Contains(a.Airframe, Factions.AirframesOfLivery(militia));
+            });
+        }
+    }
+
+    [Fact]
+    public void AHatedNation_NeverTakesAnOfferItPosted()
+    {
+        var tunes = new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 1 };
+        var takes = Gang(tunes);
+        var kept = Gang(new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 0 });
+        string nation = takes.Voyage.Moored.Nation;
+        takes.Standing.Change(nation, Standing.Min);
+        kept.Standing.Change(nation, Standing.Min);
+        int byNation = 0;
+        for (int day = 0; day < 12 * CareerTunes.DaysPerWeek; day++)
+        {
+            takes.AdvanceDays(1);
+            kept.AdvanceDays(1);
+            foreach (var t in takes.Rivals.Taken.Where(t => t.Rival == nation))
+            {
+                byNation++;
+                var offer = kept.Voyage.Ports.First(p => p.Port.Id == t.Port).Board.Offers.FirstOrDefault(o => o.Id == t.Id);
+                Assert.NotEqual(nation, offer?.EmployerFaction);
+            }
+        }
+
+        Assert.True(byNation > 0, "the nation took nothing");
+    }
+
+    [Fact]
+    public void AHatedNation_SendsItsAcesAfterTheGang_WhereItIsHome()
+    {
+        var state = Gang();
+        foreach (var gang in state.Rivals.All)
+        {
+            gang.Grudge = 0;
+        }
+
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
+        var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
+        Assert.True(order != null, refusal);
+        Assert.Null(CareerSorties.SortieOf(order!, state).Rival);
+
+        string nation = state.Voyage.Moored.Nation;
+        state.Standing.Change(nation, Standing.Min);
+        var sortie = CareerSorties.SortieOf(order!, state);
+
+        Assert.Equal((nation, Tunes.RivalGrudgeLine), (sortie.Rival, sortie.Grudge));
+        Assert.Equal(nation, state.Rivals.Ace(sortie.RivalAce!.Id)!.Gang);
+    }
+
     /// <summary>Binds <see cref="AceNames.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() =>
@@ -350,11 +467,11 @@ public class CareerRivalsTests
             .Concat(rivals.Aces.Select(a => $"{a.Id} {a.Gang} {a.Name} {a.Militia} {a.Airframe} [{string.Join(",", a.Skills)}] {a.Traits} {a.State} {a.Grudge} {a.ReturnsOnWeek} {a.Leader}"))
             .Append(rivals.NextAceId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
-    private static CareerState Gang(CareerTunes? tunes = null)
+    private static CareerState Gang(CareerTunes? tunes = null, ulong seed = Seed)
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
         warhawk.Guns[0] = new GunChoice(2, false);
         var wingman = new CustomPlaneDef { Name = "Dusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
-        return CareerState.New("Rival Gang", Seed, new[] { warhawk, wingman }, tunes ?? new CareerTunes { StartingCash = 1_000_000 });
+        return CareerState.New("Rival Gang", seed, new[] { warhawk, wingman }, tunes ?? new CareerTunes { StartingCash = 1_000_000 });
     }
 }

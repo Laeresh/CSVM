@@ -347,8 +347,8 @@ public sealed class CareerEvents
         var id => id,
     };
 
-    // The rival with the highest grudge, the table's order breaking a tie.
-    private static Rival? TopRival(CareerState s) => s.Rivals.All.OrderByDescending(r => r.Grudge).FirstOrDefault();
+    // The pirate-gang rival with the highest grudge, the table's order breaking a tie: the events are written for a gang.
+    private static Rival? TopRival(CareerState s) => s.Rivals.Gangs.OrderByDescending(r => r.Grudge).FirstOrDefault();
 
     private sealed class Doc
     {

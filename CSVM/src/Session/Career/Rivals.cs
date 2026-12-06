@@ -67,6 +67,10 @@ public sealed class RosterAce
     /// <summary>Whether it leads its gang; the others are lieutenants.</summary>
     public bool Leader { get; set; }
 
+    /// <summary>Whether it is a nation's law ace (<see cref="Rivals.LawAce"/>): it flies the heat hunt and never for
+    /// a rival, even when its nation is one.</summary>
+    public bool Law { get; set; }
+
     /// <summary>The ace as the plain values a launch spec carries.</summary>
     public CareerAceSpec Spec => new(Id, Name, Airframe, Militia, Skills.ToArray(), (int)Traits);
 
@@ -74,7 +78,7 @@ public sealed class RosterAce
     public bool Available(int week) => State == AceState.Active && week >= ReturnsOnWeek;
 }
 
-/// <summary>One active rival gang: its pirate-gang faction, home region, strength and grudge against the gang.
+/// <summary>One active rival: its pirate gang, or a hated security company or nation, its home region, strength and grudge against the gang.
 /// It keeps <see cref="Lieutenants"/> lieutenants, and a lost one's successor is due in <see cref="Openings"/>.</summary>
 public sealed class Rival
 {
@@ -118,6 +122,7 @@ public sealed record TakenOffer(string Port, int Id, int ExpiresOn, string Rival
 /// <summary>
 /// The career's rival gangs and their aces' roster. <see cref="Roll"/> picks <see cref="CareerTunes.RivalCount"/>
 /// of the faction table's pirate gangs, pure in the career's seed. It mints each a leader and lieutenants.
+/// <see cref="Review"/> adds a hated security company or nation.
 /// <see cref="Tick"/> is the weekly simulation at payday. Every draw is on a stream of its own, so no board
 /// draw moves. A taken offer leaves its slot empty until it would have expired.
 /// </summary>
@@ -132,6 +137,9 @@ public sealed class Rivals
 
     /// <summary>The stream a flown roster ace is drawn on (<see cref="Flying"/>), keyed by the contract's seed.</summary>
     public const string FlyStream = "rival-fly";
+
+    /// <summary>The stream a hated security company's or nation's rival is drawn on (<see cref="Review"/>), keyed by its table index.</summary>
+    public const string HatedStream = "rival-hated";
 
     private readonly List<Rival> _gangs = new();
     private readonly List<RosterAce> _aces = new();
@@ -149,6 +157,9 @@ public sealed class Rivals
 
     /// <summary>The active rivals in the faction table's order.</summary>
     public IReadOnlyList<Rival> All => _gangs;
+
+    /// <summary>The active rivals that are pirate gangs, in the same order: the ones gang-flavoured text and recruits name.</summary>
+    public IEnumerable<Rival> Gangs => _gangs.Where(r => IsGang(r.Faction));
 
     /// <summary>Every ace ever on a roster, any state, in roster id order.</summary>
     public IReadOnlyList<RosterAce> Aces => _aces;
@@ -196,6 +207,9 @@ public sealed class Rivals
     /// <summary>The ace with roster id <paramref name="id"/>, or null.</summary>
     public RosterAce? Ace(int id) => _aces.Find(a => a.Id == id);
 
+    /// <summary>Every ace ever on <paramref name="gang"/>'s roster, any state, its nation's law aces left out.</summary>
+    public IEnumerable<RosterAce> RosterOf(string gang) => _aces.Where(a => a.Gang == gang && !a.Law);
+
     /// <summary>The roster ace a bounty or a duel against an active rival hunts in <paramref name="week"/> (B12). Null for
     /// any other contract, or with none available: it keeps <see cref="RolledAce.Roll"/>'s ace.</summary>
     public RosterAce? Target(Contract contract, int week)
@@ -208,15 +222,16 @@ public sealed class Rivals
     /// drawn on <see cref="FlyStream"/> by the contract's <paramref name="seed"/>; null when it has none.</summary>
     public RosterAce? Flying(string? gang, int week, ulong seed)
     {
-        var pool = Of(gang) == null ? new List<RosterAce>() : _aces.Where(a => a.Gang == gang && a.Available(week)).ToList();
+        var pool = gang == null || Of(gang) == null ? new List<RosterAce>() : RosterOf(gang).Where(a => a.Available(week)).ToList();
         return pool.Count == 0 ? null : pool[CareerDice.For(seed, FlyStream).Range(0, 0, pool.Count - 1)];
     }
 
     /// <summary>The law's ace of nation <paramref name="faction"/> for B15's heat-100 hunt: a roster ace in no gang, kept
-    /// for the career and settled as any other. Its active one, minted when it has none; null while that one is away.</summary>
+    /// for the career and settled as any other. Its active one, minted when it has none; null while that one is away.
+    /// It is never one of the nation's rival aces, so a hunt by a hated nation flies two different aces.</summary>
     public RosterAce? LawAce(string faction, int week, CareerTunes tunes)
     {
-        var ace = _aces.Find(a => a.Gang == faction && a.State == AceState.Active) ?? Mint(faction, tunes);
+        var ace = _aces.Find(a => a.Gang == faction && a.Law && a.State == AceState.Active) ?? Mint(faction, tunes, law: true);
         return ace.Available(week) ? ace : null;
     }
 
@@ -235,7 +250,7 @@ public sealed class Rivals
         }
 
         var skills = Enum.GetValues<PilotSkill>().Select(s => member[s]).ToArray();
-        var ace = new RosterAce(NextAceId++, gang, member.Name, _factions.Of(gang)?.Livery ?? RolledAce.MilitiasFlying(airframe)[0], skills, member.Traits)
+        var ace = new RosterAce(NextAceId++, gang, member.Name, LiveryOf(gang) ?? RolledAce.MilitiasFlying(airframe)[0], skills, member.Traits)
         {
             Airframe = airframe,
             Grudge = true,
@@ -244,13 +259,54 @@ public sealed class Rivals
         return ace;
     }
 
+    /// <summary>Makes security company or nation <paramref name="faction"/> a rival while <paramref name="hated"/>, and
+    /// drops it once not; a pirate gang or any other kind stays as it is. A new rival's home is the region of the nation's
+    /// first port, else drawn; its strength and lieutenants are drawn as <see cref="Roll"/>'s, all on
+    /// <see cref="HatedStream"/>. It starts at <see cref="CareerTunes.RivalGrudgeLine"/>, so it flies after the gang at once.
+    /// Its active aces stay on the roster when it is dropped and lead it again when it returns; any missing are minted.</summary>
+    internal void Review(string faction, bool hated, CareerTunes tunes)
+    {
+        int index = TableIndex(faction);
+        if (index < 0 || _factions.All[index].Kind is not (FactionKind.SecurityCompany or FactionKind.Nation) || hated == (Of(faction) != null))
+        {
+            return;
+        }
+
+        if (!hated)
+        {
+            _gangs.RemoveAll(r => r.Faction == faction);
+            return;
+        }
+
+        var dice = CareerDice.For(_seed, HatedStream, index);
+        var home = CareerPorts.All.FirstOrDefault(p => p.Nation == faction)?.Region ?? (CareerRegion)dice.Range(0, 0, Enum.GetValues<CareerRegion>().Length - 1);
+        var rival = new Rival(faction, home, dice.Range(1, tunes.RivalStrength.Min, tunes.RivalStrength.Max), dice.Range(2, tunes.RivalLieutenants.Min, tunes.RivalLieutenants.Max))
+        {
+            Grudge = tunes.RivalGrudgeLine,
+        };
+        // Kept in the faction table's order, as Roll's are.
+        _gangs.Insert(_gangs.Count(r => TableIndex(r.Faction) < index), rival);
+        var active = RosterOf(faction).Where(a => a.State == AceState.Active).ToList();
+        if (!active.Any(a => a.Leader))
+        {
+            Mint(faction, tunes).Leader = true;
+        }
+
+        for (int i = active.Count(a => !a.Leader); i < rival.Lieutenants; i++)
+        {
+            Mint(faction, tunes);
+        }
+    }
+
     /// <summary>Sets <paramref name="member"/>'s <see cref="CrewMember.Rival"/> when they are a
-    /// <see cref="PilotTraits.RivalAce"/> without one: an active rival drawn by their crew id.</summary>
+    /// <see cref="PilotTraits.RivalAce"/> without one: an active pirate-gang rival drawn by their crew id.</summary>
     internal CrewMember Attach(CrewMember member)
     {
-        if (member.Traits.HasFlag(PilotTraits.RivalAce) && member.Rival == null && _gangs.Count > 0)
+        // Only a pirate gang: a recruit is an ace of another gang, never a nation's or a security company's.
+        var gangs = Gangs.ToList();
+        if (member.Traits.HasFlag(PilotTraits.RivalAce) && member.Rival == null && gangs.Count > 0)
         {
-            member.Rival = _gangs[CareerDice.For(_seed, "rival-recruit", member.Id).Range(0, 0, _gangs.Count - 1)].Faction;
+            member.Rival = gangs[CareerDice.For(_seed, "rival-recruit", member.Id).Range(0, 0, gangs.Count - 1)].Faction;
         }
 
         return member;
@@ -277,7 +333,7 @@ public sealed class Rivals
     {
         ace.Grudge = true;
         ace.ReturnsOnWeek = week + tunes.AceReturnWeeks;
-        var better = _factions.AirframesOf(ace.Gang).Where(a => MissionGenerator.PlaneValue(a) > MissionGenerator.PlaneValue(ace.Airframe))
+        var better = Factions.AirframesOfLivery(ace.Law ? _factions.Of(ace.Gang)?.Livery : LiveryOf(ace.Gang)).Where(a => MissionGenerator.PlaneValue(a) > MissionGenerator.PlaneValue(ace.Airframe))
             .OrderBy(MissionGenerator.PlaneValue).ThenBy(a => a).ToList();
         int lowest = Array.IndexOf(ace.Skills, ace.Skills.Min());
         bool raise = ace.Skills[lowest] < CrewMember.MaxSkill;
@@ -327,13 +383,34 @@ public sealed class Rivals
         return order.Take(count).ToArray();
     }
 
+    // The faction's place in the table, the key its rival draws are made on; -1 for none.
+    private int TableIndex(string faction) => _factions.All.ToList().FindIndex(f => f.Id == faction);
+
+    private bool IsGang(string faction) => _factions.Of(faction)?.Kind == FactionKind.PirateGang;
+
+    // The militia a rival's aces wear: its faction's livery, else a stand-in for a map nation. The stand-in is drawn
+    // on HatedStream from the Instant Action militias that neither a pirate gang nor the player wears.
+    private string? LiveryOf(string gang)
+    {
+        if (_factions.Of(gang)?.Livery is { } livery)
+        {
+            return livery;
+        }
+
+        var pirate = _factions.All.Where(f => f.Kind == FactionKind.PirateGang).Select(f => f.Livery).ToHashSet(StringComparer.Ordinal);
+        var free = Mech3.InstantAction.Militias.Select(m => m.Name).Where(m => m != Mech3.InstantAction.PlayerMilitia && !pirate.Contains(m)).ToList();
+        return free.Count == 0 ? null : free[CareerDice.For(_seed, HatedStream, TableIndex(gang)).Range(3, 0, free.Count - 1)];
+    }
+
     // A new ace of gang, pure in the career's seed and its roster id, named apart from every ace ever on a roster.
-    private RosterAce Mint(string gang, CareerTunes tunes)
+    // A law ace keeps the faction's own livery or none, as it always has; a rival's wears LiveryOf.
+    private RosterAce Mint(string gang, CareerTunes tunes, bool law = false)
     {
         int id = NextAceId++;
-        var rolled = RolledAce.Mint(CareerDice.For(_seed, AceStream, id).Next(0), _factions.AirframesOf(gang), _factions.Of(gang)?.Livery, _names, tunes,
+        string? livery = law ? _factions.Of(gang)?.Livery : LiveryOf(gang);
+        var rolled = RolledAce.Mint(CareerDice.For(_seed, AceStream, id).Next(0), Factions.AirframesOfLivery(livery), livery, _names, tunes,
             _aces.Select(a => a.Name).ToHashSet(StringComparer.Ordinal));
-        var ace = new RosterAce(id, gang, rolled.Name, rolled.Militia, rolled.Skills.ToArray(), rolled.Traits) { Airframe = rolled.Airframe };
+        var ace = new RosterAce(id, gang, rolled.Name, rolled.Militia, rolled.Skills.ToArray(), rolled.Traits) { Airframe = rolled.Airframe, Law = law };
         _aces.Add(ace);
         return ace;
     }
@@ -342,10 +419,10 @@ public sealed class Rivals
     // leader. Lieutenants due join; each still missing is due ReplaceWeeks on.
     private void Staff(Rival rival, int week, CareerTunes tunes)
     {
-        var active = _aces.Where(a => a.Gang == rival.Faction && a.State == AceState.Active).ToList();
+        var active = RosterOf(rival.Faction).Where(a => a.State == AceState.Active).ToList();
         if (!active.Any(a => a.Leader))
         {
-            foreach (var gone in _aces.Where(a => a.Gang == rival.Faction && a.Leader))
+            foreach (var gone in RosterOf(rival.Faction).Where(a => a.Leader))
             {
                 gone.Leader = false;
             }
@@ -359,17 +436,19 @@ public sealed class Rivals
             Mint(rival.Faction, tunes);
         }
 
-        int lieutenants = _aces.Count(a => a.Gang == rival.Faction && a.State == AceState.Active && !a.Leader);
+        int lieutenants = RosterOf(rival.Faction).Count(a => a.State == AceState.Active && !a.Leader);
         for (int missing = rival.Lieutenants - lieutenants - rival.Openings.Count; missing > 0; missing--)
         {
             rival.Openings.Add(week + tunes.RivalReplaceWeeks);
         }
     }
 
-    // At RivalTakeChancePerStrength a strength point, one offer of a home-region board not aimed at the rival.
+    // At RivalTakeChancePerStrength a strength point, one offer of a home-region board not aimed at the rival. A hated
+    // security company or nation never takes an offer it posts; a pirate gang's pool stays as it was.
     private void Take(Rival rival, int week, IReadOnlyList<PortState> ports, CareerTunes tunes)
     {
-        var dice = CareerDice.For(_seed, TakeStream, week, _factions.All.ToList().FindIndex(f => f.Id == rival.Faction));
+        var dice = CareerDice.For(_seed, TakeStream, week, TableIndex(rival.Faction));
+        bool gang = IsGang(rival.Faction);
         if (dice.Unit(0) >= rival.Strength * tunes.RivalTakeChancePerStrength)
         {
             return;
@@ -377,7 +456,7 @@ public sealed class Rivals
 
         // ponytail: never a generated world's offer, so the original boards' takes stand. Open it when rivals should fly them.
         var pool = ports.Where(p => p.Port.Region == rival.Home)
-            .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction && o.Generated == null).Select(o => (Port: p, Offer: o)))
+            .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction && o.Generated == null && (gang || o.EmployerFaction != rival.Faction)).Select(o => (Port: p, Offer: o)))
             .ToList();
         if (pool.Count == 0)
         {
