@@ -96,6 +96,7 @@ public class DumpGameFilesTests
     }
 
     [GameFilesFact]
+    [Trait("Tier", "Release")]
     public void ASmallSetDumpsAndReadsBack()
     {
         var game = GameFilesData.Source!;

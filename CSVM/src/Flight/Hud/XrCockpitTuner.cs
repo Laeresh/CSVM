@@ -64,10 +64,6 @@ public sealed partial class XrCockpitTuner : Node
     /// <summary>The headset readout's text.</summary>
     public string Readout => _label.Text;
 
-    /// <summary>The disk file a save writes, or null where there is none (an exported build).
-    /// </summary>
-    public string? FilePath => _filePath;
-
     /// <summary>Builds the lab. Its readout goes on a layer under <paramref name="readoutParent"/>,
     /// the HUD panel's surface. Each frame, <paramref name="seat"/> reads the flown seat. The plane
     /// step calls <paramref name="swapTo"/>. The controllers default to the live ones and the file to

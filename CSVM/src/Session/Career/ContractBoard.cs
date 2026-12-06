@@ -53,13 +53,17 @@ public enum JobType
 }
 
 /// <summary>The kind of employer that offers a contract; <see cref="Factions.KindsOf"/> names the
-/// faction kinds behind each. ⚠ Never append a value: the board draws it, and every pinned seed's offer would re-roll.</summary>
+/// faction kinds behind each. ⚠ The board draws the first four, so a value before <see cref="Broker"/> re-rolls every pinned seed's offer.</summary>
 public enum EmployerKind
 {
     Nation,
     Corporation,
     Militia,
     Broker,
+
+    /// <summary>A pirate gang (#478), never drawn: the board converts <see cref="CareerTunes.PirateEmployerChance"/> of the offers
+    /// of a gang's job on <see cref="ContractBoard.PirateStream"/>. Its work draws a broker's heat and double-cross chance.</summary>
+    Pirate,
 }
 
 /// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks,
@@ -136,6 +140,10 @@ public sealed class ContractBoard
     /// <summary>The dice stream deciding whether a broker's offer is a smuggling run, keyed as <see cref="ReconStream"/>. Its name
     /// keeps every pinned suite seed's first offer unconverted.</summary>
     public const string SmuggleStream = "board-smuggling-run";
+
+    /// <summary>The dice stream deciding whether an offer of a gang's job goes to a pirate gang, keyed as <see cref="ReconStream"/>.
+    /// Its number keeps every pinned suite seed's first offer unconverted at a chance up to 0.4.</summary>
+    public const string PirateStream = "board-pirates-149646";
 
     // The neighbour offer's own draws, keyed as NeighbourStream.
     private const string NeighbourOfferStream = "board generated offer";
@@ -231,18 +239,23 @@ public sealed class ContractBoard
     // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    // A recon, then on a broker's offer a smuggling run, takes its share on its own dice, keeping every other draw.
+    // A recon, a broker's smuggling run, then a pirate gang's hire each take their share on their own dice, keeping every other draw.
     private static Contract Roll(CareerDice dice, ulong careerSeed, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
     {
         int floor = tunes.ThreatFloorOf(port.Region);
         int low = dice.Range(0, floor, 5);
         int high = dice.Range(1, floor, 5);
-        var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
+        var employer = (EmployerKind)dice.Range(4, 0, (int)EmployerKind.Broker);
         var jobs = Enum.GetValues<JobType>().Where(j => j < JobType.Recon && CareerSorties.CanFly(port.World, j)).ToArray();
         var job = CareerSorties.CanFly(port.World, JobType.Recon) && CareerDice.For(careerSeed, ReconStream, id).Unit(0) < tunes.ReconChance ? JobType.Recon
             : employer == EmployerKind.Broker && CareerSorties.CanFly(port.World, JobType.Smuggling) && CareerDice.For(careerSeed, SmuggleStream, id).Unit(0) < tunes.SmuggleChance
                 ? JobType.Smuggling
                 : JobOf(jobs, dice);
+        if (Factions.Shipped.Offers(EmployerKind.Pirate, job) && CareerDice.For(careerSeed, PirateStream, id).Unit(0) < tunes.PirateEmployerChance)
+        {
+            employer = EmployerKind.Pirate;
+        }
+
         int FeeAt(int threat, double factor)
         {
             var (min, max) = tunes.FeeBand(threat);

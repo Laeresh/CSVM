@@ -197,9 +197,6 @@ public sealed partial class BiomeLab : Node
         }
     }
 
-    /// <summary>Drops what an apply left for the next session, for a suite that applies with no restart after it.</summary>
-    internal static void DropCarried() => _carried = null;
-
     private static Label Small(string text, Color? colour = null)
     {
         var label = new Label { Text = text, Modulate = colour ?? new Color(1, 1, 1, 0.75f), AutowrapMode = TextServer.AutowrapMode.WordSmart };

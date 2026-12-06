@@ -354,6 +354,18 @@ air, every raider down wins it, the captain down loses it, and the wrecks sink, 
 An ambush on a trip into a region whose ports fly a generated biome (the Hollywood region's desert,
 the Colorado region's plains) is met on the way in the same way, over a generated world of that biome
 drawn by its seed. Northwest and Manhattan, with no biome, keep the ambush at the mooring.
+A trip's raiders strike at 7.5 % into a threat floor 1 region plus 2.5 % per floor point, plus 5 % for
+each pirate gang that dislikes or hates the gang, less the navigator's cut. After their ambush, no
+trip's raiders strike for 14 days. The law's hunters on a trip into the hunted region roll apart from
+both (#502).
+An ambushed trip is held half way (#501). The Chart's zeppelin stops there, the moored note
+reads "Under way to" the destination, and FIGHT THE RAIDERS flies the fight. While the trip is held
+the gang is between ports: the MARKET and AIRCRAFT tabs are closed, the board and the recruits are
+empty, the shipyard refuses, and neither WAIT A DAY nor TRAVEL goes. After the fight, won, lost or
+conceded, the skip plaque reads CONTINUE TRAVEL, and the zeppelin glides on and moors. The trip's fuel,
+days and mooring were settled at departure as an unheld trip's, so CONTINUE TRAVEL changes nothing but
+the hold, and the rail's day counts only the days to the strike until it lands. A save keeps the held
+trip's port of departure, days and fuel (`heldFrom`, `heldDays`, `heldFuel`).
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
@@ -681,7 +693,7 @@ machine parts, liquor, medicine, valuables, grain, cattle, helium), each with a 
 captured hull's crates are drawn over all of them. The cargo hold stows crates
 up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
 debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for the kinds
-it wants and 0.8 for those it has plenty of. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+it wants and 0.8 for those it has plenty of. A port's market also sells its cheap goods by the crate, at the same 0.8 of the base the port pays for them (less the quartermaster's cut and with the owner's standing, never under what the port pays), from 1 to 4 crates of each a week, restocked on payday. A bought crate takes cargo hold space and sells at any port by that port's price, so a run from a cheap port to a dear one pays 0.5 of the base a crate. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
 its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
 plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
 full the captain sells it or sells one of the gang's planes to make room. A found plane or a
@@ -729,7 +741,9 @@ hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
 **Standing** is one number per power (each nation, corporation and militia), from -100 to 100. It
 gates the contract board, market shelves and whether a port lets the zeppelin moor. Working for
-one power usually costs standing with its enemies.
+one power usually costs standing with its enemies. Abandoning a taken contract costs standing with
+its employer worth half of what flying it successfully would have gained (#504); a base defence or
+an event sortie abandons without it.
 
 **Nation against nation (#477).** Each nation of `career_factions.json` lists its rival nations
 (`rivalNations`) apart from its enemies. A nation hiring the gang on a patrol, strike, zeppelin
@@ -908,7 +922,10 @@ guest has no wage, no injury and no persistent skills, and cannot spend from the
 has the same one relaunch as the captain.
 
 In a contract the host gives each guest an AI wingman's seat (the seats in order unless the host
-picks; a duel takes none). The guest flies that seat's plane with its build, loads and carried
+picks; a duel takes none). Before launch a guest may ask for another AI wingman's seat on its flight
+check; the host's roster shows it there and the host can move it again (#482). A guest's plane pick
+that names an AI wingman's plane swaps the two, as the host's pick does; the captain's plane and
+another guest's stay refused. The guest flies that seat's plane with its build, loads and carried
 damage from the seat's place in the formation, and the wingman stays home: neither machine spawns
 that AI, and the wingman draws no wage, injury or skill from the sortie. A guest's machine flies one
 seat.
@@ -1028,7 +1045,7 @@ career without touching its logic.
 | Ledger | The week's money in and out by kind, the cash, the debt and every entry |
 | Timeline | This week and the next, each dated fact on its day, WAIT A DAY and the skip |
 | Briefing | The sortie chart unrolled over the strategic chart, the objectives and known threats pinned on the sortie's map, and the typed orders |
-| Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition |
+| Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition, whose REARM buys from the moored shelf, at the Market tab's prices, the whole packages and racks every flying seat's kept loads lack in the hold, refused while raiders hold the trip |
 | Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet for the wreck pool's picks |
 | Event | One text event and its choices, as a message box over the Chart |
 
@@ -1116,7 +1133,7 @@ hundred weeks) and then at the controls.
 | Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each; sold in packages, one fill each: a twin gun's full load of rounds (2,800 a .30 to 1,200 a .70), one rack of rockets (1 to 6); a shelf stocks up to three of each |
-| Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
+| Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); every plane, new or used, carries the trader's markup, a whole percent from 20 to 40 drawn per port per week (`PlaneMarkupMin`, `PlaneMarkupMax`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, a part-package pro rata, slug never; with a broker in port every gun and engine at 60 %; a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
 | Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
 

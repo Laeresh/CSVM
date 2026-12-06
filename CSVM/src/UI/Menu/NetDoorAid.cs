@@ -428,6 +428,19 @@ public static class NetDoorAid
         _ => AidInternet.None,
     };
 
+    /// <summary>Sends <paramref name="host"/> the career pick <paramref name="json"/> from the guest at <paramref name="guest"/>,
+    /// as a guest's flight check does (<see cref="NetPlayFeature.TellCareerPick"/>), and lets the host hear it.</summary>
+    public static void TellCareerPick(NetPlayFeature host, INetTransport guest, string json)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(guest);
+        var message = new CoopCareerMessage(host.CoopEpoch, json, CoopCareerKind.Pick);
+        var bytes = new byte[message.Size];
+        message.Write(bytes);
+        guest.Send(guest.Peers[0], bytes, NetReliability.Reliable);
+        host.Step(0.0);
+    }
+
     private static NetPlayFeature Joined(int missionSeq, int players, out INetTransport host)
     {
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(1));

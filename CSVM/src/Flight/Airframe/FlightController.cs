@@ -3573,8 +3573,8 @@ public partial class FlightController : Node3D
         // ⚠ A bot seat polls too. Held by the sheet, its pilot would go unread and the race stall.
         var frame = Pause.Poll(Seat.AllowPause, _controls.Seat.Held(InputAction.Pause), Seat.PauseState, PlayerIndex,
             clock, unmanned: RemoteOwned || !IsHumanPiloted);
-        // The engine/whine/rattle loops hold their sample position through the halt; the
-        // one-shots already in flight are left to play out.
+        // The engine/whine/rattle loops hold their sample position through the halt. One-shots in
+        // flight play out under a results board; the pause menu holds them (Launch/SessionSoundPause.cs).
         if (frame.HaltChanged)
             Presentation.Audio?.SetPaused(frame.Halted);
         if (frame.BoardCleared)

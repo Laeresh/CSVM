@@ -214,7 +214,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     {
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(tunes);
-        double chance = tunes.DoubleCrossChance + (offer.Employer == EmployerKind.Broker ? tunes.DoubleCrossBrokerChance : 0.0) + tunes.DoubleCrossTierChances[tier];
+        double chance = tunes.DoubleCrossChance + (offer.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.DoubleCrossBrokerChance : 0.0) + tunes.DoubleCrossTierChances[tier];
         return offer.EmployerFaction != null && AmbushSuits(offer.Job) && CareerDice.For(offer.Seed, CrossStream).Unit(0) < chance;
     }
 

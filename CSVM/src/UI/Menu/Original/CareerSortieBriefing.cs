@@ -24,6 +24,9 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// <summary>BACK TO THE LOG under the slip, onto the Contracts spread as the briefing board's BACK TO THE BOARD.</summary>
     public const string LogKey = nameof(BoardButton.ReturnToCabin);
 
+    /// <summary>REPLAY between them on a playing Legends briefing, the campaign briefing's REPLAY BRIEFING.</summary>
+    public const string ReplayKey = nameof(BoardButton.ReplayBriefing);
+
     /// <summary>The start mark's ring is this many pencil strokes, the map's first.</summary>
     internal const int MarkSegments = 16;
 
@@ -189,14 +192,16 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     /// <summary>A Legends mission's original briefing on the window (C22): the reveal's pictures and lines at its end. Each
     /// goes through <paramref name="window"/>, whose world is the band of the briefing board shown. One whose anchor
-    /// falls off the band is left out, so none hangs over the sheet's frame.</summary>
-    internal static void ComposeStory(EscapeMap window, BoardLayers layers, LegendsBriefing story)
+    /// falls off the band is left out, so none hangs over the sheet's frame. A <paramref name="playing"/> reveal is
+    /// drawn as it stands instead (#474).</summary>
+    internal static void ComposeStory(EscapeMap window, BoardLayers layers, LegendsBriefing story, BriefingReveal? playing = null)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(story);
+        var (pictures, strokes) = playing != null ? LegendsBriefing.Frame(playing) : (story.Pictures, story.Strokes);
         float scale = (window.ScreenX1 - window.ScreenX0) / window.World.Width;
-        foreach (var picture in story.Pictures)
+        foreach (var picture in pictures)
         {
             if (window.TryProject(picture.X, -picture.Y, out var at))
             {
@@ -205,7 +210,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             }
         }
 
-        foreach (var line in story.Strokes)
+        foreach (var line in strokes)
         {
             if (window.TryProject(line.X1, -line.Y1, out var from) && window.TryProject(line.X2, -line.Y2, out var to))
             {
@@ -241,12 +246,12 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         return terms;
     }
 
-    /// <summary>The sortie's pins (<see cref="ComposePins"/>), or a Legends mission's original briefing.</summary>
+    /// <summary>The sortie's pins (<see cref="ComposePins"/>), or a Legends mission's original briefing as its reveal stands.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
         if (Router.Draft?.Story is { } story)
         {
-            ComposeStory(window, layers, story);
+            ComposeStory(window, layers, story, story.Playing?.Reveal);
         }
         else if (Router.Draft?.Mission is { } mission)
         {
@@ -254,20 +259,33 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         }
     }
 
-    /// <summary>FLIGHT CHECK and BACK TO THE LOG under the slip.</summary>
+    /// <summary>FLIGHT CHECK and BACK TO THE LOG under the slip, REPLAY between them while a Legends briefing plays.</summary>
     protected override void DocumentRows(List<OriginalRow> rows)
     {
-        float width = (Slip.Width - FootPlaqueGap) / 2f, y = Slip.Y + Slip.Height + 10f;
-        rows.Add(new OriginalRow(FlightCheckKey, "FLIGHT CHECK", OriginalRowKind.TextButton, Slip.X, y, width, FootPlaqueHeight, true, 0, null));
-        rows.Add(new OriginalRow(LogKey, Router.Sortie.Following ? "LEAVE" : "BACK TO THE LOG", OriginalRowKind.TextButton, Slip.X + width + FootPlaqueGap, y, width, FootPlaqueHeight, true, 0, null));
+        var keys = new List<(string Key, string Label)> { (FlightCheckKey, "FLIGHT CHECK") };
+        if (Router.Draft?.Story?.Playing != null)
+        {
+            keys.Add((ReplayKey, "REPLAY"));
+        }
+
+        keys.Add((LogKey, Router.Sortie.Following ? "LEAVE" : "BACK TO THE LOG"));
+        float width = (Slip.Width - ((keys.Count - 1) * FootPlaqueGap)) / keys.Count, y = Slip.Y + Slip.Height + 10f;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            rows.Add(new OriginalRow(keys[i].Key, keys[i].Label, OriginalRowKind.TextButton, Slip.X + (i * (width + FootPlaqueGap)), y, width, FootPlaqueHeight, true, 0, null));
+        }
     }
 
-    /// <summary>FLIGHT CHECK steps on; BACK TO THE LOG goes back.</summary>
+    /// <summary>FLIGHT CHECK steps on; REPLAY plays the briefing again; BACK TO THE LOG goes back.</summary>
     protected override MenuExit? ActivateDocument(OriginalRow row)
     {
         if (row.Key == FlightCheckKey)
         {
             Go(2);
+        }
+        else if (row.Key == ReplayKey)
+        {
+            Router.ReplayBriefing();
         }
         else if (row.Key == LogKey)
         {
@@ -296,7 +314,8 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
         float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
         Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
-        Write(slip, CareerContractsContent.BoardHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, bold: true);
+        // THE JOB's head, so a raid met on the way heads AMBUSH here as on CONTRACTS.
+        Write(slip, CareerContractsContent.JobHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, bold: true);
 
         float text = Slip.Y + 54f;
         // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.
@@ -436,7 +455,11 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         var terms = StoryTerms(draft.State, story.Mission.Seq);
         float foot = Slip.Y + Slip.Height - 12f - Pitch - (Math.Max(1, terms.Count) * Pitch), top = Slip.Y + 54f;
         Write(slip, "OBJECTIVES", x, top, width, DetailSize, bold: true);
-        slip.Lines.Add(new BoardLine(story.Objectives.Count > 0 ? string.Join("\n", story.Objectives) : None, x, top + Pitch, width, DetailSize, BoardInk.Row, Colour: Ink)
+        // A playing briefing writes each line as its reveal reaches it, as the campaign briefing's note fills in.
+        string objectives = story.Playing?.Reveal is { } reveal
+            ? string.Join("\n", reveal.RevealedObjectives.Where(i => i >= 0 && i < story.Objectives.Count).Select(i => story.Objectives[i]))
+            : story.Objectives.Count > 0 ? string.Join("\n", story.Objectives) : None;
+        slip.Lines.Add(new BoardLine(objectives, x, top + Pitch, width, DetailSize, BoardInk.Row, Colour: Ink)
         {
             Height = foot - Gap - top - Pitch,
         });

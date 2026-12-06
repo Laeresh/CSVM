@@ -26,8 +26,9 @@ internal sealed class CareerSortieHost
     // The sortie seat each co-op guest the host placed flies, by network seat; an unplaced guest takes the next free one.
     private readonly Dictionary<int, int> _pinned = new();
 
-    // On a co-op host: each guest's last settled pick by network seat, its count and refusal.
+    // On a co-op host: each guest's last settled pick by network seat, its count and refusal, and its last seat ask's count.
     private readonly Dictionary<int, (int Count, string? Refusal)> _settled = new();
+    private readonly Dictionary<int, int> _asked = new();
 
     // The sortie FLY opened and the ammo board's content over it, null outside it.
     private CareerSortieDraft? _sortie;
@@ -44,6 +45,9 @@ internal sealed class CareerSortieHost
     private string? _heard;
     private string? _saved;
     private int _picks;
+
+    // On a guest: the draft seat it last asked its host for, under its own count (#482); null before one.
+    private (int Count, int Seat)? _ask;
 
     // On a guest: the host's debrief word last opened, so a debrief left is not opened again.
     private string? _debriefHeard;
@@ -123,7 +127,21 @@ internal sealed class CareerSortieHost
         _sortie = draft;
         _pinned.Clear();
         _settled.Clear();
+        _asked.Clear();
         _packed = null;
+
+        // A guest's last ask was for the sortie before, so it counts as settled and pins nothing here.
+        if (_net() is { IsCoopHost: true, Released: false } door)
+        {
+            foreach (var guest in door.CoopGuests)
+            {
+                if (door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json)?.Ask is { } ask)
+                {
+                    _asked[guest.Slot] = ask.Count;
+                }
+            }
+        }
+
         _ammo = new CareerAmmoPage(draft, _layout);
         _host.Open(OriginalScreen.CareerBriefing);
     }
@@ -215,6 +233,10 @@ internal sealed class CareerSortieHost
             ?? word.Host;
     }
 
+    /// <summary>Whether a co-op guest flies the draft seat <paramref name="seat"/>: on a guest as its host's draft names
+    /// the guests, on a host as <see cref="GuestAt"/> seats them.</summary>
+    internal bool GuestFlies(int seat) => HostDraft is { } word ? word.Guests.Any(g => g.Seat == seat) : GuestAt(seat) != null;
+
     /// <summary>Whether this machine picks the draft seat <paramref name="seat"/>'s plane and loads: a host every seat no guest
     /// flies, a guest its own seat alone.</summary>
     internal bool Edits(int seat) => HostDraft != null ? seat == OwnSeat : GuestAt(seat) == null;
@@ -240,7 +262,26 @@ internal sealed class CareerSortieHost
             return;
         }
 
-        door.TellCareerPick(CareerCoop.WriteGuestPick(++_picks, _sortie.Picks[seat]));
+        door.TellCareerPick(CareerCoop.WriteGuestPick(++_picks, _sortie.Picks[seat], _ask));
+        door.Pick.Set(door.Pick.Airframe, ready: false, door.Pick.Fit);
+    }
+
+    /// <summary>Whether this co-op guest may ask for the draft seat <paramref name="seat"/> (#482). It must be another AI
+    /// wingman's seat that takes a guest (<see cref="GuestRefusal"/>), and no other guest may fly it.</summary>
+    internal bool TakesSeat(int seat) =>
+        HostDraft is { } word && OwnSeat > 0 && seat > 0 && seat != OwnSeat && GuestRefusal(seat) == null && word.Guests.All(g => g.Seat != seat);
+
+    /// <summary>This co-op guest asks its host for the draft seat <paramref name="seat"/>, its plane and pilot with it, and
+    /// its Ready mark clears. The host settles it (<see cref="StepHost"/>).</summary>
+    internal void AskSeat(int seat)
+    {
+        if (_net() is not { IsCoopGuest: true } door || !TakesSeat(seat))
+        {
+            return;
+        }
+
+        _ask = ((_ask?.Count ?? 0) + 1, seat);
+        door.TellCareerPick(CareerCoop.WriteGuestPick(_picks, _sortie!.Picks[OwnSeat!.Value], _ask));
         door.Pick.Set(door.Pick.Airframe, ready: false, door.Pick.Fit);
     }
 
@@ -254,7 +295,8 @@ internal sealed class CareerSortieHost
     }
 
     /// <summary>One frame of a co-op host's sortie screens. Each guest's new pick is settled as it arrives, so the first
-    /// holds a plane or pilot. The draft with the settled picks then goes to every guest.</summary>
+    /// holds a plane or pilot. Its new seat ask follows, in join order (<see cref="TakeSeat"/>). The draft with the settled
+    /// picks then goes to every guest.</summary>
     internal void StepHost(NetPlayFeature door)
     {
         ArgumentNullException.ThrowIfNull(door);
@@ -269,9 +311,20 @@ internal sealed class CareerSortieHost
             // An act's guest flies a spare the launch settles, so it is listed with no draft seat and picks nothing.
             int seat = _sortie.Story != null ? CareerDraftGuest.Spare : SeatOf(guest.Slot);
             var was = _settled.GetValueOrDefault(guest.Slot);
-            if (seat > 0 && door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json) is { } pick && pick.Count != was.Count)
+            if (seat > 0 && door.CareerPickOf(guest.Peer) is { } json && CareerCoop.ReadGuestPick(json) is { } pick)
             {
-                _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick));
+                // The pick was made for the seat the guest flew, so it settles before the ask moves it.
+                if (pick.Count != was.Count)
+                {
+                    _settled[guest.Slot] = was = (pick.Count, _sortie.SettleGuestPick(seat, pick.Pick, GuestFlies));
+                }
+
+                if (pick.Ask is { } ask && ask.Count != _asked.GetValueOrDefault(guest.Slot))
+                {
+                    _asked[guest.Slot] = ask.Count;
+                    _settled[guest.Slot] = was = (was.Count, TakeSeat(guest.Slot, ask.Seat));
+                    seat = SeatOf(guest.Slot);
+                }
             }
 
             if (seat is > 0 or CareerDraftGuest.Spare)
@@ -494,6 +547,27 @@ internal sealed class CareerSortieHost
 
         spares = CareerSorties.LegendsSpares(state, sortie, picks ?? guests.Select(_ => Session.Campaign.CoopPlanePool.Unpicked).ToList(), out string? refusal);
         return refusal;
+    }
+
+    // A guest's ask for draft seat `seat` (#482), pinned as the host's pilot list pins one. A seat GuestRefusal refuses, or
+    // that another guest flies, is refused with why; a host's later pin overrides it until the guest asks again.
+    private string? TakeSeat(int slot, int seat)
+    {
+        if ((GuestRefusal(seat) ?? (GuestAt(seat) is { } other && other.Slot != slot ? "a guest already flies it" : null)) is { } refusal)
+        {
+            return refusal;
+        }
+
+        // The other guests are pinned where they fly, so an unplaced one does not slide into the seat this one leaves.
+        foreach (var (guest, at) in Guests.Select(g => (g.Slot, SeatOf(g.Slot))).ToList())
+        {
+            if (guest != slot && at > 0)
+            {
+                _pinned.TryAdd(guest, at);
+            }
+        }
+
+        return SeatGuest(seat, slot) ? null : "no seat";
     }
 
     // The draft seat guest `slot` flies, 0 for none.

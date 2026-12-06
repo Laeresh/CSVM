@@ -403,6 +403,10 @@ public sealed record CareerTunes
     /// full. Provisional, the user to confirm.</summary>
     public double CrateAtOnceShare { get; init; } = 0.5;
 
+    /// <summary>The most crates of each of its cheap goods a port stocks in a week (#465). It is the first hold level's cap,
+    /// so a starting zeppelin can fill its hold with one good. Provisional, the user to confirm.</summary>
+    public int MaxGoodsCrates { get; init; } = 4;
+
     /// <summary>A captured zeppelin's price per contract skull, and the share of it its ransom pays.
     /// Provisional, the user to confirm.</summary>
     public int ZeppelinPrizePerThreat { get; init; } = 15000;
@@ -576,11 +580,22 @@ public sealed record CareerTunes
     /// <summary>Fuel a trip's day costs at engines level 1, charged once at departure.</summary>
     public int FuelPerDay { get; init; } = 200;
 
-    /// <summary>A trip's ambush chance to a threat floor 1 region (zeppelin-travel decision 16).</summary>
-    public double AmbushChance { get; init; } = 0.15;
+    /// <summary>A trip's ambush chance to a threat floor 1 region, half zeppelin-travel decision 16's 15 % (#502).</summary>
+    public double AmbushChance { get; init; } = 0.075;
 
-    /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 25 %.</summary>
-    public double AmbushChancePerThreatFloor { get; init; } = 0.05;
+    /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 12.5 %.</summary>
+    public double AmbushChancePerThreatFloor { get; init; } = 0.025;
+
+    /// <summary>TUNE. The ambush chance each pirate gang at or below <see cref="AmbushHostileTier"/> adds (#502), so all four
+    /// hostile lift a floor 1 trip to 27.5 %. Orchestrator default, open to the user.</summary>
+    public double AmbushChancePerHostileGang { get; init; } = 0.05;
+
+    /// <summary>TUNE. The highest <see cref="Standing.Tier"/> a pirate gang counts as hostile at: 1, disliked (below -25) or
+    /// hated. Orchestrator default, open to the user.</summary>
+    public int AmbushHostileTier { get; init; } = 1;
+
+    /// <summary>The days after a trip's raiders ambush it in which no other trip's raiders roll (#502). The law's hunters roll regardless.</summary>
+    public int AmbushCooldownDays { get; init; } = 14;
 
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;
@@ -615,6 +630,10 @@ public sealed record CareerTunes
     /// <summary>How many times as likely a rival homed in the port's region is as a contract's target as any other enemy
     /// (<see cref="Factions.Assign"/>). A region's own gangs are met most there. Provisional.</summary>
     public int HomeGangWeight { get; init; } = 3;
+
+    /// <summary>TUNE. #478: the share of the board's offers of a pirate gang's job a pirate gang hires for
+    /// (<see cref="ContractBoard.PirateStream"/>). A militia or broker offer still draws gangs too. Provisional, the user to confirm.</summary>
+    public double PirateEmployerChance { get; init; } = 0.25;
 
     /// <summary>TUNE. F51: the share of a nation's offers of <see cref="Factions.RivalJobs"/> turned on one of its rival nations
     /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
@@ -792,6 +811,13 @@ public sealed record CareerTunes
     /// <summary>TUNE. The least a used plane sells for, as a share of the same type's new price (#445). A wreck
     /// whose repair quote passes its value still costs this.</summary>
     public double UsedPlaneFloor { get; init; } = 0.25;
+
+    /// <summary>The trader's markup on every plane a port sells, a whole percent drawn per port per week between these
+    /// two, both included (#503).</summary>
+    public int PlaneMarkupMin { get; init; } = 20;
+
+    /// <summary>The top of <see cref="PlaneMarkupMin"/>'s band.</summary>
+    public int PlaneMarkupMax { get; init; } = 40;
 
     /// <summary>Most guns of one calibre the market stocks in a week, counted by the barrel.</summary>
     public int MaxMarketGuns { get; init; } = 4;
@@ -1051,6 +1077,10 @@ public sealed record CareerTunes
     /// <summary>The ordnance on every pylon of a base defence's raider: the torpedo, a round the gas
     /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
     public string DefenceRaiderOrdnance { get; init; } = "wep_14";
+
+    /// <summary>The nearest a raider launches a torpedo from, metres. The torpedo cannot be shot for its first
+    /// 300 m and flies 900, so the gang gets part of its flight to shoot it down. Provisional.</summary>
+    public float RaiderTorpedoMinRangeM { get; init; } = 600f;
 
     /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is inside its
     /// broadside's 3,000 m reach and clear of the gang's hull. Provisional, the user to confirm.</summary>

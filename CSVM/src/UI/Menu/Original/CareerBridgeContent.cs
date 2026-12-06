@@ -14,11 +14,13 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerBridgeContent
 {
-    /// <summary>The skip row: the next event and its days, or the career's end.</summary>
+    /// <summary>The skip row: the next event and its days, the career's end, or CONTINUE TRAVEL once a held trip's raiders are fought.</summary>
     public static string SkipLabel(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent(), state.Legends.Next?.Act.Region);
+        return state.Finished ? CareerFeature.Over.ToUpperInvariant()
+            : state is { Voyage.Held: not null, Jobs.PendingDefence: null } ? "CONTINUE TRAVEL"
+            : SkipLabel(state.NextEvent(), state.Legends.Next?.Act.Region);
     }
 
     /// <summary>The running Legends act (phase 6 C22), null with none or the calendar off.</summary>
@@ -58,12 +60,12 @@ internal static class CareerBridgeContent
             return null;
         }
 
-        bool free = state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false } && (state.Jobs.ActiveContract == null || state.Jobs.ActiveContract.Event == sortie);
+        bool free = CanWait(state) && (state.Jobs.ActiveContract == null || state.Jobs.ActiveContract.Event == sortie);
         return ("FLY THE EVENT: " + Words(sortie).ToUpperInvariant(), free);
     }
 
-    /// <summary>Whether WAIT A DAY is live: no base defence or event pending, the career not over.</summary>
-    public static bool CanWait(CareerState state) => state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false };
+    /// <summary>Whether WAIT A DAY is live: no base defence or event pending, no trip held, the career not over.</summary>
+    public static bool CanWait(CareerState state) => state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Voyage.Held: null, Finished: false };
 
     /// <summary>The pending event's box: its text and its choices numbered, and how many choices it offers.
     /// Null with no event pending or on a finished career.</summary>

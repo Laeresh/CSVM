@@ -33,7 +33,9 @@ public sealed class HdModels : IDisposable
     private const string Planes = "planes";
     private const string RigName = "rig";
 
-    private static readonly IReadOnlySet<string> Extensions = new HashSet<string> { ".glb", ".gltf", Json, ".png" };
+    private const string Bm = ".bm";
+
+    private static readonly IReadOnlySet<string> Extensions = new HashSet<string> { ".glb", ".gltf", Json, ".png", Bm };
 
     private readonly PackIndex _index;
 
@@ -62,7 +64,7 @@ public sealed class HdModels : IDisposable
             {
                 RigCount++;
             }
-            else
+            else if (!IsPaintKey(key))
             {
                 Count++;
             }
@@ -139,6 +141,25 @@ public sealed class HdModels : IDisposable
         return _index.Read(key) is { } bytes ? new HdRig(bytes, _index.Origin(key)!) : null;
     }
 
+    /// <summary>The paint file at <paramref name="path"/> (<c>tint/mask.png</c>, <c>paint/HUGHES/blo_wing.BM</c>)
+    /// under the airframe <paramref name="airframe"/>'s folder, matched without case, or null.</summary>
+    public byte[]? PaintFile(string airframe, string path) =>
+        _index.Read($"{Planes}/{airframe}/{path}".Replace('\\', '/').ToLowerInvariant());
+
+    /// <summary>Every paint file (<see cref="PaintFile"/>) under the airframe <paramref name="airframe"/>'s
+    /// folder, lower case and relative to it.</summary>
+    public IEnumerable<string> PaintFiles(string airframe)
+    {
+        string folder = $"{Planes}/{airframe.ToLowerInvariant()}/";
+        foreach (string key in _index.Keys)
+        {
+            if (key.StartsWith(folder, StringComparison.Ordinal) && IsPaintKey(key))
+            {
+                yield return key[folder.Length..];
+            }
+        }
+    }
+
     /// <summary>The clump tile file under <paramref name="key"/> (<c>C1/firtree1.clump.png</c>, matched
     /// without case) with the label a message names it by, or null.</summary>
     public (byte[] Bytes, string Source)? Clump(string key)
@@ -177,7 +198,7 @@ public sealed class HdModels : IDisposable
 
     // A .gltf names its buffers by relative path, which a zip entry has no folder to resolve against.
     // A .json is read only as planes/<airframe>/rig.json, keyed with its extension so no model collides.
-    // A clump file keeps its whole path as its key, so no node name reaches it; any other .png is refused.
+    // A clump or paint file keeps its whole path as its key, so no node name reaches it; any other .png is refused.
     private static string? KeyOfFile(PackFile file)
     {
         if (IsClumpKey(file.RelativePath))
@@ -185,9 +206,11 @@ public sealed class HdModels : IDisposable
             return file.RelativePath.Replace('\\', '/').ToLowerInvariant();
         }
 
-        if (file.RelativePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+        if (file.RelativePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || file.RelativePath.EndsWith(Bm, StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            string whole = file.RelativePath.Replace('\\', '/').ToLowerInvariant();
+            return IsPaintKey(whole) ? whole : null;
         }
 
         if (file.RelativePath.EndsWith(Json, StringComparison.OrdinalIgnoreCase))
@@ -205,6 +228,16 @@ public sealed class HdModels : IDisposable
         }
 
         return DropFlt(PackIndex.KeyOf(file.RelativePath));
+    }
+
+    // An airframe's paint file: any .png below planes/<airframe>/. A .bm only as
+    // planes/<airframe>/paint/<pattern>/<skin>.bm.
+    private static bool IsPaintKey(string key)
+    {
+        string[] parts = key.Split('/');
+        return parts.Length >= 3 && parts[0] == Planes && parts[1].Length > 0
+            && (key.EndsWith(".png", StringComparison.Ordinal)
+                || (key.EndsWith(Bm, StringComparison.Ordinal) && parts.Length == 5 && parts[2] == "paint" && parts[3].Length > 0));
     }
 
     private static string RigKey(string airframe) => $"{Planes}/{airframe}/{RigName}{Json}";

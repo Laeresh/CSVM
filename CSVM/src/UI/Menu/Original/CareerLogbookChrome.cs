@@ -73,8 +73,20 @@ internal sealed class CareerLogbookChrome
     // A log board's frame reaches this far round its leather for the drop shadow (slots.json body).
     private const float BoardMargin = 42f;
 
-    // The rail's gang and cash panes, inset as the prototype's padding.
+    // The rail's gang and cash panes, inset as the prototype's padding, and the day's line under the gang.
     private const float GangX = 10f;
+    private const float DayY = 27f;
+
+    // The rail art's brass posts either side of the plates. A control hint stands HintGap outside a post or a tab row's end,
+    // its key's words HintWordScale of the line's size in HintRoom. Its glyph is HintGlyphScale of the line's size and about
+    // HintGlyphWidth of its own size wide. TUNE.
+    private const float RailPostLeft = 142f;
+    private const float RailPostRight = 889f;
+    private const float HintGap = 4f;
+    private const float HintRoom = 70f;
+    private const float HintWordScale = 0.75f;
+    private const float HintGlyphScale = 1.6f;
+    private const float HintGlyphWidth = 1.15f;
     private const float CashRight = 1057f;
     private const float OdoWidth = 150f;
 
@@ -262,13 +274,51 @@ internal sealed class CareerLogbookChrome
         { Marquee = true });
         layers.Lines.Add(new BoardLine(
             string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}", day ?? state.Day, ((day ?? state.Day) / CareerTunes.DaysPerWeek) + 1),
-            GangX, 27f, 142f - (2f * GangX), small, BoardInk.Row, Colour: RailText));
+            GangX, DayY, 142f - (2f * GangX), small, BoardInk.Row, Colour: RailText));
         float odo = ChromeType.Size(ChromeSize.Body);
         layers.Fills.Add(new BoardFill(CashRight - OdoWidth, 12f, OdoWidth, 24f, 11, 11, 11));
         layers.Fills.Add(new BoardFill(CashRight - OdoWidth, 12f, OdoWidth, 24f, 90, 74, 42, Border: true));
         layers.Lines.Add(new BoardLine(state.Finished ? CareerFeature.Over : CareerWords.Money(state.Ledger.Cash),
             CashRight - OdoWidth, BoardLine.InkCentredTop(12f, 24f, odo), OdoWidth - 6f, odo, BoardInk.Row,
             Justify: BoardJustify.Right, Bold: true, Colour: Odometer)
+        { Marquee = true });
+    }
+
+    /// <summary>The tab commands' controls at the rail's ends, on the day's line outside the brass posts. The previous
+    /// tab's stands left of the plates, the next tab's right of them, and the plates keep their places.</summary>
+    public static void ComposeRailHints(BoardLayers layers, ControlLine previous, ControlLine next)
+    {
+        float size = ChromeType.Size(ChromeSize.Note);
+        ComposeHint(layers, previous, RailPostLeft - HintGap, DayY, size, leftEnd: true);
+        ComposeHint(layers, next, RailPostRight + HintGap, DayY, size, leftEnd: false);
+    }
+
+    /// <summary>One control's hint in the rail's ink: its glyph, or its key's words where the glyph set draws none. A
+    /// <paramref name="leftEnd"/> hint ends at x, another starts there. An empty one draws nothing.</summary>
+    public static void ComposeHint(BoardLayers layers, ControlLine hint, float x, float y, float size, bool leftEnd)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(hint);
+        if (hint.IsEmpty)
+        {
+            return;
+        }
+
+        if (hint.Glyph is { } glyph)
+        {
+            // A shoulder's or a trigger's glyph inks about half its line's height, so it is drawn larger, its middle on the
+            // words' capitals. Only the renderer measures one, the width being an estimate.
+            float big = size * HintGlyphScale;
+            layers.Lines.Add(new BoardLine(BoardLine.GlyphSlot, leftEnd ? x - (big * HintGlyphWidth) : x, y + ((size - big) * (1f - BoardLine.CapsMiddle)),
+                0f, big, BoardInk.Row, Colour: RailText)
+            { Glyph = glyph });
+            return;
+        }
+
+        // A key's words stand smaller on the line's baseline, so they clear a long day beside them.
+        float small = size * HintWordScale;
+        layers.Lines.Add(new BoardLine(hint.Text, leftEnd ? x - HintRoom : x, y + size - small, HintRoom, small, BoardInk.Row,
+            Justify: leftEnd ? BoardJustify.Right : BoardJustify.Left, Colour: RailText)
         { Marquee = true });
     }
 

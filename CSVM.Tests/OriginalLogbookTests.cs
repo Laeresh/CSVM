@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -329,6 +330,64 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { PreviousTab = true });
         Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
         Assert.Equal(8, Highlighted(shell));
+    }
+
+    [Fact]
+    public void TheRail_NamesTheTabCommands_AtItsEnds_OnTheSeatsDevice()
+    {
+        var shell = Bridge(out _);
+        var plates = shell.Rows.Take(10).ToList();
+        float first = plates[0].X, last = plates[9].X + plates[9].Width;
+        var map = DefaultBindings.MapFor(InputContext.Menu, MenuInput.SeatPads);
+
+        // A pad seat: LB left of the first plate, RB right of the last.
+        shell.Hints = Seat(map, DeviceSide.Pad);
+        var rail = RailHints(shell);
+        Assert.Equal(2, rail.Count);
+        Assert.Contains(rail, l => Names(l, ControlKind.Button, (int)Godot.JoyButton.LeftShoulder) && l.X < first);
+        Assert.Contains(rail, l => Names(l, ControlKind.Button, (int)Godot.JoyButton.RightShoulder) && l.X >= last);
+        Assert.Equal(plates, shell.Rows.Take(10));
+
+        // A keyboard seat: its keys' words, nothing of the pad's.
+        shell.Hints = Seat(map, DeviceSide.Keyboard);
+        rail = RailHints(shell);
+        Assert.Equal(2, rail.Count);
+        Assert.Contains(rail, l => l.Text == "Pageup" && l.Glyph == null && l.X + l.Width <= first);
+        Assert.Contains(rail, l => l.Text == "Pagedown" && l.Glyph == null && l.X >= last);
+
+        // A seat with neither bound, on either device: nothing.
+        foreach (var side in new[] { DeviceSide.Pad, DeviceSide.Keyboard })
+        {
+            shell.Hints = Seat(Unbound(map), side);
+            Assert.Empty(RailHints(shell));
+        }
+    }
+
+    [Fact]
+    public void TheMarketsFilterTabs_NameTheFilterCommands_EitherSide_OnTheSeatsDevice()
+    {
+        var shell = Bridge(out _);
+        Press(shell, OriginalLogbookScreen.TabKey(4));
+        var tabs = shell.Rows.Where(r => r.Key.StartsWith(CareerMarketSpread.FilterPrefix, StringComparison.Ordinal)).ToList();
+        float first = tabs[0].X, last = tabs[^1].X + tabs[^1].Width;
+        var map = DefaultBindings.MapFor(InputContext.Menu, MenuInput.SeatPads);
+
+        shell.Hints = Seat(map, DeviceSide.Pad);
+        var hints = FilterHints(shell, tabs[0]);
+        Assert.Equal(2, hints.Count);
+        Assert.Contains(hints, l => Names(l, ControlKind.Axis, (int)Godot.JoyAxis.TriggerLeft) && l.X < first);
+        Assert.Contains(hints, l => Names(l, ControlKind.Axis, (int)Godot.JoyAxis.TriggerRight) && l.X >= last);
+
+        // The shipped keyboard binds no filter key, so a keyboard seat sees none, and a key it binds shows as words.
+        shell.Hints = Seat(map, DeviceSide.Keyboard);
+        Assert.Empty(FilterHints(shell, tabs[0]));
+        var keyed = map.Clone();
+        keyed.Add(InputAction.MenuNextFilter, new Binding(DeviceId.Keyboard, BindingControl.Key((int)Godot.Key.Period)));
+        shell.Hints = Seat(keyed, DeviceSide.Keyboard);
+        Assert.Contains(FilterHints(shell, tabs[0]), l => l.Text == "." && l.Glyph == null && l.X >= last);
+
+        shell.Hints = Seat(Unbound(map), DeviceSide.Pad);
+        Assert.Empty(FilterHints(shell, tabs[0]));
     }
 
     [Fact]
@@ -1359,6 +1418,72 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AnAmbushedTrip_HoldsTheChartMidRoute_OffersNoPortPage_FliesTheFight_AndContinueTravelArrives()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+
+        // A port this career's raiders strike a trip to, the days passing until one does.
+        Port? Struck() => CareerPorts.All.FirstOrDefault(p => state.Voyage.TripQuote(p.Id).Refusal == null && CareerTravel.Ambushed(state.Seed, state.Day, p,
+            CareerTravel.AmbushChance(state.Tunes.ThreatFloorOf(p.Region), state.Hands.NavigatorAmbushCut, state.Tunes, state.Voyage.HostileGangs)));
+        for (int day = 0; day < 60 && Struck() == null; day++)
+        {
+            state.Jobs.PendingEvent = null;
+            state.AdvanceDays(1);
+        }
+
+        (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        var (from, to, departed) = (state.Voyage.Moored, Struck()!, state.Day);
+        Press(shell, CareerChartPage.PortRowPrefix + PortIndex(to.Id));
+        Press(shell, CareerChartPage.TravelKey);
+
+        // The zeppelin waits where the raiders struck, the rail on the strike's day, and the note offers the fight.
+        var trip = state.Voyage.Held!.Value.Trip;
+        var zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
+        Assert.Equal(a.X + ((b.X - a.X) * CareerChartPage.StrikeShare), zeppelin.X, 3);
+        Assert.Equal(departed + (int)MathF.Round(CareerChartPage.StrikeShare * trip.Days), CareerChartPage.HeldDay(state));
+        Assert.Contains("Under way to " + to.Name, Lines(shell));
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Moored at", StringComparison.Ordinal));
+        Assert.Equal("FIGHT THE RAIDERS", Row(shell, CareerBridgePage.SkipKey).Label);
+        Assert.False(Row(shell, CareerBridgePage.WaitKey).Enabled);
+
+        // No port page: MARKET and AIRCRAFT are closed to a press and to the rail's step, the board and the recruits are empty.
+        Assert.False(Row(shell, OriginalLogbookScreen.TabKey(4)).Enabled || Row(shell, OriginalLogbookScreen.TabKey(5)).Enabled);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.True(shell.Logbook!.StepTab(1));
+        Assert.Equal(OriginalScreen.CareerZeppelin, shell.Screen);
+        shell.Logbook.OpenTab(4);
+        Assert.Equal(OriginalScreen.CareerZeppelin, shell.Screen);
+        Assert.Empty(state.Voyage.Board.Offers);
+        Assert.Empty(state.Voyage.Recruits.Candidates);
+        Press(shell, OriginalLogbookScreen.TabKey(0));
+
+        // The fight flies from there; won, the Chart offers CONTINUE TRAVEL and the zeppelin still waits.
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.NotNull(career.CompleteSortie(state.Jobs.ActiveContract!, new SortieResult { PrimaryMet = true }));
+        shell.Logbook.Sortie.LeaveDebrief();
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal("CONTINUE TRAVEL", Row(shell, CareerBridgePage.SkipKey).Label);
+        Assert.Contains("Under way to " + to.Name, Lines(shell));
+
+        // CONTINUE TRAVEL lands the trip with its days and fuel, and the port's pages open again.
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Null(state.Voyage.Held);
+        Assert.Equal((to, departed + trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Contains("Moored at " + to.Name, Lines(shell));
+        Assert.Contains(CareerWords.Days(trip.Days) + " passed on the way", Lines(shell));
+        Assert.Contains("Fuel paid " + CareerWords.Money(trip.Fuel), Lines(shell));
+        zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        Assert.Equal(b.X, zeppelin.X);
+        Assert.True(Row(shell, OriginalLogbookScreen.TabKey(4)).Enabled && Row(shell, OriginalLogbookScreen.TabKey(5)).Enabled);
+        Assert.NotEmpty(state.Voyage.Board.Offers);
+        Assert.True(career.Open(state.Name));
+        Assert.Null(career.Current!.Voyage.Held);
+    }
+
+    [Fact]
     public void TheStandingOrders_OpenContracts_OnAClickAndOnA()
     {
         var shell = Bridge(out _);
@@ -1649,6 +1774,7 @@ public class OriginalLogbookTests
             Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
             var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
             var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
+            Assert.Equal(CareerContractsContent.JobHead(career.Current!, career.Current!.Jobs.ActiveContract!, career.Weather), lines[1]);
             Assert.Equal(named, lines.Skip(2).Take(named.Count));
             Assert.Equal(objectives, lines.SkipWhile(l => l != "OBJECTIVES").Skip(1).Take(objectives.Length));
             Assert.DoesNotContain(draft.Briefing, l => l.StartsWith("Primary: ", StringComparison.Ordinal) || l.StartsWith("For ", StringComparison.Ordinal) || l.StartsWith("Against ", StringComparison.Ordinal));
@@ -1879,18 +2005,45 @@ public class OriginalLogbookTests
         var mine = draft.Picks[1];
         var pick = draft.Picks[3] with { Pilot = null };
 
-        Assert.Null(draft.SettleGuestPick(1, pick));
+        Func<int, bool> guests = s => s is 1 or 2;
+
+        Assert.Null(draft.SettleGuestPick(1, pick, guests));
         Assert.Equal(spare, draft.Picks[1].Plane);
         var second = draft.Picks[2];
-        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(2, pick));
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(2, pick, guests));
         Assert.Equal(second, draft.Picks[2]);
         Assert.Equal(1, draft.PlaneHolder(2, spare));
 
         // The first guest goes back to its own plane, which frees the spare for the second.
-        Assert.Null(draft.SettleGuestPick(1, mine));
-        Assert.Null(draft.SettleGuestPick(2, pick));
+        Assert.Null(draft.SettleGuestPick(1, mine, guests));
+        Assert.Null(draft.SettleGuestPick(2, pick, guests));
         Assert.Equal(spare, draft.Picks[2].Plane);
-        Assert.Equal("Another seat's pilot", draft.SettleGuestPick(1, draft.Picks[1] with { Pilot = draft.Picks[2].Pilot }));
+        Assert.Equal("Another seat's pilot", draft.SettleGuestPick(1, draft.Picks[1] with { Pilot = draft.Picks[2].Pilot }, guests));
+    }
+
+    [Fact]
+    public void AGuestPickingAnAiWingmansPlane_SwapsTheTwo_AndAPlayersPlaneStaysRefused()
+    {
+        var shell = Armed(out _);
+        var draft = shell.Logbook!.Draft!;
+        Func<int, bool> guests = s => s is 1 or 2;
+        var before = draft.Picks.ToList();
+        var mine = before[1];
+
+        // The captain's plane and the other guest's are refused, and no seat moves.
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(1, mine with { Plane = before[0].Plane }, guests));
+        Assert.Equal("Another seat flies that plane", draft.SettleGuestPick(1, mine with { Plane = before[2].Plane }, guests));
+        Assert.Equal(before, draft.Picks);
+
+        // The hold still checks the swap: a load it cannot fill puts both seats back.
+        var magnesium = Enumerable.Repeat(AmmoKind.Magnesium, mine.Guns.Count).ToArray();
+        Assert.Equal("The hold cannot load that", draft.SettleGuestPick(1, mine with { Plane = before[3].Plane, Guns = magnesium }, guests));
+        Assert.Equal(before, draft.Picks);
+
+        // The AI wingman's plane swaps: it flies the guest's old plane, each seat keeping its pilot.
+        Assert.Null(draft.SettleGuestPick(1, mine with { Plane = before[3].Plane }, guests));
+        Assert.Equal((before[3].Plane, mine.Pilot), (draft.Picks[1].Plane, draft.Picks[1].Pilot));
+        Assert.Equal((mine.Plane, before[3].Pilot), (draft.Picks[3].Plane, draft.Picks[3].Pilot));
     }
 
     [Fact]
@@ -1935,6 +2088,137 @@ public class OriginalLogbookTests
         Press(shell, CareerSortieFlightCheck.ReadyKey);
         Assert.True(door.CoopReady);
         Assert.Equal("CANCEL READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
+    }
+
+    // #482: a guest picks another AI wingman's seat on its flight check, the host's roster shows it there and the launch seats
+    // it there. Two guests asking for one seat at once leave it to the first, and the host's own pick overrides a guest's.
+    [Fact]
+    public void ACareerCoopGuest_PicksAnAiWingmansSeat_TheHostSeesItAndCanMoveIt_AndTwoGuestsCannotShareOne()
+    {
+        var shell = Checked(out var career);
+        var lucy = Shell(out _, out _);
+        var nat = Shell(out _, out _);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(3, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var lucyDoor = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]) { Identity = { PlayerName = "Lucy" } };
+        var natDoor = new NetPlayFeature((_, _, _) => mesh[2], (_, _) => mesh[2]) { Identity = { PlayerName = "Nat" } };
+        shell.StandInNetDoor(host);
+        lucy.StandInNetDoor(lucyDoor);
+        nat.StandInNetDoor(natDoor);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                lucy.StepNet(0.0);
+                nat.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            Press(shell, CareerSortieFlightCheck.CoopKey);
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            lucyDoor.OpenJoin();
+            Run(40);
+            natDoor.OpenJoin();
+            Run(40);
+            Assert.True(lucy.Logbook!.OpenGuest() && nat.Logbook!.OpenGuest());
+            Run(10);
+            var sortie = shell.Logbook!.Sortie;
+            int lucySlot = sortie.Guests[0].Slot, natSlot = sortie.Guests[1].Slot;
+            Press(lucy, CareerSortieBriefing.FlightCheckKey);
+            Press(nat, CareerSortieBriefing.FlightCheckKey);
+            Assert.Equal(OriginalScreen.CareerFlightCheck, lucy.Screen);
+
+            // Unplaced, Lucy flies the first wingman's seat and Nat the second. Lucy's roster offers the third seat alone:
+            // not the captain's, not Nat's, and her own lifts its pilot list as before.
+            Assert.Equal(1, lucy.Logbook.Sortie.OwnSeat);
+            Assert.Equal(new[] { false, true, false, true }, Enumerable.Range(0, 4).Select(s => Row(lucy, CareerSortieFlightCheck.PilotKeyPrefix + s).Enabled));
+            Assert.True(lucy.Logbook.Sortie.TakesSeat(3) && !lucy.Logbook.Sortie.TakesSeat(2) && !lucy.Logbook.Sortie.TakesSeat(0));
+
+            // Her press on the third seat reaches the host: its roster names her there, with that seat's pilot and plane.
+            var third = career.Current!.Hands.Crew.First(c => c.Id == shell.Logbook.Draft!.Picks[3].Pilot).Name;
+            Press(lucy, CareerSortieFlightCheck.PilotKeyPrefix + "3");
+            Run(10);
+            string lucyName = CareerSortieHost.GuestName(sortie.Guests[0]);
+            Assert.Equal(lucySlot, sortie.GuestAt(3)?.Slot);
+            Assert.Equal(lucyName, Row(shell, CareerSortieFlightCheck.PilotKeyPrefix + "3").Label);
+            var shown = Lines(shell);
+            Assert.Equal("Not ready", shown[shown.IndexOf(third) + 1]);
+            Assert.Equal(3, lucy.Logbook.Sortie.OwnSeat);
+            Assert.Equal(lucyName, Row(nat, CareerSortieFlightCheck.PilotKeyPrefix + "3").Label);
+
+            // The host opens the sortie afresh: her ask was for the one before, so she is unplaced again until she asks anew.
+            var before = shell.Logbook.Draft;
+            shell.Logbook.OpenTab(1);
+            Run(10);
+            Press(shell, CareerContractsPage.FlyKey);
+            Press(shell, CareerSortieBriefing.FlightCheckKey);
+            Run(10);
+            Press(lucy, CareerSortieBriefing.FlightCheckKey);
+            Press(nat, CareerSortieBriefing.FlightCheckKey);
+            Assert.NotSame(before, shell.Logbook.Draft);
+            Assert.Equal(OriginalScreen.CareerFlightCheck, lucy.Screen);
+            Assert.Null(sortie.GuestAt(3));
+            Assert.Equal(lucySlot, sortie.GuestAt(1)?.Slot);
+            Assert.Equal(1, lucy.Logbook.Sortie.OwnSeat);
+            Press(lucy, CareerSortieFlightCheck.PilotKeyPrefix + "3");
+            Run(10);
+            Assert.Equal(lucySlot, sortie.GuestAt(3)?.Slot);
+            Assert.Equal(3, lucy.Logbook.Sortie.OwnSeat);
+
+            // Nat keeps the second seat; the first is free now. Both ask for it in one frame: Lucy joined first and takes it,
+            // Nat is refused and keeps his seat.
+            Assert.Equal(natSlot, sortie.GuestAt(2)?.Slot);
+            Assert.True(lucy.Logbook.Sortie.TakesSeat(1) && nat.Logbook.Sortie.TakesSeat(1));
+            Press(lucy, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+            Press(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+            Run(10);
+            Assert.Equal(lucySlot, sortie.GuestAt(1)?.Slot);
+            Assert.Equal(natSlot, sortie.GuestAt(2)?.Slot);
+            Assert.Equal(2, nat.Logbook.Sortie.OwnSeat);
+            Assert.Equal("a guest already flies it", nat.Logbook.Sortie.GuestState(2)?.Refusal);
+            Assert.False(Row(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1").Enabled);
+
+            // The host moves Lucy back to the third seat, its pilot list's pick; her standing ask does not undo it.
+            Assert.True(sortie.SeatGuest(3, lucySlot));
+            Run(10);
+            Assert.Equal(lucySlot, sortie.GuestAt(3)?.Slot);
+            Assert.Equal(3, lucy.Logbook.Sortie.OwnSeat);
+
+            // Nat now takes the first seat by his own pick, and the launch seats both guests where the roster shows them.
+            Press(nat, CareerSortieFlightCheck.PilotKeyPrefix + "1");
+            Run(10);
+            Assert.Equal(1, nat.Logbook.Sortie.OwnSeat);
+
+            // Nat's plane list greys the captain's plane and Lucy's but offers the AI wingman's on the second seat. His pick
+            // swaps the two on the host: the wingman flies Nat's old plane, and each seat keeps its pilot.
+            var picks = shell.Logbook.Draft!.Picks.ToList();
+            Press(nat, CareerSortieFlightCheck.PlaneKey(1));
+            Assert.Equal(new[] { false, false, true }, new[] { 0, 3, 2 }.Select(s => Row(nat, Pick(picks[s].Plane)).Enabled));
+            Press(nat, Pick(picks[2].Plane));
+            Run(10);
+            var swapped = shell.Logbook.Draft!.Picks;
+            Assert.Equal((picks[2].Plane, picks[1].Pilot), (swapped[1].Plane, swapped[1].Pilot));
+            Assert.Equal((picks[1].Plane, picks[2].Pilot), (swapped[2].Plane, swapped[2].Pilot));
+            Assert.Null(nat.Logbook.Sortie.GuestState(1)?.Refusal);
+            Assert.Equal(picks[2].Plane, nat.Logbook.Draft!.Picks[1].Plane);
+            Press(lucy, CareerSortieFlightCheck.ReadyKey);
+            Press(nat, CareerSortieFlightCheck.ReadyKey);
+            Run(10);
+            var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortieFlightCheck.LaunchKey));
+            Assert.Equal(new[] { 3, 1 }, exit.GuestSeats);
+        }
+        finally
+        {
+            natDoor.Discard();
+            lucyDoor.Discard();
+            host.Discard();
+        }
     }
 
     [Fact]
@@ -2519,6 +2803,44 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheChitsRearm_ShowsItsCost_BuysWhatTheKeptLoadsLack_ThenGreys_AndIsRefusedWhileTheTripIsHeld()
+    {
+        var ap = new AmmoLine(2, AmmoKind.ArmourPiercing);
+        var shell = Armed(out var career, s =>
+        {
+            foreach (var plane in s.Planes)
+            {
+                plane.GunAmmo[1] = AmmoKind.ArmourPiercing;
+            }
+
+            s.Voyage.Shelf.Restore(new[] { new System.Collections.Generic.KeyValuePair<AmmoLine, int>(ap, 3 * PortShelf.RoundsPerPackage(2)) },
+                Array.Empty<System.Collections.Generic.KeyValuePair<string, int>>());
+        });
+        var state = career.Current!;
+        var draft = shell.Logbook!.Draft!;
+        Press(shell, CareerSortieFlightCheck.LoadKey(1));
+
+        // The kept armour-piercing flies slug for want of stock; one package covers every seat's .50.
+        Assert.Equal(AmmoKind.Slug, draft.Picks[1].Guns[1]);
+        var rearm = Row(shell, CareerSortieFlightCheck.RearmKey);
+        Assert.Equal(("REARM " + CareerWords.Money(state.Market.PackageBuyPrice(ap)), true), (rearm.Label, rearm.Enabled));
+
+        // Raiders holding the trip close the market: REARM greys with the refusal on the chit's foot.
+        state.Voyage.Held = (state.Voyage.Moored, new Trip(2, 10, null, Ambush: true));
+        shell.Step(new MenuCommands());
+        Assert.False(Row(shell, CareerSortieFlightCheck.RearmKey).Enabled);
+        Assert.Contains(state.Market.RearmRefusal!, Lines(shell));
+        state.Voyage.Held = null;
+        shell.Step(new MenuCommands());
+
+        Press(shell, CareerSortieFlightCheck.RearmKey);
+        Assert.Equal(PortShelf.RoundsPerPackage(2), state.Hold.RoundsOf(ap));
+        Assert.All(draft.Picks.Where((p, seat) => seat == 0 || p.Pilot != null), p => Assert.Equal(AmmoKind.ArmourPiercing, p.Guns[1]));
+        rearm = Row(shell, CareerSortieFlightCheck.RearmKey);
+        Assert.Equal(("REARM", false), (rearm.Label, rearm.Enabled));
+    }
+
+    [Fact]
     public void TheDebrief_StampsEachObjectivesPin_AndPencilsTheWrecksAndTheAmbushWhereTheyCameDown()
     {
         var (shell, map) = Debriefed(out _, result =>
@@ -2721,6 +3043,76 @@ public class OriginalLogbookTests
         }
 
         Assert.NotNull(career.Current!.Legends.Running ?? (running ? null : career.Current.Legends.Warned));
+    }
+
+    // #474: the briefing step plays a Legends mission's original briefing on the campaign briefing's own timeline. Arriving
+    // starts the reveal and asks for the mission's narration. A twin campaign briefing run on the same frames stands at the
+    // same beat. The reveal ends on the end state the later steps show. REPLAY and the contents binding start both over;
+    // the flight check reads no narration, and coming back plays it afresh.
+    [GameFilesFact(AlsoExtracted = true)]
+    public void ALegendsBriefing_PlaysTheCampaignsRevealAndNarration_ReplaysAndStopsOffThePage()
+    {
+        var data = LegendsData(sounds: true);
+        var shell = Shell(out _, out _, data: data);
+        var logbook = shell.Logbook!;
+        Assert.True(logbook.Pose(CareerPoseAid.Aid + ":legends-briefing"));
+        var story = logbook.Draft!.Story!;
+        var playing = Assert.IsType<CampaignBriefing>(story.Playing);
+        var twin = CampaignBriefing.Load(data, data.Messages, data.Sounds, story.Mission.Seq)!;
+        Assert.Equal(twin.NarrationWav, playing.NarrationWav);
+        Assert.NotEqual(string.Empty, playing.NarrationWav);
+        Assert.Contains(shell.Rows, r => r.Key == CareerSortieBriefing.ReplayKey);
+
+        Assert.True(logbook.AdvanceBriefing(0.05));
+        int starts = logbook.NarrationStarts;
+        Assert.True(starts > 0);
+        Assert.Equal(playing.NarrationWav, logbook.NarrationWav);
+        Assert.Equal(0d, playing.Reveal!.Clock);
+        Assert.True(UI.Campaign.LegendsBriefing.Frame(playing.Reveal).Pictures.Count < story.Pictures.Count);
+        Assert.DoesNotContain(Text(shell.Compose()), l => l.Contains(story.Objectives[0], StringComparison.Ordinal));
+
+        for (int frame = 0; frame < 4000 && !twin.Complete; frame++)
+        {
+            logbook.AdvanceBriefing(0.05);
+            twin.Advance(0.05);
+            Assert.Equal((twin.Reveal!.Clock, twin.Reveal.Elements.Count, twin.Reveal.BlockedOnMarker),
+                (playing.Reveal.Clock, playing.Reveal.Elements.Count, playing.Reveal.BlockedOnMarker));
+        }
+
+        Assert.True(twin.Complete);
+        Assert.False(logbook.AdvanceBriefing(0.05));
+        Assert.Equal(story.Pictures.Count, UI.Campaign.LegendsBriefing.Frame(playing.Reveal).Pictures.Count);
+        Assert.Contains(Text(shell.Compose()), l => l.Contains(story.Objectives[^1], StringComparison.Ordinal));
+
+        Press(shell, CareerSortieBriefing.ReplayKey);
+        Assert.Equal((0d, starts + 1), (playing.Reveal.Clock, logbook.NarrationStarts));
+        logbook.AdvanceBriefing(1.0);
+        shell.Step(new MenuCommands { Contents = true });
+        Assert.Equal((0d, starts + 2), (playing.Reveal.Clock, logbook.NarrationStarts));
+
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.False(logbook.AdvanceBriefing(0.05));
+        Assert.Equal((0, string.Empty), (logbook.NarrationStarts, logbook.NarrationWav));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        logbook.AdvanceBriefing(1.0);
+        Assert.Equal((0d, starts + 3), (playing.Reveal.Clock, logbook.NarrationStarts));
+    }
+
+    // #474: without the narration wav a Legends briefing has no cue points to time its reveal. It keeps the end state and
+    // offers no REPLAY.
+    [ExtractedDataFact]
+    public void ALegendsBriefingWithoutItsNarration_ShowsTheEndState()
+    {
+        var shell = Shell(out _, out _, data: LegendsData(sounds: false));
+        var logbook = shell.Logbook!;
+        Assert.True(logbook.Pose(CareerPoseAid.Aid + ":legends-briefing"));
+        var story = logbook.Draft!.Story!;
+        Assert.Null(story.Playing);
+        Assert.NotEmpty(story.Pictures);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerSortieBriefing.ReplayKey);
+        Assert.False(logbook.AdvanceBriefing(0.05));
+        Assert.Equal(0, logbook.NarrationStarts);
     }
 
     // C22 over C23's seams: a co-op host's act launches its guest in a spare with the wire and the page's order. The guest
@@ -3467,6 +3859,36 @@ public class OriginalLogbookTests
         Press(shell, CareerRefitPage.PaintKey(8));
         Press(shell, CareerRefitPage.ItemKey(41));
         Assert.True(Row(shell, CareerRefitPage.GangKey).Enabled);
+    }
+
+    [Fact]
+    public void APaintPick_KeepsTheBlueprintsTopView_EveryFrameComposingTheSettledPagesLayers()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var plane = career.Current!.Planes[0];
+        HoldBlueprint(plane);
+        shell.Logbook!.ShowBlueprint(0);
+        Press(shell, CareerRefitPage.SlotKey(CareerRefitBlueprint.PaintSlot));
+        int settled = shell.Compose().Overlays.Count;
+
+        // Each frame keeps the top view's page and the settled page's count, with no condition report on the paper.
+        void Frame(string step)
+        {
+            var board = shell.Compose();
+            Assert.True(settled == board.Overlays.Count, step);
+            Assert.True(board.Overlays.Count(o => o.Linear) == 1, step);
+            Assert.True(!board.Overlays.SelectMany(o => o.Lines).Any(l => l.X == CareerRefitBlueprint.Drawing.X + 20f && l.Y == CareerRefitBlueprint.Drawing.Y + 20f), step);
+        }
+
+        int lastSwatch = HangarPaintTables.Default.Swatches.Count - 1;
+        foreach (var (control, item) in new[] { (0, 1), (1, lastSwatch), (4, 2), (8, 40) })
+        {
+            Press(shell, CareerRefitPage.PaintKey(control));
+            Press(shell, CareerRefitPage.ItemKey(item));
+            Frame($"box {control}, item {item}");
+            shell.Step(new MenuCommands { MoveX = 1 });
+            Frame($"box {control} stepped");
+        }
     }
 
     [Fact]
@@ -5682,6 +6104,36 @@ public class OriginalLogbookTests
         return shell.Rows.ToList().FindIndex(r => r.X == lit[0].X && r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
     }
 
+    // A first seat on `side` over `map`, naming that side's binding alone, as the presentation hands it to the shell.
+    private static Func<string, InputAction, ControlLine> Seat(ActionMap map, DeviceSide side) =>
+        (template, action) => ControlLine.For(template, map, action, side, readsKeyboard: true, otherSide: false);
+
+    // The map with the tab and filter commands bound to nothing.
+    private static ActionMap Unbound(ActionMap map)
+    {
+        var bare = map.Clone();
+        foreach (var action in new[] { InputAction.MenuPreviousTab, InputAction.MenuNextTab, InputAction.MenuPreviousFilter, InputAction.MenuNextFilter })
+        {
+            bare.Clear(action);
+        }
+
+        return bare;
+    }
+
+    private static bool Names(BoardLine line, ControlKind kind, int index) => line.Glyph is { } glyph && glyph.Kind == kind && glyph.Index == index;
+
+    // The rail's control hints: a glyph on the rail, or the shipped keys' words.
+    private static System.Collections.Generic.List<BoardLine> RailHints(OriginalShell shell) =>
+        shell.Compose().Lines.Where(l => l.Y < CareerLogbookChrome.RailHeight && (l.Glyph != null || l.Text is "Pageup" or "Pagedown")).ToList();
+
+    // The control hints level with the Market's filter tabs, the period bound by the test included.
+    private static System.Collections.Generic.List<BoardLine> FilterHints(OriginalShell shell, OriginalRow tab)
+    {
+        var board = shell.Compose();
+        return board.Lines.Concat(board.Overlays.SelectMany(o => o.Lines))
+            .Where(l => l.Y > tab.Y - 10f && l.Y < tab.Y + tab.Height && (l.Glyph != null || l.Text == ".")).ToList();
+    }
+
     private static OriginalShell Bridge(
         out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null, Func<StockLoadouts?>? stock = null)
     {
@@ -5712,7 +6164,7 @@ public class OriginalLogbookTests
 
     private static OriginalShell Shell(
         out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null,
-        Func<StockLoadouts?>? stock = null)
+        Func<StockLoadouts?>? stock = null, Spec.GameData? data = null)
     {
         store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         var saves = store;
@@ -5721,10 +6173,18 @@ public class OriginalLogbookTests
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
         return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
-            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career);
+            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career, data: data);
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    // The extraction's readers, with the install's sound archive where `sounds` asks, as the campaign briefing's tests read them.
+    private static Spec.GameData LegendsData(bool sounds) => TestZrdr.Readers(new Spec.GameData
+    {
+        Messages = TestExtracted.Data(TestData.DataRoot).Messages,
+        Rimage = TestExtracted.Rimage(TestData.DataRoot),
+        Sounds = sounds ? CSVM.Mech3.SoundZbd.Load(GameFilesData.Source, Spec.GameData.SoundsPath) : null,
+    });
 
     // The heading on the roster's open log's left page: the picked gang's name.
     private static string OpenLogHeading(OriginalShell shell)

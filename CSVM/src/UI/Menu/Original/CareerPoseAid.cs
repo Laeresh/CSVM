@@ -201,6 +201,21 @@ internal sealed class CareerPoseAid
                 state.Jobs.Accept(told.Id, new Negotiation(1, 1, 0));
                 _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
                 break;
+            case "briefing-raid":
+            case "briefing-crossing":
+            case "briefing-overland":
+                // #468/#508: raiders at the mooring, met on the crossing to Hollywood, or over the plains on the trip to Sky Haven.
+                var (raided, raid) = page switch
+                {
+                    "briefing-crossing" => (CareerPorts.Of("hollywood")!, DefenceKind.Crossing),
+                    "briefing-overland" => (CareerPorts.Of("sky-haven")!, DefenceKind.Overland),
+                    _ => (state.Voyage.Moored, DefenceKind.Ambush),
+                };
+                state.Voyage.MoorAt(raided.Id);
+                (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (raided, raid);
+                state.Jobs.TakeDefence();
+                Godot.Callable.From(() => _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data))).CallDeferred();
+                break;
             case "briefing":
             case DesertBriefing:
             case CoastBriefing:

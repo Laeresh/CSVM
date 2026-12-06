@@ -10,7 +10,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Aircraft tab, the port's planes as a spread. BUY and SELL are paper tabs along the spread's top, as the
 /// Market's are. BUY lists the shelf's airframes, SELL the found planes marked PRIZE and the gang's planes
-/// (<see cref="CareerPortContent.AircraftLines"/>). The right page is the pick's sheet with BUY, SELL, or a prize's SELL and
+/// (<see cref="CareerPortContent.AircraftLines"/>); BUY's heading line carries the port's <see cref="Market.PlaneMarkup"/>. The right page is the pick's sheet with BUY, SELL, or a prize's SELL and
 /// KEEP. A KEEP on a full deck lays the port page's question over it. Every plaque keeps <see cref="CareerPortPage"/>'s key.
 /// </summary>
 internal sealed class CareerAircraftSpread : CareerLogbookPage
@@ -205,6 +205,14 @@ internal sealed class CareerAircraftSpread : CareerLogbookPage
         float left = TextX(right: false), right = TextX(right: true);
         var lines = Lines(state);
         ComposeHeading(layers, _sell ? "THE DECK" : "AIRCRAFT ON OFFER", right: false);
+
+        // The count's place on the heading line: a week's few airframes never fill BUY's table, so the two never meet.
+        if (!_sell)
+        {
+            layers.Lines.Add(new BoardLine("Markup " + Index(state.Market.PlaneMarkup) + " %", left, HeadingTop + 6f, TextWidth, DetailSize, BoardInk.Row,
+                Justify: BoardJustify.Right, Colour: Faded));
+        }
+
         _table.ComposeCount(layers, lines.Count, RowPitch);
         _table.ComposeBar(layers, lines.Count, RowPitch);
         ComposeCells(layers, new[] { _sell ? string.Empty : "Shelf", "Plane", "Price" }, left, BodyTop, Faded, bold: true);

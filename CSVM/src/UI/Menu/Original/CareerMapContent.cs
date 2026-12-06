@@ -55,13 +55,14 @@ internal static class CareerMapContent
         return lines;
     }
 
-    /// <summary>The status lines above TRAVEL, the first drawn bold: the mooring, then the last trip's days and fuel. The
-    /// raiders' line follows while a base defence is pending.</summary>
+    /// <summary>The status lines above TRAVEL, the first drawn bold: the mooring, then the last trip's days and fuel. A held
+    /// trip is under way to its port instead, with no days told yet. The raiders' line follows while a base defence is pending.</summary>
     public static List<string> StatusLines(CareerState state, Trip? trip)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var lines = new List<string> { "Moored at " + state.Voyage.Moored.Name };
-        if (trip is { } made)
+        bool held = state.Voyage.Held != null;
+        var lines = new List<string> { (held ? "Under way to " : "Moored at ") + state.Voyage.Moored.Name };
+        if (trip is { } made && !held)
         {
             lines.Add(Days(made.Days) + " passed on the way");
             lines.Add("Fuel paid " + Money(made.Fuel));

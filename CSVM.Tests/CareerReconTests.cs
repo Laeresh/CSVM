@@ -27,7 +27,8 @@ public class CareerReconTests
     [Fact]
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default;
+        // No gang's hire, which a recon's job would otherwise forgo.
+        var tunes = CareerTunes.Default with { PirateEmployerChance = 0 };
         var before = tunes with { ReconChance = 0 };
         int hostable = 0, recon = 0;
         foreach (var port in CareerPorts.All)
@@ -247,30 +248,56 @@ public class CareerReconTests
     }
 
     [ExtractedDataFact]
-    public void TheReconSeed_FliesTwoCheckpointsOnHawaii_FarFromTheMooring()
+    public void TheReconSeed_FliesThreeCheckpointsOnHawaii_OutOfTheMooringsLeaveRing()
     {
         var harvested = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json"))
             .OnLand("C3", CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
         var offer = ContractBoard.FirstOffer(ReconSeed);
         var spec = CareerSorties.Generate("C3", offer, harvested, 1)!;
         Assert.Equal(("C3", JobType.Recon, 2), (offer.Chapter, offer.Job, offer.Threat));
-        Assert.Null(spec.Zeppelin);
-        Assert.Equal(2, spec.Waypoints.Count);
-        Assert.Equal(new[] { (2, 2), (2, 2) }, Enumerable.Range(0, 2).Select(k =>
+        var hull = Assert.NotNull(spec.Zeppelin).Position;
+        var tunes = CareerTunes.Default;
+        Assert.All(spec.Waypoints, p => Assert.True(new Vector2(p.X - hull.X, p.Z - hull.Z).Length() >= tunes.ReconLeave + tunes.CheckpointRadius, $"checkpoint {p} near the hull at {hull}"));
+        Assert.Equal(3, spec.Waypoints.Count);
+        Assert.Equal(new[] { (2, 2), (1, 1), (1, 1) }, Enumerable.Range(0, 3).Select(k =>
             (spec.Targets.Count(t => t.Site == k), spec.Enemies.Count(e => e.Wave == EnemyWave.Initial && e.Leg == k))));
+    }
+
+    [Fact]
+    public void ARecon_KeepsEveryCheckpointOutOfTheMooringsLeaveRing()
+    {
+        var tunes = CareerTunes.Default;
+        // The mooring in the grid's middle, where a draw without the ring would land checkpoints.
+        var mooring = new Vector3(3600f, 400f, -3600f);
+        var catalogue = Grid(new ZeppelinSite(mooring, 0f, "zep", "piratezep", "M01"));
+        Assert.Equal(mooring, catalogue.Mooring?.Position);
+        int generated = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            if (MissionGenerator.Generate(Contract(3, seed), catalogue, 1) is not { } spec)
+            {
+                continue;
+            }
+
+            generated++;
+            Assert.All(spec.Waypoints, p =>
+                Assert.True(new Vector2(p.X - mooring.X, p.Z - mooring.Z).Length() >= tunes.ReconLeave + tunes.CheckpointRadius, $"seed {seed}: checkpoint {p}"));
+        }
+
+        Assert.True(generated > 0, "no seed hosts a recon on the grid");
     }
 
     private static Contract Contract(int threat, ulong seed) =>
         new(1, JobType.Recon, EmployerKind.Militia, threat, 1000, 0, 5, seed);
 
     // Ten nets of ten points on an 800 m grid at 400 m altitude, 7.2 km square, as MissionGeneratorTests'.
-    private static SiteCatalogue Grid() => SiteCatalogue.Build(Enumerable.Range(0, 10).Select(n => new AiNet
+    private static SiteCatalogue Grid(params ZeppelinSite[] zeppelins) => SiteCatalogue.Build(Enumerable.Range(0, 10).Select(n => new AiNet
     {
         Id = n + 1,
         Name = $"Grid{n}",
         Nodes = Enumerable.Range(0, 10).Select(i => new AiNetNode(new Vector3(i * 800f, 400f, n * -800f), new float[0])).ToList(),
         Edges = Enumerable.Range(0, 9).Select(i => (i, i + 1)).ToList(),
-    }), new SpawnPoint[0], new ZeppelinSite[0]);
+    }), new SpawnPoint[0], zeppelins);
 
     private static Vector3 Flat(Vector3 v) => v with { Y = 0f };
 }

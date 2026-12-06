@@ -33,6 +33,10 @@ internal sealed class CareerChartPage : CareerLogbookPage
     internal const float ColumnY = 392f;
     internal const float ColumnWidth = 160f;
 
+    /// <summary>TUNE. How far along its route a held trip's raiders strike (#501). The trip was settled at departure, so only
+    /// the chart and the rail's day read it. Orchestrator default, open to the user.</summary>
+    internal const float StrikeShare = 0.5f;
+
     /// <summary>The note of coming events as a row, which opens the Timeline.</summary>
     internal const string ComingKey = "LB_COMING";
 
@@ -84,9 +88,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     private int? _pick;
     private Trip? _trip;
 
-    // The voyage TRAVEL last made, which the zeppelin glides along on the clock, with its first day and its days. Then whether
-    // the event it rolled waits for the landing.
-    private (Port From, Port To, int Day, int Days)? _voyage;
+    // The voyage TRAVEL or CONTINUE TRAVEL last made, which the zeppelin glides along on the clock, with its first day and its days.
+    // It glides between two shares of the route. Then whether the event it rolled waits for the landing.
+    private (Port From, Port To, int Day, int Days, float Start, float End)? _voyage;
     private bool _eventWaits;
 
     /// <summary>The Chart of <paramref name="router"/>'s.</summary>
@@ -130,10 +134,10 @@ internal sealed class CareerChartPage : CareerLogbookPage
     /// <summary>The day the rail shows while a voyage glides, counting up from its first day; null when none glides.</summary>
     internal int? Day => Glide is { } p && _voyage is { } voyage ? voyage.Day + (int)MathF.Round(p * voyage.Days) : null;
 
-    // How far the zeppelin has glided on its voyage, eased, or null when none glides.
+    // How far along its route the zeppelin has glided, eased between the voyage's shares, or null when none glides.
     private float? Glide => _voyage is { } voyage
-        && Chrome.Motion.Progress(LogbookArrival.Voyage, 0d, LogbookMotion.VoyageTime(CareerTravel.Km(voyage.From, voyage.To))) is var p && p < 1f
-        ? LogbookMotion.EaseInOut(p) : null;
+        && Chrome.Motion.Progress(LogbookArrival.Voyage, 0d, LogbookMotion.VoyageTime(CareerTravel.Km(voyage.From, voyage.To)) * (voyage.End - voyage.Start)) is var p && p < 1f
+        ? voyage.Start + ((voyage.End - voyage.Start) * LogbookMotion.EaseInOut(p)) : null;
 
     /// <summary>Where a port's tag body stands: left of the pin and below it, else right-below, left-above or
     /// right-above. The first spot on the chart that covers no other pin and no furniture wins.</summary>
@@ -245,12 +249,12 @@ internal sealed class CareerChartPage : CareerLogbookPage
         {
             case CareerChartPage.TravelKey when _pick is { } destination:
                 // A trip made drops the pick, so the moored note tells of it. The career moors at once while the zeppelin
-                // glides there on the chart. The event the trip or the arrival rolled waits for the landing.
+                // glides there on the chart, or to where raiders hold it. The event the trip or the arrival rolled waits for the landing.
                 var (from, day) = (Career.Current!.Voyage.Moored, Career.Current.Day);
                 if (Career.Travel(CareerPorts.All[destination].Id) is { Refusal: null } trip)
                 {
                     (_trip, _pick) = (trip, null);
-                    _voyage = (from, Career.Current.Voyage.Moored, day, Career.Current.Day - day);
+                    _voyage = (from, Career.Current.Voyage.Moored, day, Career.Current.Day - day, 0f, Career.Current.Voyage.Held != null ? StrikeShare : 1f);
                     Chrome.Motion.Arrive(LogbookArrival.Voyage);
                     _eventWaits = true;
                     Settle();
@@ -267,8 +271,18 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerContracts));
                 break;
             default:
+                var held = Career.Current?.Voyage.Held;
                 _trip = null;
                 Router.Bridge.Activate(row);
+
+                // CONTINUE TRAVEL glides the held zeppelin on from the strike, and the moored note then tells of the whole trip.
+                if (held is { } h && Career.Current is { Voyage.Held: null } state)
+                {
+                    _trip = h.Trip;
+                    _voyage = (h.From, state.Voyage.Moored, state.Day - h.Trip.Days, h.Trip.Days, StrikeShare, 1f);
+                    Chrome.Motion.Arrive(LogbookArrival.Voyage);
+                }
+
                 break;
         }
     }
@@ -289,17 +303,11 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
-        // On a voyage the zeppelin glides nose first from its last port to the new one, which stands ringed at the route's end.
-        if (Glide is { } p && _voyage is { } voyage)
+        if (!ComposeLeg(table, state))
         {
-            var (from, to) = (CareerChartPage.Sheets.Lifted(voyage.From), CareerChartPage.Sheets.Lifted(voyage.To));
-            CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, voyage.To, 0f, null, Chrome.Motion.March,
-                (from.X + ((to.X - from.X) * p), from.Y + ((to.Y - from.Y) * p)), MapSheets.Course(from, to));
-            return;
+            CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
+                Chrome.Motion.Bob, Chrome.Motion.Pulse, Chrome.Motion.March);
         }
-
-        CareerChartPage.Sheets.Compose(table, Career.Nations, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
-            Chrome.Motion.Bob, Chrome.Motion.Pulse, Chrome.Motion.March);
     }
 
     /// <summary>The paper over the map: the telegram, the notes, the stopwatches, the moored note and the
@@ -387,6 +395,11 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
     }
 
+    /// <summary>The day the rail shows while raiders hold a trip (#501): the strike's, without the days still to fly. A fight
+    /// since adds its days. Null with no trip held.</summary>
+    internal static int? HeldDay(CareerState? state) => state?.Voyage.Held is { } held
+        ? state.Day - held.Trip.Days + (int)MathF.Round(StrikeShare * held.Trip.Days) : null;
+
     /// <summary>The port a pad press from port <paramref name="from"/> walks to: the nearest by its pin, the distance across
     /// the press counting double. A pin further across than twice its way along takes none. Null where no port lies that way.</summary>
     internal static int? Toward(int from, int moveX, int moveY)
@@ -434,7 +447,11 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
-        CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, Chrome.Motion.Bob);
+        if (!ComposeLeg(layers, state))
+        {
+            CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, Chrome.Motion.Bob);
+        }
+
         ComposePaper(state, null, Array.Empty<OriginalRow>(), -1, layers);
         if (Chrome.Motion.Flying(LogbookArrival.Open) != null)
         {
@@ -579,6 +596,24 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
             layers.AddPage(tag, 0f);
         }
+    }
+
+    // The map with the zeppelin on a route, false with it moored. On a voyage it glides nose first from its last port to the new
+    // one, which stands ringed at the route's end. A held trip's zeppelin waits where its raiders struck.
+    private bool ComposeLeg(BoardLayers layers, CareerState state)
+    {
+        (Port From, Port To, float Share)? leg = Glide is { } p && _voyage is { } voyage ? (voyage.From, voyage.To, p)
+            : state.Voyage.Held is { } held ? (held.From, state.Voyage.Moored, StrikeShare)
+            : null;
+        if (leg is not { } at)
+        {
+            return false;
+        }
+
+        var (from, to) = (CareerChartPage.Sheets.Lifted(at.From), CareerChartPage.Sheets.Lifted(at.To));
+        CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, at.To, 0f, null, Chrome.Motion.March,
+            (from.X + ((to.X - from.X) * at.Share), from.Y + ((to.Y - from.Y) * at.Share)), MapSheets.Course(from, to));
+        return true;
     }
 
     // Closes the open pin, the cursor on its port; false with none open.
