@@ -210,8 +210,8 @@ that a `--det` run reads none unless the flag names one), over `PackIndex.cs`. A
 keys by its file name's stem alone, so it replaces the original WAV of that name from any folder,
 and `Sniff` reads the container from the bytes. A pack's top-level `enhanced_sound.json` is the
 override, the last pack's winning, and `OverridePath` is null when it sits in a zip. Only
-`Mech3/SoundArchive.cs` (`Find`, under Enhanced Sound) and `Flight/Audio/EnhancedSoundTuning.cs`
-(`Reload`, `WithPack`) read it. Engine-free. Coverage: `CSVM.Tests/HdSoundsTests.cs`.
+`Mech3/SoundArchive.cs` (`Find`, under Enhanced Sound), `Mech3/SoundDefs.cs` (`EnhancedBlocks`, its
+volume, range and swap blocks) and `Flight/Audio/EnhancedSoundTuning.cs` (`Reload`, `WithPack`) read it. Engine-free. Coverage: `CSVM.Tests/HdSoundsTests.cs`.
 
 ## src/Extraction/Subtitles.cs
 The subtitle table in `<dataRoot>/Subtitles` (`subtitles`; a `--det` run reads none): every

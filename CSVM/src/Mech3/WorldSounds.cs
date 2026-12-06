@@ -40,11 +40,6 @@ public sealed partial class WorldSounds : Node3D
     /// reads this to find the channel rather than being handed a second reference.</summary>
     public MissionRadio? Radio;
 
-    /// <summary>Remake-only, Enhanced Sound alone: the Spruce Goose's engine emitter plays the
-    /// shipped <c>snd_spruce_loop</c> in place of the zeppelin engine its data names. The original
-    /// never binds that loop (docs/formats/sounds.md).</summary>
-    internal const string GooseHost = "sprucegoose", GooseAuthored = "snd_zepengine", GooseLoop = "snd_spruce_loop";
-
     private const float OneShotGrace = 0.5f; // s before a non-playing one-shot is swept
     // A StringName, read every frame per emitter: a string literal here would convert per call.
     private static readonly StringName PlayedMeta = "csky_played";
@@ -59,9 +54,11 @@ public sealed partial class WorldSounds : Node3D
     // is mistaken for finished. FlushOneShots frees them for a harness that pumps no frames.
     private readonly List<OneShot> _oneShots = new();
 
+    // enhanced_sound.json's swap block, Enhanced Sound alone: host gamez node to (named, played).
     // Read once, like every stream this world holds from its build: a mid-flight mode switch
     // reaches the emitters from the next flight.
-    private readonly bool _enhanced = SoundModeSetting.EnhancedOn;
+    private readonly Dictionary<string, Dictionary<string, string>> _swaps =
+        SoundModeSetting.EnhancedOn ? SoundDefs.EnhancedBlocks().Swaps : new();
 
     private float _logClock;
     private Func<IReadOnlyList<Vector3>>? _listeners;
@@ -144,9 +141,12 @@ public sealed partial class WorldSounds : Node3D
                 continue;
             }
             decoded += PrewarmOne(name);
-            if (_enhanced && name.Equals(GooseAuthored, StringComparison.OrdinalIgnoreCase))
+            foreach (var swap in _swaps.Values)
             {
-                decoded += PrewarmOne(GooseLoop);
+                if (swap.TryGetValue(name, out string? to))
+                {
+                    decoded += PrewarmOne(to);
+                }
             }
         }
         return decoded;
@@ -226,14 +226,13 @@ public sealed partial class WorldSounds : Node3D
         return emitter;
     }
 
-    /// <summary>Fires a one-shot <c>SOUND</c> at a world point on the Effects bus: fire-and-forget
-    /// destruction/impact audio, a player that frees itself when the clip ends. A
-    /// <see cref="SoundGroup"/> name resolves to one member by weight through <paramref name="rng"/>
-    /// first. <paramref name="pitch"/> is the cutscene fast-forward's rate, 1 everywhere else. Null
-    /// when unknown or never prewarmed (<see cref="Prewarm"/>). Radio lines are not for this path:
-    /// they play flat on <see cref="MissionRadio"/>.</summary>
-    public string? PlayOneShot(string name, Vector3 worldPos, Random rng, float pitch = 1f) =>
-        Spawn(name, worldPos, rng, pitch);
+    /// <summary>Fires a one-shot <c>SOUND</c> at a world point on the Effects bus, a player that
+    /// frees itself when the clip ends. A <see cref="SoundGroup"/> name resolves to one member by
+    /// weight first. <paramref name="pitch"/> is the cutscene fast-forward's rate, and
+    /// <paramref name="host"/> the AT_NODE the swap block tests. Null when unknown or never
+    /// prewarmed (<see cref="Prewarm"/>). Radio lines play on <see cref="MissionRadio"/> instead.</summary>
+    public string? PlayOneShot(string name, Vector3 worldPos, Random rng, float pitch = 1f, Node3D? host = null) =>
+        Spawn(name, worldPos, rng, pitch, host);
 
     /// <summary>Attaches an emitter to the world node that gives it its position, the reader's
     /// <c>OBJECT_ADD_CHILD</c> or the compiled event's <c>AT_NODE</c>.</summary>
@@ -243,16 +242,15 @@ public sealed partial class WorldSounds : Node3D
             return;
         e.Host = host;
         e.Offset = offset;
-        if (_enhanced && e.Name.Equals(GooseAuthored, StringComparison.OrdinalIgnoreCase)
-            && IsUnder(host, GooseHost) && _defs.TryGetValue(GooseLoop, out var def)
-            && StreamFor(GooseLoop) is { } stream)
+        if (SwapFor(e.Name, host) is { } to && _defs.TryGetValue(to, out var def)
+            && StreamFor(to) is { } stream)
         {
-            // The loop's own definition whole, RANGE and VOLUME, at the zeppelin emitter's place.
+            // The replacement's own definition whole, RANGE and VOLUME, at the named emitter's place.
             e.Player.Stop();
             e.Player.Stream = stream;
             e.Player.VolumeDb = SoundFalloff.VolumeDb(def.Volume);
             e.Player.PanningStrength = def.Is3D ? 1f : 0f;
-            e.Name = GooseLoop;
+            e.Name = to;
             e.Looped = def.Looped;
             e.Positional = def.Is3D;
             e.RangeMin = def.RangeMin;
@@ -403,6 +401,15 @@ public sealed partial class WorldSounds : Node3D
         }
     }
 
+    /// <summary>The definition each live one-shot plays and whether its stream loops, for a suite.</summary>
+    internal IEnumerable<(string Name, bool Loops)> OneShotSounds()
+    {
+        foreach (var shot in _oneShots)
+        {
+            yield return (shot.Name, shot.Player.Stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled });
+        }
+    }
+
     /// <summary>Whether any emitter of a definition name is switched on, for a suite.</summary>
     internal bool AnyActive(string name) => _emitters.Exists(e => e.Name == name && e.Active);
 
@@ -440,11 +447,20 @@ public sealed partial class WorldSounds : Node3D
         return (best, which);
     }
 
-    private string? Spawn(string name, Vector3 worldPos, Random rng, float pitch)
+    private string? Spawn(string name, Vector3 worldPos, Random rng, float pitch, Node3D? host)
     {
         string resolved = _groups.TryGetValue(name, out var group)
             ? group.Pick(rng) ?? name
             : name;
+        string? swapped = host != null ? SwapFor(resolved, host) : null;
+        if (swapped != null && _defs.ContainsKey(swapped))
+        {
+            resolved = swapped;
+        }
+        else
+        {
+            swapped = null;
+        }
         if (!_defs.TryGetValue(resolved, out var def))
         {
             return null;
@@ -464,6 +480,10 @@ public sealed partial class WorldSounds : Node3D
         if (stream == null)
         {
             return null;
+        }
+        if (swapped != null && stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled } looping)
+        {
+            stream = PlayedOnce(swapped, looping);
         }
 
         float rate = Mathf.Max(0.01f, pitch);
@@ -487,6 +507,7 @@ public sealed partial class WorldSounds : Node3D
         // Swept when it stops (Tick), no reliance on the Finished signal.
         var shot = new OneShot
         {
+            Name = resolved,
             Player = player,
             Positional = def.Is3D,
             RangeMin = def.RangeMin,
@@ -503,6 +524,34 @@ public sealed partial class WorldSounds : Node3D
             Log.Info("sound", $"sound one-shot: {name}{(resolved != name ? $" → {resolved}" : "")} @ {worldPos.Snapped(Vector3.One)}");
         }
         return resolved;
+    }
+
+    // The definition the swap block plays for `name` at `host`, or null when none applies.
+    private string? SwapFor(string name, Node? host)
+    {
+        foreach (var (hostName, swap) in _swaps)
+        {
+            if (swap.TryGetValue(name, out string? to) && IsUnder(host, hostName))
+            {
+                return to;
+            }
+        }
+        return null;
+    }
+
+    // A LOOPED replacement heard as a one-shot plays once, as an unlooped copy of its decoded stream.
+    // The copy needs no Loader, so it works after the build scope closes.
+    private AudioStream PlayedOnce(string name, AudioStreamWav looping)
+    {
+        string key = name + " once";
+        if (_streams.TryGetValue(key, out var once) && once != null)
+        {
+            return once;
+        }
+        var copy = (AudioStreamWav)looping.Duplicate();
+        copy.LoopMode = AudioStreamWav.LoopModeEnum.Disabled;
+        _streams[key] = copy;
+        return copy;
     }
 
     private int PrewarmOne(string name)
@@ -544,6 +593,7 @@ public sealed partial class WorldSounds : Node3D
     // One live fire-and-forget one-shot, fixed where it was fired.
     private sealed class OneShot
     {
+        public string Name = "";
         public AudioStreamPlayer3D Player = null!;
         public float Age;
         public bool Positional;   // the 3D flag: without it no distance term applies

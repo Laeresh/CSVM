@@ -518,9 +518,24 @@ defines `snd_spruce_start` (`spruce_engine_start.wav`, 5.1 s) and `snd_spruce_lo
 neither string, so the original never plays them: the Goose's one engine emitter is
 `sprucegoose`'s `g_enginesound`, a `SOUND_NODE` of `snd_zepengine` (`RANGE [100, 300]`,
 `VOLUME 0.75`) on its `healthy` node, called by `free_the_goose`. Under Enhanced Sound that emitter
-plays `snd_spruce_loop` at its own `RANGE` and the default `VOLUME` of 1
-(`Mech3/WorldSounds.cs`); every zeppelin's `snd_zepengine` is untouched. `snd_spruce_start` stays
-unplayed: its definition loops, so the emitter path would repeat the spin-up.
+plays `snd_spruce_loop` at its own `RANGE` and the default `VOLUME` of 1, and each of
+`start_gengine1` to `8`'s one-shot `snd_propstart` at `g_engine1` to `8` (nodes under `sprucegoose`)
+plays `snd_spruce_start` once; every zeppelin's `snd_zepengine` is untouched.
+
+The file's `swap` block says so, `{ host: { named: replacement } }`:
+
+```json
+"swap": { "sprucegoose": { "snd_zepengine": "snd_spruce_loop", "snd_propstart": "snd_spruce_start" } }
+```
+
+A sound whose definition name is a key, emitted at a node under the host gamez node, a
+`SOUND_NODE` emitter or a one-shot `SOUND` at its `AT_NODE` (or its anchor), plays the replacement's
+definition whole: its WAV, `RANGE`, `VOLUME` and `3D` flag. A `LOOPED` replacement heard as a
+one-shot plays once. `Mech3/WorldSounds.cs` reads the block once per world build and decodes each
+replacement beside its key at the prewarm. A missing block swaps nothing, and a malformed entry
+warns and is skipped. The file's `volume` and `range` blocks, the form the
+[sound pack](#sound-packs) override's Volume and range row gives, scale both Goose sounds (shipped
+at 1); they apply under Enhanced Sound alone, and a pack's entry replaces the shipped one of its key.
 
 ## Sound packs
 
@@ -534,7 +549,7 @@ A remake-only folder of replacement recordings, heard under Enhanced Sound alone
 | Name | A file replaces the original WAV of its file name, as `SETS` names it (`snd_exp_hit1` plays `explosion_1.wav`, so `explosion_1.ogg` or `Explosion_1.WAV` replaces it). Case, extension and the folders inside a pack are ignored. ⚠ The menu screens' cues are not replaceable: `Launch/MenuAudioService.cs` reads them straight from the UI archive, past the pack. |
 | Formats | WAV, mono or stereo (PCM 8, 16 or 24-bit, 32-bit float, MS ADPCM, plain or extensible, though an extensible file holding 24-bit samples in 32-bit words is refused), and Ogg Vorbis, told apart by the file's first bytes. A file that is neither, has more than two channels, or fails to decode, is skipped with a warning and the original plays. |
 | Override | A pack's top-level `enhanced_sound.json`, in the shipped file's form, lies over the shipped [Enhanced Sound](#enhanced-sound) values field by field, so it carries only what it changes. The last pack's override wins whole; two are not layered. |
-| Volume and range | The override's `"volume": { "<snd name>": factor }` multiplies that definition's `VOLUME`, and `"range": { "<snd name>": factor }` both its `RANGE` radii, for example `"volume": { "snd_missile_sm": 2 }` for the rocket launch (2 is +10 dB on the [`VOLUME` scale](#the-gain-between-the-two-radii)). A key is a WAV name as a pack file names it (`explosion_1`, `Explosion_1.wav`), reaching every definition that plays it, or a `SETS` definition name, which reaches that definition alone. A factor above 1 may raise a sound past full volume. An unknown name or a non-number warns and is skipped. `config.json`'s `sound.volume` and `sound.range` blocks, same keys, multiply on top in any sound mode. |
+| Volume and range | The override's `"volume": { "<snd name>": factor }` multiplies that definition's `VOLUME`, and `"range": { "<snd name>": factor }` both its `RANGE` radii, for example `"volume": { "snd_missile_sm": 2 }` for the rocket launch (2 is +10 dB on the [`VOLUME` scale](#the-gain-between-the-two-radii)). A key is a WAV name as a pack file names it (`explosion_1`, `Explosion_1.wav`), reaching every definition that plays it, or a `SETS` definition name, which reaches that definition alone. A factor above 1 may raise a sound past full volume. An unknown name or a non-number warns and is skipped. The shipped file's own `volume`, `range` and `swap` blocks apply too, and the override's entry replaces the shipped one of the same key (a `swap` key is a host and a named sound). `config.json`'s `sound.volume` and `sound.range` blocks, same keys, multiply on top in any sound mode. |
 
 Only the stream is replaced. The definition that plays it keeps its `VOLUME` and `RANGE` (unless
 the override's blocks scale them), its channel and `FREQUENCY` capability, and a group keeps its members and weights, so a replaced group member

@@ -208,8 +208,8 @@ internal sealed class SoundChannel
             _recordApplied();
             return;
         }
-        if (sounds.PlayOneShot(name, OneShotSoundPosition(ev, def, anchor), _rng(),
-                pitch: _rateFor(def)) != null)
+        var (at, host) = OneShotSoundPosition(ev, def, anchor);
+        if (sounds.PlayOneShot(name, at, _rng(), pitch: _rateFor(def), host: host) != null)
         {
             OneShotSoundsPlayed++;
             _recordApplied();
@@ -277,9 +277,9 @@ internal sealed class SoundChannel
     }
 
     // Where a one-shot SOUND plays: its AT_NODE's world pose plus the trailing offset, or the
-    // anchor's when it names no node. The compiled form nests AT_NODE as {name, pos}; the reader
-    // form (normalized in AnimDefs) carries a flat at_node name plus a translate offset.
-    private Vector3 OneShotSoundPosition(AnimEvent ev, AnimDefinition def, Node3D? anchor)
+    // anchor's when it names no node, with that node. The compiled form nests AT_NODE as {name, pos};
+    // the reader form (normalized in AnimDefs) carries a flat at_node name plus a translate offset.
+    private (Vector3 At, Node3D? Host) OneShotSoundPosition(AnimEvent ev, AnimDefinition def, Node3D? anchor)
     {
         Node3D? host = null;
         Vector3 offset = Vector3.Zero;
@@ -298,11 +298,11 @@ internal sealed class SoundChannel
         }
         host ??= anchor;
         if (host is not { } h || !GodotObject.IsInstanceValid(h))
-            return Vector3.Zero;
+            return (Vector3.Zero, null);
         var pos = AnimRuntime.WorldTransform(h, out bool composed) * offset;
         if (composed)
             Log.Info("sound", $"one-shot SOUND '{ev.Data.Str("name")}' positioned by out-of-tree ancestor composition at {pos} (world root not parented at bootstrap)");
-        return pos;
+        return (pos, h);
     }
 
     // One declared ambient emitter: the opaque WorldSounds handle plus the definition that declared
