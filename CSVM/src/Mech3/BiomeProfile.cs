@@ -1276,6 +1276,7 @@ public sealed record BiomeProfile
         public required IReadOnlyList<float> CrestMetres { get; init; }
         public required IReadOnlyList<float> ThinMetres { get; init; }
         public required float ThinKeep { get; init; }
+        public required float ThinWiden { get; init; }
         public required IReadOnlyList<float> SurfaceMetres { get; init; }
         public required IReadOnlyList<float> SurfaceFarMetres { get; init; }
         public required IReadOnlyList<float> SheetMetres { get; init; }

@@ -670,7 +670,7 @@ public sealed partial class GeneratedForest : Node3D
             if (!bins.TryGetValue((t.Species, v), out var list))
                 bins[(t.Species, v)] = list = new List<float>();
             // Every tier stands at the middle model's height and crown width; the trunk thickens faster than the tree grows.
-            float sy = mid.Size.Y * t.Size * t.Squash / look.Size.Y, sx = mid.Size.X * t.Size / look.Size.X * (key.Tier == Sparse ? 1f / MathF.Sqrt(_b.Keep) : 1f);
+            float sy = mid.Size.Y * t.Size * t.Squash / look.Size.Y, sx = mid.Size.X * t.Size / look.Size.X * (key.Tier == Sparse ? ForestCover.Widen(_b.Keep, _t.ThinWiden) : 1f);
             float girth = t.Size * MathF.Pow(t.Size, 0.6f);
             var c = _lab.Tiers ? TierColours[key.Tier] : t.Tint;
             row[0] = t.Mirror ? -sx : sx;

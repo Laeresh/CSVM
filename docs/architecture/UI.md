@@ -882,7 +882,7 @@ line. `--debug-biome` is the scripted twin, run on a launch's first frame, never
 ## src/UI/Labs/ForestLab.cs
 The forest distance lab (Ctrl+F9), built by `InspectionLabs.BuildForestLab` in every session over a generated forest and
 drawing nothing until its key. One slider per draw band of the 3D Scenery word the forest draws (`KeysFor`: that word's
-entry of each per-word `forest` list, `card_saturation` and `thin_keep`). An edit settles for 0.3 s, then `GeneratedForest.Retune` redraws
+entry of each per-word `forest` list, `card_saturation`, `thin_keep` and `thin_widen`). An edit settles for 0.3 s, then `GeneratedForest.Retune` redraws
 the forest through the rebuild a word change takes, with no session restart. The panel shows frame and GPU time and
 `GeneratedForest.Tally`'s trees and triangles per tier. Save writes the edit through `BiomeProfile.Write`, refused in an
 exported build. Open, it holds a `Flight/Camera/MouseCapture.cs` panel mark, so the flight lets go of the mouse.

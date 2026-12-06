@@ -1374,7 +1374,7 @@ tuning lab to control/tune the lod distance".
   `mid_fade`, `stand_metres`, `thin_metres`, `thin_keep`, `surface_metres`, `surface_far_metres`,
   `sheet_metres`, the share of a band one tree dithers over (`hero_dither`, `mid_dither`, a quarter by
   default; the canopy surface follows the mid value) and the stand-in cards' saturation
-  (`card_saturation`, 1 by default). An edit reaches the forest a moment after the last move through
+  (`card_saturation`, 1 by default) and how far a thinned stand-in widens (`thin_widen`, 1 fills the thinned ground, 0 keeps the tree's width). Reset puts every number back to the profile the forest was built from. An edit reaches the forest a moment after the last move through
   `GeneratedForest.Retune`, the rebuild the 3D Scenery option uses, with no restart. The panel shows the
   frame and GPU time and the trees and triangles each tier draws. Save writes the numbers into the
   biome's profile through `BiomeProfile.Write` and is refused in an exported build.

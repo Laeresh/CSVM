@@ -146,7 +146,7 @@
     "cut_slope_min": 0, "cut_slope_max": 0, "cut_near": 0, "cut_rag": 0, "cut_young": 0, "cut_stumps": 0,
     "cut_slash": 0, "hero_metres": [0, 0, 0, 0, 0], "hero_fade": [0.82, 0.82, 0.82, 0.82, 0.82], "mid_metres": [0, 0, 0, 0, 0], "mid_fade": [0, 0, 0, 0, 0], "hero_dither": [0.25, 0.25, 0.25, 0.25, 0.25], "mid_dither": [0.25, 0.25, 0.25, 0.25, 0.25], "card_saturation": 1,
     "stand_metres": [0, 0, 0, 0, 0], "crest_metres": [0, 0, 0, 0, 0],
-    "thin_metres": [0, 0, 0, 0, 0], "thin_keep": 0, "surface_metres": [0, 0, 0, 0, 0],
+    "thin_metres": [0, 0, 0, 0, 0], "thin_keep": 0, "thin_widen": 0, "surface_metres": [0, 0, 0, 0, 0],
     "surface_far_metres": [0, 0, 0, 0, 0], "sheet_metres": [0, 0, 0, 0, 0],
     "grade": [0, 0, 0, 0], "light": [0, 0, 0, 0], "bark": [0, 0, 0], "facing": 0, "snag_shade": 0,
     "bump": 0, "tile_gain": 0, "tile_metres": 0, "crown_metres": 0, "sheen": 0, "sink": 0,

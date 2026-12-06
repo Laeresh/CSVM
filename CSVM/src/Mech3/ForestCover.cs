@@ -169,6 +169,10 @@ public sealed class ForestCover
         return full.StartsWith("res://", StringComparison.Ordinal) ? Godot.FileAccess.GetFileAsString(full) : File.ReadAllText(full);
     }
 
+    /// <summary>How much wider a kept stand-in draws past the thinning distance: 1 at <paramref name="widen"/> 0, and
+    /// one over the kept share's square root at 1, which fills the thinned crowns' ground.</summary>
+    public static float Widen(float keep, float widen) => 1f + (widen * ((1f / MathF.Sqrt(keep)) - 1f));
+
     /// <summary>The tier bands the 3D Scenery word <paramref name="word"/> asks for (<see cref="Utils.VegetationModelsSetting"/>),
     /// Off's when <paramref name="richOn"/> is false: the option acts only under Rich vegetation.</summary>
     public static Bands BandsFor(BiomeProfile.ForestTune t, string word, bool richOn)

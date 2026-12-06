@@ -182,6 +182,10 @@ public class ForestCoverTests
             Assert.All(p.Forest.HeroDither.Concat(p.Forest.MidDither), d => Assert.Equal(0.25f, d));
             Assert.Equal(1f, p.Forest.CardSaturation);
         }
+        // The thinned stand-ins' widening: none at 0, the full fill of the thinned ground at 1.
+        Assert.Equal(1f, ParallelRidgesTests.Profile.Forest.ThinWiden);
+        Assert.Equal(1f, ForestCover.Widen(0.25f, 0f), 5);
+        Assert.Equal(2f, ForestCover.Widen(0.25f, 1f), 5);
         var extreme = ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, true);
         Assert.Equal(Tune.HeroMetres[4] * Tune.HeroFade[4], extreme.Hero.X, 3);
         Assert.Equal(Tune.MidMetres[4] * Tune.MidFade[4], extreme.Mid.X, 3);

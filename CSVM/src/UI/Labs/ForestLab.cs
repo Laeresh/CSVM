@@ -60,7 +60,7 @@ public sealed partial class ForestLab : Node
     }
 
     /// <summary>The profile keys the sliders edit for <paramref name="word"/>: its entry of each per-word list. The
-    /// stand-ins' saturation and the thinning share serve every word.</summary>
+    /// stand-ins' saturation, the thinning share and the thinned stand-ins' widening serve every word.</summary>
     public static IReadOnlyList<string> KeysFor(string word)
     {
         int k = Math.Max(0, VegetationModelsSetting.Words.ToList().IndexOf(word));
@@ -68,7 +68,7 @@ public sealed partial class ForestLab : Node
         {
             $"forest.hero_metres.{k}", $"forest.hero_fade.{k}", $"forest.hero_dither.{k}", $"forest.mid_metres.{k}", $"forest.mid_fade.{k}",
             $"forest.mid_dither.{k}", "forest.card_saturation", $"forest.stand_metres.{k}",
-            $"forest.thin_metres.{k}", "forest.thin_keep", $"forest.surface_metres.{k}", $"forest.surface_far_metres.{k}", $"forest.sheet_metres.{k}",
+            $"forest.thin_metres.{k}", "forest.thin_keep", "forest.thin_widen", $"forest.surface_metres.{k}", $"forest.surface_far_metres.{k}", $"forest.sheet_metres.{k}",
         };
     }
 
@@ -118,6 +118,15 @@ public sealed partial class ForestLab : Node
         _edit = _edit.With(key, value);
         _pendingFor = 0;
         SyncRows();
+    }
+
+    /// <summary>Puts every number back to the profile the forest was built from, the value each row shows in brackets.</summary>
+    public void Reset()
+    {
+        _edit = _forest.Profile;
+        _pendingFor = 0;
+        SyncRows();
+        Note("reset");
     }
 
     /// <summary>Writes the edited numbers into the profile file, its other bytes kept. Null where Save is refused or failed.</summary>
@@ -175,6 +184,8 @@ public sealed partial class ForestLab : Node
         }
         else if (token == "save")
             Save();
+        else if (token == "reset")
+            Reset();
         else if (token == "mouse" && _seat() is { } seat)
         {
             // A scripted launch may not take the real mouse, so the seat writes a stand-in mode the log reads back.
@@ -215,6 +226,9 @@ public sealed partial class ForestLab : Node
         var save = new Button { Text = $"Save {_edit.Biome}", FocusMode = Control.FocusModeEnum.None, Disabled = _savePath == null };
         save.Pressed += () => Save();
         box.AddChild(save);
+        var reset = new Button { Text = "Reset", FocusMode = Control.FocusModeEnum.None };
+        reset.Pressed += Reset;
+        box.AddChild(reset);
         _status = Small(_savePath == null ? "Save refused: exported build" : string.Empty);
         box.AddChild(_status);
         margin.AddChild(box);
@@ -234,7 +248,7 @@ public sealed partial class ForestLab : Node
         _list.AddChild(new Label { Text = _builtFor.ToUpperInvariant(), Modulate = Amber });
         foreach (string key in KeysFor(_builtFor))
         {
-            bool saturation = key.EndsWith("saturation", StringComparison.Ordinal);
+            bool saturation = key.EndsWith("saturation", StringComparison.Ordinal), widen = key.EndsWith("widen", StringComparison.Ordinal);
             bool share = saturation || !key.Contains("metres", StringComparison.Ordinal);
             var head = new HBoxContainer();
             var name = Small(key["forest.".Length..]);
@@ -246,7 +260,7 @@ public sealed partial class ForestLab : Node
             // No keyboard focus, so the flight keys keep flying after a click.
             var slider = new HSlider
             {
-                MinValue = saturation ? 0 : share ? 0.05 : 0,
+                MinValue = saturation || widen ? 0 : share ? 0.05 : 0,
                 MaxValue = saturation ? 2 : share ? 1 : Math.Max(500, Math.Ceiling(2 * _edit.Number(key) / 100) * 100),
                 Step = share ? 0.01 : 5,
                 FocusMode = Control.FocusModeEnum.None,
