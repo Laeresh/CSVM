@@ -446,8 +446,9 @@ internal sealed class DestructibleDamage
             // The same span InDeathCall brackets as the whole burst.
             using (PerfSample.Scope(PerfSite.DebrisSpawn))
             {
-                _rt.Start(inst.Def, inst.Anchor, protectSelfInvalidate: true);
-                _runDeathSlot(inst.Def, inst.Anchor);
+                // A refused Start still dispatches the slot, on an instance of its own.
+                if (!_rt.Start(inst.Def, inst.Anchor, protectSelfInvalidate: true, withDeathSlot: true))
+                    _runDeathSlot(inst.Def, inst.Anchor);
             }
         }
         finally

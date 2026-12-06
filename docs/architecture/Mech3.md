@@ -878,8 +878,8 @@ docs/formats/anim-definitions/cutscenes.md.
 ## src/Mech3/Anim/DestructibleDamage.cs
 One runtime's destructible damage and death as a module: `SpendHealth` (the one place a pool is
 lowered, shared by a local and a replicated hit, which raises the host's publish sinks), the
-`DAMAGE_SEQUENCE` stages, `RunDeathSequence` with its RESET-derived swap fallback, the silent
-`CarryState` pose, `ResetDestructible`, a `DiesBelowZero` pool's unclamped HP and death only
+`DAMAGE_SEQUENCE` stages, `RunDeathSequence` (one instance, the slot a runner) with its
+RESET-derived swap fallback, the silent `CarryState` pose, `ResetDestructible`, a `DiesBelowZero` pool's unclamped HP and death only
 below zero, the `CALL_ANIMATION` kill and the pool sync an `OBJECT_ACTIVE_STATE` role swap
 drives. It owns the death bracket (`InDeathCall`, `Dying`) the dispatch reads to relocate and
 record a death's calls. The registry and `_rest` stay on `AnimRuntime`, which keeps the public

@@ -2063,24 +2063,25 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <summary>Starts a definition on one anchor (null resolves its node names globally), running
     /// every sequence that is not ACTIVATION ON_CALL. Starting a def already live on the same
     /// anchor restarts it; CALL_ANIMATION deliberately does not take this path for a running
-    /// animation. <paramref name="protectSelfInvalidate"/> is the death path's opt-in against a
-    /// same-name self stop tearing this burst's own instance down; keep it off elsewhere
-    /// (<see cref="_startingInstances"/>).</summary>
-    internal void Start(AnimDefinition def, Node3D? anchor, bool protectSelfInvalidate = false)
+    /// animation. The death burst sets <paramref name="protectSelfInvalidate"/> against a same-name
+    /// self stop (<see cref="_startingInstances"/>), and <paramref name="withDeathSlot"/> to run the
+    /// destruction slot on this instance. False when a gate refused.</summary>
+    internal bool Start(AnimDefinition def, Node3D? anchor, bool protectSelfInvalidate = false,
+        bool withDeathSlot = false)
     {
         // ⚠ Keep the depth bound. CALL_ANIMATION chains are data and some chapters author cycles,
         // which recurse until the stack dies, since a start fires its t=0 events immediately.
         if (_startDepth >= MaxStartDepth)
         {
             Count("CallAnimation(depth limit)");
-            return;
+            return false;
         }
         // ⚠ Keep this refusal; it is where INVALIDATE_ANIMATION's whole effect lands. Without it a
         // def that invalidated itself would still re-run on the next call.
         if (_invalidated.Contains(def))
         {
             Count("Start(invalidated)");
-            return;
+            return false;
         }
         // The node-state prerequisite is the data's own fork: CM07's hangar drop calls both camera
         // legs and lets hdrop_direction's state pick one, so an unmet leg is skipped in silence,
@@ -2088,7 +2089,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (!PrerequisitesMet(def, anchor, checkAnims: false, checkNodes: true))
         {
             Count("Start(prerequisite unmet)");
-            return;
+            return false;
         }
         // ⚠ Do not tear down the live resources on a restart; the new instance re-establishes them
         // idempotently, and tearing down rebuilds every one of them instead. A caller that wants
@@ -2100,20 +2101,25 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         var inst = new AnimInstance(def, anchor);
         foreach (var seq in def.Sequences.Where(s => !s.OnCallOnly))
             inst.AddRunner(seq);
+        // ⚠ Before the t=0 burst. An all-instant DAMAGE_SEQUENCE retires the instance there, and a
+        // slot added later starts the death a second time.
+        if (withDeathSlot && def.DeathSlot is { } slot)
+            inst.AddRunner(slot);
         if (inst.Finished)
         {
             // Every sequence ON_CALL: FUN_004ecd20's first update finds none in state 0 or 1 and
             // ends it (004ecd29, 004ecf95).
             EndDefinition(def, anchor);
-            return;
+            return true;
         }
         AddLive(inst);
         // A call made by the tick's own walk hands its callee to the drain that closes the walk;
         // everything else fires whatever is due at t=0 immediately, so instantaneous sequences
         // (zepstate's active-state roster) settle during the build rather than one frame later.
         if (QueueFirstAdvance(inst, protectSelfInvalidate))
-            return;
+            return true;
         AdvanceStarted(inst, protectSelfInvalidate);
+        return true;
     }
 
     /// <summary>Stops every live instance and clears the effect-TTL list, a full reset of what
@@ -4105,10 +4111,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         }
     }
 
-    // Dispatches the def's compiled destruction slot alongside the Initial sequences Start just
-    // ran; it carries most of the install's death calls, which the listed sequences never reach.
-    // ⚠ Run it as a runner ON the live instance, so its timed events advance with the death and a
-    // reset's Stop tears it down too. ⚠ Keep the zero advance inside the death bracket and under
+    // Dispatches the def's compiled destruction slot when a gate refused the death's own Start.
+    // The slot carries most of the install's death calls, which the listed sequences never reach.
+    // ⚠ Run it as a runner ON any live instance, so its timed events advance with the death. A
+    // reset's Stop then tears it down too. ⚠ Keep the zero advance inside the death bracket and under
     // Start's self-invalidate protection; slots use the consume-the-trigger idiom.
     private void RunDeathSlot(AnimDefinition def, Node3D? anchor)
     {
