@@ -102,6 +102,26 @@ public class PlaneRigTests
     }
 
     [Fact]
+    public void ATintSectionNamesTwoPngsAndItsMaterials()
+    {
+        var rig = PlaneRig.Parse("""{ "tint": { "mask": "tint/m.png", "detail": "d.PNG", "materials": ["fur_wing"] } }""", "t.json");
+
+        Assert.Equal(new RigTint("tint/m.png", "d.PNG", rig.Tint!.Materials), rig.Tint);
+        Assert.Equal(new[] { "fur_wing" }, rig.Tint.Materials);
+        Assert.Null(PlaneRig.Parse("{}", "t.json").Tint);
+        foreach (string bad in new[]
+        {
+            """{ "tint": { "mask": "m.jpg", "detail": "d.png", "materials": ["a"] } }""",
+            """{ "tint": { "mask": "m.png", "detail": "d.png", "materials": [] } }""",
+            """{ "tint": { "mask": "m.png", "materials": ["a"] } }""",
+            """{ "tint": { "mask": "m.png", "detail": "d.png", "materials": ["a"], "colour": 1 } }""",
+        })
+        {
+            Assert.Throws<InvalidDataException>(() => PlaneRig.Parse(bad, "t.json"));
+        }
+    }
+
+    [Fact]
     public void LoadNamesThePathInItsErrors()
     {
         var path = Path.Combine(TestData.TempDir(), "rig.json");

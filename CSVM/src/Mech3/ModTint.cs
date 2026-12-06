@@ -35,11 +35,16 @@ public sealed class ModTint
         (_detailWidth, _detailHeight, _detail) = (detailWidth, detailHeight, detail);
     }
 
-    /// <summary>The tint of <paramref name="materials"/> from two PNG files' bytes. Throws
-    /// <see cref="InvalidDataException"/> for a file that does not decode.</summary>
-    public static ModTint Decode(IEnumerable<string> materials, byte[] maskPng, byte[] detailPng)
+    /// <summary>The tint of <paramref name="materials"/> from two PNG files' bytes, a null detail map flat
+    /// neutral grey. Throws <see cref="InvalidDataException"/> for a file that does not decode.</summary>
+    public static ModTint Decode(IEnumerable<string> materials, byte[] maskPng, byte[]? detailPng)
     {
         var mask = Png(maskPng, Image.Format.Rgb8, "mask");
+        if (detailPng == null)
+        {
+            return new ModTint(materials, mask.GetWidth(), mask.GetHeight(), mask.GetData(), 1, 1, new byte[] { 128 });
+        }
+
         var detail = Png(detailPng, Image.Format.L8, "detail");
         return new ModTint(materials, mask.GetWidth(), mask.GetHeight(), mask.GetData(), detail.GetWidth(), detail.GetHeight(), detail.GetData());
     }

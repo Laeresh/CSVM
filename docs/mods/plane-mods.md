@@ -16,6 +16,7 @@ Mods/Planes/my_plane/
   plane.glb         the model
   my_mask.png       optional: livery mask
   my_detail.png     optional: livery detail map
+  paint/            optional: per-part and per-pattern livery files
 ```
 
 The folder name is the plane's id (`my_plane`): at most 31 bytes, not a stock airframe's node name
@@ -221,6 +222,21 @@ texture, and list the materials they apply to:
 - **Detail map:** greyscale. Grey 128 shows the scheme's colour unchanged, darker shades it. Bake panel
   lines and grime into it so they survive every repaint.
 - Leave glass, blur discs and anything with its own UVs out of `materials`.
+
+A model with a texture per part, or a pattern that needs its own layout, uses the `paint/` folder
+instead of (or beside) `tint`. Names match without case, and a pattern folder is spelt as the game's
+(`FORTUNE`, `HUGHES`):
+
+```
+paint/my_wing.mask.png            mask for the material my_wing, every pattern
+paint/my_wing.detail.png          optional detail map for it
+paint/HUGHES/my_wing.mask.png     mask for my_wing under Hughes only (optional .detail.png beside it)
+paint/HUGHES/my_wing.BM           the original game's .BM format, my_wing under Hughes only
+```
+
+Each mask is drawn in that material's own texture. A missing detail map falls back to
+`paint/<material>.detail.png`, then to plain grey 128. For each material and pattern the first file
+found wins: the pattern's `.BM`, the pattern's mask, the all-pattern mask, then `tint`.
 
 ### Decals
 
