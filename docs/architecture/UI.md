@@ -877,7 +877,7 @@ notes that the tile tool's cliffs follow only after a regeneration. Apply puts t
 colliders, tile objects, stones, clutter, plants, sea, surf, shore mask, map key); the camera pose
 (`SpectatorCamera.Pose`) and the open panel carry across in a static the next lab takes once. Save writes the applied
 profile through `BiomeProfile.Write` into the source tree's file, refused in an exported build. Each logs one `biome lab:`
-line. `--debug-biome` is the scripted twin, run on a launch's first frame, never after an apply. Suite: `biome-lab`.
+line. `--debug-biome` is the scripted twin, run on a launch's first frame, never after an apply.
 
 ## src/UI/Labs/LightingLab.cs
 The lighting lab (Shift+F5), built by `InspectionLabs.BuildLightingLab` in `--freecam` over a world with weather alone:
@@ -900,7 +900,7 @@ the right edge holds the seed and one slider per `VegetationKind.Fields` value o
 edit is a new `VegetationEntry` (`With`, `WithSeed`) handed to the session's callback on release or a quarter second after a
 click, so a drag rebuilds no clutter per frame. Revert to saved, and Save, which writes the entry through `VegetationSidecar.Save`
 into the source tree's file, refuses a file it cannot parse and is off in an exported build. The status line compares the text
-Save would write, so a slider dragged back reads as saved. No flag twins it; a suite drives `Set`, `SetSeed`, `RevertToSaved`.
+Save would write, so a slider dragged back reads as saved. No flag twins it.
 The paint tool takes a left click off the panel (`PaintTool`) and finds the ground under the cursor through the session's ground ray (`VegetationGround.RayHit` over the world's own triangles). ⚠ Never the physics ray: a `--freecam` world builds no colliders, so a collider ray hits nothing there. `Pick` gives the texture `Mech3/VegetationGround.cs` names under the hit (the coplanar layer that takes stamps, never a `no_clutter` overlay) the checked kinds through `VegetationEntry.WithPick`, applied at once; `Brush` dabs the session's `VegetationMask` while held (`Paint`, a radius and strength slider, `Thicken`, `Thin`, `Clear`, `Neutral`), names `vegetation/<chapter>.bin` in the entry, and hands the mask to its own callback on release (`ApplyMask`). While the brush is chosen, every mouse motion (`_Input`, before the panel takes it) stands a ring of the brush radius on the ground under the cursor (`Ring`): a 64-segment line strip at the hit's height, unshaded and drawn through the ground (`SelectionService.NewBoxInstance`), coloured by mode (Clear red, Thin amber, Thicken green, Neutral white) and tagged `SelectionService.OverlayMeta`. It hides off the brush, over the panel, over the sky and with the lab closed. Under Thicken a dim note says the stroke adds no original stamp, since the density rule only thins those. Save writes the mask before the entry; Revert restores both. Each tool is off when the session hands no mask, no texture lookup or no ground ray.
 
 ## src/UI/Labs/SoundLab.cs

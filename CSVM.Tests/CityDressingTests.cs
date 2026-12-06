@@ -24,6 +24,7 @@ public sealed class CityDressingTests
     /// <summary>Every slot of every shipped variant stands in a layout cell, off the streets and outside every lot drawn
     /// again a tile over. A tree stands a crown clear of the lots, and a run stretches by at most a quarter.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void ShippedSlotsStandOnFreeGround()
     {
         var files = Directory.GetFiles(Path.Combine(Folder, "ground"), "cblock*-*.json");

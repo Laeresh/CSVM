@@ -17,6 +17,7 @@ public class FlightEnvelopeDump
     private static ZrdrSet ZrdrPath => TestZrdr.Root;
 
     [ExtractedDataFact]
+    [Trait("Tier", "Release")]
     public void DumpEveryAirframe()
     {
         string outPath = Environment.GetEnvironmentVariable("CSVM_DUMP_OUT")

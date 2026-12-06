@@ -92,6 +92,7 @@ public class GeneratedSettlementSitesTests
     /// Every model within its radius is that base's, tents and crates among them. A strike on a town and a ground defence
     /// at one stand the sortie's buildings inside the town's square, the placer dropping none.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void BasesAndTownsHoldTheirSorties() => SortiesHold(3);
 
     /// <summary><see cref="BasesAndTownsHoldTheirSorties"/> on worlds 3 and 13. Release tier. World 3 alone flies two base

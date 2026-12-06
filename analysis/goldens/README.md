@@ -148,10 +148,12 @@ eye, where the head plate the stereo interior leaves out would otherwise fill bo
 reticle sits on the same eye-local pixel in both eyes and the glass and the sight body keep their own
 disparity.
 
-**Seventeen shots are release-only** (`"release": true`): every `-xr-sim` shot, `c1-stunt-marker`,
+**Twenty-nine shots are release-only** (`"release": true`): every `-xr-sim` shot, every Enhanced
+shot but `c1-lake-enhanced`, `viewer-bhawk`, `empty-stage`, `c1-debris-rest`, `c1-stunt-marker`,
 `campaign-4p-grid`, `campaign-intro-fill` and `menu-original-flag`. Only `RunTests.ps1 -Release`
-renders them, so between releases a change to the stereo path, the stunt marker, a co-op campaign
-launch or the Original menu is caught at the next release battery, not at its landing. Run
+renders them, so between releases a change to the stereo path, the Enhanced C5 city or coasts, the
+stunt marker, a co-op campaign launch or the Original menu is caught at the next release battery,
+not at its landing. Run
 `-SkipUnits -SkipEngine -Release` after touching one of those subjects.
 
 **The 2-second window is itself a gap.** Every shot is captured at frame 120 = **2.00 s** of clock

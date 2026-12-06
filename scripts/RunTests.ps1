@@ -132,10 +132,11 @@
 
 .PARAMETER Shards
     How many Godot processes the engine stage divides the catalog over. 0 (the default) means the
-    default (7) for a full run and 1 for an explicit -Suite/-Filter/-Quick selection, which
+    default (6) for a full run and 1 for an explicit -Suite/-Filter/-Quick selection, which
     is faster started once than started N times. A full run adds one process per suite the weights
-    file runs alone, so 7 is seven shared shards and the alone shard, and 1 is one shared shard and the
-    alone shard; a selection keeps its count.
+    file runs alone, so 6 is six shared shards and the alone shard, and 1 is one shared shard and the
+    alone shard; a selection keeps its count. Six is what the memory ledger admits at once with the
+    development machine's own programs open; pass 7 on a machine with about 30 GB free or more.
     Membership comes from analysis/engine-suite-weights.json through the harness's own
     shard:<index>/<count> term, so it is deterministic: the same tree divides the same way every
     run. Each shard gets its own engine log, report, scratch subdirectory and watchdog, which
@@ -380,12 +381,13 @@ $EngineCeilingTimeoutSec = $EngineCeilingSec
 # without ever printing "over budget" first.
 $EngineBudgetCapSec = [math]::Floor(0.8 * $EngineCeilingSec)
 # Shared shards for the FULL catalog when -Shards is not given; each alone suite adds a process on
-# top (Get-EngineShardPlan). Seven is what the run's ten net port blocks leave beside the windowed
-# shard, the alone suite and the synthetic process ($NetPortSlotShards); the headless shards are
-# the stage's long pole on the development machine (8 cores, 16 threads). The shard watchdogs
-# above judge each launch's progress, so they are not a budget the shard count may be tuned
-# against.
-$DefaultEngineShards = 7
+# top (Get-EngineShardPlan). Six is what the memory ledger admits at once beside the windowed shard
+# and the synthetic process on the development machine with the user's own programs open (about
+# 27 GB free): a seventh waited out a whole shard as a second wave there. -Shards 7, the most the
+# run's ten net port blocks allow ($NetPortSlotShards), suits a machine with about 30 GB free or
+# more. The shard watchdogs above judge each launch's progress, so they are not a budget the shard
+# count may be tuned against.
+$DefaultEngineShards = 6
 
 # tools/ is git-ignored, so a git worktree checkout has no Godot. Fall back to the primary
 # tree named by CSVM_DATA_ROOT -- the same env var the engine and the unit tests read for
@@ -706,6 +708,18 @@ function Get-EngineShardPlan {
     }
 }
 
+# The order the pool admits the engine stage's processes in; it admits in order and waits on its
+# head. The synthetic process goes beside the windowed shard, while the headless shards could not
+# all fit anyway, so it never trails them as a wave of its own. An alone suite's process goes last,
+# so its estimate never holds the headless shards back while the windowed shard runs.
+function Get-EngineLaunchOrder {
+    param([object[]]$Runs, [string]$Selector)
+    $alone = @($Runs | Where-Object { $_.Kind -eq "engine-suites" -and -not $Selector })
+    $rest = @($Runs | Where-Object { $alone -notcontains $_ })
+    return @($rest | Where-Object { $_.Render -eq "windowed" }) + @($rest | Where-Object { $_.Synthetic }) +
+           @($rest | Where-Object { $_.Render -ne "windowed" -and -not $_.Synthetic }) + $alone
+}
+
 # The non-blocking half of Invoke-Godot, so the engine stage can have several shards in flight.
 # Returns a launch object Wait-Godot consumes exactly once; the two paths (hidden desktop, plain
 # ProcessStartInfo) are distinguished by its Kind, because only the second has streams to drain.
@@ -924,9 +938,10 @@ if ($SelfTest) {
         # shards teach the estimates.
         $gamingTwo = [pscustomobject]@{ shards = 2 }
         $plans = [ordered]@{
-            "default"      = @((Get-EngineShardPlan -Requested 0 -AloneCount 1), 7, 10, "1,0,1,1,1,1,1,1,1,0")
-            "-Shards 7"    = @((Get-EngineShardPlan -Requested 7 -AloneCount 1), 7, 10, "1,0,1,1,1,1,1,1,1,0")
-            "-RealData"    = @((Get-EngineShardPlan -Requested 0 -AloneCount 1 -RealData), 7, 10, "1,0,0,0,0,0,0,0,0,0")
+            "default"      = @((Get-EngineShardPlan -Requested 0 -AloneCount 1), 6, 9, "1,0,1,1,1,1,1,1,0")
+            "-Shards 6"    = @((Get-EngineShardPlan -Requested 6 -AloneCount 1), 6, 9, "1,0,1,1,1,1,1,1,0")
+            "-Shards 7"    = @((Get-EngineShardPlan -Requested 7 -AloneCount 1), 7, 10, "0,0,0,0,0,0,0,0,0,0")
+            "-RealData"    = @((Get-EngineShardPlan -Requested 0 -AloneCount 1 -RealData), 6, 9, "1,0,0,0,0,0,0,0,0")
             "-Shards 1"    = @((Get-EngineShardPlan -Requested 1 -AloneCount 1), 1, 4, "0,0,0,0")
             "-Shards 2"    = @((Get-EngineShardPlan -Requested 2 -AloneCount 1), 2, 5, "0,0,0,0,0")
             "gaming mode"  = @((Get-EngineShardPlan -Requested 0 -GamingSettings $gamingTwo -AloneCount 1), 2, 5, "0,0,0,0,0")
@@ -939,6 +954,18 @@ if ($SelfTest) {
             $got = ($p.Learns | ForEach-Object { [int]$_ }) -join ","
             Assert-SelfTest ($p.Shared -eq $shared -and $p.Total -eq $total -and $got -eq $learns) "shard plan, ${case}: $($p.Shared) shared of $($p.Total) process(es), learns $got"
         }
+        # The launch order: the synthetic process right behind the windowed shard, an alone suite last.
+        $runs = @(
+            [pscustomobject]@{ Label = "w1"; Render = "windowed"; Synthetic = $false; Kind = "engine-windowed" }
+            [pscustomobject]@{ Label = "w2"; Render = "windowed"; Synthetic = $false; Kind = "engine-suites" }
+            [pscustomobject]@{ Label = "h1"; Render = "headless"; Synthetic = $false; Kind = "engine-headless" }
+            [pscustomobject]@{ Label = "h2"; Render = "headless"; Synthetic = $false; Kind = "engine-headless" }
+            [pscustomobject]@{ Label = "syn"; Render = "synthetic"; Synthetic = $true; Kind = "engine-headless" }
+        )
+        $order = (Get-EngineLaunchOrder -Runs $runs | ForEach-Object { $_.Label }) -join ","
+        Assert-SelfTest ($order -eq "w1,syn,h1,h2,w2") "launch order, a full run: $order"
+        $order = (Get-EngineLaunchOrder -Runs @($runs | Where-Object { $_.Label -ne "w2" }) -Selector "hud" | ForEach-Object { $_.Label }) -join ","
+        Assert-SelfTest ($order -eq "w1,syn,h1,h2") "launch order, a selection: $order"
 
         # The goldens' moved-shot verdict over fabricated shots, and the frame diff over two
         # frames one pixel and one level apart.
@@ -1567,10 +1594,7 @@ if ($SkipEngine) {
             }
         }
     }
-    # The pool admits in order and waits on its head, so an alone suite's process goes last: its
-    # estimate must never hold the headless shards back while the windowed shard runs.
-    $shardRuns = @($shardRuns | Where-Object { $_.Kind -ne "engine-suites" -or $EngineSelector }) +
-                 @($shardRuns | Where-Object { $_.Kind -eq "engine-suites" -and -not $EngineSelector })
+    $shardRuns = Get-EngineLaunchOrder -Runs $shardRuns -Selector $EngineSelector
     Write-Host "  $($shardPlan.Windowed) windowed (alone suites included), $($shardPlan.Shared) headless, 1 synthetic$(if ($RealData) { ' (an extra pass: -RealData runs the ci tier in the headless shards)' }), weighted by analysis\engine-suite-weights.json" -ForegroundColor DarkGray
     Write-Host "  net ports: slot $netSlotNumber, bases $(($shardRuns | ForEach-Object { $_.NetPortBase }) -join ', ')" -ForegroundColor DarkGray
 

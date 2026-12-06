@@ -51,6 +51,7 @@ public class GeneratedLinesTests
 
     /// <summary>No line's bed or carve comes within the pin margin of a pinned site, or onto a pad.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void LinesKeepOffPinsAndPads()
     {
         Assert.NotEmpty(Pinned.Value.Pinned);
