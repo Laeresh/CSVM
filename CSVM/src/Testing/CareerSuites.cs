@@ -633,16 +633,17 @@ internal static class CareerSuites
     [Suite("career-relaunch",
         "a --career-seed= patrol on C3 near the mooring (seed 14136) with a third plane aboard offers the downed captain the relaunch "
         + "(zeppelin-travel decision 15): the seat is held whole, a respawn held through the crash opens nothing and respawns nothing, a fresh press "
-        + "opens the list of the one fit spare and a second launches it, the captain rebuilt in the spare's airframe and hung on the "
+        + "opens the list of the one fit spare and the pad's A picks it, its line shown before the captain is rebuilt in the spare's airframe and hung on the "
         + "trapeze while the launch doors open again and CM01's launch replays from its first pose as the same film, then dropped; the wingman's escort follows "
         + "the new plane, a second down ends the sortie with both of the captain's planes reported and the wingman withdrawn; on a "
-        + "second flight a skip 1 s into the launch drops the captain at once, and no pick for the relaunch wait ends the sortie at its end; "
+        + "second flight with three spares a skip 1 s into the launch drops the captain at once, the list opened just before the relaunch wait runs out "
+        + "gets a whole wait of its own, the d-pad reaches every spare under a drifting stick, and no pick ends the sortie at the list's end; "
         + "the open list and the relaunch's film are photographed for the user")]
     internal static void CareerRelaunch(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, RelaunchFromTheTrapeze, SeatSpare);
-        FlySortie(ctx, PatrolSeed, WaitOutTheRelaunch, SeatSpare);
+        FlySortie(ctx, PatrolSeed, WaitOutTheRelaunch, SeatThreeSpares);
     }
 
     [Suite("career-defence",
@@ -4422,21 +4423,30 @@ internal static class CareerSuites
 
     // A fresh gang with a third plane aboard, unworn, on an airframe no starter flies. It is the
     // captain's spare, seated past the flown seats as a menu launch seats it.
-    private static SessionSpec SeatSpare(SessionSpec spec)
+    private static SessionSpec SeatSpare(SessionSpec spec) => SeatSpares(spec, 1);
+
+    // Three spares, the list a gang with a full hangar is offered; the first keeps SpareName.
+    private static SessionSpec SeatThreeSpares(SessionSpec spec) => SeatSpares(spec, 3);
+
+    private static SessionSpec SeatSpares(SessionSpec spec, int count)
     {
         var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
         var sortie = seated.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
-        var build = CareerState.Starter(SpareAirframe, seats.Count, StockLoadouts.Load().ForModel(StockAirframes.Node(SpareAirframe)));
-        build.Name = SpareName;
-        // Its own fit, as a menu order hands a spare: one rack on the first left pylon, the rest empty.
-        var fit = new LoadoutChoice();
-        for (int cell = 0; cell < CustomPlaneDef.MaxHardpointsPerWing * 2; cell++)
+        for (int spare = 0; spare < count; spare++)
         {
-            fit.SetWingCell(cell, cell == 0 ? SpareRocket : LoadoutChoice.None);
+            var build = CareerState.Starter(SpareAirframe, seats.Count, StockLoadouts.Load().ForModel(StockAirframes.Node(SpareAirframe)));
+            build.Name = spare == 0 ? SpareName : $"{SpareName} {spare + 1}";
+            // Its own fit, as a menu order hands a spare: one rack on the first left pylon, the rest empty.
+            var fit = new LoadoutChoice();
+            for (int cell = 0; cell < CustomPlaneDef.MaxHardpointsPerWing * 2; cell++)
+            {
+                fit.SetWingCell(cell, cell == 0 ? SpareRocket : LoadoutChoice.None);
+            }
+
+            seats.Add(CareerSorties.SeatOf(new PlaneInstance(build), seats.Count, fit) with { Pilot = seats[0].Pilot });
         }
 
-        seats.Add(CareerSorties.SeatOf(new PlaneInstance(build), seats.Count, fit) with { Pilot = seats[0].Pilot });
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
@@ -4459,7 +4469,7 @@ internal static class CareerSuites
 
         Press(session, captain);
         var hud = captain.PilotHud.RelaunchHud;
-        ctx.Check(career.Relaunch.Offered is { Open: true, Pick: 0 } && hud is { Rows.Count: 1, Pick: 0 } && hud.Rows[0] == SpareName && hud.Line.Text.Contains("to launch", StringComparison.Ordinal),
+        ctx.Check(career.Relaunch.Offered is { Open: true, Pick: 0 } && hud is { Rows.Count: 1, Pick: 0 } && hud.Rows[0] == SpareName && hud.Line.Text.StartsWith("Select a plane or fail the mission", StringComparison.Ordinal),
             $"a fresh press opens the list: '{hud?.Line.Text}' over [{string.Join(", ", hud?.Rows ?? Array.Empty<string>())}]");
         if (hud != null)
         {
@@ -4469,9 +4479,16 @@ internal static class CareerSuites
 
         ShootPane(ctx, session, hud, "pick-list");
 
-        Press(session, captain);
-        // One step on: the launch restarts the trapeze at its first pose, and the plane rides it there.
-        StepLive(session);
+        // The pad's A (rockets) confirms; the picked plane's line shows before its build stalls a frame.
+        Press(session, captain, InputAction.FireRockets);
+        ctx.Check(career.Relaunch.Offered is { Launching: true } && !career.Relaunch.Used && hud?.Line.Text == $"Launching {SpareName}",
+            $"A picks the spare and its line shows before the launch: '{hud?.Line.Text}', used {career.Relaunch.Used}");
+        // The step that swaps restarts the trapeze at its first pose, and the plane rides it there.
+        for (int step = 0; step < 60 && !career.Relaunch.Used; step++)
+        {
+            StepLive(session);
+        }
+
         var plane = session.SeatRigs[0].Controller;
         var stowed = trapeze.GlobalPosition;
         ctx.Check(career.Relaunch.Used && plane != null && plane != captain && plane.Held && plane.WorldPosition.DistanceTo(stowed) < 1f
@@ -4520,6 +4537,23 @@ internal static class CareerSuites
         string line = captain.PilotHud.RelaunchHud?.Line.Text ?? "";
         ctx.Check(career.Ending == null && career.Relaunch.Offered is { Open: false } && line.Contains("for a spare plane", StringComparison.Ordinal),
             $"{wait - 0.5f:0.#} s after the down the offer stands: '{line}'");
+
+        // G83: the list opened late gets its whole countdown, and a drifting stick leaves the d-pad reaching every spare.
+        Press(session, captain);
+        captain.TiltActionForTest(InputAction.PitchUp, 0.05f);
+        var reached = new List<int>();
+        for (int press = 0; press < 3; press++)
+        {
+            Press(session, captain, InputAction.OrderCoverMe);
+            reached.Add(career.Relaunch.Offered?.Pick ?? -1);
+        }
+
+        var hud = captain.PilotHud.RelaunchHud;
+        ctx.Check(career.Relaunch.Offered is { Open: true } offer && offer.Left > wait - 1f && reached.SequenceEqual(new[] { 1, 2, 0 }) && hud is { Rows.Count: 3 },
+            $"opened {wait - 0.5f:0.#} s after the down, the list counts {career.Relaunch.Offered?.Left:0.0} s, and d-pad down under a drifting stick reaches [{string.Join(", ", reached)}] of {hud?.Rows.Count} rows: '{hud?.Line.Text}'");
+        FlyLive(session, wait - 1f);
+        ctx.Check(career.Ending == null && career.Relaunch.Offered is { Open: true },
+            $"{(2 * wait) - 1.5f:0.#} s after the down the open list still stands, the wait before it opened not taken from the pick ({career.Ending})");
         FlyLive(session, 1f);
         var planes = career.Ending?.Result.Planes ?? new List<PlaneReport>();
         ctx.Check(career.Ending is { CaptainDown: true } && !career.Relaunch.Used && planes.Count == 2 && planes.Skip(1).All(p => p.Crashed || p.Withdrawn)
@@ -4553,11 +4587,11 @@ internal static class CareerSuites
     }
 
     // One fresh press of the respawn control, through the seat's own read: released for a step, then down.
-    private static void Press(GameSession session, FlightController seat)
+    private static void Press(GameSession session, FlightController seat, InputAction action = InputAction.Respawn)
     {
-        seat.HoldActionForTest(InputAction.Respawn, false);
+        seat.HoldActionForTest(action, false);
         StepLive(session);
-        seat.HoldActionForTest(InputAction.Respawn, true);
+        seat.HoldActionForTest(action, true);
         StepLive(session);
     }
 

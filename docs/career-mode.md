@@ -121,10 +121,12 @@ flying. The pilot launches from the trapeze in that plane, and its damage and sp
 like any other plane's. AI wingmen never relaunch.
 
 The captain's relaunch is offered on the HUD over the crash camera for 10 seconds. The respawn
-button opens a short list of the spare planes; up and down (the arrow keys, the stick, or the pad's
-d-pad) choose one, and the respawn button or Fire Guns launches it from the Pandora, the hangar doors
-and CM01's ride and drop playing as at the start. A respawn button held through the crash opens nothing until
-it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
+button opens a short list of the spare planes, headed "Select a plane or fail the mission" with 10
+seconds of its own and footed "One relaunch per sortie"; up and down (the arrow keys, the stick
+pushed past half its travel, or the pad's d-pad) choose one, and the respawn button, Fire Guns or Fire Rockets
+(the pad's A) picks it. The HUD names the picked plane while it is built, then it launches from the
+Pandora, the hangar doors and CM01's ride and drop playing as at the start. A respawn button held
+through the crash opens nothing until it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
 where the hold still covers a full rack after the planes that took off. The injury roll is made at
 the down: a badly hurt captain is offered no relaunch, and the injury applies after the sortie,
 the worse roll standing for a captain shot down in both planes.

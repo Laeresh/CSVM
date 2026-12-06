@@ -2636,7 +2636,14 @@ public partial class FlightController : Node3D
     internal void HoldActionForTest(InputAction action, bool held)
     {
         PollInput();
-        _controls.StoreForTest(action, held);
+        _controls.StoreForTest(action, ControlValue.Digital(held));
+    }
+
+    // A stick's half axis at `travel`, as a suite drifts one.
+    internal void TiltActionForTest(InputAction action, float travel)
+    {
+        PollInput();
+        _controls.StoreForTest(action, ControlValue.Analogue(travel));
     }
 
     // The tick's two halves as a suite supplies them (SeatControls.ObserveForTest). A headless run
@@ -3416,11 +3423,12 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>Whether the seat holds <paramref name="action"/> now, read raw through a crash and the
-    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.</summary>
+    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.
+    /// ⚠ A stick counts only past <see cref="ActiveDevice.PressTravel"/>: pitch has no deadzone, and a resting stick's drift moved the list's pick.</summary>
     internal bool HoldsThroughHold(InputAction action)
     {
         PollInput();
-        return _controls.Seat.Held(action);
+        return _controls.Seat.Value(action) >= ActiveDevice.PressTravel;
     }
 #pragma warning restore SA1202
 

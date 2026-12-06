@@ -159,7 +159,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 81. ☐ Skulls for threat on CONTRACTS and the briefing
 82. ☐ Use rockets turns off again
-83. ☐ The relaunch pick: the countdown, the cursor, A, one relaunch
+83. ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
 84. ☐ Salvage rarer: munitions first, airframes seldom
 85. ☐ No questions only on jobs that raise heat
 86. ☐ Morale reworked
@@ -4651,7 +4651,36 @@ gate) is found when the item starts.
 
 **Verify.** A unit test of the pad's toggle and the wingmen's gate; the user in flight.
 
-## G83 ☐ The relaunch pick: the countdown, the cursor, A, one relaunch
+## G83 ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
+
+**Landed.** The cursor fault was on the realtime path: the pitch pair is bound with no deadzone, so
+a resting pad stick's drift read as held up or down, which swallowed the d-pad's presses in that
+direction and turned every flick of the stick into a move and its return. `FlightController.HoldsThroughHold`
+now counts a control only past `ActiveDevice.PressTravel` (half its travel), so the d-pad and a deliberate
+push reach every spare. Fire Rockets, the pad's A, now confirms beside Fire Guns (B) and a fresh respawn
+press (Y). Opening the list restarts the countdown, so the time before it opened is not taken from the
+pick: the closed line keeps "[Y] for a spare plane, N s", and the open list reads "Select a plane or
+fail the mission, N s" with `RelaunchWaitSeconds` (10 s) of its own (orchestrator default, open to the
+user: the user's "the fail timer starts only after the countdown runs out" read as the pick getting a
+whole countdown once the list opens). A dim "One relaunch per sortie" line sits under the rows. The
+load stall is measured, not removed: `RelaunchOn` now logs the swap's and the launch's milliseconds.
+In the career-relaunch suite (stock airframe, no HD pack, no draw) the swap takes 188 to 197 ms and the
+launch 143 to 175 ms; the user's E54 log shows the relaunch's frame at 3340 ms (`menu-20261205-201023`,
+frame 560625, unattributed by the hitch sidecar) after eight frames of about 500 ms GPU time during the
+offer, which nothing in the relaunch draws. The swap now runs `RelaunchOffer.LaunchingSeconds` (0.2 s,
+longer than the eight physics steps a frame may run) after the pick, with "Launching <plane>" on the
+HUD, so the frozen frame shows that line instead of the list. The stall's own cost is unchanged. Moving
+`FlightRoster.SwapPlayerAirframe` off the main thread is a larger change, left until the user's own
+log with the new timing line shows where the 3 s goes. Captures: `.scratchKeep\g83\pick-list-before.png`,
+`.scratchKeep\g83\pick-list-after.png`. Files: `Session/Career/Relaunch.cs`, `Session/Career/CareerDirector.cs`,
+`Flight/Hud/RelaunchHud.cs`, `Flight/Airframe/FlightController.cs`, `Flight/Airframe/SeatControls.cs`,
+`Testing/CareerSuites.cs` (career-relaunch: A picks, three spares reached under a drifting stick, the
+late-opened list's whole countdown), `CSVM.Tests/CareerRelaunchTests.cs`, `docs/career-mode.md`,
+`docs/architecture/Flight.md`, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** After the captain's first down, the pick list reads "Select a plane or fail the mission"
 with its countdown, and the mission's fail timer starts only when that countdown runs out. Up and down

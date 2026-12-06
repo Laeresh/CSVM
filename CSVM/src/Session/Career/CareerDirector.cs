@@ -1299,7 +1299,9 @@ public sealed class CareerDirector
         _asked = null;
         var seat = Relaunch.Take(spare);
         GangFlight.SettleCaptain();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var plane = Relaunch.SwapCaptain?.Invoke(seat);
+        double swapMs = clock.Elapsed.TotalMilliseconds;
         if (plane == null)
         {
             Log.Warn("core", $"career: the relaunch in {seat.Build.Name} built no aircraft, the sortie ends");
@@ -1313,7 +1315,7 @@ public sealed class CareerDirector
         GangFlight.PrepareCaptain();
         WireCaptain(plane);
         Post($"RELAUNCH: {seat.Build.Name.ToUpperInvariant()}");
-        Log.Info("core", $"career: the captain relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s");
+        Log.Info("core", $"career: the captain relaunches in plane {seat.Plane} ({seat.Build.Name}) after {_elapsed:0.0} s, the swap {swapMs:0} ms, the launch {clock.Elapsed.TotalMilliseconds - swapMs:0} ms");
 
         // Every guest rebuilds its copy of the captain's seat in the same spare.
         if (!Replicated)
