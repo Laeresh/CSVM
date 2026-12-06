@@ -67,8 +67,8 @@ public class GeneratedSitesTests
         Assert.Null(catalogue.Mooring);
     }
 
-    /// <summary>Over the borrowed chapter both jobs generate from these sites. A strike's targets
-    /// are flat candidates, and C2 has no gun model, so it buys no flak.</summary>
+    /// <summary>Over the borrowed chapter both jobs generate from these sites. A threat 2 or 3 strike's
+    /// and ground defence's targets are flat candidates. Each buys flak, which a generated world stands as our own battery.</summary>
     [Fact]
     public void BothJobsGenerateOverTheSites()
     {
@@ -79,12 +79,15 @@ public class GeneratedSitesTests
             Assert.NotNull(patrol);
             Assert.Contains(catalogue.Routes, r => r.Net == patrol!.Route);
 
-            var strike = CareerSorties.Generate(Chapter, new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
-            Assert.NotNull(strike);
-            Assert.NotEmpty(strike!.Targets);
-            Assert.DoesNotContain(strike.Targets, t => t.Prefab == MissionGenerator.FlakPrefab);
-            Assert.All(strike.Targets, t => Assert.Contains(catalogue.GroundCandidates, c => c.X == t.X && c.Z == t.Z));
-            Assert.Null(strike.Zeppelin);
+            foreach (var (job, threat) in new[] { (JobType.Strike, 2), (JobType.Strike, 3), (JobType.GroundDefence, 2), (JobType.GroundDefence, 3) })
+            {
+                var sortie = CareerSorties.Generate(Chapter, new Contract(0, job, EmployerKind.Broker, threat, 0, 0, 0, seed), catalogue, 1);
+                Assert.NotNull(sortie);
+                Assert.NotEmpty(sortie!.Targets);
+                Assert.Contains(sortie.Targets, t => t.Prefab == MissionGenerator.FlakPrefab);
+                Assert.All(sortie.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab), t => Assert.Contains(catalogue.GroundCandidates, c => c.X == t.X && c.Z == t.Z));
+                Assert.Null(sortie.Zeppelin);
+            }
         }
     }
 

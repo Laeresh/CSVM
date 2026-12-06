@@ -756,25 +756,45 @@ internal sealed class Site
             return dump;
         }
 
-        if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
-            || gamez.FindByName(modelName) is not { } model
-            || scene.BuildSubtree(model) is not { } copy)
-        {
-            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
-            return null;
-        }
-
+        var model = CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
         var holder = new Node3D
         {
             Name = $"{TargetHolder}{_targets.Count}",
             Position = placed.Position,
             Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
         };
-        copy.Name = modelName;
-        copy.Position = Vector3.Zero;
-        holder.AddChild(copy);
-        parent.AddChild(holder);
-        var pool = world.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        Node3D copy;
+        DestructibleRegistry.Instance? pool;
+        if (model != null && scene.BuildSubtree(model) is { } built)
+        {
+            copy = built;
+            copy.Name = model.Name;
+            copy.Position = Vector3.Zero;
+            holder.AddChild(copy);
+            parent.AddChild(holder);
+            pool = world.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        }
+        else if (model == null && placed.Prefab == MissionGenerator.FlakPrefab)
+        {
+            // A world that ships no AA gun, or whose ground replaced the chapter's, stands our own battery.
+            parent.AddChild(holder);
+            if (FlakBattery.Build(holder, world, gamez.Generated?.Seed ?? 0, _targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)) is not { } battery)
+            {
+                parent.RemoveChild(holder);
+                holder.QueueFree();
+                return null;
+            }
+
+            (copy, pool) = (battery.Root, battery.Pool);
+        }
+        else
+        {
+            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
+            holder.QueueFree();
+            return null;
+        }
+
+        string modelName = copy.Name;
         if (pool != null && placed.Prefab != MissionGenerator.FlakPrefab)
         {
             // A team puts the dump on the AI's structure list, as a mission structure's node team does.

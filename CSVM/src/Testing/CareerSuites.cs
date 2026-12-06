@@ -1061,7 +1061,10 @@ internal static class CareerSuites
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
         + "over them loses a target to placement; each world's target models copy, die through their own death sequence and leave "
         + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
-        + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
+        + "model) builds headless with every specced enemy spawned and every target placed; its flak copies the world's AA gun "
+        + "where CareerSorties.ModelFor names one, else stands our own flak_battery, as a gunless world's ground defence and a "
+        + "generated Plains and desert strike and ground defence do; a strike's battery fires at the captain flown past it, and "
+        + "every battery destroyed shows its wreck with its gun dead; "
         + "its supply dumps stand our own crate models, never the world's building (#464), counted on the enemy team, marked "
         + "Supply Dump, and destroyed they meet the strike; "
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
@@ -1096,8 +1099,28 @@ internal static class CareerSuites
                 PlacesEveryTarget(c, s, career, captain);
                 c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
             }, OnWorld(chapter, job, seed), chapter);
+            if (strikes && CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) == null)
+            {
+                // A ground defence's flak on a world with no gun of its own is our battery too.
+                FlySortie(ctx, WorldSeed, PlacesEveryTarget, OnWorld(chapter, JobType.GroundDefence, WorldSeed), chapter);
+            }
+
             FlySortie(ctx, WorldSeed, TransportBuilt, OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
             FlySortie(ctx, WorldSeed, (c, s, career, captain) => CheckClient(c, s, career, captain), OnWorld(chapter, JobType.Escort, WorldSeed), chapter);
+        }
+
+        // A generated desert's and Plains' strike and ground defence, over the chapter each borrows, stand our own flak
+        // batteries. The Plains stage is the one LowHullSorties flies;
+        // any stage serves, since each places flak.
+        foreach (var (biome, stage) in new[] { ("plains", 1357640977), ("desert", 1) })
+        {
+            string borrowed = BiomeProfile.Named(biome)!.Chapter;
+            ctx.RequireData(ctx.ChapterGamez(borrowed), $"{borrowed}'s world");
+            foreach (var job in new[] { JobType.Strike, JobType.GroundDefence })
+            {
+                var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
+                FlySortie(ctx, WorldSeed, Flak, Flying(sortie), borrowed);
+            }
         }
 
         OpenBriefings(ctx);
@@ -1619,14 +1642,75 @@ internal static class CareerSuites
         var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
         int specced = career.Mission.Targets.Count;
         ctx.Check(career.Site.Targets.Count == specced && career.Site.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
-                && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
+                && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == (career.GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam))),
             $"{chapter}'s {career.Contract.Job}: {career.Site.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Site.Targets.Select(t => t.Copy.Name))})");
-        bool guns = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
-        ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
-            $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
+        if (career.Contract.Job is JobType.Strike or JobType.GroundDefence)
+        {
+            Flak(ctx, session, career, captain);
+        }
+
         if (career.Contract.Job == JobType.Strike)
         {
             OwnDumps(ctx, session, career, destroy: true);
+        }
+    }
+
+    // Every flak battery copies the world's own AA gun where it ships one (CareerSorties.ModelFor). Elsewhere it stands our generated
+    // battery, its gun adopted as a chapter gun's. On a strike that battery fires at the captain flown past it. Destroyed, it
+    // shows its wreck and its gun dies. The battery is photographed standing and wrecked for the user.
+    private static void Flak(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        string place = session.Spec.World.GeneratedBiome ?? session.Spec.World.Chapter;
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        string? world = session.Spec.World.GeneratedSeed == null ? CareerSorties.ModelFor(session.Spec.World.Chapter, MissionGenerator.FlakPrefab) : null;
+        bool Ours(CareerTarget t) => t.Pool?.Anchor == t.Copy && t.Copy.Name.ToString().StartsWith(FlakBattery.RootPrefix, StringComparison.Ordinal)
+            && t.Copy.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false) != null;
+        int team = career.GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
+        ctx.Check(flak.Count > 0 && flak.All(f => (world == null ? Ours(f) : f.Copy.Name == world && !Ours(f)) && f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == team)),
+            $"{place}'s {career.Contract.Job} stands {flak.Count} flak batteries, each {world ?? "our own flak_battery"} ({string.Join(", ", flak.Select(f => $"{f.Copy.Name}: {f.Guns.Count} gun(s), {f.Pool?.MaxHealth ?? 0f:0} HP"))})");
+        if (flak.FirstOrDefault(Ours) is not { Guns.Count: > 0 } battery || session.WorldRuntime is not { } runtime)
+        {
+            return;
+        }
+
+        var gun = battery.Guns[0];
+        var at = battery.Copy.GlobalPosition;
+        if (!career.GroundDefence)
+        {
+            PastTheLaunch(session);
+            var from = at + new Vector3(0f, 150f, 350f);
+            captain.WarpTo(from, MissionGenerator.HeadingTo(from, at), 60f);
+            for (int i = 0; i < 600 && gun.ShotsFired == 0; i++)
+            {
+                session._Process(GameClock.FixedDt);
+            }
+
+            ctx.Check(gun.ShotsFired > 0, $"{place}'s battery {battery.Copy.Name} fires {gun.ShotsFired} round(s) of {gun.Weapon.Id} at the captain flown past it (gate {gun.Gate}, tracking {(gun.TargetSource == captain ? "the captain" : gun.TargetSource?.ToString() ?? "nothing")})");
+        }
+
+        Photo($"flak-{place}");
+        Destroy(runtime, battery);
+        for (int i = 0; i < 30; i++)
+        {
+            session._Process(GameClock.FixedDt);
+        }
+
+        var healthy = (Node3D)battery.Copy.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false);
+        var wreck = (Node3D)battery.Copy.FindChild(GeneratedModels.DestroyedName, recursive: false, owned: false);
+        ctx.Check(battery.Destroyed && !healthy.IsVisibleInTree() && wreck.IsVisibleInTree() && !gun.Alive,
+            $"{place}'s battery destroyed shows its wreck ({wreck.IsVisibleInTree()}), hides its gun ({healthy.IsVisibleInTree()}) and silences it (alive {gun.Alive})");
+        Photo($"flak-{place}-wreck");
+
+        void Photo(string name)
+        {
+            var eye = Transform3D.Identity.Translated(at + new Vector3(11f, 6f, 9f)).LookingAt(at + (Vector3.Up * 1.5f), Vector3.Up);
+            if (Photograph(ctx, session, eye, 50f) is { } shot)
+            {
+                string png = System.IO.Path.Combine(ctx.ScratchDir, "career-worlds", $"{name}.png");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+                shot.SavePng(png);
+                ctx.Note($"{place}'s flak battery: {png}");
+            }
         }
     }
 

@@ -1,5 +1,5 @@
 """The Plains biome's generated models: farmstead, fly-through barn, grain
-town and pirate props, each with a wreck, and a derelict variant of the farm models.
+town, pirate props and the career's flak battery, each with a wreck, and a derelict variant of the farm models.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder plains_models -Species plains. Writes
 models/<model>.glb.bin (and <model>_derelict.glb.bin) and one tiling texture per material,
@@ -15,6 +15,8 @@ footprint centred on the origin, the front facing +Z), the way CityModels reads 
 - debris0, debris1, ...: the wreck's loose pieces, each closed, lying where they come to rest; C6
   can throw them from the model's centre to there.
 - wreck_collision0, ...: the wreck's low hulls.
+- turret0, gun0: a gun's traverse ring and gun (the flak battery's), unmoved too; the engine hangs each
+  on its pivot (GeneratedModels' Rig) for the turret gunner to pose. Both stand with the standing model.
 A <model>_derelict.glb.bin holds only near0, far and collision*: its wreck is the intact file's.
 
 Materials. Faces carry the surface class as a material index; every material is named after its
@@ -726,6 +728,100 @@ def crate_stack(seed="crate_stack"):
     return md
 
 
+# ---- the career's flak battery, stood where a world ships no AA gun of its own
+
+# The gun's rig in the model frame, GeneratedModels' Rig for flak_battery: the traverse ring's pivot, the
+# trunnion and the muzzle. The barrels lie along -Z, the way a turret gunner's rest pose points.
+FLAK_TURRET, FLAK_GUN, FLAK_MUZZLE = (0.0, 1.3, 0.0), (0.0, 2.2, 0.0), (0.0, 2.2, -4.0)
+FLAK_PIT = (3.6, 4.4)
+
+
+def sandbag_ring(m, r0, r1, hs, k, gap_deg=90.0, gap_w=25.0):
+    """A sandbag wall round a pit, one bay per height in hs (its top at each corner), open where a bay's middle lies
+    within gap_w degrees of gap_deg (+Z is 90), each opening's ends closed."""
+    n = len(hs)
+    ang = [2 * math.pi * i / n for i in range(n + 1)]
+    open_ = [abs(math.degrees(ang[i] + math.pi / n) - gap_deg) < gap_w for i in range(n)]
+    for i in range(n):
+        if open_[i]:
+            continue
+        a, b, ha, hb = ang[i], ang[i + 1], hs[i], hs[(i + 1) % n]
+        o = [(r1 * math.cos(a), 0, r1 * math.sin(a)), (r1 * math.cos(b), 0, r1 * math.sin(b)),
+             (r1 * math.cos(b), hb, r1 * math.sin(b)), (r1 * math.cos(a), ha, r1 * math.sin(a))]
+        w = [(r0 * math.cos(a), 0, r0 * math.sin(a)), (r0 * math.cos(b), 0, r0 * math.sin(b)),
+             (r0 * math.cos(b), hb, r0 * math.sin(b)), (r0 * math.cos(a), ha, r0 * math.sin(a))]
+        out = (math.cos(a) + math.cos(b), 0, math.sin(a) + math.sin(b))
+        poly(m, o, k, out)
+        poly(m, w, k, (-out[0], 0, -out[2]))
+        poly(m, [o[3], o[2], w[2], w[3]], k, UP)
+        for end, c, h in ((open_[i - 1], a, ha), (open_[(i + 1) % n], b, hb)):
+            if end:
+                poly(m, [(r0 * math.cos(c), 0, r0 * math.sin(c)), (r1 * math.cos(c), 0, r1 * math.sin(c)),
+                         (r1 * math.cos(c), h, r1 * math.sin(c)), (r0 * math.cos(c), h, r0 * math.sin(c))], k, (-math.sin(c), 0, math.cos(c)))
+
+
+def barrel(m, x, k, z0, z1, r, y=FLAK_GUN[1]):
+    """A round barrel along Z from z0 to z1 at (x, y), capped both ends."""
+    c = Mesh()
+    cylinder(c, 0, 0, r, z0, z1, 8, k, top=k, bottom=k)
+    put(m, c, rot(rx=90), t=(x, y, 0))
+
+
+def flak_rig(k):
+    """The traverse ring with its cradle and shield, and the twin-barrelled gun, in the model frame."""
+    ty, gy = FLAK_TURRET[1], FLAK_GUN[1]
+    turret, gun = Mesh(), Mesh()
+    cylinder(turret, 0, 0, 1.2, ty, ty + 0.15, 12, k, top=k)
+    for x in (-0.55, 0.4):
+        box(turret, x, x + 0.15, ty + 0.15, gy + 0.25, -0.6, 0.6, k)
+    box(turret, -1.0, 1.0, ty + 0.15, gy - 0.3, -1.1, -1.0, k)
+    box(turret, 0.6, 1.0, ty + 0.15, ty + 0.65, 0.3, 0.8, k)
+    box(gun, -0.38, 0.38, gy - 0.25, gy + 0.25, -0.2, 0.9, k, bottom=True)
+    for x in (-0.2, 0.2):
+        barrel(gun, x, k, FLAK_MUZZLE[2], 0.2, 0.08)
+        barrel(gun, x, k, -1.6, -0.2, 0.14)
+    return turret, gun
+
+
+def flak_battery(seed="flak_battery"):
+    """A sandbagged gun pit on a concrete pad: a pedestal with a traversing twin-barrelled gun, ammunition
+    crates by the wall. The gun is two file nodes of its own (turret0, gun0) the turret gunner poses."""
+    rng = np.random.default_rng(zlib.crc32(seed.encode()))
+    md = Model()
+    r0, r1 = FLAK_PIT
+    ck, sk, bk = M["concrete"], M["steel"], M["canvas"]
+    n = md.near
+    cylinder(n, 0, 0, r1 + 0.3, 0, 0.15, 16, ck, top=ck)
+    sandbag_ring(n, r0, r1, [1.1] * 16, bk)
+    cylinder(n, 0, 0, 0.5, 0.15, FLAK_TURRET[1], 8, sk, top=sk)
+    crate_box(n, 0.9, rot(ry=25), (2.4, 0.15, -1.6))
+    crate_box(n, 0.9, rot(ry=-10), (2.7, 0.15, -0.5))
+    crate_box(n, 0.8, rot(ry=40), (2.5, 1.05, -1.1))
+    md.turret, md.gun = flak_rig(sk)
+    F = md.far
+    cylinder(F, 0, 0, r1, 0, 1.1, 8, bk, top=ck)
+    box(F, -1.0, 1.0, 1.1, FLAK_GUN[1] + 0.25, -1.1, 0.8, sk)
+    box(F, -0.3, 0.3, FLAK_GUN[1] - 0.1, FLAK_GUN[1] + 0.1, FLAK_MUZZLE[2], -1.1, sk)
+    md.cols += [col_cyl(0, 0, r1 + 0.3, 0, 1.1, 8), col_cyl(0, 0, 1.2, 1.1, FLAK_GUN[1] + 0.3, 8)]
+    # The wreck: the bags torn down and burnt in places, the pedestal a stub, the gun thrown off it onto its side.
+    W = md.wreck
+    scorch(W, (-r1, r1, -r1, r1), s=1.15)
+    sandbag_ring(W, r0, r1, rng.uniform(0.2, 0.9, 16).tolist(), bk)
+    cylinder(W, 0, 0, 0.5, 0.15, 0.7, 8, sk, top=CH)
+    rubble(W, -1.2, 1.4, 1.2, 0.8, rng)
+    rig = Mesh()
+    put(rig, md.turret)
+    put(rig, md.gun, rot(rx=-25), pivot=FLAK_GUN)
+    put(W, rig, rot(rz=-70, ry=35), t=(0.6, -0.25, 0.4), pivot=(0, FLAK_TURRET[1], 0))
+    md.debris += [plank(bk, 1.0, 0.5, 0.3, rot(rng.uniform(-8, 8), rng.uniform(0, 360), 0), (r1 + rng.uniform(0.5, 3.0), 0.15, rng.uniform(-3, 3)))
+                  for _ in range(4)]
+    md.debris += [plank(M["crate"], 0.9, 0.3, 0.04, rot(ry=rng.uniform(0, 180)), (rng.uniform(-3, 3), 0.05, -r1 - rng.uniform(0.5, 2.5))) for _ in range(3)]
+    md.debris.append(plank(sk, 1.6, 0.16, 0.16, rot(ry=60, rz=4), (-r1 - 1.5, 0.12, 1.0)))
+    far_plate(md, (-r1, r1, -r1, r1), 0.6)
+    md.wreck_cols.append(col_cyl(0, 0, r1, 0, 0.8, 8))
+    return md
+
+
 # ---- the table: file name to (builder, row label, has a derelict variant)
 
 MODELS = [
@@ -750,6 +846,7 @@ MODELS = [
     ("tent_bell", lambda der: tent_bell(), "Bell tent", False),
     ("crate", lambda der: crate(), "Crate", False),
     ("crate_stack", lambda der: crate_stack(), "Crate stack", False),
+    ("flak_battery", lambda der: flak_battery(), "Flak battery", False),
 ]
 
 
@@ -805,6 +902,8 @@ def main():
             md = build(der)
             fname = name + ("_derelict" if der else "")
             objs = objects(md, mats, col_mat, wreck=not der)
+            # A gun's rig: its traverse ring and its gun, each a node of its own the turret gunner poses.
+            objs += [cb.to_object(role + "0", getattr(md, role), 0, mats) for role in ("turret", "gun") if hasattr(md, role)]
             path = cb.export(objs, args.out, "", fname, image_format="NONE")
             print("PLAINS %s: near0 %d, far %d, collision %d hull(s)%s; %s (%d bytes)" % (
                 fname, md.near.triangles(), md.far.triangles(), len(md.cols),

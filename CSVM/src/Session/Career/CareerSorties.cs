@@ -43,7 +43,8 @@ public static class CareerSorties
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
     // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
-    // where our files are missing. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
+    // where our files are missing. C1B, C1C and C2B ship no such model. C2 and C5 ship no such gun, so our own
+    // battery stands there (FlakBattery).
     private static readonly Dictionary<string, Dictionary<string, string>> PrefabModels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["C1"] = new() { ["supply_dump"] = "m_build01", [MissionGenerator.FlakPrefab] = "aagun32" },
@@ -120,7 +121,7 @@ public static class CareerSorties
     };
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s catalogue, or null where that world cannot place it.
-    /// A world with no strike target model offers no ground site, and one with no flak gun buys no flak. A strike may name several
+    /// A world with no strike target model offers no ground site. A strike may name several
     /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
     /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
@@ -133,17 +134,16 @@ public static class CareerSorties
             catalogue = catalogue.WithGround(_ => false);
         }
 
-        var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
-            ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes), tunes)
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence) is { } one
+            ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
-            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
-            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), tunes)
+            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
+            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), CareerTunes.Default)
                 with
-            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
+            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, CareerTunes.Default.MooringMinAltitude) } } }
             : mission;
     }
 

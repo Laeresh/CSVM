@@ -1005,7 +1005,7 @@ never committed.
 
 The generated Plains biome's buildings and props (farmhouse, gambrel barn, windmill, grain bin, the
 fly-through barn, timber and concrete elevators, three stores, two town houses, wall and bell tents,
-crate, crate stack) are original models built headless in Blender from
+crate, crate stack, and the career's flak battery) are original models built headless in Blender from
 `CSVM/data/plains_models/`: `plains.py` holds the shapes and the export on `city_blender.py`'s
 builder, `plains_textures.py` paints the textures (numpy), `plains_render.py` renders the review
 cells. Output is `CSVM/data/plains_models/models/<model>.glb.bin` with its `<material>.png.bin`
@@ -1016,6 +1016,7 @@ destructible path:
   convex hulls (material `collision`), `wreck_near0` and `wreck_far`, `debris0..n` loose wreck
   pieces where they come to rest, `wreck_collision0..n`. The fly-through barn's hulls leave its
   34 x 15 m passage open.
+- A gun adds `turret0` and `gun0`, its traverse ring and its gun, unmoved too, its barrels along -Z. Their pivots and the muzzle are `FLAK_*` in `plains.py` and the model's `GeneratedModels` `Rig`, which must agree.
 - A wreck and its debris use only the intact model's materials plus `char`. A model with a
   derelict variant has `<model>_derelict.glb.bin` (near, far and collision only) whose materials are
   the intact ones' `<stem>_derelict` twins; the engine shows the intact file's wreck with the twins

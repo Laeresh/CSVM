@@ -51,7 +51,6 @@ public class CareerWorldsTests
 
         var catalogue = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json")).OnLand(chapter, harvested);
         bool strikes = CareerSorties.ModelFor(chapter, "supply_dump") != null;
-        bool flak = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         for (ulong seed = 1; seed <= 20; seed++)
         {
             var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
@@ -68,7 +67,8 @@ public class CareerWorldsTests
             Assert.Equal(strikes, CareerSorties.Generate(chapter, patrol with { Job = JobType.GroundDefence }, catalogue, 1)?.Targets.Count > 0);
             if (strike != null)
             {
-                Assert.Equal(flak, strike.Targets.Any(t => t.Prefab == MissionGenerator.FlakPrefab));
+                // A world with no gun of its own stands our battery (FlakBattery), so every strike buys flak.
+                Assert.Contains(strike.Targets, t => t.Prefab == MissionGenerator.FlakPrefab);
             }
         }
     }
