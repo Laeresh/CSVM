@@ -1026,13 +1026,21 @@ public sealed record CareerTunes
     public int HeatSmuggleWon { get; init; } = 5;
 
     /// <summary>TUNE. The share of the board's offers a rescue takes (<see cref="ContractBoard.RescueStream"/>). Provisional, the user to confirm.</summary>
-    public double RescueChance { get; init; } = 0.06;
+    public double RescueChance { get; init; } = 0.04;
 
     /// <summary>TUNE. A rescue's fee over the board's band. Provisional, the user to confirm.</summary>
     public double RescueFeeFactor { get; init; } = 1.3;
 
     /// <summary>TUNE. Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
     public int RescueExpiryDays { get; init; } = 4;
+
+    /// <summary>TUNE. The most days a downed wingman waits from the day he went down, his rescue offered or taken. Past it he
+    /// leaves the crew and his rescue is withdrawn (<see cref="Jobs.LoseUnrescued"/>). Provisional, the user to confirm.</summary>
+    public int RescueMaxDays { get; init; } = 7;
+
+    /// <summary>TUNE. The chance a wingman who bailed out behind the lines is offered a rescue at all (<see cref="Jobs.RescueOfferStream"/>);
+    /// without one he leaves the crew. Provisional, the user to confirm.</summary>
+    public double RescueOfferChance { get; init; } = 0.2;
 
     /// <summary>TUNE. The pickup plane's stock airframe id, as a gang plane's build names it.</summary>
     public int RescuePickupAirframe { get; init; } = 5;

@@ -20,6 +20,9 @@ public sealed class Jobs
     /// <summary>The stream a bailed-out wingman's fall behind the lines is drawn on, keyed by the contract's id and his crew id.</summary>
     public const string DownedStream = "rescue-downed";
 
+    /// <summary>The stream deciding whether a bailed-out wingman is offered a rescue at all, keyed as <see cref="DownedStream"/>.</summary>
+    public const string RescueOfferStream = "rescue-offered";
+
     private readonly CareerState _career;
 
     internal Jobs(CareerState career) => _career = career;
@@ -254,21 +257,22 @@ public sealed class Jobs
         LoseUnrescued();
     }
 
-    /// <summary>Settles <paramref name="contract"/>'s rescues once flown. A won rescue's wingman returns to the roster. Then each
-    /// wingman of <paramref name="result"/> who bailed out of a crashed plane and is still on the crew is down behind the lines. His
-    /// rescue goes on the moored board at no fee, over the contract's world and threat, seeded on <see cref="DownedStream"/>. Neither
-    /// a base defence, an event sortie nor a world offering no rescue downs one. The ids downed.</summary>
-    public List<int> SettleRescues(Contract contract, SortieResult result)
+    /// <summary>Settles <paramref name="contract"/>'s rescues once flown. A won rescue's wingman returns to the roster. Each wingman
+    /// of <paramref name="result"/> who bailed out of a crashed plane and is still on the crew is then down behind the lines.
+    /// Their share <see cref="CareerTunes.RescueOfferChance"/> get a no-fee rescue on the moored board, seeded on <see cref="DownedStream"/>;
+    /// the day's sweep loses the rest. Neither a base defence, an event sortie nor a world offering no rescue downs one. The ids
+    /// downed with a rescue, and those without.</summary>
+    public (List<int> Downed, List<int> Lost) SettleRescues(Contract contract, SortieResult result)
     {
         if (contract.Downed is { } rescued && result.PrimaryMet && _career.Hands.Member(rescued) is { } back)
         {
             back.Downed = false;
         }
 
-        var downed = new List<int>();
+        var (downed, lost) = (new List<int>(), new List<int>());
         if (contract.Event != null || contract.Job == JobType.Defence || !CareerSorties.CanFly(contract.Chapter, JobType.Rescue))
         {
-            return downed;
+            return (downed, lost);
         }
 
         foreach (var report in result.Planes.Where(r => r is { Bailed: true, Crashed: true, Guest: null, Pilot: not null }))
@@ -279,6 +283,14 @@ public sealed class Jobs
             }
 
             member.Downed = true;
+            if (CareerDice.For(_career.Seed, RescueOfferStream, contract.Id, member.Id).Unit(0) >= Tunes.RescueOfferChance)
+            {
+                // No rescue: the day's sweep loses him.
+                Log.Info("core", $"career: {member.Name} (crew {member.Id}) bailed out behind the lines, no rescue offered");
+                lost.Add(member.Id);
+                continue;
+            }
+
             int day = _career.Day + Tunes.SortieDays;
             // The moored port's own board, which an ambushed trip's empty one would drop. The id only keeps the offer unique.
             _career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Board.Post(new Contract(ContractBoard.DownedIdBase - member.Id, JobType.Rescue, contract.Employer, contract.Threat,
@@ -288,13 +300,29 @@ public sealed class Jobs
             downed.Add(member.Id);
         }
 
-        return downed;
+        return (downed, lost);
     }
 
-    /// <summary>Each downed wingman whose rescue is neither on a board nor taken leaves the crew: it expired, was given up or failed.
+    /// <summary>Each downed wingman whose rescue is neither on a board nor taken leaves the crew: never offered, expired, given up or
+    /// failed. A rescue offered more than <see cref="CareerTunes.RescueMaxDays"/> ago is withdrawn first, taken or not.
     /// The ids lost.</summary>
     public List<int> LoseUnrescued()
     {
+        // OfferedOn is the day he went down, so a save holds the deadline with no key of its own.
+        bool Late(Contract? c) => c is { Downed: not null } && _career.Day > c.OfferedOn + Tunes.RescueMaxDays;
+        foreach (var board in _career.Voyage.Ports.Select(p => p.Board))
+        {
+            foreach (var offer in board.Offers.Where(Late).ToList())
+            {
+                board.Accept(offer.Id);
+            }
+        }
+
+        if (Late(ActiveContract))
+        {
+            ActiveContract = null;
+        }
+
         var waiting = _career.Voyage.Ports.SelectMany(p => p.Board.Offers).Append(ActiveContract).Select(c => c?.Downed).OfType<int>().ToHashSet();
         var lost = _career.Hands.Crew.Where(c => c.Downed && !waiting.Contains(c.Id)).Select(c => c.Id).ToList();
         foreach (int id in lost)

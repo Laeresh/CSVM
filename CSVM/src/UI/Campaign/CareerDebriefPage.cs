@@ -378,6 +378,10 @@ public sealed class CareerDebriefPage
         {
             yield return "    Down behind the lines, rescue on the board";
         }
+        else if (report.Pilot is { } lost && _outcome.Lost.Contains(lost))
+        {
+            yield return "    Down behind the lines, lost";
+        }
 
         // A traitor shot down rolls no injury: its fate stands in its place.
         if (traitor != null)

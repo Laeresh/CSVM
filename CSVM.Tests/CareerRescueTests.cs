@@ -212,16 +212,103 @@ public class CareerRescueTests
         }
     }
 
-    // A fresh gang whose first board contract over a world offering rescues a wingman bailed out of. Rivals take an offer each week.
-    private static (CareerState State, CrewMember Pilot) Downed()
+    [Fact]
+    public void ARescueTakenButNotFlown_IsWithdrawnPastTheMaxDays_AndItsWingmanLeaves()
     {
-        var tunes = CareerTunes.Default with { RivalTakeChancePerStrength = 1 };
+        var (state, pilot) = Downed();
+        var rescue = state.Jobs.Accept(state.Voyage.Board.Offers.Single(o => o.Downed == pilot.Id).Id)!;
+        int last = rescue.OfferedOn + state.Tunes.RescueMaxDays;
+        Assert.True(last > rescue.ExpiresOn);
+        while (state.Day <= last)
+        {
+            Assert.Equal(rescue.Id, state.Jobs.ActiveContract?.Id);
+            Assert.NotNull(state.Hands.Member(pilot.Id));
+            state.AdvanceDays(1);
+        }
+
+        Assert.Null(state.Jobs.ActiveContract);
+        Assert.Null(state.Hands.Member(pilot.Id));
+    }
+
+    [Fact]
+    public void TheMaxDays_WithdrawAnOfferStillOnTheBoard()
+    {
+        var (state, pilot) = Downed(Tunes with { RescueMaxDays = 1 });
+        var rescue = state.Voyage.Board.Offers.Single(o => o.Downed == pilot.Id);
+        while (state.Day <= rescue.OfferedOn + 1)
+        {
+            state.AdvanceDays(1);
+        }
+
+        Assert.True(state.Day <= rescue.ExpiresOn);
+        Assert.DoesNotContain(state.Voyage.Ports.SelectMany(p => p.Board.Offers), o => o.Downed != null);
+        Assert.Null(state.Hands.Member(pilot.Id));
+    }
+
+    [Fact]
+    public void TheDeadline_SurvivesASave_ReadOffTheRescuesOwnDay()
+    {
+        var (state, pilot) = Downed();
+        var rescue = state.Jobs.Accept(state.Voyage.Board.Offers.Single(o => o.Downed == pilot.Id).Id)!;
+        state.AdvanceDays(3);
+
+        // A save of the landed rescue's shape: the deadline is its OfferedOn's, no key of its own.
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(rescue.OfferedOn, loaded.Jobs.ActiveContract!.OfferedOn);
+        while (loaded.Day <= rescue.OfferedOn + loaded.Tunes.RescueMaxDays)
+        {
+            Assert.NotNull(loaded.Hands.Member(pilot.Id));
+            loaded.AdvanceDays(1);
+        }
+
+        Assert.Null(loaded.Hands.Member(pilot.Id));
+        Assert.Null(loaded.Jobs.ActiveContract);
+    }
+
+    [Fact]
+    public void AWingmanOfferedNoRescue_IsLost_AndNoOtherOfferMoves()
+    {
+        var (offered, a) = Downed();
+        var (none, b) = Downed(Tunes with { RescueOfferChance = 0 }, out var outcome);
+        Assert.Equal(a.Id, b.Id);
+        Assert.Equal(new[] { b.Id }, outcome.Lost);
+        Assert.Empty(outcome.Downed);
+        Assert.Null(none.Hands.Member(b.Id));
+        Assert.Equal(offered.Voyage.Ports.SelectMany(p => p.Board.Offers).Where(o => o.Downed == null), none.Voyage.Ports.SelectMany(p => p.Board.Offers));
+    }
+
+    [Fact]
+    public void TheRescueOffer_IsALowChance_OnItsOwnStream()
+    {
+        Assert.InRange(CareerTunes.Default.RescueOfferChance, 0.01, 0.25);
+        int offered = 0, rolls = 0;
+        for (ulong seed = 1; seed <= 50; seed++)
+        {
+            for (int crew = 1; crew <= 40; crew++, rolls++)
+            {
+                double unit = CareerDice.For(seed, Jobs.RescueOfferStream, 3, crew).Unit(0);
+                Assert.Equal(unit, CareerDice.For(seed, Jobs.RescueOfferStream, 3, crew).Unit(0));
+                offered += unit < CareerTunes.Default.RescueOfferChance ? 1 : 0;
+            }
+        }
+
+        Assert.InRange((double)offered / rolls, CareerTunes.Default.RescueOfferChance - 0.03, CareerTunes.Default.RescueOfferChance + 0.03);
+    }
+
+    // The default tunes with every bailed-out wingman offered his rescue.
+    private static CareerTunes Tunes => CareerTunes.Default with { RivalTakeChancePerStrength = 1, RescueOfferChance = 1 };
+
+    private static (CareerState State, CrewMember Pilot) Downed(CareerTunes? tunes = null) => Downed(tunes, out _);
+
+    // A fresh gang whose first board contract over a world offering rescues a wingman bailed out of. Rivals take an offer each week.
+    private static (CareerState State, CrewMember Pilot) Downed(CareerTunes? tunes, out SortieOutcome outcome)
+    {
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Rescue Gang", 7, starters, tunes);
+        var state = CareerState.New("Rescue Gang", 7, starters, tunes ?? Tunes);
         var offer = state.Voyage.Board.Offers.First(o => o.Job is JobType.Patrol or JobType.Strike && CareerSorties.CanFly(o.Chapter, JobType.Rescue));
         state.Jobs.Accept(offer.Id);
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
-        state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Bailed = true, Injury = InjuryOutcome.Unhurt } } });
+        outcome = state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Bailed = true, Injury = InjuryOutcome.Unhurt } } });
         return (state, pilot);
     }
 
