@@ -454,6 +454,7 @@ public sealed partial class CutsceneController : Node
         // The rate rides the runtime's own advance, so it reaches a realtime flown session and the
         // parent-driven probe clock through the one path both step through.
         runtime.FastForward = _fastForward;
+        runtime.OperandCall = StopOwnerPropellers;
 
         _cutsceneCamera = First(runtime.FindNodes(CameraNode));
         // ⚠ The runtime's root, not the camera's parent right now: this binds AFTER the bootstrap,
@@ -1249,6 +1250,24 @@ public sealed partial class CutsceneController : Node
         {
             aircraft.StageFlown(runtime, owner.Controller?.PlaneModel, owner.Controller?.Dressing.Interior);
         }
+    }
+
+    // The hookup film's CALL_ANIMATION stopprops with OPERAND_NODE player: the owner's propeller
+    // slot plays the wind-down on its own airframe, as a choke does. Docs: cutscenes.md.
+    private bool StopOwnerPropellers(string anim, Node3D operand)
+    {
+        // A freed host stays on the runtime until the next bind replaces it.
+        if (!IsInstanceValid(this) || !ReferenceEquals(operand, _playerMarker)
+            || OwnerPilot is not { } pilot || !IsInstanceValid(pilot)
+            || !string.Equals(anim, pilot.Propellers.StopAnim, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // A slot already stopped (a choke) or without a rig declines, so the world still plays the call.
+        bool wasStopped = pilot.Propellers.Stopped;
+        pilot.Propellers.Stop(pilot.PlaneModel, () => pilot.CrashRig.Runtime);
+        return !wasStopped && pilot.Propellers.Stopped;
     }
 
     // The chrome and the view target: CameraOwned is what silences the whole per-frame camera arm,

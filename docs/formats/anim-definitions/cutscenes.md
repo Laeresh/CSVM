@@ -820,7 +820,12 @@ it out and down. Their callers:
   then `pzhookup_cam1b` (6.6 s) before its code 13; `player` under `pzhookpoint` on
   `pzhookup_playerhold` (3 s), `hook_impact`, then `pzhookup_player` (7.7 s), then
   `pz_retract_hook`. Its eight SI scripts live in the compiled `mis_anim` alone, so the reader form
-  of the closure plays in zero time.
+  of the closure plays in zero time. Between `pzhookup_player` and the retract, `move_player` calls
+  `stopprops` with OPERAND_NODE `player`: the docked aeroplane's propellers wind down to the still
+  blade over 2 s with `snd_propstop`, and `move_camera` calls `pzep_engines_stop` for the hull's own.
+  CSVM's `player` is a bodiless marker that carries none of the flown airframe's discs, so the
+  world runtime hands a call on it to `AnimRuntime.OperandCall`, where the cutscene host plays the
+  episode owner's own stop definition through its `PropellerSlot`, as a choke does.
 
 **CSVM.** Every career sortie admits `player_extend_hook` and `player_retract_hook` with their airframe branches (`Mooring.HookAnims`), compiled from the world's mooring mission: no `IA1` compiles the NAME1 hook definitions and no hookup film calls the retract. A career sortie at the gang's Pandora also admits these closures (`Mooring.HookupAnims`)
 compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s

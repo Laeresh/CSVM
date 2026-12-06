@@ -179,6 +179,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// as its host stays active, so the reset itself must end it.</summary>
     public Action<string>? ExternalEffectStop;
 
+    /// <summary>Takes a <c>CALL_ANIMATION</c> whose OPERAND_NODE resolved to the given node before
+    /// this runtime starts it, returning true when it handled the call. The cutscene host sets it on
+    /// the world runtime. The <c>player</c> marker there carries none of the flown aircraft's nodes,
+    /// so a call aimed at it must reach the aircraft's own rig.</summary>
+    public Func<string, Node3D, bool>? OperandCall;
+
     /// <summary>Called with a pooled copy this runtime is about to move to a new call site. Effects
     /// the external runtime placed to follow that copy stay at the old site. The original's fresh
     /// per-call copy never moves at all (#443).</summary>
@@ -3216,6 +3222,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     // CALLER's anchor instead of where the data put it.
                     var (siteNode, siteOffset) = CallTargetSite(ev, def, anchor);
                     var callAnchor = siteNode ?? anchor;
+                    if (siteNode != null && ev.Data.Str("operand_node") != null
+                        && OperandCall?.Invoke(callName, siteNode) == true)
+                    {
+                        if (ev.WaitsForCompletion && !instant)
+                            NoteRoutedWait(callName);
+                        return true;
+                    }
                     // The world runtime cannot render an effect template, its puffer factory being
                     // torn down after the build, so a death's effect call goes to the world-effects
                     // runtime instead and the local Start that would build nothing is skipped.

@@ -44,6 +44,7 @@ internal static class LandingApproachSuites
     // CM02's own ending: the shared hookup row the mission finishes on, flown in the airframe the
     // capture handed over, which is the one branch of that definition that folds a wing.
     private const string DockAnim = "hooked_to_klondike";
+    private const string HookImpactAnim = "hook_impact";
     private const string BalmoralPlane = "player_balmoral";
 
     // The piratezep crane's own hook, woken separately from the airframe hookup above.
@@ -365,7 +366,9 @@ internal static class LandingApproachSuites
         + "extend-hook branch among them rather than only the shared fork. The park that seeds "
         + "those arms reaches every node its own extend definition authors a FROM pose for, and "
         + "reaches each one through that definition's compiled symbol table rather than by name, "
-        + "read off the verdict the park itself recorded")]
+        + "read off the verdict the park itself recorded. The film's stopprops call on the player "
+        + "lands after hook_impact on the flown aircraft's own propeller slot, not on the world's "
+        + "player marker, and leaves the still blade drawn in place of the blur disc")]
     internal static void HookupAirframe(TestContext ctx) =>
         DriveMission(ctx, FirstSeq, "test-hookup-airframe", DriveHookupAirframe);
 
@@ -992,7 +995,7 @@ internal static class LandingApproachSuites
             WithTrigger(ctx, world, director, armed,
                 (trigger, cutscene, rig, graph) => RunHookupAirframe(
                     ctx, world, graph, script, trigger, cutscene, rig, auto, plane, report),
-                planeNode: plane, aircraft: stage);
+                planeNode: plane, aircraft: stage, props: true);
         }
     }
 
@@ -1059,10 +1062,16 @@ internal static class LandingApproachSuites
         var started = new List<string>();
         var plays = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var atSwitchOn = new List<(string Node, Vector3 From, Vector3 At)>();
+        bool? stoppedAtImpact = null;
         void Record(AnimDefinition def, Node3D? anchor)
         {
             if (def.AnimName is { Length: > 0 } name)
             {
+                if (name == HookImpactAnim)
+                {
+                    stoppedAtImpact ??= rig.Propellers.Stopped;
+                }
+
                 plays[name] = plays.TryGetValue(name, out int n) ? n + 1 : 1;
                 if (!started.Contains(name))
                 {
@@ -1091,9 +1100,11 @@ internal static class LandingApproachSuites
         for (float t = 0f; t < FoldSettleS; t += StepDt)
         {
             world.Runtime.Advance(StepDt);
+            rig.CrashRig.Runtime?.Advance(StepDt);
         }
 
         report.AppendLine($"started: {string.Join(", ", started)}");
+        CheckPropsStopped(ctx, rig, plays, stoppedAtImpact, report);
         var repeats = plays.Where(p => p.Value > 1)
             .OrderByDescending(p => p.Value).Select(p => $"{p.Key} x{p.Value}").ToList();
         report.AppendLine($"plays: {plays.Count} definition(s), repeats [{string.Join(", ", repeats)}]");
@@ -1814,6 +1825,28 @@ internal static class LandingApproachSuites
         return null;
     }
 
+    // The hookup's CALL_ANIMATION stopprops on OPERAND_NODE player, after hook_impact. The world's
+    // player marker holds none of the flown airframe's discs, so the call has to reach its slot.
+    private static void CheckPropsStopped(TestContext ctx, FlightController rig,
+        Dictionary<string, int> worldPlays, bool? stoppedAtImpact, StringBuilder report)
+    {
+        string stop = rig.Propellers.StopAnim;
+        // AnimStateOf's ANIM_STATE numbering: 2 running, 3 executed.
+        var state = rig.CrashRig.Runtime?.AnimStateOf(stop);
+        bool blur = SpawnPropsSuites.Shown(rig, "prop1");
+        bool still = SpawnPropsSuites.Shown(rig, "staticprop1");
+        report.AppendLine($"propellers: stopped at {HookImpactAnim}={stoppedAtImpact}, after={rig.Propellers.Stopped}, " +
+            $"'{stop}' on the rig {state}, on the world x{worldPlays.GetValueOrDefault(stop)}, prop1 shown={blur}, staticprop1 shown={still}");
+        ctx.Check(stoppedAtImpact == false,
+            $"the propellers still turn as '{HookImpactAnim}' starts, the film's stop coming after it");
+        ctx.Check(rig.Propellers.Stopped && state is 2 or 3,
+            $"the film's '{stop}' on the player winds the flown aircraft's own propeller slot down (state {state})");
+        ctx.Same(0, worldPlays.GetValueOrDefault(stop),
+            $"…rather than playing it on the world's player marker, which carries no disc to stop");
+        ctx.Check(!blur && still,
+            $"once it has run the blur disc is gone and the still blade is drawn (prop1 {blur}, staticprop1 {still})");
+    }
+
     // The wing fold's own two movers, checked against the rotations the fold definition authors.
     // An airframe that authors no fold is a coverage statement, not a failure (DIAG-22).
     private static void CheckWingFold(TestContext ctx, TestWorld world,
@@ -2142,7 +2175,8 @@ internal static class LandingApproachSuites
         Action<ProjectilePool>? beforeBind = null,
         string planeNode = PlaneNode,
         AircraftStage? aircraft = null,
-        bool interior = false)
+        bool interior = false,
+        bool props = false)
     {
         var cutscene = new CutsceneController();
         ctx.Host.AddChild(cutscene);
@@ -2158,7 +2192,7 @@ internal static class LandingApproachSuites
         ctx.Host.AddChild(pool);
         try
         {
-            rig = BuildRig(ctx, world, pool, planeNode, interior);
+            rig = BuildRig(ctx, world, pool, planeNode, interior, props);
             var craft = rig;
             // The session's nearest-human seam: without it the EXECUTION_BY_RANGE poll reads the
             // test camera kilometres off, and a range-armed definition on the flown approach
@@ -4131,13 +4165,13 @@ internal static class LandingApproachSuites
     }
 
     private static FlightController BuildRig(TestContext ctx, TestWorld world, ProjectilePool pool,
-        string planeNode = PlaneNode, bool interior = false)
+        string planeNode = PlaneNode, bool interior = false, bool props = false)
     {
         var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
         try
         {
             var stats = PlaneStats.Load(ctx.Zrdr, planeNode);
-            var builder = new PlaneBuilder(ctx.Planes, textures,
+            var builder = new PlaneBuilder(ctx.Planes, textures, spinningProps: props,
                 dockingHook: true, cockpitInterior: interior);
             var model = builder.Build(planeNode);
             var rig = new FlightController
@@ -4159,6 +4193,21 @@ internal static class LandingApproachSuites
             // What FlightControllerBuild.Bind does for a session rig; this suite builds the
             // controller by hand, so the prompt would otherwise stay at its data-less stand-in.
             rig.UseMessages(ctx.Data.Messages);
+            if (props)
+            {
+                // The session's propeller slot: the crash runtime its two definitions play on,
+                // spun the way both flight assemblers spin a fresh aeroplane.
+                new WorldEffectsFactory(Spec.SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+                    .BuildFlightCrashRuntime(rig, builder, planeNode, world.Gamez,
+                        world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
+                        planesGamez: ctx.Planes);
+                if (rig.CrashRig.Runtime is { } crash)
+                {
+                    crash.ManualAdvance = true;
+                    rig.SpinPropsAtSpawn();
+                }
+            }
+
             return rig;
         }
         finally
