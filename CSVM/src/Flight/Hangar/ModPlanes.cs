@@ -197,6 +197,11 @@ public sealed class ModPlane
         }
     }
 
+    /// <summary>The paint the plane brings: its <see cref="Tint"/>, its pattern-named tint images and its
+    /// <c>paint/</c> masks. Throws <see cref="InvalidDataException"/> for a tint image that does not read or decode.</summary>
+    public AirframeLivery Livery() =>
+        new(Tint is { } t ? new RigTint(t.Mask, t.Detail, t.Materials) : null, _files.Keys, Read);
+
     /// <summary>Checks a mission or chapter <see cref="Unlock"/> against the campaign's
     /// <paramref name="missions"/>: <c>c1b</c> names a chapter by its world folder, <c>c1b/m02</c> one
     /// mission. An id the list does not hold is warned about and the plane unlocks with its parent.</summary>
