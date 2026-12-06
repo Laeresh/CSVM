@@ -20,6 +20,9 @@ public sealed class GeneratedLines
     // The side of the index's cells, metres.
     private const float CellMetres = 128f;
 
+    // The side of the squares BedOrWithin keeps a clearance for; it divides CellMetres.
+    private const float ClearMetres = 32f;
+
     // A ribbon part's side within a 64 m quad, metres; a quad splits into Parts x Parts of them.
     private const int Parts = 4;
 
@@ -39,6 +42,7 @@ public sealed class GeneratedLines
     private readonly List<GapPlan> _gapPlans = new();
     private readonly Dictionary<(int, int), List<(int Line, int Segment)>> _cells = new();
     private readonly List<Lake> _lakes = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), (float Edge, float Faded)> _clearance = new();
 
     private GeneratedLines(GeneratedWorld.Grid grid, ParallelRidges? ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
     {
@@ -517,6 +521,17 @@ public sealed class GeneratedLines
         return keep;
     }
 
+    /// <summary><see cref="OnBed"/>, or within <paramref name="margin"/> metres of a line's water, from one look through the index.
+    /// A 32 m square whose clearance passes the margin and every fade skips the look.</summary>
+    internal bool BedOrWithin(float x, float z, float margin)
+    {
+        var q = Fold(x, z);
+        var square = ((int)MathF.Floor(q.X / ClearMetres), (int)MathF.Floor(q.Y / ClearMetres));
+        var (edge, faded) = _clearance.GetOrAdd(square, Clearance);
+        bool line = (edge < margin || faded <= 0f) && NearestIndexed(x, z, Reach) is { } n && (n.Distance <= (0.5f * n.Point.Width) + Fade(n) || n.Distance - (0.5f * n.Point.Width) < margin);
+        return line || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
+    }
+
     // A world point folded into the grid as the ridge field folds it, as a world point. With no ridges, as the ground's noise folds.
     internal Vector2 Fold(float x, float z) => _grid.Centre + (_field?.Folded(x, z)
         ?? new Vector2(GeneratedWorld.FoldBorder(x - _grid.Centre.X, _grid.HalfExtent, _grid.BorderMetres), GeneratedWorld.FoldBorder(z - _grid.Centre.Y, _grid.HalfExtent, _grid.BorderMetres)));
@@ -611,6 +626,14 @@ public sealed class GeneratedLines
         return best;
     }
 
+    // Metres from a point to the segment from a to b.
+    private static float Segment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        var d = b - a;
+        float f = d.LengthSquared() > 0f ? Math.Clamp((p - a).Dot(d) / d.LengthSquared(), 0f, 1f) : 0f;
+        return p.DistanceTo(a + (d * f));
+    }
+
     // The point on segment k of a line nearest q, its distance and side.
     private static Nearby Project(Line line, int k, Vector2 q)
     {
@@ -678,6 +701,24 @@ public sealed class GeneratedLines
 
     private IEnumerable<(int Line, int Segment)> Candidates(Vector2 q) =>
         _cells.TryGetValue(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres)), out var list) ? list : Enumerable.Empty<(int, int)>();
+
+    // Floors under the metres from any point of a 32 m square (folded) to a line's water edge, and to its fade's edge.
+    // Each is a segment's distance from the square's middle, less the half diagonal and the wider half width (and fade).
+    private (float Edge, float Faded) Clearance((int X, int Z) square)
+    {
+        var middle = new Vector2((square.X + 0.5f) * ClearMetres, (square.Z + 0.5f) * ClearMetres);
+        if (!_cells.TryGetValue(((int)MathF.Floor(middle.X / CellMetres), (int)MathF.Floor(middle.Y / CellMetres)), out var list))
+            return (float.MaxValue, float.MaxValue);
+        float edge = float.MaxValue, faded = float.MaxValue;
+        foreach (var (l, k) in list)
+        {
+            var (a, b) = (_lines[l].Points[k], _lines[l].Points[k + 1]);
+            float d = Segment(middle, a.At, b.At) - (ClearMetres * 0.7072f) - (0.5f * Math.Max(a.Width, b.Width));
+            // Fade's widest for the line: a creek's grows with its width up to the creek fade.
+            (edge, faded) = (Math.Min(edge, d), Math.Min(faded, d - (_lines[l].Kind == LineKind.River ? _t.FadeMetres : _t.CreekFadeMetres)));
+        }
+        return (edge, faded);
+    }
 
     // The nearest line through the index, which holds every segment within Reach of each cell.
     private Nearby? NearestIndexed(float x, float z, float within)

@@ -137,6 +137,10 @@ sky in this plan.
 | 69 | The narrow hillside creek (C28, first round) | **Land it, fix the meadow stretch.** The forest slope is good; the pale line across the meadow at the hill's foot and the swinging width are fixed next |
 | 70 | The islands' and the Plains' edges after the diagonal fix (C27, part 2) | **Land it, close C27.** The streaks along edges become a short ragged fringe in both shipped biomes |
 | 71 | The creek across the meadow at a hill's foot (C28, part 2) | **Pass, close C28.** The slate line under original graphics and the gravel triangles close up stay as open notes |
+| 72 | When the branch lands on main | **After the farms.** The landing goes through `Land.ps1` once the user has ruled on F15 |
+| 73 | The valley farms, round 1 (F15) | **Round 2: all of it.** A continuous patchwork along the valley in place of islands of rectangles |
+| 74 | Field, crop and track techniques (F15) | **Reuse the Plains' techniques; corn and hay are shared crops.** A new feature is shared machinery a profile turns on, with no biome in its code or asset names. The larger reordering of the generator is #539 |
+| 75 | The valley farms, round 2 (F15) | **Round 3: edges, crops, gaps.** No brown outline, crops that read close up, the gaps of seed 2 filled |
 
 ## ⚠ Read this before implementing anything
 
@@ -276,7 +280,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave F, the settlement
 
 14. ☑ Coal towns and their spoil heaps
-15. ☐ Valley farms and their fields
+15. ◐ Valley farms and their fields
 16. ☐ Lumber camps and pirate hideouts with a landing strip
 17. ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
 
@@ -1994,26 +1998,88 @@ other biomes set to 0. The first round lifted the heaps on the 64 m mesh, which 
 **⚠ Traps.** Settlement tests are the slow ones of the unit phase; share one solved world per test
 class and keep many-seed sweeps in the release tier.
 
-## F15 ☐ Valley farms and their fields
+## F15 ◐ Valley farms and their fields
 
-**Goal.** Farms stand on the valley floors with pasture, hay and corn in irregular strips that follow
-the river and the lanes, edged by fencerows and woodlots.
+**Landed on the branch after four rounds; the user has not ruled on rounds 3 and 4, and the build time
+is over its budget.**
+- **Layout.** `GeneratedFarms.Lay` lays blocks of strip fields along each valley's floor line
+  (`ParallelRidges.ValleyLine`), on both sides of the valley lane, from the floor line outward. A floor
+  stretch where no block fits tries two half blocks, and a block whose end side leans more than 31
+  degrees is dropped. The strips of a block bend together at a node every `bend_step` (160 m) by up to
+  `strip_bend` (14 m), and each field is one convex piece per node span.
+- **Where a field may lie.** `Arable` holds a point to the floor (within `floor_above`, 24 m, of the
+  floor line), to a gentle slope, off river and creek beds and their keeps (`GeneratedLines.BedOrWithin`),
+  off the rail (`GeneratedRail.Within`), off pads, towns, rock and woodlots. A piece with a corner that
+  fails is dropped, and so is a field holding rock or water on an 8 m grid.
+- **Ground.** A field is a set of convex pieces cut into the ground mesh in `BuildChunk`
+  (`Grid.Farms`, `PlotsOn`, `PlotAt`). Its ground is one of the Plains' field kinds through the shared
+  `GeneratedWorld.FieldKind` (ripe and young wheat, fallow, stubble), pasture, or one of two shared kinds
+  written by `field_ground.py`: `field_corn` and `field_hay`. All pieces of a field share one row
+  direction.
+- **Crops close up.** Corn and hay are parameter sets of the Plains' wheat cover, the slightly crossed
+  cards of `GroundCover.Cover.Wheat`, picked through `GeneratedWorld.CoverPicks`. Corn stands 2.4 m and
+  takes the leaves' green; hay stands 0.45 m with `cover_min_saturation` 0.52, so its cards grow on the
+  windrows alone.
+- **Edges.** Two fields meet with nothing between them. A side with no field within 6 m past it takes a
+  rim in the meadow's own picture (`appalachia_meadow_edge`) that fades by the nearest side. A share of
+  sides carries a hedge, the meadow darkened by `hedge_tone` with a tree row on it
+  (`ForestCover.FarmRows`), a dark green line under original graphics. A verge is cut round yards only.
+- **Farmsteads.** The Plains' yard and track strip are reused with changes; `GeneratedFences` is not.
+  A track piece whose corner reaches a creek bed is dropped.
+- **Forest.** `ForestCover` lays no forest in a field (`Clear` is 0 there) and keeps woodlots
+  (`Woodlot`).
+- **Profile.** The `farms` group (`BiomeProfile.FarmTune`) stands in all four profiles, zero outside this
+  biome. A Plains profile grows corn by a profile edit alone
+  (`APlainsProfileGrowsCornByAProfileEditAlone`).
+- **Seed 1.** About 5,800 fields cover 60 % of the open floor; seeds 1 to 5 lie between 58 and 66 %.
 
-**Evidence (confidence: lead-only).** The Plains' field and fence machinery snaps to a square mile
-grid; decision 9 asks for it without the grid.
+**What later items read.**
+- `Grid.PlotAt` and `Grid.Farms` say where fields lie; a camp, a hideout, a strip or a set piece keeps
+  off them or must be laid before `GeneratedFarms.Lay`, which runs after the coal towns in the `Grid`
+  constructor. A reservoir (F17) has to flood before the farms are laid; `Arable` reads lakes through
+  `GeneratedLines.OnBed`.
+- The measurement rig for a quiet machine is kept in `.scratchKeep\appalachia-brief\f15\perf`
+  (`cost.ps1` for the frame cost at the poses `valley80` and `cornB60`, `instrumented-r4` for the
+  per-stage build clock).
 
-**Approach.** Fields as world-space polygons laid outward from the river and the rail on the floor,
-long strips at a right angle to the river, their ground from A2 and their cover from the existing
-`crop` and `grass` kinds. Reuse `GeneratedFences` for the yards.
+**Verified.** On the merged tree the default unit tier passes (10,282) with the release tier of the
+generated-world, farm and career classes (41) and the engine suites `generated-models`,
+`career-worlds`, `career-overland`, `career-zeppelin-heights`, `career-waypoint-patrol`, `career-ground-defence`, `graphics-vegetation-quality` and `fog-state` with no engine error; the mesh hash
+proof matches on all 189 lines, so the other biomes' ground is unchanged. `FarmsHoldOverSeeds` holds the
+rules over seeds 1 to 40: no field on a line, in water, on rock or under forest, and none on a slope.
+The orchestrator viewed the round 3 and round 4 tiles at full size: the valley at 80 m is a patchwork of
+strips with hedges and tree rows, seeds 1 and 3 are dense from above, and hay reads as straw on its
+windrows.
 
-**Model recommendation.** high.
+**Open.**
+- The user has seen rounds 3 and 4 as montages and has not ruled.
+- **Build time.** On seed 1 the world's solve and meshes take about 3 to 6 s longer with farms than
+  without, measured on a loaded machine, against a budget of about 2 s. `Lay` takes 1.4 to 2.5 s, and
+  the ground carries about 109,000 more polygons (418,000 against 309,000): each plotted quad is split
+  into its triangles and cut by field sides, rims and meadow fragments. A smaller share does not meet
+  the budget either (56 % of the floor: +4.2 s; 45 %: +3.0 s). A measurement on a quiet machine is
+  owed. Drawing the fields per pixel from a mask, as the forest's edge is drawn, in place of cut pieces
+  is untried.
+- **Frame cost.** After round 2 the frame cost rose from 2.35 to about 2.74 ms at `valley80` and from
+  2.72 to about 3.10 ms at the crest pose; it is not retaken since.
+- **Corn.** At 30 m it reads as tall green grass: no rows with soil between, and no tan tops, which
+  need a tint in the shared cover shader.
+- **Seed 2.** The bank across the river stays mostly empty; slope is its main cause and the slope rule
+  is unchanged.
+- Treeless hedges and pasture read lime green against the yellow meadow under Enhanced.
+- Round 4 was not captured under original graphics. Nothing is seen in motion, on the Deck or at the
+  controls, and the farm buildings' destruction is not flown.
 
-**Verify.** A montage down a farmed valley at 80 m and from a crest; the user's verdict; no field on a
-line, in water or under forest.
+**Original approach (kept for reference).** Fields as world-space polygons laid outward from the river
+and the rail on the floor, long strips at a right angle to the river, their ground from A2 and their
+cover from the existing `crop` and `grass` kinds. Reuse `GeneratedFences` for the yards.
 
-**⚠ Traps.** The fields cannot follow the 64 m quads here; their edges cross quads, so they need the
-line layer's mask or mesh approach rather than quad paint.
-
+**⚠ Traps.** The fields cannot follow the 64 m quads here; their edges cross quads. A raster of
+arable nodes puts a crop on a slope that falls between gentle nodes, and it saves no time because the
+layout asks about once per node. Sampling a run every 32 m fails the slope rule. A rim cut between two
+fields draws a brown outline round every field. A field whose pieces turn their rows at each bend shows
+a straight seam. A hedge can run through its own block's field, a pasture can land on rock between
+samples, and a track piece's corner can touch a creek bed: each has a guard and a seed in the test.
 ## F16 ☐ Lumber camps and pirate hideouts with a landing strip
 
 **Goal.** Lumber camps stand beside cut-over slopes, and two to four pirate hideouts lie up side

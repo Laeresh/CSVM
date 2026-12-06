@@ -56,6 +56,29 @@ public class GeneratedWorldTests
         }
     }
 
+    /// <summary>Corn is a field ground any profile can grow. The Plains' profile with a corn ground and a corn share, and no
+    /// other edit, lays corn fields under the corn's picture. The stock Plains lays none.</summary>
+    [Fact]
+    public void APlainsProfileGrowsCornByAProfileEditAlone()
+    {
+        string path = Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains_profile.json");
+        string json = File.ReadAllText(path).Replace("\"corn_share\": 0,", "\"corn_share\": 0.3,")
+            .Replace("\"stubble\": { \"texture\": \"plains_stubble\" },", "\"stubble\": { \"texture\": \"plains_stubble\" }, \"corn\": { \"texture\": \"field_corn\", \"cover\": \"crop\", \"cover_height\": 2.2 },");
+        var profile = BiomeProfile.Parse(json);
+        Assert.Equal(0.3, profile.Fields.CornShare);
+        Assert.Contains(GeneratedWorld.CoverPicks(profile), p => p.Texture == "field_corn.tif" && p.Grows == GroundCover.Cover.Crop);
+        string tiles = File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json"));
+        int Corn(BiomeProfile p)
+        {
+            var gz = HandBuiltWorld(out _, out _, out _);
+            GeneratedWorld.Apply(gz, 2, SeamTiles.Parse(tiles, p));
+            int corn = gz.Materials.FindIndex(m => m.TextureName == "field_corn.tif");
+            return corn < 0 ? 0 : gz.Meshes.Sum(m => m.Polygons.Count(q => q.MaterialIndex == corn));
+        }
+        Assert.True(Corn(profile) > 100, "the edited Plains lays corn");
+        Assert.Equal(0, Corn(BiomeProfile.Named("plains")!));
+    }
+
     /// <summary>The Plains' survey grid: lines a quarter-quarter mile apart on quad edges, every fourth a section line. So fields
     /// are 6 or 7 quads and the mile holds on average. Fields cover most of the map at the profile's kind shares, keep off
     /// pads, and a turned field's quads swap u and v. Tracks run only on section and half-mile lines (and farm lanes) and off pads. The

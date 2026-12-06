@@ -24,11 +24,18 @@ public sealed class ForestCover
     // The cover a rock face's bench keeps: scattered trees on a ledge of scrub.
     private const float BenchKeep = 0.12f;
 
+    // Metres a farm's fencerow reaches off its line, past the widest row's edge; and the trees' clearance round a farmstead's yard.
+    private const float RowReach = 26f, YardClear = 6f;
+
     private static readonly ConditionalWeakTable<GeneratedWorld.Grid, ForestCover?> Covers = new();
 
     private readonly GeneratedWorld.Grid _grid;
     private readonly BiomeProfile.ForestTune _t;
     private readonly uint _seed;
+
+    // The farm hedges by mesh quad, each grown by a row's reach, and the farmsteads' yards grown by their clearing.
+    private readonly Dictionary<int, GeneratedFarms.Plot[]> _hedges;
+    private readonly Dictionary<int, GeneratedFarms.Plot[]> _yards;
     private readonly float[] _shares;
     private readonly Dictionary<string, float> _classGain = new();
     private readonly List<CutOver> _cuts = new();
@@ -43,6 +50,8 @@ public sealed class ForestCover
         _grid = grid;
         _t = grid.Profile.Forest;
         _seed = (uint)grid.Seed;
+        _hedges = GeneratedFarms.Index(grid, grid.Farms, RowReach, GeneratedFarms.Crop.Hedge);
+        _yards = GeneratedFarms.Index(grid, grid.Farms, YardClear + 45f, GeneratedFarms.Crop.Yard);
         var doc = JsonDocument.Parse(palette).RootElement;
         var wood = doc.GetProperty("wood_uv").EnumerateArray().Select(e => e.GetSingle()).ToArray();
         WoodUv = new Vector4(wood[0], wood[1], wood[2], wood[3]);
@@ -313,6 +322,13 @@ public sealed class ForestCover
         _ => other,
     };
 
+    /// <summary>The floor's woodlot cover at a world point, 0 to 1, a seeded noise the farms' fields keep off.</summary>
+    internal static float Woodlot(BiomeProfile.ForestTune t, uint seed, float x, float z)
+    {
+        float lot = (0.75f * Noise(x / t.WoodlotMetres, z / t.WoodlotMetres, seed + 62)) + (0.25f * Noise(x / (t.WoodlotMetres * 0.3f), z / (t.WoodlotMetres * 0.3f), seed + 63));
+        return SmoothStep(1f - t.WoodlotShare, 1f - t.WoodlotShare + 0.05f, lot);
+    }
+
     /// <summary>How deep inside a cut-over a world point lies, 0 outside its ragged edge to 1 well inside.</summary>
     internal float CutAt(float x, float z)
     {
@@ -496,10 +512,8 @@ public sealed class ForestCover
         float open = SmoothStep(_t.OpenBelow, _t.OpenBelow + _t.EdgeSoft, rise);
         if (open >= 1f)
             return 1f;
-        float lot = (0.75f * Noise(x / _t.WoodlotMetres, z / _t.WoodlotMetres, _seed + 62)) + (0.25f * Noise(x / (_t.WoodlotMetres * 0.3f), z / (_t.WoodlotMetres * 0.3f), _seed + 63));
-        float woodlot = SmoothStep(1f - _t.WoodlotShare, 1f - _t.WoodlotShare + 0.05f, lot);
         // A few lone trees stand anywhere on the open floor.
-        return Math.Max(Math.Max(Math.Max(open, woodlot), Math.Max(Fencerow(x, z), Riparian(x, z))), LoneTrees);
+        return Math.Max(Math.Max(Math.Max(open, Woodlot(_t, _seed, x, z)), Math.Max(Fencerow(x, z), Riparian(x, z))), LoneTrees);
     }
 
     // Rows of trees along the floor's field edges: fields in the strike's frame, each edge kept on a share. A row wanders
@@ -509,6 +523,12 @@ public sealed class ForestCover
         if (_t.FencerowShare <= 0f)
             return 0f;
         var p = new Vector2(x, z);
+        // Farmland draws its rows along its hedges, and the lattice's none.
+        int quad = Quad(x, z);
+        if (_hedges.TryGetValue(quad, out var hedges))
+            return HedgeRows(hedges, p);
+        if (_grid.PlotsOn(quad % _grid.Quads, quad / _grid.Quads) != null)
+            return 0f;
         float u = p.Dot(_along) + ((Noise(x / 230f, z / 230f, _seed + 64) - 0.5f) * 40f), v = p.Dot(_across) + ((Noise(x / 190f, z / 190f, _seed + 65) - 0.5f) * 30f);
         float fu = u / _t.FencerowAlong, fv = v / _t.FencerowAcross;
         int iu = (int)MathF.Round(fu), iv = (int)MathF.Round(fv);
@@ -519,6 +539,27 @@ public sealed class ForestCover
             best = Math.Max(best, Row(((fv - iv) * _t.FencerowAcross) + Wander(u, iv, 71), u, iv));
         return best;
     }
+
+    // Rows along the farm hedges, on each hedge's line with a little wander, as the lattice's rows fray. The fields either
+    // side clear what strays off the hedge (Clear).
+    private float HedgeRows(GeneratedFarms.Plot[] hedges, Vector2 p)
+    {
+        float best = 0f;
+        foreach (var hedge in hedges)
+        {
+            var q = p - hedge.Middle;
+            float along = q.Dot(hedge.Rows), half = 0.5f * (hedge.Corners[0] - hedge.Corners[2]).Length();
+            if (MathF.Abs(along) > half + 4f)
+                continue;
+            int row = (int)(Hash((int)MathF.Floor(hedge.Middle.X), (int)MathF.Floor(hedge.Middle.Y), _seed, 86) & 0xFFFF);
+            best = Math.Max(best, Row(hedge.Rows.Cross(q) + (0.1f * Wander(along, row, 87)), along, row));
+        }
+        return best;
+    }
+
+    // The mesh quad (qz * quads + qx) a world point lies on, as the farm plots are indexed.
+    private int Quad(float x, float z) =>
+        ((int)MathF.Floor((z - _grid.Centre.Y + _grid.HalfExtent) / GeneratedWorld.MeshMetres) * _grid.Quads) + (int)MathF.Floor((x - _grid.Centre.X + _grid.HalfExtent) / GeneratedWorld.MeshMetres);
 
     // A row's own drift across its line, metres, along its length.
     private float Wander(float along, int row, uint salt) => (Noise(along / 120f, row * 7.3f, _seed + salt) - 0.5f) * 26f;
@@ -588,6 +629,18 @@ public sealed class ForestCover
             {
                 float fray = (Noise(x / 40f, z / 40f, _seed + 77) - 0.5f) * 2f * _t.FrayDepth;
                 clear = Math.Min(clear, SmoothStep(town.Clear, town.Clear + 30f, town.Distance(new Vector2(x, z)) + fray));
+            }
+        }
+        // No tree in a field, a lane or a yard, a hedge aside; a farmstead's yard clears with a frayed margin.
+        if (_grid.Farms.Count > 0)
+        {
+            if (_grid.PlotsOn(Quad(x, z) % _grid.Quads, Quad(x, z) / _grid.Quads)?.Any(p => p.Crop != GeneratedFarms.Crop.Hedge && p.Holds(x, z)) == true)
+                return 0f;
+            if (_yards.TryGetValue(Quad(x, z), out var yards))
+            {
+                float fray = (Noise(x / 30f, z / 30f, _seed + 88) - 0.5f) * 20f;
+                foreach (var yard in yards)
+                    clear = Math.Min(clear, SmoothStep(YardClear, YardClear + 25f, Math.Max(0f, -yard.Depth(x, z)) + fray));
             }
         }
         if (clear <= 0f)

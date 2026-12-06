@@ -29,6 +29,9 @@ public sealed class GeneratedRail
     // The side of the index's cells, metres.
     private const float CellMetres = 128f;
 
+    // The side of the squares Within keeps a clearance for; it divides CellMetres.
+    private const float ClearMetres = 32f;
+
     // A cut is graded flat this far past the formation's edge. So every corner of a 64 m ground quad holding the formation
     // is cut, and no ground stands over the bed.
     private const float CutCore = 96f;
@@ -97,6 +100,7 @@ public sealed class GeneratedRail
     private readonly List<Bridge> _bridges = new();
     private readonly List<Siding> _sidings = new();
     private readonly Dictionary<(int, int), List<int>> _cells = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), float> _clearance = new();
 
     // Metres along the line inside the map's inner square, where sidings may lie (Inside).
     private (float From, float To) _inside;
@@ -180,6 +184,16 @@ public sealed class GeneratedRail
             best = n.Distance <= within && (best == null || n.Distance < best.Value.Distance) ? n : best;
         }
         return best;
+    }
+
+    /// <summary>Whether the centreline lies within <paramref name="within"/> metres, as <see cref="Nearest"/> says. A 32 m
+    /// square whose clearance passes <paramref name="within"/> skips the look.</summary>
+    public bool Within(float x, float z, float within)
+    {
+        var q = _grid.Centre + new Vector2(GeneratedWorld.FoldBorder(x - _grid.Centre.X, _grid.HalfExtent, _grid.BorderMetres),
+            GeneratedWorld.FoldBorder(z - _grid.Centre.Y, _grid.HalfExtent, _grid.BorderMetres));
+        var square = ((int)MathF.Floor(q.X / ClearMetres), (int)MathF.Floor(q.Y / ClearMetres));
+        return _clearance.GetOrAdd(square, Clearance) <= within && Nearest(x, z, within) != null;
     }
 
     /// <summary>Lays the rail beside the river of <paramref name="lines"/> and grades the solved heights <paramref name="h"/>
@@ -283,6 +297,16 @@ public sealed class GeneratedRail
             }
         }
         return runs;
+    }
+
+    // A lower bound on the metres from any point of a 32 m square (folded) to the centreline.
+    // It is each indexed segment's distance from the square's middle, less the square's half diagonal.
+    private float Clearance((int X, int Z) square)
+    {
+        var middle = new Vector2((square.X + 0.5f) * ClearMetres, (square.Z + 0.5f) * ClearMetres);
+        if (!_cells.TryGetValue(((int)MathF.Floor(middle.X / CellMetres), (int)MathF.Floor(middle.Y / CellMetres)), out var list))
+            return float.MaxValue;
+        return list.Count == 0 ? float.MaxValue : list.Min(k => Project(k, middle).Distance) - (ClearMetres * 0.7072f);
     }
 
     private GeneratedLines.Nearby Project(int k, Vector2 q)
@@ -707,6 +731,7 @@ public sealed class GeneratedRail
         }
         _inside = (_inside.From + by, _inside.To + by);
         _cells.Clear();
+        _clearance.Clear();
         Index();
     }
 

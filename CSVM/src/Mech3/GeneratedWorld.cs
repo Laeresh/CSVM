@@ -130,6 +130,8 @@ public static class GeneratedWorld
         WheatYoung,
         Fallow,
         Stubble,
+        Corn,
+        Hay,
     }
 
     /// <summary>The ground picture's UV offset, so the rail's skirts draw the same picture in the same place.</summary>
@@ -290,12 +292,30 @@ public static class GeneratedWorld
         {
             palette = palette with { Talus = AddMaterial(gamez, profile.RockFace.TalusTexture, rock) };
         }
+        if (terrain.Farms.Count > 0)
+        {
+            // The field grounds by GeneratedFarms.Crop. A pasture, a lane and a hedge draw the meadow's picture under
+            // materials of their own, so no natural edge strips. A hedge's tone greens it. The verge is meadow round a yard.
+            var f = profile.Farms;
+            palette = palette with
+            {
+                Plots = new[] { AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.WheatRipe!.Texture, sand), AddMaterial(gamez, g.WheatYoung!.Texture, sand),
+                    AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand), g.Corn != null ? AddMaterial(gamez, g.Corn.Texture, sand) : -1,
+                    g.Hay != null ? AddMaterial(gamez, g.Hay.Texture, sand) : -1, AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.Sand.Replaces!, sand),
+                    AddMaterial(gamez, f.YardTexture, sand) },
+                PlotVerge = AddMaterial(gamez, g.Sand.Replaces!, sand),
+                PlotFringe = AddMaterial(gamez, f.FringeTexture, sand),
+                PlotYardEdge = AddMaterial(gamez, f.YardTexture + "_edge", sand),
+                PlotTrack = AddMaterial(gamez, f.LaneTexture, sand),
+            };
+        }
         if (terrain.Fielded)
         {
             palette = palette with
             {
                 Fields = new[] { -1, AddMaterial(gamez, g.WheatRipe!.Texture, sand), AddMaterial(gamez, g.WheatYoung!.Texture, sand),
-                    AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand) },
+                    AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand),
+                    profile.Fields.CornShare > 0 ? AddMaterial(gamez, g.Corn!.Texture, sand) : -1, profile.Fields.HayShare > 0 ? AddMaterial(gamez, g.Hay!.Texture, sand) : -1 },
                 Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
                 Yard = g.Yard != null ? AddMaterial(gamez, g.Yard.Texture, sand) : -1,
                 YardEdge = g.Yard?.Edge != null ? AddMaterial(gamez, g.Yard.Edge, sand) : -1,
@@ -501,10 +521,10 @@ public static class GeneratedWorld
     {
         ArgumentNullException.ThrowIfNull(profile);
         var g = profile.Grounds;
-        return new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard }
+        return new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard, g.Corn, g.Hay }
             .Where(l => l?.Cover != null)
             .Select(l => new CoverPick((l!.Replaces ?? l.Texture) + ".tif", Enum.Parse<GroundCover.Cover>(l.Cover!, ignoreCase: true),
-                CardsOnly: true, Height: l.CoverHeight ?? 1f, Keep: l.CoverKeep ?? 1f))
+                MinSaturation: l.CoverMinSaturation ?? 0f, CardsOnly: true, Height: l.CoverHeight ?? 1f, Keep: l.CoverKeep ?? 1f))
             .ToList();
     }
 
@@ -553,6 +573,14 @@ public static class GeneratedWorld
     /// <summary>The sea layout a stage lays over <paramref name="profile"/>: <see cref="BiomeProfile.Coast"/> for a
     /// <c>-coast</c> stage, else the profile's first.</summary>
     public static string LayoutOf(BiomeProfile profile, bool coast) => coast ? BiomeProfile.Coast : profile.Sea.Layouts[0];
+
+    /// <summary>A field's kind for its draw <paramref name="u"/> by <paramref name="f"/>'s shares: wheat (young by
+    /// <paramref name="young"/>, drawn only then), fallow, corn, hay, else stubble. The survey grid and the farm strips both pick so.</summary>
+    internal static Field FieldKind(BiomeProfile.FieldTune f, double u, Func<double> young) =>
+        u < f.WheatShare ? (young() < f.YoungShare ? Field.WheatYoung : Field.WheatRipe)
+        : u < f.WheatShare + f.FallowShare ? Field.Fallow
+        : u < f.WheatShare + f.FallowShare + f.CornShare ? Field.Corn
+        : u < f.WheatShare + f.FallowShare + f.CornShare + f.HayShare ? Field.Hay : Field.Stubble;
 
     /// <summary>Which placements each cell takes, by their sea corners, in the layout <see cref="LayoutOf"/> names. A
     /// landlocked world has no sea corner, so it keeps the grid it had before the set held coasts. A coast lays
@@ -897,8 +925,9 @@ public static class GeneratedWorld
             (g.Scrub.Edge!, g.Scrub.Edge!), (g.Rock.Edge!, g.Rock.Edge!),
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
-        }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Yard?.Texture,
-            g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
+        }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Corn?.Texture, g.Hay?.Texture, g.Yard?.Texture,
+            g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
+            profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Farms.LaneTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
     // The corners of one kind joined through 4-neighbours to that kind in row `from`.
@@ -1089,10 +1118,76 @@ public static class GeneratedWorld
                         : runIn && t.RunsIn(m.X, m.Z, qx, qz) ? (p.Piece, t.Drought && t.QuadScour(m.X, m.Z, qx, qz) >= 0f ? palette.Scoured : palette.Fields![(int)lotField], ground)
                         : (p.Piece, p.Material, p.Ground)).ToList();
                 }
+                // A farm's plots cut the quad's soft ground along their straight sides, the plot's ground inside. A field cuts
+                // a rim inside each side open to the meadow, a yard its verge outside, and a lane its centreline. Each rim
+                // or verge piece fades by its nearest side's distance alone, so its ramp stays linear into a corner.
+                var plots = palette.Plots != null ? t.PlotsOn(qx, qz) : null;
+                float fringe = t.Profile.Farms.Fringe;
+                if (plots != null)
+                {
+                    var work = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+                    foreach (var plot in plots)
+                    {
+                        float grow = fringe > 0f && plot.Crop == GeneratedFarms.Crop.Yard ? fringe : 0f;
+                        var next = new List<(int[] Piece, int Material, Ground Ground)>();
+                        foreach (var p in work)
+                        {
+                            if (p.Ground is not (Ground.Sand or Ground.Scrub) || (Plotted(p.Material) && p.Material != palette.PlotVerge))
+                            {
+                                next.Add(p);
+                                continue;
+                            }
+                            // Outside the grown outline as it was, a yard's verge meadow, then the plot's own ground and a field's rims.
+                            var rest = Outline(p.Piece, plot, grow, next, p.Material, p.Ground, null);
+                            int verge = p.Material == palette.Sand || p.Material == palette.SandBare || p.Material == palette.PlotVerge ? palette.PlotVerge : p.Material;
+                            rest = grow > 0f ? Outline(rest, plot, 0f, next, verge, p.Ground, null) : rest;
+                            int own = palette.Plots![(int)plot.Crop];
+                            rest = plot.Field && fringe > 0f && plot.Open != null ? Outline(rest, plot, -fringe, next, own, Ground.Sand, plot.Open) : rest;
+                            if (plot.Crop == GeneratedFarms.Crop.Lane && rest.Length >= 3)
+                            {
+                                var (dir, mid) = (plot.Rows, plot.Middle);
+                                next.Add((Clip(mesh, rest, v => dir.Cross(new Vector2(v.X, v.Z) - mid)), own, Ground.Sand));
+                                rest = Clip(mesh, rest, v => -dir.Cross(new Vector2(v.X, v.Z) - mid));
+                            }
+                            if (rest.Length >= 3)
+                                next.Add((rest, own, Ground.Sand));
+                        }
+                        work = next.Where(p => p.Piece.Length >= 3).ToList();
+                    }
+                    pieces = work;
+                }
+
+                // Clips `piece` to the plot's outline moved `grow` metres out, adding what falls outside to `into` as given. Only the
+                // sides `only` marks cut, where it is given.
+                int[] Outline(int[] piece, GeneratedFarms.Plot plot, float grow, List<(int[] Piece, int Material, Ground Ground)> into, int material, Ground ground, bool[]? only)
+                {
+                    // A piece wholly past one side lies outside the outline: cutting it at the other sides would only split it.
+                    for (int k = 0; k < plot.Corners.Length; k++)
+                    {
+                        int e = k;
+                        if ((only == null || only[k]) && piece.All(c => plot.Inside(e, mesh.Vertices[c].X, mesh.Vertices[c].Z) + grow <= 0f))
+                        {
+                            into.Add((piece, material, ground));
+                            return Array.Empty<int>();
+                        }
+                    }
+                    for (int k = 0; k < plot.Corners.Length && piece.Length >= 3; k++)
+                    {
+                        int e = k;
+                        if (only != null && !only[k])
+                            continue;
+                        var outside = Clip(mesh, piece, v => -(plot.Inside(e, v.X, v.Z) + grow));
+                        if (outside.Length >= 3)
+                            into.Add((outside, material, ground));
+                        piece = Clip(mesh, piece, v => plot.Inside(e, v.X, v.Z) + grow);
+                    }
+                    return piece;
+                }
+                bool Plotted(int m) => palette.Plots != null && Array.IndexOf(palette.Plots, m) >= 0;
                 // A run-in piece maps as its field does, with no natural edges over it. A coal town's waste takes none either: the
                 // scrub's and rock's strips would streak it pale. A Plains yard's pale gravel keeps them.
                 bool RanIn(int m) => runIn && (m == palette.Scoured || palette.Fields!.Contains(m));
-                bool Edged(int m, Ground g) => edges && vent == null && field == Field.None && !RanIn(m) && !(m == palette.Yard && t.CoalTowns.Count > 0)
+                bool Edged(int m, Ground g) => edges && vent == null && field == Field.None && !RanIn(m) && !Plotted(m) && !(m == palette.Yard && t.CoalTowns.Count > 0)
                     && g is Ground.Sand or Ground.Scrub or Ground.Beach;
                 // The rock's, the scrub's and the beach's fade, each where it applies to the piece, 0 where not.
                 float[] Fades(int m, Ground g) => new[]
@@ -1114,7 +1209,9 @@ public static class GeneratedWorld
                     bool rocky = pieceGround == Ground.Rock;
                     bool ledge = risers.ContainsKey(piece) || benches.ContainsKey(piece);
                     float pieceRepeat = rocky ? CliffMetresPerRepeat : MetresPerRepeat;
-                    bool pieceFlipU = !rocky && flipU0, pieceFlipV = !rocky && flipV0;
+                    // A plot's picture runs its rows along the strip, unmirrored, and its tone darkens it.
+                    var plot = Plotted(pieceMaterial) && Middle(mesh, piece) is var pm ? plots!.FirstOrDefault(p => p.Holds(pm.X, pm.Z)) : null;
+                    bool pieceFlipU = !rocky && plot == null && flipU0, pieceFlipV = !rocky && plot == null && flipV0;
                     var poly = new GameZPolygon
                     {
                         MaterialIndex = pieceMaterial,
@@ -1130,6 +1227,7 @@ public static class GeneratedWorld
                         // texture at every edge and the face reads as shards. Steep faces stretch instead.
                         // A turned rock lays its beds along the strike; an unturned one keeps the plain map's bytes.
                         var (rx, rz) = rocky && turn != Vector2.Right ? ((v.X * turn.X) + (v.Z * turn.Y), (v.Z * turn.X) - (v.X * turn.Y)) : (v.X, v.Z);
+                        (rx, rz) = plot is { Rows: var r } ? ((v.X * r.X) + (v.Z * r.Y), (v.Z * r.X) - (v.X * r.Y)) : (rx, rz);
                         // A face's ledges map on the plane tilted to face down the flank (RockFace.Map), one per heading.
                         var tilted = ledge ? face!.Map(v, fall) : Vector2.Zero;
                         (rx, rz, pieceRepeat) = ledge ? (tilted.X, tilted.Y, LedgeMetresPerRepeat) : (rx, rz, pieceRepeat);
@@ -1140,6 +1238,7 @@ public static class GeneratedWorld
                         poly.UvCoords.Add(vent is { } at ? new Vector2(1f - (MathF.Abs(v.X - at.X) / t.CraterLip), 1f - (MathF.Abs(v.Z - at.Y) / t.CraterLip))
                             : painted?.Invoke(v.X, v.Z) ?? (pieceTurned ? new Vector2(plain.Y, plain.X) : plain));
                         var shade = Shade(t, v, mesh.Normals[c]);
+                        shade = plot != null ? new Color(shade.R * plot.Tone.R, shade.G * plot.Tone.G, shade.B * plot.Tone.B) : shade;
                         // A ledge darkens from its lip down to its foot, so the bench above it reads as a step.
                         if (risers.TryGetValue(piece, out int riser))
                         {
@@ -1150,6 +1249,10 @@ public static class GeneratedWorld
                         poly.VertexColors.Add(shade);
                     }
                     AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
+                    if (palette.Plots != null)
+                    {
+                        AddPlotEdges(poly, mesh, plot, pieceMaterial == palette.PlotVerge ? plots : null, palette, fringe);
+                    }
                     if (strip.Texture.Length > 0 && pieceGround == Ground.Beach)
                     {
                         // C3's palm stand on the sand below its grass: the template stamps the beach's last metres below its top.
@@ -1845,6 +1948,32 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
+    // A farm plot's overlays. A lane takes a track strip, laid as a survey track's (AddStrip) from its centreline. A
+    // field's rim takes the meadow's soft edge on its sides open to the meadow. A verge piece takes its nearest yard's
+    // edge. Each fades by the one side nearest the piece's middle, so its ramp is linear across the piece.
+    private static void AddPlotEdges(GameZPolygon poly, GameZMesh mesh, GeneratedFarms.Plot? plot, GeneratedFarms.Plot[]? verge, Palette palette, float fringe)
+    {
+        Vector2 At(int c) => new(mesh.Vertices[c].X, mesh.Vertices[c].Z);
+        var middle = poly.VertexIndices.Aggregate(Vector2.Zero, (s, c) => s + At(c)) / poly.VertexIndices.Count;
+        // The side of `p` whose line lies nearest a point, among the sides `open` marks where it is given.
+        int Nearest(GeneratedFarms.Plot p, bool[]? open) =>
+            Enumerable.Range(0, p.Corners.Length).Where(k => open == null || open[k]).MinBy(k => MathF.Abs(p.Inside(k, middle.X, middle.Y)));
+        if (plot is { Crop: GeneratedFarms.Crop.Lane } lane)
+        {
+            AddFade(poly, mesh, palette.PlotTrack, c => -MathF.Abs(lane.Rows.Cross(At(c) - lane.Middle)), MeshMetres, c => lane.Rows.Dot(At(c)) / MetresPerRepeat);
+        }
+        else if (plot is { Field: true, Open: { } open } field && fringe > 0f && open.Contains(true) && field.Depth(middle.X, middle.Y) < fringe)
+        {
+            int k = Nearest(field, open);
+            AddFade(poly, mesh, palette.PlotFringe, c => -field.Inside(k, At(c).X, At(c).Y), fringe);
+        }
+        else if (verge != null && verge.Where(p => p.Crop == GeneratedFarms.Crop.Yard).MaxBy(p => p.Depth(middle.X, middle.Y)) is { } yard)
+        {
+            int k = Nearest(yard, null);
+            AddFade(poly, mesh, palette.PlotYardEdge, c => yard.Inside(k, At(c).X, At(c).Y), fringe);
+        }
+    }
+
     // The survey grid's overlays on a quad: drift sand along a drought field's edges near its scour, then each side's track.
     // Last comes a worn junction at each corner where two tracked sides meet; a T needs no rule of its own.
     private static void AddSurvey(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t, int qx, int qz, Palette palette)
@@ -2157,6 +2286,19 @@ public static class GeneratedWorld
 
         /// <summary>The talus fading out below a rock face (<see cref="RockFace"/>), -1 where the profile lays none.</summary>
         public int Talus { get; init; } = -1;
+
+        /// <summary>A farm plot's material by its <see cref="GeneratedFarms.Crop"/>, -1 for a lane; null on a world with no farms.</summary>
+        public int[]? Plots { get; init; }
+
+        /// <summary>The meadow round a field, cut so a fringe frays over it. Then the fringe over a field's rim, a yard's
+        /// edge and a lane's track strip.</summary>
+        public int PlotVerge { get; init; } = -1;
+
+        public int PlotFringe { get; init; } = -1;
+
+        public int PlotYardEdge { get; init; } = -1;
+
+        public int PlotTrack { get; init; } = -1;
     }
 
     // A polygon corner being cut: its position, normal and shore distance (the surf ring's U).
@@ -2234,6 +2376,7 @@ public static class GeneratedWorld
         // Each quad a settlement's yard clears to bare prairie; null where none is laid.
         private bool[]? _yards;
         private Dictionary<int, GeneratedCoalTowns.Heap[]>? _heaps;
+        private Dictionary<int, GeneratedFarms.Plot[]>? _plots;
         private bool[]? _gravel;
 
         // The scour noise at and above which a drought seed's fields are scoured; NaN on a seed with no drought.
@@ -2521,7 +2664,16 @@ public static class GeneratedWorld
                     }
                 }
             }
+            // The farms after the towns and the rail, whose ground they keep off; their plots cut the quads they reach.
+            if (_profile.Farms.FarmsMax > 0 && ValleyLines.Count > 0)
+            {
+                Farms = GeneratedFarms.Lay(this, objects);
+                _plots = GeneratedFarms.Index(this, Farms);
+            }
         }
+
+        /// <summary>The valley farms with their fields, lanes and farmsteads; empty where the profile lays none.</summary>
+        public IReadOnlyList<GeneratedFarms.Farm> Farms { get; } = Array.Empty<GeneratedFarms.Farm>();
 
         /// <summary>The farmsteads, towns, pirate bases and fly-through barns the grid laid; empty on a seed with no grid.</summary>
         public IReadOnlyList<GeneratedSettlements.Settlement> Settlements { get; } = Array.Empty<GeneratedSettlements.Settlement>();
@@ -3136,6 +3288,13 @@ public static class GeneratedWorld
         /// <summary>The spoil heaps whose foot reaches into mesh quad (qx, qz), null on a quad no heap reaches.</summary>
         internal GeneratedCoalTowns.Heap[]? HeapsOn(int qx, int qz) => _heaps != null && _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
 
+        /// <summary>The farms' fields and lanes whose bounds reach into mesh quad (qx, qz), null on a quad none reaches.</summary>
+        internal GeneratedFarms.Plot[]? PlotsOn(int qx, int qz) => _plots != null && _plots.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
+
+        /// <summary>The field or lane a world point lies in, or null.</summary>
+        internal GeneratedFarms.Plot? PlotAt(float x, float z) =>
+            PlotsOn((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres))?.FirstOrDefault(p => p.Holds(x, z));
+
         /// <summary>Whether a quad is a settlement's yard, bare prairie where no field, plant or stone stands.</summary>
         internal bool YardAt(int qx, int qz) => _yards != null && qx >= 0 && qz >= 0 && qx < _quads && qz < _quads && _yards[(qz * _quads) + qx];
 
@@ -3607,8 +3766,7 @@ public static class GeneratedWorld
                     }
                     // A farm (a quarter section) grows one crop; its odd share of fields draw their own.
                     double u = Hash(cx, cz, 370) < f.OddShare ? Hash(cx, cz, 366) : Hash(cx / half, cz / half, 371);
-                    var kind = u < f.WheatShare ? (Hash(cx, cz, 367) < f.YoungShare ? Field.WheatYoung : Field.WheatRipe)
-                        : u < f.WheatShare + f.FallowShare ? Field.Fallow : Field.Stubble;
+                    var kind = FieldKind(f, u, () => Hash(cx, cz, 367));
                     _fields[(qz * n) + qx] = (byte)((byte)kind | (((cx + cz) & 1) != 0 ? 0x80 : 0));
                     scour.Add(Noise(x0 + ((qx + 0.5f) * MeshMetres), z0 + ((qz + 0.5f) * MeshMetres), f.ScourMetres, 27));
                 }

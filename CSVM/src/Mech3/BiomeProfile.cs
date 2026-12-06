@@ -146,6 +146,8 @@ public sealed record BiomeProfile
 
     public required CoalTownTune CoalTowns { get; init; }
 
+    public required FarmTune Farms { get; init; }
+
     public required TreeTune Trees { get; init; }
 
     public required ForestTune Forest { get; init; }
@@ -193,7 +195,13 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays a survey grid names its five field grounds and its track textures, and splits a section at least in two");
         }
-        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard }
+        if ((p.Fields.CornShare > 0 && g.Corn == null) || (p.Fields.HayShare > 0 && g.Hay == null)
+            || (p.Farms.FarmsMax > 0 && (g.WheatRipe == null || g.WheatYoung == null || g.Fallow == null || g.Stubble == null
+                || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Farms.LaneTexture.Length == 0)))
+        {
+            throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard and lane");
+        }
+        if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
         {
             throw new JsonException("a ground's cover is grass or crop");
@@ -366,6 +374,10 @@ public sealed record BiomeProfile
         public GroundLook? Stubble { get; init; }
         public GroundLook? Scoured { get; init; }
 
+        /// <summary>Corn and hay, two more field kinds for a profile whose <see cref="FieldTune"/> shares grow them.</summary>
+        public GroundLook? Corn { get; init; }
+        public GroundLook? Hay { get; init; }
+
         /// <summary>The ground a farm, pirate base or town yard draws (<see cref="GeneratedSettlements"/>); without it a
         /// yard draws bare prairie.</summary>
         public GroundLook? Yard { get; init; }
@@ -386,6 +398,10 @@ public sealed record BiomeProfile
         // Nullable, so the lab's number list (NumbersOf) leaves them out: a biome without the ground has no number there.
         public float? CoverHeight { get; init; }
         public float? CoverKeep { get; init; }
+
+        /// <summary>The saturation a texel of the picture needs to grow the cover (<see cref="CoverPick.MinSaturation"/>), so
+        /// a mown field's cards stand on its windrows alone.</summary>
+        public float? CoverMinSaturation { get; init; }
     }
 
     /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground
@@ -1014,6 +1030,10 @@ public sealed record BiomeProfile
         public required double FallowShare { get; init; }
         public required double YoungShare { get; init; }
 
+        /// <summary>The shares of corn and of hay after the fallow, each needing its ground; stubble takes the rest.</summary>
+        public required double CornShare { get; init; }
+        public required double HayShare { get; init; }
+
         /// <summary>The share of fields whose kind is their own, not their quarter section's (one farm's crop).</summary>
         public required double OddShare { get; init; }
         public required float MaxSlope { get; init; }
@@ -1076,6 +1096,45 @@ public sealed record BiomeProfile
         public required float HeapRadiusMax { get; init; }
         public required float RidgeShare { get; init; }
         public required float ForestClear { get; init; }
+    }
+
+    /// <summary>Farm blocks along the valley floors (<see cref="GeneratedFarms"/>), a farmstead about every
+    /// <see cref="FarmsteadSpacing"/> metres, at most <see cref="FarmsMax"/>. A field's kind comes by the <see cref="FieldTune"/>
+    /// shares, <see cref="PastureShare"/> of them pasture. Each key is listed in docs/architecture/Mech3.md. A <see cref="FarmsMax"/> of 0 lays none.</summary>
+    public sealed record FarmTune
+    {
+        public required int FarmsMax { get; init; }
+        public required float FarmsteadSpacing { get; init; }
+        public required float BlockMin { get; init; }
+        public required float BlockMax { get; init; }
+        public required float StripMin { get; init; }
+        public required float StripMax { get; init; }
+        public required float StripWander { get; init; }
+        public required float StripBend { get; init; }
+        public required float BendStep { get; init; }
+        public required float FieldMin { get; init; }
+        public required float FieldMax { get; init; }
+        public required float EndTilt { get; init; }
+        public required float Reach { get; init; }
+        public required float FloorAbove { get; init; }
+        public required float MaxSlope { get; init; }
+        public required float LineKeep { get; init; }
+        public required float TownKeep { get; init; }
+        public required float PastureShare { get; init; }
+        public required float PastureTone { get; init; }
+        public required float ToneSpread { get; init; }
+        public required float YardRise { get; init; }
+        public required float HedgeShare { get; init; }
+        public required float HedgeWidth { get; init; }
+        public required float HedgeTone { get; init; }
+        public required float LaneWidth { get; init; }
+        public required float Fringe { get; init; }
+
+        /// <summary>The meadow's soft edge over a field's open rim, the yard's ground and the lane's track strip (<c>data/generated_ground</c> stems).
+        /// The yard's edge is its stem with <c>_edge</c>.</summary>
+        public required string FringeTexture { get; init; }
+        public required string YardTexture { get; init; }
+        public required string LaneTexture { get; init; }
     }
 
     /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the

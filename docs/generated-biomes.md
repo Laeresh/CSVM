@@ -76,7 +76,7 @@ kept below the zenith.
      optional `grounds` entries the profile names only where it lays them, and its own materials added only on a world
      that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
    - A ground grows Rich ground cover through its own `grounds` entry: `cover` (`grass`, `crop` or `wheat`), with
-     `cover_height` and `cover_keep`. The picks come ahead of the borrowed chapter's, cards only, and a generated
+     `cover_height`, `cover_keep` and `cover_min_saturation`. The picks come ahead of the borrowed chapter's, cards only, and a generated
      world grows them unmasked. Cover is render-side, so no hash moves.
      The Plains' wheat and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep
@@ -158,6 +158,12 @@ kept below the zenith.
   8 m cells lifted onto it, so the drawn ground, its collider and every height query come to its point or crest. They
   are kept off the rail's graded strip and every building's ground, and drawn in the profile's `yard` ground
   (`appalachia_culm` in appalachia).
+- Valley farms come after the coal towns (`GeneratedFarms`, the profile's `farms` group, all 0 outside appalachia). Their fields draw the shared field grounds: the Plains' wheat, fallow and stubble pictures and `field_ground.py`'s `field_corn` and `field_hay`, which no biome owns; a profile grows corn or hay by naming the ground and a `fields` share.
+  Each farm is a block on a valley floor line, cut into strips across the valley, each turned a few degrees off the
+  others. Each strip holds pasture, hay and corn fields where the floor is open, flat and out of the woodlots, kept
+  off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with a dirt lane
+  down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge follows
+  a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
 - Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
   seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
   field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
