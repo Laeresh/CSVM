@@ -472,7 +472,7 @@ public class OriginalLogbookTests
 
         // One sheet: the map and its paper, below the rail and inside the table.
         var sheet = Assert.Single(board.Backdrop.Where(p => p.Art.Name.StartsWith("res://data/career_map_", StringComparison.Ordinal)));
-        Assert.Equal(CareerChartPage.ChartArt, sheet.Art.Name);
+        Assert.Equal(CSVM.UI.Campaign.CareerSortieDraft.ChartArt, sheet.Art.Name);
         Assert.True(sheet.Y >= CareerLogbookChrome.RailHeight && sheet.Y + sheet.Height <= BoardFit.AuthoredHeight, $"{sheet.Y}+{sheet.Height}");
         Assert.True(sheet.X >= 0f && sheet.X + sheet.Width <= 1066f, $"{sheet.X}+{sheet.Width}");
 
@@ -537,7 +537,7 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(3));
         Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
         var order = shell.Compose().InDrawOrder().ToList();
-        int sheet = order.FindIndex(s => s is BoardPicture p && p.Art.Name == CareerChartPage.ChartArt);
+        int sheet = order.FindIndex(s => s is BoardPicture p && p.Art.Name == CSVM.UI.Campaign.CareerSortieDraft.ChartArt);
         int veil = order.FindIndex(s => s is BoardFill { R: 26, G: 15, B: 8, Opacity: 0.5f });
         int page = order.FindIndex(s => s is BoardPicture p && p.Art.Name.EndsWith("page_left.png.bin", StringComparison.Ordinal));
         Assert.True(sheet >= 0 && sheet < veil && veil < page, $"sheet {sheet}, veil {veil}, page {page}");

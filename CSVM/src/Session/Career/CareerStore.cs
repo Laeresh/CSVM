@@ -1407,6 +1407,11 @@ public sealed class CareerStore
             w.WriteString("event", kind.ToString());
         }
 
+        if (c.OnTheWay is { } way)
+        {
+            w.WriteString("onTheWay", way.ToString());
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1448,6 +1453,7 @@ public sealed class CareerStore
             Support = c.TryGetProperty("support", out var s) && s.GetBoolean(),
             DoubleCross = c.TryGetProperty("cross", out var x) && x.GetBoolean(),
             Event = c.TryGetProperty("event", out var e) ? Enum.Parse<EventSortieKind>(e.GetString() ?? string.Empty) : null,
+            OnTheWay = c.TryGetProperty("onTheWay", out var way) ? Enum.Parse<DefenceKind>(way.GetString() ?? string.Empty) : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)

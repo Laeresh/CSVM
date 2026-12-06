@@ -99,7 +99,8 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
 /// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.
 /// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, and any offer its employer's hidden
 /// betrayal, <see cref="DoubleCross"/> (B13, <see cref="ContractModifiers.Crosses"/>).
-/// An event's sortie names its kind in <see cref="Event"/> (B16), as does a contract the studio's camera plane flies with.</summary>
+/// An event's sortie (B16), the studio's camera plane's contract, and a defence met on a trip's way name their kind in
+/// <see cref="Event"/> or <see cref="OnTheWay"/>.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -116,7 +117,8 @@ public sealed record Contract(
     bool Support = false,
     bool DoubleCross = false,
     EventSortieKind? Event = null,
-    GeneratedStage? Generated = null);
+    GeneratedStage? Generated = null,
+    DefenceKind? OnTheWay = null);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board

@@ -644,7 +644,9 @@ internal static class CareerSuites
 
     [Suite("career-crossing",
         "an ambush on a Hawaii crossing flown the menu's way (C21): the first scratch gang ambushed on its trip from Kapuai to Hollywood "
-        + "takes the defence of no fee at Hollywood's threat floor over the open-sea world its seed draws, not Hollywood's. On C1C and C2B "
+        + "takes the defence of no fee at Hollywood's threat floor over the open-sea world its seed draws, not Hollywood's. Its briefing's "
+        + "title card names the trip, not the borrowed world's port, and its map is open sea, no chapter's sheet, pinning the raiders; "
+        + "so does the debrief's once the defence is settled. On C1C and C2B "
         + "the built world's ground is water under the fight's middle, the start and every raider, and the middle lies beyond the mooring "
         + "radius of the world's Pandora record. The flight starts in the air at the spec's start with no zeppelin of the gang's, every raider "
         + "spawns, the second wave holds until half the first is down, and every raider down wins it, paying no fee and clearing the defence; "
@@ -674,6 +676,7 @@ internal static class CareerSuites
 
         ctx.Check(CareerSorties.OpenSeaWorlds.Contains(defence.Chapter) && defence.Threat == tunes.ThreatFloorOf(CareerRegion.Hollywood),
             $"career seed {state.Seed}'s crossing flies {defence.Chapter} at threat {defence.Threat}");
+        CrossingBriefing(ctx, state);
         foreach (string sea in CareerSorties.OpenSeaWorlds)
         {
             var catalogue = CareerLandSites.Load().OnLand(sea, CareerSorties.HarvestSites(sea, ctx.Zrdr, ctx.ChapterZrdr(sea), ctx.Data.LoadMissionZrdr));
@@ -1725,6 +1728,30 @@ internal static class CareerSuites
         var panels = runtime.FindNodes("panels", hull);
         ctx.Check(parts.Count > 0 && shown.Count == 0 && panels.Count > 0 && panels.All(p => p.Visible),
             $"{session.Spec.World.Chapter}'s {hull.Name} stands whole: {panels.Count(p => p.Visible)} of {panels.Count} gas bags' panels shown, {parts.Count} burnt, still or stowed part(s) hidden but {shown.Count} ({string.Join(", ", shown)})");
+    }
+
+    // The crossing's chart for the briefing, and for the debrief once the defence is settled. The title card names the trip.
+    // The map window is the open-sea crop, no chapter's sheet, with the raiders pinned.
+    private static void CrossingBriefing(TestContext ctx, CareerState state)
+    {
+        var feature = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "crossing-careers")));
+        feature.Restore(CareerStore.Serialize(state));
+        var contract = feature.Current!.Jobs.ActiveContract!;
+        CrossingChart(ctx, "briefing", CareerSortieDraft.Open(feature, ctx.Data));
+        feature.Current.Jobs.EndDefence(lost: false, gasbagsLost: 0);
+        CrossingChart(ctx, "debrief", CareerSortieDraft.Open(feature, ctx.Data, flown: contract));
+    }
+
+    private static void CrossingChart(TestContext ctx, string page, CareerSortieDraft draft)
+    {
+        var map = CSVM.UI.Menu.Original.CareerSortiePage.MapWindow;
+        var shown = draft.Window(map.Width / map.Height);
+        int pins = draft.Mission is not { } mission || shown is not { } band ? 0
+            : CSVM.UI.Menu.Original.CareerSortieBriefing.ComposePins(new EscapeMap(string.Empty, new BriefingPoint(map.X, map.Y), new EscapeRect(0, 0, (int)map.Width, (int)map.Height), band.World),
+                new CSVM.UI.Menu.Original.BoardLayers(), mission).Count;
+        ctx.Note($"crossing {page}: card '{draft.ChartName}', sheet '{draft.Map?.Bitmap}', art {shown?.Picture.Art.Name}, window {shown?.World}, centre {draft.Mission?.Centre}");
+        ctx.Check(draft.ChartName == "Kapuai Islands to Hollywood" && draft.Map?.Bitmap == string.Empty && shown?.Picture.Art.Name == CareerSortieDraft.ChartArt && pins > 0,
+            $"the crossing's {page} card reads '{draft.ChartName}', its map is the open-sea crop (sheet '{draft.Map?.Bitmap}', art {shown?.Picture.Art.Name}) and pins {pins} objective(s)");
     }
 
     // A near sortie launches from the gang's zeppelin. The captain hangs held on its trapeze, and

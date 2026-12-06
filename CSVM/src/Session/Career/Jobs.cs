@@ -122,7 +122,8 @@ public sealed class Jobs
             DefenceKind.Overland when CareerPorts.BiomeOf(port.Region) is { } ground => (ground.World, ground.StageFor(seed, Tunes, CareerSorties.OverlandStream)),
             _ => (port.World, port.StageFor(seed, Tunes)),
         }) is var (world, stage)
-        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed, world, Generated: stage)
+        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed, world, Generated: stage,
+            OnTheWay: PendingDefenceKind is DefenceKind.Crossing or DefenceKind.Overland ? PendingDefenceKind : null)
         : null;
 
     /// <summary>Whether the active contract can be flown now: a plane can fly and <see cref="CaptainMayFly"/>.</summary>

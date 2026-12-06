@@ -21,10 +21,6 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public const string PortRowPrefix = "CM_PORT_";
     public const string TravelKey = "CM_TRAVEL";
 
-    /// <summary>The chart's sheet, committed under a name the editor does not import. Its deckled shape is the
-    /// sibling <c>.mask.png.bin</c>.</summary>
-    public const string ChartArt = "res://data/career_map_chart.jpg.bin";
-
     /// <summary>The chart sheet's paper round its map.</summary>
     public const float ChartMargin = 10f;
 
@@ -106,7 +102,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public static MapWindow Chart { get; } = new(-179, -57, 9, 55, 18f, 65f, 1030f, 518f);
 
     /// <summary>The chart's sheets, which the sortie sheet and the refit's table draw too.</summary>
-    public static MapSheets Sheets { get; } = new((Chart, ChartArt, ChartMargin));
+    public static MapSheets Sheets { get; } = new((Chart, Campaign.CareerSortieDraft.ChartArt, ChartMargin));
 
     /// <summary>The standing-orders telegram's body. Every paper on the chart lies clear of the pins and of
     /// each port's tag.</summary>
