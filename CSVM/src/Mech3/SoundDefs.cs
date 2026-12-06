@@ -12,6 +12,10 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class SoundDefs
 {
+    /// <summary>The shipped enhanced_sound.json's bytes, handed down by <c>EnhancedSoundTuning.Reload</c>
+    /// at launch. Null until then, so a unit test reads none.</summary>
+    internal static byte[]? ShippedEnhanced { get; set; }
+
     /// <summary>Loads all SETS entries from sounds.json in a zrdr extraction (zip or dir).</summary>
     public static Dictionary<string, SoundDef> Load(ZrdrSet zrdr)
     {
@@ -67,14 +71,13 @@ public static class SoundDefs
                 }
         }
 
-        // The pack's enhanced_sound.json volume/range blocks (Enhanced Sound only, like the pack's
-        // files), then config.json's sound block, both multiplying. Every play site reads them here.
-        var pack = Extraction.HdSounds.Current;
-        if (CSVM.Utils.SoundModeSetting.EnhancedOn && pack.OverrideBytes() is { } bytes)
+        // The enhanced_sound.json volume/range blocks (Enhanced Sound only), then config.json's sound
+        // block, both multiplying. Every play site reads them here.
+        if (CSVM.Utils.SoundModeSetting.EnhancedOn)
         {
-            foreach (var (block, name, value) in PackScales(bytes, pack.OverrideSource!))
+            foreach (var ((block, name), value) in EnhancedBlocks().Scales)
             {
-                Scale(defs, block, name, value, pack.OverrideSource!);
+                Scale(defs, block, name, value, "enhanced_sound.json");
             }
         }
         foreach (string block in new[] { "volume", "range" })
@@ -165,6 +168,83 @@ public static class SoundDefs
         return groups;
     }
 
+    /// <summary>The world-sound blocks of the shipped enhanced_sound.json with the sound pack's
+    /// override over them. A pack entry replaces the shipped one of its key. A caller gates this on
+    /// Enhanced Sound.</summary>
+    internal static EnhancedSoundBlocks EnhancedBlocks()
+    {
+        var blocks = new EnhancedSoundBlocks();
+        var problems = new List<string>();
+        if (ShippedEnhanced is { } shipped)
+        {
+            ReadBlocks(shipped, blocks, problems);
+        }
+        var pack = Extraction.HdSounds.Current;
+        if (pack.OverrideBytes() is { } bytes)
+        {
+            ReadBlocks(bytes, blocks, problems);
+        }
+        foreach (string problem in problems)
+        {
+            CSVM.Utils.Log.Warn("sound", $"enhanced_sound.json: {problem}");
+        }
+        return blocks;
+    }
+
+    /// <summary>Reads an enhanced_sound.json's "volume", "range" and "swap" blocks into
+    /// <paramref name="into"/>, over what it holds (docs/formats/sounds.md). A malformed file or
+    /// entry is named in <paramref name="problems"/> and skipped, never thrown.</summary>
+    internal static void ReadBlocks(byte[] bytes, EnhancedSoundBlocks into, List<string> problems)
+    {
+        try
+        {
+            int bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(bom), new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                problems.Add("not a JSON object, ignored");
+                return;
+            }
+            foreach (string block in new[] { "volume", "range" })
+            {
+                foreach (var entry in Entries(doc.RootElement, block, problems))
+                {
+                    if (entry.Value.ValueKind == System.Text.Json.JsonValueKind.Number && entry.Value.TryGetSingle(out float v))
+                    {
+                        // Lower-cased so a pack's entry replaces the shipped one whatever its case.
+                        into.Scales[(block, entry.Name.ToLowerInvariant())] = v;
+                    }
+                    else
+                    {
+                        problems.Add($"{block}.{entry.Name} is not a number, ignored");
+                    }
+                }
+            }
+            foreach (var host in Entries(doc.RootElement, "swap", problems))
+            {
+                foreach (var entry in Entries(host.Value, null, problems, $"swap.{host.Name}"))
+                {
+                    if (entry.Value.ValueKind == System.Text.Json.JsonValueKind.String && entry.Value.GetString() is { Length: > 0 } to)
+                    {
+                        into.SwapsAt(host.Name)[entry.Name] = to;
+                    }
+                    else
+                    {
+                        problems.Add($"swap.{host.Name}.{entry.Name} is not a sound definition name, ignored");
+                    }
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            problems.Add($"not valid JSON, ignored: {e.Message}");
+        }
+    }
+
     // "volume" multiplies VOLUME, "range" both RANGE radii. The name is a definition, or a WAV as a
     // pack file names it (HdSounds.KeyFor), which reaches every definition playing that WAV.
     private static void Scale(Dictionary<string, SoundDef> defs, string block, string name, float value, string origin)
@@ -188,45 +268,21 @@ public static class SoundDefs
         }
     }
 
-    // An enhanced_sound.json's "volume" and "range" blocks ({ "snd_x": factor }) as (block, sound,
-    // factor). A malformed file or entry warns and is skipped, never thrown.
-    private static List<(string Block, string Name, float Value)> PackScales(byte[] bytes, string source)
+    // The members of an object, the root's `key` member or `element` itself when key is null. A
+    // member that is not an object is named and yields nothing.
+    private static IEnumerable<System.Text.Json.JsonProperty> Entries(System.Text.Json.JsonElement element, string? key,
+        List<string> problems, string? label = null)
     {
-        var found = new List<(string, string, float)>();
-        try
+        if (key != null && !element.TryGetProperty(key, out element))
         {
-            int bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-            using var doc = System.Text.Json.JsonDocument.Parse(bytes.AsMemory(bom), new System.Text.Json.JsonDocumentOptions
-            {
-                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
-                AllowTrailingCommas = true,
-            });
-            foreach (string block in new[] { "volume", "range" })
-            {
-                if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object
-                    || !doc.RootElement.TryGetProperty(block, out var map)
-                    || map.ValueKind != System.Text.Json.JsonValueKind.Object)
-                {
-                    continue;
-                }
-                foreach (var entry in map.EnumerateObject())
-                {
-                    if (entry.Value.ValueKind == System.Text.Json.JsonValueKind.Number && entry.Value.TryGetSingle(out float v))
-                    {
-                        found.Add((block, entry.Name, v));
-                    }
-                    else
-                    {
-                        CSVM.Utils.Log.Warn("sound", $"{source} {block}.{entry.Name} is not a number, ignored");
-                    }
-                }
-            }
+            return Array.Empty<System.Text.Json.JsonProperty>();
         }
-        catch (System.Text.Json.JsonException e)
+        if (element.ValueKind != System.Text.Json.JsonValueKind.Object)
         {
-            CSVM.Utils.Log.Warn("sound", $"{source} is not valid JSON, ignored: {e.Message}");
+            problems.Add($"{label ?? key} is not an object, ignored");
+            return Array.Empty<System.Text.Json.JsonProperty>();
         }
-        return found;
+        return element.EnumerateObject().ToList();
     }
 }
 
@@ -319,4 +375,24 @@ public sealed class SoundGroup
     /// re-seeding a runtime alone would not replay a pick sequence, whoever re-seeds calls this
     /// too (<see cref="AnimRuntime.Reseed"/> via <c>WorldSounds</c>).</summary>
     public void ResetRecency() => _last = -1;
+}
+
+/// <summary>The world-sound blocks of enhanced_sound.json (<see cref="SoundDefs.ReadBlocks"/>).</summary>
+internal sealed class EnhancedSoundBlocks
+{
+    /// <summary>"volume" and "range": (block, definition or WAV name) to its factor.</summary>
+    public Dictionary<(string Block, string Name), float> Scales { get; } = new();
+
+    /// <summary>"swap": host gamez node to (definition the data names, definition played instead).</summary>
+    public Dictionary<string, Dictionary<string, string>> Swaps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The host's swap map, created empty when absent.</summary>
+    public Dictionary<string, string> SwapsAt(string host)
+    {
+        if (!Swaps.TryGetValue(host, out var map))
+        {
+            Swaps[host] = map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+        return map;
+    }
 }

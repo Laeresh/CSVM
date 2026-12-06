@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using CSVM.Mech3;
 using Xunit;
 
@@ -140,6 +142,65 @@ public class SoundDefsTests
         Assert.Equal(1f, plain.RecencyFactor);
         Assert.Equal("snd_probe_second", plain.Pick(new ConstantRandom(0.6)));
         Assert.Equal("snd_probe_second", plain.Pick(new ConstantRandom(0.6)));
+    }
+
+    [Fact]
+    public void TheSwapBlockMapsAHostsNamedSoundToItsReplacement()
+    {
+        var blocks = Blocks("""{ "swap": { "SpruceGoose": { "snd_zepengine": "snd_spruce_loop" } } }""", out var problems);
+        Assert.Empty(problems);
+        Assert.Equal("snd_spruce_loop", blocks.Swaps["sprucegoose"]["SND_ZEPENGINE"]);
+        Assert.Empty(Blocks("""{ "volume": { "snd_x": 2 } }""", out _).Swaps);
+    }
+
+    [Fact]
+    public void AMalformedSwapEntryIsNamedAndSkipped()
+    {
+        var blocks = Blocks("""{ "swap": { "goose": { "snd_a": 3, "snd_b": "snd_c" }, "barge": "snd_d" } }""", out var problems);
+        Assert.Equal("snd_c", Assert.Single(blocks.Swaps["goose"]).Value);
+        Assert.False(blocks.Swaps.ContainsKey("barge"));
+        Assert.Equal(2, problems.Count);
+    }
+
+    [Fact]
+    public void ALaterFileReplacesAnEarlierOnesEntryOfTheSameKey()
+    {
+        var blocks = new EnhancedSoundBlocks();
+        var problems = new List<string>();
+        SoundDefs.ReadBlocks(Encoding.UTF8.GetBytes("""{ "volume": { "snd_a": 2, "snd_b": 3 }, "swap": { "h": { "snd_a": "snd_b" } } }"""), blocks, problems);
+        SoundDefs.ReadBlocks(Encoding.UTF8.GetBytes("""{ "volume": { "SND_A": 0.5 }, "swap": { "h": { "snd_a": "snd_c" } } }"""), blocks, problems);
+        Assert.Empty(problems);
+        Assert.Equal(0.5f, blocks.Scales[("volume", "snd_a")]);
+        Assert.Equal(3f, blocks.Scales[("volume", "snd_b")]);
+        Assert.Equal("snd_c", blocks.Swaps["h"]["snd_a"]);
+    }
+
+    // The shipped file carries the Goose's swap and its two sounds' factors at 1. A tuner's save
+    // (EnhancedSoundTuning.WithValues) keeps every block it does not edit.
+    [Fact]
+    public void TheShippedFileCarriesTheGooseSwapAndASaveKeepsIt()
+    {
+        string shipped = File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "enhanced_sound.json"));
+        foreach (string text in new[] { shipped, CSVM.Flight.Audio.EnhancedSoundTuning.WithValues(shipped, CSVM.Flight.Audio.EnhancedSoundTuning.Neutral) })
+        {
+            var blocks = Blocks(text, out var problems);
+            Assert.Empty(problems);
+            Assert.Equal("snd_spruce_loop", blocks.Swaps["sprucegoose"]["snd_zepengine"]);
+            Assert.Equal("snd_spruce_start", blocks.Swaps["sprucegoose"]["snd_propstart"]);
+            foreach (string block in new[] { "volume", "range" })
+            {
+                Assert.Equal(1f, blocks.Scales[(block, "snd_spruce_loop")]);
+                Assert.Equal(1f, blocks.Scales[(block, "snd_spruce_start")]);
+            }
+        }
+    }
+
+    private static EnhancedSoundBlocks Blocks(string json, out List<string> problems)
+    {
+        var blocks = new EnhancedSoundBlocks();
+        problems = new List<string>();
+        SoundDefs.ReadBlocks(Encoding.UTF8.GetBytes(json), blocks, problems);
+        return blocks;
     }
 
     private static Dictionary<string, SoundDef> Defs() => SoundDefs.Load(FixtureDir);
