@@ -867,28 +867,28 @@ public sealed record CareerTunes
     /// decision 19).</summary>
     public double BrokerChance { get; init; } = 0.3;
 
-    /// <summary>TUNE. How many deals a broker offers for the week (<see cref="Broker"/>), both ends included.</summary>
+    /// <summary>How many deals a broker offers for the week (<see cref="Broker"/>), both ends included. Provisional, the user to confirm.</summary>
     public (int Min, int Max) BrokerDeals { get; init; } = (2, 4);
 
-    /// <summary>TUNE. A deal's cut off the market price, a whole percent drawn per deal, both ends included.</summary>
+    /// <summary>A deal's cut off the market price, a whole percent drawn per deal, both ends included. Provisional, the user to confirm.</summary>
     public (int Min, int Max) BrokerDealDiscount { get; init; } = (20, 40);
 
-    /// <summary>TUNE. The days a deal stays open from the payday that rolled it, both ends included.</summary>
+    /// <summary>The days a deal stays open from the payday that rolled it, both ends included. Provisional, the user to confirm.</summary>
     public (int Min, int Max) BrokerDealDays { get; init; } = (3, 6);
 
-    /// <summary>TUNE. The chance a deal is a used plane rather than parts or rockets.</summary>
+    /// <summary>The chance a deal is a used plane rather than parts or rockets. Provisional, the user to confirm.</summary>
     public double BrokerDealPlaneChance { get; init; } = 0.15;
 
-    /// <summary>TUNE. A search request's markup on the market price, paid when it is placed.</summary>
+    /// <summary>A search request's markup on the market price, paid when it is placed. Provisional, the user to confirm.</summary>
     public double BrokerSearchMarkup { get; init; } = 0.5;
 
-    /// <summary>TUNE. The days a search request takes to reach the hold.</summary>
+    /// <summary>The days a search request takes to reach the hold. Provisional, the user to confirm.</summary>
     public int BrokerSearchDays { get; init; } = 5;
 
-    /// <summary>TUNE. How far, in km, the radio operator hears of deals at other ports, per radio room level.</summary>
+    /// <summary>How far, in km, the radio operator hears of deals at other ports, per radio room level. Provisional, the user to confirm.</summary>
     public IReadOnlyList<int> RadioDealReachKm { get; init; } = new[] { 300, 1200, 3000 };
 
-    /// <summary>TUNE. The km the operator's every skill point adds to <see cref="RadioDealReachKm"/>.</summary>
+    /// <summary>The km the operator's every skill point adds to <see cref="RadioDealReachKm"/>. Provisional, the user to confirm.</summary>
     public int RadioDealReachPerSkillKm { get; init; } = 100;
 
     /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (wingmen-market decision 16).</summary>
@@ -1025,85 +1025,85 @@ public sealed record CareerTunes
     /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
     public int HeatSmuggleWon { get; init; } = 5;
 
-    /// <summary>TUNE. The share of the board's offers a rescue takes (<see cref="ContractBoard.RescueStream"/>). Provisional, the user to confirm.</summary>
+    /// <summary>The share of the board's offers a rescue takes (<see cref="ContractBoard.RescueStream"/>). Provisional, the user to confirm.</summary>
     public double RescueChance { get; init; } = 0.04;
 
-    /// <summary>TUNE. A rescue's fee over the board's band. Provisional, the user to confirm.</summary>
+    /// <summary>A rescue's fee over the board's band. Provisional, the user to confirm.</summary>
     public double RescueFeeFactor { get; init; } = 1.3;
 
-    /// <summary>TUNE. Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
+    /// <summary>Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
     public int RescueExpiryDays { get; init; } = 4;
 
-    /// <summary>TUNE. The most days a downed wingman waits from the day he went down, his rescue offered or taken. Past it he
+    /// <summary>The most days a downed wingman waits from the day he went down, his rescue offered or taken. Past it he
     /// leaves the crew and his rescue is withdrawn (<see cref="Jobs.LoseUnrescued"/>). Provisional, the user to confirm.</summary>
     public int RescueMaxDays { get; init; } = 7;
 
-    /// <summary>TUNE. The chance a wingman who bailed out behind the lines is offered a rescue at all (<see cref="Jobs.RescueOfferStream"/>);
+    /// <summary>The chance a wingman who bailed out behind the lines is offered a rescue at all (<see cref="Jobs.RescueOfferStream"/>);
     /// without one he leaves the crew. Provisional, the user to confirm.</summary>
     public double RescueOfferChance { get; init; } = 0.2;
 
-    /// <summary>TUNE. The pickup plane's stock airframe id, as a gang plane's build names it.</summary>
+    /// <summary>The pickup plane's stock airframe id, as a gang plane's build names it. Provisional, the user to confirm.</summary>
     public int RescuePickupAirframe { get; init; } = 5;
 
-    /// <summary>TUNE. Seconds after the site is reached before the pickup comes in.</summary>
+    /// <summary>Seconds after the site is reached before the pickup comes in. Provisional, the user to confirm.</summary>
     public float RescuePickupDelay { get; init; } = 5f;
 
-    /// <summary>TUNE. Seconds the pickup waits stopped on the ground.</summary>
+    /// <summary>Seconds the pickup waits stopped on the ground. Provisional, the user to confirm.</summary>
     public float RescueWaitSeconds { get; init; } = 20f;
 
-    /// <summary>TUNE. Metres from touchdown, on the ground plane, where the pickup's approach starts.</summary>
+    /// <summary>Metres from touchdown, on the ground plane, where the pickup's approach starts. Provisional, the user to confirm.</summary>
     public float RescueApproach { get; init; } = 600f;
 
-    /// <summary>TUNE. The least height of the approach's start over touchdown, metres.</summary>
+    /// <summary>The least height of the approach's start over touchdown, metres. Provisional, the user to confirm.</summary>
     public float RescueApproachHeight { get; init; } = 120f;
 
-    /// <summary>TUNE. The most height of the approach's start over touchdown, metres: a site needing more to clear its ground holds no run on that heading.</summary>
+    /// <summary>The most height of the approach's start over touchdown, metres: a site needing more to clear its ground holds no run on that heading. Provisional, the user to confirm.</summary>
     public float RescueApproachCeiling { get; init; } = 400f;
 
-    /// <summary>TUNE. The approach leg's least clearance over its ground, metres, tapering to none at the flare.</summary>
+    /// <summary>The approach leg's least clearance over its ground, metres, tapering to none at the flare. Provisional, the user to confirm.</summary>
     public float RescueClearance { get; init; } = 30f;
 
-    /// <summary>TUNE. The pickup's speed down its approach and flare, m/s; it rolls out at the follower's taxi speed.</summary>
+    /// <summary>The pickup's speed down its approach and flare, m/s; it rolls out at the follower's taxi speed. Provisional, the user to confirm.</summary>
     public float RescueApproachSpeed { get; init; } = 35f;
 
-    /// <summary>TUNE. Metres before touchdown where the pickup flares.</summary>
+    /// <summary>Metres before touchdown where the pickup flares. Provisional, the user to confirm.</summary>
     public float RescueFlare { get; init; } = 150f;
 
-    /// <summary>TUNE. The flare's height over touchdown, metres.</summary>
+    /// <summary>The flare's height over touchdown, metres. Provisional, the user to confirm.</summary>
     public float RescueFlareHeight { get; init; } = 8f;
 
-    /// <summary>TUNE. Metres from touchdown to the stop, centred on the site.</summary>
+    /// <summary>Metres from touchdown to the stop, centred on the site. Provisional, the user to confirm.</summary>
     public float RescueRollout { get; init; } = 60f;
 
-    /// <summary>TUNE. The most rise the rollout's ground may have, metres.</summary>
+    /// <summary>The most rise the rollout's ground may have, metres. Provisional, the user to confirm.</summary>
     public float RescueRunRise { get; init; } = 2f;
 
-    /// <summary>TUNE. The radius around each flare and rollout sample no original node may stand in, metres.</summary>
+    /// <summary>The radius around each flare and rollout sample no original node may stand in, metres. Provisional, the user to confirm.</summary>
     public float RescueRunClear { get; init; } = 10f;
 
-    /// <summary>TUNE. The take-off run's ground may rise this many metres per metre past the stop.</summary>
+    /// <summary>The take-off run's ground may rise this many metres per metre past the stop. Provisional, the user to confirm.</summary>
     public float RescueClimbOut { get; init; } = 0.1f;
 
-    /// <summary>TUNE. How far, in metres on the ground plane, the pickup flies from the site once airborne to have left the area.</summary>
+    /// <summary>How far, in metres on the ground plane, the pickup flies from the site once airborne to have left the area. Provisional, the user to confirm.</summary>
     public float RescueLeave { get; init; } = 1200f;
 
-    /// <summary>TUNE. The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>).
+    /// <summary>The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>).
     /// Provisional, the user to confirm.</summary>
     public double AirRaceChance { get; init; } = 0.1;
 
-    /// <summary>TUNE. The AI rivals an air race seats after the wing. Provisional, the user to confirm.</summary>
+    /// <summary>The AI rivals an air race seats after the wing. Provisional, the user to confirm.</summary>
     public int AirRaceRivals { get; init; } = 3;
 
-    /// <summary>TUNE. An air race's window in minutes. Provisional, the user to confirm.</summary>
+    /// <summary>An air race's window in minutes. Provisional, the user to confirm.</summary>
     public int AirRaceMinutes { get; init; } = 5;
 
-    /// <summary>TUNE. The most cash one air race takes as its stake. Provisional, the user to confirm.</summary>
+    /// <summary>The most cash one air race takes as its stake. Provisional, the user to confirm.</summary>
     public int AirRaceMaxStake { get; init; } = 5000;
 
-    /// <summary>TUNE. The step the flight check moves an air race's stake by. Provisional, the user to confirm.</summary>
+    /// <summary>The step the flight check moves an air race's stake by. Provisional, the user to confirm.</summary>
     public int AirRaceStakeStep { get; init; } = 500;
 
-    /// <summary>TUNE. What an air race pays by finishing place, first first, as multiples of the stake; any other place pays
+    /// <summary>What an air race pays by finishing place, first first, as multiples of the stake; any other place pays
     /// nothing (<see cref="AirRacePurse"/>). Provisional, the user to confirm.</summary>
     public IReadOnlyList<double> AirRacePurses { get; init; } = new[] { 4.0, 2.0, 1.0 };
 
@@ -1192,7 +1192,7 @@ public sealed record CareerTunes
 
     /// <summary>The least air, in metres, a flown hull's keel keeps over the tallest ground, water or building under its
     /// route, on every world (<see cref="KeelClearance.Rise"/>). A route is raised to it, never lowered. It leaves room
-    /// under a transport's crane for the boarding approach.</summary>
+    /// under a transport's crane for the boarding approach. Provisional, the user to confirm.</summary>
     public float HullClearance { get; init; } = 100f;
 
     /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (zeppelin-travel
@@ -1350,14 +1350,15 @@ public sealed record CareerTunes
     public int FamePerAce { get; init; } = 3;
 
     public int FamePerPrize { get; init; } = 2;
-    /// <summary>TUNE. The fame the gang needs before a port's board offers its world's Instant Action presets as unique contracts
+
+    /// <summary>The fame the gang needs before a port's board offers its world's Instant Action presets as unique contracts
     /// (<see cref="UniqueContracts"/>). Provisional, the user to confirm.</summary>
     public int UniqueFameThreshold { get; init; } = 10;
 
-    /// <summary>TUNE. A unique contract's fee over the top of its threat's band, after the job's own factor. Provisional.</summary>
+    /// <summary>A unique contract's fee over the middle of its threat's band, after the job's own factor. Provisional, the user to confirm.</summary>
     public double UniqueFeeFactor { get; init; } = 1.5;
 
-    /// <summary>TUNE. The fame an exhibition brings with every danger zone flown, a share of it for a share flown. Provisional.</summary>
+    /// <summary>The fame an exhibition brings with every danger zone flown, a share of it for a share flown. Provisional, the user to confirm.</summary>
     public int ExhibitionFame { get; init; } = 3;
 
     /// <summary>The chance per fame point that a board offer takes the higher of its two threat draws

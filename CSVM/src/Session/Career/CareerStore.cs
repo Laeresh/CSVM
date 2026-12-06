@@ -279,7 +279,7 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
-            // Optional, written only once a unique contract is taken.
+            // Optional, written only once a unique contract is taken: a file without it has taken none.
             if (state.Jobs.FlownPresets.Count > 0)
             {
                 w.WriteStartArray("flownPresets");
@@ -303,7 +303,7 @@ public sealed class CareerStore
                     w.WriteBoolean("broker", true);
                 }
 
-                // Optional, written only once a deal there is bought this week; the deals themselves roll from the seed.
+                // Optional, written only once a deal there is bought this week: a port without it has sold none. The deals roll from the seed.
                 if (state.Broker.TakenAt(port.Port).ToList() is { Count: > 0 } taken)
                 {
                     w.WriteStartArray("dealsTaken");
@@ -316,7 +316,7 @@ public sealed class CareerStore
 
             w.WriteEndObject();
 
-            // Optional, written only while a search request is on its way.
+            // Optional, written only while a search request is on its way: a file without it has none.
             if (state.Broker.Searches.Count > 0)
             {
                 w.WriteStartArray("searches");
@@ -465,7 +465,7 @@ public sealed class CareerStore
                 state.LastPairing = ReadPairing(crew);
                 foreach (var member in state.Hands.Crew)
                 {
-                    // A pilot saved without hidden stats rolls them now, on their own stream, so every load agrees.
+                    // A pilot saved without hidden stats rolls them on load, on their own stream, so every load agrees.
                     member.RollHidden(seed, state.Tunes);
                 }
             }
@@ -475,8 +475,8 @@ public sealed class CareerStore
             state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
 
             // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
-            // Its replay goes through Standing.Change, which reviews the rivals assigned above (Rivals.Review). A saved hated
-            // rival is already there; an older file's hated security company or nation becomes one.
+            // Its replay goes through Standing.Change, which reviews the rivals assigned above (Rivals.Review). A hated rival the
+            // file holds is already there; a hated security company or nation it lacks becomes one.
             if (root.TryGetProperty("standing", out var standing))
             {
                 foreach (var faction in standing.EnumerateObject())
@@ -541,7 +541,7 @@ public sealed class CareerStore
             // An older file's "salvaged" object is read past. PLAN-career-logbook C38 removed the salvage marks. Its counts
             // are shares of the counts above, so the hold stands whole without it.
 
-            // Optional: a file without it has taken no unique contract. Read before the boards, which offer the rest.
+            // A file without it has taken no unique contract. Read before the boards, which offer the rest.
             state.Jobs.FlownPresets = root.TryGetProperty("flownPresets", out var flown) ? flown.EnumerateArray().Select(p => p.GetInt32()).ToArray() : Array.Empty<int>();
 
             // A version 2 file holds one port's stock at its root, which becomes the start port's
@@ -873,7 +873,7 @@ public sealed class CareerStore
             w.WriteString("name", m.Name);
             w.WriteString("role", m.Role.ToString());
             w.WriteNumber("wage", m.Wage);
-            // Optional, written only when set: a member without them is at the starting morale, no traitor, no rival.
+            // Optional, written only when set: a member without them is at the starting morale, no traitor, not down, no rival.
             if (m.Morale != CareerTunes.Default.StartingMorale)
             {
                 w.WriteNumber("morale", m.Morale);
@@ -922,6 +922,8 @@ public sealed class CareerStore
                 WriteHidden(w, m.Hidden);
 
                 w.WriteNumber("experience", m.Experience);
+
+                // Optional on read: a pilot without them is at level 0 with no points, its experience cut short of level 1.
                 w.WriteNumber("level", m.Level);
                 w.WriteNumber("points", m.StatPoints);
                 w.WriteString("traits", m.Traits.ToString());
@@ -971,6 +973,7 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
+            // Optional, written only while allied: a gang without them has no ally.
             if (r.Ally != null)
             {
                 w.WriteString("ally", r.Ally);
@@ -993,6 +996,8 @@ public sealed class CareerStore
             w.WriteStartArray("skills");
             Array.ForEach(a.Skills, w.WriteNumberValue);
             w.WriteEndArray();
+
+            // Optional, written only for a defected crewman: an ace without it holds its four ratings alone.
             if (a.Stats is { } stats)
             {
                 w.WriteStartArray("stats");
@@ -1018,7 +1023,7 @@ public sealed class CareerStore
                 w.WriteBoolean("leader", true);
             }
 
-            // Written for every ace outside a pirate gang, since a file without the key reads such an ace as law.
+            // Optional, written only for an ace outside a pirate gang or a law ace: an ace without it is law exactly when outside a gang.
             if (a.Law || !Factions.Shipped.IsGang(a.Gang))
             {
                 w.WriteBoolean("law", a.Law);
@@ -1040,6 +1045,8 @@ public sealed class CareerStore
         }
 
         w.WriteEndArray();
+
+        // Optional, written only once a pact has formed or broken: a file without it has no alliance record.
         if (rivals.News.Count > 0)
         {
             w.WriteStartArray("allianceNews");
@@ -1095,7 +1102,7 @@ public sealed class CareerStore
             Stats = a.TryGetProperty("stats", out var stats) ? stats.EnumerateArray().Select(s => s.GetInt32()).ToArray() : null,
             Hidden = ReadHidden(a),
 
-            // Before hated rivals only a nation's law ace sat outside a pirate gang, so a file without the key reads it so.
+            // An ace without the key is a nation's law ace exactly when it sits outside a pirate gang.
             Law = a.TryGetProperty("law", out var law) ? law.GetBoolean() : !Factions.Shipped.IsGang(a.GetProperty("gang").GetString()),
         }).ToList();
         var taken = r.GetProperty("taken").EnumerateArray().Select(t => new TakenOffer(
@@ -1103,7 +1110,7 @@ public sealed class CareerStore
             t.GetProperty("id").GetInt32(),
             t.GetProperty("expires").GetInt32(),
             t.GetProperty("by").GetString() ?? string.Empty)).ToList();
-        // A save from before the alliances has no alliance record.
+        // A file without it has no alliance record.
         var news = r.TryGetProperty("allianceNews", out var pacts)
             ? pacts.EnumerateArray().Select(n => new AllianceNews(n.GetProperty("day").GetInt32(), n.GetProperty("gang").GetString() ?? string.Empty,
                 n.GetProperty("ally").GetString() ?? string.Empty, n.GetProperty("formed").GetBoolean())).ToList()
@@ -1167,7 +1174,7 @@ public sealed class CareerStore
 
         (member.Level, member.StatPoints) = (Int("level"), Int("points"));
 
-        // Only a save from before levels banks a level's cost; it counts toward that level and buys none.
+        // A pilot without a level may bank a level's cost; it counts toward that level and buys none.
         if (!m.TryGetProperty("level", out _) && member.IsPilot)
         {
             member.Experience = Math.Min(member.Experience, member.NextLevelCost(tunes) - 1);
@@ -1176,6 +1183,7 @@ public sealed class CareerStore
         return member;
     }
 
+    // Optional, written only once rolled: a pilot without it rolls them on load, an ace without it has none.
     private static void WriteHidden(Utf8JsonWriter w, HiddenStats? hidden)
     {
         if (hidden is { } h)
@@ -1566,6 +1574,8 @@ public sealed class CareerStore
             w.WriteString("event", kind.ToString());
         }
 
+        // Optional, written only when set: a contract without them is no defence on the way, no staked race, no unique
+        // contract and no wingman's rescue.
         if (c.OnTheWay is { } way)
         {
             w.WriteString("onTheWay", way.ToString());
@@ -1576,7 +1586,6 @@ public sealed class CareerStore
             w.WriteNumber("stake", c.Stake);
         }
 
-        // Optional, written only on a unique contract.
         if (c.Preset is { } preset)
         {
             w.WriteNumber("preset", preset);
