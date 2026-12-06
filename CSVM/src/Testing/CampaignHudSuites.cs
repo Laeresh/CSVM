@@ -260,8 +260,8 @@ internal static class CampaignHudSuites
         int expected = radio.Cue(chainCue, new System.Random(1));
         ctx.Check(expected > 1, $"the chain cue '{chainCue}' queues its whole script lines={expected}");
         ctx.Same(0, radio.LinesStarted, $"nothing speaks before the channel is stepped");
-        Pump(radio, MissionRadio.CueDelaySeconds + 0.2f);
-        ctx.Same(1, radio.LinesStarted, $"the chain's first line started on air='{radio.OnAir}'");
+        radio.Tick(AiSuites.RadioStep);
+        ctx.Same(1, radio.LinesStarted, $"the chain's first line starts at the first step, with no cue delay, on air='{radio.OnAir}'");
         var caption = Caption(ctx, radio);
 
         int queuedBefore = sounds.OneShotsStarted;

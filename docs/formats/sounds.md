@@ -75,9 +75,9 @@ nothing reads it. ⚠ The tolerance is a deadline on the queue clock, not a budg
 `FUN_00593a70` stamps the item `clock + wait` (item `+0x38`) the moment it is queued, and the pump
 drops it once the clock reaches the stamp (`clock >= stamp`, the `FCOMP` at 0x00593283 with the
 `JZ` at 0x0059328b), whether the channel was speaking, in its gap, or idle.
-`MissionRadio` starts that clock when a call's own start delay has run out, since the cue delay is
-the remake's model of when a cue reaches the queue. The cue delay and the `STOP_QUEUED_SOUNDS`
-cancellation are [objectives.md](objectives.md).
+An objective cue reaches the queue in the frame that raises it, so `MissionRadio` starts that
+clock at the cue. The cue dispatch and the `STOP_QUEUED_SOUNDS` cancellation are
+[objectives.md](objectives.md).
 
 ⚠ **There is one queue, and combat voice speaks on it.** A combat line's play call
 (`FUN_004afc90`, reached from the talker gate `FUN_004afd00`) is `FUN_00593590(def, 1.0)`, which
@@ -376,8 +376,8 @@ Entry shapes (all start with the group name):
   line of every chain an objective cues is a `QUEUE` definition; not one is `3D`. A group with neither
   members nor chains is not registered. A `SOUND` event may name a chain as well (C4's `snd_RM1Rescue`,
   `snd_RM3AnimDock`, `snd_RM3Drop`, `snd_RM3SwanDown`, `snd_RM4Dock`); the library routes any
-  `QUEUE` definition to the one queue whoever plays it, so a film's chain speaks on the radio, with
-  no cue delay. Music `*_sg` groups parse but no `SOUND` event names them:
+  `QUEUE` definition to the one queue whoever plays it, so a film's chain speaks on the radio.
+  Music `*_sg` groups parse but no `SOUND` event names them:
   music is cued by name from the missions' `objectives.zrd` and from the menu scripts, not by an
   animation event (see [The music channel](#the-music-channel)).
 - **Combat-voice variant groups**: 466 entries named `snd_<FAMILY>-A_id<N>_random`

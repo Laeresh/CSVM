@@ -331,7 +331,7 @@ At `SfxVolume` 0.4 or below it never moves.
   it when it starts a queued item and clears it the frame it finds that voice stopped, before the
   0.3 s gap; `FUN_00591f40` and `FUN_00592170` clear it on a flush. Only a definition carrying
   `QUEUE` enters that list, so a mission's objective VO and every combat voice line both duck the
-  engines, and nothing else does. An objective cue's 1 s start delay is not air time.
+  engines, and nothing else does.
 - **What is ducked.** All nine references to `G` are in this routine, which writes slot 0 (the
   engine, cockpit or damaged loop) and slot 1 (the whine) and nothing else. The rattle, the nitro
   loop, gunfire, one-shots and world sounds keep their level. A vehicle outside mode class 0 and 4

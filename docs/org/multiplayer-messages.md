@@ -524,8 +524,7 @@ is advanced by that much:
   timed events and codes fire in order (a code the host raised during that time is raised on
   arrival);
 - a one-shot, started that far into its clip, or skipped when the clip is already over;
-- a radio call, whose start delay is shortened by the lateness and which, past it, joins at the
-  line and offset the host's is at.
+- a radio call, which joins at the line and offset the host's is at.
 Particle emitters, light animations and a music cue start at their own beginning on arrival. None
 of them has a position to seek, and none is timed against the rest.
 The shared clock is `Net/NetClockSlew.cs`'s. Its one-way readings are read forward by half the

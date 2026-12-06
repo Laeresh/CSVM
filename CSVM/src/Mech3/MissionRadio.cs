@@ -7,19 +7,14 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The mission radio queue: the non-positional voice channel a mission's objective callouts and
-/// every combat voice line play on, beside <see cref="MusicPlayer"/>'s streaming channel and <see cref="WorldSounds"/>'s pooled
-/// 3D emitters. A cue names a radio definition or a VO dialogue chain; a chain plays its lines in
-/// order as one call, and a call that arrives while another is speaking queues behind it rather
-/// than cutting in. The start delay and the per-line wait tolerance are the original's, decoded in
-/// docs/formats/objectives.md and docs/formats/sounds.md.
+/// The mission radio queue: the non-positional voice channel for objective callouts and combat
+/// voice lines. <see cref="MusicPlayer"/> and <see cref="WorldSounds"/> own the other channels.
+/// A cue names a radio definition or a VO dialogue chain. A chain plays its lines in order as one
+/// call. A call raised while another speaks queues behind it rather than cutting in. A cue queues
+/// the moment it is raised; the wait tolerance is decoded in docs/formats/sounds.md.
 /// </summary>
 public sealed partial class MissionRadio : Node
 {
-    /// <summary>Seconds between a cue being raised and its first line speaking. Both objective
-    /// sound directives hand the play call this same delay.</summary>
-    public const float CueDelaySeconds = 1f;
-
     /// <summary>Seconds a call may wait for a busy channel when its definition authors no QUEUE
     /// value, the sound library's own default before the key is read.</summary>
     public const float DefaultToleranceSeconds = 5f;
@@ -108,14 +103,13 @@ public sealed partial class MissionRadio : Node
             return 0;
         }
 
-        Enqueue(name, lines, CueDelaySeconds, NoSpeaker);
+        Enqueue(name, lines, NoSpeaker);
         return lines.Count;
     }
 
-    /// <summary>Queues one combat voice line on this channel with no start delay. Returns the
-    /// definition it will speak, or null when the name is no radio line or its WAV never decoded.
-    /// The original queues a bark where the objective cues go, without their delay
-    /// (docs/formats/sounds.md). The id is the pilot <see cref="IsSpeaking"/> answers for, and the
+    /// <summary>Queues one combat voice line on this channel. Returns the definition it will speak,
+    /// or null when the name is no radio line or its WAV never decoded. The original queues a bark
+    /// where the objective cues go (docs/formats/sounds.md). The id is the pilot <see cref="IsSpeaking"/> answers for, and the
     /// name is what the subtitle calls that pilot.</summary>
     public string? Speak(string name, Random rng, int speakerId = NoSpeaker, string? speakerName = null)
     {
@@ -124,7 +118,7 @@ public sealed partial class MissionRadio : Node
             return null;
         }
 
-        Enqueue(name, lines, 0f, speakerId, speakerName);
+        Enqueue(name, lines, speakerId, speakerName);
         return lines[0];
     }
 
@@ -176,8 +170,8 @@ public sealed partial class MissionRadio : Node
         return removed;
     }
 
-    /// <summary>Advances the channel: the speaking line's clock, each waiting call's start delay,
-    /// and the wait tolerance that drops a call the channel kept waiting. Call once per frame from
+    /// <summary>Advances the channel: the speaking line's clock, each waiting call's wait, and the
+    /// wait tolerance that drops a call the channel kept waiting. Call once per frame from
     /// the mission layer.</summary>
     public void Tick(float dt)
     {
@@ -209,7 +203,7 @@ public sealed partial class MissionRadio : Node
         }
 
         _onAir = null;
-        if (_queue.Count == 0 || _queue[0].Delay > 0f)
+        if (_queue.Count == 0)
         {
             return;
         }
@@ -244,7 +238,7 @@ public sealed partial class MissionRadio : Node
 
     public override void _Ready() => AddChild(_player);
 
-    private void Enqueue(string name, List<string> lines, float delay, int speakerId, string? speakerName = null)
+    private void Enqueue(string name, List<string> lines, int speakerId, string? speakerName = null)
     {
         // The tolerance is the first line's: the data authors one QUEUE value per mission, so
         // every line of a chain carries the same number anyway.
@@ -256,7 +250,7 @@ public sealed partial class MissionRadio : Node
             Cue = name,
             Lines = lines,
             Tolerance = tolerance,
-            Delay = delay - Math.Max(0f, LateBy),
+            Delay = -Math.Max(0f, LateBy),
             Late = LateBy > 0f,
             Speaker = speakerId,
             SpeakerName = speakerName,
@@ -360,8 +354,8 @@ public sealed partial class MissionRadio : Node
     }
 
     // ⚠ QUEUE is a deadline, not a busy-time budget. The library stamps an item when it is queued and
-    // drops it once the clock passes the stamp, channel busy or not. Here a call counts as queued
-    // once its start delay has run out.
+    // drops it once the clock passes the stamp, channel busy or not. A call's Delay is minus its
+    // lateness behind the host's copy, never positive.
     private void Age(float dt, bool busy)
     {
         foreach (var call in _queue)
@@ -374,10 +368,7 @@ public sealed partial class MissionRadio : Node
                 call.Delay = Math.Max(0f, call.Delay);
             }
 
-            if (call.Delay <= 0f)
-            {
-                call.Waited += dt;
-            }
+            call.Waited += dt;
         }
     }
 
