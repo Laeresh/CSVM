@@ -102,6 +102,9 @@ internal static class CareerSuites
     // The contract seed each world's sortie in career-worlds flies.
     private const ulong WorldSeed = 1;
 
+    // How far under a generated world's ground a placed object may read, metres: float slack on the mesh's own triangles.
+    private const float GeneratedGroundTie = 0.5f;
+
     // The crew id of career-event-sorties' first deserter, past any fresh gang's.
     private const int DeserterCrew = 90;
 
@@ -1238,6 +1241,8 @@ internal static class CareerSuites
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
+        + "every sortie kind on a generated islands and desert world, a base defence at its port and on an overland trip among them, builds none of the borrowed chapter's own objects off its "
+        + "partition (by gamez index) but the sortie's hulls, and stands every target, hull keel at bow, middle and stern, and aircraft on or above the ground; "
         + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
         + "measured file is written to the scratch folder")]
     internal static void CareerWorlds(TestContext ctx)
@@ -1290,6 +1295,28 @@ internal static class CareerSuites
             {
                 var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
                 FlySortie(ctx, WorldSeed, Flak, Flying(sortie), borrowed);
+            }
+        }
+
+        // Every sortie kind on a generated islands and desert world. Of the borrowed chapter's own objects only the hulls it flies
+        // are built, and what it places stands on or above the ground.
+        foreach (var (biome, stage) in new[] { ("islands", 1591015971), ("desert", 1) })
+        {
+            string borrowed = BiomeProfile.Named(biome)!.Chapter;
+            var gamez = ctx.ChapterGamez(borrowed);
+            ctx.RequireData(gamez, $"{borrowed}'s world");
+            var objects = GeneratedWorld.ChapterObjects(gamez!, gamez!.FindByName("world1")!).Select(i => (i, gamez.Nodes[i].Name)).ToList();
+            foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.AirRace)))
+            {
+                var sortie = Job(job, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
+                FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(sortie), borrowed);
+            }
+
+            // A base defence flies a generated world at its port (an ambush, the gang's hull moored) and on an overland trip.
+            foreach (var kind in new[] { DefenceKind.Ambush, DefenceKind.Overland })
+            {
+                var defence = Job(JobType.Defence, WorldSeed, borrowed) with { Generated = new GeneratedStage(biome, stage, false) };
+                FlySortie(ctx, WorldSeed, (c, s, career, captain) => NothingBuried(c, s, career, captain, objects), Flying(defence, kind), borrowed);
             }
         }
 
@@ -1400,12 +1427,17 @@ internal static class CareerSuites
     // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
     private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => Flying(Job(job, seed, chapter));
 
-    // A fresh gang flying contract, the menu's way in.
-    private static Func<SessionSpec, SessionSpec> Flying(Contract contract) => cli =>
+    // A fresh gang flying contract, the menu's way in; a base defence of defence, with a fresh gang's untrained gunner and stock hull.
+    private static Func<SessionSpec, SessionSpec> Flying(Contract contract, DefenceKind? defence = null) => cli =>
     {
         var seats = CareerSorties.FreshGangSeats(StockLoadouts.Load());
         var build = seats[0].Build;
-        return SessionSpec.FromCareer(cli, contract.Chapter, CareerSorties.SortieOf(contract, CareerSorties.SeedWingmen) with { Seats = seats },
+        var sortie = CareerSorties.SortieOf(contract, CareerSorties.SeedWingmen) with
+        {
+            Seats = seats,
+            Defence = defence is { } kind ? new CareerDefenceSpec(0, 1.0, 1.0, 0.0, (int)kind) : null,
+        };
+        return SessionSpec.FromCareer(cli, contract.Chapter, sortie,
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
     };
 
@@ -1960,6 +1992,45 @@ internal static class CareerSuites
         }
     }
 
+    // Of the chapter's own objects, by gamez index, a generated world builds only the hulls the sortie flies. A tile object
+    // copied under a chapter name is a node of its own. Every target, hull keel (bow, middle and stern) and aircraft the
+    // sortie places stands on or above the solved ground's mesh.
+    private static void NothingBuried(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, IReadOnlyList<(int Index, string Name)> objects)
+    {
+        var world = session.Spec.World;
+        string place = $"{world.GeneratedBiome} {career.Contract.Job}";
+        var grid = GeneratedSites.Solve(world.GeneratedBiome!, world.GeneratedSeed!.Value, career.Contract, world.GeneratedCoast);
+        var hulls = career.Hulls.Select(h => h.Def.Node).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var built = objects.Where(o => !hulls.Contains(o.Name) && session.WorldRuntime?.FindNodeByIndex(o.Index) != null).Select(o => o.Name).ToList();
+        ctx.Check(built.Count == 0,
+            $"{place} builds none of {world.Chapter}'s {objects.Count} own objects but its hulls ({string.Join(", ", hulls)}){(built.Count > 0 ? $", yet builds {string.Join(", ", built)}" : "")}");
+
+        // A target stands on the lowest ground under its footprint (GroundPlacer), so it is read against that.
+        var placed = career.Site.Targets.Select(t => (What: t.Copy.Name.ToString(), At: t.Copy.GlobalPosition, Radius: GroundPlacer.Footprint(t.Prefab, career.Tunes))).ToList();
+        if (career.Site.Zeppelins is { } zeppelins)
+        {
+            var hosts = new List<Node3D>();
+            zeppelins.CollectHosts(hosts);
+            foreach (var h in hosts)
+            {
+                var box = KeelClearance.HullBox(h);
+                var middle = box.GetCenter();
+                foreach (var (part, z) in new[] { ("bow", box.Position.Z), ("middle", middle.Z), ("stern", box.End.Z) })
+                {
+                    placed.Add(($"{h.Name} keel {part}", h.GlobalTransform * new Vector3(middle.X, box.Position.Y, z), 0f));
+                }
+            }
+        }
+
+        placed.AddRange(career.Opposition.Enemies.Select(e => (e.Aircraft.Name.ToString(), e.Aircraft.WorldPosition, 0f)));
+        placed.Add(("captain", captain.WorldPosition, 0f));
+        float Ground(Vector3 at, float radius) => Enumerable.Range(0, GroundPlacer.RingPoints + 1).Min(k => k == 0 ? grid.HeightAt(at.X, at.Z)
+            : grid.HeightAt(at.X + (radius * MathF.Sin(MathF.Tau * k / GroundPlacer.RingPoints)), at.Z + (radius * MathF.Cos(MathF.Tau * k / GroundPlacer.RingPoints))));
+        var under = placed.Where(p => p.At.Y < Ground(p.At, p.Radius) - GeneratedGroundTie).ToList();
+        ctx.Check(under.Count == 0,
+            $"{place}: each of {placed.Count} placed objects stands on or above the ground{(under.Count > 0 ? $", but {string.Join(", ", under.Select(u => $"{u.What} at ({u.At.X:0},{u.At.Y:0},{u.At.Z:0}) over ground {Ground(u.At, u.Radius):0} m"))}" : "")}");
+    }
+
     // #464: every supply dump stands our own models, never the world's building. Its counted stack is on the site's team,
     // marked "Supply Dump". Destroyed, every dump meets the strike's sites.
     private static void OwnDumps(TestContext ctx, GameSession session, CareerDirector career, bool destroy)
@@ -2115,7 +2186,8 @@ internal static class CareerSuites
             : session.ZeppelinHulls is { } held && held.LiveCount == career.Hulls.Count && held.NodeAt(0) == career.Hulls[0].Def.Node;
         ctx.Check(career.Mission.Zeppelin == null && career.GangHull == null && clientsAlone,
             $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin of the gang's (runtime {(session.ZeppelinHulls == null ? "not built" : $"holding {session.ZeppelinHulls.NodeAt(0)}")})");
-        ctx.Check(hulls.Count > 0 && hulls.All(h => !h.IsVisibleInTree()), $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden");
+        ctx.Check((hulls.Count > 0 || session.Spec.World.GeneratedSeed != null) && hulls.All(h => !h.IsVisibleInTree()),
+            $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden, none built on a generated world");
     }
 
     // A scratch career's patrol, which every world hosts, opens its briefing on each world.
@@ -3634,10 +3706,11 @@ internal static class CareerSuites
                 NoZeppelin(ctx, session, career);
             }
 
-            // B12: IA1 builds Instant Action's zeppelin switched off; a sortie shows it only where it builds it.
+            // B12: IA1 builds Instant Action's zeppelin switched off; a sortie shows it only where it builds it. A generated
+            // world builds it only when flown.
             bool flown = career.Hulls.Any(h => h.Def.Node == SiteCatalogue.ClientFallbackNode);
             var mp1 = session.WorldRuntime?.FindNodes(SiteCatalogue.ClientFallbackNode) ?? Array.Empty<Node3D>();
-            ctx.Check(mp1.Count > 0 && mp1.All(n => n.IsVisibleInTree() == flown),
+            ctx.Check((mp1.Count > 0 || (!flown && session.Spec.World.GeneratedSeed != null)) && mp1.All(n => n.IsVisibleInTree() == flown),
                 $"{SiteCatalogue.ClientFallbackNode} is {(flown ? "shown" : "hidden")} on this {career.Contract.Job} ({mp1.Count} node(s), {mp1.Count(n => n.IsVisibleInTree())} shown)");
 
             // Only the way-out flight flies to the map's edge; every other win ends the step its objectives are met.
