@@ -4091,7 +4091,7 @@ costs standing (#504); the pause menu's sound (#506); ambush rules (#502); the p
 pages (F70); STANDING's tooltips and LEDGER (F71); rivals beyond the gangs (#507); prose for
 ambushes (#508); the briefing lacks its objectives, employer and target (F72).
 
-Steps 8 to 21 are flown. Wave G holds the fixes and is worked before E54 continues.
+Steps 8 to 21 are flown but for 12, 14, 15 and 21. Wave G holds the fixes and is worked before E54 continues.
 
 8. Passes.
 9. CONTRACTS and the briefing want skulls for threat (G81). Use rockets cannot be turned off in
@@ -4105,20 +4105,20 @@ Steps 8 to 21 are flown. Wave G holds the fixes and is worked before E54 continu
     chance should be low, and the planes burst on the ground; munitions should be the usual salvage
     (G84). A refit in the enemy's paint works. The captain's injury no longer passes days at once:
     the captain is grounded until fit and a sortie is refused meanwhile, so step 11's text is stale.
-12. No verdict.
+12. Not flown; owed with steps 22 to 27.
 13. Weather and night were not met. A contract's weather is a sky borrowed from one of its
     chapter's missions (`career_weather.json`), and every chapter but C4 offers only clear or bright
-    skies; night is fixed per world (C1B and C5), never rolled. The glidebomb works and its sound
+    skies; night is fixed per world (C1B and C5), never rolled (#558). The glidebomb works and its sound
     passes; its model and fall are G87.
-14. No verdict.
-15. No verdict.
+14. Not flown; owed with steps 22 to 27.
+15. Not flown; owed with steps 22 to 27.
 16. Works. No questions should not be offered on a job that raises no heat (G85).
 17. Morale needs a rework: it is unclear how it falls, and the only low-morale hands seen were
     ransomed captives recruited, the traitors (G86).
 18. Passes.
 19. Passes.
 20. Passes.
-21. No verdict.
+21. Not flown; owed with steps 22 to 27.
 
 Notes beside the steps: the glidebomb's model, an animation in its fall and a target marker (G87);
 STANDING shows too much (G88); CONTRACTS' focus order (G89); a recon briefing pins only checkpoints
@@ -4678,7 +4678,10 @@ pick.
 **Evidence (confidence: lead-only).** E54 step 11. The chances are tunes in `CareerTunes` (a
 provisional call, so a retune).
 
-**Approach.** Lower the airframe chance well below the munitions' and shift the pool's weight to
+**Decision (the user).** About one enemy down over land in 20 leaves an airframe; munitions (rounds
+and rockets) fill most picks, parts some.
+
+**Approach.** Set the airframe chance to about 5 % a kill over land and shift the pool's weight to
 rounds and rockets; record the before and after chances in the item.
 
 **Verify.** A seeded test over many sorties' salvage counts; the user over the next run.
@@ -4706,9 +4709,13 @@ wages, a trip longer than `LongTripDays`, a job against a Loyal hand's code and 
 (`Hands.WeighWeek`, `WeighSortie`, `ArriveCrew`, `Jobs`). A gang that pays and wins only ever
 rises.
 
-**Approach.** <TODO: the falls and their sizes are the user's design; grill them before building.>
-Candidates: a wingman shot down or hurt, a comrade killed, losses and abandoned contracts, long weeks
-away, a fee kept from shares, and morale's effect (skill, leaving, a traitor's roll) named on CREW.
+**Decision (the user).** Two new falls for every member but the captain: losses (a wingman shot down
+or hurt costs the crew, a comrade killed costs more) and a failed primary or an abandoned contract.
+The effects stay as they are (a skill step below the low line, leaving under the leave line, the
+traitor roll), and CREW names each member's morale and the cause of its last move.
+
+**Approach.** New tunes for the falls beside the existing morale tunes, applied in the sortie's
+weighing and on abandoning; each member keeps the cause of its last morale move for CREW.
 
 **Verify.** Unit tests of each move; CREW shows the cause of the last move; the user over a run.
 
@@ -4718,10 +4725,17 @@ away, a fee kept from shares, and morale's effect (skill, leaving, a traitor's r
 motion of its own (fins or a glide wobble), and a marker shows where a drop from the current flight
 would land.
 
-**Evidence (confidence: lead-only).** E54 note 1; the sound passes. Sorties E41 built the weapon.
+**Evidence (confidence: lead-only).** E54 note 1: nothing was seen between the drop and the burst;
+the sound passes. Sorties E41 built the weapon. `Projectile` is meant to draw the dropped bomb with
+the original's `glide_bomb` model on C3 and C5 and `wep_25`'s flyout body elsewhere, so the drawing
+is broken somewhere.
 
-**Approach.** Own art only: a Blender model through the repo's model kit; keep the dropped body drawn
-until the burst; a ground marker from the same fall prediction the bomb flies.
+**Decision (the user).** Fix the drawing, then give the bomb our own model on every world: wings
+that unfold after release, a slight wobble in the glide, a thin smoke trail. While a glidebomb is
+the selected ordnance, a ring on the ground shows where a drop now would land.
+
+**Approach.** Find why the body is not drawn; own art only, a Blender model through the repo's model
+kit with the unfold as a short animation; the ring from the same fall the bomb flies.
 
 **Verify.** Captures of the hung bomb, its fall and the marker; a test that the marker's point
 matches the burst for a level drop; the user in flight.
@@ -4734,8 +4748,10 @@ per-tier explanation under every entry, no "Neutral: ..." line, and no "x to y o
 **Evidence (confidence: lead-only).** E54 note 2. F71 put the tags' facts under each gauge; the user
 finds it too much.
 
-**Approach.** Drop `CareerReputationContent.Facts`' tier lines and the count from the spread; the
-kind stays on the row.
+**Decision (the user).** Each entry is the faction's name, Nation or Corporation, and the gauge with
+its number: no tier word, no facts lines, no page count. Rivals keep their aces.
+
+**Approach.** Drop `CareerReputationContent.Facts` and the tier word from the spread, and the count.
 
 **Verify.** A logbook test of the lines; a capture for the user.
 
@@ -4774,8 +4790,11 @@ sortie's chart, or one of their own.
 
 **Evidence (confidence: lead-only).** E54 note 5.
 
-**Approach.** <TODO: reuse the campaign map screens or draw the sortie chart; ask with a capture of
-each.>
+**Decision (the user).** Our own: the briefing's sortie chart with its pins and the orders slip (the
+mission type and its objectives), on both screens.
+
+**Approach.** Draw the sortie chart and slip the briefing composes on the loading screen and the
+pause screen of a career sortie; other modes keep theirs.
 
 **Verify.** Captures of both screens for a patrol and a strike; the user.
 
@@ -4789,6 +4808,10 @@ marker and distance check stand at the ground, not 150 m up.
 **Evidence (confidence: lead-only).** E54 note 6: flown without firing, more than five enemies on
 the captain's tail. Sorties B11 built the recon.
 
+**Decision (the user).** The nets sit 1.5 to 2 km off the checkpoints; a net wakes when the gang
+comes within about 1 km of it, half that flying low; the radio calls "SPOTTED"; a pursuer more than
+about 3 km from its net breaks off and flies back. Every figure is a tune, retuned after the run.
+
 **Approach.** Recon-only tunes for the nets' placement and detection; a leash on the AI's pursuit;
 the HUD's radio line for the warning; the checkpoint at ground level with its ceiling as before.
 
@@ -4801,6 +4824,9 @@ either the hull alive for 4 minutes or the escort's fighters down, not both. The
 gasbag lost", not "No transport lost".
 
 **Evidence (confidence: lead-only).** E54 note 7: an escort won without a shot.
+
+**Decision (the user).** Whichever is met first wins and ends the sortie; the hull lost before
+either fails it.
 
 **Approach.** Find why the enemy cannot down the hull (targeting or damage); make the objectives an
 either; rename the bonus.
