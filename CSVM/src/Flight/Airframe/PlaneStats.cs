@@ -185,11 +185,9 @@ public sealed class PlaneStats
     public float AiStructBias;
 
     // rudder_tol: how much horizontal aim error justifies banking rather than ruddering
-    // (docs/org/aiControlLaw.md). ⚠ A HIGHER value means MORE rudder, not less, clearing the
-    // threshold is what selects the bank branch. At the 0.2 default any target ahead is banked
-    // toward and the rudder is reserved for targets nearly dead astern; `autogyro` and `balmoral`
-    // author 1.0, the ceiling the compared quantity can never exceed, which puts a lateral-dominant
-    // error on the rudder even dead ahead. Only `balmoral` reaches this law (the autogyro is class 1).
+    // (docs/org/aiControlLaw.md). ⚠ A HIGHER value means MORE rudder, not less. Clearing the
+    // threshold is what selects the bank branch. The `autogyro` and `balmoral` author 1.0, the
+    // ceiling, which puts a lateral-dominant error on the rudder even dead ahead. Both fly the law.
     public float RudderTol = 0.2f;
 
     // is_autogyro: the authored bare flag, the vehicle record's byte +0x21c. It reaches no torque,

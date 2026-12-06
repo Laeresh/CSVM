@@ -772,9 +772,13 @@ rudder**: clearing the threshold picks the bank branch, so raising it makes bank
 reach. **Default 0.2**, at which any target ahead is banked toward and the rudder is reserved for
 targets nearly dead astern. Exactly two defs author it, `autogyro` and `balmoral`, both at `1.0`,
 which is the ceiling the compared quantity can never exceed: on those two a lateral-dominant aim
-error goes on the rudder even when the target is straight ahead. The `autogyro` is class 1 and
-never reaches this law, so `balmoral` is the one aeroplane that turns onto a target with rudder
-rather than bank.
+error goes on the rudder even when the target is straight ahead. Both reach the law: the gate is
+the vehicle class at `obj+0x67c`, which `mode` alone sets (`0x00475abf`), and the `autogyro`
+inherits `jet` (class 0) from `basic_airplane`. The combat driver diverts only a nonzero class
+(`0x0041d9f0`, class 1 to the `heli` law `FUN_0041c080`) and the navigation driver runs the law on
+class 0 (`0x0041d301`), while `is_autogyro` is read by neither driver nor the law. So the AI
+`autogyro` and `balmoral` are the two aircraft that turn onto a target ahead with rudder rather
+than bank.
 
 **`target_bias`** and **`struct_bias`** are the AI acquisition's two class-dependent rank terms,
 decoded in [../org/aiPilot.md](../org/aiPilot.md). The spawn path copies `def+0x138` to the
@@ -797,7 +801,7 @@ them is fixed at `0`…`111.76 m/s` (250 mph) for every airframe and has no toke
 
 **`mode` is the vehicle class**, and the parser maps it to a small enum the whole object update
 dispatches on: **`jet` = 0, `heli` = 1, `tank` = 2, `ship` = 3, `wingman` = 4, `plane` = 5**
-(`0x47afc0`–`0x47b081`; classes 0 and 4 fly the aeroplane path, 1 the autogyro path, 2 the ground
+(`0x47afc0`–`0x47b081`; classes 0 and 4 fly the aeroplane path, 1 the `heli` path, 2 the ground
 path, 3/5 the ship path). Only `basic_airplane` (`jet`), `patrolboat`/`t_truck` (`ship`) and the
 eleven `w*`/`wingman`/`bswingman` defs (`wingman`) author it; everything else inherits `jet`.
 The class is what gates the per-spawn ±5 % jitter of eleven runtime slots, `fd_speed`,

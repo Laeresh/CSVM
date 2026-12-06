@@ -2273,7 +2273,7 @@ the pair the kill test reads (`docs/org/vehicleDamage.md`).
 acceleration and steering rates with their clamps: `FUN_0048f7d0` accelerates toward the throttle
 input at `rates[0]` and clamps to `+0x178` (seeded from `rates[1]`), `FUN_0048f720` does the same
 for steering at `turns[0]` against `+0x17c`. Both are reached only from the class-2 (`FUN_0048a880`)
-and class-3/5 (`FUN_0048b480`) arms of the class dispatch `FUN_00489ea0`, plus the class-1 autogyro
+and class-3/5 (`FUN_0048b480`) arms of the class dispatch `FUN_00489ea0`, plus the class-1 (`heli`)
 arm `FUN_0048ffe0` which reads `+0x680`/`+0x684`/`+0x688` directly. The aeroplane arm
 `FUN_0048e580` only copies `+0x684` into `+0x178` at `0x48e8bc` and never reads it back. The keys
 are nonetheless authored on `basic_airplane` (`rates` 10/42, `turns` 4.6/6.5) and so every aircraft
