@@ -372,6 +372,7 @@ public sealed class AnimDefinition
             death.Name = "destruction_slot";
             def.DeathSlot = death;
         }
+        MarkStopsWithCaller(def, new List<AnimData>(d.Objects("anim_refs")));
         return def;
     }
 
@@ -379,6 +380,33 @@ public sealed class AnimDefinition
     /// inclusive, max exclusive, the original's own comparison (docs/org/sequences.md, "The band
     /// gate").</summary>
     public bool InBand(float distanceSquared) => distanceSquared >= RangeMin && distanceSquared < RangeMax;
+
+    /// <summary>Every event the definition authors: its sequences, its RESET_STATE and its death
+    /// slot.</summary>
+    public IEnumerable<AnimEvent> AllEvents()
+    {
+        foreach (var seq in new List<AnimSequence?>(Sequences) { ResetState, DeathSlot })
+        {
+            foreach (var ev in seq?.Events ?? new List<AnimEvent>())
+                yield return ev;
+        }
+    }
+
+    // The extraction splits a call's slot index by the wait flag, -1 being no slot. A LOCAL_NAME
+    // entry is extracted as a CallObjectConnector.
+    private static void MarkStopsWithCaller(AnimDefinition def, List<AnimData> refs)
+    {
+        if (refs.Count == 0)
+            return;
+        foreach (var ev in def.AllEvents())
+        {
+            if (ev.Kind != "CallAnimation"
+                || (ev.Data.Num("wait_for_completion") ?? ev.Data.Num("wait_for_raw")) is not { } slot
+                || slot < 0 || slot >= refs.Count)
+                continue;
+            ev.StopsWithCaller = refs[(int)slot].Has("CallObjectConnector");
+        }
+    }
 
     // The ROOT/ALL_NAMES form of OBJECT_MOTION_SI_SCRIPT (the skeletal person and ladder
     // cutscenes), left raw by the extraction: a count, then one 76-byte record per animated node,
@@ -469,10 +497,10 @@ public sealed class AnimEvent
     /// wait.</summary>
     public bool WaitsForCompletion;
 
-    /// <summary>Whether a <c>CALL_ANIMATION</c> owns a call-table slot, the only place the original
-    /// records its callee for a later stop to reach (docs/org/sequences.md, "Stopping a caller").
-    /// A reader event carries no slot index and keeps the default.</summary>
-    public bool HasCallSlot = true;
+    /// <summary>Whether a <c>CALL_ANIMATION</c>'s callee ends with its caller. Its call-table entry
+    /// carries a LOCAL_NAME, which the original's teardown tests (docs/org/sequences.md,
+    /// "Stopping a caller").</summary>
+    public bool StopsWithCaller;
     public AnimData Data = AnimData.Empty;
 
     public static AnimEvent? Parse(AnimData d)
@@ -506,8 +534,6 @@ public sealed class AnimEvent
             ev.StartTime = start.Num("time") ?? 0f;
         }
         ev.WaitsForCompletion = ev.Kind == "CallAnimation" && ev.Data.Has("wait_for_completion");
-        // The slot index is one field the extraction splits by the wait flag; -1 is no slot.
-        ev.HasCallSlot = ev.Data.Num("wait_for_completion") is >= 0f || ev.Data.Has("wait_for_raw");
         return ev;
     }
 

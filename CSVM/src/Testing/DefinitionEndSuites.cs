@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using Godot;
@@ -110,6 +111,106 @@ internal static class DefinitionEndSuites
         CopyOwnership(ctx);
     }
 
+    [Suite("anim-end-teardown",
+        "a definition that runs out switches off the light, puffer and looping sound it started and "
+        + "stops its LOCAL_NAME callee, leaving a plain callee running, as the original's teardown does; "
+        + "a ranged definition held out of band past its end time stops nothing until it ends; a "
+        + "caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
+        + "still runs; and a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile")]
+    internal static void EndTeardown(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "EndTeardownStage" };
+        stage.AddChild(new Node3D { Name = "lamp" });
+        stage.AddChild(new Node3D { Name = "farlamp", Position = new Vector3(1000f, 0f, 0f) });
+        var doomed = new Node3D { Name = "doomed" };
+        stage.AddChild(doomed);
+        var sounds = new WorldSounds(new Dictionary<string, SoundDef>
+        {
+            ["lamp_snd"] = new SoundDef { Name = "lamp_snd", WavName = "lamp_snd", Looped = true },
+            ["farlamp_snd"] = new SoundDef { Name = "farlamp_snd", WavName = "farlamp_snd", Looped = true },
+            ["doomed_snd"] = new SoundDef { Name = "doomed_snd", WavName = "doomed_snd", Looped = true },
+        })
+        {
+            Name = "EndTeardownSounds",
+            Loader = (_, _) => new AudioStreamWav(),
+        };
+        var emitters = new CountingEmitterFactory();
+        var runtime = new AnimRuntime
+        {
+            AutoStart = false,
+            ManualAdvance = true,
+            EndsDefinitions = true,
+            Sounds = sounds,
+            EmitterFactory = emitters,
+        };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(sounds);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var far = ShowDef("far_show", "farlamp", "far_local", "far_plain");
+            var doomedDef = ShowDef("doomed_show", "doomed", "doomed_local", "doomed_plain");
+            doomedDef.ResetTime = 0.2f;
+            far.ByRange = true;
+            far.RangeMax = 300f * 300f;
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                ShowDef("lamp_show", "lamp", "lamp_local", "lamp_plain"), far,
+                Long("lamp_local", "lamp"), Long("lamp_plain", "lamp"), Long("far_local", "farlamp"), Long("far_plain", "farlamp"),
+                HeldDef(), Long("held_local", "lamp"), Long("held_wait", "lamp", 0.4f),
+                doomedDef, Long("doomed_local", "lamp"), Long("doomed_plain", "lamp"),
+            }));
+            var ended = new List<string>();
+            runtime.OnInstanceFinished += (def, _) => ended.Add(def.AnimName ?? "");
+            var field = new[] { new Vector3(1000f, 0f, 100f) };
+            runtime.PlayerPositions = () => field;
+            bool Lit(string anchor) => runtime.LightSnapshot().Any(l => l.Name == $"{anchor}_light" && l.Active);
+            bool Smoking(string anchor) => emitters.Built.Any(e => e.Key == $"{anchor}_smoke" && e.Sustaining);
+
+            runtime.Play("lamp_show");
+            runtime.Play("far_show");
+            runtime.Play("held_show");
+            runtime.Play("doomed_show");
+            Run(runtime, 0.1f);
+            ctx.Check(Lit("lamp") && Smoking("lamp") && sounds.AnyActive("lamp_snd") && runtime.AnimStateOf("lamp_local") == 2,
+                $"CONTROL: the running definition has its light, puffer, looping sound and callee on");
+
+            // Out of the far definition's band before its 0.3 s end, then past it.
+            field[0] = new Vector3(0f, 0f, 100f);
+            Run(runtime, 0.25f);
+
+            // Ended at 0.3 s, its 0.2 s RESET_TIME owes the teardown; the anchor goes before it.
+            ctx.Check(ended.Contains("doomed_show") && sounds.AnyActive("doomed_snd"),
+                $"CONTROL: a RESET_TIME 0.2 definition has ended and its sound plays on until the reset");
+            doomed.Free();
+            Run(runtime, 0.25f);
+            ctx.Check(runtime.ClockOf("lamp_show") == null, $"the near definition has run out");
+            ctx.Check(!Lit("lamp") && !Smoking("lamp") && !sounds.AnyActive("lamp_snd"), $"its end switched its light, its puffer and its sound off");
+            ctx.Check(runtime.AnimStateOf("lamp_local") != 2, $"its end stopped its LOCAL_NAME callee");
+            ctx.Same(2, runtime.AnimStateOf("lamp_plain"), $"a callee with no LOCAL_NAME runs on past its caller's end");
+            ctx.Check(ended.Contains("held_show") && runtime.AnimStateOf("held_local") != 2,
+                $"a caller held open on its waited call ends once that callee ends, though its LOCAL_NAME callee still ran, and stops that callee");
+            ctx.Check(!sounds.AnyActive("doomed_snd"),
+                $"its owed teardown runs on the anchor freed meanwhile and stops its looping sound");
+            ctx.Same(2, runtime.AnimStateOf("far_show"), $"the ranged definition is held out of band past its end time");
+            ctx.Check(Lit("farlamp") && Smoking("farlamp") && sounds.AnyActive("farlamp_snd") && runtime.AnimStateOf("far_local") == 2,
+                $"and its light, puffer, looping sound and callee stay on");
+
+            field[0] = new Vector3(1000f, 0f, 100f);
+            Run(runtime, 0.6f);
+            ctx.Check(runtime.ClockOf("far_show") == null, $"back in band, the ranged definition runs out");
+            ctx.Check(!Lit("farlamp") && !Smoking("farlamp") && !sounds.AnyActive("farlamp_snd") && runtime.AnimStateOf("far_local") != 2,
+                $"and its end switches all four off");
+            ctx.Same(2, runtime.AnimStateOf("far_plain"), $"its plain callee still runs");
+        }
+        finally
+        {
+            runtime.Free();
+            sounds.Free();
+            stage.Free();
+        }
+    }
+
     // Only the definition whose start put the root in the world removes it (FUN_004ed600 sets
     // 0x100 on that record alone). A second definition on the same root ending first leaves it.
     private static void CopyOwnership(TestContext ctx)
@@ -141,6 +242,53 @@ internal static class DefinitionEndSuites
         {
             world.Free();
         }
+    }
+
+    // Starts a light, a puffer, a looping sound and two calls, and ends 0.3 s in.
+    private static AnimDefinition ShowDef(string name, string anchor, string localCallee, string plainCallee)
+    {
+        var def = new AnimDefinition { Name = anchor, AnimName = name };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("LightState", new()
+        {
+            ["name"] = $"{anchor}_light",
+            ["active_state"] = true,
+            ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+        }));
+        seq.Events.Add(Event("PufferState", new() { ["name"] = $"{anchor}_smoke", ["active_state"] = 1.0 }));
+        seq.Events.Add(Event("SoundNode", new() { ["name"] = $"{anchor}_snd", ["active_state"] = true }));
+        var local = Event("CallAnimation", new() { ["name"] = localCallee });
+        local.StopsWithCaller = true;
+        seq.Events.Add(local);
+        seq.Events.Add(Event("CallAnimation", new() { ["name"] = plainCallee }));
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = anchor, ["state"] = true }, at: 0.3f));
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    // Makes a LOCAL_NAME call to a long callee, then waits on a short one as its last event.
+    private static AnimDefinition HeldDef()
+    {
+        var def = new AnimDefinition { Name = "lamp", AnimName = "held_show" };
+        var seq = new AnimSequence();
+        var local = Event("CallAnimation", new() { ["name"] = "held_local" });
+        local.StopsWithCaller = true;
+        seq.Events.Add(local);
+        var wait = Event("CallAnimation", new() { ["name"] = "held_wait" });
+        wait.WaitsForCompletion = true;
+        seq.Events.Add(wait);
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    // Runs for a minute by default, standing in for a looping callee.
+    private static AnimDefinition Long(string name, string anchor, float seconds = 60f)
+    {
+        var def = new AnimDefinition { Name = anchor, AnimName = name };
+        var seq = new AnimSequence();
+        seq.Events.Add(Event("ObjectActiveState", new() { ["node"] = anchor, ["state"] = true }, at: seconds));
+        def.Sequences.Add(seq);
+        return def;
     }
 
     private static void Run(AnimRuntime runtime, float seconds)

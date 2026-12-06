@@ -403,6 +403,9 @@ public sealed partial class WorldSounds : Node3D
         }
     }
 
+    /// <summary>Whether any emitter of a definition name is switched on, for a suite.</summary>
+    internal bool AnyActive(string name) => _emitters.Exists(e => e.Name == name && e.Active);
+
     // Drives one player's level off the decoded curve (SoundFalloff), measured to the nearest
     // listener because that is the pane whose volume wins the mix. A caller that supplied no
     // listeners leaves the player at its authored level rather than guessing a distance. So does a

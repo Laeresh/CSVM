@@ -408,6 +408,8 @@ public static class AnimDefs
             // The reader's WAIT_FOR_COMPLETION is a bare token; presence is the whole state
             // (docs/formats/anim-definitions.md).
             WaitsForCompletion = kind == "CallAnimation" && fields.ContainsKey("WAIT_FOR_COMPLETION"),
+            // FUN_00515c00 sets the call-table entry's stop guard (+0x40) from LOCAL_NAME alone.
+            StopsWithCaller = kind == "CallAnimation" && fields.ContainsKey("LOCAL_NAME"),
         };
     }
 

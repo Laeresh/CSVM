@@ -15,19 +15,18 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>The suite over the crew that bails out at the end of CM02's capture: the wing walk's
-/// player definition calls the mission's chute definition three times, each call placed at the same
-/// authored offset off the walk frame, so three figures hang in the air together and each drifts
-/// for the length of its own script. Played over C3/M05's built world with the captured aeroplane
-/// spawned from its roster block, through the cutscene host, the way the approach row starts it.
-/// The figure is staged out of the aircraft archive rather than the chapter gamez, so the three
-/// calls are also what proves that stage takes copies (docs/architecture.md).</summary>
+/// <summary>The crew that bails out at the end of CM02's capture. The wing walk's player definition
+/// calls the chute definition three times at one offset off the walk frame. Three figures hang
+/// together, each drifting until its script or the player definition ends. Played over C3/M05's
+/// built world through the cutscene host, as the approach row starts it. The figure is staged out
+/// of the aircraft archive, so the three calls also prove that stage takes copies.</summary>
 internal static class CaptureChuteSuites
 {
     private const int Cm02Seq = 1;
     private const string CaptureBlock = "britbalmoral_1";
     private const string CaptureAnim = "ww_balmoral1";
     private const string ChuteAnim = "ww_chuteman";
+    private const string CallerAnim = "ww_player";
     private const string WalkFrame = "wingwalk_parent";
 
     private const float StepDt = 1f / 60f;
@@ -47,8 +46,9 @@ internal static class CaptureChuteSuites
         + "capture played through the cutscene host from the approach row's trigger: the wing "
         + "walk's player definition calls the chute definition three times, each figure is "
         + "placed at the walk frame the call sites it on rather than at the archive's own "
-        + "origin, three hang in the air at once, each stays drawn for its whole drift, and "
-        + "each leaves the world when its definition ends")]
+        + "origin, three hang in the air at once, each stays drawn for its drift or until the "
+        + "player definition that called it ends, and each leaves the world when its "
+        + "definition ends")]
     internal static void CaptureChutes(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -150,8 +150,14 @@ internal static class CaptureChuteSuites
         }
 
         var endedAt = new Dictionary<ulong, float>();
+        float callerEnd = float.MaxValue;
         void Finished(AnimDefinition def, Node3D? anchor)
         {
+            if (string.Equals(def.AnimName, CallerAnim, StringComparison.OrdinalIgnoreCase))
+            {
+                callerEnd = Math.Min(callerEnd, now);
+            }
+
             if (string.Equals(def.AnimName, ChuteAnim, StringComparison.OrdinalIgnoreCase))
             {
                 chuteEnds.Add((now, ChainOf(anchor)));
@@ -260,14 +266,18 @@ internal static class CaptureChuteSuites
             ctx.Check(chuteStarts.Count > 0 && farthest <= SiteToleranceM,
                 $"each starts at the walk frame the call sites it on, within {SiteToleranceM:0} m, not at the world origin the archive staged it at (farthest {farthest:0.#} m)");
             ctx.Same(CrewCount, chuteEnds.Count, $"each call runs its own script to its end");
-            float shortest = float.MaxValue;
+            // The calls carry LOCAL_NAME, so the player definition's end stops every figure still
+            // drifting (docs/org/sequences.md, "Stopping a caller").
+            float shortfall = 0f;
             foreach (var (_, span) in visibleSpans)
             {
-                shortest = Math.Min(shortest, span.To - span.From);
+                float owed = Math.Min(DriftS, callerEnd - span.From) - StepDt;
+                shortfall = Math.Max(shortfall, owed - (span.To - span.From));
             }
 
-            ctx.Check(visibleSpans.Count == CrewCount && shortest >= DriftS,
-                $"and each figure stays drawn for its whole authored drift, at least {DriftS:0.#} s (shortest {shortest:0.##} s)");
+            report.AppendLine($"'{CallerAnim}' ended at {callerEnd:0.00}");
+            ctx.Check(visibleSpans.Count == CrewCount && callerEnd < PlayBudgetS && shortfall <= 0f,
+                $"and each figure stays drawn for its authored drift, at least {DriftS:0.#} s, or until '{CallerAnim}' ends and stops it (short by {shortfall:0.##} s)");
 
             // The original deletes a template copy from the world as its definition ends.
             int outlived = 0;

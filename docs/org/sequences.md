@@ -985,18 +985,28 @@ event's 16-bit field the extraction reports as `wait_for_completion` when the wa
 bit `0x10`) is set and as `wait_for_raw` otherwise, with -1 meaning no slot. `drop_ladder`'s call
 carries slot 0, backed by its `CallObjectConnector` table entry. C2/M01's `pathN_accel_test` calls
 `pathN_accelerate` with no slot and no table, so when the callee's first event stops its own caller,
-the stop reaches nothing and the leg runs on (#367). `AnimEvent.HasCallSlot` carries the index for
-compiled events; a reader event has no index and records its callee as before.
+the stop reaches nothing and the leg runs on (#367).
+
+**The second guard, the entry's `+0x40`, is the `LOCAL_NAME` flag.** The reader's `CALL_ANIMATION`
+parser `FUN_00515c00` gives a call a table entry only when it carries `WAIT_FOR_COMPLETION` or
+`LOCAL_NAME`; with neither, the slot at `+0x32` is `0xffff`. The entry holds the callee's name at
+`+0x00`, the local name at `+0x20`, `0` at `+0x44`, and at `+0x40` a 1 when `LOCAL_NAME` was given
+and 0 otherwise. The compiled archives store the same 72-byte record: `drop_ladder`'s entry
+(`local_gen_drop_ladder`) holds 1, and `player_crash_water`'s plain entry for `plane_big_splash`
+holds 0. The extraction reports the two kinds as `CallObjectConnector` (4,156 entries) and
+`CallAnimation` (100). So a call made with `WAIT_FOR_COMPLETION` alone is recorded, and its caller
+waits on it, but no stop or end of the caller reaches it. CSVM reads the kind
+(`AnimEvent.StopsWithCaller`, from the compiled record's `+0x40` or the reader's `LOCAL_NAME`) and
+stops only those callees. It still records a waited call without one, for the hold below.
 
 `drop_ladder` is only stoppable because the waited call is its last event. The original holds a
 waited call while the callee runs, last event included (`004eba0e`, above), so a caller whose
 `LOOP{-1}` callee never ends stays running. CSVM releases a wait on the last event (the section
 above), so `AnimRuntime` parks such a retired instance (`_heldOpen`) and a later stop of its name
-stops its callees as the original's would. ⚠ `ANIM_STATE` still reads that caller as `EXECUTED`
+stops its callees as the original's would. The check at `004eba0e` reads only the waited event's
+own entry, so the parked caller ends, and runs its teardown, once its waited callees have ended,
+whatever its other callees still run. ⚠ `ANIM_STATE` still reads that caller as `EXECUTED`
 3 where the original reads `RUNNING` 2.
-
-⚠ The second guard, the entry's `+0x40`, is not decoded. CSVM stops every recorded callee, which
-reads `+0x40` as always set on an entry that has started one.
 
 ## What a definition does when it ends
 
@@ -1033,13 +1043,22 @@ The teardown `FUN_004ed190`:
    `FUN_004db220` succeeds only on a direct world child, so a root the definition reparented
    elsewhere stays.
 2. Stops its lights (`FUN_004eba60`), puffers (`FUN_004ebae0`) and dynamic sounds
-   (`FUN_004ebb30`).
-3. Stops every callee its call table holds (the previous section).
+   (`FUN_004ebb30`). Each walks the definition's own table of that kind, `0x2c`-byte entries with
+   the node at `+0x24`: lights at `+0xec` (count byte `+0xdb`), puffers at `+0xf0` (`+0xdc`),
+   dynamic sounds at `+0xf4` (`+0xdd`). A light or sound node whose active bit (`+0x24` bit `0x4`)
+   is set is switched off through `FUN_004cca30(node, 0)`, and one the definition attached to the
+   world (entry `+0x28`) is detached (`FUN_004db420` for a light, `FUN_004db650` for a sound). A
+   puffer goes through `FUN_00550350(puffer, 0)`, which clears its active byte and the byte at
+   `+0x84`. A light, puffer or sound another definition also names is switched off with it, since
+   the tables point at shared nodes.
+3. Stops every callee its call table holds whose entry carries `LOCAL_NAME` (the previous
+   section), and clears every entry's `+0x44`.
 4. Takes the record to state 1 (4 from a pause).
 
 **The reported cases.** C3/M05's three `ww_chuteman` calls run on copies of the parentless
 `chuteman` root, with `RESET_TIME` −1: each figure is deleted as its scripts end, rather than
-hanging in its last frame. C2/M02's `trailerpickup` authors `RESET_TIME 0` and a `RESET_STATE`
+hanging in its last frame. The calls carry `LOCAL_NAME`s, so `ww_player`'s own end at the
+handoff, 1.4 s after the third call, stops and deletes every figure still drifting. C2/M02's `trailerpickup` authors `RESET_TIME 0` and a `RESET_STATE`
 that switches `marypickford` off, so the figure leaves as the film ends. The other chute legs
 (`hdchute1`, `paratrooper`, `tdchute`, `bdchute`, `mileschute`) are `ww_chuteman`'s shape.
 Each airframe's `<x>_hook_retract` authors `RESET_TIME 0` and its `<x>_hook_extend` the compiled
@@ -1074,8 +1093,13 @@ CSVM ports this on the mission world's runtime (`AnimRuntime.EndsDefinitions`):
   the start. Only `wv_hookup_lights` authors one, and it loops until stopped.
 - The world-effects and crash runtimes keep their own stand-ins: a pooled copy is reset at its
   checkout and hidden when its effect is over.
-- Not ported: the teardown's stop of lights and callees at a natural end. A callee keeps running
-  after its caller ends unless a stop reaches it.
+- An end by running out runs steps 2 and 3 after the removal (`AnimRuntime.EndNaturally`), a
+  positive `RESET_TIME` later. It switches off each light and dynamic sound its events name
+  (`LIGHT_STATE`, `LIGHT_ANIMATION`, `SOUND_NODE`) on its own anchor, keeping the entry for a
+  later start, ends the emission of the puffers it owns, and stops its `LOCAL_NAME` callees. A stop
+  has already torn all of that down (`TearDownResourcesOf` and the callee stop), so it passes no
+  teardown and nothing is stopped twice. A ranged definition held out of its band has not ended,
+  and stops nothing.
 - Not censused: which of the 856 `RESET_TIME` 0 definitions carrying a `RESET_STATE` leave an end
   state that should persist and is now reset.
 

@@ -1430,8 +1430,10 @@ beat deactivating it; the smooth phase between them is
 - **When the bars go.** The letterbox def's `RESET_TIME [0]` applies its `INACTIVE` reset in the
   frame the def ends ([sequences.md](../../org/sequences.md#what-a-definition-does-when-it-ends)).
   Its loop never ends it, so what ends it is the teardown of the cutscene definition that called it,
-  which stops the callees in its call table. CSVM does not port that stop at a natural end, so the
-  host retracts the bars itself at the handoff (`CutsceneController`, `docs/architecture.md`).
+  which stops the callees in its call table that carry a `LOCAL_NAME`, as `generic_intro`'s
+  `local_letterbox` does. CSVM runs that teardown at a stop and at an end by running out; the host
+  also retracts the bars itself at the handoff, a skip included (`CutsceneController`,
+  `docs/architecture.md`).
 - **Undecoded: what field of view a cutscene is framed at.** The bars are a fixed card 7.5 m ahead
   of the eye, 13.2924 by 8.0948, so the frame they letterbox is 56.7° vertical on any window, the
   card's own height, and the card overhangs it horizontally up to its own 1.642 ratio and has to be

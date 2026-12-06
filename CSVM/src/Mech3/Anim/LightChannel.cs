@@ -185,6 +185,17 @@ internal sealed class LightChannel
     /// <see cref="SoundChannel.Reset"/>'s disposition for sound emitters.</summary>
     internal void Reset() => _lights.Clear();
 
+    /// <summary>A definition's end switches its light off (FUN_004eba60), keeping the entry for a
+    /// later LIGHT_STATE to switch on again.</summary>
+    internal void SwitchOff(string name, Node3D? anchor)
+    {
+        if (_lights.TryGetValue((name, anchor), out var light))
+        {
+            light.Active = false;
+            light.TweenLeft = 0f;
+        }
+    }
+
     /// <summary>The light half of `TearDownResourcesOf`: every light this anchor's instance
     /// declared is forgotten, keyed by anchor the same way sound emitters are.</summary>
     internal void DiscardFor(Node3D? anchor)

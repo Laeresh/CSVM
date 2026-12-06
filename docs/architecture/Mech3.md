@@ -771,9 +771,9 @@ decodes a whole file into the same `AnimArchive` model `AnimArchive.Load` builds
 extraction, every SI script decoded up front, and `Load(game, path, label)` returns null without a
 source or without the file. It rebuilds each definition and script as the property tree the
 model's `Parse` members take, so the model is the same by construction; `AnimArchive.FromDecoded`
-is the one entry it adds to the model. `Spec/GameData.cs`'s chapter loader calls it for a session's
-two archives. `Read` refuses a file whose records do not tile it. Layout and rules:
-[../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
+is the one entry it adds. Of the call table it keeps each entry's kind (`AnimEvent.StopsWithCaller`).
+`Spec/GameData.cs`'s chapter loader calls it for a session's two archives. `Read` refuses a file
+whose records do not tile it. Layout: [../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
 
 ## src/Mech3/AnimZbdEvents.cs
 The sequence events of a compiled anim archive for `AnimZbd`: each of the 35 shipped event types'
@@ -804,7 +804,7 @@ with a frame budget, which never splits one def), the range-deferred start sweep
 from that sweep or from a call made inside the band, names its episode owner's seat to `RangeTriggerOwner`, as does a code-raising `PLAYER_RANGE` pass for its first code-raising callee) and the vehicle/library-root index, and hands every construction site a sealed `TemplateStage`. A mission trigger called while every player is outside its `EXECUTION_BY_RANGE` band waits in that sweep and then starts as the trigger itself would have. A live instance of such a definition is held, its clock, steps and motions, on every tick no player is in its band. Its
 range gates read the players through `RangePositions`: the last pose they flew, while
 `PlayerRangeHeld` says a cutscene is posing their aeroplanes, and `RangeGates` says which machine answers each gate (`Anim/RangeGateAuthority.cs`). `FastForward` is the per-definition
-rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, and the hide of a library copy a call placed in the world. What binds a member is on that member:
+rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, the hide of a library copy a call placed in the world, and at an end by running out the switch-off of its lights, puffers and dynamic sounds and the stop of its `LOCAL_NAME` callees. What binds a member is on that member:
 the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, the undercover
 probe's decode, the death call's site follow. Each dispatch axis is a sibling module; the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
 
@@ -822,7 +822,9 @@ motion decode, both contact tiers and the readings they supersede: [../org/objec
 What a definition does when it ends, for the runtime that sets `AnimRuntime.EndsDefinitions`: the
 pending `RESET_TIME` waits, the instant `RESET_STATE`, and the hide of a library root whose own
 start put it in the world (`Mark`, `Started`, `Ended`, `Tick`). It owns which definition's start
-added each root, so another definition on the same root never removes it. Decode:
+added each root, so another definition on the same root never removes it. `Ended` takes the rest of
+the teardown as an action and runs it after the removal, a positive `RESET_TIME` later; the runtime
+passes one only for an end by running out, since a stop has torn down already. Decode:
 [../org/sequences.md](../org/sequences.md#what-a-definition-does-when-it-ends).
 
 ## src/Mech3/Anim/MotionSet.cs
@@ -848,8 +850,8 @@ tradeoff are in this file's own doc comments. `Tick` holds an emitter stopped wh
 ## src/Mech3/Anim/SoundChannel.cs
 One runtime's `SOUND_NODE`/`SOUND` events as a module: `HandleSoundNode` (declare, place and start
 the pooled ambient emitter), `HandleSound` (the one-shot destruction/impact player, positioned by
-`OneShotSoundPosition`; a radio line or VO chain goes to `MissionRadio` instead), the late-failure census, `Reset` (the crash rig's respawn) and `DiscardFor`
-(the teardown reach-in, keyed by anchor like lights). `AnimRuntime` keeps the two case labels and
+`OneShotSoundPosition`; a radio line or VO chain goes to `MissionRadio` instead), the late-failure census, `Reset` (the crash rig's respawn), `DiscardFor`
+(the teardown reach-in, keyed by anchor like lights) and `SwitchOff` (a definition's end). `AnimRuntime` keeps the two case labels and
 the sound reach-ins inside `OBJECT_ACTIVE_STATE` and `OBJECT_ADD_CHILD`, and keeps `Sounds` and
 `SoundHandledElsewhere` as public fields callers configure; the channel reads both through closures
 rather than a constructor snapshot. Ambient emitter plumbing is `WorldSounds.cs`; the definition
@@ -859,8 +861,8 @@ grammar is docs/formats/sounds.md.
 One runtime's `LIGHT_STATE`/`LIGHT_ANIMATION` events: `HandleLightState` (a partial update that
 never defaults an absent field), `HandleLightAnimation` (the signed-delta tween over `run_time`),
 `Tick` (the advance, then the owner's whole `WorldLights` frame or, under
-`AnimRuntime.ContributeLightsTo`, only a registered submission), `Reset` and `DiscardFor`, which
-`PlayEffectAt` also runs on a reused pooled copy so each call starts dark like the original's
+`AnimRuntime.ContributeLightsTo`, only a registered submission), `SwitchOff` (a definition's end,
+keeping the entry), `Reset` and `DiscardFor`, which `PlayEffectAt` also runs on a reused pooled copy so each call starts dark like the original's
 per-call clone. Under `Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`. `Lights` and
 `LightViewerPositions` stay fields on `AnimRuntime`, read through closures that fold in the
 single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.

@@ -235,6 +235,14 @@ internal sealed class SoundChannel
         _pitched = false;
     }
 
+    /// <summary>A definition's end switches its dynamic sound off (FUN_004ebb30), keeping the
+    /// emitter for a later SOUND_NODE to switch on again.</summary>
+    internal void SwitchOff(string name, Node3D? anchor)
+    {
+        if (_sounds() is { } sounds && _soundEmitters.TryGetValue((name, anchor), out var declared))
+            sounds.SetActive(declared.Handle, false);
+    }
+
     /// <summary>The sound half of `TearDownResourcesOf`: every emitter this anchor's instance
     /// declared stops and is forgotten, keyed by anchor the same way lights are.</summary>
     internal void DiscardFor(Node3D? anchor)

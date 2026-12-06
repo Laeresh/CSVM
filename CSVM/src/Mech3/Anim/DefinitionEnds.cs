@@ -18,8 +18,9 @@ internal sealed class DefinitionEnds
     // Applies a definition's RESET_STATE on an anchor.
     private readonly Action<AnimDefinition, Node3D?> _applyReset;
 
-    // Ended definitions waiting out a positive RESET_TIME, with the seconds still to run.
-    private readonly List<(AnimDefinition Def, Node3D? Anchor, float Left)> _pending = new();
+    // Ended definitions waiting out a positive RESET_TIME, with the seconds still to run and the
+    // teardown owed after the reset.
+    private readonly List<(AnimDefinition Def, Node3D? Anchor, float Left, Action? TearDown)> _pending = new();
 
     // Instance ids of the library roots a start can add to the world: call copies and the staged
     // parentless roots. Ids, not nodes, so a freed copy is never hashed.
@@ -76,15 +77,19 @@ internal sealed class DefinitionEnds
     }
 
     /// <summary>FUN_004ebbb0: a negative RESET_TIME tears down at once, zero or more applies the
-    /// RESET_STATE that many seconds later and then tears down.</summary>
-    internal void Ended(AnimDefinition def, Node3D? anchor)
+    /// RESET_STATE that many seconds later and then tears down.
+    /// The tear-down action is the rest of FUN_004ed190, run after the removal. A stop passes none.</summary>
+    internal void Ended(AnimDefinition def, Node3D? anchor, Action? tearDown = null)
     {
         if (def.ResetTime < 0f)
+        {
             Remove(def, anchor);
+            tearDown?.Invoke();
+        }
         else if (def.ResetTime > 0f)
-            _pending.Add((def, anchor, def.ResetTime));
+            _pending.Add((def, anchor, def.ResetTime, tearDown));
         else
-            ResetThenRemove(def, anchor);
+            ResetThenRemove(def, anchor, tearDown);
     }
 
     /// <summary>Counts down the positive RESET_TIMEs; FUN_004ed6e0 fires once the clock passes
@@ -93,30 +98,30 @@ internal sealed class DefinitionEnds
     {
         for (int i = _pending.Count - 1; i >= 0; i--)
         {
-            var (def, anchor, left) = _pending[i];
+            var (def, anchor, left, tearDown) = _pending[i];
             left -= dt;
             if (left >= 0f)
             {
-                _pending[i] = (def, anchor, left);
+                _pending[i] = (def, anchor, left, tearDown);
                 continue;
             }
 
             _pending.RemoveAt(i);
-            ResetThenRemove(def, anchor);
+            ResetThenRemove(def, anchor, tearDown);
         }
     }
 
     // ⚠ Instant, as every CSVM reset is: no callbacks, no reparents, no FUN_00525ba0 log entry. A
     // reset block that raises a callback is a hand-off's, which CutsceneController runs. A
     // destructible's reset is its healthy pose, which DestructibleDamage owns.
-    private void ResetThenRemove(AnimDefinition def, Node3D? anchor)
+    private void ResetThenRemove(AnimDefinition def, Node3D? anchor, Action? tearDown)
     {
-        if (anchor != null && !GodotObject.IsInstanceValid(anchor))
-            return;
-        if (def.ResetState is { } reset && !def.Destructible
+        if ((anchor == null || GodotObject.IsInstanceValid(anchor))
+            && def.ResetState is { } reset && !def.Destructible
             && !reset.Events.Exists(e => e.Kind == "Callback"))
             _applyReset(def, anchor);
         Remove(def, anchor);
+        tearDown?.Invoke();
     }
 
     // FUN_004ed190's removal (FUN_004db220), standing in as a hide. The owner bit clears either

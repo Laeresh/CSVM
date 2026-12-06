@@ -965,8 +965,8 @@ public sealed partial class CutsceneController : Node
 
     // The gameplay end state the intro definitions author in their own RESET_STATE, raised here
     // because a CSVM RESET_STATE dispatch raises no callbacks. The runtime's end-of-definition
-    // reset skips a block that carries one. Also retracts the bars: the original
-    // ends the letterbox through its caller's teardown, which CSVM does not port.
+    // reset skips a block that carries one. Also retracts the bars: the caller's teardown stops
+    // the letterbox only at an end, and a skip hands off first.
     private void Restore(string why)
     {
         Log.Info("anim", $"cutscene: '{Anim}' {why} at t={Utils.GameClock.Current?.Time ?? 0.0:0.##}, handing off after {_codes.Count} code(s)");

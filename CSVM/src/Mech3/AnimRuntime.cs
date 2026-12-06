@@ -512,6 +512,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // RESET_TIME and the template-root removal, read only when EndsDefinitions is set.
     private readonly DefinitionEnds _ends;
 
+    // Each ended definition's light and dynamic sound names, gathered once (EndTableOf).
+    private readonly Dictionary<AnimDefinition, (List<string> Lights, List<string> Sounds)> _endTables = new();
+
     // _instances as a set, for the walks' per-instance liveness test. ⚠ Every Add, Remove and Clear
     // of _instances updates it too; a missed site advances a stopped instance or skips a live one.
     private readonly HashSet<AnimInstance> _live = new();
@@ -2332,7 +2335,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         {
             _instances.Remove(inst);
             if (!HoldOpenIfWaiting(inst))
-                EndDefinition(inst.Def, inst.Anchor);
+                EndNaturally(inst);
             FinishInputGoverned(inst.Def, inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
@@ -2961,7 +2964,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         if (string.IsNullOrEmpty(animName))
             return;
-        List<(AnimInstance Callee, bool Waited)>? callees = null;
+        List<(AnimInstance Callee, bool Waited, bool Stops)>? callees = null;
         for (int i = _instances.Count - 1; i >= 0; i--)
         {
             var inst = _instances[i];
@@ -3011,22 +3014,22 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         for (int i = _heldOpen.Count - 1; i >= 0; i--)
         {
             var held = _heldOpen[i];
-            if (held.Callees!.Exists(c => _live.Contains(c.Callee)))
+            if (held.Callees!.Exists(c => c.Waited && _live.Contains(c.Callee)))
                 continue;
             _heldOpen.RemoveAt(i);
-            EndDefinition(held.Def, held.Anchor);
+            EndNaturally(held);
         }
     }
 
     // Removes one live instance, returning the callees a tearing-down stop owes a stop too.
-    private List<(AnimInstance Callee, bool Waited)>? RemoveInstance(int i, AnimInstance inst, bool tearDown)
+    private List<(AnimInstance Callee, bool Waited, bool Stops)>? RemoveInstance(int i, AnimInstance inst, bool tearDown)
     {
         if (_startingInstances.Count > 0 && _startingInstances.Peek() is { Protect: true } top
             && ReferenceEquals(top.Inst, inst))
             return null;
         _instances.RemoveAt(i);
         _live.Remove(inst);
-        List<(AnimInstance Callee, bool Waited)>? callees = null;
+        List<(AnimInstance Callee, bool Waited, bool Stops)>? callees = null;
         if (tearDown)
         {
             TearDownResourcesOf(inst.Def, inst.Anchor);
@@ -3046,12 +3049,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // ⚠ A stopped caller stops every live instance its CALL_ANIMATION started, recursively. It is
     // what ends gen_drop_ladder's looping rung sway when drop_ladder stops (#313).
     // Decode: docs/org/sequences.md, "Stopping a caller".
-    private void StopCallees(List<(AnimInstance Callee, bool Waited)>? callees)
+    private void StopCallees(List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
     {
         while (callees is { Count: > 0 })
         {
-            var callee = callees[^1].Callee;
+            var (callee, _, stops) = callees[^1];
             callees.RemoveAt(callees.Count - 1);
+            if (!stops)
+                continue;
             int at = _instances.IndexOf(callee);
             if (at >= 0 && RemoveInstance(at, callee, tearDown: true) is { } more)
                 callees.AddRange(more);
@@ -3063,6 +3068,54 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         if (EndsDefinitions)
             _ends.Ended(def, anchor);
+    }
+
+    // An end by running out. Its teardown also stops what a stop's RemoveInstance tears down
+    // itself, so the stop path passes none and nothing is stopped twice.
+    private void EndNaturally(AnimInstance inst)
+    {
+        if (!EndsDefinitions)
+            return;
+        var (def, anchor, callees) = (inst.Def, inst.Anchor, inst.Callees);
+        inst.Callees = null;
+        _ends.Ended(def, anchor, () => TearDownAtEnd(def, anchor, callees));
+    }
+
+    // The rest of FUN_004ed190: the definition's lights (FUN_004eba60), puffers (FUN_004ebae0) and
+    // dynamic sounds (FUN_004ebb30) switch off, and its LOCAL_NAME callees stop.
+    // Decode: docs/org/sequences.md, "What a definition does when it ends".
+    // ⚠ The anchor may already be freed. It is only a key here, never dereferenced, so a freed
+    // anchor's sounds still stop (anim-end-teardown pins it).
+    private void TearDownAtEnd(AnimDefinition def, Node3D? anchor, List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
+    {
+        if (!_endTables.TryGetValue(def, out var table))
+            _endTables[def] = table = EndTableOf(def);
+        foreach (var name in table.Lights)
+            Light.SwitchOff(name, anchor);
+        foreach (var name in table.Sounds)
+            Sound.SwitchOff(name, anchor);
+        Emitters.EndFor(def, anchor);
+        StopCallees(callees);
+    }
+
+    // The names the definition's light and dynamic sound tables hold: those its events address.
+    private (List<string> Lights, List<string> Sounds) EndTableOf(AnimDefinition def)
+    {
+        var lights = new List<string>();
+        var sounds = new List<string>();
+        foreach (var ev in def.AllEvents())
+        {
+            var into = ev.Kind switch
+            {
+                "LightState" or "LightAnimation" => lights,
+                "SoundNode" => sounds,
+                _ => null,
+            };
+            if (into != null && ev.Data.Str("name") is { } name && !into.Contains(name))
+                into.Add(name);
+        }
+
+        return (lights, sounds);
     }
 
     // An input-governed effect instance (one PlayEffectAt gave a real site node and whose def loops
@@ -3438,13 +3491,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                             else if (ownCopy != null)
                                 _inputNodes.Remove((target, ownCopy));
                             Start(target, startAnchor);
-                            // ⚠ Only a call with a slot is reachable by a later stop: C2/M01's
+                            // ⚠ Only a LOCAL_NAME call is stopped with its caller: C2/M01's
                             // path2_accelerate stops its slotless caller and must survive it (#367).
-                            if (ev.HasCallSlot && InstanceOf(def, anchor) is { } caller
+                            // A waited call is recorded too, for the hold that keeps its caller open.
+                            if ((ev.StopsWithCaller || waitOn != null) && InstanceOf(def, anchor) is { } caller
                                 && InstanceOf(target, startAnchor) is { } callee
                                 && !ReferenceEquals(caller, callee))
                             {
-                                (caller.Callees ??= new()).Add((callee, waitOn != null));
+                                (caller.Callees ??= new()).Add((callee, waitOn != null, ev.StopsWithCaller));
                             }
                             // ⚠ Reveal the mesh too, after Start. On a stage that hides its
                             // templates, an unrevealed callee shows its particles and none of its
@@ -4504,7 +4558,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         {
             _instances.Remove(inst);
             if (!HoldOpenIfWaiting(inst))
-                EndDefinition(inst.Def, inst.Anchor);
+                EndNaturally(inst);
             FinishInputGoverned(inst.Def, inst.Anchor);
             FinishEffectInstance(inst.Def, inst.Anchor);
             _templateStage.RetireWhenIdle(inst.Def, inst.Anchor);
