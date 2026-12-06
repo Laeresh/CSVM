@@ -4260,9 +4260,11 @@ internal static class CareerSuites
 
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).FirstOrDefault();
-        float off = hulls.HullPositionAt(index)?.DistanceTo(site.Position) ?? float.MaxValue;
+        // The career's clearance rule may raise the hull straight up off its record.
+        float lift = hulls.LiftAt(index);
+        float off = hulls.HullPositionAt(index)?.DistanceTo(site.Position + (Vector3.Up * lift)) ?? float.MaxValue;
         ctx.Check(hulls.NodeAt(index) == def.Node && off < 1f && host != null && host.IsVisibleInTree() && !hulls.IsDormant(def.Node),
-            $"the client's {def.Node} from {site.Mission} is woken and shown {off:0.0} m from its record ({site.Position.X:0},{site.Position.Y:0},{site.Position.Z:0}), hull {index} of {hulls.LiveCount} ({hulls.NodeAt(index)})");
+            $"the client's {def.Node} from {site.Mission} is woken and shown {off:0.0} m from its record raised {lift:0.0} m ({site.Position.X:0},{site.Position.Y:0},{site.Position.Z:0}), hull {index} of {hulls.LiveCount} ({hulls.NodeAt(index)})");
         if (hulls.NodeAt(index) != def.Node)
         {
             return -1;

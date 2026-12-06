@@ -215,6 +215,9 @@ public sealed partial class ZeppelinRuntime : Node
         index >= 0 && index < _live.Count && GodotObject.IsInstanceValid(_live[index].Host)
             ? _live[index].Host.GlobalPosition : null;
 
+    /// <summary>Metres the hull placed at <paramref name="index"/> stands raised by (<see cref="Raise"/>), 0 for none or an unknown index.</summary>
+    public float LiftAt(int index) => index >= 0 && index < _live.Count ? _live[index].Motion.Lift : 0f;
+
     /// <summary>Instant Action's builder holds a zeppelin it has switched off (F12): the record
     /// stays placed, but motion/broadside/damage poll stop here. CSVM's stand-in for the
     /// original's object-graph teardown, which has no equivalent here, see this module's entry
