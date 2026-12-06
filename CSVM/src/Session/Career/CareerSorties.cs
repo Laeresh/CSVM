@@ -40,10 +40,14 @@ public static class CareerSorties
     /// <summary>The dice stream an overland ambush's generated world is drawn on (C22), keyed by the contract's seed.</summary>
     public const string OverlandStream = "overland world";
 
+    /// <summary>The dice stream an air race's course is drawn on, keyed by the contract's seed.</summary>
+    public const string RaceCourseStream = "air-race-course";
+
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
     // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
-    // where our files are missing. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
+    // where our files are missing. C1B, C1C and C2B ship no such model. C2 and C5 ship no such gun, so our own
+    // battery stands there (FlakBattery).
     private static readonly Dictionary<string, Dictionary<string, string>> PrefabModels = new(StringComparer.OrdinalIgnoreCase)
     {
         ["C1"] = new() { ["supply_dump"] = "m_build01", [MissionGenerator.FlakPrefab] = "aagun32" },
@@ -61,6 +65,20 @@ public static class CareerSorties
         ["C1C"] = new(-6000f, 0f, -4000f),
         ["C2B"] = new(-8000f, 0f, -3500f),
     };
+
+    // The shipped courses (res://data/courses) an air race flies on each world; career-air-race loads each.
+    private static readonly Dictionary<string, string[]> RaceCourses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["C1"] = new[] { "sample_out_and_back" },
+        ["C1B"] = new[] { "Island_Loop" },
+        ["C2"] = new[] { "Hollywood_Track_1" },
+        ["C3"] = new[] { "Harbour_Ring_Run", "Valley_Run" },
+        ["C4"] = new[] { "Crater_Lakes" },
+        ["C5"] = new[] { "River_Run" },
+    };
+
+    /// <summary>Every world and course an air race may fly.</summary>
+    public static IEnumerable<(string Chapter, string Name)> AllRaceCourses => RaceCourses.SelectMany(w => w.Value.Select(n => (w.Key, n)));
 
     /// <summary>The open-sea worlds a crossing's ambush may fly, in the install's order.</summary>
     public static IReadOnlyList<string> OpenSeaWorlds { get; } = OpenSea.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -100,7 +118,8 @@ public static class CareerSorties
     /// launch is unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) =>
         spec.World.CareerSeed is { } seed
-            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? spec.World.Chapter : ChapterOf(ContractBoard.FirstOffer(seed)))
+            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? spec.World.Chapter
+                : UniqueContracts.PresetOf(spec.World.CareerSortie?.Preset) is { } preset ? preset.Environment : ChapterOf(ContractBoard.FirstOffer(seed)))
             : spec;
 
     /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or
@@ -109,18 +128,77 @@ public static class CareerSorties
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
-    /// defence need a model for every target prefab. A recon and a smuggling run need the ground candidates, which <see cref="Generate"/> keeps
-    /// only on such a world. A base defence is never offered. Every other job flies on every world, whose <c>IA1</c>
-    /// authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// defence need a model for every target prefab. A recon, a smuggling run and a rescue need the ground candidates, which <see cref="Generate"/> keeps
+    /// only on such a world. An air race needs a shipped course. A base defence and an exhibition, only ever a unique contract, are never offered.
+    /// Every other job flies on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
-        JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
-        JobType.Defence => false,
+        JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling or JobType.Rescue => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.AirRace => RaceCourses.ContainsKey(chapter),
+        JobType.Defence or JobType.Exhibition => false,
         _ => true,
     };
 
+    /// <summary>The course an air race <paramref name="contract"/> flies on its world, drawn on <see cref="RaceCourseStream"/>; null on a world with none.</summary>
+    public static string? RaceCourse(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return RaceCourse(contract.Chapter, contract.Seed);
+    }
+
+    /// <summary><see cref="RaceCourse(Contract)"/> from a contract's world and seed.</summary>
+    public static string? RaceCourse(string chapter, ulong seed) =>
+        RaceCourses.TryGetValue(chapter, out var names) ? names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)] : null;
+
+    /// <summary>The AI wingmen of a race's wing <paramref name="seats"/>: every seat past the captain's that no co-op guest flies.</summary>
+    public static int RaceWingmen(IReadOnlyList<CareerSeatSpec>? seats) => seats?.Skip(1).Count(s => s.Guest == null) ?? 0;
+
+    /// <summary>An air race <paramref name="contract"/>'s launch: a Stunt Race over its course, the captain in <paramref name="planeNode"/>
+    /// on <paramref name="fit"/> and <paramref name="build"/>. The wing's <see cref="RaceWingmen"/> race as bots ahead of the rivals,
+    /// in their stock airframes under their pilots' names. Wingmen and rivals fly at the threat's skill, novices to two skulls and aces
+    /// at five (<see cref="CareerTunes.AirRaceMinutes"/>). ⚠ Derived from the pristine <paramref name="cli"/>.</summary>
+    public static SessionSpec RaceSpec(SessionSpec cli, Contract contract, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build, CareerTunes tunes,
+        IReadOnlyList<CareerSeatSpec>? seats = null)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return RaceSpec(cli, contract.Chapter, contract.Threat, contract.Seed, planeNode, fit, build, tunes, seats);
+    }
+
+    /// <summary><see cref="RaceSpec(SessionSpec, Contract, string, LoadoutChoice?, CustomPlaneDef?, CareerTunes, IReadOnlyList{CareerSeatSpec}?)"/>
+    /// from the contract's world, threat and seed, as a co-op guest's word carries them.</summary>
+    public static SessionSpec RaceSpec(SessionSpec cli, string chapter, int threat, ulong seed, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build,
+        CareerTunes tunes, IReadOnlyList<CareerSeatSpec>? seats = null)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var skill = (Net.NetBotSkill)Math.Clamp((threat - 1) / 2, 0, 2);
+        var wing = (seats ?? Array.Empty<CareerSeatSpec>()).Skip(1).Where(s => s.Guest == null).Select(s => new VsBotEntry(StockAirframes.Node(s.Build.Airframe), skill, 0, s.Pilot?.Name ?? string.Empty));
+        var rivals = Enumerable.Range(0, tunes.AirRaceRivals).Select(_ => new VsBotEntry(null, skill, 0, string.Empty));
+        return SessionSpec.FromMenu(cli, chapter, new[] { planeNode }, MenuMode.Stunt, loadouts: new[] { fit }, customPlanes: new[] { build },
+            vsTimeMinutes: tunes.AirRaceMinutes, missionType: DogfightMissionType.StuntRace, bots: wing.Concat(rivals).ToArray(), course: RaceCourse(chapter, seed));
+    }
+
+    /// <summary>How a career air race ended for the wing, or null while it runs. The wing is the race's first <paramref name="wing"/>
+    /// racers: the captain at 0, then its co-op guests and AI wingmen. At the race's end the place is the best any of them holds
+    /// with a finished run, 0 for none. A crash or quit by the captain before the end is the wing's exit, place 0, since the
+    /// board's places are not final until then. A paying place meets the primary.</summary>
+    public static SortieEnding? RaceEnding(StuntRace race, int wing, bool crashed, bool quit, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(race);
+        ArgumentNullException.ThrowIfNull(tunes);
+        if (!crashed && !quit && !race.Ended)
+        {
+            return null;
+        }
+
+        int place = race.Ended
+            ? Enumerable.Range(0, wing).Where(i => race.Of(i) is { Finished: true }).Select(race.PlaceOf).DefaultIfEmpty(0).Min()
+            : 0;
+        bool met = tunes.AirRacePurse(1, place) > 0;
+        return new SortieEnding(met, Array.Empty<MissionObjective>(), CaptainDown: false, quit, race.WindowElapsed, new SortieResult { PrimaryMet = met, RacePlace = place });
+    }
+
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s catalogue, or null where that world cannot place it.
-    /// A world with no strike target model offers no ground site, and one with no flak gun buys no flak. A strike may name several
+    /// A world with no strike target model offers no ground site. A strike may name several
     /// (<see cref="MissionGenerator.WithSites"/>), a patrol fly waypoints (<see cref="MissionGenerator.WithWaypoints"/>). A sortie <see cref="NearMooring"/>
     /// the world's mooring, never a duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
     /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
@@ -133,17 +211,17 @@ public static class CareerSorties
             catalogue = catalogue.WithGround(_ => false);
         }
 
-        var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence) is { } one
-            ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, tunes), catalogue, tunes), tunes)
+        // A unique contract flies its preset's waves as placed, never spread over waypoints.
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence) is { } one
+            ? contract.Preset != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
-            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
-            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), tunes)
+            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
+            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), CareerTunes.Default)
                 with
-            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
+            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, CareerTunes.Default.MooringMinAltitude) } } }
             : mission;
     }
 
@@ -171,7 +249,13 @@ public static class CareerSorties
         if (spec.World.CareerSeed is { } seed)
         {
             // A suite may force the support, double-cross or event sortie (B16, with its job) its seat transform set;
-            // a fresh gang's seats copy the offer's.
+            // a fresh gang's seats copy the offer's. A forced preset flies its unique contract at its world's port.
+            if (spec.World.CareerSortie?.Preset is { } preset && UniqueContracts.PresetOf(preset) is { } row)
+            {
+                var port = CareerPorts.All.First(p => p.Biome == null && p.World == row.Environment);
+                return (UniqueContracts.Offer(preset, port, seed, 1, CareerTunes.Default), Math.Min(SeedWingmen, seated));
+            }
+
             var first = ContractBoard.FirstOffer(seed);
             return (spec.World.CareerSortie is { } fresh
                 ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross, Event = (EventSortieKind?)fresh.Event, Job = fresh.Event != null ? (JobType)fresh.Job : first.Job }
@@ -183,7 +267,7 @@ public static class CareerSorties
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
-                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated), Math.Min(sortie.Wingmen, seated));
+                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -193,7 +277,8 @@ public static class CareerSorties
     /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
-            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated);
+            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
+            Preset: contract.Preset);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -227,6 +312,7 @@ public static class CareerSorties
             Ace = kind == DefenceKind.Hunt && sortie.Target is { } law ? career.Rivals.LawAce(law, career.Week, career.Tunes)?.Spec
                 : career.Rivals.Target(contract, career.Week)?.Spec,
             RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, contract.Seed)?.Spec,
+            Ally = career.Rivals.Of(sortie.Target)?.Ally,
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = contract.Job == JobType.Defence
@@ -447,25 +533,28 @@ public static class CareerSorties
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }
 
-    /// <summary>A wingman's nine original stats from its pilot by the wingmen-market decision 4 table, each at its
-    /// skill's own rating. Gunnery sets DeadEye and QuickDraw; Airmanship NaturalTouch, SteadyHand and
-    /// DareDevil; Nerve SixthSense, StunRecovery and Constitution. Talker is a tune. A
-    /// Gunslinger adds its tunes to DeadEye and QuickDraw, capped at 9. Teamwork feeds no stat.</summary>
+    /// <summary>A wingman's nine original stats from its pilot. Each of the six tabletop stats sets the AI stat of its
+    /// name; the hidden three set the other three. A pilot without hidden stats, a rolled ace,
+    /// flies DareDevil at its SteadyHand, StunRecovery at its Constitution and the tunes' Talker. A Gunslinger adds its
+    /// tunes to DeadEye and QuickDraw, capped at 9.</summary>
     public static AiSkillVector SkillsOf(CareerPilotSpec pilot, CareerTunes tunes)
     {
+        ArgumentNullException.ThrowIfNull(pilot);
+        ArgumentNullException.ThrowIfNull(tunes);
         int Skill(PilotSkill skill, int bonus = 0) => Math.Clamp(pilot.Skills[(int)skill] + bonus, 0, 9);
         bool gunslinger = ((PilotTraits)pilot.Traits).HasFlag(PilotTraits.Gunslinger);
+        var hidden = CrewMember.HiddenOf(pilot.Skills, pilot.Hidden, tunes);
         return new AiSkillVector
         {
-            DeadEye = Skill(PilotSkill.Gunnery, gunslinger ? tunes.GunslingerDeadEyeBonus : 0),
-            QuickDraw = Skill(PilotSkill.Gunnery, gunslinger ? tunes.GunslingerQuickDrawBonus : 0),
-            NaturalTouch = Skill(PilotSkill.Airmanship),
-            SteadyHand = Skill(PilotSkill.Airmanship),
-            DareDevil = Skill(PilotSkill.Airmanship),
-            SixthSense = Skill(PilotSkill.Nerve),
-            StunRecovery = Skill(PilotSkill.Nerve),
-            Constitution = Skill(PilotSkill.Nerve),
-            Talker = tunes.PilotTalker,
+            DeadEye = Skill(PilotSkill.DeadEye, gunslinger ? tunes.GunslingerDeadEyeBonus : 0),
+            QuickDraw = Skill(PilotSkill.QuickDraw, gunslinger ? tunes.GunslingerQuickDrawBonus : 0),
+            NaturalTouch = Skill(PilotSkill.NaturalTouch),
+            SteadyHand = Skill(PilotSkill.SteadyHand),
+            SixthSense = Skill(PilotSkill.SixthSense),
+            Constitution = Skill(PilotSkill.Constitution),
+            DareDevil = hidden.DareDevil,
+            StunRecovery = hidden.StunRecovery,
+            Talker = hidden.Talker,
         };
     }
 

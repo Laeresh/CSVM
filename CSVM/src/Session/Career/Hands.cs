@@ -98,6 +98,7 @@ public sealed class Hands
         }
 
         member.Id = NextCrewId++;
+        member.RollHidden(_career.Seed, Tunes);
         _crew.Add(member);
         return member;
     }
@@ -195,30 +196,25 @@ public sealed class Hands
             if (member.IsPilot)
             {
                 member.Experience += (first ? Tunes.ExperiencePerSortie : 0) + (Tunes.ExperiencePerKill * report.Kills);
+                member.LevelUp(Tunes);
             }
         }
     }
 
-    /// <summary>Raises pilot <paramref name="id"/>'s <paramref name="skill"/> by one point, paying
-    /// the tunes' cost for its current rating out of banked experience. The asking wage rises by
+    /// <summary>Raises pilot <paramref name="id"/>'s <paramref name="skill"/> by one point, spending one of the
+    /// stat points their levels gave. The asking wage rises by
     /// <see cref="CareerTunes.RaiseWageShare"/> of the step a recruit's wage takes for that point.
-    /// Refused for anyone but a pilot, a skill already at <see cref="CrewMember.MaxSkill"/>, or too little experience.</summary>
+    /// Refused for anyone but a pilot, a stat already at <see cref="CrewMember.MaxSkill"/>, or no point to spend.</summary>
     public bool RaiseSkill(int id, PilotSkill skill)
     {
         var pilot = _crew.Find(c => c.Id == id);
-        if (pilot is not { IsPilot: true } || pilot[skill] >= CrewMember.MaxSkill)
-        {
-            return false;
-        }
-
-        int cost = Tunes.SkillPointCosts[pilot[skill]];
-        if (pilot.Experience < cost)
+        if (pilot is not { IsPilot: true, StatPoints: > 0 } || pilot[skill] >= CrewMember.MaxSkill)
         {
             return false;
         }
 
         int before = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average());
-        pilot.Experience -= cost;
+        pilot.StatPoints--;
         pilot[skill]++;
         int step = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average()) - before;
         pilot.Wage += (int)Math.Round(step * Tunes.RaiseWageShare, MidpointRounding.AwayFromZero);
@@ -488,7 +484,7 @@ public sealed class Hands
         var plane = _career.Planes[report.Plane];
         if (rival != null)
         {
-            _career.Rivals.Join(traitor, rival.Faction, plane.Build.Airframe);
+            _career.Rivals.Join(traitor, rival.Faction, plane.Build.Airframe, Tunes);
         }
 
         _career.RemovePlane(plane);

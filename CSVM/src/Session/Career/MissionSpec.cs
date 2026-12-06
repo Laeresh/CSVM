@@ -41,6 +41,9 @@ public enum ThirdParty
 
     /// <summary>The employer's friendly flight (<see cref="Contract.Support"/>), on the gang's team.</summary>
     Support,
+
+    /// <summary>The target gang's ally (<see cref="Rival.Ally"/>), on the enemy team.</summary>
+    Ally,
 }
 
 /// <summary>What releases the reserve wave.</summary>
@@ -98,6 +101,13 @@ public enum ObjectiveKind
     /// <summary>Fly <see cref="CareerTunes.ReconLeave"/> clear of the last of <see cref="MissionSpec.Waypoints"/> once every
     /// one is reached, a recon's last primary.</summary>
     LeaveArea,
+
+    /// <summary>Finish an air race in a paying place (<see cref="CareerTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
+    FinishRace,
+
+    /// <summary>A rescue's primary: the pickup plane lands at the first of <see cref="MissionSpec.Waypoints"/>, waits and flies
+    /// <see cref="CareerTunes.RescueLeave"/> clear of it.</summary>
+    PickUp,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -114,11 +124,13 @@ public enum SkillTier
 /// its patrol route if any, its wave and its cost. The <see cref="Ace"/> flag
 /// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>
 /// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
-/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start. <see cref="Rebel"/> (B16) is the index
+/// party's flight, its <see cref="Party"/> named, joins <see cref="Arrives"/> seconds in, 0 at the start. <see cref="Rebel"/> (B16) is the index
 /// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.
 /// A waypoint patrol's flight meets the flight on its <see cref="Leg"/> (<see cref="MissionGenerator.WithWaypoints"/>), -1 for none.</summary>
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
-    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1);
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
+    string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
+    ThirdParty? Party = null);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
@@ -171,6 +183,9 @@ public sealed record MissionSpec
     /// <summary>The town a strike's or a ground defence's buildings stand in, or the pirate base a strike destroys
     /// (<see cref="MissionGenerator.SettlementFor"/>); null elsewhere. A base's own models are the strike's targets.</summary>
     public SettlementSite? Settlement { get; init; }
+
+    /// <summary>A rescue's pickup site and the heading of its run, its one waypoint; null elsewhere.</summary>
+    public PickupSite? Pickup { get; init; }
 
     public required IReadOnlyList<MissionObjective> Objectives { get; init; }
 
@@ -229,6 +244,9 @@ public sealed record MissionSpec
 
     /// <summary>The event sortie the contract flies (B16, <see cref="Contract.Event"/>), null for a board contract.</summary>
     public EventSortieKind? Event { get; init; }
+
+    /// <summary>A unique contract's Instant Action preset (<see cref="Contract.Preset"/>), which the briefing names; null otherwise.</summary>
+    public int? Preset { get; init; }
 
     /// <summary>A base defence met on the way with no zeppelin, <see cref="DefenceKind.Crossing"/> (C21) or
     /// <see cref="DefenceKind.Overland"/> (C22); null on every other sortie. The briefing reads it.</summary>

@@ -200,8 +200,25 @@ internal static class SupplyDump
         return true;
     }
 
-    // The models a dump on gamez copies: the world's own where it built every one, else our own set loaded off the world
-    // (#464). Null where the files are missing.
+    /// <summary><paramref name="models"/> built once off any world, in a gamez of their own, for <paramref name="what"/>'s
+    /// log line. Null where a file is missing.</summary>
+    internal static Kit? Own(IReadOnlyList<string> models, string what)
+    {
+        var gamez = new GameZ();
+        var builder = new GeneratedModels.Builder(gamez);
+        var roots = new Dictionary<string, GameZNode>(StringComparer.Ordinal);
+        foreach (string model in models)
+        {
+            if (builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, Vector3.Zero, 0f, 0f), IndexBase - 1, (_, _) => 0f) is not { } root)
+                return null;
+            roots[model] = gamez.Nodes[root];
+        }
+        var textures = new TextureArchive(TextureSet.Empty);
+        int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
+        Log.Info("core", $"career: {what} {models.Count} model(s) built off the world, {loaded} of {builder.Stems.Count} textures");
+        return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
+    }
+
     // The first spot in fixed rings round `from`, its middle first, that suits target k. It is clear, apart from every
     // other target and fits the placer's rules.
     private static Vector3? Nearest(List<PlacedTarget> settled, int k, Vector3 from, Func<float, float, bool> clear, IGroundProbe ground, CareerTunes tunes, float reach, bool spaced)
@@ -222,25 +239,10 @@ internal static class SupplyDump
         return null;
     }
 
+    // The models a dump on gamez copies: the world's own where it built every one, else our own set loaded off the world
+    // (#464). Null where the files are missing.
     private static Kit? KitFor(GameZ gamez, SceneBuilder scene) =>
-        Buildable(gamez) ? new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m)) : _own ??= Own();
-
-    private static Kit? Own()
-    {
-        var gamez = new GameZ();
-        var builder = new GeneratedModels.Builder(gamez);
-        var roots = new Dictionary<string, GameZNode>(StringComparer.Ordinal);
-        foreach (string model in Models)
-        {
-            if (builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, model, Vector3.Zero, 0f, 0f), IndexBase - 1, (_, _) => 0f) is not { } root)
-                return null;
-            roots[model] = gamez.Nodes[root];
-        }
-        var textures = new TextureArchive(TextureSet.Empty);
-        int loaded = GeneratedModels.AddTextures(textures, builder.Stems);
-        Log.Info("core", $"career: the supply dump's {Models.Length} models built off the world, {loaded} of {builder.Stems.Count} textures");
-        return new Kit(gamez, new SceneBuilder(gamez, textures, fullbright: true, generateCollision: true, cullBackfaces: true), roots.GetValueOrDefault);
-    }
+        Buildable(gamez) ? new Kit(gamez, scene, m => GeneratedModels.TemplateOf(gamez, m)) : _own ??= Own(Models, "the supply dump's");
 
     // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
     // part in the chain or the count. Its posts stand on the ground probe.
@@ -285,6 +287,6 @@ internal static class SupplyDump
 
     private static float Near((string Model, float X, float Z, float Heading) p, float x, float z) => MathF.Sqrt(((p.X - x) * (p.X - x)) + ((p.Z - z) * (p.Z - z)));
 
-    // Where a dump's parts are copied from: a gamez, the builder drawing it and each model's root in it.
-    private sealed record Kit(GameZ Gamez, SceneBuilder Scene, Func<string, GameZNode?> Template);
+    /// <summary>Where our own models are copied from: a gamez, the builder drawing it and each model's root in it.</summary>
+    internal sealed record Kit(GameZ Gamez, SceneBuilder Scene, Func<string, GameZNode?> Template);
 }

@@ -55,6 +55,9 @@ internal sealed class NetFlight
     // both ends. Null on every other flight.
     private Session.Career.CareerCoopWord? _career;
 
+    // A co-op career air race's bots, its AI wingmen and rivals, seated after the guests again on a restart. Empty otherwise.
+    private IReadOnlyList<Net.SeatedBot> _raceBots = System.Array.Empty<Net.SeatedBot>();
+
     /// <summary>A flight's network state over the launcher's two exits, the menu at a destination
     /// and the session's own exit.</summary>
     public NetFlight(System.Action<MenuReturnDestination> returnToMenu, System.Action exitSession)
@@ -70,6 +73,9 @@ internal sealed class NetFlight
     /// <summary>Whether the flight under way came out of the Dogfight lobby with a pilot on a team,
     /// which picks the load screen's team dialog.</summary>
     public bool TeamedLobbyFlight => _lobbyFlight && Door?.Dogfight is { Teamed: true };
+
+    /// <summary>The seat roster the next session flies, null for none. Internal for career-air-race.</summary>
+    internal IReadOnlyList<Net.NetSeat>? Roster => _roster;
 
     // The multiplayer door, held here as well as on the menu host because the socket it opens
     // outlives the board. Null until OpenDoor, and on a launch with no menu.
@@ -255,10 +261,25 @@ internal sealed class NetFlight
     }
 
     /// <summary>A local Dogfight with bots flies a seat roster with no wire. The roster outlives a
-    /// restart, and the next launch's take clears it. A launch on a wire keeps the field it has.
+    /// restart, and <see cref="Close"/> clears it. A launch on a wire keeps the field it has.
     /// A Random bot draws only a plane the course admits.</summary>
     public void SeatLocalField(SessionSpec spec, Messages messages, Flight.Modes.CourseLibrary courses) =>
         _roster = _wire == null ? SeatFields.LocalVersusField(spec, messages, SeatFields.CourseRules(spec.Kind, courses)) : _roster;
+
+    /// <summary>A career air race's field (<see cref="Session.Career.CareerSorties.RaceSpec"/>): the local one with no wire, else
+    /// the spec's bots after a co-op host's seats and its guests'.</summary>
+    public void SeatRaceBots(SessionSpec spec, Messages messages, Flight.Modes.CourseLibrary courses)
+    {
+        if (_wire == null)
+        {
+            SeatLocalField(spec, messages, courses);
+        }
+        else if (_coopFlight && _isHost && _roster != null)
+        {
+            _raceBots = SeatFields.ResolveBots(spec.Match, _roster, messages, SeatFields.CourseRules(spec.Kind, courses));
+            _roster = SeatFields.WithBots(_roster, _raceBots, _wire.LocalPeer);
+        }
+    }
 
     /// <summary>The wire a menu launch carried, kept for the session build. A host also builds the
     /// match's field here: the transport's peer list is the field, and only the door has seen it.
@@ -335,6 +356,7 @@ internal sealed class NetFlight
     {
         TakeCoopLaunch(net, planes, fits, customs, "", null, null);
         _career = null;
+        _raceBots = System.Array.Empty<Net.SeatedBot>();
         if (!_coopFlight || !_isHost || _roster == null)
         {
             return sortie;
@@ -346,10 +368,12 @@ internal sealed class NetFlight
     }
 
     /// <summary>Tells every co-op guest the career sortie <paramref name="spec"/> flies, the host's launch spec whole,
-    /// before the session's opener. Nothing on a flight that is not a co-op career host's.</summary>
+    /// before the session's opener. An air race, which flies no career sortie, tells the seated sortie
+    /// <see cref="TakeCareerCoopLaunch"/> kept on the race's world. Nothing on a flight that is not a co-op career host's.</summary>
     public void TellCareer(SessionSpec spec)
     {
-        if (_career != null && _isHost && Door != null && Session.Career.CareerCoop.Of(spec) is { } word)
+        var told = spec.World.CareerRace == null ? Session.Career.CareerCoop.Of(spec) : _career is { } race ? race with { Chapter = spec.World.Chapter } : null;
+        if (_career != null && _isHost && Door != null && told is { } word)
         {
             _career = word;
             Door.TellCoopCareer(Session.Career.CareerCoop.Write(word));
@@ -406,7 +430,7 @@ internal sealed class NetFlight
         if (career != null && _coopFlight && _roster != null)
         {
             _career = career;
-            _roster = SeatFields.CareerRoster(_roster, career.Sortie);
+            _roster = SeatFields.WithBots(SeatFields.CareerRoster(_roster, career.Sortie), _raceBots, _wire!.LocalPeer);
             TellCareer(spec);
         }
 
@@ -541,6 +565,9 @@ internal sealed class NetFlight
     /// so does a lobby flight that lands on its lobby.</summary>
     public void Close()
     {
+        // A local field's roster has no wire, and a later launch that takes none (a solo career sortie) would fly it.
+        _roster = null;
+        _raceBots = System.Array.Empty<Net.SeatedBot>();
         if (_wire == null)
         {
             return;
@@ -551,7 +578,6 @@ internal sealed class NetFlight
         bool leaving = _leaving;
         EndCareerFlight();
         _wire = null;
-        _roster = null;
         _isHost = false;
         _coopFlight = false;
         _lobbyFlight = false;

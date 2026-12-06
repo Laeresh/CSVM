@@ -78,10 +78,12 @@ public sealed class CareerState
         Notoriety = new Notoriety(this);
         Workshop = new Workshop(this);
         Market = new Market(this);
+        Broker = new Broker(this);
         Spoils = new Spoils(this);
         Hands = new Hands(this);
         Jobs = new Jobs(this);
         Legends = new Legends(this);
+        Standing.Moved = f => Rivals.Review(f, Standing.TierOf(f, Tunes) == Standing.Hated, Tunes);
     }
 
     public string Name { get; }
@@ -113,6 +115,9 @@ public sealed class CareerState
 
     /// <summary>The port's trade: the prices, the brokers, and every purchase and sale.</summary>
     public Market Market { get; }
+
+    /// <summary>The broker as a dealer: the week's deals, the search requests on their way and the radio's reports.</summary>
+    public Broker Broker { get; }
 
     /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
     public Spoils Spoils { get; }
@@ -155,8 +160,8 @@ public sealed class CareerState
     /// <summary>The gang's standing with every faction, which the store saves.</summary>
     public Standing Standing { get; } = new();
 
-    /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday.
-    /// The setter is the store's seam.</summary>
+    /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday. A security
+    /// company or nation joins while its standing is hated (<see cref="Rivals.Review"/>). The setter is the store's seam.</summary>
     public Rivals Rivals { get; internal set; } = new(0, Factions.None, AceNames.None);
 
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
@@ -364,7 +369,7 @@ public sealed class CareerState
             return null;
         }
 
-        if (downed && Rivals.Of(ace.Gang) is { } rival)
+        if (downed && !ace.Law && Rivals.Of(ace.Gang) is { } rival)
         {
             rival.Grudge += Tunes.RivalGrudgePerAce;
             rival.Beaten = true;
@@ -398,6 +403,11 @@ public sealed class CareerState
     {
         ArgumentNullException.ThrowIfNull(result);
         var contract = Jobs.ActiveContract ?? throw new InvalidOperationException("no contract is active");
+        if (contract.Job == JobType.AirRace)
+        {
+            return SettleRace(contract, result);
+        }
+
         // C23: what the sortie moves, read back before the days pass for the debrief.
         var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
         // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
@@ -407,6 +417,13 @@ public sealed class CareerState
         if (contract.Job == JobType.Smuggling)
         {
             fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
+        }
+
+        // An exhibition pays its share of the zones flown, a met primary or not.
+        if (contract.Job == JobType.Exhibition)
+        {
+            fee = (int)Math.Round((contract.Terms.FeeOf(contract.Fee, Tunes) + weather) * CareerTunes.ExhibitionPay(result),
+                MidpointRounding.AwayFromZero);
         }
 
         // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
@@ -457,6 +474,8 @@ public sealed class CareerState
         Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
+        // A lost rescue leaves its wingman to the day's sweep (Jobs.LoseUnrescued).
+        var (downedWingmen, lostWingmen) = Jobs.SettleRescues(contract, result);
         (Jobs.ActiveContract, Jobs.Launch) = (null, null);
         // The law's hunt beaten, every raider down, cools the heat below the hunt's line for a while.
         bool huntBeaten = defence && Jobs.PendingDefenceKind == DefenceKind.Hunt && result.PrimaryMet;
@@ -509,7 +528,7 @@ public sealed class CareerState
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame };
+        { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
@@ -572,6 +591,22 @@ public sealed class CareerState
         _planes.Remove(plane);
     }
 
+    // An air race takes its stake and pays its purse by the captain's place. A sporting event, it moves no plane, flier, standing or heat.
+    private SortieOutcome SettleRace(Contract contract, SortieResult result)
+    {
+        string note = FormattableString.Invariant($"air race {contract.Id}");
+        int purse = Tunes.AirRacePurse(contract.Stake, result.RacePlace);
+        Ledger.Charge(Day, LedgerCategory.Wager, contract.Stake, note);
+        if (purse > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.Wager, purse, note);
+        }
+
+        (Jobs.ActiveContract, Jobs.Launch) = (null, null);
+        AdvanceDays(Tunes.SortieDays, inPort: true);
+        return new SortieOutcome(purse, 0, 0, 0, Array.Empty<int>(), Array.Empty<CrewInjury>()) { Stake = contract.Stake };
+    }
+
     // A new career's mooring, heat and standing from its options, before its first boards roll at that standing.
     // Only the mooring moves: every port keeps the seed it draws on, so Kapuai's board is a Kapuai start's.
     private void StartAt()
@@ -607,10 +642,13 @@ public sealed class CareerState
 
             foreach (var port in Voyage.Ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals);
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals, Jobs.FlownPresets);
             }
 
+            Jobs.LoseUnrescued();
+
             Hands.Heal();
+            Broker.Deliver();
             if (inPort)
             {
                 Zeppelin.WorkShipyard();
@@ -651,6 +689,7 @@ public sealed class CareerState
         }
 
         Market.RollBrokers();
+        Broker.NewWeek();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
     }
 

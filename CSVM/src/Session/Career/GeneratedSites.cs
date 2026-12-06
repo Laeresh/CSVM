@@ -243,7 +243,10 @@ public static class GeneratedSites
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
             .WithLandmarks(named)
             .WithPads(offered)
-            .WithSettlements(towns);
+            .WithSettlements(towns)
+            // A rescue lands on a pad whose ground holds a pickup's run.
+            .WithPickups(offered.Select(p => Pickup.HeadingFor(p.Position, ground, tunes) is { } heading
+                ? new PickupSite(p.Position with { Y = p.Altitude }, heading) : (PickupSite?)null).OfType<PickupSite>());
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.
@@ -294,9 +297,9 @@ public static class GeneratedSites
         return top + clearance;
     }
 
-    // Each borrowed record, one per hull node, re-placed on a lane route of loops alone, the lowest-flying first. Its route
-    // flies level, clear of the ground within HullLook of every point and MooringLook of its start, the route's most open
-    // point. It never flies under the record's own height. A route near a pinned base, or a start within HullSpacing of one
+    // Each borrowed record, one per hull node, re-placed on a lane route of loops alone, the lowest-lying first. Its route
+    // flies level at the record's own height, or higher to clear the ground within MooringLook of its start. A hull moored
+    // there is approached over it. A route near a pinned base, or a start within HullSpacing of one
     // already placed, is passed over.
     private static List<ZeppelinSite> Hulls(List<AiNet> lanes, IEnumerable<ZeppelinSite> borrowed, IGroundProbe ground, IReadOnlyList<Rect2> bases, float clearance)
     {
@@ -316,15 +319,15 @@ public static class GeneratedSites
         var placed = new List<ZeppelinSite>();
         foreach (var hull in borrowed.DistinctBy(z => z.Node.ToUpperInvariant()))
         {
-            foreach (var (net, start, level) in open.OrderBy(o => o.Level))
+            foreach (var (net, start, _) in open.OrderBy(o => o.Level))
             {
                 var at = net.Nodes[start].Position;
                 if (placed.Any(z => new Vector2(z.Position.X - at.X, z.Position.Z - at.Z).Length() < HullSpacing))
                 {
                     continue;
                 }
-                // G65: never under the record's own route height, which the lane clearance alone left 100 m and more below.
-                float y = MathF.Max(MathF.Max(level, Clear(ground, at.X, at.Z, clearance, MooringLook)), hull.Position.Y);
+                // The career's one height rule raises a flown route in the built world (KeelClearance.Rise).
+                float y = MathF.Max(Clear(ground, at.X, at.Z, clearance, MooringLook), hull.Position.Y);
                 var (a, b) = net.Edges.First(e => e.A == start || e.B == start);
                 var points = net.Nodes.Select(n => n.Position with { Y = y }).ToList();
                 float length = net.Edges.Sum(e => points[e.A].DistanceTo(points[e.B]));

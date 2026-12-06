@@ -265,6 +265,9 @@ public enum CoopCareerKind : byte
 
     /// <summary>The host's debrief of the sortie just flown, which each guest opens over its round's debrief flow (G69).</summary>
     Debrief = 4,
+
+    /// <summary>A guest's request to change its host's career, sent to the host, which applies it while it allows guest actions.</summary>
+    Request = 5,
 }
 
 /// <summary>Where a session a host advertises stands, the games list's Status column.</summary>

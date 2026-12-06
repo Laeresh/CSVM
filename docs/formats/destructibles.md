@@ -442,7 +442,7 @@ for. A set piece's landmark (the viaduct, tunnel and dam pieces, `GeneratedModel
 
 The effect names are each model's one `ModelEffects` record: `sputter_black_smoke_obj` and
 `sputter_fire_smoke_obj` for the stages; for a building the mineshack's burst (`large_fireball`,
-`great_balls_of_fire`, `large_black_smokeball`), for a tent or crate `small_fireball` and
+`great_balls_of_fire`, `large_black_smokeball`), for a tent, crate or flak battery `small_fireball` and
 `large_black_smokeball`. Every one is a world-effects name (`EffectCatalogue.EffectAnimNames`) and
 ships in every chapter's `cam_anim`, so a model's effects resolve whichever chapter a biome borrows.
 
@@ -452,6 +452,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 |---|---|---|
 | crate | 5 | C1 `crate01`..`crate12` |
 | crate_stack | 10 | two crates (TUNE) |
+| flak_battery | 30 | C1 `aagun32`, C3 `aagun01`, C4 `aagun95` (`destroy_aagun*`'s `health`) |
 | tent_wall, tent_bell | 15 | C2/C3 `grasshut` |
 | windmill | 12 | C1 `ap_radiotwr`, a lattice tower |
 | grain_bin | 20 | C4 `mineshack`, `shaft`, `sluice` |

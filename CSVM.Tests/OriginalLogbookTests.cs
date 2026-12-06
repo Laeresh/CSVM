@@ -472,7 +472,7 @@ public class OriginalLogbookTests
 
         // One sheet: the map and its paper, below the rail and inside the table.
         var sheet = Assert.Single(board.Backdrop.Where(p => p.Art.Name.StartsWith("res://data/career_map_", StringComparison.Ordinal)));
-        Assert.Equal(CareerChartPage.ChartArt, sheet.Art.Name);
+        Assert.Equal(CSVM.UI.Campaign.CareerSortieDraft.ChartArt, sheet.Art.Name);
         Assert.True(sheet.Y >= CareerLogbookChrome.RailHeight && sheet.Y + sheet.Height <= BoardFit.AuthoredHeight, $"{sheet.Y}+{sheet.Height}");
         Assert.True(sheet.X >= 0f && sheet.X + sheet.Width <= 1066f, $"{sheet.X}+{sheet.Width}");
 
@@ -537,7 +537,7 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(3));
         Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
         var order = shell.Compose().InDrawOrder().ToList();
-        int sheet = order.FindIndex(s => s is BoardPicture p && p.Art.Name == CareerChartPage.ChartArt);
+        int sheet = order.FindIndex(s => s is BoardPicture p && p.Art.Name == CSVM.UI.Campaign.CareerSortieDraft.ChartArt);
         int veil = order.FindIndex(s => s is BoardFill { R: 26, G: 15, B: 8, Opacity: 0.5f });
         int page = order.FindIndex(s => s is BoardPicture p && p.Art.Name.EndsWith("page_left.png.bin", StringComparison.Ordinal));
         Assert.True(sheet >= 0 && sheet < veil && veil < page, $"sheet {sheet}, veil {veil}, page {page}");
@@ -1687,13 +1687,20 @@ public class OriginalLogbookTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.Voyage.MoorAt("la-push");
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        bool Reveals(Contract o) => o.Job != JobType.Duel && CareerContractsContent.Revealed(state, o, career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal));
+
+        // La Push first, else the first port whose board reveals a bonus.
+        string? port = CareerPorts.All.Select(p => p.Id).Prepend("la-push").FirstOrDefault(id =>
+        {
+            state.Voyage.MoorAt(id);
+            return state.Voyage.Board.Offers.Any(Reveals);
+        });
+        Assert.True(port != null, "no port's board reveals a bonus");
         Press(shell, OriginalLogbookScreen.TabKey(1));
         var offers = state.Voyage.Board.Offers.ToList();
-        int at = offers.FindIndex(o => o.Job != JobType.Duel && CareerContractsContent.Revealed(state, o, career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)));
-        Assert.True(at >= 0, "no offer at La Push reveals a bonus");
+        int at = offers.FindIndex(Reveals);
         Press(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Press(shell, CareerContractsPage.MoreRowPrefix + "1");
         Press(shell, CareerContractsPage.AcceptKey);
@@ -2285,13 +2292,16 @@ public class OriginalLogbookTests
                 Press(shell, OriginalLogbookScreen.TabKey(tab));
                 Press(guestShell, OriginalLogbookScreen.TabKey(tab));
                 Assert.Equal(OriginalLogbookScreen.Tabs[tab].Screen, guestShell.Screen);
+                // The host's Chart alone carries its GUESTS ACT switch.
                 var lines = Lines(guestShell);
-                Assert.Equal(Lines(shell), lines);
+                var hostRows = shell.Rows.Where(r => !r.Key.StartsWith(CareerChartPage.GuestsKey, StringComparison.Ordinal)).ToList();
+                Assert.Equal(tab == 0, shell.Rows.Count != hostRows.Count);
+                Assert.Equal(Lines(shell).Where(l => !l.StartsWith("GUEST ACTS", StringComparison.Ordinal)), lines);
                 Assert.Contains(CareerWords.Money(state.Ledger.Cash), lines);
-                Assert.Equal(shell.Rows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
+                Assert.Equal(hostRows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
 
                 // Every live row of the host's that acts is greyed on the guest, and pressing what is live there changes nothing.
-                var acting = shell.Rows.Where(r => r.Enabled && !guestShell.Rows.Single(g => g.Key == r.Key).Enabled).Select(r => r.Key).ToList();
+                var acting = hostRows.Where(r => r.Enabled && !guestShell.Rows.Single(g => g.Key == r.Key).Enabled).Select(r => r.Key).ToList();
                 Assert.DoesNotContain(acting, k => k.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
                 Assert.True(tab != 0 || acting.Contains(CareerBridgePage.WaitKey));
                 foreach (var row in guestShell.Rows.Where(r => r.Enabled && r.Visible && !r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal)).ToList())
@@ -2338,6 +2348,133 @@ public class OriginalLogbookTests
             Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
             Assert.True(followed.Following);
             Assert.True(guest.IsCoopGuest);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A host's switch for its guest by callsign lets the guest's Market BUY act. The press crosses to the host, which buys through its own career.
+    // The host's save brings the purchase back to the guest. Off, the guest's BUY greys.
+    [Fact]
+    public void ACareerHostsGuest_BuysOnTheMarketOnlyWhileTheHostLetsItAct()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out var guestStore);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.Identity.PlayerName = "Gull";
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            Press(guestShell, OriginalLogbookScreen.TabKey(4));
+            var gun = new GunStock(career.Current!.Voyage.Shelf.Guns.First().Key);
+            int cash = career.Current.Ledger.Cash;
+            PickMarket(guestShell, followed, i => i.Gun == gun);
+            Assert.False(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
+
+            Press(shell, OriginalLogbookScreen.TabKey(0));
+            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerChartPage.GuestKey(0)).Label);
+            Press(shell, CareerChartPage.GuestKey(0));
+            Assert.Equal("GULL ACTS: ON", Row(shell, CareerChartPage.GuestKey(0)).Label);
+            Run(5);
+            Assert.True(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
+            Press(guestShell, CareerMarketSpread.BuyKey);
+            Assert.Equal(cash, followed.Current!.Ledger.Cash);
+            Run(5);
+
+            Assert.True(career.Current.Ledger.Cash < cash);
+            Assert.Equal(1, career.Current.Hold.GunsOf(gun));
+            Assert.Equal(career.Snapshot(), followed.Snapshot());
+            Assert.Empty(guestStore.List());
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A guest with leave opens REFIT. When the host starts a sortie the guest's visit ends unbooked. The guest's copy follows
+    // the host again, no pick crosses, and the visit is off the guest's Hangar.
+    [Fact]
+    public void ACareerHostsGuest_RefitsWithLeave_AndTheHostsSortieEndsAnOpenVisitUnbooked()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var guestShell = Shell(out var followed, out _, hangar: true);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.Identity.PlayerName = "Gull";
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            Press(shell, OriginalLogbookScreen.TabKey(0));
+            Press(shell, CareerChartPage.GuestKey(0));
+            Run(5);
+
+            Press(guestShell, OriginalLogbookScreen.TabKey(2));
+            Assert.True(Row(guestShell, CareerHangarPage.RefitRowPrefix + "0").Enabled);
+            Press(guestShell, CareerHangarPage.RefitRowPrefix + "0");
+            Assert.True(Row(guestShell, CareerRefitPage.BookKey).Enabled);
+            int nose = career.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose);
+            Assert.True(followed.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1));
+
+            // The host takes a contract and flies it while the visit lies open.
+            Assert.True(career.Accept(career.Current.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id));
+            Press(shell, CareerBridgePage.FlyKey);
+            Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+            Run(10);
+
+            Assert.Equal(OriginalScreen.CareerBriefing, guestShell.Screen);
+            Assert.Equal(nose, followed.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose));
+            Assert.Equal(career.Current.Jobs.ActiveContract?.Id, followed.Current.Jobs.ActiveContract?.Id);
+            Assert.Equal(nose, career.Current.Planes[0].ZoneCapacity(ArmourZone.Nose));
+            Assert.False(followed.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1));
+            Assert.DoesNotContain(guestShell.Rows, r => r.Key == CareerRefitPage.BookKey);
         }
         finally
         {
@@ -4293,11 +4430,11 @@ public class OriginalLogbookTests
         Shown(Key(captive.Gang), right: true);
         Assert.Contains(Lines(shell), l => l.Contains("Lt " + captive.Name + ", " + career.AirframeLabel(captive.Airframe) + ", captive", StringComparison.Ordinal));
 
-        // The hated nation's row: its name on the left page, the career's tier word and standing, a red fill 70 of 200 long.
+        // The hated nation is a rival: its row on the right page, the career's tier word and standing, a red fill 70 of 200 long.
         string hatedKey = Key(nation);
-        var hated = Shown(hatedKey, right: false);
-        Assert.Equal(Factions.Shipped.Of(nation)!.Name, hated.Label);
-        Assert.True(OnPage(hated, right: false));
+        var hated = Shown(hatedKey, right: true);
+        Assert.Equal(CareerReputationContent.Gang(state, state.Rivals.Of(nation)!, career.AirframeLabel)[0], hated.Label);
+        Assert.True(OnPage(hated, right: true));
         Assert.Contains("hated -70", Lines(shell));
         var fills = shell.Compose().Overlays.SelectMany(o => o.Fills).ToList();
         Assert.Contains(fills, f => f.R == CareerLogbookChrome.Alarm.R && f.Opacity == 1f && Math.Abs(f.Width - (CareerLogbookChrome.TextWidth * 0.35f)) < 0.01f);
@@ -4313,8 +4450,8 @@ public class OriginalLogbookTests
         Assert.Contains("At -60 disliked: offers pay x0.85, negotiation -1", facts);
         Assert.DoesNotContain(facts, f => f.StartsWith("Below ", StringComparison.Ordinal));
         Assert.DoesNotContain(Factions.Shipped.Of(nation)!.Name, facts);
-        var under = Lines(shell, page: false).Where(l => l.Y > hatedRow.Y + 20f && l.Y + l.Size <= hatedRow.Y + hatedRow.Height).Select(l => l.Text);
-        Assert.Equal(facts, under);
+        var under = Lines(shell, page: true).Where(l => l.Y > Row(shell, hatedKey).Y + 20f).OrderBy(l => l.Y).Select(l => l.Text).ToList();
+        Assert.Equal(facts, under.Skip(under.FindIndex(t => t.StartsWith("Strength ", StringComparison.Ordinal)) + 1).Take(facts.Length));
 
         // A neutral faction's block says the same kinds of facts: its tier in figures and both next steps.
         string neutral = gauged.First(f => f != nation && state.Standing.Of(f) == 0 && CareerStandingSpread.RivalOf(state, f) == null);
@@ -4371,7 +4508,7 @@ public class OriginalLogbookTests
         string gang = state.Rivals.All[^1].Faction;
         for (int n = 0; n < 2; n++)
         {
-            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
+            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
         }
 
         Press(shell, OriginalLogbookScreen.TabKey(7));
@@ -4730,9 +4867,9 @@ public class OriginalLogbookTests
         var state = career.Current!;
         var pilot = state.Hands.Crew.Single(c => c.IsPilot);
         int index = state.Hands.Crew.ToList().IndexOf(pilot);
-        pilot[PilotSkill.Airmanship] = CrewMember.MaxSkill;
-        int rating = pilot[PilotSkill.Gunnery];
-        pilot.Experience = state.Tunes.SkillPointCosts[rating];
+        pilot[PilotSkill.NaturalTouch] = CrewMember.MaxSkill;
+        int rating = pilot[PilotSkill.DeadEye];
+        pilot.StatPoints = 1;
         Press(shell, OriginalLogbookScreen.TabKey(3));
 
         // The crew down the left page by name over the Articles and CHANGE. Nobody is picked, so the right page holds the
@@ -4753,7 +4890,7 @@ public class OriginalLogbookTests
         Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Wages), lines);
 
         // A pick washes its row and lays its personnel file over the right page, hiding the recruits. The file holds the
-        // name, the photo box and the four skills on six ruled stat rows, with the caption lines below them. FIRE and the
+        // name, the photo box and the six stats on six ruled stat rows, with the caption lines below them. FIRE and the
         // raises stand on it, a skill at 9 with its raise greyed.
         string pick = CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Press(shell, pick);
@@ -4762,20 +4899,20 @@ public class OriginalLogbookTests
         Assert.DoesNotContain("RECRUITS", Lines(shell));
         Assert.DoesNotContain(state.Voyage.Recruits.Candidates[0].Name, Lines(shell));
         var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
-        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Gun", "Air", "Nerve", "Team" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
         var rules = sheet.Strokes.Where(s => s.Y1 == s.Y2 && s.Width <= 1f).GroupBy(s => s.X2 - s.X1).OrderByDescending(g => g.Key).First().ToList();
         Assert.Equal(CareerCrewSpread.StatRows, rules.Count);
         Assert.All(CareerCrewContent.CrewLines(state, pilot), l => Assert.True(sheet.Lines.Single(s => s.Text == l).Y > rules.Max(r => r.Y1), l));
         Assert.True(OnPage(Row(shell, CareerCrewPage.FireRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture)), right: true));
-        Assert.False(Row(shell, CrewRaise(index, PilotSkill.Airmanship)).Enabled);
-        Assert.True(Row(shell, CrewRaise(index, PilotSkill.Gunnery)).Enabled);
+        Assert.False(Row(shell, CrewRaise(index, PilotSkill.NaturalTouch)).Enabled);
+        Assert.True(Row(shell, CrewRaise(index, PilotSkill.DeadEye)).Enabled);
 
-        Press(shell, CrewRaise(index, PilotSkill.Gunnery));
+        Press(shell, CrewRaise(index, PilotSkill.DeadEye));
 
-        Assert.Equal((rating + 1, 0), (pilot[PilotSkill.Gunnery], pilot.Experience));
+        Assert.Equal((rating + 1, 0), (pilot[PilotSkill.DeadEye], pilot.StatPoints));
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
         Assert.True(career.Open(state.Name));
-        Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
+        Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.DeadEye]);
 
         // Back puts the file away and the recruits come back.
         shell.Step(new MenuCommands { Back = true });
@@ -5013,7 +5150,7 @@ public class OriginalLogbookTests
         var tag = CareerPrizesContent.CaptiveLines(career, state)[0].Tag;
         var recruit = captives[0].Recruit(state.Spoils.CapturedAce(captives[0]), AceNames.Shipped, state.Tunes);
         Assert.True(recruit.IsPilot);
-        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Gun", "Air", "Nerve", "Team", CareerCrewContent.RecruitLines(recruit)[0] };
+        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense", CareerCrewContent.RecruitLines(recruit)[0] };
         Assert.All(texts.Concat(tag.Skip(2)), t => Assert.Contains(sheet.Lines, l => l.Text == t));
         Assert.Equal(new[] { "RANSOM", "RECRUIT", "RELEASE" }, Enumerable.Range(0, 3).Select(k => Row(shell, CaptiveControl(state, 0, k)).Label));
         Assert.All(Enumerable.Range(0, 3), k => Assert.True(Row(shell, CaptiveControl(state, 0, k)) is { Enabled: true } r && OnPage(r, right: true), k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -5105,7 +5242,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheMarketSpread_IsOneTable_OfTheShelfAndTheHold_UnderFourFilters()
+    public void TheMarketSpread_IsOneTable_OfTheShelfAndTheHold_UnderFiveFilters()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
@@ -5115,9 +5252,9 @@ public class OriginalLogbookTests
         state.Spoils.StowCrates(GoodsKind.Liquor, 2);
         Press(shell, OriginalLogbookScreen.TabKey(4));
 
-        // The four paper tabs stand over the left page, EVERYTHING on: one line a stock, the rounds' Hold and Shelf both.
-        var tabs = Enumerable.Range(0, 4).Select(f => Row(shell, CareerMarketSpread.FilterPrefix + f.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
-        Assert.Equal(new[] { "EVERYTHING", "AMMUNITION", "PARTS", "CARGO" }, tabs.Select(r => r.Label));
+        // The five paper tabs stand over the left page, ALL on: one line a stock, the rounds' Hold and Shelf both.
+        var tabs = Enumerable.Range(0, 5).Select(f => Row(shell, CareerMarketSpread.FilterPrefix + f.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
+        Assert.Equal(new[] { "ALL", "AMMO", "PARTS", "CARGO", "BROKER" }, tabs.Select(r => r.Label));
         Assert.All(tabs, r => Assert.True(r.Y < CareerLogbookChrome.PageY && r.X >= CareerLogbookChrome.LeftPageX, r.Key));
         var items = CareerMarketContent.Items(career, state, MarketFilter.Everything);
         Assert.Equal(items.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));
@@ -5871,7 +6008,7 @@ public class OriginalLogbookTests
 
     // A pilot's raise row key on the crew page and its spread.
     private static string CrewRaise(int member, PilotSkill skill) =>
-        CareerCrewPage.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        CareerCrewPage.RaiseRowPrefix + ((member * CareerCrewContent.Skills.Length) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar. It is in the
     // faded ink, which tells it from a city on the chart under the log.

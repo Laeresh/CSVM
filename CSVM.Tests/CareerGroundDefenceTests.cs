@@ -204,7 +204,7 @@ public class CareerGroundDefenceTests
         _out.WriteLine($"{chapter}: {buildings.Count} buildings, {spec.Targets.Count - buildings.Count} flak, {spec.Enemies.Count(e => e.Wave == EnemyWave.Initial)} + {spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} raiders");
         Assert.NotEmpty(buildings);
         Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.GroundDefenceRadius));
-        Assert.Equal(CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null, spec.Targets.Count > buildings.Count);
+        Assert.True(spec.Targets.Count > buildings.Count);
     }
 
     [ExtractedDataFact]

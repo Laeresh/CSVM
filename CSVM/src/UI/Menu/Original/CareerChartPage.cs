@@ -21,10 +21,6 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public const string PortRowPrefix = "CM_PORT_";
     public const string TravelKey = "CM_TRAVEL";
 
-    /// <summary>The chart's sheet, committed under a name the editor does not import. Its deckled shape is the
-    /// sibling <c>.mask.png.bin</c>.</summary>
-    public const string ChartArt = "res://data/career_map_chart.jpg.bin";
-
     /// <summary>The chart sheet's paper round its map.</summary>
     public const float ChartMargin = 10f;
 
@@ -42,6 +38,10 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
     /// <summary>The standing-orders telegram as a row, which opens CONTRACTS.</summary>
     internal const string OrdersKey = "LB_ORDERS";
+
+    /// <summary>A co-op host's switch for one guest's leave to act (<see cref="CoopHostFlow.GuestActs"/>). The guest's place
+    /// among the seated machines follows it.</summary>
+    internal const string GuestsKey = "LB_GUESTS_ACT_";
 
     /// <summary>A string tag's body.</summary>
     internal const float TagWidth = CareerLogbookChrome.TagWidth;
@@ -106,7 +106,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     public static MapWindow Chart { get; } = new(-179, -57, 9, 55, 18f, 65f, 1030f, 518f);
 
     /// <summary>The chart's sheets, which the sortie sheet and the refit's table draw too.</summary>
-    public static MapSheets Sheets { get; } = new((Chart, ChartArt, ChartMargin));
+    public static MapSheets Sheets { get; } = new((Chart, Campaign.CareerSortieDraft.ChartArt, ChartMargin));
 
     /// <summary>The standing-orders telegram's body. Every paper on the chart lies clear of the pins and of
     /// each port's tag.</summary>
@@ -209,6 +209,13 @@ internal sealed class CareerChartPage : CareerLogbookPage
             plaques.Add((CareerBridgePage.GiveUpKey, "GIVE UP THE ACT", !state.Finished));
         }
 
+        // A guest with no callsign has nothing its leave could be kept under.
+        foreach (var (name, i) in GuestNames().Select((n, i) => (n, i)))
+        {
+            bool named = !string.IsNullOrWhiteSpace(name);
+            plaques.Add((GuestKey(i), $"{(named ? name.Trim().ToUpperInvariant() : "GUEST")} ACTS: {(Router.Door!.HostFlow.GuestActs(name) ? "ON" : "OFF")}", named));
+        }
+
         for (int i = 0; i < plaques.Count; i++)
         {
             rows.Add(new OriginalRow(plaques[i].Key, plaques[i].Label, OriginalRowKind.TextButton,
@@ -269,6 +276,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             case OrdersKey:
                 Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerContracts));
+                break;
+            case var key when OriginalWidgets.Indexed(key, GuestsKey) is { } guest && GuestNames().ElementAtOrDefault(guest) is { } name:
+                Router.Door!.HostFlow.SetGuestActs(name, !Router.Door.HostFlow.GuestActs(name));
                 break;
             default:
                 var held = Career.Current?.Voyage.Held;
@@ -419,6 +429,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         return best;
     }
+
+    /// <summary>The switch of guest <paramref name="guest"/>, its place among <see cref="GuestNames"/>.</summary>
+    internal static string GuestKey(int guest) => GuestsKey + guest.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A tag's marks from (x, y), the top left of their line: a skull per threat point, then a crane at a shipyard.
     /// They are strokes in the paper's ink, which a card's turn draws smoothed.</summary>
@@ -639,4 +652,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         return _state;
     }
+
+    // A co-op host's seated guests by callsign, a machine's first seat each, in seating order; none off a host's door.
+    private IReadOnlyList<string> GuestNames() => Router.Door is { IsCoopHost: true } door
+        ? door.CoopGuests.Where(g => g.Local == 0).Select(g => g.Name).ToList()
+        : Array.Empty<string>();
 }

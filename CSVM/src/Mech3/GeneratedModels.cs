@@ -49,6 +49,10 @@ public sealed partial class GeneratedModels : Node
     // A set piece's self-lit mesh, drawn at every distance.
     private const string UnlitName = "pm_unlit";
 
+    // A gun's rig nodes: ai.zrd's MSG_TUR_AAA PARTS (traverse ring, gun, firepoint) and its default HEALTHY_NODE. The
+    // last holds the rig, so the gunner dies as the standing model hides.
+    private const string RigYaw = "turret", RigPitch = "gun", RigMuzzle = "firepoint", RigHealthy = "healthy";
+
     // TUNE. Seconds between a death and the blast it passes on, so a chain reads as a chain.
     private const float BlastDelay = 0.3f;
 
@@ -69,6 +73,8 @@ public sealed partial class GeneratedModels : Node
     {
         ["crate"] = new(5f, 15f, 6f, Prop),
         ["crate_stack"] = new(10f, 20f, 12f, Prop),
+        // The career's flak battery has a chapter AA gun's 30 hit points. Its rig repeats plains.py's FLAK_* pivots.
+        ["flak_battery"] = new(30f, 0f, 0f, Prop, Gun: new Rig(new Vector3(0f, 1.3f, 0f), new Vector3(0f, 2.2f, 0f), new Vector3(0f, 2.2f, -4f))),
         ["tent_wall"] = new(15f, 0f, 0f, Prop),
         ["tent_bell"] = new(15f, 0f, 0f, Prop),
         ["windmill"] = new(12f, 0f, 0f, Building),
@@ -399,6 +405,9 @@ public sealed partial class GeneratedModels : Node
     /// <summary>Removes this node's sink from the runtime it registered on.</summary>
     public override void _ExitTree() => _runtime.DestructibleDamaged -= OnDamaged;
 
+    /// <summary>A model's gun rig, or null for a model with no gun.</summary>
+    internal static Rig? RigOf(string model) => Specs[BaseOf(model)].Gun;
+
     private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
     {
         if (anchored.Count == 0)
@@ -540,7 +549,7 @@ public sealed partial class GeneratedModels : Node
                 string name = node.Name.ToString();
                 if (name is FarName or WreckFarName)
                     mesh.VisibilityRangeBegin = LodMetres;
-                else if (name is "pm_near" or "pm_wreck" || name.StartsWith("pm_debris", StringComparison.Ordinal))
+                else if (name is "pm_near" or "pm_wreck" or RigYaw or RigPitch || name.StartsWith("pm_debris", StringComparison.Ordinal))
                     mesh.VisibilityRangeEnd = LodMetres;
             }
             Lod(child);
@@ -703,7 +712,8 @@ public sealed partial class GeneratedModels : Node
                 Node("pm_near", o.Name, stand, "near0", false, false),
                 Node("pm_collision", o.Name, stand, "collision", false, true),
                 Node(FarName, o.Name, stand, "far", false, false),
-                Node(UnlitName, o.Name, stand, "unlit", false, false));
+                Node(UnlitName, o.Name, stand, "unlit", false, false),
+                Specs[intact].Gun is { } rig ? Gun(o.Name, stand, rig) : null);
             var destroyedChildren = new List<int?>
             {
                 Node("pm_wreck", intact, wreck, "wreck_near0", derelict, false),
@@ -731,10 +741,25 @@ public sealed partial class GeneratedModels : Node
             return node.Index;
         }
 
+        // The healthy node holding a gun's traverse ring on its pivot, the gun on its trunnion and the muzzle, each
+        // posed by the turret gunner. Null where the file has no ring or gun.
+        private int? Gun(string file, Dictionary<string, List<Part>> parts, Rig rig)
+        {
+            if (Node(RigYaw, file, parts, RigYaw, false, false, at: rig.Yaw) is not { } yaw
+                || Node(RigPitch, file, parts, RigPitch, false, false, at: rig.Pitch) is not { } pitch)
+                return null;
+            int muzzle = Group(RigMuzzle, true);
+            _gamez.Nodes[muzzle].Local = new Transform3D(Basis.Identity, rig.Muzzle - rig.Pitch);
+            _gamez.Nodes[pitch].Local = new Transform3D(Basis.Identity, rig.Pitch - rig.Yaw);
+            _gamez.Nodes[pitch].Children.Add(muzzle);
+            _gamez.Nodes[yaw].Children.Add(pitch);
+            return Group(RigHealthy, true, yaw);
+        }
+
         // One node drawing the parts of every file node whose name starts with prefix: a hull node merges its hulls.
-        // A recentred node stands at its parts' middle, so a thrown piece turns about itself.
+        // A recentred node stands at its parts' middle, so a thrown piece turns about itself; one given `at` stands there.
         private int? Node(string name, string file, Dictionary<string, List<Part>> parts, string prefix, bool twins,
-            bool solid, bool recentre = false)
+            bool solid, bool recentre = false, Vector3? at = null)
         {
             var key = (file, prefix, twins);
             if (!_meshes.TryGetValue(key, out var built))
@@ -744,7 +769,7 @@ public sealed partial class GeneratedModels : Node
                     .SelectMany(kv => kv.Value).ToList();
                 if (picked.Count == 0)
                     return null;
-                var centre = recentre ? picked.SelectMany(p => p.Points).Aggregate(Vector3.Zero, (s, p) => s + p) / picked.Sum(p => p.Points.Length) : Vector3.Zero;
+                var centre = at ?? (recentre ? picked.SelectMany(p => p.Points).Aggregate(Vector3.Zero, (s, p) => s + p) / picked.Sum(p => p.Points.Length) : Vector3.Zero);
                 var mesh = MeshOf(picked, twins, centre);
                 // A tunnel's bore is out of the sun: it draws self-lit at its baked shade (setpieces.py).
                 mesh.Lighting = prefix != "unlit";
@@ -808,9 +833,14 @@ public sealed partial class GeneratedModels : Node
         }
     }
 
-    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its set, and its smoke point
-    /// (<see cref="SmokeOf"/>).</summary>
-    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, bool Appalachia = false, Vector3? Smoke = null);
+    /// <summary>A model's hit points, its death's blast radius and damage, its effects, its set, its smoke point
+    /// (<see cref="SmokeOf"/>) and its gun's rig.</summary>
+    internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, bool Appalachia = false, Vector3? Smoke = null,
+        Rig? Gun = null);
+
+    /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two.</summary>
+    internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle);
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.
     private sealed record Part(string Material, bool Cutout, Vector3[] Points, Vector3[] Normals, Vector2[] Uvs, int[] Triangles);

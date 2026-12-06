@@ -67,10 +67,6 @@ public sealed partial class AiGeneratorRuntime : Node
     private const float SurfaceLaunchLift = 0.2f;
     private const float SurfaceLaunchThrottle = 1f;
 
-    // FUN_0048a110 adds this to the velocity's Y on reaching the last waypoint of an aircraft-class
-    // run, the one kick the handoff gives the flight model.
-    private const float HandoffUpwardSpeed = 1f;
-
     // How far along a take-off path the loader will look. The shipped paths run 4 to 6 points;
     // only the first two place a launch, and the rest are the run the aircraft has yet to fly.
     private const int MaxLaunchPathPoints = 16;
@@ -392,16 +388,14 @@ public sealed partial class AiGeneratorRuntime : Node
                 continue;
             }
             run.Follower.Step(dt);
-            var nose = run.Nose;
             if (run.Follower.Following)
             {
-                run.Rig.PlaceHeld(run.Follower.Position, run.Follower.Position + nose);
+                run.Rig.PlaceHeld(run.Follower.Position, run.Follower.Position + run.Follower.Nose);
                 continue;
             }
             // The decoded handoff: the run's velocity plus one metre per second upward, the
             // lever left open, and no re-activation (so no spawn grace to fly blind through).
-            run.Rig.ReleaseHeld(nose * run.Follower.Speed + Vector3.Up * HandoffUpwardSpeed,
-                SurfaceLaunchThrottle);
+            run.Rig.ReleaseHeld(run.Follower.HandoffVelocity, PathFollower.HandoffThrottle);
             var at = run.Follower.Position;
             Log.Info("flight", $"egen: '{run.Generator}' launch '{run.Rig.Name}' completes its take-off run at ({at.X:0},{at.Y:0},{at.Z:0}), {run.Follower.Speed:0.#} m/s, released to net '{run.Net}'");
             _runs.RemoveAt(i);
@@ -557,7 +551,7 @@ public sealed partial class AiGeneratorRuntime : Node
         var run = new TakeOffRun(gen.Def.Node, rig, follower, waypoints, net);
         rig.Downed += (_, _) => run.Ended = true;
         rig.Held = true;
-        rig.PlaceHeld(pos, pos + run.Nose);
+        rig.PlaceHeld(pos, pos + follower.Nose);
         _runs.Add(run);
     }
 
@@ -610,19 +604,6 @@ public sealed partial class AiGeneratorRuntime : Node
         public string Net { get; }
 
         public bool Ended { get; set; }
-
-        /// <summary>The follower's own motion direction, yaw and pitch: a deck run that climbs
-        /// authors its pitch in the points, and the final leg's climb-out raises it further.</summary>
-        public Vector3 Nose
-        {
-            get
-            {
-                float pitch = Follower.Pitch;
-                float heading = Follower.Heading;
-                return new Vector3(-Mathf.Sin(heading) * Mathf.Cos(pitch), Mathf.Sin(pitch),
-                    -Mathf.Cos(heading) * Mathf.Cos(pitch));
-            }
-        }
     }
 
     private sealed class LiveGenerator

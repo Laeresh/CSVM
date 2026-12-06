@@ -134,7 +134,7 @@ public class SortieOrderTests
         // Seat 0 is the captain's whatever it names.
         var order = SortieOrder.Create(career, new[] { Flown(2, first.Id), Flown(0, first.Id) }, Cluster, out _)!;
         Assert.Equal(career.Hands.Captain.Id, order.Seats[0].Pilot.Id);
-        Assert.Equal(new[] { 0, 0, 0, 0 }, order.Seats[0].Pilot.Skills);
+        Assert.Equal(new[] { 0, 0, 0, 0, 0, 0 }, order.Seats[0].Pilot.Skills);
         Assert.Equal(first.Id, order.Seats[1].Pilot.Id);
         Assert.Equal(Enum.GetValues<PilotSkill>().Select(s => first[s]), order.Seats[1].Pilot.Skills);
         Assert.Equal((int)PilotTraits.Hothead, order.Seats[1].Pilot.Traits);
@@ -146,8 +146,8 @@ public class SortieOrderTests
     {
         var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"), Warhawk("D"));
         var pilots = career.Hands.Crew.Where(c => c.IsPilot).ToList();
-        pilots[0][PilotSkill.Gunnery] = 9;
-        pilots[2][PilotSkill.Nerve] = 0;
+        (pilots[0][PilotSkill.DeadEye], pilots[0][PilotSkill.QuickDraw]) = (9, 9);
+        (pilots[2][PilotSkill.SixthSense], pilots[2][PilotSkill.Constitution], pilots[2][PilotSkill.SteadyHand]) = (0, 0, 0);
 
         // A first sortie: best skill sum first, the weakest last.
         Assert.Equal(new int?[] { pilots[0].Id, pilots[1].Id, pilots[2].Id }, SortieOrder.DefaultPilots(career, new[] { 1, 2, 3 }));

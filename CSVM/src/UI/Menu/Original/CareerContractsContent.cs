@@ -20,7 +20,8 @@ internal static class CareerContractsContent
 
     /// <summary>An offer's head line: the job, its threat as stars and the fee.</summary>
     public static string OfferHead(Contract c, int threat, int fee) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", CareerBriefing.Title(c.Job).ToUpperInvariant(), new string('*', threat), Money(fee));
+        CultureInfo.InvariantCulture, "{0} {1}  {2}",
+        (UniqueContracts.PresetOf(c) is { } preset ? "Unique: " + preset.Name : CareerBriefing.Title(c.Job)).ToUpperInvariant(), new string('*', threat), Money(fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
     public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(c, weather, state.Tunes);
@@ -66,7 +67,7 @@ internal static class CareerContractsContent
         };
         return new List<string>
         {
-            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + FactionName(party) : "Raiders under no flag",
+            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + Factions.NameOf(party) : "Raiders under no flag",
             ground + Sky(state, raid, weather),
             "No fee",
         };
@@ -75,10 +76,15 @@ internal static class CareerContractsContent
     /// <summary>The employer and the target by name, the employer's tier beside it where the tier changes the terms.</summary>
     public static string OfferSides(CareerState state, Contract c)
     {
+        if (c.Downed is { } downed)
+        {
+            return "Our pilot " + (state.Hands.Member(downed)?.Name ?? "down");
+        }
+
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
-            : FactionName(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
-        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + FactionName(c.TargetFaction) : employer + " vs " + FactionName(c.TargetFaction);
+            : Factions.NameOf(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
+        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + Factions.NameOf(c.TargetFaction) : employer + " vs " + Factions.NameOf(c.TargetFaction);
     }
 
     /// <summary>The hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.</summary>
@@ -220,8 +226,6 @@ internal static class CareerContractsContent
             yield return "A support flight joins the sortie";
         }
     }
-
-    private static string FactionName(string id) => Factions.Shipped.Of(id)?.Name ?? id;
 
     // A contract's weather and night as a terms line's tail.
     private static string Sky(CareerState state, Contract c, CareerWeather weather)

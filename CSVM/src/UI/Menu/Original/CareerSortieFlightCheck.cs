@@ -37,6 +37,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     /// <summary>BACK TO THE ROSTER under a lifted sheet.</summary>
     public const string RosterKey = "LB_ROSTER";
 
+    /// <summary>An air race's stake cell, stepped sideways or by a press (<see cref="CareerSortieDraft.StepStake"/>).</summary>
+    public const string StakeKey = "LB_STAKE";
+
     /// <summary>LAUNCH and BRIEFING under the board, the flight check board's keys.</summary>
     public const string LaunchKey = nameof(BoardButton.FlyMission);
 
@@ -163,6 +166,12 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     public override bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        if (focus >= 0 && focus < rows.Count && rows[focus].Key == StakeKey && Current() is { } draft && !Following)
+        {
+            draft.StepStake(direction);
+            return true;
+        }
+
         if (Chit() is not { } ammo || focus < 0 || focus >= rows.Count
             || OriginalWidgets.Indexed(rows[focus].Key, OriginalWidgets.FieldKeyPrefix) is not { } row || ammo.Combo(row) is not { } field)
         {
@@ -222,6 +231,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             rows.Add(new OriginalRow(LoadKey(seat), draft.LoadLine(seat), OriginalRowKind.ListRow, load.X, y, load.Width, SeatPitch - 6f, Router.Sortie.Edits(seat), 0, null));
         }
 
+        if (Racing(draft))
+        {
+            var stake = Cells().Pilot;
+            float y = SeatY(SortieOrder.MaxSeats);
+            rows.Add(new OriginalRow(StakeKey, StakeWords(draft), OriginalRowKind.ListRow, stake.X, y, stake.Width, FootY - y, draft.Stake > 0 && !Following, 0, null));
+        }
+
         if (Following)
         {
             rows.Add(ReadyPlaque(0));
@@ -263,6 +279,10 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         if (Chit() is { } ammo)
         {
             ActivateChit(ammo, row);
+        }
+        else if (row.Key == StakeKey)
+        {
+            draft.StepStake(1, wrap: true);
         }
         else if (row.Key == BriefingKey)
         {
@@ -447,6 +467,13 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private static string PilotName(CareerSortieDraft draft, int seat) =>
         seat == 0 ? draft.State.Hands.Captain.Name : draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name ?? "No pilot";
 
+    // Whether the draft flies an air race, whose stake cell stands under the seats.
+    private static bool Racing(CareerSortieDraft draft) => draft.Contract?.Job == JobType.AirRace;
+
+    // The stake cell's figures: the stake and the most it may be.
+    private static string StakeWords(CareerSortieDraft draft) =>
+        string.Create(CultureInfo.InvariantCulture, $"${draft.Stake:N0} of ${draft.State.Jobs.MaxStake:N0}");
+
     // A seat as the plane picker names it.
     private static string SeatName(int seat) =>
         seat == 0 ? "the captain's" : string.Format(CultureInfo.InvariantCulture, "wingman {0}'s", seat);
@@ -524,10 +551,18 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
         }
 
+        // An air race's stake takes the pilots' column under the seats, its refusal moved beside it.
+        float under = SeatY(SortieOrder.MaxSeats);
+        if (Racing(draft))
+        {
+            layers.Strokes.Add(new BoardStroke(left, under - 3f, right, under - 3f, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
+            Cell(layers, "STAKE", StakeWords(draft), pilot.X, under, pilot.Width, FootY - under, draft.Stake > 0);
+        }
+
         if (draft.Order(out string? refusal) == null)
         {
-            float y = SeatY(SortieOrder.MaxSeats) + 2f;
-            layers.Lines.Add(new BoardLine(refusal ?? string.Empty, left, y, right - left, DetailSize, BoardInk.Row, Colour: Alarm)
+            float y = under + 2f, x = Racing(draft) ? plane.X : left;
+            layers.Lines.Add(new BoardLine(refusal ?? string.Empty, x, y, right - x, DetailSize, BoardInk.Row, Colour: Alarm)
             {
                 Height = CareerClipboard<FlightSheet>.Sheet.Y + CareerClipboard<FlightSheet>.Sheet.Height - 6f - y,
             });
@@ -869,5 +904,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // LAUNCH, greyed while the picks make no order or a co-op guest is not Ready (as the campaign's FLY MISSION). A Legends launch whose co-op guests lack a spare greys too, worded as its
     // refusal (C23's "No spare plane for every guest").
     private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
-        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false) : ("LAUNCH", Router.Sortie.GuestsReady);
+        draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false)
+            : Racing(draft) && draft.Stake < 1 ? ("NO CASH TO STAKE", false) : ("LAUNCH", Router.Sortie.GuestsReady);
 }

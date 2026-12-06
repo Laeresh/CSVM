@@ -63,6 +63,25 @@ public class CareerEventSortieTests
     }
 
     [Fact]
+    public void TheCameraPlane_SkipsAUniqueAndAnAirRace_AndWaitsForTheNextOrdinaryContract()
+    {
+        var state = Gang();
+        state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
+        var offer = state.Voyage.Board.Offers[0];
+        state.Voyage.Board.Post(offer with { Id = 9001, Preset = 1 });
+        state.Voyage.Board.Post(offer with { Id = 9002, Job = JobType.AirRace });
+
+        foreach (int id in new[] { 9001, 9002 })
+        {
+            Assert.Null(state.Jobs.Accept(id)?.Event);
+            Assert.Equal(EventSortieKind.CameraPlane, state.Jobs.PendingEventSortie);
+            state.Jobs.AbandonContract();
+        }
+
+        Assert.Equal(EventSortieKind.CameraPlane, state.Jobs.Accept(offer.Id)?.Event);
+    }
+
+    [Fact]
     public void AnEventSortie_WaitsBehindAnEventABaseDefenceOrAnotherContract()
     {
         var state = Gang();
@@ -202,7 +221,8 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
-        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        // An air race pays no fee for the studio to share.
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers.First(o => o.Job != JobType.AirRace).Id)!;
         int pay = (int)Math.Round(contract.Fee * state.Tunes.CameraPlaneFeeShare, MidpointRounding.AwayFromZero);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = won, CameraFilmed = filmed && won });

@@ -8,7 +8,7 @@ namespace CSVM.Session.Career;
 public readonly record struct ObeyedOrder(int Wingman, FlightOrder Order, object? Target);
 
 /// <summary>The captain's orders to a sortie's AI wingmen and each wingman's standing order, engine-free.
-/// Every wingman obeys every order after its Teamwork delay (wingmen-market decision 22), in the order given, except
+/// Every wingman obeys every order after its Talker delay (wingmen-market decision 22), in the order given, except
 /// that a Hothead ignores Cover. Use rockets stands beside the targeting order rather than
 /// replacing it. <see cref="CareerDirector"/> applies what comes due to the aircraft.</summary>
 public sealed class FlightOrders
@@ -25,10 +25,10 @@ public sealed class FlightOrders
     /// Hothead, who never covers, starts on Engage at will.</summary>
     public static FlightOrder StartingOrder(bool hothead) => hothead ? FlightOrder.EngageAtWill : FlightOrder.CoverMe;
 
-    /// <summary>Adds a wingman of <paramref name="teamwork"/> on its starting order. Returns its index.</summary>
-    public int Add(int teamwork, bool hothead)
+    /// <summary>Adds a wingman of <paramref name="talker"/> on its starting order. Returns its index.</summary>
+    public int Add(int talker, bool hothead)
     {
-        _wingmen.Add(new Wingman(teamwork, hothead) { Order = StartingOrder(hothead) });
+        _wingmen.Add(new Wingman(talker, hothead) { Order = StartingOrder(hothead) });
         return _wingmen.Count - 1;
     }
 
@@ -41,8 +41,8 @@ public sealed class FlightOrders
     /// <summary>Whether a wingman has obeyed Use rockets.</summary>
     public bool Rockets(int wingman) => _wingmen[wingman].Rockets;
 
-    /// <summary>The wingman's Teamwork, which also sets its Cover break-off.</summary>
-    public int Teamwork(int wingman) => _wingmen[wingman].Teamwork;
+    /// <summary>The wingman's Talker, which also sets its Cover break-off.</summary>
+    public int Talker(int wingman) => _wingmen[wingman].Talker;
 
     /// <summary>Gives <paramref name="order"/> at sim second <paramref name="now"/>; each wingman obeys
     /// after its delay, a Hothead dropping Cover. Returns how many will obey.</summary>
@@ -53,7 +53,7 @@ public sealed class FlightOrders
         {
             if (order == FlightOrder.CoverMe && wingman.Hothead)
                 continue;
-            wingman.Pending.Enqueue((now + _tunes.OrderDelay(wingman.Teamwork), order, target));
+            wingman.Pending.Enqueue((now + _tunes.OrderDelay(wingman.Talker), order, target));
             obeying++;
         }
 
@@ -84,13 +84,13 @@ public sealed class FlightOrders
 
     private sealed class Wingman
     {
-        public Wingman(int teamwork, bool hothead)
+        public Wingman(int talker, bool hothead)
         {
-            Teamwork = teamwork;
+            Talker = talker;
             Hothead = hothead;
         }
 
-        public int Teamwork { get; }
+        public int Talker { get; }
 
         public bool Hothead { get; }
 

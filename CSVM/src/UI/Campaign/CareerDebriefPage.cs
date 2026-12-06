@@ -92,6 +92,7 @@ public sealed class CareerDebriefPage
             var pay = Legends is { } legends
                 ? new[] { ("Legends fee", Money(legends.Fee)), ("Act bonus", Money(legends.Bonus)) }
                     .Concat(legends.Plane is { } plane ? new[] { ("Plane kept", plane.Build.Name) } : Array.Empty<(string, string)>())
+                : _contract?.Job == JobType.AirRace ? new[] { ("Stake", Money(_outcome.Stake)), ("Purse", Money(_outcome.Fee)) }
                 : new[] { ("Contract fee", Money(_outcome.Fee)), ("Secondary bonus", Money(_outcome.Bonus)) };
             return pay.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
         }
@@ -117,7 +118,7 @@ public sealed class CareerDebriefPage
 
     private static string Signed(int n) => n.ToString("+0;-0;0", CultureInfo.InvariantCulture);
 
-    private static string FactionName(string? id) => id == null ? "Someone" : Factions.Shipped.Of(id)?.Name ?? id;
+    private static string FactionName(string? id) => id == null ? "Someone" : Factions.NameOf(id);
 
     // A goods kind in words: MachineParts reads "Machine parts".
     private static string GoodsWords(GoodsKind kind) =>
@@ -159,6 +160,17 @@ public sealed class CareerDebriefPage
             if (_contract.Job == JobType.Smuggling)
             {
                 yield return string.Create(CultureInfo.InvariantCulture, $"Alerts raised: {_ending.Result.Alerts}, the fee paid at {_state.Tunes.SmugglePay(_ending.Result.Alerts) * 100:0} %.");
+            }
+
+            if (_contract.Job == JobType.AirRace)
+            {
+                yield return _ending.Result.RacePlace > 0 ? "Finished " + Flight.Modes.StuntRace.Ordinal(_ending.Result.RacePlace) + "." : "No finish.";
+            }
+
+            if (_contract.Job == JobType.Exhibition)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture,
+                    $"Danger zones flown: {_ending.Result.ZonesFlown} of {_ending.Result.Zones}, the fee paid at {CareerTunes.ExhibitionPay(_ending.Result) * 100:0} %.");
             }
         }
 
@@ -223,6 +235,7 @@ public sealed class CareerDebriefPage
                 ThirdParty.Hunters => "Bounty hunters of " + FactionName(faction) + " came after the gang.",
                 ThirdParty.PirateHunters => FactionName(faction) + "'s pirate hunters flew on the gang's side.",
                 ThirdParty.Rival => FactionName(faction) + " joined the fight, hostile to all.",
+                ThirdParty.Ally => FactionName(faction) + " flew in for its ally.",
                 _ => FactionName(faction) + " sent a support flight.",
             };
         }
@@ -359,6 +372,15 @@ public sealed class CareerDebriefPage
             {
                 yield return string.Create(CultureInfo.InvariantCulture, $"    {skill} down a point");
             }
+        }
+
+        if (report.Pilot is { } pilot && _outcome.Downed.Contains(pilot))
+        {
+            yield return "    Down behind the lines, rescue on the board";
+        }
+        else if (report.Pilot is { } lost && _outcome.Lost.Contains(lost))
+        {
+            yield return "    Down behind the lines, lost";
         }
 
         // A traitor shot down rolls no injury: its fate stands in its place.

@@ -24,6 +24,9 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// A build a patch older never answers, so it is refused rather than admitted.</summary>
     public const double PasswordWaitSeconds = 10.0;
 
+    /// <summary>The most guests' career requests a host holds untaken; more are dropped.</summary>
+    public const int MaxCareerRequests = 32;
+
     private readonly INetTransport _inner;
     private readonly NetBuildVersion _version;
     private readonly string _hostPassword;
@@ -39,6 +42,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly Dictionary<int, CoopPickMessage> _picks = new();
     private readonly Dictionary<int, CoopPickMessage?[]> _seatPicks = new();
     private readonly Dictionary<int, CoopCareerMessage> _careerPicks = new();
+    private readonly List<(int Peer, CoopCareerMessage Word)> _careerRequests = new();
     private readonly Dictionary<int, CoopFit> _seatFits = new();
     private readonly Dictionary<int, NetPlaneBuild?[]> _pickBuilds = new();
     private readonly Dictionary<int, NetPlaneBuild?> _seatBuilds = new();
@@ -279,6 +283,20 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// <summary>The version <paramref name="peer"/> named on connect. False while it has named
     /// none.</summary>
     public bool TryVersionOf(int peer, out NetBuildVersion version) => _heard.TryGetValue(peer, out version);
+
+    /// <summary>The guests' career requests (<see cref="CoopCareerKind.Request"/>) this host has heard and not yet taken, each
+    /// with its peer, in arrival order. Taking them empties the queue; with none queued it allocates nothing.</summary>
+    public IReadOnlyList<(int Peer, CoopCareerMessage Word)> TakeCareerRequests()
+    {
+        if (_careerRequests.Count == 0)
+        {
+            return Array.Empty<(int, CoopCareerMessage)>();
+        }
+
+        var requests = _careerRequests.ToArray();
+        _careerRequests.Clear();
+        return requests;
+    }
 
     /// <summary>How many seats <paramref name="peer"/>'s latest picks ask for: its first, and one
     /// more for each pick that says another follows. A peer that has picked nothing asks one.</summary>
@@ -690,6 +708,14 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
                     _careerPicks[peer] = career;
                 }
             }
+            else if (career.Kind == CoopCareerKind.Request)
+            {
+                // A host that takes none for a while, off the logbook, keeps the oldest; a guest presses one at a time.
+                if (_hosting && _careerRequests.Count < MaxCareerRequests)
+                {
+                    _careerRequests.Add((peer, career));
+                }
+            }
             else if (career.Kind == CoopCareerKind.Draft)
             {
                 CareerDraft = career;
@@ -936,6 +962,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _picks.Remove(peer);
         _seatPicks.Remove(peer);
         _careerPicks.Remove(peer);
+        _careerRequests.RemoveAll(r => r.Peer == peer);
         _pickBuilds.Remove(peer);
     }
 

@@ -288,7 +288,7 @@ internal sealed class CareerMarketSpread : CareerLogbookPage
             y += StatPitch;
         }
 
-        foreach (string fact in Facts(state, item))
+        foreach (string fact in CareerMarketContent.BrokerFacts(Career, state, item) ?? Facts(state, item))
         {
             Write(layers, fact, right, y + 4f, TextWidth, DetailSize, bold: false);
             y += FactPitch;

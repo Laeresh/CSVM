@@ -558,6 +558,31 @@ public class GeneratedWorldTests
         Assert.Subset(used, new HashSet<int> { 1, 2, 3, 6 });
     }
 
+    /// <summary>The chapter's own zeppelins off the partition stand on its ground. The swap builds only those the session
+    /// places, beside the horizon and the empty nodes. An unbuilt one is no library root an
+    /// animation could call up.</summary>
+    [Fact]
+    public void TheChapterObjectsOffThePartitionAreBuiltOnlyWhenPlaced()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out _);
+        int Child(string name, bool geometry)
+        {
+            int at = gz.Nodes.Count;
+            gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = name, Index = at, MeshIndex = geometry ? 0 : -1 });
+            world.Children.Add(at);
+            return at;
+        }
+
+        int cargo = Child("cargozep1", true), pirate = Child("piratezep", true), horizon = Child("horizon", true), empty = Child("ctf_marker", false);
+        GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert, placed: new[] { "PirateZep" });
+
+        Assert.Equal(new[] { pirate, horizon, empty }, world.Children);
+        var unbuilt = gz.FindByName(GeneratedWorld.UnbuiltNode)!;
+        Assert.Equal(new[] { cargo }, unbuilt.Children);
+        Assert.False(unbuilt.Active);
+        Assert.False(gz.IsLibraryRoot(gz.Nodes[cargo]) || gz.IsStagedProp(gz.Nodes[cargo]));
+    }
+
     /// <summary>The swap leaves its grid on the gamez with the stone shapes beside the chunks, every stone face turned
     /// outward. The grid's height read lies on the chunk's own triangles inside a quad, not only at its corners.</summary>
     [Fact]

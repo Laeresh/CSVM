@@ -21,14 +21,14 @@ internal static class CareerCrewContent
     public static readonly ArticlesMode[] ArticlesModes = Enum.GetValues<ArticlesMode>();
 
     // The pilot skills' words on the crew page.
-    private static readonly string[] SkillWords = { "Gun", "Air", "Nerve", "Team" };
+    private static readonly string[] SkillWords = { "Const", "Draw", "Eye", "Hand", "Touch", "Sense" };
 
     /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
     public static string SkillWord(int s) => SkillWords[s];
 
-    /// <summary>Whether a raise row is live: the banked experience covers the point, below the top rating.</summary>
+    /// <summary>Whether a raise row is live: a stat point to spend, below the top rating.</summary>
     public static bool CanRaise(CareerState state, CrewMember member, PilotSkill skill) =>
-        RaiseCost(state, member, skill) is { } cost && cost <= member.Experience;
+        member.StatPoints > 0 && member[skill] < CrewMember.MaxSkill;
 
     /// <summary>Why HIRE is refused for a recruit, or null: full quarters, then the fee past the cash.</summary>
     public static string? HireRefusal(CareerState state, CrewMember recruit) =>
@@ -67,15 +67,19 @@ internal static class CareerCrewContent
                 // The traits stand at this line's end, each a cell of its own with its tag (CareerCrewSpread).
                 lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week", Money(wage)));
                 lines.Add("Record: " + Record(member));
-                var costs = Skills.Select(s => RaiseCost(state, member, s)?.ToString(CultureInfo.InvariantCulture) ?? "-");
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "Exp {0}; a point costs {1}", member.Experience, string.Join(", ", costs)));
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Level {0}, exp {1} of {2}, points {3}", member.Level, member.Experience,
+                    member.NextLevelCost(state.Tunes), member.StatPoints));
                 break;
             default:
                 lines.Add(GroundLine(member, wage));
                 break;
         }
 
-        if (!member.IsFit)
+        if (member.Downed)
+        {
+            lines.Add("Down behind the lines");
+        }
+        else if (!member.IsFit)
         {
             lines.Add((member.Injury == InjuryState.Wounded ? "Wounded, " : "Badly hurt, ") + CareerWords.Days(member.InjuryDaysLeft) + " left");
         }
@@ -96,7 +100,7 @@ internal static class CareerCrewContent
         return new List<string>
         {
             string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week", Money(recruit.Wage)),
-            string.Join(", ", Skills.Select((s, i) => string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[i], recruit[s]))),
+            string.Join(" ", Skills.Select((s, i) => string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[i], recruit[s]))),
         };
     }
 
@@ -183,10 +187,6 @@ internal static class CareerCrewContent
         };
         return body.Prepend(Words(trait)).ToArray();
     }
-
-    // What a point of skill costs a pilot, null at the top rating.
-    private static int? RaiseCost(CareerState state, CrewMember pilot, PilotSkill skill) =>
-        pilot[skill] < CrewMember.MaxSkill ? state.Tunes.SkillPointCosts[pilot[skill]] : null;
 
     private static string Record(CrewMember member) =>
         string.Format(CultureInfo.InvariantCulture, "sorties {0}, kills {1}, crashes {2}", member.Sorties, member.Kills, member.Crashes);

@@ -509,7 +509,8 @@ public partial class GameSession : Node3D
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
     /// flight is its host's, which restarts it for every machine. Nor does a career sortie with no second chances, Ironman's
     /// among them (phase 6 decision 21); a <c>--career-seed=</c> sortie, which has no save, keeps it.</summary>
-    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false };
+    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false }
+        && _spec.World.CareerRace != false;
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>
@@ -1674,7 +1675,7 @@ public partial class GameSession : Node3D
                 ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 : null;
             var gz = GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast, seed), coast,
-                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models);
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node));
             // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
             if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
             {
@@ -2795,6 +2796,13 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
+        // An exhibition's checkpoints are the world's danger zones, which only this world's gamez places.
+        if (_career?.Mission.Job == JobType.Exhibition && state.Gamez is { } showWorld
+            && StuntMission.Load(showWorld, state.MissionZrdr, state.Data.Messages) is { } show)
+        {
+            _career.FlyZones(show.Zones.Select(z => z.Position).ToList());
+        }
+
         // The career sortie's wingmen and enemies, at the same point: the wingmen read P1's pose.
         if (_career is { } careerActors)
         {
@@ -3611,6 +3619,18 @@ public partial class GameSession : Node3D
         if (_iaDirector != null || _campaign != null || _career != null)
         {
             _restartSession();
+            return;
+        }
+
+        // A career air race is a career sortie too: never a new window in place with its stake pending. The race board's and
+        // the auto-rematch's Restart reach here ungated, so the second-chances refusal is checked again.
+        if (_spec.World.CareerRace is { } secondChances)
+        {
+            if (secondChances)
+            {
+                _restartSession();
+            }
+
             return;
         }
         if (_raceDirector is { } race)

@@ -59,12 +59,13 @@ public class CareerSortieTests
     [Theory]
     [InlineData(1)]
     [InlineData(9)]
-    public void CareerWingmanSkill_SetsTheSeedWingmansFourSkills_AndLeavesTheCaptain(int rating)
+    public void CareerWingmanSkill_SetsTheSeedWingmansNineStats_AndLeavesTheCaptain(int rating)
     {
         var flag = "--career-wingman-skill=" + rating.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var seats = CareerSorties.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", flag }), () => null).World.CareerSortie!.Value.Seats!;
 
-        Assert.Equal(new[] { rating, rating, rating, rating }, seats[1].Pilot!.Skills);
+        Assert.Equal(Enumerable.Repeat(rating, 6), seats[1].Pilot!.Skills);
+        Assert.Equal(new HiddenStats(rating, rating, rating), seats[1].Pilot!.Hidden);
         Assert.All(seats[0].Pilot!.Skills, s => Assert.Equal(0, s));
         Assert.Equal(1, seats[1].Pilot!.Id);
     }
@@ -86,21 +87,26 @@ public class CareerSortieTests
     public void PilotSkills_SetTheOriginalStatsByTheTable(int rating)
     {
         var tunes = CareerTunes.Default;
-        // Each skill at its own value, so a stat read off the wrong skill shows.
-        var skills = new[] { rating, 9 - rating, rating, 4 };
-        var v = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+        // Each stat at its own value, so a stat read off the wrong one shows.
+        var skills = Enumerable.Range(0, 6).Select(i => Math.Abs(rating - i)).ToArray();
+        var v = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None, Hidden: new HiddenStats(rating, 9 - rating, 6)), tunes);
 
-        Assert.Equal(new int?[] { rating, rating }, new[] { v.DeadEye, v.QuickDraw });
-        Assert.Equal(new int?[] { 9 - rating, 9 - rating, 9 - rating }, new[] { v.NaturalTouch, v.SteadyHand, v.DareDevil });
-        Assert.Equal(new int?[] { rating, rating, rating }, new[] { v.SixthSense, v.StunRecovery, v.Constitution });
-        Assert.Equal(tunes.PilotTalker, v.Talker);
+        Assert.Equal(skills.Select(s => (int?)s), new[] { v.Constitution, v.QuickDraw, v.DeadEye, v.SteadyHand, v.NaturalTouch, v.SixthSense });
+        Assert.Equal(new int?[] { rating, 9 - rating, 6 }, new[] { v.DareDevil, v.StunRecovery, v.Talker });
+
+        // Four grouped ratings, as a rolled ace keeps, fly the table they always fed.
+        var four = CareerSorties.SkillsOf(new CareerPilotSpec(1, CrewMember.FromFour(new[] { rating, 9 - rating, rating, 4 }), (int)PilotTraits.None), tunes);
+        Assert.Equal(new int?[] { rating, rating }, new[] { four.DeadEye, four.QuickDraw });
+        Assert.Equal(new int?[] { 9 - rating, 9 - rating, 9 - rating }, new[] { four.NaturalTouch, four.SteadyHand, four.DareDevil });
+        Assert.Equal(new int?[] { rating, rating, rating }, new[] { four.SixthSense, four.StunRecovery, four.Constitution });
+        Assert.Equal(tunes.PilotTalker, four.Talker);
     }
 
     [Fact]
     public void Gunslinger_AimsBetterAndOpensFireWider_CappedAtNine()
     {
         var tunes = CareerTunes.Default;
-        int[] skills = { 5, 5, 5, 5 };
+        int[] skills = { 5, 5, 5, 5, 5, 5 };
         var plain = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
         var gunslinger = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)(PilotTraits.Gunslinger | PilotTraits.Careful)), tunes);
 
@@ -108,7 +114,7 @@ public class CareerSortieTests
         Assert.Equal(5 + tunes.GunslingerQuickDrawBonus, gunslinger.QuickDraw);
         Assert.Equal((plain.NaturalTouch, plain.SixthSense, plain.Constitution), (gunslinger.NaturalTouch, gunslinger.SixthSense, gunslinger.Constitution));
 
-        var ace = CareerSorties.SkillsOf(new CareerPilotSpec(1, new[] { 9, 5, 5, 5 }, (int)PilotTraits.Gunslinger), tunes);
+        var ace = CareerSorties.SkillsOf(new CareerPilotSpec(1, new[] { 5, 9, 9, 5, 5, 5 }, (int)PilotTraits.Gunslinger), tunes);
         Assert.Equal((9, 9), (ace.DeadEye!.Value, ace.QuickDraw!.Value));
     }
 

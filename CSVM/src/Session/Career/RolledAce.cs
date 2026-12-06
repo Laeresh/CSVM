@@ -85,7 +85,7 @@ public sealed class AceNames
 /// and the session compute the same ace, so nothing is saved. It flies one of
 /// the eleven stock airframes the generator's enemies fly in every world, drawn in proportion to its
 /// value. It wears the paint of a militia of the Instant Action table that flies that airframe. Its
-/// four pilot skills (<see cref="PilotSkill"/> order) are each in <see cref="CareerTunes.AceSkill"/>.
+/// four ratings (gunnery, airmanship, nerve, teamwork) are each in <see cref="CareerTunes.AceSkill"/>.
 /// <see cref="Value"/> is what it costs the opposition budget.
 /// </summary>
 public sealed record RolledAce(string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, PilotTraits Traits, int Value)
@@ -117,8 +117,9 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
     /// <summary>The stock node the ace's airframe spawns as.</summary>
     public string Node => StockAirframes.Node(Airframe);
 
-    /// <summary>The ace as the plain pilot values a seat carries; it is on no crew, so its id is -1.</summary>
-    public CareerPilotSpec Pilot => new(-1, Skills, (int)Traits);
+    /// <summary>The ace as the plain pilot values a seat carries, its ratings as six stats (<see cref="CrewMember.FromFour"/>).
+    /// It is on no crew, so its id is -1.</summary>
+    public CareerPilotSpec Pilot => new(-1, CrewMember.FromFour(Skills), (int)Traits);
 
     /// <summary>The roster id of a rival's ace flown as this one (B12), null for an ace rolled from a contract.</summary>
     public int? Roster { get; init; }

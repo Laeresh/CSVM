@@ -27,9 +27,11 @@ public class CareerWorldsTests
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
-            // Thin worlds ship no target model, so no strike, ground defence, recon or smuggling run. Every world rolls every other job.
-            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling };
-            Assert.Equal(thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling)).ToArray() : every, jobs.Order().ToArray());
+            // Thin worlds ship no target model, so no strike, ground defence, recon, smuggling run or rescue. Every world rolls every other job.
+            // An air race only at an original world's port that ships a course.
+            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling, JobType.AirRace, JobType.Rescue }
+                .Where(j => j != JobType.AirRace || (port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)));
+            Assert.Equal((thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling or JobType.Rescue)) : every).ToArray(), jobs.Order().ToArray());
         }
     }
 
@@ -51,7 +53,6 @@ public class CareerWorldsTests
 
         var catalogue = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json")).OnLand(chapter, harvested);
         bool strikes = CareerSorties.ModelFor(chapter, "supply_dump") != null;
-        bool flak = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         for (ulong seed = 1; seed <= 20; seed++)
         {
             var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
@@ -68,7 +69,8 @@ public class CareerWorldsTests
             Assert.Equal(strikes, CareerSorties.Generate(chapter, patrol with { Job = JobType.GroundDefence }, catalogue, 1)?.Targets.Count > 0);
             if (strike != null)
             {
-                Assert.Equal(flak, strike.Targets.Any(t => t.Prefab == MissionGenerator.FlakPrefab));
+                // A world with no gun of its own stands our battery (FlakBattery), so every strike buys flak.
+                Assert.Contains(strike.Targets, t => t.Prefab == MissionGenerator.FlakPrefab);
             }
         }
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.Session.Career;
 
@@ -15,6 +16,12 @@ public sealed class Jobs
 {
     /// <summary>The dice stream an event sortie's contract is rolled on, keyed by the day (B16).</summary>
     public const string EventSortieStream = "event-sortie";
+
+    /// <summary>The stream a bailed-out wingman's fall behind the lines is drawn on, keyed by the contract's id and his crew id.</summary>
+    public const string DownedStream = "rescue-downed";
+
+    /// <summary>The stream deciding whether a bailed-out wingman is offered a rescue at all, keyed as <see cref="DownedStream"/>.</summary>
+    public const string RescueOfferStream = "rescue-offered";
 
     private readonly CareerState _career;
 
@@ -62,12 +69,16 @@ public sealed class Jobs
     public int? LastEventDay { get; internal set; }
 
     /// <summary>The sortie an answered event asked for and nobody has flown yet, or null; a later one replaces it. It waits
-    /// on nothing: <see cref="TakeEventSortie"/> flies it, and the camera plane rides the next contract taken. The setter is the store's seam.</summary>
+    /// on nothing: <see cref="TakeEventSortie"/> flies it, and the camera plane rides the next contract taken that is neither a unique nor an air race. The setter is the store's seam.</summary>
     public EventSortieKind? PendingEventSortie { get; internal set; }
 
     /// <summary>The crew ids a pending pilot duel or mutiny flies against the gang: the duel's quarrelling pilot, or the
     /// mutiny's angry members. Those are taken at the answer, at most <see cref="CareerTunes.MutinyDeserters"/>. The setter is the store's seam.</summary>
     public IReadOnlyList<int> EventSortieCrew { get; internal set; } = Array.Empty<int>();
+
+    /// <summary>The Instant Action presets whose unique contract the gang has taken, each offered no more (<see cref="UniqueContracts"/>).
+    /// Taking one flies it, whatever comes of the sortie. The setter is the store's seam.</summary>
+    public IReadOnlyCollection<int> FlownPresets { get; internal set; } = Array.Empty<int>();
 
     /// <summary>The contract a flight check flies for <see cref="PendingEventSortie"/>, at the moored port's threat floor and
     /// world. The duel flies a duel and the mutiny a patrol. The merchant is a client defence for its fee or a cargo raid on the
@@ -122,7 +133,8 @@ public sealed class Jobs
             DefenceKind.Overland when CareerPorts.BiomeOf(port.Region) is { } ground => (ground.World, ground.StageFor(seed, Tunes, CareerSorties.OverlandStream)),
             _ => (port.World, port.StageFor(seed, Tunes)),
         }) is var (world, stage)
-        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed, world, Generated: stage)
+        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed, world, Generated: stage,
+            OnTheWay: PendingDefenceKind is DefenceKind.Crossing or DefenceKind.Overland ? PendingDefenceKind : null)
         : null;
 
     /// <summary>Whether the active contract can be flown now: a plane can fly and <see cref="CaptainMayFly"/>.</summary>
@@ -135,6 +147,9 @@ public sealed class Jobs
     /// <summary>The most hidden items the board may reveal, <see cref="CareerTunes.RevealAll"/> or
     /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>
     public int RevealCap => Reveals(CareerTunes.RevealAll);
+
+    /// <summary>The most an air race may take as its stake: the cash on hand, never over <see cref="CareerTunes.AirRaceMaxStake"/>.</summary>
+    public int MaxStake => Math.Max(0, Math.Min(_career.Ledger.Cash, Tunes.AirRaceMaxStake));
 
     private CareerTunes Tunes => _career.Tunes;
 
@@ -173,8 +188,14 @@ public sealed class Jobs
             _career.Hands.Sabotage(ActiveContract);
         }
 
-        // B16: the studio's camera plane rides the next contract taken.
-        if (ActiveContract != null && PendingEventSortie == EventSortieKind.CameraPlane)
+        if (ActiveContract?.Preset is { } preset)
+        {
+            FlownPresets = FlownPresets.Append(preset).ToArray();
+        }
+
+        // B16: the studio's camera plane rides the next contract taken. A unique flies as set up and an air race never
+        // reaches the director, so the plane waits for an ordinary one.
+        if (ActiveContract is { Preset: null, Job: not JobType.AirRace } && PendingEventSortie == EventSortieKind.CameraPlane)
         {
             ActiveContract = ActiveContract with { Event = EventSortieKind.CameraPlane };
             ClearEventSortie();
@@ -200,9 +221,22 @@ public sealed class Jobs
         return ActiveContract;
     }
 
+    /// <summary>Puts <paramref name="stake"/> on the active air race, which its settlement takes. False, changing nothing, with no
+    /// air race active or a stake outside 1 to <see cref="MaxStake"/>.</summary>
+    public bool PlaceStake(int stake)
+    {
+        if (ActiveContract is not { Job: JobType.AirRace } race || stake < 1 || stake > MaxStake)
+        {
+            return false;
+        }
+
+        ActiveContract = race with { Stake = stake };
+        return true;
+    }
+
     /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
     /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot and owes nobody. A board
-    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>).</summary>
+    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>), an air race none.</summary>
     public void AbandonContract()
     {
         if (ActiveContract?.Job == JobType.Defence)
@@ -214,12 +248,91 @@ public sealed class Jobs
         {
             ClearEventSortie();
         }
-        else if (ActiveContract != null)
+        else if (ActiveContract is { Job: not JobType.AirRace })
         {
+            // An air race's owner hosts it and employs nobody.
             _career.Standing.Abandon(ActiveContract, Tunes);
         }
 
         ActiveContract = null;
+        LoseUnrescued();
+    }
+
+    /// <summary>Settles <paramref name="contract"/>'s rescues once flown. A won rescue's wingman returns to the roster. Each wingman
+    /// of <paramref name="result"/> who bailed out of a crashed plane and is still on the crew is then down behind the lines.
+    /// Their share <see cref="CareerTunes.RescueOfferChance"/> get a no-fee rescue on the moored board, seeded on <see cref="DownedStream"/>;
+    /// the day's sweep loses the rest. Neither a base defence, an event sortie nor a world offering no rescue downs one. The ids
+    /// downed with a rescue, and those without.</summary>
+    public (List<int> Downed, List<int> Lost) SettleRescues(Contract contract, SortieResult result)
+    {
+        if (contract.Downed is { } rescued && result.PrimaryMet && _career.Hands.Member(rescued) is { } back)
+        {
+            back.Downed = false;
+        }
+
+        var (downed, lost) = (new List<int>(), new List<int>());
+        if (contract.Event != null || contract.Job == JobType.Defence || !CareerSorties.CanFly(contract.Chapter, JobType.Rescue))
+        {
+            return (downed, lost);
+        }
+
+        foreach (var report in result.Planes.Where(r => r is { Bailed: true, Crashed: true, Guest: null, Pilot: not null }))
+        {
+            if (_career.Hands.Member(report.Pilot!.Value) is not { IsPilot: true, Downed: false } member)
+            {
+                continue;
+            }
+
+            member.Downed = true;
+            if (CareerDice.For(_career.Seed, RescueOfferStream, contract.Id, member.Id).Unit(0) >= Tunes.RescueOfferChance)
+            {
+                // No rescue: the day's sweep loses him.
+                Log.Info("core", $"career: {member.Name} (crew {member.Id}) bailed out behind the lines, no rescue offered");
+                lost.Add(member.Id);
+                continue;
+            }
+
+            int day = _career.Day + Tunes.SortieDays;
+            // The moored port's own board, which an ambushed trip's empty one would drop. The id only keeps the offer unique.
+            _career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Board.Post(new Contract(ContractBoard.DownedIdBase - member.Id, JobType.Rescue, contract.Employer, contract.Threat,
+                0, day, day + Tunes.RescueExpiryDays, CareerDice.For(_career.Seed, DownedStream, contract.Id, member.Id).Next(1), contract.Chapter,
+                Generated: contract.Generated, Downed: member.Id));
+            Log.Info("core", $"career: {member.Name} (crew {member.Id}) bailed out behind the lines, a rescue posted until day {day + Tunes.RescueExpiryDays}");
+            downed.Add(member.Id);
+        }
+
+        return (downed, lost);
+    }
+
+    /// <summary>Each downed wingman whose rescue is neither on a board nor taken leaves the crew: never offered, expired, given up or
+    /// failed. A rescue offered more than <see cref="CareerTunes.RescueMaxDays"/> ago is withdrawn first, taken or not.
+    /// The ids lost.</summary>
+    public List<int> LoseUnrescued()
+    {
+        // OfferedOn is the day he went down, so a save holds the deadline with no key of its own.
+        bool Late(Contract? c) => c is { Downed: not null } && _career.Day > c.OfferedOn + Tunes.RescueMaxDays;
+        foreach (var board in _career.Voyage.Ports.Select(p => p.Board))
+        {
+            foreach (var offer in board.Offers.Where(Late).ToList())
+            {
+                board.Accept(offer.Id);
+            }
+        }
+
+        if (Late(ActiveContract))
+        {
+            (ActiveContract, Launch, LaunchLegends) = (null, null, null);
+        }
+
+        var waiting = _career.Voyage.Ports.SelectMany(p => p.Board.Offers).Append(ActiveContract).Select(c => c?.Downed).OfType<int>().ToHashSet();
+        var lost = _career.Hands.Crew.Where(c => c.Downed && !waiting.Contains(c.Id)).Select(c => c.Id).ToList();
+        foreach (int id in lost)
+        {
+            Log.Info("core", $"career: downed wingman crew {id} is not rescued and leaves the crew");
+            _career.Hands.Dismiss(id);
+        }
+
+        return lost;
     }
 
     /// <summary>Saves <paramref name="order"/>'s seats as <see cref="Launch"/>, the order being the active contract's, or

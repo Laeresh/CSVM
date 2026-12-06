@@ -8,11 +8,12 @@ namespace CSVM.Net;
 /// picks under way and which humans are Ready. Once a mission ends it carries the result. The host
 /// sends one to each guest on every change, since the slot differs per guest. Its
 /// <see cref="Extra"/> is how many seats after <see cref="Slot"/> that guest's other players got.
+/// <see cref="GuestActions"/> is a career host's leave for that guest's requests to change its career.
 /// It stays in the lobby, never reaches a session, and is reliable, since each is a whole state.</summary>
 public readonly record struct CoopFlowMessage(
     NetCoopScreen Screen, byte MissionSeq, byte Epoch, byte Slot,
     byte ReadyMask, byte Humans, byte Progress, bool Won,
-    ushort Airframes, int Objectives, int Cash, byte Locals = 1, byte Extra = 0)
+    ushort Airframes, int Objectives, int Cash, byte Locals = 1, byte Extra = 0, bool GuestActions = false)
     : INetMessage<CoopFlowMessage>
 {
     /// <summary>The fixed width of the message, header included.</summary>
@@ -59,7 +60,7 @@ public readonly record struct CoopFlowMessage(
             ? (NetCoopScreen)screen
             : NetCoopScreen.Unknown;
         message = new CoopFlowMessage(known, seq, epoch, slot, ready, humans, progress,
-            (flags & 1) != 0, airframes, objectives, cash, locals, extra);
+            (flags & 1) != 0, airframes, objectives, cash, locals, extra, (flags & 2) != 0);
         return true;
     }
 
@@ -74,7 +75,7 @@ public readonly record struct CoopFlowMessage(
         writer.WriteByte(ReadyMask);
         writer.WriteByte(Humans);
         writer.WriteByte(Progress);
-        writer.WriteByte((byte)(Won ? 1 : 0));
+        writer.WriteByte((byte)((Won ? 1 : 0) | (GuestActions ? 2 : 0)));
         writer.WriteUInt16(Airframes);
         writer.WriteByte(Locals);
         writer.WriteByte(Extra);
@@ -472,7 +473,7 @@ public readonly record struct CoopCareerMessage(byte Epoch, string Json, CoopCar
         byte epoch = reader.ReadByte();
         byte kind = reader.ReadByte();
         string json = reader.ReadString();
-        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Debrief)
+        if (!reader.Valid || reader.Position != reader.Length || kind > (byte)CoopCareerKind.Request)
             return false;
 
         message = new CoopCareerMessage(epoch, json, (CoopCareerKind)kind);

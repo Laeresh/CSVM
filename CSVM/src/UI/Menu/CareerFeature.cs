@@ -37,6 +37,13 @@ public sealed class CareerFeature : IMenuFeature
     // frame, and a read per ask held the blank log near 12 fps (F61). A save, a delete or a close drops them.
     private IReadOnlyList<string>? _careers;
 
+    // The followed snapshot's stamp, which every request carries, so a host whose career has moved on refuses it.
+    private ulong _followed;
+
+    // The host's latest save, which a guest's copy returns to when its refit visit ends, and that visit's picks while open.
+    private string? _hostSave;
+    private List<CareerRequest>? _visit;
+
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
     /// stock guns off <paramref name="stock"/> when it answers, read on first ask and kept; <paramref name="newSeed"/> draws a new
     /// career's seed, the clock's by default. The map's nation polygons, the board's weather table and
@@ -57,12 +64,17 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The career open, or null.</summary>
     public CareerState? Current { get; private set; }
 
-    /// <summary>Whether the open career is a co-op host's, followed on a guest (phase 6 C23). It is never saved here. Every
-    /// action on it is refused.</summary>
+    /// <summary>Whether the open career is a co-op host's, followed on a guest. It is never saved here. Every action on it
+    /// is refused, or sent to the host as a request (<see cref="Relay"/>).</summary>
     public bool Following { get; private set; }
 
     /// <summary>How many saves the open career has had, so a reader can tell a change without comparing the career.</summary>
     public int Saves { get; private set; }
+
+    /// <summary>Where a followed career's Hangar, Market and Crew actions go while its host allows guest actions. Each goes
+    /// to the host as a request (<see cref="CareerCoop.WriteRequest"/>), which <see cref="ApplyGuests"/> applies there. Null
+    /// keeps a followed career read-only. The followed copy itself never changes.</summary>
+    public Action<string>? Relay { get; set; }
 
     /// <summary>The strategic map's nation polygons.</summary>
     public CareerNations Nations => _nations.Value;
@@ -162,10 +174,11 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Closes the open career, which is already saved. The roster it returns to reads the store afresh.</summary>
-    public void Close() => (Current, Following, _careers) = (null, false, null);
+    public void Close() => (Current, Following, _careers, _visit) = (null, false, null, null);
 
     /// <summary>Opens a co-op host's career from its <paramref name="snapshot"/> on a guest, which keeps no career, so
-    /// nothing saves it. False, opening nothing, for text that does not read.</summary>
+    /// nothing saves it. False, opening nothing, for text that does not read. During the guest's refit visit
+    /// (<see cref="OpenRefit"/>) the copy holds still and takes the snapshot when the visit ends.</summary>
     public bool Follow(string snapshot)
     {
         if (CareerStore.Deserialize(snapshot) is not { } state)
@@ -173,8 +186,29 @@ public sealed class CareerFeature : IMenuFeature
             return false;
         }
 
-        (Current, Following) = (state, true);
+        _hostSave = snapshot;
+        if (_visit == null)
+        {
+            (Current, Following, _followed) = (state, true, CareerCoop.Stamp(snapshot));
+        }
+
         return true;
+    }
+
+    /// <summary>Opens a co-op host's sortie draft career as <see cref="Follow"/> does. A guest's refit visit ends first,
+    /// unbooked, since the sortie flies the host's career as it stands.</summary>
+    public bool FollowSortie(string snapshot)
+    {
+        _visit = null;
+        return Follow(snapshot);
+    }
+
+    /// <summary>Opens a refit visit and gives the career as it stands, which SCRAP IT puts back. On a followed career whose
+    /// host allows guest actions the visit fits this copy alone, and BOOK THE WORK sends its picks as one request.</summary>
+    public string? OpenRefit()
+    {
+        _visit = Following && Relay != null ? new() : null;
+        return Snapshot();
     }
 
     /// <summary>Lets one day pass, for a gang with nothing better to do. Refused while raiders close
@@ -224,9 +258,26 @@ public sealed class CareerFeature : IMenuFeature
     public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());
 
     /// <summary>Sets the work of a refit visit to plane <paramref name="plane"/>, which found the career as
-    /// <paramref name="entry"/> (a <see cref="Snapshot"/>), as <see cref="Workshop.QueueRefit"/> rules.</summary>
-    public bool CommitRefit(int plane, string entry) => Change(c =>
-        HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane) && c.Workshop.QueueRefit(plane, before.Planes[plane]) > 0);
+    /// <paramref name="entry"/> (a <see cref="Snapshot"/>), as <see cref="Workshop.QueueRefit"/> rules. A guest's visit sends
+    /// its picks to the host instead, stamped with the copy it opened on. The copy then returns to the host's latest save.</summary>
+    public bool CommitRefit(int plane, string entry)
+    {
+        if (Following && _visit is { Count: > 0 } visit && Relay is { } relay && Current is { Finished: false })
+        {
+            relay(CareerCoop.WriteRequest(Request(nameof(CommitRefit), plane) with { Text = string.Join('\n', visit.Select(CareerCoop.WriteRequest)) }));
+            EndVisit();
+            return true;
+        }
+
+        if (Following)
+        {
+            EndVisit();
+            return false;
+        }
+
+        return Change(c => HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane)
+            && c.Workshop.QueueRefit(plane, before.Planes[plane]) > 0);
+    }
 
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
     public bool Accept(int id) => Change(c => c.Jobs.Accept(id) != null);
@@ -251,19 +302,19 @@ public sealed class CareerFeature : IMenuFeature
     public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Workshop.Repair(index));
 
     /// <summary>Puts plane <paramref name="index"/> in the mechanic's queue, as <see cref="Workshop.QueueRepair"/> rules.</summary>
-    public bool QueueRepair(int index) => Change(c => HasPlane(c, index) && c.Workshop.QueueRepair(index));
+    public bool QueueRepair(int index) => Ask(Request(nameof(QueueRepair), index), c => HasPlane(c, index) && c.Workshop.QueueRepair(index));
 
     /// <summary>Moves plane <paramref name="index"/> one place up the mechanic's queue.</summary>
-    public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.Workshop.MoveRepairUp(index));
+    public bool MoveRepairUp(int index) => Ask(Request(nameof(MoveRepairUp), index), c => HasPlane(c, index) && c.Workshop.MoveRepairUp(index));
 
     /// <summary>Moves plane <paramref name="index"/> to the front of the mechanic's queue.</summary>
-    public bool MoveRepairFirst(int index) => Change(c => HasPlane(c, index) && c.Workshop.MoveRepairFirst(index));
+    public bool MoveRepairFirst(int index) => Ask(Request(nameof(MoveRepairFirst), index), c => HasPlane(c, index) && c.Workshop.MoveRepairFirst(index));
 
     /// <summary>Queues every plane the mechanic's queue takes, as <see cref="Workshop.QueueAllRepairs"/> rules.</summary>
-    public bool QueueAllRepairs() => Change(c => c.Workshop.QueueAllRepairs() > 0);
+    public bool QueueAllRepairs() => Ask(Request(nameof(QueueAllRepairs)), c => c.Workshop.QueueAllRepairs() > 0);
 
     /// <summary>Takes plane <paramref name="index"/> out of the mechanic's queue.</summary>
-    public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.Workshop.UnqueueRepair(index));
+    public bool UnqueueRepair(int index) => Ask(Request(nameof(UnqueueRepair), index), c => HasPlane(c, index) && c.Workshop.UnqueueRepair(index));
 
     /// <summary>Applies the result of the sortie flown for <paramref name="flown"/> and saves at once.
     /// It applies only while <paramref name="flown"/> is still the active contract, which the apply
@@ -296,10 +347,12 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Buys <paramref name="packages"/> packages of <paramref name="line"/> into the hold.</summary>
-    public bool BuyRounds(AmmoLine line, int packages) => Change(c => c.Market.BuyRounds(line, packages));
+    public bool BuyRounds(AmmoLine line, int packages) =>
+        Ask(Request(nameof(BuyRounds), [.. Wire(line), packages]), c => c.Market.BuyRounds(line, packages));
 
     /// <summary>Buys <paramref name="racks"/> racks of <paramref name="weaponId"/> into the hold.</summary>
-    public bool BuyRockets(string weaponId, int racks) => Change(c => c.Market.BuyRockets(weaponId, racks));
+    public bool BuyRockets(string weaponId, int racks) =>
+        Ask(Request(nameof(BuyRockets), racks) with { Text = weaponId }, c => c.Market.BuyRockets(weaponId, racks));
 
     /// <summary>Buys <paramref name="airframe"/> off the market in its <see cref="StockFit"/>, named by its stock type.</summary>
     public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe), StockFit(airframe)) != null);
@@ -308,49 +361,69 @@ public sealed class CareerFeature : IMenuFeature
     public bool BuyUsedPlane(int index) => Change(c => index >= 0 && index < c.Voyage.Shelf.Used.Count
         && c.Voyage.Shelf.Used[index].Airframe is var airframe && c.Market.BuyUsedPlane(index, AirframeLabel(airframe), StockFit(airframe)) != null);
 
+    /// <summary>Buys the broker's deal of roll index <paramref name="index"/>, a plane named by its type.</summary>
+    public bool BuyDeal(int index) => Ask(Request(nameof(BuyDeal), index), c => c.Broker.OpenDeal(index) is { } deal
+        && c.Broker.BuyDeal(index, AirframeLabel(deal.Lot.Plane.Airframe), StockFit(deal.Lot.Plane.Airframe)));
+
+    /// <summary>Places a search request for <paramref name="lot"/> with the broker in port. A plane is never searched for,
+    /// so its offer does not cross to a host.</summary>
+    public bool Search(BrokerLot lot) =>
+        Ask(Request(nameof(Search), [(int)lot.Goods, lot.Count, lot.Calibre, .. Wire(lot.Engine)]) with { Text = lot.Rocket },
+            c => c.Broker.Search(lot));
+
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
-    public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
+    public bool BuyGuns(int calibre, int count) => Ask(Request(nameof(BuyGuns), calibre, count), c => c.Market.BuyGuns(calibre, count));
 
     /// <summary>Buys <paramref name="count"/> of <paramref name="engine"/> into the hold.</summary>
-    public bool BuyEngine(EngineStock engine, int count = 1) => Change(c => c.Market.BuyEngine(engine, count));
+    public bool BuyEngine(EngineStock engine, int count = 1) =>
+        Ask(Request(nameof(BuyEngine), [.. Wire(engine), count]), c => c.Market.BuyEngine(engine, count));
 
     /// <summary>Sells <paramref name="packages"/> packages of <paramref name="line"/> out of the hold, the last a part-package.</summary>
-    public bool SellRounds(AmmoLine line, int packages) => Change(c => c.Market.SellRounds(line, packages));
+    public bool SellRounds(AmmoLine line, int packages) =>
+        Ask(Request(nameof(SellRounds), [.. Wire(line), packages]), c => c.Market.SellRounds(line, packages));
 
     /// <summary>Sells <paramref name="racks"/> racks of <paramref name="weaponId"/> out of the hold, the last a part-rack.</summary>
-    public bool SellRockets(string weaponId, int racks) => Change(c => c.Market.SellRockets(weaponId, racks));
+    public bool SellRockets(string weaponId, int racks) =>
+        Ask(Request(nameof(SellRockets), racks) with { Text = weaponId }, c => c.Market.SellRockets(weaponId, racks));
 
     /// <summary>Sells <paramref name="count"/> loose guns out of the hold.</summary>
-    public bool SellGuns(GunStock guns, int count) => Change(c => c.Market.SellGuns(guns, count));
+    public bool SellGuns(GunStock guns, int count) =>
+        Ask(Request(nameof(SellGuns), [.. Wire(guns), count]), c => c.Market.SellGuns(guns, count));
 
     /// <summary>Sells <paramref name="count"/> loose engines out of the hold.</summary>
-    public bool SellEngine(EngineStock engine, int count = 1) => Change(c => c.Market.SellEngine(engine, count));
+    public bool SellEngine(EngineStock engine, int count = 1) =>
+        Ask(Request(nameof(SellEngine), [.. Wire(engine), count]), c => c.Market.SellEngine(engine, count));
 
     /// <summary>Sells plane <paramref name="index"/>, as <see cref="Market.SellPlane"/> rules.</summary>
     public bool SellPlane(int index) => Change(c => c.Market.SellPlane(index));
 
     /// <summary>Fits <paramref name="engine"/> from the hold to plane <paramref name="plane"/>, null
     /// taking its engine off, as <see cref="Workshop.FitEngine"/> rules.</summary>
-    public bool FitEngine(int plane, EngineStock? engine) => Change(c => HasPlane(c, plane) && c.Workshop.FitEngine(plane, engine));
+    public bool FitEngine(int plane, EngineStock? engine) => Fit(c => HasPlane(c, plane) && c.Workshop.FitEngine(plane, engine),
+        _ => Request(nameof(FitEngine), engine is { } fitted ? [plane, .. Wire(fitted)] : [plane]));
 
     /// <summary>Mounts <paramref name="gun"/> in a slot of plane <paramref name="plane"/>, as <see cref="Workshop.FitGun"/> rules.</summary>
-    public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Change(c => HasPlane(c, plane) && c.Workshop.FitGun(plane, slot, gun, damaged));
+    public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Fit(c => HasPlane(c, plane) && c.Workshop.FitGun(plane, slot, gun, damaged),
+        _ => Request(nameof(FitGun), plane, slot, gun.Calibre ?? -1, gun.Twin ? 1 : 0, damaged ? 1 : 0));
 
     /// <summary>Takes every gun and the engine off plane <paramref name="plane"/> into the hold, as <see cref="Workshop.Strip"/> rules.</summary>
-    public bool StripPlane(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.Strip(plane));
+    public bool StripPlane(int plane) => Ask(Request(nameof(StripPlane), plane), c => HasPlane(c, plane) && c.Workshop.Strip(plane));
 
     /// <summary>Sets a zone's armour presses on plane <paramref name="plane"/>, as <see cref="Workshop.FitArmour"/> rules.</summary>
-    public bool FitArmour(int plane, ArmourZone zone, int presses) => Change(c => HasPlane(c, plane) && c.Workshop.FitArmour(plane, zone, presses));
+    public bool FitArmour(int plane, ArmourZone zone, int presses) => Fit(c => HasPlane(c, plane) && c.Workshop.FitArmour(plane, zone, presses),
+        _ => Request(nameof(FitArmour), plane, (int)zone, presses));
 
     /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="Workshop.FitHardpoints"/> rules.</summary>
-    public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.Workshop.FitHardpoints(plane, wing, count));
+    public bool FitHardpoints(int plane, int wing, int count) => Fit(c => HasPlane(c, plane) && c.Workshop.FitHardpoints(plane, wing, count),
+        _ => Request(nameof(FitHardpoints), plane, wing, count));
 
     /// <summary>Renames plane <paramref name="plane"/>, as <see cref="Workshop.RenamePlane"/> rules.</summary>
-    public bool RenamePlane(int plane, string name) => Change(c => c.Workshop.RenamePlane(plane, name));
+    public bool RenamePlane(int plane, string name) => Fit(c => c.Workshop.RenamePlane(plane, name), _ => Request(nameof(RenamePlane), plane) with { Text = name });
 
     /// <summary>Repaints plane <paramref name="plane"/> through <paramref name="paint"/>, which answers whether it changed the
-    /// build; the plane then flies that paint, not its shipped skins. Paint is free and takes no work hours.</summary>
-    public bool Repaint(int plane, Func<Flight.Hangar.CustomPlaneDef, bool> paint) => Change(c =>
+    /// build; the plane then flies that paint, not its shipped skins. Paint is free and takes no work hours. A host hears a
+    /// guest's as the paint it left.</summary>
+    public bool Repaint(int plane, Func<CustomPlaneDef, bool> paint) => Fit(c =>
     {
         ArgumentNullException.ThrowIfNull(paint);
         if (!HasPlane(c, plane) || !paint(c.Planes[plane].Build))
@@ -360,10 +433,10 @@ public sealed class CareerFeature : IMenuFeature
 
         c.Planes[plane].ShippedSkins = false;
         return true;
-    });
+    }, c => Request(nameof(Repaint), [plane, .. Wire(c.Planes[plane].Build)]));
 
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
-    public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane));
+    public bool PaintGang(int plane) => Fit(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane), _ => Request(nameof(PaintGang), plane));
 
     /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
     /// as <see cref="Spoils.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
@@ -374,10 +447,10 @@ public sealed class CareerFeature : IMenuFeature
     public void EndSalvage() => Change(c => c.Spoils.EndSalvage());
 
     /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
-    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
+    public bool SellCargo(GoodsKind kind, int count) => Ask(Request(nameof(SellCargo), (int)kind, count), c => c.Market.SellCargo(kind, count));
 
     /// <summary>Buys <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.BuyCargo"/> rules.</summary>
-    public bool BuyCargo(GoodsKind kind, int count) => Change(c => c.Market.BuyCargo(kind, count));
+    public bool BuyCargo(GoodsKind kind, int count) => Ask(Request(nameof(BuyCargo), (int)kind, count), c => c.Market.BuyCargo(kind, count));
 
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
     public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
@@ -390,19 +463,19 @@ public sealed class CareerFeature : IMenuFeature
     public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.Spoils.KeepFoundPlane(found, sell));
 
     /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="Spoils.RansomCaptive"/> rules.</summary>
-    public bool RansomCaptive(int index) => Change(c => c.Spoils.RansomCaptive(index));
+    public bool RansomCaptive(int index) => Ask(Request(nameof(RansomCaptive), index), c => c.Spoils.RansomCaptive(index));
 
     /// <summary>Enlists captive <paramref name="index"/>, as <see cref="Spoils.RecruitCaptive"/> rules.</summary>
-    public bool RecruitCaptive(int index) => Change(c => c.Spoils.RecruitCaptive(index) != null);
+    public bool RecruitCaptive(int index) => Ask(Request(nameof(RecruitCaptive), index), c => c.Spoils.RecruitCaptive(index) != null);
 
     /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
-    public bool ReleaseCaptive(int index) => Change(c => c.Spoils.ReleaseCaptive(index));
+    public bool ReleaseCaptive(int index) => Ask(Request(nameof(ReleaseCaptive), index), c => c.Spoils.ReleaseCaptive(index));
 
     /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="Jobs.AnswerEvent"/> rules.</summary>
     public bool AnswerEvent(int choice) => Change(c => c.Jobs.AnswerEvent(choice) != null);
 
     /// <summary>Signs <paramref name="mode"/> as the Articles, as <see cref="Hands.SetArticles"/> rules.</summary>
-    public bool SetArticles(ArticlesMode mode) => Change(c =>
+    public bool SetArticles(ArticlesMode mode) => Ask(Request(nameof(SetArticles), (int)mode), c =>
     {
         c.Hands.SetArticles(mode);
         return true;
@@ -415,15 +488,17 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The stock loadout of <paramref name="airframe"/>, which a starting, found or bought plane wears; null without stock loadouts.</summary>
     public LoadoutDef? StockFit(int airframe) => _stock.Value?.ForModel(StockAirframes.Node(airframe));
 
-    /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="Hands.Hire"/> rules.</summary>
-    public bool Hire(CrewMember candidate) => Change(c => c.Hands.Hire(candidate) != null);
+    /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="Hands.Hire"/> rules. A host
+    /// hears it as the candidate's place in the pool.</summary>
+    public bool Hire(CrewMember candidate) =>
+        Ask(Request(nameof(Hire), Current?.Voyage.Recruits.Candidates.ToList().IndexOf(candidate) ?? -1), c => c.Hands.Hire(candidate) != null);
 
     /// <summary>Dismisses crew member <paramref name="id"/>; the captain is refused.</summary>
-    public bool Fire(int id) => Change(c => c.Hands.Dismiss(id));
+    public bool Fire(int id) => Ask(Request(nameof(Fire), id), c => c.Hands.Dismiss(id));
 
     /// <summary>Spends pilot <paramref name="id"/>'s experience on one point of <paramref name="skill"/>,
     /// as <see cref="Hands.RaiseSkill"/> rules.</summary>
-    public bool RaiseSkill(int id, PilotSkill skill) => Change(c => c.Hands.RaiseSkill(id, skill));
+    public bool RaiseSkill(int id, PilotSkill skill) => Ask(Request(nameof(RaiseSkill), id, (int)skill), c => c.Hands.RaiseSkill(id, skill));
 
     /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
     /// without stock loadouts.</summary>
@@ -484,9 +559,16 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Drops the saved launch of a sortie whose world failed to build, so it never counts as flown.</summary>
     public void DropLaunch() => Change(c => c.Jobs.DropLaunch());
 
-    /// <summary>Puts the open career back as <paramref name="snapshot"/> held it, and saves it.</summary>
+    /// <summary>Puts the open career back as <paramref name="snapshot"/> held it, and saves it. A followed copy returns to
+    /// the host's latest save instead, which ends a guest's refit visit.</summary>
     public void Restore(string snapshot)
     {
+        if (Following)
+        {
+            EndVisit();
+            return;
+        }
+
         Current = CareerStore.Deserialize(snapshot) ?? Current;
         Save();
     }
@@ -496,10 +578,224 @@ public sealed class CareerFeature : IMenuFeature
     {
     }
 
+    /// <summary>Applies each co-op guest's request in <paramref name="requests"/> (<see cref="CareerCoop.WriteRequest"/>) as
+    /// this career's own press of that action does, its refusals included. The door hands over only guests' with leave
+    /// (<see cref="CoopHostFlow.GuestActs"/>). One stamped on a copy older than this career (<see cref="CareerCoop.Stamp"/>)
+    /// is refused: its indices may name other planes, recruits or captives. How many changed the career.</summary>
+    public int ApplyGuests(IEnumerable<string> requests)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        return requests.Count(json => !Following && Snapshot() is { } now
+            && CareerCoop.ReadRequest(json) is { } request && request.Stamp == CareerCoop.Stamp(now) && Apply(request));
+    }
+
     private static bool HasPlane(CareerState state, int plane) => plane >= 0 && plane < state.Planes.Count;
 
+    // Each flattened stock type has one writer here and one reader below, so the argument order lives in one place.
+    private static int[] Wire(AmmoLine line) => new[] { line.Calibre, (int)line.Kind };
+
+    private static int[] Wire(GunStock guns) => new[] { guns.Calibre, guns.Damaged ? 1 : 0 };
+
+    private static int[] Wire(EngineStock engine) => new[] { engine.Size, engine.Id, engine.Damaged ? 1 : 0 };
+
+    // A build's paint: the pattern, the three colours, their shades and the nose, tail and wing decals.
+    private static int[] Wire(CustomPlaneDef build) =>
+        [build.PaintPattern, .. build.PaintColours, .. build.PaintShades, build.NoseDecal, build.TailDecal, build.WingDecal];
+
+    // The paint Wire wrote, from a, onto a build. A pattern the airframe may not wear, or a decal off the sheet, is refused;
+    // colours and shades are held to their tables.
+    private static bool Paint(CustomPlaneDef build, IReadOnlyList<int> a, int at)
+    {
+        const int slots = HangarPaintTables.Slots;
+        if (at + 1 + (3 * slots) > a.Count || (a[at] != build.PaintPattern && !HangarFeature.WearablePatterns(build.Airframe).Contains(a[at]))
+            || Enumerable.Range(at + 1 + (2 * slots), slots).Any(k => a[k] != CustomPlaneDef.KeepDecal && (a[k] < 0 || a[k] >= HangarPaintTables.DecalCount)))
+        {
+            return false;
+        }
+
+        build.PaintPattern = a[at];
+        for (int slot = 0; slot < slots; slot++)
+        {
+            build.SetPaintColour(slot, a[at + 1 + slot]);
+            HangarFeature.SetShade(build, slot, a[at + 1 + slots + slot]);
+        }
+
+        (build.NoseDecal, build.TailDecal, build.WingDecal) = (a[at + 1 + (2 * slots)], a[at + 2 + (2 * slots)], a[at + 3 + (2 * slots)]);
+        return true;
+    }
+
+    private static AmmoLine? Ammo(IReadOnlyList<int> a, int at) =>
+        Calibre(a, at) && Enum.IsDefined((AmmoKind)a[at + 1]) ? new AmmoLine(a[at], (AmmoKind)a[at + 1]) : null;
+
+    private static GunStock? Guns(IReadOnlyList<int> a, int at) =>
+        Calibre(a, at) && Flag(a, at + 1) ? new GunStock(a[at], a[at + 1] == 1) : null;
+
+    private static EngineStock? Engine(IReadOnlyList<int> a, int at) =>
+        at + 2 < a.Count && a[at] >= 0 && a[at] < EngineStock.Sizes && a[at + 1] >= 0 && a[at + 1] < HangarEconomy.EngineCostOffsets.Length
+        && Flag(a, at + 2) ? new EngineStock(a[at], a[at + 1], a[at + 2] == 1) : null;
+
+    private static bool Calibre(IReadOnlyList<int> a, int at) => at + 1 < a.Count && a[at] >= 0 && a[at] < HangarEconomy.GunTable.Length;
+
+    private static bool Flag(IReadOnlyList<int> a, int at) => at < a.Count && a[at] is 0 or 1;
+
+    private CareerRequest Request(string verb, params int[] args) => new(verb, args, Stamp: _followed);
+
+    // A guest's request names one of the actions Ask sends, with the arguments that action wrote. Every value off the wire
+    // is checked here first; the catch only backstops a rule that throws on a value these checks let through.
+    private bool Apply(CareerRequest request)
+    {
+        var a = request.Args;
+        int Arg(int i) => i < a.Count ? a[i] : -1;
+        try
+        {
+            return request.Verb switch
+            {
+                nameof(QueueRepair) => QueueRepair(Arg(0)),
+                nameof(MoveRepairUp) => MoveRepairUp(Arg(0)),
+                nameof(MoveRepairFirst) => MoveRepairFirst(Arg(0)),
+                nameof(QueueAllRepairs) => QueueAllRepairs(),
+                nameof(UnqueueRepair) => UnqueueRepair(Arg(0)),
+                nameof(StripPlane) => StripPlane(Arg(0)),
+                nameof(BuyRounds) => Ammo(a, 0) is { } bought && BuyRounds(bought, Arg(2)),
+                nameof(SellRounds) => Ammo(a, 0) is { } sold && SellRounds(sold, Arg(2)),
+                nameof(BuyRockets) => request.Text is { } rocket && BuyRockets(rocket, Arg(0)),
+                nameof(SellRockets) => request.Text is { } rack && SellRockets(rack, Arg(0)),
+                nameof(BuyGuns) => Calibre(a, 0) && BuyGuns(Arg(0), Arg(1)),
+                nameof(SellGuns) => Guns(a, 0) is { } guns && SellGuns(guns, Arg(2)),
+                nameof(BuyEngine) => Engine(a, 0) is { } engine && BuyEngine(engine, Arg(3)),
+                nameof(SellEngine) => Engine(a, 0) is { } spare && SellEngine(spare, Arg(3)),
+                nameof(BuyCargo) => Enum.IsDefined((GoodsKind)Arg(0)) && BuyCargo((GoodsKind)Arg(0), Arg(1)),
+                nameof(SellCargo) => Enum.IsDefined((GoodsKind)Arg(0)) && SellCargo((GoodsKind)Arg(0), Arg(1)),
+                nameof(BuyDeal) => BuyDeal(Arg(0)),
+                nameof(Search) => Enum.IsDefined((BrokerGoods)Arg(0)) && Calibre(a, 2) && Engine(a, 3) is { } sought
+                    && Search(new BrokerLot((BrokerGoods)Arg(0), Arg(1), Arg(2), sought, request.Text)),
+                nameof(Hire) => Current?.Voyage.Recruits.Candidates.ElementAtOrDefault(Arg(0)) is { } candidate && Hire(candidate),
+                nameof(Fire) => Fire(Arg(0)),
+                nameof(RaiseSkill) => Enum.IsDefined((PilotSkill)Arg(1)) && RaiseSkill(Arg(0), (PilotSkill)Arg(1)),
+                nameof(SetArticles) => Enum.IsDefined((ArticlesMode)Arg(0)) && SetArticles((ArticlesMode)Arg(0)),
+                nameof(RansomCaptive) => RansomCaptive(Arg(0)),
+                nameof(RecruitCaptive) => RecruitCaptive(Arg(0)),
+                nameof(ReleaseCaptive) => ReleaseCaptive(Arg(0)),
+                nameof(CommitRefit) => Refit(Arg(0), request.Text),
+                _ => false,
+            };
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // No garbled request may throw out of the host's frame.
+            return false;
+        }
+    }
+
+    // A guest's refit visit: its picks replayed in order on the visited plane, then booked as the host's own BOOK THE WORK
+    // is. One refused pick, or one that throws, puts the career back as the visit found it.
+    private bool Refit(int plane, string? picks)
+    {
+        if (picks == null || Snapshot() is not { } entry)
+        {
+            return false;
+        }
+
+        bool fitted;
+        try
+        {
+            fitted = picks.Split('\n').All(line => CareerCoop.ReadRequest(line) is { Args: [var on, ..] } pick && on == plane && Pick(pick));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            fitted = false;
+        }
+
+        if (!fitted)
+        {
+            Restore(entry);
+            return false;
+        }
+
+        // A visit of paint or a name alone books no hours, as at the host's own table.
+        _ = CommitRefit(plane, entry);
+        return true;
+    }
+
+    // One pick of a guest's refit visit, through the action of its name; Wire's flattenings are read back as Apply reads them.
+    // A wing is 0 or 1, and a name holds only what the name box takes.
+    private bool Pick(CareerRequest pick)
+    {
+        var a = pick.Args;
+        int Arg(int i) => i < a.Count ? a[i] : -1;
+        return pick.Verb switch
+        {
+            nameof(FitEngine) => a.Count == 1 ? FitEngine(Arg(0), null) : Engine(a, 1) is { } engine && FitEngine(Arg(0), engine),
+            nameof(FitGun) => Flag(a, 3) && Flag(a, 4) && (Arg(2) == -1 || Calibre(a, 2))
+                && FitGun(Arg(0), Arg(1), new GunChoice(Arg(2) == -1 ? null : Arg(2), a[3] == 1), a[4] == 1),
+            nameof(FitArmour) => Enum.IsDefined((ArmourZone)Arg(1)) && FitArmour(Arg(0), (ArmourZone)Arg(1), Arg(2)),
+            nameof(FitHardpoints) => Flag(a, 1) && FitHardpoints(Arg(0), Arg(1), Arg(2)),
+            nameof(RenamePlane) => pick.Text is { } name && name.All(HangarFeature.AcceptsNameChar) && RenamePlane(Arg(0), name),
+            nameof(Repaint) => Repaint(Arg(0), b => Paint(b, a, 1)),
+            nameof(PaintGang) => PaintGang(Arg(0)),
+            _ => false,
+        };
+    }
+
+    // A refit pick. A guest's visit fits its own copy, each pick kept for the host, which books them as one request at
+    // BOOK THE WORK (CommitRefit). A followed copy without a visit refuses it.
+    private bool Fit(Func<CareerState, bool> action, Func<CareerState, CareerRequest> request)
+    {
+        if (!Following)
+        {
+            return Change(action);
+        }
+
+        if (_visit is not { } visit || Relay == null || Current is not { Finished: false } state || !action(state))
+        {
+            return false;
+        }
+
+        // A name or a paint pick stands for the whole of it, so a run of them keeps the last.
+        var pick = request(state);
+        if (visit.Count > 0 && visit[^1].Verb == pick.Verb && pick.Verb is nameof(RenamePlane) or nameof(Repaint))
+        {
+            visit[^1] = pick;
+        }
+        else
+        {
+            visit.Add(pick);
+        }
+
+        Save();
+        return true;
+    }
+
+    // Ends a guest's open refit visit, the copy back on the host's latest save. With none open the copy is already the host's.
+    private void EndVisit()
+    {
+        if (_visit == null)
+        {
+            return;
+        }
+
+        _visit = null;
+        if (_hostSave != null)
+        {
+            _ = Follow(_hostSave);
+        }
+    }
+
+    // A followed career's action goes to its host as a request while the host allows guest actions. Otherwise it changes
+    // this career as Change rules.
+    private bool Ask(CareerRequest request, Func<CareerState, bool> action)
+    {
+        if (Following && Relay is { } relay && Current is { Finished: false })
+        {
+            relay(CareerCoop.WriteRequest(request));
+            return true;
+        }
+
+        return Change(action);
+    }
+
     // Every page action passes here, so a finished career refuses them all in one place (Over). So does a co-op guest's
-    // copy of its host's, which it only browses (G68).
+    // copy of its host's, which it only browses.
     private bool Change(Func<CareerState, bool> action)
     {
         if (Current is not { Finished: false } || Following || !action(Current))

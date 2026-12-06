@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Net;
 using CSVM.Session.Campaign;
+using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
 
@@ -14,6 +16,9 @@ namespace CSVM.UI.Menu;
 /// </summary>
 public sealed class CoopHostFlow
 {
+    /// <summary>The most callsigns a host keeps leave for; giving one more drops the longest given.</summary>
+    public const int MaxGuestsActing = 32;
+
     private readonly Dictionary<int, Told> _told = new();
     private CoopHangarMessage[] _hangar = Array.Empty<CoopHangarMessage>();
     private int[] _seatPlanes = Array.Empty<int>();
@@ -30,6 +35,9 @@ public sealed class CoopHostFlow
     // The last film's ordinal, which the next one counts on from.
     private byte _filmOrdinal;
 
+    // The callsigns with a career host's leave, oldest given first, read from Options on the first ask.
+    private List<string>? _acting;
+
     /// <summary>The board this co-op host last named to its guests.</summary>
     public NetCoopScreen Screen { get; private set; } = NetCoopScreen.Cabin;
 
@@ -37,11 +45,17 @@ public sealed class CoopHostFlow
     /// </summary>
     public CoopFilmMessage? FilmShown { get; private set; }
 
+    /// <summary>Where a career host's leave for each guest (<see cref="GuestActs"/>) is kept by callsign
+    /// (<see cref="OptionsDef.NetGuestsActing"/>), so a returning player keeps it. Null keeps it for this run alone.</summary>
+    public Func<OptionsStore>? Options { get; set; }
+
     internal byte MissionSeq => _seq;
 
     internal byte Progress => _progress;
 
     internal ushort Airframes => _airframes;
+
+    private List<string> Acting => _acting ??= (Options?.Invoke().Load().NetGuestsActing ?? Array.Empty<string>()).TakeLast(MaxGuestsActing).ToList();
 
     /// <summary>The shared result a co-op host's debrief shows, named to every guest with the
     /// board. It says whether the mission was won, its objectives met as a mask, and its cash.
@@ -68,6 +82,35 @@ public sealed class CoopHostFlow
     /// <see cref="CoopPlanePool.Stock"/> for a seat it names nothing for.</summary>
     public int PlaneOf(int seat) =>
         seat >= 0 && seat < _seatPlanes.Length && _seatPlanes[seat] < _hangar.Length ? _seatPlanes[seat] : CoopPlanePool.Stock;
+
+    /// <summary>Whether a career host lets the guest who goes by <paramref name="name"/> press its Hangar, Market and Crew
+    /// tabs, the refit included, as it does. That guest's flow carries it, and the host applies its requests only while it
+    /// holds. A name never given leave, and a blank one, has none.</summary>
+    public bool GuestActs(string name) => !string.IsNullOrWhiteSpace(name) && Acting.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gives the guest who goes by <paramref name="name"/> leave, or takes it back, and saves the change to
+    /// <see cref="Options"/>. A blank name is refused. Only the <see cref="MaxGuestsActing"/> latest given are kept.</summary>
+    public void SetGuestActs(string name, bool acts)
+    {
+        if (string.IsNullOrWhiteSpace(name) || GuestActs(name) == acts)
+        {
+            return;
+        }
+
+        Acting.RemoveAll(n => string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (acts)
+        {
+            Acting.Add(name.Trim());
+            Acting.RemoveRange(0, Math.Max(0, Acting.Count - MaxGuestsActing));
+        }
+
+        if (Options?.Invoke() is { } store)
+        {
+            var saved = store.Load();
+            saved.NetGuestsActing = Acting.ToArray();
+            store.Save(saved);
+        }
+    }
 
     /// <summary>Hangar plane <paramref name="index"/> as the guests hear it, or null past the hangar.
     /// </summary>
@@ -112,9 +155,10 @@ public sealed class CoopHostFlow
 
     // Each guest's flow differs only in its own player number and its seat count; one goes out
     // whenever it changed. A guest's seats follow one another from its number. The hangar words and
-    // the player list go first, so a guest opening its campaign on the flow already holds them.
+    // the player list go first, so a guest opening its campaign on the flow already holds them. A guest's leave goes by the
+    // callsign its door names for the peer, the one its requests are filtered by.
     internal void Send(NetLobby wire, IReadOnlyList<(int Peer, int Seats)> seated, int localPlayers, byte round,
-        Func<int, int, bool> readyNow, IReadOnlyList<string> names)
+        Func<int, int, bool> readyNow, IReadOnlyList<string> names, Func<int, string> callsign)
     {
         foreach (var (peer, _) in seated)
         {
@@ -142,7 +186,7 @@ public sealed class CoopHostFlow
         {
             var flow = new CoopFlowMessage(Screen, _seq, round, (byte)Math.Min(slot, byte.MaxValue), mask, humans,
                 _progress, _won, _airframes, _bySlot is { } kills ? kills.GetValueOrDefault(slot) : _objectives, _cash, (byte)Math.Min(localPlayers, byte.MaxValue),
-                (byte)Math.Clamp(seats - 1, 0, byte.MaxValue));
+                (byte)Math.Clamp(seats - 1, 0, byte.MaxValue), GuestActs(callsign(peer)));
             slot += seats;
             var told = TellingTo(peer);
             if (told.Flow == flow)

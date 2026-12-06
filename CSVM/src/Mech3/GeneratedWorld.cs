@@ -31,6 +31,9 @@ public static class GeneratedWorld
     /// <summary>The stage spec's suffix asking for a biome's <see cref="BiomeProfile.Coast"/> layout.</summary>
     public const string CoastSuffix = "-coast";
 
+    /// <summary>The unbuilt node that holds the chapter's own objects a generated world does not place (<see cref="DropChapterObjects"/>).</summary>
+    public const string UnbuiltNode = "generated_unbuilt";
+
     /// <summary>The <see cref="Landmark.Kind"/> of an active volcano, whose position is its vent.</summary>
     public const string VolcanoKind = "volcano";
 
@@ -209,10 +212,11 @@ public static class GeneratedWorld
     /// solve for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
     /// along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads that chapter's world
     /// through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules.
-    /// <paramref name="debugModels"/> stands a row of generated models at the first pad, for <c>--debug-models</c>.
-    /// ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    /// <paramref name="debugModels"/> stands a row of generated models at the first pad, for <c>--debug-models</c>. Only
+    /// <paramref name="placed"/> chapter objects are built (<see cref="DropChapterObjects"/>). ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
-        Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null)
+        Func<string, GameZ?>? chapters = null, SavedGrid? saved = null, IReadOnlyList<string>? debugModels = null,
+        IEnumerable<string>? placed = null)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -366,6 +370,7 @@ public static class GeneratedWorld
             }
         }
 
+        int unbuilt = DropChapterObjects(gamez, world, placed);
         var flat = new List<int>();
         var seen = new HashSet<int>();
         foreach (var cell in cells)
@@ -399,7 +404,7 @@ public static class GeneratedWorld
         {
             Log.Info("world", $"generated world: {(coast ? "sea along -z" : layout)}, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {profile.Surf.RingMetres:0} m" : "none, the chapter draws none")}{(shallows >= 0 ? $"; lagoon shallows in {gamez.Materials[shallows].TextureName} material {shallows}" : "")}");
         }
-        Log.Info("world", $"generated world: {profile.Biome}{(coast ? CoastSuffix : "")} seed={seed} over {profile.Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
+        Log.Info("world", $"generated world: {profile.Biome}{(coast ? CoastSuffix : "")} seed={seed} over {profile.Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} chapter objects unbuilt={unbuilt} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
     }
 
@@ -860,6 +865,30 @@ public static class GeneratedWorld
     {
         var image = new Image();
         return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
+    }
+
+    /// <summary>The chapter's own objects off its partition: <paramref name="world"/>'s children with geometry the build does not skip.</summary>
+    internal static List<int> ChapterObjects(GameZ gamez, GameZNode world) =>
+        world.Children.Where(c => HasGeometry(gamez, c) && !WorldBuilder.SkipWorldNode(gamez.Nodes[c])).ToList();
+
+    /// <summary>Moves every subtree with geometry that <paramref name="placed"/> does not name (any case) from
+    /// <paramref name="world"/>'s children to an inactive <see cref="UnbuiltNode"/>, and returns how many. Those are the chapter's
+    /// own zeppelins, ships, trucks and flag bases, which stand on its ground and not this one. The sky and routes stay.</summary>
+    internal static int DropChapterObjects(GameZ gamez, GameZNode world, IEnumerable<string>? placed)
+    {
+        var keep = new HashSet<string>(placed ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var dropped = ChapterObjects(gamez, world).Where(c => !keep.Contains(gamez.Nodes[c].Name)).ToList();
+        if (dropped.Count == 0)
+        {
+            return 0;
+        }
+        world.Children.RemoveAll(dropped.Contains);
+        // Still a child of something, so none reads as a library root an animation calls up by name (GameZ.IsLibraryRoot).
+        var holder = new GameZNode { Kind = "Object3d", Name = UnbuiltNode, Active = false, Index = gamez.Nodes.Count, Appended = true };
+        holder.Children.AddRange(dropped);
+        gamez.Nodes.Add(holder);
+        gamez.TablesGrew();
+        return dropped.Count;
     }
 
     // The borrowed chapter's ground textures, each answered by the biome's own (data/generated_ground). Then the biome's

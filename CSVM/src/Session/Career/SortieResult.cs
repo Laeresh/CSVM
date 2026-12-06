@@ -120,6 +120,12 @@ public sealed class SortieResult
     /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="CareerTunes.SmugglePay"/>).</summary>
     public int Alerts { get; init; }
 
+    /// <summary>The sortie's waypoints, and how many of them the gang reached. An exhibition is paid by their share
+    /// (<see cref="CareerTunes.ExhibitionPay"/>).</summary>
+    public int Zones { get; init; }
+
+    public int ZonesFlown { get; init; }
+
     /// <summary>Whether the sortie flew the contract's rolled weather, which adds its share to the fee.</summary>
     public bool WeatherFlown { get; init; }
 
@@ -164,6 +170,9 @@ public sealed class SortieResult
     /// <summary>The <c>CALLBACK</c> code (965 to 967) of the airframe a Legends mission swapped the captain into, null for none.
     /// The captain's gang plane reports what it took up to the swap.</summary>
     public int? Swap { get; init; }
+
+    /// <summary>An air race's finishing place for the captain, 1 for first, 0 for no finish, a crash or a quit.</summary>
+    public int RacePlace { get; init; }
 }
 
 /// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.
@@ -201,8 +210,17 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     /// <summary>What became of each deserter of a mutiny fight (B16): killed or jailed when downed, escaped when still up.</summary>
     public IReadOnlyList<TraitorOutcome> Deserters { get; init; } = Array.Empty<TraitorOutcome>();
 
+    /// <summary>The crew ids of the wingmen down behind the lines after this sortie, each with a rescue on the board.</summary>
+    public IReadOnlyList<int> Downed { get; init; } = Array.Empty<int>();
+
+    /// <summary>The crew ids of the wingmen who bailed out behind the lines with no rescue offered, gone from the crew.</summary>
+    public IReadOnlyList<int> Lost { get; init; } = Array.Empty<int>();
+
     /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
     public int StudioPay { get; init; }
+
+    /// <summary>The cash an air race took as its stake; its purse is <see cref="Fee"/>.</summary>
+    public int Stake { get; init; }
 
     /// <summary>C23: each faction's standing moved by the sortie, by faction id, the double-cross's loss included.</summary>
     public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();

@@ -61,6 +61,10 @@ public sealed class ZeppelinMotion
 
     public Vector3 Position { get; private set; }
 
+    /// <summary>Metres every node of whichever net the hull flies stands raised by, 0 for the authored heights. It rides the motion,
+    /// not a net, so a re-net keeps it and no follower is rebuilt.</summary>
+    public float Lift { get; set; }
+
     /// <summary>Heading, radians, mission-data convention (0 = −Z; the node's Y rotation).</summary>
     public float YawRad { get; private set; }
 
@@ -158,8 +162,8 @@ public sealed class ZeppelinMotion
         }
         // No heading: the nose-aligned edge pick is the aeroplane AI's rule (FUN_00431e40), and a
         // zeppelin is not a vehicle in the original at all. It keeps the nearest-node seat.
-        Follower.Update(Position);
-        var to = Follower.CurrentTarget - Position;
+        Follower.Update(Position - (Vector3.Up * Lift));
+        var to = Target() - Position;
         var flat = new Vector2(to.X, to.Z);
         // ⚠ The glide keeps running once the follower reports the hold: dropping it there froze
         // the hull on the 30 m sphere instead of settling it on the node. A follower still on its
@@ -204,7 +208,7 @@ public sealed class ZeppelinMotion
     private void Dock(Vector3 toNode, float dt)
     {
         float keep = Mathf.Exp(-DockDecayPerS * dt);
-        var leg = Follower.CurrentTarget - (Follower.LegStart ?? Position);
+        var leg = Follower.CurrentTarget - (Follower.LegStart ?? (Position - (Vector3.Up * Lift)));
         if (new Vector2(leg.X, leg.Z).LengthSquared() > 1f)
         {
             float bearing = Mathf.Atan2(-leg.X, -leg.Z);
@@ -216,12 +220,15 @@ public sealed class ZeppelinMotion
         // hull outside the speed factor, which is the only reason a parked airship reads level at
         // all. The station-keep law's own ask for level is inert once the throttle is cut.
         PitchRad = Mathf.Wrap(PitchRad, -Mathf.Pi, Mathf.Pi) * keep;
-        Position = Follower.CurrentTarget - (toNode * keep);
+        Position = Target() - (toNode * keep);
         _yawRate = 0f;
         _pitchRate = 0f;
         Speed = Mathf.MoveToward(Speed, 0f, EffectiveMaxAccel * dt);
         Position += Forward * (Speed * dt);
     }
+
+    // The follower's target node, raised by Lift.
+    private Vector3 Target() => Follower.CurrentTarget + (Vector3.Up * Lift);
 
     // What the throttle asks for this step: the engine-scaled maximum, or the stop-point ramp
     // when the node ahead halts. The range measured is ALONG the facing, not the straight-line
