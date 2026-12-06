@@ -754,7 +754,7 @@ finite effect-template pool (`CSVM/data/effect_pools.json`): the pool is one cop
 than one per call, so a pool shorter than the concurrency a mission authors hands a live effect's
 copy to a later call and the running effect moves to the new site.
 
-CSVM's guard (`AnimRuntime`'s `CallAnimation` arm, `!IsLive(target, startAnchor) || movedAway`) is
+CSVM's guard (`AnimRuntime`'s `CallAnimation` arm, `!IsRunning(target, startAnchor) || movedAway`) is
 keyed on `(def, anchor)`, which is the pair the original deliberately leaves out. That makes ours
 more permissive across anchors and never stricter, so it can drop a call only when the callee is
 already live on that same anchor.
@@ -770,8 +770,9 @@ behind the acceptance), no position write and no network message (`FUN_005256e0`
 `landings.zrd` rows, the ladder and the start lists reach the same `FUN_004edda0`. So a wake onto a
 definition in state 2 or 6 leaves the running instance exactly as it was, its clock included.
 
-`AnimRuntime.PlayMissionTrigger` refuses the same way: a placed `(def, anchor)` with a live instance
-is skipped before its `RESET_STATE`, and the call reports it as not started. A placeless definition
+`AnimRuntime.PlayMissionTrigger` refuses the same way: a placed `(def, anchor)` with a live instance,
+or one held open on a waited callee ("Stopping a caller"), is skipped before its `RESET_STATE`,
+and the call reports it as not started. A placeless definition
 keeps its restart, because the original's equivalent is a template rooted outside the world, which
 takes the bit-set clone above, and CSVM holds one instance per anchor. The shipped case is CM19
 (C4/M04): `OBJECTIVE74` wakes `launch_warhawk` 4.8 s into `OBJECTIVE73`'s 11.93 s hook ride, and
@@ -1042,6 +1043,20 @@ stops its callees as the original's would. The check at `004eba0e` reads only th
 own entry, so the parked caller ends, and runs its teardown, once its waited callees have ended,
 whatever its other callees still run. ⚠ `ANIM_STATE` still reads that caller as `EXECUTED`
 3 where the original reads `RUNNING` 2.
+
+The start gate reads the held caller as running. The waited event writes its sequence slot's state
+byte to 1 (`004eba08`) and returns it at `004eba4b`, so the end walk at `004ecf74`-`004ecf7e` finds
+a slot in state 0 or 1, clears its end flag and never reaches `FUN_004ebbb0` at `004ecf95`. The
+record stays at `+0xa0` = 2, which `FUN_004ed8c0` refuses (`004ed8fb`). `AnimRuntime` counts a
+parked caller as running for the `CALL_ANIMATION` guard and the mission-trigger refusal alike, and
+a restart that does go through (`Play`, or a call whose site moved) drops the parked entry unended,
+as it replaces a live instance, so the old run's end cannot switch off the new run's lights and
+sounds. The shipped calls that meet a parked caller are the zeppelin engines' damage stages:
+`destroy_*eng*`'s `DAMAGE_SEQUENCE` calls the band's `damage1`..`damage3` on every hit, and each
+stage waits on its looping `sputter_*` callee, so a second hit in the same band is refused. No
+`WAKE_ANIM` target waits on a callee; the `landings.zrd` rows `cg_initiate_hookup` and
+`wv_initiate_hookup` do, and the refusal reaches them only on a second row while the first one's
+legs still run.
 
 ## What a definition does when it ends
 

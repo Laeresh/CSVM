@@ -1621,7 +1621,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _templateStage.Sweep();
         if (_ends.HasPending)
             _ends.Tick(dt);
-        if (EndsDefinitions && _heldOpen.Count > 0)
+        // Every runtime settles, since the start gate reads a held caller as running.
+        if (_heldOpen.Count > 0)
             SettleHeldOpen();
         TickDeferredByRange();
         if (DebugMotions)
@@ -2522,7 +2523,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 // a call onto a running definition before its reset (FUN_004ed8c0).
                 if (park != null && anchor != null && IsRangeParked(def, anchor))
                     continue;
-                if (refuseLive && placed && IsLive(def, anchor))
+                if (refuseLive && placed && IsRunning(def, anchor))
                     continue;
                 // ⚠ Pass applyReset:false for the crash trigger; its reset restores the healthy
                 // panels and hides the wreck. Re-posing IS the reset, so it clears the invalidation
@@ -2905,6 +2906,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // throughout.)
     private bool IsLive(AnimDefinition def, Node3D? anchor) => InstanceOf(def, anchor) != null;
 
+    // The start gate's view. A caller held open on a waited callee still runs in the original, so a
+    // call or wake onto it is refused. Decode: docs/org/sequences.md, "Stopping a caller".
+    private bool IsRunning(AnimDefinition def, Node3D? anchor)
+    {
+        if (IsLive(def, anchor))
+            return true;
+        for (int i = 0; i < _heldOpen.Count; i++)
+        {
+            if (_heldOpen[i].Def == def && _heldOpen[i].Anchor == anchor)
+                return true;
+        }
+        return false;
+    }
+
     // A held wait's per-frame poll, as a loop for the same reason InstanceOf is one.
     private bool AnyLive(List<(AnimDefinition Def, Node3D? Anchor)> waitOn)
     {
@@ -2934,19 +2949,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             if (RemoveInstance(i, inst, tearDown) is { } called)
                 (callees ??= new()).AddRange(called);
         }
-        if (tearDown)
+        for (int i = _heldOpen.Count - 1; i >= 0; i--)
         {
-            for (int i = _heldOpen.Count - 1; i >= 0; i--)
-            {
-                var held = _heldOpen[i];
-                if (!string.Equals(held.Def.AnimName, animName, StringComparison.OrdinalIgnoreCase)
-                    || (anchor != null && held.Anchor != anchor))
-                    continue;
-                _heldOpen.RemoveAt(i);
-                (callees ??= new()).AddRange(held.Callees!);
-                held.Callees = null;
-                EndDefinition(held.Def, held.Anchor);
-            }
+            var held = _heldOpen[i];
+            if (!string.Equals(held.Def.AnimName, animName, StringComparison.OrdinalIgnoreCase)
+                || (anchor != null && held.Anchor != anchor))
+                continue;
+            _heldOpen.RemoveAt(i);
+            // ⚠ A restart drops it unended, as it drops a live one. Its later end would tear down
+            // the new instance's lights and sounds.
+            if (!tearDown)
+                continue;
+            (callees ??= new()).AddRange(held.Callees!);
+            held.Callees = null;
+            EndDefinition(held.Def, held.Anchor);
         }
         // ⚠ After the walk, not inside it: a callee's removal shifts the indices it is walking.
         StopCallees(callees);
@@ -3404,7 +3420,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                         // Gated on the site actually having moved, so the data's poll idiom
                         // (`If … CallAnimation; Endif; Loop{-1}`) keeps hitting the guard and does
                         // not restart its callee every frame.
-                        if (!IsLive(target, startAnchor) || movedAway)
+                        if (!IsRunning(target, startAnchor) || movedAway)
                         {
                             // ⚠ Move the root, not just the anchor. An effect's puffers ride the
                             // template's own root, so re-anchoring alone emits at the gamez origin.

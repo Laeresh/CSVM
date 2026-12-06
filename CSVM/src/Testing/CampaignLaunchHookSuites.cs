@@ -11,7 +11,6 @@ using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Spec;
-using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -217,7 +216,7 @@ internal static class CampaignLaunchHookSuites
 
         foreach (var (from, to) in hookRuns)
         {
-            report.AppendLine(Log.Format($"{WarhawkAnim} running {from:0.000} s to {to:0.000} s ({to - from:0.000} s)"));
+            report.AppendLine($"{WarhawkAnim} running {from:0.000} s to {to:0.000} s ({to - from:0.000} s)");
         }
 
         float? previous = null;
@@ -225,7 +224,7 @@ internal static class CampaignLaunchHookSuites
         {
             bool seen = woke.TryGetValue(objective, out float at);
             report.AppendLine(seen
-                ? Log.Format($"OBJECTIVE{objective} ({family}) woke at {at:0.000} s{(previous is { } p ? Log.Format($", {at - p:0.000} s after the last launch") : "")}")
+                ? $"OBJECTIVE{objective} ({family}) woke at {at:0.000} s{(previous is { } p ? $", {at - p:0.000} s after the last launch" : "")}"
                 : $"OBJECTIVE{objective} ({family}) never woke");
             ctx.Check(seen, $"OBJECTIVE{objective} wakes inside {CadenceLimitS:0} s");
             if (seen && previous is { } prev && gap is { } want)
@@ -238,7 +237,7 @@ internal static class CampaignLaunchHookSuites
 
         foreach (var (name, at) in inPlay)
         {
-            report.AppendLine(Log.Format($"{name} in play at {at:0.000} s"));
+            report.AppendLine($"{name} in play at {at:0.000} s");
         }
 
         int gyros = 0, warhawks = 0;
@@ -299,8 +298,8 @@ internal static class CampaignLaunchHookSuites
             Step();
         }
 
-        report.AppendLine(Log.Format($"loading: {cycles.Count} crane cycle(s), starts at [{string.Join(", ", cycles.ConvertAll(c => c.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)))}] s after zepgetcargo"));
-        report.AppendLine(Log.Format($"loading: pzep_stop_loading at {stopAt:0.0} s, activate_pzep_crane ends at {now:0.0} s, after {cycles.Count - before} more cycle start(s)"));
+        report.AppendLine($"loading: {cycles.Count} crane cycle(s), starts at [{string.Join(", ", cycles.ConvertAll(c => $"{c:0.0}"))}] s after zepgetcargo");
+        report.AppendLine($"loading: pzep_stop_loading at {stopAt:0.0} s, activate_pzep_crane ends at {now:0.0} s, after {cycles.Count - before} more cycle start(s)");
         ctx.Check(runtime.AnimStateOf("activate_pzep_crane") != 2,
             $"pzep_stop_loading ends the loading inside {StopLimitS:0} s: {now - stopAt:0.0} s, the cycle in hand and the next one's done_getting_cargo");
     }

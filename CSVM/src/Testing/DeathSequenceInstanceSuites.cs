@@ -15,7 +15,7 @@ internal static class DeathSequenceInstanceSuites
     private const string Gun = "cg1zmaingun5";
     private const string Death = "destroy_maingun";
 
-    [Suite("anim-death-slot-instance",
+    [Suite("anim-death-one-instance",
         "a destructible's death starts its definition once: CM18's cg1zmaingun5 starts one instance at its kill, its lethal hit steps the DAMAGE_SEQUENCE record once and the start not at all, the instance stays live through destroy_maingun, the array's 30 s Initial sequence, every one of its events is dispatched once, and the definition ends once, after its last event")]
     internal static void DeathSequenceInstance(TestContext ctx)
     {

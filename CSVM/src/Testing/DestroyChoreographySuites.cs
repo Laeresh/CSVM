@@ -332,7 +332,7 @@ internal static class DestroyChoreographySuites
     // nearly all of large_30sec_fire's death calls. Dropped, it no-ops every one of them,
     // and every "the fire ends on time" check reads the absence as a pass (DIAG-20).
     // Able to fail: with CompiledAnim.Parse leaving `unknown_seq` out of the array, it never dispatches.
-    [Suite("death-slot",
+    [Suite("death-last-sequence",
         "a killed destructible with a DAMAGE_SEQUENCE record dispatches the last sequence of its array, an Initial one carrying a CALL_ANIMATION (the extraction's unknown_seq, home of the 30 s fire's 1,035 death calls, BL-276)")]
     internal static void LastSequenceDispatches(TestContext ctx)
     {

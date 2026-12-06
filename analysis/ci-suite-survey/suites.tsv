@@ -181,9 +181,9 @@ DestroyChoreographySuites.cs	called-death-chain	E	C3/M01 bridge_truck01 kills su
 DestroyChoreographySuites.cs	carried-pose-called-sequence	E	C3/M01 susp_bridge named spans rope1/part3a/dbase and its ON_CALL fire-puffer sequences
 DestroyChoreographySuites.cs	carried-state-silent	D	PERSIST_LOG destructible with healthy/destroyed pair, found by scan of the chapter (invented destructible def would do)
 DestroyChoreographySuites.cs	crash-rig-anchors	E	Devastator model root shares the crash defs' authored NAME; bhawk/pfighter pooled template reset pose
+DestroyChoreographySuites.cs	death-last-sequence	E	chapter destructible whose array's last sequence (unknown_seq) is Initial and calls (the 30 s fire's 1,035 death calls)
 DestroyChoreographySuites.cs	death-not-a-revival	E	C3/M03 Barracuda sub_destruction, a lifesaver, a constructed def: four named authored chains
 DestroyChoreographySuites.cs	death-respawn-rest-pose	E	bhawk and autogyro after death/respawn at 3 s and 15 s over the real player-player def
-DestroyChoreographySuites.cs	death-slot	E	chapter destructible with a calling destruction slot (the 30 s fire's 1,035 death calls)
 DestroyChoreographySuites.cs	debris-shading	E	C1 refuel debris authored at vertex colour 119 on a sheet of mean texel 63 vs tank at 254
 DestroyChoreographySuites.cs	emitter-prewarm	E	bhawk crash rig PUFFER_STATE emitters over the shipped crash defs and sonic bursts
 DestroyChoreographySuites.cs	first-person-condition	D	one anim def (bullet1) with a PLAYER_1ST_PERSON IF/ELSE branch, run on a code-built stage

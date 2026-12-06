@@ -193,7 +193,8 @@ internal static class DefinitionEndSuites
     [Suite("anim-wake-running",
         "a WAKE_ANIM onto a definition that is still running starts nothing, leaves its clock and pose "
         + "where they stand and applies no RESET_STATE, as the original's start gate refuses it; once "
-        + "the definition has ended the next wake starts it again")]
+        + "the definition has ended the next wake starts it again; a caller held open on its waited "
+        + "callee is refused too, and ends once, with its own teardown, when that callee ends")]
     internal static void WakeRunning(TestContext ctx)
     {
         var stage = new Node3D { Name = "WakeRunningStage" };
@@ -217,6 +218,55 @@ internal static class DefinitionEndSuites
             ctx.Check(runtime.ClockOf("lamp_ride") == null, $"the first run ends at its 1 s event, not 1 s after the refused wake");
             ctx.Same(1, runtime.PlayMissionTrigger("lamp_ride").Count, $"a wake after the end starts it again");
             ctx.Check(runtime.ClockOf("lamp_ride") is < 0.01f, $"from its start");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+
+        WakeHeldOpen(ctx);
+    }
+
+    // A caller held open on its waited callee still runs to the start gate. Its waited event leaves
+    // its slot in state 1 (004eba08), so the end walk never reaches FUN_004ebbb0.
+    private static void WakeHeldOpen(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "WakeHeldStage" };
+        stage.AddChild(new Node3D { Name = "lamp_held" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var caller = new AnimDefinition { Name = "lamp_held", AnimName = "held_ride" };
+            var seq = new AnimSequence();
+            seq.Events.Add(Event("LightState", new()
+            {
+                ["name"] = "lamp_held_light",
+                ["active_state"] = true,
+                ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+            }));
+            var wait = Event("CallAnimation", new() { ["name"] = "held_ride_wait" });
+            wait.WaitsForCompletion = true;
+            seq.Events.Add(wait);
+            caller.Sequences.Add(seq);
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { caller, Long("held_ride_wait", "lamp_held", 0.4f) }));
+            bool Lit() => runtime.LightSnapshot().Any(l => l.Name == "lamp_held_light" && l.Active);
+
+            ctx.Same(1, runtime.PlayMissionTrigger("held_ride").Count, $"the first wake starts the caller");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.ClockOf("held_ride") == null && runtime.AnimStateOf("held_ride_wait") == 2 && Lit(),
+                $"CONTROL: the caller has run its events and is held open on its waited callee, its light on");
+            ctx.Same(0, runtime.PlayMissionTrigger("held_ride").Count, $"a wake onto the held caller starts nothing");
+            Run(runtime, 0.5f);
+            ctx.Check(runtime.AnimStateOf("held_ride_wait") != 2 && !Lit(),
+                $"once the callee ends the caller ends with its own teardown, its light off");
+            ctx.Same(1, runtime.PlayMissionTrigger("held_ride").Count, $"a wake after that end starts it again");
+            Run(runtime, 0.1f);
+            ctx.Check(Lit(), $"and no stale end of the first run switches the new run's light off");
+            Run(runtime, 0.5f);
+            ctx.Check(!Lit(), $"the second run ends once with its own teardown");
         }
         finally
         {
