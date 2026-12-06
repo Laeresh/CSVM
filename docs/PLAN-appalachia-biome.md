@@ -1062,7 +1062,8 @@ so a change applies live. Metres:
 
 On a SteamOS device with the option unset the forest draws Off (rule `default_steamos_forest`,
 decision 27); the chapters keep Near. With Rich vegetation off or under original graphics the canopy
-surface draws alone, from 250 m out.
+surface draws alone, from 250 m out. Drawn alone it lies on the ground where the forest is a small wood, a
+riparian strip or a closed forest's edge, so no canopy hangs over open ground with nothing under it.
 
 **What F14, F15, F16 and G18 read.** `ForestCover.DensityAt`, `TreeAt`, `TreesIn`, `CutOverAt`,
 `CutOvers` (the lumber camps' slopes), `Survey` and `BandsFor`. A settlement keeps trees off through

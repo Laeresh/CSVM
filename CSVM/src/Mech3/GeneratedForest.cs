@@ -38,6 +38,9 @@ public sealed partial class GeneratedForest : Node3D
     // is a zigzag whatever their vertices hold.
     private const float MaskCell = 16f;
 
+    // The step of the mean that tells a closed forest from a small wood: a 96 m square, wider than a riparian strip's core.
+    private const float WoodStep = 48f;
+
     // The canopy stands a few metres off the coarse ground, so in valley mist it takes a share of its own, a dark patch.
     // So it frays away crown by crown as the mist at its foot thickens, and the ground under it shows.
     private const string CanopyMistLines =
@@ -827,6 +830,7 @@ public sealed partial class GeneratedForest : Node3D
             .Concat(Enumerable.Range(0, q).Select(a => (q * n) + q - a)).Concat(Enumerable.Range(0, q).Select(b => (q - b) * n)).ToArray();
         // Written straight into arrays of their final size: Godot copies them out, so any list in between doubles the garbage.
         int first = n * n, all = first + edge.Length;
+        bool alone = _b.Stand <= 0f;
         var verts = new Vector3[all];
         var normals = new Vector3[all];
         var colours = new Color[all];
@@ -844,7 +848,8 @@ public sealed partial class GeneratedForest : Node3D
                 verts[at] = new Vector3(x0 + (a * g), smooth[at], z0 + (b * g));
                 normals[at] = new Vector3(-hx / (a == 0 || a == q ? span / 2f : span), 1f, -hz / (b == 0 || b == q ? span / 2f : span)).Normalized();
                 colours[at] = colour[at];
-                uvs[at] = new Vector2(density[at], 0f);
+                // UV.y is the lift share a surface drawn alone drops. No trunks stand under a small wood's lid, so it lies on the ground.
+                uvs[at] = new Vector2(density[at], alone && lift[at] > 0f ? 1f - Mathf.SmoothStep(0.5f, 0.9f, _cover.MeanDensity(verts[at].X, verts[at].Z, WoodStep)) : 0f);
                 lifts[at] = new Vector2(lift[at] + smooth[at] - height[at], redShare[at]);
             }
         }
@@ -896,7 +901,7 @@ public sealed partial class GeneratedForest : Node3D
         string code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled;\n"
             + "uniform sampler2D forest_tile : source_color, filter_linear_mipmap_anisotropic, repeat_enable;\n"
             + "uniform float forest_tile_m = 96.0;\nuniform float forest_tile_bump = 1.0;\nuniform float forest_tile_gain = 1.0;\n"
-            + "uniform vec2 surface_band = vec2(400.0, 600.0);\nuniform float forest_crown = 7.5;\nuniform vec3 forest_red;\nuniform vec3 forest_bronze;\nuniform vec3 forest_gold;\nuniform float forest_gold_share = 0.33;\nuniform float forest_tile_lum = 1.0;\nuniform vec3 forest_surface_tint = vec3(1.0);\nuniform float forest_sheen = 0.0;\nuniform float forest_sink = 0.0;\nuniform vec2 forest_stand = vec2(1e6, 1e6);\n"
+            + "uniform vec2 surface_band = vec2(400.0, 600.0);\nuniform float forest_crown = 7.5;\nuniform vec3 forest_red;\nuniform vec3 forest_bronze;\nuniform vec3 forest_gold;\nuniform float forest_gold_share = 0.33;\nuniform float forest_tile_lum = 1.0;\nuniform vec3 forest_surface_tint = vec3(1.0);\nuniform float forest_sheen = 0.0;\nuniform float forest_sink = 0.0;\nuniform float forest_alone = 0.0;\nuniform vec2 forest_stand = vec2(1e6, 1e6);\n"
             + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"\n"
             + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
             + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
@@ -905,7 +910,7 @@ public sealed partial class GeneratedForest : Node3D
             + "float vnoise(vec2 x) {\n    vec2 c = floor(x);\n    vec2 f = fract(x);\n    f = f * f * (3.0 - 2.0 * f);\n    return mix(mix(cell_hash(c), cell_hash(c + vec2(1.0, 0.0)), f.x), mix(cell_hash(c + vec2(0.0, 1.0)), cell_hash(c + vec2(1.0, 1.0)), f.x), f.y);\n}\n"
             // Under the stand-ins the surface sinks part of its lift, so it fills the gaps between their crowns without hiding them.
             + "void vertex() {\n    float sd = distance(VERTEX, CAMERA_POSITION_WORLD);\n"
-            + "    float sunk = UV2.x * forest_sink * (1.0 - smoothstep(forest_stand.x, forest_stand.y, sd));\n    VERTEX.y -= sunk;\n"
+            + "    float sunk = UV2.x * forest_sink * (1.0 - smoothstep(forest_stand.x, forest_stand.y, sd)) + max(UV2.x - 1.5, 0.0) * forest_alone * UV.y;\n    VERTEX.y -= sunk;\n"
             + "    v_world = VERTEX;\n    v_n = NORMAL;\n    v_density = UV.x;\n    v_shade = vec3(1.0);\n    v_lift = UV2.x - sunk;\n"
             + (shade ? "    v_shade = forest_unlit(VERTEX - vec3(0.0, UV2.x - sunk, 0.0), csky_vegetation_sun, csky_sun_dir);\n" : string.Empty)
             + "}\n"
@@ -985,6 +990,7 @@ public sealed partial class GeneratedForest : Node3D
     private void Band(ShaderMaterial m)
     {
         m.SetShaderParameter("forest_sink", _b.Stand > 0f ? _t.Sink : 0f);
+        m.SetShaderParameter("forest_alone", _b.Stand > 0f ? 0f : 1f);
         m.SetShaderParameter("forest_stand", new Vector2(_b.Stand * 0.83f, Math.Max(_b.Stand, 1f)));
         // With no stand-ins the surface alone draws the forest. Near the eye its 8 m grid reads as wedges, so it starts past 250 m.
         m.SetShaderParameter("surface_band", _b.Stand > 0f ? _b.Mid : new Vector2(250f, 450f));
