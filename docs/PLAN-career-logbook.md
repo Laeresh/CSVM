@@ -5052,7 +5052,8 @@ for the nearest gas bag past any pursuer, and between launches turns on its purs
 Zeppelin vs Zeppelin keep the old order (orchestrator default, open to the user). The either-win was already built
 (`ObjectiveKind.EscortHull`: 4 minutes with the hull flying, or every raider of both waves down, whichever first; the
 hull lost before it fails the job), so the escort's win is unchanged; `career-escort` already flew each way of winning
-and the loss. The client defence has no clock: it is won with every raider down, so evading never wins it, and the same
+and the loss. The client defence has no clock: it is won with every raider down, so evading never wins it (the user keeps
+it so: only the escort has the clock), and the same
 torpedo press now applies to its raiders. The bonus reads "no gasbag lost" (`CareerBriefing.Bonus`); it suits only the
 escort and the client defence, both of which judge it on a gas bag lost, so the label changed for both and the cargo raid
 never shows it. The engine harness cannot measure hits on the hull: a moved physics body misses the space queries inside
