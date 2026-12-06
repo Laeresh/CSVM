@@ -351,8 +351,9 @@ internal sealed class Site
             keys.Add(WaypointSite);
         }
 
-        // A recon's or a smuggling run's checkpoint is marked at its ceiling, the height to pass under.
+        // A recon's checkpoint is marked on its ground, so its range reads as the place; a smuggling run's at its ceiling.
         bool recon = Zoned;
+        float MarkY(int k) => _director.Mission.Job == JobType.Recon ? Floor(k) : Ceiling(k);
         int Next() => Math.Min(Reached, route.Count - 1);
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
@@ -373,7 +374,7 @@ internal sealed class Site
                                     Shown: _director.WayOut != null && _director.Ending == null, At: _director.WayOut ?? Vector3.Zero)
                                 : key == WaypointSite
                                     ? new SiteSide(AimAssist.PlayerTeam, $"{(recon ? "Checkpoint" : "Waypoint")} {Next() + 1}", messages.Get(FlyOverLabel), "", TargetRef.CategoryOf(FlyOverLabel),
-                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = Ceiling(Next()) } : route[Next()])
+                                        CategoryId.None, Shown: Reached < route.Count && _director.Ending == null, At: recon ? route[Next()] with { Y = MarkY(Next()) } : route[Next()])
                                     : null,
         };
     }
@@ -556,13 +557,19 @@ internal sealed class Site
     /// built world's ground under its middle, else over 0, and a smuggling run's <see cref="CareerTunes.SmuggleCeiling"/>. Read by the suites.</summary>
     internal float Ceiling(int index)
     {
+        var tunes = CareerTunes.Default;
+        return Floor(index) + (_director.Mission.Job == JobType.Smuggling ? tunes.SmuggleCeiling : tunes.CheckpointCeiling);
+    }
+
+    /// <summary>The built world's ground under checkpoint <paramref name="index"/>'s middle, else 0, where a recon's marker stands.</summary>
+    internal float Floor(int index)
+    {
         if (_floors == null && Ground != null)
         {
             _floors = _director.Mission.Waypoints.Select(p => Ground.Sample(p.X, p.Z)?.Height ?? 0f).ToArray();
         }
 
-        var tunes = CareerTunes.Default;
-        return (_floors?[index] ?? 0f) + (_director.Mission.Job == JobType.Smuggling ? tunes.SmuggleCeiling : tunes.CheckpointCeiling);
+        return _floors?[index] ?? 0f;
     }
 
     /// <summary>B12: a smuggling run's ceiling over the whole route, <see cref="CareerTunes.SmuggleCeiling"/> over the built ground under

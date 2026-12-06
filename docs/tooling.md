@@ -1035,6 +1035,13 @@ windows, doors, stairs, railings, trestle bents, wheels) live in `CSVM/data/mode
 lifted out of `plains.py` with the Plains files byte-identical; a generator calls `configure()` with
 its material tiles and its `char` index. `model_bake.py` beside it bakes photo materials in Cycles.
 
+## Ordnance models (`MakeVegetationModel.ps1 -Folder ordnance_models -Species glidebomb`)
+
+`CSVM/data/ordnance_models/glidebomb.py` builds the career glidebomb on `model_kit` and writes
+`glidebomb.glb.bin` beside itself (an `ORDNANCE` line). Its nodes are `body` and the two wings,
+`wing_r` and `wing_l`, each wing's node origin on the pivot pin, held open in the file; the game folds
+them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the materials are plain colours.
+
 ## Coal-town models (`MakeVegetationModel.ps1 -Folder appalachia_models -Species appalachia`)
 
 The ridge-and-valley biome's 1930s coal town (the mine, company houses in three paints, company

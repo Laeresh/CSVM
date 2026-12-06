@@ -93,11 +93,12 @@ internal sealed class Relaunch
     internal int? Step(float dt)
     {
         // The d-pad moves the pick as the order arms bind it (ATTACK up, COVER down), the keys and sticks by pitch.
+        // Either fire button confirms, so the pad's A (rockets) does as well as B (guns).
         var offer = Offered!;
         var seat = _seat();
         var held = seat == null ? new RelaunchKeys(false, false, false, false) : new RelaunchKeys(
             seat.HoldsThroughHold(InputAction.Respawn),
-            seat.HoldsThroughHold(InputAction.FireGuns),
+            seat.HoldsThroughHold(InputAction.FireGuns) || seat.HoldsThroughHold(InputAction.FireRockets),
             seat.HoldsThroughHold(InputAction.PitchDown) || seat.HoldsThroughHold(InputAction.OrderAttackMyTarget),
             seat.HoldsThroughHold(InputAction.PitchUp) || seat.HoldsThroughHold(InputAction.OrderCoverMe));
         if (offer.Step(dt, held) is { } pick)
@@ -111,8 +112,9 @@ internal sealed class Relaunch
             return null;
         }
 
-        seat?.PilotHud.AttachRelaunch()?.Show(RelaunchHud.Offer(seat.PilotHud.RespawnPrompt, offer.Open, offer.Left),
-            offer.Open ? offer.Spares : Array.Empty<string>(), offer.Open ? offer.Pick : -1);
+        seat?.PilotHud.AttachRelaunch()?.Show(
+            offer.Launching ? RelaunchHud.Launching(offer.Spares[offer.Pick]) : RelaunchHud.Offer(seat.PilotHud.RespawnPrompt, offer.Open, offer.Left),
+            offer.Open && !offer.Launching ? offer.Spares : Array.Empty<string>(), offer.Open ? offer.Pick : -1);
         return null;
     }
 
@@ -162,7 +164,7 @@ internal sealed class Relaunch
             return false;
         }
 
-        Offered = new RelaunchOffer(_free.Select(i => Spares[i].Build.Name).ToList(), offer.Left);
+        Offered = new RelaunchOffer(_free.Select(i => Spares[i].Build.Name).ToList(), offer.Left, _tunes.RelaunchWaitSeconds);
         return true;
     }
 
@@ -182,29 +184,43 @@ internal sealed class Relaunch
 
 /// <summary>The relaunch offered to a downed captain (zeppelin-travel decision 15), engine-free: the spares' names,
 /// the seconds left and the list's pick. It reads each step's controls by their edges, so one held
-/// through the down fires nothing until let go. A fresh respawn press opens the list. Up and down
-/// move the pick, wrapping, and respawn or confirm then launches it.</summary>
+/// through the down fires nothing until let go. A fresh respawn press opens the list, its countdown
+/// starting afresh. Up and down move the pick, wrapping, and respawn or confirm picks it, which
+/// launches <see cref="LaunchingSeconds"/> later.</summary>
 internal sealed class RelaunchOffer
 {
+    /// <summary>Seconds the picked plane's line shows before it launches. That is longer than the eight
+    /// physics steps one frame may run, so the line is drawn before the build stalls a frame.</summary>
+    public const float LaunchingSeconds = 0.2f;
+
+    private readonly float _pickSeconds;
+
     // Every control as held at the down, so none reads as a press before it is let go.
     private RelaunchKeys _was = new(true, true, true, true);
+    private float _launching = -1f;
 
-    public RelaunchOffer(IReadOnlyList<string> spares, float seconds)
+    /// <summary>An offer of <paramref name="seconds"/> to open the list, which then gives
+    /// <paramref name="pickSeconds"/> (the same when null) to pick.</summary>
+    public RelaunchOffer(IReadOnlyList<string> spares, float seconds, float? pickSeconds = null)
     {
         Spares = spares;
         Left = seconds;
+        _pickSeconds = pickSeconds ?? seconds;
     }
 
     public IReadOnlyList<string> Spares { get; }
 
-    /// <summary>The seconds left to pick before the sortie ends; the list open or not, they run.</summary>
+    /// <summary>The seconds left before the sortie ends: to open the list while it is closed, then to pick.</summary>
     public float Left { get; private set; }
 
     public bool Open { get; private set; }
 
     public int Pick { get; private set; }
 
-    public bool Expired => Left <= 0f;
+    /// <summary>Whether the pick is made and its launch waits out <see cref="LaunchingSeconds"/>.</summary>
+    public bool Launching => _launching >= 0f;
+
+    public bool Expired => Left <= 0f && !Launching;
 
     /// <summary>One step of <paramref name="dt"/> with <paramref name="held"/>: the spare to launch,
     /// or null.</summary>
@@ -212,6 +228,12 @@ internal sealed class RelaunchOffer
     {
         var was = _was;
         _was = held;
+        if (Launching)
+        {
+            _launching -= dt;
+            return _launching < 0f ? Pick : null;
+        }
+
         Left -= dt;
         if (Expired || Spares.Count == 0)
         {
@@ -221,12 +243,18 @@ internal sealed class RelaunchOffer
         if (!Open)
         {
             Open = held.Respawn && !was.Respawn;
+            if (Open)
+            {
+                Left = _pickSeconds;
+            }
+
             return null;
         }
 
         if ((held.Respawn && !was.Respawn) || (held.Confirm && !was.Confirm))
         {
-            return Pick;
+            _launching = LaunchingSeconds;
+            return null;
         }
 
         if (held.Up && !was.Up)

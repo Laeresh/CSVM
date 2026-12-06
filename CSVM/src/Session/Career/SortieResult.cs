@@ -13,6 +13,7 @@ public enum SalvageKind
     Engine,
     Rockets,
     Airframe,
+    Rounds,
 }
 
 /// <summary>What one gang plane went through in a sortie. It carries the armour lost per zone,
@@ -243,12 +244,15 @@ public sealed record BonusOutcome(BonusObjective Objective, bool Met, bool Revea
 /// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>
 public sealed record CrewInjury(CrewMember Member, InjuryOutcome Outcome, int Days, PilotSkill? SkillLost);
 
-/// <summary>One item of the salvage pool (wingmen-market decision 18): a wreck's gun mount, its engine, its unfired
-/// rockets of one id, or its whole airframe. <c>Airframe</c> is the wreck's, which sizes an engine.
-/// A salvaged part is whole: a ruined one never joins the pool.</summary>
-public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0)
+/// <summary>One item of the salvage pool (wingmen-market decision 18): a wreck's gun mount, engine, rockets of one id,
+/// package of rounds or whole airframe. Rounds are <see cref="Ammo"/> in <see cref="Gun"/>'s calibre.
+/// <c>Airframe</c> is the wreck's, which sizes an engine. A salvaged part is whole: a ruined one never joins the pool.</summary>
+public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0, AmmoKind Ammo = AmmoKind.Slug)
 {
-    /// <summary>How many the item holds: a gun's barrels (a twin is two), a stack's rockets, else one.</summary>
+    /// <summary>A rounds item's stock line.</summary>
+    public AmmoLine Line => new(Gun.Calibre ?? 0, Ammo);
+
+    /// <summary>How many the item holds: a gun's barrels (a twin is two), a stack's rockets, else one (a package of rounds is one).</summary>
     public int Count => Kind switch
     {
         SalvageKind.Gun => Gun.Twin ? 2 : 1,
@@ -256,13 +260,14 @@ public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun =
         _ => 1,
     };
 
-    /// <summary>The catalogue price of one of <see cref="Count"/>: a barrel, an engine, a rocket or the
-    /// bare airframe, the prices the port's market and sale use.</summary>
+    /// <summary>The catalogue price of one of <see cref="Count"/>: a barrel, an engine, a rocket, a package of rounds or the
+    /// bare airframe. The port's market and sale use these prices.</summary>
     public int UnitPrice(CareerTunes tunes) => Kind switch
     {
         SalvageKind.Gun => new GunStock(Gun.Calibre ?? 0).CataloguePrice,
         SalvageKind.Engine => EngineStock.Of(Airframe, Engine).CataloguePrice,
         SalvageKind.Rockets => tunes.RocketPrice(Rocket),
+        SalvageKind.Rounds => PortShelf.PackagePrice(Line, tunes),
         _ => HangarEconomy.Airframes[Airframe].Cost,
     };
 }

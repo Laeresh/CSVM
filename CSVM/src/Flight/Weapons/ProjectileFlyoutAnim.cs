@@ -193,6 +193,12 @@ public sealed partial class ProjectilePool : ISequenceHost
     // Lets the round's emitters go, live smoke decaying where it was left, and drops the instance.
     private static void ReleaseRig(ref Proj p)
     {
+        if (p.Trail is { } trail)
+        {
+            trail.Puffer.Stop();
+            trail.InUse = false;
+            p.Trail = null;
+        }
         if (p.Rig is not { } rig)
             return;
         foreach (var e in rig.Emitters)
@@ -404,6 +410,23 @@ public sealed partial class ProjectilePool : ISequenceHost
         emitter.InUse = true;
         emitter.Puffer.Emit(_animPos, _animBasis, 0f);
         rig.Emitters.Add(emitter);
+    }
+
+    // A bomb's trail emitter, lent as AcquireEmitter lends a def's, homed at the release point.
+    private TrailEmitter? AcquireBombTrail(Vector3 origin, Basis basis)
+    {
+        var emitter = _trailEmitters.Find(e => !e.InUse && e.State == GlidebombModel.Trail && e.Puffer.LiveCount == 0);
+        if (emitter == null)
+        {
+            if (Puffer.Create(GlidebombModel.Trail, _textures, sustained: true, ambience: _ambience) is not { } puffer)
+                return null;
+            AddChild(puffer);
+            emitter = new TrailEmitter { Puffer = puffer, State = GlidebombModel.Trail };
+            _trailEmitters.Add(emitter);
+        }
+        emitter.InUse = true;
+        emitter.Puffer.Emit(origin, basis, 0f);
+        return emitter;
     }
 
     private void Unsupported(AnimDefinition def, string kind)

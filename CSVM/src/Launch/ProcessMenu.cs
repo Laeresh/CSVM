@@ -85,7 +85,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
     }
 
     // The career aids' store, emptied first so a reused process id poses the same gangs.
-    private static System.Func<CareerStore> ScratchCareers()
+    internal static System.Func<CareerStore> ScratchCareers()
     {
         string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "csvm-aid-careers",
             System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));

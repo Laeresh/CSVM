@@ -379,6 +379,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
+        // Hollywood's board with a full radio room, its longest story taken with every point on the fee. THE JOB then
+        // carries the story, the bonuses and the negotiated line together (G94).
+        if (aid == CareerPoseAid.Aid + ":contracts-story" && _aid.Pose(CareerPoseAid.Aid + ":contracts-hollywood"))
+        {
+            var state = _career.Current!;
+            state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+            state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+            (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+            var longest = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0)!;
+            _career.Accept(longest.Id, new Negotiation(state.Jobs.NegotiationPointsFor(longest), 0, 0));
+            return true;
+        }
+
         // The map aid's gang with raiders met on the crossing, their raid on the Contracts spread.
         if (aid == CareerPoseAid.Aid + ":contracts-raid" && _aid.Pose(CareerPoseAid.Aid + ":map"))
         {

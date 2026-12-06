@@ -82,7 +82,7 @@ internal class CareerLogbookPage
     /// <summary>The pad rule (PLAN-career-logbook F70): where the focus goes after a key's or a pad's press on
     /// <paramref name="row"/> among <paramref name="rows"/>. A press that picked the row goes to the first live action;
     /// null, staying, when it picked nothing or no action is live.</summary>
-    public string? ActionAfter(OriginalRow row, IReadOnlyList<OriginalRow> rows)
+    public virtual string? ActionAfter(OriginalRow row, IReadOnlyList<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(row);
         return PickKey() != row.Key ? null : PickActions().FirstOrDefault(key => rows.Any(r => r.Key == key && r.Enabled));

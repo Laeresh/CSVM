@@ -74,6 +74,16 @@ public class ZvzBotObjectiveTests
         Assert.Same(Gasbag, Pick(true, new[] { far }, Hull()));
     }
 
+    [Fact]
+    public void APressedTorpedoRunTakesAGasBagPastAPursuer()
+    {
+        var onTail = new[] { new EnemyPilot("chaser", new Vector3(0, 0, 300), new Vector3(0, 0, -100), false) };
+        Assert.Same(Gasbag, ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, true, onTail, Hull(), null, out _, pressTorpedo: true));
+
+        // ABLE-TO-FAIL CONTROL: between launches the pressing raider still turns on its pursuer.
+        Assert.Equal("chaser", ZvzBotObjective.Pick(Vector3.Zero, Nose, Attack, false, onTail, Hull(), null, out _, pressTorpedo: true));
+    }
+
     private static HullPart[] Hull(bool cannons = true, bool turrets = true) => new[]
     {
         new HullPart(Gasbag, HullPartKind.Gasbag, new Vector3(0, 0, -300), true),

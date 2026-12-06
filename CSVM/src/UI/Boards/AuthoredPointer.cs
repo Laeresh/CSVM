@@ -15,8 +15,8 @@ public static class AuthoredPointer
     /// <summary>The pointer over <paramref name="board"/>'s viewport in authored pixels and whether
     /// its left button is down. Only a seat whose <paramref name="input"/> reads the keyboard holds
     /// one (MenuInput's rule for seat 0), so a pad player's board is driven by the pad alone. A
-    /// board out of the tree has none either.</summary>
-    public static (float X, float Y, bool Pressed)? Of(Control board, MenuInput? input)
+    /// board out of the tree has none either. A wide board (<see cref="BoardFit.WideWidth"/>) maps through its own fit.</summary>
+    public static (float X, float Y, bool Pressed)? Of(Control board, MenuInput? input, int authoredWidth = BoardFit.AuthoredWidth)
     {
         ArgumentNullException.ThrowIfNull(board);
         if (input is not { Keyboard: true } || !board.IsInsideTree())
@@ -30,7 +30,7 @@ public static class AuthoredPointer
         }
 
         var size = board.GetViewportRect().Size;
-        var fit = BoardFit.For(size.X, size.Y);
+        var fit = BoardFit.For(size.X, size.Y, authoredWidth);
         var at = pointer.At;
         return ((at.X - fit.OriginX) / fit.Scale, (at.Y - fit.OriginY) / fit.Scale, pointer.Pressed);
     }

@@ -87,7 +87,7 @@ internal static class CareerBridgeContent
 
     /// <summary>An offer's first line, the job and fee. With <see cref="OfferTerms"/> it makes two lines,
     /// so neither crosses the book's gutter.</summary>
-    internal static string OfferHead(Contract c) => CareerContractsContent.OfferHead(c, c.Threat, c.Fee);
+    internal static string OfferHead(Contract c) => CareerContractsContent.OfferHead(c, c.Threat, c.Fee).Words;
 
     /// <summary>An offer's second line, its employer and expiry.</summary>
     internal static string OfferTerms(Contract c) =>

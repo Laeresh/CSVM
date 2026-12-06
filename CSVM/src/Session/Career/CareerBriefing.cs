@@ -62,7 +62,7 @@ public static class CareerBriefing
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
                 JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
-                JobType.Recon => Inv($"{first} enemy aircraft on the route."),
+                JobType.Recon => Inv($"{first} enemy aircraft wait off the checkpoints."),
                 JobType.Smuggling => Inv($"Over {tunes.SmuggleGrace:0} seconds above the ceiling raises an alert, each cutting the pay by {tunes.SmuggleAlertCut * 100:0} %."),
                 JobType.Exhibition => Inv($"{first} enemy aircraft are out to spoil the show."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),
@@ -190,7 +190,7 @@ public static class CareerBriefing
     /// <summary>What <paramref name="bonus"/> asks, in the board's, the HUD's and the debrief's words.</summary>
     public static string Bonus(BonusObjective bonus) => bonus.Kind switch
     {
-        BonusKind.NoTransportLost => "no transport lost",
+        BonusKind.NoTransportLost => "no gasbag lost",
         BonusKind.UnderTime => Inv($"finish under {bonus.Seconds / 60}:{bonus.Seconds % 60:00}"),
         BonusKind.CaptureInsteadOfDestroy => "capture instead of destroy",
         BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",

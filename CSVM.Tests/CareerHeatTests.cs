@@ -53,6 +53,20 @@ public class CareerHeatTests
     }
 
     [Fact]
+    public void CanDraw_IsWhetherTheContractsOwnSourcesDrawHeat_SoNoQuestionsBuysSomething()
+    {
+        // A lawful patrol against a pirate gang and a base defence draw none, whatever the sortie. Broker work, a nation
+        // target, a civilian job and a militia target can.
+        var none = new[] { Patrol, Patrol with { Job = JobType.Defence, Employer = EmployerKind.Broker, TargetFaction = "Pacifica" } };
+        var some = new[] { Patrol with { Employer = EmployerKind.Broker }, Patrol with { TargetFaction = "Pacifica" }, Patrol with { Job = JobType.CargoRaid }, Militia };
+        Assert.All(none, c => Assert.False(Heat.CanDraw(c, Tunes, Factions.Shipped)));
+        Assert.All(some, c => Assert.True(Heat.CanDraw(c, Tunes, Factions.Shipped)));
+        var failed = new SortieResult { PrimaryMet = false, Prizes = { new CapturedPrize(PrizeKind.Zeppelin, "cargozep1", 3) } };
+        Assert.All(none, c => Assert.Equal(0, Heat.GainOf(c, failed, Tunes, Factions.Shipped)));
+        Assert.All(some, c => Assert.True(Heat.GainOf(c, failed, Tunes, Factions.Shipped) > 0));
+    }
+
+    [Fact]
     public void NoQuestions_CutsTheContractsHeatByAShareAPoint_NeverBelowNone()
     {
         var dirty = Patrol with { Employer = EmployerKind.Broker, TargetFaction = "Pacifica" };

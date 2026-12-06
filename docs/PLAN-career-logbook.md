@@ -157,20 +157,20 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave G, the second E54 run's fixes
 
-81. ☐ Skulls for threat on CONTRACTS and the briefing
-82. ☐ Use rockets turns off again
-83. ☐ The relaunch pick: the countdown, the cursor, A, one relaunch
-84. ☐ Salvage rarer: munitions first, airframes seldom
-85. ☐ No questions only on jobs that raise heat
-86. ☐ Morale reworked
-87. ☐ The glidebomb's model, its fall and a target marker
-88. ☐ STANDING trimmed
-89. ☐ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
-90. ☐ A pin on every recon checkpoint
-91. ☐ The loading and pause screens name the sortie
-92. ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
-93. ☐ The client escort: the hull in danger, either win, "No gasbag lost"
-94. ☐ THE JOB's lines do not overlap
+81. ☑ Skulls for threat on CONTRACTS and the briefing
+82. ☑ Use rockets turns off again
+83. ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
+84. ☑ Salvage rarer: munitions first, airframes seldom
+85. ☑ No questions only on jobs that raise heat
+86. ☑ Morale reworked
+87. ☑ The glidebomb's model, its fall and a target marker
+88. ☑ STANDING trimmed
+89. ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+90. ☑ A pin on every recon checkpoint
+91. ☑ The loading and pause screens name the sortie
+92. ☑ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+93. ☑ The client escort: the hull in danger, either win, "No gasbag lost"
+94. ☑ THE JOB's lines do not overlap
 
 ## Dependency and parallelism notes
 
@@ -4091,7 +4091,7 @@ costs standing (#504); the pause menu's sound (#506); ambush rules (#502); the p
 pages (F70); STANDING's tooltips and LEDGER (F71); rivals beyond the gangs (#507); prose for
 ambushes (#508); the briefing lacks its objectives, employer and target (F72).
 
-Steps 8 to 21 are flown. Wave G holds the fixes and is worked before E54 continues.
+Steps 8 to 21 are flown but for 12, 14, 15 and 21. Wave G holds the fixes and is worked before E54 continues.
 
 8. Passes.
 9. CONTRACTS and the briefing want skulls for threat (G81). Use rockets cannot be turned off in
@@ -4105,20 +4105,20 @@ Steps 8 to 21 are flown. Wave G holds the fixes and is worked before E54 continu
     chance should be low, and the planes burst on the ground; munitions should be the usual salvage
     (G84). A refit in the enemy's paint works. The captain's injury no longer passes days at once:
     the captain is grounded until fit and a sortie is refused meanwhile, so step 11's text is stale.
-12. No verdict.
+12. Not flown; owed with steps 22 to 27.
 13. Weather and night were not met. A contract's weather is a sky borrowed from one of its
     chapter's missions (`career_weather.json`), and every chapter but C4 offers only clear or bright
-    skies; night is fixed per world (C1B and C5), never rolled. The glidebomb works and its sound
+    skies; night is fixed per world (C1B and C5), never rolled (#558). The glidebomb works and its sound
     passes; its model and fall are G87.
-14. No verdict.
-15. No verdict.
+14. Not flown; owed with steps 22 to 27.
+15. Not flown; owed with steps 22 to 27.
 16. Works. No questions should not be offered on a job that raises no heat (G85).
 17. Morale needs a rework: it is unclear how it falls, and the only low-morale hands seen were
     ransomed captives recruited, the traitors (G86).
 18. Passes.
 19. Passes.
 20. Passes.
-21. No verdict.
+21. Not flown; owed with steps 22 to 27.
 
 Notes beside the steps: the glidebomb's model, an animation in its fall and a target marker (G87);
 STANDING shows too much (G88); CONTRACTS' focus order (G89); a recon briefing pins only checkpoints
@@ -4626,7 +4626,25 @@ continues, and each item's look is judged at the controls in E54's remaining run
 item is the user's verdict (lead-only); an item's code paths are found when it starts, beyond the
 leads named here.
 
-## G81 ☐ Skulls for threat on CONTRACTS and the briefing
+## G81 ☑ Skulls for threat on CONTRACTS and the briefing
+
+**Landed.** A job's head is a `CareerContractsContent.ContractHead` (title, threat, fee) in place of a string with stars,
+and `CareerContractsSpread.ComposeHead` draws it in three columns: the title, the threat as F63's skulls
+(`CareerChartPage.ComposeSkulls`, the tag's skull scaled to the line's type and inked as the row), then the fee
+right-aligned. The skulls stand in a fixed column with room for five, so they line up down the board (orchestrator
+default, open to the user). It draws the board's offer rows, THE JOB's head and the orders slip's head; a raid's head has
+no fee. The reveals tag's title and the Chart's standing-orders telegram read the head's words, the title and the fee,
+with no threat (orchestrator default: the row beside the tag shows the skulls; the telegram is a wrapped block that
+cannot carry them). Test: `AJobsHead_DrawsItsThreatAsSkulls_InAColumnBetweenTheTitleAndTheFee`, and the slip, raid and
+board tests read the head's parts. Captures in `.scratchKeep/g81/`: `contracts-board-before.png`/`-after.png`
+(`career:contracts-tag-first`), `contracts-taken-before.png`/`-after.png`, `briefing-patrol-before.png`/`-after.png`
+(`career:briefing-waypoints`, `--career-seed=179`) and `contracts-raid-after.png`. Files: `CareerContractsContent.cs`,
+`CareerContractsSpread.cs`, `CareerChartPage.cs`, `CareerSortieBriefing.cs`, `CareerBridgeContent.cs`,
+`OriginalLogbookTests.cs`, `CareerProseTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** An offer's threat on CONTRACTS (the board and THE JOB) and on the briefing's orders slip
 reads as skulls, as the port tag's threat does, not as asterisks.
@@ -4638,7 +4656,25 @@ reads as skulls, as the port tag's threat does, not as asterisks.
 
 **Verify.** A logbook test of the head lines; captures of CONTRACTS and a briefing for the user.
 
-## G82 ☐ Use rockets turns off again
+## G82 ☑ Use rockets turns off again
+
+**Landed.** Use rockets is a toggle on the pad and on the wingmen. `OrderPad.Give` flips `Rockets`, so a second
+order (hold Y and d-pad left; keyboard P) stops the ROCKETS label's glow, and the label flashes on both presses as any
+given order does. `FlightOrders.Due` flips each wingman's flag when the order comes due after its Talker delay, and
+`GangFlight.Stand`, which sets `AiRocketeer.RefireScale` every step from that flag, returns the wingman to its normal
+rocket wait (1) from `RocketOrderRefireShare`. The pad and every wingman stay in step because every wingman obeys
+every Use rockets (only Cover has a Hothead exception). The order is not relayed in co-op: a guest's plane takes no
+orders and the orders reach only the host's AI wingmen, so nothing changes there. Tests:
+`OrderPadTests.ASecondUseRockets_WithdrawsIt_FlashingOnBothPresses`,
+`FlightOrdersTests.ASecondUseRockets_WithdrawsIt_AfterTheWingmansDelay`, and the career-orders suite now gives a
+second Use rockets and checks the rocket wait back at x1. No capture: the look is the existing flash and glow. Files:
+`Flight/Hud/OrderPad.cs`, `Session/Career/FlightOrders.cs`, `Testing/CareerSuites.cs`, `CSVM.Tests/OrderPadTests.cs`,
+`CSVM.Tests/FlightOrdersTests.cs`, `docs/career-mode.md` ("Wingman orders"), `docs/architecture/Flight.md`,
+`docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A second Use rockets order (hold Y and d-pad left; keyboard P) withdraws it: the label stops
 glowing and the wingmen go back to their guns-first fire.
@@ -4651,7 +4687,36 @@ gate) is found when the item starts.
 
 **Verify.** A unit test of the pad's toggle and the wingmen's gate; the user in flight.
 
-## G83 ☐ The relaunch pick: the countdown, the cursor, A, one relaunch
+## G83 ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
+
+**Landed.** The cursor fault was on the realtime path: the pitch pair is bound with no deadzone, so
+a resting pad stick's drift read as held up or down, which swallowed the d-pad's presses in that
+direction and turned every flick of the stick into a move and its return. `FlightController.HoldsThroughHold`
+now counts a control only past `ActiveDevice.PressTravel` (half its travel), so the d-pad and a deliberate
+push reach every spare. Fire Rockets, the pad's A, now confirms beside Fire Guns (B) and a fresh respawn
+press (Y). Opening the list restarts the countdown, so the time before it opened is not taken from the
+pick: the closed line keeps "[Y] for a spare plane, N s", and the open list reads "Select a plane or
+fail the mission, N s" with `RelaunchWaitSeconds` (10 s) of its own (orchestrator default, open to the
+user: the user's "the fail timer starts only after the countdown runs out" read as the pick getting a
+whole countdown once the list opens). A dim "One relaunch per sortie" line sits under the rows. The
+load stall is measured, not removed: `RelaunchOn` now logs the swap's and the launch's milliseconds.
+In the career-relaunch suite (stock airframe, no HD pack, no draw) the swap takes 188 to 197 ms and the
+launch 143 to 175 ms; the user's E54 log shows the relaunch's frame at 3340 ms (`menu-20261205-201023`,
+frame 560625, unattributed by the hitch sidecar) after eight frames of about 500 ms GPU time during the
+offer, which nothing in the relaunch draws. The swap now runs `RelaunchOffer.LaunchingSeconds` (0.2 s,
+longer than the eight physics steps a frame may run) after the pick, with "Launching <plane>" on the
+HUD, so the frozen frame shows that line instead of the list. The stall's own cost is unchanged. Moving
+`FlightRoster.SwapPlayerAirframe` off the main thread is a larger change, left until the user's own
+log with the new timing line shows where the 3 s goes. Captures: `.scratchKeep\g83\pick-list-before.png`,
+`.scratchKeep\g83\pick-list-after.png`. Files: `Session/Career/Relaunch.cs`, `Session/Career/CareerDirector.cs`,
+`Flight/Hud/RelaunchHud.cs`, `Flight/Airframe/FlightController.cs`, `Flight/Airframe/SeatControls.cs`,
+`Testing/CareerSuites.cs` (career-relaunch: A picks, three spares reached under a drifting stick, the
+late-opened list's whole countdown), `CSVM.Tests/CareerRelaunchTests.cs`, `docs/career-mode.md`,
+`docs/architecture/Flight.md`, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** After the captain's first down, the pick list reads "Select a plane or fail the mission"
 with its countdown, and the mission's fail timer starts only when that countdown runs out. Up and down
@@ -4669,7 +4734,40 @@ until the countdown ends; move the plane's load off the frame or behind a drawn 
 **Verify.** A suite of a captain down with three free planes (each reachable, A launches, the fail
 timer still while the pick is open); a frame-time probe of the load; the user at the controls.
 
-## G84 ☐ Salvage rarer: munitions first, airframes seldom
+## G84 ☑ Salvage rarer: munitions first, airframes seldom
+
+**Landed.** The wreck's roll in `Spoils.RollSalvage` is retuned in `CareerTunes`, and a wreck now yields rounds as
+well as rockets, the two munitions the decision names. The chances per enemy the gang downed over land:
+
+| Salvage item | Before | After |
+|---|---|---|
+| Whole airframe | the enemy's bail roll (its Constitution chance), every bailed down | 5 % per down (`SalvageAirframeChance`), the bail no longer counts |
+| Each gun mount, the engine | 70 % whole (`SalvageRuinChance` 0.3) | 15 % whole (`SalvageRuinChance` 0.85) |
+| Each rocket id's unfired stack | 70 % whole (the same 0.3) | 70 % whole (`SalvageMunitionsRuinChance` 0.3) |
+| A package of rounds | none | 70 % (`SalvageMunitionsRuinChance`) |
+
+A typical wreck (two guns, an engine, one rocket stack) so leaves about 1.4 munitions, 0.45 parts and 0.05 airframes,
+where it left 2.1 parts, 0.7 rockets and an airframe whenever the pilot bailed. Rounds are a new `SalvageKind.Rounds`:
+one package (`PortShelf.RoundsPerPackage`, a twin's full load) in the calibre of the wreck's first gun, taken into the
+hold as rounds or sold at the package's price. The AI flies slug, which the market never sells, so the kind is rolled
+from the three specialist kinds the shelf stocks (orchestrator default, open to the user: the package size and the
+rolled kind). The rates (15 % for parts, 70 % for munitions) are orchestrator defaults inside the user's 5 % and
+"munitions most, parts some". The save writes a rounds item's kind as `ammo`; an older save's pool reads as before.
+The salvage sheet names a package by its calibre and kind (".50 Armor-piercing"), as the market's rows do; a count
+pushed the name into the TAKE column. The debrief and salvage pose aids keep one airframe in the pool whatever the
+rolls gave, so their pages still show an airframe row and its full-deck refusal, and the long pool's wrecks fall ten
+times over (four before) so its list still runs past the page. Captures in `.scratchKeep/g84/`: `salvage-after.png`
+(`career:salvage`) and `salvage-long-after.png` (`career:salvage-long`, the rounds rows). Tests: `CareerSalvageTests.OverManySorties_AboutOneKillOverLandIn20LeavesAnAirframe_AndMunitionsAreMostOfThePool`
+(100 seeded sorties of 20 land downs each at the default tunes: the airframe rate inside 3.5 % to 6.5 %, munitions over
+half the pool, parts fewer than munitions), `TakenRounds_JoinTheHoldAsOnePackage`, and the existing salvage tests
+moved to the new rolls. Files: `Session/Career/CareerTunes.cs`, `Session/Career/Spoils.cs`, `Session/Career/SortieResult.cs`,
+`Session/Career/PortShelf.cs` (`SpecialistKinds` made internal), `Session/Career/CareerStore.cs`, `UI/Menu/Original/CareerSalvageContent.cs`,
+`UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerSalvageTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`,
+`docs/career-mode.md`, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Salvage reads as rare. A whole airframe is a seldom find, since one is worth more than four
 negotiation points of fee and the planes burst when they hit the ground; munitions are the usual
@@ -4678,12 +4776,31 @@ pick.
 **Evidence (confidence: lead-only).** E54 step 11. The chances are tunes in `CareerTunes` (a
 provisional call, so a retune).
 
-**Approach.** Lower the airframe chance well below the munitions' and shift the pool's weight to
+**Decision (the user).** About one enemy down over land in 20 leaves an airframe; munitions (rounds
+and rockets) fill most picks, parts some.
+
+**Approach.** Set the airframe chance to about 5 % a kill over land and shift the pool's weight to
 rounds and rockets; record the before and after chances in the item.
 
 **Verify.** A seeded test over many sorties' salvage counts; the user over the next run.
 
-## G85 ☐ No questions only on jobs that raise heat
+## G85 ☑ No questions only on jobs that raise heat
+
+**Landed.** `Heat.CanDraw` says whether a contract can draw heat from a source of its own, the sources `Heat.GainOf`
+counts that the contract fixes: broker or pirate work, a civilian job, a smuggling run, or a target the law hears of (not
+a pirate gang). A lawful job against a pirate gang and a base defence draw none, so CONTRACTS shows no No questions row
+or line on them (`CareerContractsContent.TermCount`), and the page refuses a point on it there
+(`CareerContractsPage.Activate`). A third party's bailed pilot can still draw witness heat on such a job; no contract
+names one beforehand, so it does not count (orchestrator default, open to the user). Tests:
+`CareerHeatTests.CanDraw_IsWhetherTheContractsOwnSourcesDrawHeat_SoNoQuestionsBuysSomething` and
+`TheContractsSpread_OffersNoQuestions_OnlyOnAJobThatDrawsHeat`. Captures in `.scratchKeep/g85/`:
+`contracts-pick-lawful-before.png`/`-after.png` (`career:contracts-tag-first`, a militia employer's recon against a
+pirate gang: three terms after). Files: `Heat.cs`, `CareerContractsContent.cs`, `CareerContractsPage.cs`,
+`CareerContractsSpread.cs`, `CareerHeatTests.cs`, `OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** THE JOB offers the No questions term only on a contract that raises heat; on any other
 it is not shown.
@@ -4695,7 +4812,34 @@ A2), so on a job that raises none it buys nothing.
 
 **Verify.** A logbook test of a heat job and a lawful job's term lines.
 
-## G86 ☐ Morale reworked
+## G86 ☑ Morale reworked
+
+**Landed.** Two new falls for every member but the captain, both in `CareerTunes` beside the other
+morale tunes. A sortie's failed primary costs `MoraleFailed` (5) and a dropped contract, any but an air
+race, `MoraleAbandoned` (5) in `Jobs.AbandonContract`. Each wingman shot down and alive costs the crew
+`MoraleWingmanDown` (5). A killed one still costs `MoraleDeath` (10), and the captain's own down costs
+nothing. The values are orchestrator defaults, open to the user: a failure undoes a win
+(`MoraleWin` 5), so a gang that fails as often as it wins drifts only by its paydays (about +6 a week
+with wages met, in port, sound cells), and a lost wingman costs half a death. The death's cost moved
+from `RollInjury` into `WeighSortie`, which takes the sortie's injuries. Every morale move now goes
+through `CrewMember.MoveMorale`, which keeps a `MoraleCause`. A payday is one move, named "wages
+unpaid" when the wage went unpaid, else "payday". Of a sortie's moves the last to touch a member names
+it (share paid, then won or failed, wingman shot down, comrade killed, code broken). A recruited
+captive starts at "taken captive", so a low-morale hand met in a run says why. CREW writes the cause
+faded at the right end of each member's line, under the morale cell. The save writes `moraleCause` by
+name only once morale has moved, and a member without it loads with no cause. The effects are
+unchanged. Captures: `.scratchKeep\g86\crew-before.png`, `.scratchKeep\g86\crew-after.png` (the
+`career:articles` pose, its three marked hands now with causes). Files: `Session/Career/CrewMember.cs`,
+`Session/Career/Hands.cs`, `Session/Career/Jobs.cs`, `Session/Career/Brig.cs`,
+`Session/Career/CareerState.cs`, `Session/Career/CareerStore.cs`, `Session/Career/CareerTunes.cs`,
+`UI/Menu/Original/CareerCrewContent.cs`, `UI/Menu/Original/CareerCrewSpread.cs`,
+`UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerArticlesTests.cs`,
+`CSVM.Tests/CareerEventSortieTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/career-mode.md`,
+`docs/architecture/Session.md`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Morale moves for reasons the player sees and can steer, and a low-morale hand is met in a
 normal run, not only among ransomed captives recruited.
@@ -4706,27 +4850,87 @@ wages, a trip longer than `LongTripDays`, a job against a Loyal hand's code and 
 (`Hands.WeighWeek`, `WeighSortie`, `ArriveCrew`, `Jobs`). A gang that pays and wins only ever
 rises.
 
-**Approach.** <TODO: the falls and their sizes are the user's design; grill them before building.>
-Candidates: a wingman shot down or hurt, a comrade killed, losses and abandoned contracts, long weeks
-away, a fee kept from shares, and morale's effect (skill, leaving, a traitor's roll) named on CREW.
+**Decision (the user).** Two new falls for every member but the captain: losses (a wingman shot down
+or hurt costs the crew, a comrade killed costs more) and a failed primary or an abandoned contract.
+The effects stay as they are (a skill step below the low line, leaving under the leave line, the
+traitor roll), and CREW names each member's morale and the cause of its last move.
+
+**Approach.** New tunes for the falls beside the existing morale tunes, applied in the sortie's
+weighing and on abandoning; each member keeps the cause of its last morale move for CREW.
 
 **Verify.** Unit tests of each move; CREW shows the cause of the last move; the user over a run.
 
-## G87 ☐ The glidebomb's model, its fall and a target marker
+## G87 ☑ The glidebomb's model, its fall and a target marker
+
+**Landed.** The bug: `ProjectilePool.BuildFlyoutModel` never showed the body's root. Off C3 and C5 the
+bomb flies the incendiary body posed at the incendiary def's `RESET_STATE`, which hides the root, and only a
+rocket runs a def that shows it again, so on C2 (where E54 flew) the dropped bomb fell unseen. The pool
+now shows every flyout body's root at spawn; a rocket's def still poses it after. The bomb now draws our
+own model on every world (`CSVM/data/ordnance_models/glidebomb.py` on the model kit, written to
+`glidebomb.glb.bin` through `MakeVegetationModel.ps1 -Folder ordnance_models -Species glidebomb`): an
+olive body with a yellow nose band, four tail fins in an X, and two wings on one dorsal pivot that hang
+folded back along the body on the pylon and swing open from 0.25 s after release over 0.6 s
+(`GlidebombModel`). In the glide it rolls 3 degrees either way at 0.8 Hz with a third of that in yaw,
+growing in as the wings open, and lays a thin grey smoke trail of the muzzle smoke sprites every 1.2 m
+(`GlidebombModel.Trail`), all (orchestrator default, open to the user). The incendiary body stands in
+only without the file; the chapters' `glide_bomb` stays the scripted drops' own. The ring
+(`BombRing`): while the selected pylon holds an armed bomb, a thin see-through warm-white ring lies on
+the ground where a drop now would land, its radius 1.8 percent of the eye's distance and at least 3 m
+(orchestrator default, open to the user). It is flown by `Ballistics.BombImpact` over `BombStep`, the
+step the pool now flies every bomb with, so the two cannot disagree. `HumanFlightAdapter` adds it only
+to a fit carrying a bomb, so no other flight draws anything new. Tests: `CareerBombTests.TheRingsPoint_IsWhereALevelDropBursts`
+(three speeds and heights: the predicted point is the pool's stepped burst exactly, the ring's 6-step
+stride within 5 cm); `career-bomb-drop` now checks the folded hung wing, the ring shown before the drop
+and hidden after, and the burst within 3 m of the ring's point (measured inside it), and photographs
+each stage. Captures in `.scratchKeep\g87\`: `bug-c2-falling-before.png` and `bug-c2-falling-after.png`
+(C2, the incendiary path before and after the root fix), `hung.png`, `ring.png`, `ring-above.png`,
+`unfold.png`, `glide.png`, `falling.png`, `burst.png`, `montage.png`. Files:
+`Flight/Weapons/Projectile.cs`, `Flight/Weapons/ProjectileFlyoutAnim.cs`, `Flight/Weapons/Ballistics.cs`,
+`Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/SceneBuilder.cs`
+(`OwnModelMaterial`), `Session/Roster/HumanFlightAdapter.cs`, `Testing/CareerSuites.cs`,
+`CSVM.Tests/CareerBombTests.cs`, `data/ordnance_models/`, `scripts/MakeVegetationModel.ps1`,
+`docs/formats/weapons.md`, `docs/tooling.md`, `docs/architecture.md`, `docs/architecture/Flight.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The glidebomb has its own model, is seen in flight from the drop to the burst with some
 motion of its own (fins or a glide wobble), and a marker shows where a drop from the current flight
 would land.
 
-**Evidence (confidence: lead-only).** E54 note 1; the sound passes. Sorties E41 built the weapon.
+**Evidence (confidence: lead-only).** E54 note 1: nothing was seen between the drop and the burst;
+the sound passes. Sorties E41 built the weapon. `Projectile` is meant to draw the dropped bomb with
+the original's `glide_bomb` model on C3 and C5 and `wep_25`'s flyout body elsewhere, so the drawing
+is broken somewhere.
 
-**Approach.** Own art only: a Blender model through the repo's model kit; keep the dropped body drawn
-until the burst; a ground marker from the same fall prediction the bomb flies.
+**Decision (the user).** Fix the drawing, then give the bomb our own model on every world: wings
+that unfold after release, a slight wobble in the glide, a thin smoke trail. While a glidebomb is
+the selected ordnance, a ring on the ground shows where a drop now would land.
+
+**Approach.** Find why the body is not drawn; own art only, a Blender model through the repo's model
+kit with the unfold as a short animation; the ring from the same fall the bomb flies.
 
 **Verify.** Captures of the hung bomb, its fall and the marker; a test that the marker's point
 matches the burst for a level drop; the user in flight.
 
-## G88 ☐ STANDING trimmed
+## G88 ☑ STANDING trimmed
+
+**Landed.** Each entry is now the faction's name, its kind and standing against the row's right edge
+("Nation -70", `CareerStandingSpread.KindLine`, red below 0) and the gauge. The tier word, F71's facts
+lines (`CareerReputationContent.Facts`, removed) and the pages' "x to y of z" counts are gone; the
+scroll bars stay. A faction's block is now one fixed height, and a rival's keeps its strength line and
+its aces. The kind is the faction table's (`CareerReputationContent.Kind`), so a rival gang reads
+"Pirate gang" and the security companies and militias their own word. `Cells` and its tier word stay
+for the Contracts spread. Captures: `.scratchKeep\g88\standing-before.png`,
+`.scratchKeep\g88\standing-after.png` (the `career:reputation` pose). Files:
+`UI/Menu/Original/CareerStandingSpread.cs`, `UI/Menu/Original/CareerReputationContent.cs`,
+`UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/OriginalLogbookTests.cs`,
+`CSVM.Tests/CareerAlliancesTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** STANDING shows each faction's gauge with its kind (Corporation or Nation) and no more: no
 per-tier explanation under every entry, no "Neutral: ..." line, and no "x to y of z" page count.
@@ -4734,12 +4938,28 @@ per-tier explanation under every entry, no "Neutral: ..." line, and no "x to y o
 **Evidence (confidence: lead-only).** E54 note 2. F71 put the tags' facts under each gauge; the user
 finds it too much.
 
-**Approach.** Drop `CareerReputationContent.Facts`' tier lines and the count from the spread; the
-kind stays on the row.
+**Decision (the user).** Each entry is the faction's name, Nation or Corporation, and the gauge with
+its number: no tier word, no facts lines, no page count. Rivals keep their aces.
+
+**Approach.** Drop `CareerReputationContent.Facts` and the tier word from the spread, and the count.
 
 **Verify.** A logbook test of the lines; a capture for the user.
 
-## G89 ☐ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+## G89 ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+
+**Landed.** CONTRACTS' pick actions are the Fee's plus, then ACCEPT, then FLY (`CareerContractsSpread.PickActions`), so A
+on an offer goes to Fee plus, or to ACCEPT when the offer has no points. `CareerLogbookPage.ActionAfter` is now virtual,
+and the spread's override adds one rule: a term's minus or plus, or ACCEPT, that its own press greyed sends the focus to
+the first live of those actions instead of letting the shell drop it on the CHART tab. Spending the last point on any
+term goes to ACCEPT, and ACCEPT taking the job goes to FLY. A live button keeps the focus, so each A on Fee plus spends
+one more point. A click still only acts. Tests: `ThePadRule_OnContracts_AFocusesTheFeesPlus_AndBReturnsToTheOffer` and
+`ThePadRule_OnContracts_SpendsThePoints_ThenAccepts_ThenFlies_NeverLeavingThePage`. Nothing changes on screen, so no
+capture. Files: `CareerContractsSpread.cs`, `CareerLogbookPage.cs`, `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** On a pad, A on an offer moves the focus to the terms' negotiation buttons (Fee plus first),
 then to ACCEPT, then FLY. Today A goes to ACCEPT, the points are spent elsewhere, and the cursor ends on
@@ -4753,7 +4973,28 @@ on the page after spending (on ACCEPT when the points run out).
 
 **Verify.** A logbook test of the pad's walk; the user on a pad.
 
-## G90 ☐ A pin on every recon checkpoint
+## G90 ☑ A pin on every recon checkpoint
+
+**Landed.** The missing pins were sites past the chapter sheet's chart: `TryProject` failed for them
+and `ComposePins` dropped the pin. Every kind does it, not only recon (the first sweep found C2's
+recon missing 9 objective pins over 12 seeds, C2's smuggling 18, C1B's patrol 19), so no framing of
+the window fixes it. An objective pin off the window is now held at the window's edge, as the start
+mark already was, and the route's dashes run to it (orchestrator default, open to the user: such a
+pin points the way rather than marking the place; placing it truly needs the sites kept on the
+chapter's chart or a wider chart).
+- `UI/Menu/Original/CareerSortieBriefing.cs`: `ComposePins` clamps an off-window pin to the window.
+- `UI/Menu/Original/CareerPoseAid.cs`: `--menu=career:briefing-recon-hollywood`, seed 2's recon moved
+  to C2, whose checkpoints all lie past Hollywood's chart (no `FirstOffer` seed briefs one).
+- Tests: the `career-briefing-pins` suite (every chapter, patrol, strike, recon and smuggling, seeds
+  1 to 12: each objective has as many pins as site groups, all inside the window);
+  `OriginalLogbookTests.AWaypointPastTheChartsWindow_IsPinnedAtItsEdge`.
+- Captures in `.scratchKeep/g90/`: `briefing-recon-hollywood-before.png` (pin 2 only, the user's
+  report) and `-after.png` (pins 1, 2 and 3 at the edges with their dashes);
+  `briefing-recon-before.png`/`-after.png` (seed 63 on C3, unchanged).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A recon briefing pins every checkpoint, numbered as its objective.
 
@@ -4766,7 +5007,37 @@ their sites.
 
 **Verify.** A logbook test that every recon checkpoint has a pin inside the window; a capture.
 
-## G91 ☐ The loading and pause screens name the sortie
+## G91 ☑ The loading and pause screens name the sortie
+
+**Landed.** A career sortie's loading and pause screens are the briefing's wide board: the strategic
+chart, the sortie sheet with its pins and title card, and the orders slip, composed by the same code
+the briefing draws with (`CareerSortieBriefing.Orders` over `CareerSortiePage.ComposeSheet` and the
+static `ComposeSlip`). The menu sortie composes it once at launch from the draft its host already
+holds, so the load screen adds no work while the world builds; a `--career-seed=` flight composes it
+from a scratch career's draft of the same contract. An air race, a Legends flight and a co-op guest
+keep their own screens; Restart keeps the orders.
+- Pause: the blackboard sheet's five strips stand under the slip, RESUME, RESTART and PREFERENCES
+  across and PHOTO MODE and QUIT under the last two (orchestrator default, open to the user), with
+  the walk, hit test, cursor and pointer of the pause dialog; the pointer maps through the wide fit.
+- Loading: the blackboard's propeller and lamp bar stand under the slip, centred in the document
+  column (orchestrator default, open to the user), on the Paper palette.
+- Files: `UI/Menu/Original/CareerSortieBriefing.cs` (`Orders`, `PauseStrips`, `ComposeSlip`,
+  `LoadPropellerAt`), `CareerSortiePage.cs` (`ComposeSheet`), `CareerSortieHost.cs`,
+  `OriginalPauseBoard.cs` (`Under`), `UI/Menu/MenuExit.cs` (`CareerSortieExit.Orders`),
+  `UI/Boards/AuthoredPointer.cs` (an authored width), `UI/Screens/LoadScreens.cs` (`Orders`,
+  `OrdersMotion`), `LoadBoard.cs`, `Launch/LaunchBoards.cs`, `SessionBoards.cs`
+  (`BuildCareerPauseBoard`), `Launcher.cs` (`CareerOrders`), `GameSession.cs`, `ProcessMenu.cs`.
+- Tests: the `career-sortie-orders` suite (a patrol's and a strike's board is wide and writes the
+  slip and pin 1; the five strips stand under the slip, each hit at its own plate, and walk as above).
+- Captures in `.scratchKeep/g91/`: `pause-patrol-before.png` and `load-patrol-before.png` (the FREE
+  FLIGHT blackboard); `pause-patrol-after.png`, `pause-strike-after.png`, `load-patrol-after.png`,
+  `load-strike-after.png` (seeds 179 and 108).
+- A `--debug-load` CLI capture holds at 0.30 until the probe's timeout, before this change as after
+  it; the frames up to there are the screen.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A career sortie's loading screen and pause screen show the mission type and its objectives
 instead of "free flight"; better, they reuse the campaign's map loading and pause screens with the
@@ -4774,12 +5045,53 @@ sortie's chart, or one of their own.
 
 **Evidence (confidence: lead-only).** E54 note 5.
 
-**Approach.** <TODO: reuse the campaign map screens or draw the sortie chart; ask with a capture of
-each.>
+**Decision (the user).** Our own: the briefing's sortie chart with its pins and the orders slip (the
+mission type and its objectives), on both screens.
+
+**Approach.** Draw the sortie chart and slip the briefing composes on the loading screen and the
+pause screen of a career sortie; other modes keep theirs.
 
 **Verify.** Captures of both screens for a patrol and a strike; the user.
 
-## G92 ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+## G92 ☑ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+
+**Landed.** A recon's fighters could not be flown past. The first wave stood on the legs between the checkpoints, each leg's
+group live once the checkpoint before it was passed, and the reserve came at 120 s from the far side; every career enemy carries
+Instant Action's 10 km attack and return volumes, so each plane once live hunted the gang wherever it flew. The user's E54 recon
+(C2, threat 2, the game log of that evening) shows it: 10 enemies, 2 in reserve, a group released at each checkpoint (40.9, 57.3,
+95.3 s) and the reserve at 120 s, all chasing the captain. Now the whole air sleeps in nets (`EnemyFlight.Net`), one per
+checkpoint, `ReconNetOffset` (1.5 to 2 km) off it on whichever of 12 bearings stands farthest from the route flown from the launch.
+Each plane circles its spawn point (`ReconNetOrbit`, 400 m, orchestrator default, open to the user) with its pilot's tether at
+radius 0, which keeps its gunner disengaged; the tether is the CTF defender's (`AiPilot.Tether`). `Opposition.StepNets` wakes a net
+once a gang plane comes within `ReconNetWake` (1 km) of its middle, `ReconNetWakeLow` (500 m) under `CheckpointCeiling` over the
+ground beneath it; the tether becomes `ReconNetLeash` (3 km) and the HUD reads SPOTTED!. Past the leash the pilot disengages
+itself, `StepNets` sets the tether back to 0, the plane flies its circle home asleep and wakes again on the same rule. The recon's
+reserve purchases join the nets (orchestrator default, open to the user): a reserve on a clock would hunt a flight no net saw. The
+briefing reads "N enemy aircraft wait off the checkpoints". `ClearSpawns` leaves a sleeping net where it is placed, and
+`NearMooring` does not count the nets, so whether a recon drops from the gang's hull still depends on its checkpoints alone. The
+checkpoint's marker stands on the ground at its middle (`Site.Floor`), so its range reads to the place; the ceiling rule is
+unchanged, and a smuggling run's marker keeps its ceiling. Every figure is a tune in `CareerTunes`, marked provisional.
+- Before picture in the numbers above; after: `career-recon-nets` (seed 63 on C3, nets of 2, 2 and 2 at 1580, 1523 and 1963 m
+  off their checkpoints, the gang's closest pass on the deck 1287 m from a net).
+- Files: `MissionGenerator.cs` (`Nets`, `ClearOfPath`, `ClearSpawns`), `MissionSpec.cs` (`EnemyFlight.Net`), `Opposition.cs`
+  (`Orbit`, `NetCentre`, `StepNets`, `NetsWoken`), `CareerDirector.cs`, `Site.cs` (`Floor`, the marker), `CareerSorties.cs`
+  (`NearMooring`), `CareerBriefing.cs`, `CareerTunes.cs`, `CareerSuites.cs`, `analysis/engine-suite-weights.json` (an estimated
+  weight for the new suite), `docs/career-mode.md`, `docs/architecture/Session.md`.
+- Tests: the `career-recon-nets` suite. The gang warped on the deck along every checkpoint and out wins with no net woken; 900 m
+  off net 1 at 60 m over the ground wakes nothing, at 300 m it wakes the net with SPOTTED!; a woken plane steps engaged, then 3.3 km
+  out with the captain 200 m off it breaks off and steers for its net. The session's own steps then fly it 30 s, back from 3300 m
+  to 1461 m off its net, still asleep; the gang back near the net wakes it again. That flight runs the session's live steps and asks no
+  physics query, so the single-frame harness limit (INSTR-13) does not touch it; no live RunProbe flight was needed. Unit tests
+  `CareerReconTests.ItsOpposition_IsTheBudgets_InNetsOffTheCheckpoints_AndFlakAtTheCheckpoints` (400 seeds, threats 1 to 5: each
+  net in its offset band, more than 500 m from every leg flown from the launch and more than 1 km from the launch) and
+  `TheReconSeed_FliesThreeCheckpointsOnHawaii_OutOfTheMooringsLeaveRing`; `CareerSpawnRulesTests` skips the sleeping nets.
+- No capture: a hands-off probe of seed 63 shows the checkpoint only as the edge arrow, and the marker's height is the one look change.
+- Open: a sleeping plane shot at does not wake its net; a net is kept clear of the flight's start, not of the gang's hull when a
+  recon drops from it.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A recon can be flown through without a fight: the enemy nets sit farther from the
 checkpoints, their detection range is shorter, a warning shows when the gang is spotted, and an
@@ -4789,12 +5101,45 @@ marker and distance check stand at the ground, not 150 m up.
 **Evidence (confidence: lead-only).** E54 note 6: flown without firing, more than five enemies on
 the captain's tail. Sorties B11 built the recon.
 
+**Decision (the user).** The nets sit 1.5 to 2 km off the checkpoints; a net wakes when the gang
+comes within about 1 km of it, half that flying low; the radio calls "SPOTTED"; a pursuer more than
+about 3 km from its net breaks off and flies back. Every figure is a tune, retuned after the run.
+
 **Approach.** Recon-only tunes for the nets' placement and detection; a leash on the AI's pursuit;
 the HUD's radio line for the warning; the checkpoint at ground level with its ceiling as before.
 
 **Verify.** A seeded suite flying the checkpoints on the deck reaches the end unengaged; the user.
 
-## G93 ☐ The client escort: the hull in danger, either win, "No gasbag lost"
+## G93 ☑ The client escort: the hull in danger, either win, "No gasbag lost"
+
+**Landed.** The hull could always be downed; the raiders were drawn off it. Each step a raider took a gang plane on its
+tail before its torpedo run (`ZvzBotObjective.Pick`'s pursuer rule), so a gang flying among the raiders kept every
+torpedo in its pylon. The user's E54 escort (C2, `multiplayer1zep`, the game log of that evening) shows it: the raiders
+flip between "torpedoes a gas bag" and "turns on its pursuer" for 162 s and launch three torpedoes, and no gas bag is lost.
+Left alone the hull falls: a live `--career-seed=9` escort on C3 with the gang held 6 km off (a temporary hook, not kept)
+loses `cargozep1` to torpedoes after 114.5 s of its 240, and the same with the wingman left free. `Pick` now takes
+`pressTorpedo`, and `Opposition.StepRaiders` passes it on a client defence and an escort: a raider with a torpedo ready goes
+for the nearest gas bag past any pursuer, and between launches turns on its pursuer as before. The base defence and
+Zeppelin vs Zeppelin keep the old order (orchestrator default, open to the user). The either-win was already built
+(`ObjectiveKind.EscortHull`: 4 minutes with the hull flying, or every raider of both waves down, whichever first; the
+hull lost before it fails the job), so the escort's win is unchanged; `career-escort` already flew each way of winning
+and the loss. The client defence has no clock: it is won with every raider down, so evading never wins it (the user keeps
+it so: only the escort has the clock), and the same
+torpedo press now applies to its raiders. The bonus reads "no gasbag lost" (`CareerBriefing.Bonus`); it suits only the
+escort and the client defence, both of which judge it on a gas bag lost, so the label changed for both and the cargo raid
+never shows it. The engine harness cannot measure hits on the hull: a moved physics body misses the space queries inside
+one frame (the `zeppelin-damage` suite's INSTR-13), so a suite flight of 240 s there left every pool at full health while
+the live run brought the hull down. The suites check the targeting instead. `career-escort` and `career-client-defence`
+each add a flight that puts the captain on a raider's tail inside its attack range, and the raider, its torpedo ready,
+holds a gas bag (fails with the press off: the raider takes P1). Unit test
+`APressedTorpedoRunTakesAGasBagPastAPursuer`; `CareerEscortTests` checks the label. No captures: nothing drawn changes but
+the bonus's words. Files: `ZvzBotObjective.cs`, `Opposition.cs`, `CareerBriefing.cs`, `CareerTunes.cs` (comment),
+`CareerSuites.cs`, `ZvzBotObjectiveTests.cs`, `CareerEscortTests.cs`, `docs/career-mode.md`,
+`docs/architecture/Flight.md`, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The escorted zeppelin can be shot down, so an escort cannot be won by evading. The win is
 either the hull alive for 4 minutes or the escort's fighters down, not both. The bonus reads "No
@@ -4802,12 +5147,36 @@ gasbag lost", not "No transport lost".
 
 **Evidence (confidence: lead-only).** E54 note 7: an escort won without a shot.
 
+**Decision (the user).** Whichever is met first wins and ends the sortie; the hull lost before
+either fails it.
+
 **Approach.** Find why the enemy cannot down the hull (targeting or damage); make the objectives an
 either; rename the bonus.
 
 **Verify.** A suite where the enemy downs an unescorted hull, and one each way of winning; the user.
 
-## G94 ☐ THE JOB's lines do not overlap
+## G94 ☑ THE JOB's lines do not overlap
+
+**Landed.** The story's type (the Note rung, 11 units) is already the smallest the renderer fits a block to
+(`ComposedBoardView.MinBlockPoints`), so the old box, the room the lines left above fixed gauges, could not shrink it and
+the prose ran under "Until day". THE JOB now lays out in turn (`CareerContractsSpread.Flow`): the story's box is its
+estimated wrap (`CareerLogbookChrome.WordRows`, a word-by-word wrap at 0.52 of the type's size a glyph), its lines start
+under it, the sides' gauges under them, and a pick's points and terms follow, never above their old top, so a short
+story leaves them where they were. The estimate is held to the real face by the new `career-story-fit` engine suite
+(`CareerStoryFitSuites.cs`): a story for every employer's job against each enemy over each chapter's port, wrapped at
+720p and 1440p, never draws past its box (the widest mean glyph measures 0.50, the closest story 1.6 units inside its
+box). The unit test `TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken` checks every right-page line's
+box against the others for the longest nation patrol or client defence story, picked and taken. `career:contracts-story`
+poses Hollywood's longest story taken with its bonuses and its points on the fee. Captures in `.scratchKeep/g94/`:
+`contracts-story-before.png` (the last prose line touching "Until day 5" at 1080p) and `contracts-story-after.png`.
+Residual: a pick with the longest story, five lines under it and both sides can push the terms' last line to the foot
+plaques; the test's longest case stays clear. Files: `CareerContractsSpread.cs`, `CareerLogbookChrome.cs`,
+`OriginalLogbookScreen.cs` (the pose), `CareerStoryFitSuites.cs`, `OriginalLogbookTests.cs`, `docs/architecture/UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** On THE JOB the story prose and the "Until day ..." line never overlap, whatever the prose's
 length; the page has room below.

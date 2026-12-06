@@ -227,14 +227,14 @@ public static class CareerSorties
 
     /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
     /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
-    /// every target, the first wave and every waypoint. The reserve flies in to the centre. The radius
-    /// defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
+    /// every target, the first wave and every waypoint. The reserve flies in to the centre, and a recon's net
+    /// is flown round. The radius defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
     public static bool NearMooring(MissionSpec mission, Vector3 mooring, float? radius = null)
     {
         ArgumentNullException.ThrowIfNull(mission);
         float within = radius ?? CareerTunes.Default.MooringRadius;
         return mission.Targets.Select(t => new Vector2(t.X, t.Z))
-            .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => new Vector2(e.Position.X, e.Position.Z)))
+            .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial && e.Net < 0).Select(e => new Vector2(e.Position.X, e.Position.Z)))
             .Concat(mission.Waypoints.Select(w => new Vector2(w.X, w.Z)))
             .Append(new Vector2(mission.Centre.X, mission.Centre.Z))
             .All(p => p.DistanceTo(new Vector2(mooring.X, mooring.Z)) <= within);

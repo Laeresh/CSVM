@@ -47,6 +47,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     internal const float TagWidth = CareerLogbookChrome.TagWidth;
     internal const float TagHeight = CareerLogbookChrome.TagHeight;
 
+    /// <summary>A tag's skull's pitch along its line (<see cref="ComposeSkulls"/>).</summary>
+    internal const float SkullPitch = 12f;
+
     // How far a tag stands off its pin.
     private const float TagGapX = 15f;
     private const float TagGapY = 12f;
@@ -70,8 +73,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
     // A pin's reach when a tag is placed clear of it: the city's blocks round the pin.
     private const float PinClear = 7f;
 
-    // The tag's marks: a skull's pitch along the line, the gap before the crane, and the marks' drop below the line's top.
-    private const float SkullPitch = 12f;
+    // The tag's marks: the gap before the crane, and the marks' drop below the line's top.
     private const float CraneGap = 6f;
     private const float MarkDrop = 1f;
 
@@ -437,15 +439,21 @@ internal sealed class CareerChartPage : CareerLogbookPage
     /// They are strokes in the paper's ink, which a card's turn draws smoothed.</summary>
     internal static void ComposeMarks(BoardLayers layers, float x, float y, int skulls, bool crane)
     {
-        ArgumentNullException.ThrowIfNull(layers);
-        for (int i = 0; i < skulls; i++)
-        {
-            Skull(layers, x + (i * SkullPitch), y);
-        }
-
+        ComposeSkulls(layers, x, y, skulls, 1f, CareerLogbookChrome.Ink);
         if (crane)
         {
             Crane(layers, x + (skulls * SkullPitch) + CraneGap, y);
+        }
+    }
+
+    /// <summary><paramref name="count"/> skulls in a row from (x, y), their top left, each <paramref name="scale"/> times a
+    /// tag's skull (9 wide, 10 tall) in <paramref name="ink"/>. A threat reads so on the tag, CONTRACTS and the briefing.</summary>
+    internal static void ComposeSkulls(BoardLayers layers, float x, float y, int count, float scale, BoardTint ink)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        for (int i = 0; i < count; i++)
+        {
+            Skull(layers, x + (i * SkullPitch * scale), y, scale, ink);
         }
     }
 
@@ -506,23 +514,23 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
     }
 
-    // A skull 9 wide and 10 tall from (x, y): a round cranium over a narrower jaw, in rows of ink. The eyes, the nose and
-    // the gaps between the teeth are cut back in the card's paper.
-    private static void Skull(BoardLayers layers, float x, float y)
+    // A skull 9 wide and 10 tall from (x, y), times `s`: a round cranium over a narrower jaw, in rows of ink. The eyes, the
+    // nose and the gaps between the teeth are cut back in the card's paper.
+    private static void Skull(BoardLayers layers, float x, float y, float s, BoardTint ink)
     {
         const float Radius = 4.2f, Jaw = 7.5f, JawHalf = 2.6f;
-        float cx = x + 4.5f;
+        float cx = x + (4.5f * s);
         for (float row = 0.5f; row < 10f; row += 1f)
         {
-            float dy = row - Radius, half = row < Jaw ? MathF.Sqrt(MathF.Max(0f, (Radius * Radius) - (dy * dy))) : JawHalf;
-            Mark(layers, cx - half, y + row, cx + half, y + row, 1.1f, CareerLogbookChrome.Ink);
+            float dy = row - Radius, half = s * (row < Jaw ? MathF.Sqrt(MathF.Max(0f, (Radius * Radius) - (dy * dy))) : JawHalf);
+            Mark(layers, cx - half, y + (row * s), cx + half, y + (row * s), 1.1f * s, ink);
         }
 
-        Mark(layers, cx - 2.8f, y + 4.6f, cx - 0.8f, y + 4.6f, 2f, TagPaper);
-        Mark(layers, cx + 0.8f, y + 4.6f, cx + 2.8f, y + 4.6f, 2f, TagPaper);
-        Mark(layers, cx, y + 6.2f, cx, y + 7.2f, 0.9f, TagPaper);
-        Mark(layers, cx - 1f, y + 8.2f, cx - 1f, y + 10f, 0.6f, TagPaper);
-        Mark(layers, cx + 1f, y + 8.2f, cx + 1f, y + 10f, 0.6f, TagPaper);
+        Mark(layers, cx - (2.8f * s), y + (4.6f * s), cx - (0.8f * s), y + (4.6f * s), 2f * s, TagPaper);
+        Mark(layers, cx + (0.8f * s), y + (4.6f * s), cx + (2.8f * s), y + (4.6f * s), 2f * s, TagPaper);
+        Mark(layers, cx, y + (6.2f * s), cx, y + (7.2f * s), 0.9f * s, TagPaper);
+        Mark(layers, cx - s, y + (8.2f * s), cx - s, y + (10f * s), 0.6f * s, TagPaper);
+        Mark(layers, cx + s, y + (8.2f * s), cx + s, y + (10f * s), 0.6f * s, TagPaper);
     }
 
     // A dockside crane 12 wide and 10 tall from (x, y). Its foot, mast and jib carry a counterweight, a tie and a hook.

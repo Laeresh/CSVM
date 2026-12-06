@@ -211,54 +211,7 @@ internal class CareerSortiePage
             CareerChartPage.Sheets.Compose(layers, Career.Nations, state.Voyage.Moored, null, motion.Bob);
         }
 
-        // Laid as one page, so none of the chart's names show through the sheet or the document. The sheet unrolls from its
-        // left edge, the roll at the paper's edge; what lies on the paper waits until it is out.
-        var sheet = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-        float unroll = motion.Unroll, frame = Sheet.X - SheetMargin;
-        float edge = frame + (SheetFrameWidth * unroll);
-        sheet.Fills.Add(new BoardFill(0f, CareerLogbookChrome.RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - CareerLogbookChrome.RailHeight, 26, 15, 8, Veil));
-        if (edge > MapWindow.X)
-        {
-            sheet.Fills.Add(new BoardFill(MapWindow.X, MapWindow.Y, Math.Min(MapWindow.Width, edge - MapWindow.X), MapWindow.Height, 236, 229, 200));
-        }
-
-        var map = Map;
-        if (map != null && LogbookMotion.Unrolled(map.Value.Picture with { X = MapWindow.X, Y = MapWindow.Y, Width = MapWindow.Width, Height = MapWindow.Height }, edge) is { } shown)
-        {
-            sheet.Pictures.Add(shown);
-        }
-
-        if (LogbookMotion.Unrolled(CareerLogbookChrome.Picture("sortie_sheet", frame, Sheet.Y - SheetMargin, SheetFrameWidth, 466f), edge) is { } paper)
-        {
-            sheet.Pictures.Add(paper);
-        }
-
-        // The roll rides over the paper's edge, landing where the slot puts it.
-        sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_roll", frame + (RollAt * unroll), RollTop, 47f, 469f));
-        if (map != null && unroll >= 1f)
-        {
-            ComposeMap(Window(map.Value.World), sheet);
-        }
-
-        // A chart with no name to give lays no title card.
-        if (Title is { } name)
-        {
-            float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
-            var title = CareerLogbookChrome.Card(TitleTilt, titleX + (TitleWidth / 2f), titleY + (TitleHeight / 2f));
-            title.Fade = edge >= titleX + TitleWidth ? 1f : 0f;
-            title.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
-
-            // A map's cartouche: the place in capitals, centred on the card. Bold capitals run about half their size wide, so
-            // a longer name takes two lines; the renderer shrinks a block that still runs over.
-            float size = ChromeType.Size(ChromeSize.Body), width = TitleWidth - (2f * TitleInset);
-            int lines = name.Length * 0.5f * size > width ? 2 : 1;
-            title.Lines.Add(new BoardLine(name.ToUpperInvariant(), titleX + TitleInset, BoardLine.InkCentredTop(titleY, TitleHeight, size) - ((lines - 1) * size * 0.6f),
-                width, size, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: CareerLogbookChrome.Ink)
-            {
-                Height = lines * size * 1.25f,
-            });
-            sheet.AddPage(title, 0f);
-        }
+        var sheet = ComposeSheet(Map, Title, motion.Unroll, ComposeMap);
 
         // The document and its rows drop as one: after the unroll, or as a step changes it.
         var document = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
@@ -286,6 +239,65 @@ internal class CareerSortiePage
     /// <summary>The step's scrolled lists for the shell's wheel and walk; none by default.</summary>
     public virtual void Lists(List<OriginalList> lists)
     {
+    }
+
+    /// <summary>The sortie sheet as one page over the veil: <paramref name="map"/> in its window, the paper and the roll. On it
+    /// lie what <paramref name="pins"/> lays and the title card naming <paramref name="title"/>. It stands
+    /// <paramref name="unroll"/> of the way open, the map's pins waiting until it is out. The career sortie's loading and
+    /// pause screens lay it too (G91).</summary>
+    internal static BoardLayers ComposeSheet((BoardPicture Picture, EscapeRect World)? map, string? title, float unroll, Action<EscapeMap, BoardLayers> pins)
+    {
+        ArgumentNullException.ThrowIfNull(pins);
+
+        // Laid as one page, so none of the chart's names show through the sheet or the document. The sheet unrolls from its
+        // left edge, the roll at the paper's edge; what lies on the paper waits until it is out.
+        var sheet = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        float frame = Sheet.X - SheetMargin;
+        float edge = frame + (SheetFrameWidth * unroll);
+        sheet.Fills.Add(new BoardFill(0f, CareerLogbookChrome.RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - CareerLogbookChrome.RailHeight, 26, 15, 8, Veil));
+        if (edge > MapWindow.X)
+        {
+            sheet.Fills.Add(new BoardFill(MapWindow.X, MapWindow.Y, Math.Min(MapWindow.Width, edge - MapWindow.X), MapWindow.Height, 236, 229, 200));
+        }
+
+        if (map != null && LogbookMotion.Unrolled(map.Value.Picture with { X = MapWindow.X, Y = MapWindow.Y, Width = MapWindow.Width, Height = MapWindow.Height }, edge) is { } shown)
+        {
+            sheet.Pictures.Add(shown);
+        }
+
+        if (LogbookMotion.Unrolled(CareerLogbookChrome.Picture("sortie_sheet", frame, Sheet.Y - SheetMargin, SheetFrameWidth, 466f), edge) is { } paper)
+        {
+            sheet.Pictures.Add(paper);
+        }
+
+        // The roll rides over the paper's edge, landing where the slot puts it.
+        sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_roll", frame + (RollAt * unroll), RollTop, 47f, 469f));
+        if (map != null && unroll >= 1f)
+        {
+            pins(Window(map.Value.World), sheet);
+        }
+
+        // A chart with no name to give lays no title card.
+        if (title is { } name)
+        {
+            float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
+            var card = CareerLogbookChrome.Card(TitleTilt, titleX + (TitleWidth / 2f), titleY + (TitleHeight / 2f));
+            card.Fade = edge >= titleX + TitleWidth ? 1f : 0f;
+            card.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
+
+            // A map's cartouche: the place in capitals, centred on the card. Bold capitals run about half their size wide, so
+            // a longer name takes two lines; the renderer shrinks a block that still runs over.
+            float size = ChromeType.Size(ChromeSize.Body), width = TitleWidth - (2f * TitleInset);
+            int lines = name.Length * 0.5f * size > width ? 2 : 1;
+            card.Lines.Add(new BoardLine(name.ToUpperInvariant(), titleX + TitleInset, BoardLine.InkCentredTop(titleY, TitleHeight, size) - ((lines - 1) * size * 0.6f),
+                width, size, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: CareerLogbookChrome.Ink)
+            {
+                Height = lines * size * 1.25f,
+            });
+            sheet.AddPage(card, 0f);
+        }
+
+        return sheet;
     }
 
     /// <summary>The rail step that opens <paramref name="screen"/>, -1 for none.</summary>

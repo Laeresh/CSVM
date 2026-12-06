@@ -485,7 +485,7 @@ public sealed class CareerState
             Notoriety.Add(-Tunes.HeatHuntBeaten);
         }
 
-        Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
+        Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay, injuries);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
 
         // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.

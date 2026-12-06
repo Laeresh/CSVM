@@ -88,25 +88,26 @@ public sealed partial class LoadBoard : Control
     /// <summary>Whether the leave question was answered Yes. The launcher acts on it.</summary>
     public bool LeaveConfirmed { get; private set; }
 
-    /// <summary>Builds the board for one launch. The campaign flag picks the paper sheet over the
+    /// <summary>Builds the board for one launch, the campaign flag picking the paper sheet over the
     /// blackboard. The mission type names the Instant Action dialog the blackboard writes, null for a
-    /// mode of ours. The subject is the heading a mode of ours takes in place of a dialog. The sheet
-    /// is the campaign screen's whole content, null where the extraction could not answer for it.
-    /// The briefing is a Dogfight's multiplayer dialog key, and the note a mode of ours's line under its heading.</summary>
+    /// mode of ours. Its heading is the subject, the note its line under it. The sheet is the campaign screen's
+    /// content, null where the extraction could not answer for it. The briefing is a Dogfight's multiplayer dialog key.
+    /// A career sortie's <paramref name="orders"/> stand in for all of these (<see cref="LoadScreens.Orders"/>).</summary>
     public static LoadBoard Build(
         string dataRoot, Mech3.TextureSet rimage, ZrdrSet zrdr, Messages messages, bool campaign, string subject,
-        string? missionType, LoadSheet? sheet = null, string? briefing = null, string? note = null)
+        string? missionType, LoadSheet? sheet = null, string? briefing = null, string? note = null,
+        (ComposedBoard Board, (float X, float Y) Propeller)? orders = null)
     {
         var board = new LoadBoard
         {
             _dataRoot = dataRoot,
             _rimage = rimage,
-            _board = LoadScreens.For(
+            _board = orders is { } own ? LoadScreens.Orders(own.Board, own.Propeller, pumped: true) : LoadScreens.For(
                 campaign, subject, missionType, zrdr, messages, sheet, pumped: true,
                 briefing: briefing, note: note),
-            _motion = LoadScreens.MotionFor(campaign, sheet),
+            _motion = orders is { } moving ? LoadScreens.OrdersMotion(moving.Propeller) : LoadScreens.MotionFor(campaign, sheet),
             _campaign = campaign,
-            _palette = campaign ? BoardPalette.Paper : BoardPalette.Chalk,
+            _palette = campaign || orders != null ? BoardPalette.Paper : BoardPalette.Chalk,
             MouseFilter = MouseFilterEnum.Ignore,
             FocusMode = FocusModeEnum.None,
         };

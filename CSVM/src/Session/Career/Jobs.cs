@@ -236,9 +236,15 @@ public sealed class Jobs
 
     /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
     /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot and owes nobody. A board
-    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>), an air race none.</summary>
+    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>), an air race none. Any but an air race costs
+    /// the crew <see cref="CareerTunes.MoraleAbandoned"/> (G86).</summary>
     public void AbandonContract()
     {
+        if (ActiveContract is { Job: not JobType.AirRace })
+        {
+            _career.Hands.ShakeCrew(-Tunes.MoraleAbandoned, MoraleCause.Abandoned);
+        }
+
         if (ActiveContract?.Job == JobType.Defence)
         {
             EndDefence(lost: true, gasbagsLost: 0);
@@ -474,10 +480,10 @@ public sealed class Jobs
         ledger.Owe(day, LedgerCategory.Event, pick.Debt, note);
         if (member != null)
         {
-            member.Morale += pick.Morale;
+            member.MoveMorale(pick.Morale, MoraleCause.Event);
         }
 
-        hands.ShakeCrew(pick.CrewMorale);
+        hands.ShakeCrew(pick.CrewMorale, MoraleCause.Event);
         _career.Standing.Change(pending.Faction, pick.Standing);
         _career.Notoriety.Add(pick.Heat);
         if (ev.When.OnTrail)
@@ -655,7 +661,7 @@ public sealed class Jobs
 
             if (contract.Event == EventSortieKind.PilotDuel)
             {
-                member.Morale += report.Downed ? Tunes.DuelBeatenMorale : Tunes.DuelWonMorale;
+                member.MoveMorale(report.Downed ? Tunes.DuelBeatenMorale : Tunes.DuelWonMorale, report.Downed ? MoraleCause.DuelLost : MoraleCause.DuelWon);
                 continue;
             }
 

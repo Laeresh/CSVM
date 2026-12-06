@@ -80,8 +80,8 @@ when Y goes down gives no order ([controls.md](controls.md)).
 While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right of the left dial
 column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
 flashes for a second when given, then glows while it stands. Attack my target, Cover and Engage
-at will replace one another, and COVER glows from the start; ROCKETS glows beside them for the rest
-of the sortie once given. While a direction is held with Y, its arm lights brighter than the
+at will replace one another, and COVER glows from the start; ROCKETS glows beside them while Use
+rockets stands, and a second Use rockets withdraws it, its label flashing on both presses. While a direction is held with Y, its arm lights brighter than the
 standing order's glow. A keyboard order shows the glyph for two seconds. Holding Y shows which
 order stands. The orders post no HUD message.
 
@@ -90,7 +90,7 @@ order stands. The orders post no HUD message.
 | Attack my target | Switch to the captain's current target, held while it lives; then the normal ranking |
 | Cover | Fly escort on the captain and engage whatever attacks them, straying no further than their Talker allows |
 | Engage at will | Pick targets by the normal target ranking and leave the formation to chase them |
-| Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands |
+| Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands. Given again, it returns them to their normal wait |
 
 Every AI wingman obeys every order after a reaction delay that shrinks with its hidden Talker, from
 several seconds at 0 to a fraction of one at 9. Talker also sets how far a Cover wingman
@@ -121,10 +121,12 @@ flying. The pilot launches from the trapeze in that plane, and its damage and sp
 like any other plane's. AI wingmen never relaunch.
 
 The captain's relaunch is offered on the HUD over the crash camera for 10 seconds. The respawn
-button opens a short list of the spare planes; up and down (the arrow keys, the stick, or the pad's
-d-pad) choose one, and the respawn button or Fire Guns launches it from the Pandora, the hangar doors
-and CM01's ride and drop playing as at the start. A respawn button held through the crash opens nothing until
-it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
+button opens a short list of the spare planes, headed "Select a plane or fail the mission" with 10
+seconds of its own and footed "One relaunch per sortie"; up and down (the arrow keys, the stick
+pushed past half its travel, or the pad's d-pad) choose one, and the respawn button, Fire Guns or Fire Rockets
+(the pad's A) picks it. The HUD names the picked plane while it is built, then it launches from the
+Pandora, the hangar doors and CM01's ride and drop playing as at the start. A respawn button held
+through the crash opens nothing until it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
 where the hold still covers a full rack after the planes that took off. The injury roll is made at
 the down: a badly hurt captain is offered no relaunch, and the injury applies after the sortie,
 the worse roll standing for a captain shot down in both planes.
@@ -347,7 +349,10 @@ alone, and the flight launches from it. Two raider waves, bought as a contract's
 carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
 here and on a client defence or an escort, goes for the defended hull as a Zeppelin vs Zeppelin bot
 does: it turns on a gang plane on its tail, else torpedoes a gas bag while a torpedo is ready, else
-guns the hull's cannons, turrets and engines. Every
+guns the hull's cannons, turrets and engines. On a client defence or an escort a raider with a torpedo
+ready presses its run on a gas bag past any plane on its tail, so drawing the raiders off does not keep
+the client's hull safe; left alone, a threat 3 raid brings C3's escorted `cargozep1` down in about two
+minutes. Every
 raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
 captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
 are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
@@ -461,8 +466,9 @@ the crew is paid.
 - **Mixed**: a lower wage plus a smaller share.
 
 **Morale** sits between 0 and 100 for each crew member. It rises with pay, victories, rest and a
-well-kept zeppelin, and falls with unpaid wages, deaths in the gang, long travel and contracts that
-break a crew member's own code (some pilots refuse to strike civilian targets). Low morale lowers
+well-kept zeppelin, and falls with unpaid wages, wingmen shot down and (more) killed, failed or
+dropped contracts, long travel and contracts that break a crew member's own code (some pilots refuse
+to strike civilian targets). The crew page names what moved each member's morale last. Low morale lowers
 skills in flight; very low morale means the crew member leaves at the next port. When enough of
 the crew are angry at once, a **mutiny** event fires, which the captain can talk down, pay off or
 fight (a sortie against the deserters stealing two planes).
@@ -573,7 +579,7 @@ offer expires.
 | **Patrol** | Fly a route of waypoints and deal with whatever is there | AI nets, enemy generators |
 | **Bounty** | Find and kill the contract's rolled ace, who leads an escort bought from the budget the ace leaves along a patrol route; the ace is the primary, the escort a secondary. Pays the fee band times 1.1 | the career's enemy spawn with the ace's skills, name, militia paint and the `Ace` flag |
 | **Smuggling run** | Pass three or four checkpoints in order to the drop, the last a pirate base where one stands free on the world (the plains), inside a clock of the route at 60 m/s plus 60 s, under a ceiling 120 m over the ground under the plane the whole way. More than 3 s over it in a row raises an alert; the plane must drop back under before it can raise another. The whole threat budget is a patrol held back until the first alert, which then hunts the plane that raised it; there is no flak and no first wave. Each alert cuts the fee by a fifth, never below two fifths of it. Every checkpoint is a primary, and reaching the drop in time wins it; downing the patrol is not asked. Lost unpaid when the clock runs out or the captain is down with no relaunch. A tenth of a broker's offers become smuggling runs on a dice stream of their own, on every world with a target model. Pays the fee band times 1.45, and a won run draws 5 heat over a broker's 10 | the recon's checkpoints, ceiling and marker, the reserve wave held on a trigger of its own |
-| **Recon** | Pass two to four checkpoints in order, each a zone within 400 m of its middle on the ground plane and under a ceiling 150 m over the ground there, then fly 2 km clear of the last. The checkpoints stand on the world's landmarks and settlements, else its ground, spaced and reached as a multi-site strike's sites and flown nearest first from the launch. The threat budget buys flak at the checkpoints and fighters waiting on the legs between them, a later leg's group released as the checkpoint before it is passed. Every checkpoint and the leaving are primaries; downing the enemy is not asked. Lost unpaid when the captain is down with no relaunch. A tenth of the board's offers become recons on a dice stream of their own, on every world with a target model (C1, C2, C3, C4, C5 and the generated biomes'). Pays the fee band, as a patrol | the waypoint patrol's route, legs and marker, the strike's site spacing and flak |
+| **Recon** | Pass two to four checkpoints in order, each a zone within 400 m of its middle on the ground plane and under a ceiling 150 m over the ground there, then fly 2 km clear of the last. The checkpoints stand on the world's landmarks and settlements, else its ground, spaced and reached as a multi-site strike's sites and flown nearest first from the launch. The threat budget buys flak at the checkpoints and fighters asleep in nets, one net 1.5 to 2 km off each checkpoint on the side away from the route, each plane circling its spawn point. A net wakes once a gang plane comes within 1 km of its middle, 500 m for a plane under the checkpoint ceiling over its ground, and the HUD reads SPOTTED!. A woken fighter more than 3 km from its net breaks off, flies back to it asleep and can wake again. Flown low along the route, a recon can be passed unseen. The checkpoint marker stands on the ground at its middle, its ceiling unchanged. Every figure is a provisional tune. Every checkpoint and the leaving are primaries; downing the enemy is not asked. Lost unpaid when the captain is down with no relaunch. A tenth of the board's offers become recons on a dice stream of their own, on every world with a target model (C1, C2, C3, C4, C5 and the generated biomes'). Pays the fee band, as a patrol | the waypoint patrol's route and marker, the strike's site spacing and flak, the CTF defender's tether as the nets' leash |
 | **Rescue** | Reach a downed pilot's site and hold it against a client defence's two raider waves while a pickup plane lands, waits 20 s on the ground and leaves. The site is a generated world's pad, or on a chapter's world a land candidate the suites measured, whose ground holds a landing run on one of 24 headings: a level, clear 60 m rollout centred on it, a flare leg under the glide, an approach that clears the ground by 30 m tapering to the flare from a start at most 400 m up, and a take-off run with room to climb. A world with no such site offers no rescue. The pickup (the gang's starter airframe, on the gang's team) waits inert until the site is reached, comes in 5 s later from 600 m out on the run's heading, and is driven by the generator take-off run's path follower at 35 m/s: down to a flare 8 m over touchdown, onto the ground, rolled out at taxi speed to the stop, then off down the run's final leg, where it accelerates and climbs and is handed to its pilot holding a course away. Won when the pickup is 1.2 km clear of the site, lost when it or the captain is shot down, or when no pickup can come (its plane does not spawn or the built ground holds no run). The board converts 4 % of its offers on a stream of their own at 1.3 times the fee band. A wingman who bails out of a crashed plane on a board contract over a world offering rescues is down behind the lines and off the roster. One in five of them (a roll of their own, keyed by the contract and the wingman) gets a rescue of no fee over that contract's world, posted on the moored board for 4 days, which no rival takes; the rest leave the crew, the debrief reading "lost". Won, he returns; lost, abandoned, expired or still unflown 7 days after he went down, he leaves the crew and his rescue is withdrawn | `PathFollower`, the career's raid waves |
 | **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
 | **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
@@ -614,14 +620,14 @@ debrief:
 No term has a cap beyond the points. Every rate is a tune. A fourth choice, **No questions**, trades
 points for a lower heat gain on underworld work, in a later phase.
 
-A contract can also carry **bonus objectives** (no transport lost, finish under a time, capture
+A contract can also carry **bonus objectives** (no gasbag lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
 A duel's bonus is a gun hit rate above 70 % in place of the weapon kill. Each pays a fifth of the
 base fee and only on a met primary: finish under a time reads the sortie's clock at the win, a
 weapon kill needs the captain's own kill with guns or rockets, capture instead of destroy a
-boarded zeppelin on an assault, and no transport lost a client's or an escorted hull that loses no
+boarded zeppelin on an assault, and no gasbag lost a client's or an escorted hull that loses no
 gas bag. An escort rolls no finish time, since its primary is one. A ground defence rolls neither no
-transport lost nor capture instead of destroy. A
+gasbag lost nor capture instead of destroy. A
 revealed bonus shows on the HUD as "BONUS: ..." from the start and again when met; a hidden one is
 still tracked and paid, and the debrief names every bonus, met or missed, marking the hidden ones.
 A contract flown in a rolled weather adds that weather's share to the fee it pays.
@@ -696,8 +702,8 @@ offered richer and harder contracts, and can still take easy ones for little mon
 
 After the sortie, every enemy plane brought down over ground the gang controls at the end becomes
 a **wreck** with a salvage value. Wrecks over the sea or deep in enemy ground are lost. The
-salvage screen lists the pool: whole airframes (rare, only from planes that crash-landed or whose
-pilot bailed), guns by calibre, unfired rockets, engines, armour and cargo crates. The sortie
+salvage screen lists the pool: munitions (unfired rockets and packages of rounds) first, guns by
+calibre and engines now and then, and a whole airframe seldom, since the planes burst on the ground. The sortie
 records each enemy down as the plane carried it: airframe, guns, engine, unfired rockets, whether
 the ground under the down point is land, whether its pilot bailed and whether the gang downed it.
 
@@ -705,8 +711,11 @@ The captain takes as many picks as the negotiation bought, first come first serv
 employer takes the rest. A picked item goes into the hold, or is sold at once at a discount.
 
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
-yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
-enemy's paint if the pilot bailed; no armour and no cargo. Only rockets the market stocks are loot:
+yield their guns, engine, unfired rockets and a package of rounds for the first gun, and about one
+in 20 a bare airframe in the enemy's paint (`SalvageAirframeChance`, 5 %); no armour and no cargo.
+A gun or engine is ruined at 85 % (`SalvageRuinChance`), a rack of rockets or the rounds at 30 %
+(`SalvageMunitionsRuinChance`), so munitions are most of the pool. The AI flies slug, which the
+market never sells, so a wreck's rounds are a specialist kind rolled as the shelf stocks them. Only rockets the market stocks are loot:
 a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
 set the picks, and its negotiated Salvage points add to them. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
 when the gang is opened again.
@@ -1345,7 +1354,7 @@ says so.
 | 15 | What the market sells | **Bare airframes**, rolled weekly by the catalogue's availability at the catalogue airframe price, beside guns and engines |
 | 16 | Selling | **Planes, guns, engines, specialist rounds and rockets sell at 40 %** of the catalogue price, a damaged part at half that; the 60 % broker waits for phase 3 |
 | 17 | Which downs leave a wreck | **Enemies the gang downs over land, when the primary objective was met**; downs over water are lost |
-| 18 | What a wreck yields | **Its guns, engine and unfired rockets**, each with a chance to be ruined, plus a whole airframe if the enemy bailed (the decision 6 roll); no armour, no cargo |
+| 18 | What a wreck yields | **Its guns, engine, unfired rockets and a package of rounds**, each with a chance to be ruined, munitions the likeliest, plus a whole airframe about one down in 20 (PLAN-career-logbook G84, the user's decision, in place of the decision 6 bail); no armour, no cargo |
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
@@ -1404,7 +1413,7 @@ says so.
 | 3 | Prizes | **Sell or ransom**: a captured transport's cargo goes to the Cargo hold and sells at a port; a captured zeppelin is sold or ransomed at the debrief. The user added: "a small chance (5%) that cargo is a fitted plane that gets added to the hangar or if the hangar is full player can choose to sell it or sell a plane that he already has." Keeping a zeppelin as a second hull is later |
 | 4 | The Brig | **Ransom only**: the Brig module's level sets how many captives it holds; a captured prize's pilot is held and ransomed for money at a port. Recruit and release come with phase 5's standing |
 | 5 | Modifiers | **Weather, night and a hidden ambush**: weather and time of day through the existing weather system, shown on the board; a hidden ambush wave the radio can reveal. A third party and the double-cross wait for phase 5 |
-| 6 | Bonus objectives | **Hidden until the radio reveals them**: a contract may carry one or two (no transport lost, finish under a time, capture instead of destroy, a specific weapon kill); the Radio room at level 1 reveals none on the board, level 2 one, level 3 all. Hidden ones still pay and are named in the debrief |
+| 6 | Bonus objectives | **Hidden until the radio reveals them**: a contract may carry one or two (no gasbag lost, finish under a time, capture instead of destroy, a specific weapon kill); the Radio room at level 1 reveals none on the board, level 2 one, level 3 all. Hidden ones still pay and are named in the debrief |
 | 7 | The radio operator | **The operator reveals, the room caps**: a ground role like gunner and navigator; the Radio room's level sets the most that can be revealed; with no operator aboard nothing is revealed, a skill 5 or better operator reaches the room's cap. Negotiation points come from the room alone |
 | 8 | The Cargo hold | **A crate cap by level**: 4 / 8 / 14 crates at levels 1 / 2 / 3; a full hold refuses more crates at the debrief (sell at once at a discount instead), as the hangar deck refuses planes. Cargo sells at any port, and some ports pay more for some goods |
 | 9 | Aces for bounty and duel | **A rolled ace per contract**: a name, a plane and paint, skills 7 to 9, kept only for that contract; phase 5 makes aces persistent rivals |

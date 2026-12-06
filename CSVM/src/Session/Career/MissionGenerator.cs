@@ -216,8 +216,8 @@ public static class MissionGenerator
         float head = spec.Job == JobType.GroundDefence ? tunes.GroundDefenceHeadStartSeconds : tunes.RaidHeadStartSeconds;
         float lead = Flat(launch - spec.Centre).Length() + (head * tunes.CruiseSpeed);
         bool raid = IsRaid(spec.Job);
-        // A waypoint patrol's group on a later leg is not live at the start.
-        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 || e.Leg > 0 ? e : Clear(e)).ToList() };
+        // A waypoint patrol's group on a later leg is not live at the start, and a recon's net sleeps.
+        return spec with { Enemies = spec.Enemies.Select(e => e.Wave != EnemyWave.Initial || e.Rebel >= 0 || e.Leg > 0 || e.Net >= 0 ? e : Clear(e)).ToList() };
 
         EnemyFlight Clear(EnemyFlight e)
         {
@@ -884,7 +884,7 @@ public static class MissionGenerator
         return enemies;
     }
 
-    // ReconCheckpoints checkpoints (Checkpoints). Flak is shared over the checkpoints and the first wave over the legs. Every
+    // ReconCheckpoints checkpoints (Checkpoints). Flak is shared over the checkpoints and the air over their nets. Every
     // checkpoint is a primary, and leaving the last the final one. Null with fewer checkpoints than the least.
     private static MissionSpec? Recon(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
@@ -892,7 +892,7 @@ public static class MissionGenerator
         float ring = tunes.ReconLeave + tunes.CheckpointRadius;
         if (Checkpoints(catalogue, draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max), tunes.ReconCheckpoints.Min, Array.Empty<Vector3>(), tunes, draw,
             catalogue.Mooring is { } mooring ? p => new Vector2(p.X - mooring.Position.X, p.Z - mooring.Position.Z).Length() >= ring : null)
-            is not var (route, start, heading, bearing))
+            is not var (route, start, heading, _))
         {
             return null;
         }
@@ -912,14 +912,55 @@ public static class MissionGenerator
         }
 
         var centre = route.Aggregate(Vector3.Zero, (sum, p) => sum + p) / n;
-        var placed = BuyAir(budget - (flak * tunes.FlakBatteryValue), contract, tunes, draw)
-            .Select(b => b.Wave == EnemyWave.Initial ? new EnemyFlight(b.Airframe, b.Skill, centre, 0f, null, b.Wave, b.Value) : Reserve(b.Airframe, b.Skill, b.Value, centre, bearing, tunes))
-            .ToList();
         var objectives = Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k))
             .Append(new MissionObjective(ObjectiveKind.LeaveArea, true)).ToList();
-        return Spec(contract, centre, start, heading, wingmen, null, OnLegs(placed, start, route, tunes), targets, objectives, ReserveTrigger.TimeElapsed, budget, tunes)
+        return Spec(contract, centre, start, heading, wingmen, null, Nets(BuyAir(budget - (flak * tunes.FlakBatteryValue), contract, tunes, draw), start, route, tunes, draw),
+            targets, objectives, ReserveTrigger.TimeElapsed, budget, tunes)
             with
         { Waypoints = route };
+    }
+
+    // A recon's whole air in nets, a reserve bought among them, so no plane hunts an unseen flight. Net k holds its share in
+    // bought order, abreast 200 m apart, ReconNetOffset off checkpoint k on the bearing farthest from the flown route.
+    private static List<EnemyFlight> Nets(IReadOnlyList<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> bought, Vector3 start,
+        IReadOnlyList<Vector3> route, CareerTunes tunes, Draws draw)
+    {
+        const int bearings = 12;
+        int n = route.Count, next = 0;
+        var path = route.Prepend(start).Select(p => new Vector2(p.X, p.Z)).ToList();
+        var flights = new List<EnemyFlight>();
+        for (int k = 0; k < n; k++)
+        {
+            float off = Mathf.Lerp(tunes.ReconNetOffset.Min, tunes.ReconNetOffset.Max, (float)draw.Unit());
+            float phase = (float)(draw.Unit() * Math.Tau);
+            var checkpoint = new Vector2(route[k].X, route[k].Z);
+            var dir = Enumerable.Range(0, bearings).Select(i => phase + (MathF.Tau * i / bearings)).Select(a => new Vector2(MathF.Sin(a), MathF.Cos(a)))
+                .MaxBy(d => ClearOfPath(path, checkpoint + (d * off)));
+            int group = (bought.Count / n) + (k < bought.Count % n ? 1 : 0);
+            for (int j = 0; j < group; j++)
+            {
+                var b = bought[next++];
+                var flat = checkpoint + (dir * off) + (new Vector2(-dir.Y, dir.X) * (200f * (j - ((group - 1) / 2f))));
+                var at = new Vector3(flat.X, Mathf.Max(route[k].Y, tunes.MinStartAltitude), flat.Y);
+                flights.Add(new EnemyFlight(b.Airframe, b.Skill, at, HeadingTo(at, route[k]), null, EnemyWave.Initial, b.Value, Net: k));
+            }
+        }
+
+        return flights;
+    }
+
+    // The least distance on the ground plane from p to the polyline path.
+    private static float ClearOfPath(IReadOnlyList<Vector2> path, Vector2 p)
+    {
+        float least = path.Count > 0 ? p.DistanceTo(path[0]) : float.MaxValue;
+        for (int i = 1; i < path.Count; i++)
+        {
+            var leg = path[i] - path[i - 1];
+            float t = leg.LengthSquared() < 1e-6f ? 0f : Math.Clamp((p - path[i - 1]).Dot(leg) / leg.LengthSquared(), 0f, 1f);
+            least = MathF.Min(least, p.DistanceTo(path[i - 1] + (leg * t)));
+        }
+
+        return least;
     }
 
     // B12: SmuggleCheckpoints checkpoints (Checkpoints), the last the drop: a hideout where one is free. No flak and no first wave: the

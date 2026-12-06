@@ -327,7 +327,7 @@ public class CareerDataRowFactionTests
             Assert.StartsWith("RED SKULL, ", lines[0], StringComparison.Ordinal);
             Assert.StartsWith("Strength ", lines[1], StringComparison.Ordinal);
             Assert.Contains("Red Skull", CareerReputationContent.Cells(state, "red-skull"), StringComparison.Ordinal);
-            Assert.NotEmpty(CareerReputationContent.Facts(state, "red-skull"));
+            Assert.NotEqual("Unknown", CareerReputationContent.Kind("red-skull"));
         }
         finally
         {

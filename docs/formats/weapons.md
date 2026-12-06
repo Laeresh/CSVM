@@ -333,13 +333,17 @@ table has no flag for it). A released bomb ignores every motor figure: it leaves
 own velocity with no inherited-velocity decay, no thrust, no target and no steering, and falls at
 9.8 m/s², the `GRAVITY` both scripts author (`ProjectilePool.BombGravity`). Its range cap is 20 km
 so the 900 m `RANGE` never bursts it in the air. The flyout body is posed along the round's
-velocity, so it turns nose-down along its path rather than on the scripts' fixed 10 s turn. It
-hangs and falls as `glide_bomb` or `glide_bombC5` where the chapter loads one, and as the entry's
-own `FLYOUT` `MODEL` (`incendiary`) elsewhere. Contact, the 15 m `DETONATION_DISTANCE` fuse against
+velocity, so it turns nose-down along its path rather than on the scripts' fixed 10 s turn. On every
+world it hangs and falls as the remake's own model (`data/ordnance_models/glidebomb.glb.bin`,
+`GlidebombModel`), its wings folded on the pylon and opening after release, with a slight glide
+wobble and a thin smoke trail; the entry's own `FLYOUT` `MODEL` (`incendiary`) stands in only without
+that file. The chapters' `glide_bomb` and `glide_bombC5` stay the scripted drops' own. While the
+selected pylon holds a bomb, a ground ring (`BombRing`) marks where a drop now would land, flown by the
+same step (`Ballistics.BombStep`). Contact, the 15 m `DETONATION_DISTANCE` fuse against
 an enemy aircraft and the `IMPACT` rows are the table's, so the burst is `large_fireball` with
 `ground_mixed_exp_sg` on ground and buildings and `bsplsh.flt` on water, 10 `HEALTH_DAMAGE` falling
 off as `1 − d²/155²`. It whistles `snd_bombwhitle` (its `FLYOUT` sound) on release instead of the
-`FIRE` row's `snd_missile_sm`, and draws no muzzle flash, trail or tracer streak.
+`FIRE` row's `snd_missile_sm`, and draws no muzzle flash or tracer streak.
 
 ## Display names
 

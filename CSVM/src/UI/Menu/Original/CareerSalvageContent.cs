@@ -32,6 +32,8 @@ internal static class CareerSalvageContent
             SalvageKind.Gun => GunName(new GunStock(item.Gun.Calibre ?? 0)) + (item.Gun.Twin ? ", twin" : string.Empty),
             SalvageKind.Engine => EngineName(EngineStock.Of(item.Airframe, item.Engine)),
             SalvageKind.Rockets => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", item.Rockets, career.RocketLabel(item.Rocket)),
+            // One package, as the market sells them; a count would push the name into the TAKE column.
+            SalvageKind.Rounds => RoundsName(career, item.Line),
             _ => career.AirframeLabel(item.Airframe) + " airframe",
         };
     }

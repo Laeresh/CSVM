@@ -34,6 +34,21 @@ public class OrderPadTests
     }
 
     [Fact]
+    public void ASecondUseRockets_WithdrawsIt_FlashingOnBothPresses()
+    {
+        var pad = new OrderPad();
+        pad.Give(FlightOrder.UseRockets);
+        Assert.True(pad.Rockets && pad.Flashing(FlightOrder.UseRockets));
+        pad.Advance(OrderPad.FlashSeconds, held: false);
+
+        pad.Give(FlightOrder.UseRockets);
+
+        Assert.False(pad.Rockets || pad.Glows(FlightOrder.UseRockets));
+        Assert.True(pad.Flashing(FlightOrder.UseRockets) && pad.FlashLit(FlightOrder.UseRockets));
+        Assert.True(pad.Glows(FlightOrder.CoverMe));
+    }
+
+    [Fact]
     public void AGivenOrder_FlashesLitFirst_ThenSettlesToItsGlow()
     {
         var pad = new OrderPad();

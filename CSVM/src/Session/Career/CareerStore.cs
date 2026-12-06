@@ -879,6 +879,11 @@ public sealed class CareerStore
                 w.WriteNumber("morale", m.Morale);
             }
 
+            if (m.MoraleCause != MoraleCause.None)
+            {
+                w.WriteString("moraleCause", m.MoraleCause.ToString());
+            }
+
             if (m.Traitor)
             {
                 w.WriteBoolean("traitor", true);
@@ -1156,6 +1161,7 @@ public sealed class CareerStore
             Traitor = m.TryGetProperty("traitor", out var traitor) && traitor.GetBoolean(),
             Downed = m.TryGetProperty("downed", out var downed) && downed.GetBoolean(),
             Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
+            MoraleCause = Word<MoraleCause>("moraleCause"),
         };
         if (m.TryGetProperty("morale", out var morale))
         {
@@ -1329,6 +1335,11 @@ public sealed class CareerStore
             w.WriteNumber("engine", item.Engine);
             w.WriteString("rocket", item.Rocket);
             w.WriteNumber("rockets", item.Rockets);
+            if (item.Kind == SalvageKind.Rounds)
+            {
+                w.WriteString("ammo", item.Ammo.ToString());
+            }
+
             w.WriteEndObject();
         }
 
@@ -1345,7 +1356,8 @@ public sealed class CareerStore
             calibre < 0 ? default : new GunChoice(calibre, s.GetProperty("twin").GetBoolean()),
             s.GetProperty("engine").GetInt32(),
             s.GetProperty("rocket").GetString() ?? string.Empty,
-            s.GetProperty("rockets").GetInt32());
+            s.GetProperty("rockets").GetInt32(),
+            s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
     // Each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.

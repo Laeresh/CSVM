@@ -62,6 +62,10 @@ public sealed partial class OriginalPauseBoard : Control
     /// the view draws at; a suite replaces it to move the pointer by hand.</summary>
     public Func<(float X, float Y, bool Pressed)?> PointerSource { get; set; } = () => null;
 
+    /// <summary>A wide board the strips stand over in place of the dialog's own, a career sortie's chart and orders (G91,
+    /// <see cref="CareerSortieBriefing.Orders"/>). The sheet's strips must stand where that board leaves room for them.</summary>
+    public ComposedBoard? Under { get; set; }
+
     /// <summary>The screen as last composed, for a suite that reads what is drawn rather than a
     /// screenshot of it.</summary>
     public ComposedBoard? Shown => _view?.Board;
@@ -154,6 +158,20 @@ public sealed partial class OriginalPauseBoard : Control
         }
     }
 
+    // The sheet's strips and cursor over `under`, without the dialog's frame or words.
+    private static ComposedBoard Over(ComposedBoard under, ComposedBoard sheet)
+    {
+        var overlays = new System.Collections.Generic.List<BoardPanel>(under.Overlays)
+        {
+            new(Array.Empty<BoardFill>(), Array.Empty<BoardPicture>(), Array.Empty<BoardLine>()) { Plaques = sheet.Plaques },
+        };
+        overlays.AddRange(sheet.Overlays);
+        return new ComposedBoard(under.Pictures, under.Strokes, under.Lines, under.Plaques, under.Notes, under.Backdrop, under.Fills, overlays)
+        {
+            AuthoredWidth = under.AuthoredWidth,
+        };
+    }
+
     private void OnChanged()
     {
         if (_state.Paused)
@@ -214,7 +232,7 @@ public sealed partial class OriginalPauseBoard : Control
     }
 
     // The pausing seat's mouse in authored pixels.
-    private (float X, float Y, bool Pressed)? SeatPointer() => AuthoredPointer.Of(this, _input);
+    private (float X, float Y, bool Pressed)? SeatPointer() => AuthoredPointer.Of(this, _input, Under?.AuthoredWidth ?? Display.BoardFit.AuthoredWidth);
 
     // The dialog authors its own pointer, so the OS one goes away while the sheet stands. Taken
     // only where the seat has a mouse to point with and the dialog a cursor to draw in its place.
@@ -244,10 +262,13 @@ public sealed partial class OriginalPauseBoard : Control
     // A pad confirm is an edge and the action it runs takes the board away in the same frame, so
     // the cursor's row wears the rollover strip; the held frame is the pointer's alone, drawn while
     // its button is down on the strip it took hold of.
-    private void Compose() =>
+    private void Compose()
+    {
+        var board = PauseScreens.For(_sheet, _readout(), _menu?.Index ?? 0, _pointer.Held, _pointer.At);
         _view?.Show(
-            PauseScreens.For(_sheet, _readout(), _menu?.Index ?? 0, _pointer.Held, _pointer.At),
+            Under is { } under ? Over(under, board) : board,
             _sheet.InstantAction ? BoardPalette.EscapeBlackboard : BoardPalette.Escape,
             string.Empty,
             string.Empty);
+    }
 }

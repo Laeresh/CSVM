@@ -68,6 +68,28 @@ public enum InjuryOutcome
     Killed,
 }
 
+/// <summary>What moved a member's morale last (G86), for the crew page. None until the first move; the save writes it by name.</summary>
+public enum MoraleCause
+{
+    None,
+
+    /// <summary>A payday: the wage met, the week in port, the zeppelin's upkeep and quarters.</summary>
+    Payday,
+    Unpaid,
+    Share,
+    Won,
+    Failed,
+    Abandoned,
+    WingmanDown,
+    Killed,
+    CodeBroken,
+    LongTrip,
+    DuelWon,
+    DuelLost,
+    Event,
+    Recruited,
+}
+
 /// <summary>
 /// One member of the gang's crew. The captain has no skills, only an injury state, and never dies.
 /// A pilot has six stats rated 0 to 9, three hidden ones, a level and its points, traits, an injury and a
@@ -169,6 +191,9 @@ public sealed class CrewMember
         set => _morale = Math.Clamp(value, 0, MaxMorale);
     }
 
+    /// <summary>What moved <see cref="Morale"/> last (<see cref="MoveMorale"/>).</summary>
+    public MoraleCause MoraleCause { get; set; }
+
     /// <summary>Whether the member is in a rival's or the law's pay, rolled weekly by
     /// <see cref="Articles.TraitorChance"/>. A traitor wingman may turn in flight, a mechanic sabotage and a ground hand tip off an ambush.</summary>
     public bool Traitor { get; set; }
@@ -239,6 +264,16 @@ public sealed class CrewMember
         ArgumentNullException.ThrowIfNull(stats);
         ArgumentNullException.ThrowIfNull(tunes);
         return hidden ?? new HiddenStats(stats[(int)PilotSkill.SteadyHand], stats[(int)PilotSkill.Constitution], tunes.PilotTalker);
+    }
+
+    /// <summary>Moves morale by <paramref name="delta"/> for <paramref name="cause"/>; a move of 0 keeps the last cause.</summary>
+    public void MoveMorale(int delta, MoraleCause cause)
+    {
+        Morale += delta;
+        if (delta != 0)
+        {
+            MoraleCause = cause;
+        }
     }
 
     /// <summary>The pilot as a rival ace's four ratings, the reverse of <see cref="FromFour"/>. Each pair gives its mean,

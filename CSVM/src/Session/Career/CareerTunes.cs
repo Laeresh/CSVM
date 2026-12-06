@@ -105,6 +105,17 @@ public sealed record CareerTunes
     /// <summary>Morale gained by every member on a sortie whose primary is met. Provisional, the user to confirm.</summary>
     public int MoraleWin { get; init; } = 5;
 
+    /// <summary>Morale lost by every member on a sortie whose primary fails, as much as <see cref="MoraleWin"/> gives (G86).
+    /// Orchestrator default, open to the user.</summary>
+    public int MoraleFailed { get; init; } = 5;
+
+    /// <summary>Morale lost by every member on dropping a contract, the same as a failed one (G86). Orchestrator default, open to the user.</summary>
+    public int MoraleAbandoned { get; init; } = 5;
+
+    /// <summary>Morale lost by every member for each wingman shot down and alive, half of <see cref="MoraleDeath"/> (G86).
+    /// Orchestrator default, open to the user.</summary>
+    public int MoraleWingmanDown { get; init; } = 5;
+
     /// <summary>Morale gained at a payday after a week with no day on a trip. Provisional, the user to confirm.</summary>
     public int MoraleWeekInPort { get; init; } = 3;
 
@@ -366,7 +377,7 @@ public sealed record CareerTunes
     /// <summary>The seconds a finish-under-a-time bonus allows. Provisional, the user to confirm.</summary>
     public int BonusTimeSeconds { get; init; } = 300;
 
-    /// <summary>The jobs each bonus suits; a kind not listed suits every job. No transport lost is the
+    /// <summary>The jobs each bonus suits; a kind not listed suits every job. No gasbag lost is the
     /// escort's and the client defence's (its hull holding); capture instead of destroy is prize capture's
     /// and cargo raid's. Each job appends itself as it lands. Provisional, the user to confirm.</summary>
     public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>
@@ -894,9 +905,17 @@ public sealed record CareerTunes
     /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (wingmen-market decision 16).</summary>
     public double DamagedSellShare { get; init; } = 0.5;
 
-    /// <summary>The chance each part of a wreck is ruined and left out of the salvage pool (decision
-    /// 18). The wreck fell out of the sky, so some of what it carried is scrap.</summary>
-    public double SalvageRuinChance { get; init; } = 0.3;
+    /// <summary>The chance each gun or engine of a wreck is ruined and left out of the salvage pool (decision
+    /// 18). The wreck burst on the ground, so most of its parts are scrap: parts are some of the salvage, not most (G84).</summary>
+    public double SalvageRuinChance { get; init; } = 0.85;
+
+    /// <summary>The chance each munition of a wreck, a rack of rockets or a package of rounds, is ruined. Munitions are
+    /// the usual salvage (G84).</summary>
+    public double SalvageMunitionsRuinChance { get; init; } = 0.3;
+
+    /// <summary>The chance an enemy the gang downed over land leaves its airframe: about one in 20 (G84, the user's
+    /// decision). An airframe is worth more than four negotiation points of fee.</summary>
+    public double SalvageAirframeChance { get; init; } = 0.05;
 
     /// <summary>Salvage picks every won contract gives before its skulls (wingmen-market decision 19).</summary>
     public int SalvageBasePicks { get; init; } = 1;
@@ -993,6 +1012,22 @@ public sealed record CareerTunes
 
     /// <summary>TUNE. How far, in metres on the ground plane, a recon flies from its last checkpoint to leave.</summary>
     public float ReconLeave { get; init; } = 2000f;
+
+    /// <summary>TUNE. A recon's enemy waits in nets, one off each checkpoint this far from it on the ground plane, metres, drawn
+    /// between the two. Each plane circles its spawn point at <see cref="ReconNetOrbit"/>. Provisional, retuned after the user's run.</summary>
+    public (float Min, float Max) ReconNetOffset { get; init; } = (1500f, 2000f);
+
+    public float ReconNetOrbit { get; init; } = 400f;
+
+    /// <summary>TUNE. A recon net wakes with a gang plane this near its middle on the ground plane, metres. The low figure
+    /// holds under <see cref="CheckpointCeiling"/> over the ground. Provisional, retuned after the user's run.</summary>
+    public float ReconNetWake { get; init; } = 1000f;
+
+    public float ReconNetWakeLow { get; init; } = 500f;
+
+    /// <summary>TUNE. A woken recon plane past this many metres of its net's middle breaks off and flies back to sleep in it.
+    /// It wakes again on <see cref="ReconNetWake"/>. Provisional, retuned after the user's run.</summary>
+    public float ReconNetLeash { get; init; } = 3000f;
 
     /// <summary>TUNE. B12: the share of a broker's board offers a smuggling run takes (<see cref="ContractBoard.SmuggleStream"/>), and how
     /// many checkpoints one names, the last the drop. Provisional, the user to confirm.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
@@ -423,6 +424,12 @@ internal sealed class HumanFlightAdapter
                 // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
                 controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
                     controller.Dressing.Stereo, controller.Dressing.Visibility);
+                // A fit carrying the career's bomb shows where a drop now would land.
+                if (controller.Weapons.Loadout.Hardpoints.Any(h => h.Weapon.IsBomb))
+                {
+                    controller.AddChild(new BombRing(controller));
+                }
+
                 if (verbose)
                 {
                     int groups = 0;

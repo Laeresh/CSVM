@@ -10,7 +10,7 @@ public readonly record struct ObeyedOrder(int Wingman, FlightOrder Order, object
 /// <summary>The captain's orders to a sortie's AI wingmen and each wingman's standing order, engine-free.
 /// Every wingman obeys every order after its Talker delay (wingmen-market decision 22), in the order given, except
 /// that a Hothead ignores Cover. Use rockets stands beside the targeting order rather than
-/// replacing it. <see cref="CareerDirector"/> applies what comes due to the aircraft.</summary>
+/// replacing it, and a second one withdraws it. <see cref="CareerDirector"/> applies what comes due to the aircraft.</summary>
 public sealed class FlightOrders
 {
     private readonly CareerTunes _tunes;
@@ -38,7 +38,7 @@ public sealed class FlightOrders
     /// <summary>The targeting order a wingman stands on: never <see cref="FlightOrder.UseRockets"/>.</summary>
     public FlightOrder Order(int wingman) => _wingmen[wingman].Order;
 
-    /// <summary>Whether a wingman has obeyed Use rockets.</summary>
+    /// <summary>Whether Use rockets stands for a wingman: each one it obeys turns it on or off.</summary>
     public bool Rockets(int wingman) => _wingmen[wingman].Rockets;
 
     /// <summary>The wingman's Talker, which also sets its Cover break-off.</summary>
@@ -72,7 +72,7 @@ public sealed class FlightOrders
             {
                 wingman.Pending.Dequeue();
                 if (next.Order == FlightOrder.UseRockets)
-                    wingman.Rockets = true;
+                    wingman.Rockets = !wingman.Rockets;
                 else
                     wingman.Order = next.Order;
                 due.Add(new ObeyedOrder(i, next.Order, next.Target));
