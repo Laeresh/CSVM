@@ -93,6 +93,10 @@ public sealed partial class MissionRadio : Node
     public bool Idle => _lineLeft <= 0f && _gapLeft <= 0f && _queue.Count == 0
         && (_onAir == null || _onAir.Next >= _onAir.Lines.Count);
 
+    /// <summary>Whether the voice player is sounding and not held, for a suite that pauses the
+    /// session around it.</summary>
+    internal bool VoiceSounding => _player.Playing && !_player.StreamPaused;
+
     /// <summary>Queues one cue and returns how many lines it will speak, or 0 when the name is not
     /// a radio cue at all. A cue naming a positional or music definition returns 0 so the caller
     /// can route it to the channel that does own it.</summary>

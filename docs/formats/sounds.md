@@ -88,7 +88,7 @@ global list `DAT_00639eac`. The pump `FUN_00593110` holds one item on air at a t
 (`DAT_00639eb4`), starts the next only after the current voice stops plus 0.3 s, and skips an item
 whose stamp the clock has reached. The position pointer is null on this path, so a combat line is flat, never
 placed at the speaker. The remake's `MissionRadio` is that queue: objective cues enter it through
-`Cue` with their 1 s delay, and combat lines through `Speak` with none.
+`Cue` and combat lines through `Speak`, both at once.
 
 ⚠ **Every line ends in 0.3 s of silence, a chain's own lines included.** When the pump finds the
 voice on air stopped (`FUN_00593c90` returns 0), it frees the item and sets the earliest next start
@@ -172,8 +172,9 @@ counted from the shelf, so the level holds far longer in absolute distance: a `R
 siren is unattenuated to 325 m, 10 dB down at 450 m, 20 at 700 m and 30 at its audible radius,
 where the curve is continuous into the tail and reaches the floor at 1320 m. No engine attenuation
 model expresses that shape, so `CSVM/src/Mech3/SoundFalloff.cs` computes it and drives the player's
-level itself, on every positional path alike: the world's ambient emitters and one-shots, an
-aircraft's gun loop and dry cue, and a mount's gun voice all carry a player with no attenuation
+level itself, on every positional path alike: the world's ambient emitters and one-shots, a
+weapon's launch and impact one-shots, an aircraft's gun loop and dry cue, a mount's gun voice, and
+another aircraft's engine, whine and nitro loops all carry a player with no attenuation
 model and no `MaxDistance`, since either would multiply a second curve onto the decoded one.
 
 ⚠ **No listener-side term scales the reach: the distance the curve reads is the raw world distance

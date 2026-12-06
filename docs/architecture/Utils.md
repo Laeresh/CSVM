@@ -33,7 +33,7 @@ turns those into requests to `SessionSimulation`, so pausing, single-stepping an
 all enter through one ordered step. Modes are Realtime, FixedAccum (the interactive anim lab) and
 FixedStep (scripted runs and `--det`); `Halted`, `SimHeld`, `AuthoredAnimationHeld` and
 `StartHeld` (a network flight waiting for every machine to load) are orthogonal holds, each carrying its own rule at its own field. `HeldDt` is the time a frame
-gives the mission radio while a pause or a cutscene hold stops the step. Published as `GameClock.Current`,
+still spends while a pause or a cutscene hold stops the step. Published as `GameClock.Current`,
 session-scoped and nulled on teardown, where null reads as the raw frame delta. Read
 `RenderPoses.cs` for the render half of the same tick and `ShaderTime.cs` for the shaders' view.
 

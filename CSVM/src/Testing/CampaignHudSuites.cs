@@ -3,6 +3,8 @@ using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Modes;
+using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
@@ -151,8 +153,9 @@ internal static class CampaignHudSuites
         + "none is a positional definition, a chain speaks all of its lines in order, a second "
         + "cue queues behind the one speaking instead of cutting in, every line after the first "
         + "starts 0.3 s after the previous one stopped, a QUEUE 0.5 bark queued with 0.25 s of a "
-        + "line left plays and one queued with 0.6 s left drops, under a pause the radio runs "
-        + "on the clock's held time so the line on air ends, a bark past its deadline drops and "
+        + "line left plays and one queued with 0.6 s left drops, a pause through the session's "
+        + "sound hold holds a session player but leaves the radio's voice playing, the radio runs "
+        + "on the clock's held time so the line on air ends on time, a bark past its deadline drops and "
         + "the line behind it speaks before the resume, the whole queue drains "
         + "without starting a positional player, STOP_QUEUED_SOUNDS drops a call that has "
         + "not begun, a line queued for a named speaker reports that one speaker as talking "
@@ -201,15 +204,20 @@ internal static class CampaignHudSuites
                 return;
             }
 
+            // Under a session node with its sound pause, as GameSession hangs it.
+            var session = new Node { Name = "RadioSession" };
+            ctx.Host.AddChild(session);
             var radio = new MissionRadio(defs, groups, sounds.StreamFor);
-            ctx.Host.AddChild(radio);
+            session.AddChild(radio);
+            var pause = new PauseState();
+            session.AddChild(new SessionSoundPause(session, pause, null));
             DriveRadio(ctx, radio, sounds, chainCue, lineCue, report);
             if (CheckBarkDeadline(ctx, radio, sounds, lineCue, barks) is { } bark)
             {
-                CheckUnderPause(ctx, radio, sounds, lineCue, bark);
+                CheckUnderPause(ctx, session, pause, radio, sounds, lineCue, bark);
             }
 
-            radio.QueueFree();
+            session.QueueFree();
         });
 
         ctx.WriteArtifact($"test-mission-radio-{ctx.Chapter}.txt", report.ToString());
@@ -261,7 +269,7 @@ internal static class CampaignHudSuites
         ctx.Check(expected > 1, $"the chain cue '{chainCue}' queues its whole script lines={expected}");
         ctx.Same(0, radio.LinesStarted, $"nothing speaks before the channel is stepped");
         radio.Tick(AiSuites.RadioStep);
-        ctx.Same(1, radio.LinesStarted, $"the chain's first line starts at the first step, with no cue delay, on air='{radio.OnAir}'");
+        ctx.Same(1, radio.LinesStarted, $"the chain's first line starts at the first step, on air='{radio.OnAir}'");
         var caption = Caption(ctx, radio);
 
         int queuedBefore = sounds.OneShotsStarted;
@@ -348,19 +356,21 @@ internal static class CampaignHudSuites
         return bark;
     }
 
-    // The original pumps the radio under its pause screen. Here it steps on the halted clock's held
-    // time, as GameSession steps it. Before the resume the line on air ends, a bark past its
-    // deadline drops, and the call behind it speaks.
-    private static void CheckUnderPause(
-        TestContext ctx, MissionRadio radio, WorldSounds sounds, string lineCue, string bark)
+    // The original pumps the radio under its pause screen. Here the pause goes through the session's
+    // sound hold and the radio steps on the halted clock's held time, as GameSession steps it. The
+    // hold takes a session player but not the radio's voice, whose line ends on time. A bark past
+    // its deadline drops, and the call behind it speaks before the resume.
+    private static void CheckUnderPause(TestContext ctx, Node session, PauseState pause,
+        MissionRadio radio, WorldSounds sounds, string lineCue, string bark)
     {
         const double Frame = 1.0 / 60.0;
+        const float Left = 0.6f;
         int dropped = radio.Dropped;
         int started = radio.LinesStarted;
         string? line = radio.Speak(lineCue, new System.Random(7));
         float length = line != null && sounds.StreamFor(line) is { } s ? (float)s.GetLength() : 0f;
         radio.Tick(AiSuites.RadioStep);
-        for (int i = Mathf.RoundToInt((length - 0.6f) / AiSuites.RadioStep); i > 0; i--)
+        for (int i = Mathf.RoundToInt((length - Left) / AiSuites.RadioStep); i > 0; i--)
         {
             radio.Tick(AiSuites.RadioStep);
         }
@@ -370,17 +380,35 @@ internal static class CampaignHudSuites
         ctx.Check(radio.OnAir == line && radio.Pending == 2,
             $"paused with '{line}' on air and a bark and a line queued behind it: on air '{radio.OnAir}', pending {radio.Pending}");
 
+        // Another sound of the session, which the hold must take, so the radio's escape is not a
+        // hold that never ran.
+        var other = new AudioStreamPlayer { Name = "HeldEffect", Stream = sounds.StreamFor(line ?? "") };
+        session.AddChild(other);
+        other.Play();
+        ctx.Check(pause.TryToggle(0), $"the pause sheet's toggle pauses the session");
+        ctx.Check(other.StreamPaused, $"the pause holds a session player (paused={other.StreamPaused})");
+        ctx.Check(radio.VoiceSounding, $"and leaves the radio's voice playing under it");
+
         var clock = new GameClock { Halted = true };
         int frames = (int)System.Math.Ceiling((length + 2f) / Frame);
+        float ended = -1f;
         for (int f = 0; f < frames; f++)
         {
             clock.BeginFrame(Frame);
             radio.Tick(clock.HeldDt(Frame));
+            if (ended < 0f && radio.OnAir != line)
+            {
+                ended = (float)((f + 1) * Frame);
+            }
         }
 
+        ctx.Check(System.Math.Abs(ended - Left) <= AiSuites.RadioStep + Frame,
+            $"the line on air ends {Left} s into the pause, as its time left says: ended at {ended:0.000} s");
         ctx.Same(dropped + 1, radio.Dropped, $"the bark's deadline ran out under the pause and it dropped");
         ctx.Same(started + 2, radio.LinesStarted, $"the line queued behind it spoke under the pause");
         ctx.Check(radio.Idle, $"a pause {frames * Frame:0.0} s long saw out both lines and their gaps");
+        ctx.Check(pause.ForceResume() && !other.StreamPaused, $"the resume gives the held player back");
+        other.QueueFree();
     }
 
     // A subtitle over the radio, from a table in the run's scratch folder naming the line on air.

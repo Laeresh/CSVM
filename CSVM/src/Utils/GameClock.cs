@@ -150,8 +150,8 @@ public sealed class GameClock
         Time += Steps * (double)Dt;
     }
 
-    /// <summary>Seconds this frame gives the mission radio while a pause or a cutscene hold stops
-    /// the simulation. It is 0 when the simulation's own step carries the radio.
+    /// <summary>Seconds a frame still spends while a pause or a cutscene hold stops the simulation.
+    /// It is 0 when the simulation's own step spends them.
     /// A realtime halt counts the wall delta; the fixed modes count one step a frame, so a scripted
     /// pause stays deterministic. ⚠ Keep a scripted or start hold at 0: nothing runs ahead there.
     /// </summary>

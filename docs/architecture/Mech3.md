@@ -708,7 +708,7 @@ silence floor. No Godot attenuation model expresses the shape, since the ramp is
 full-volume radius. `SessionGainDb` is what the play paths call: the law at `RangeScale`, the one
 piece of state here, `DefaultRangeScale` (1) unless `--sound-range-scale=` or `sound.rangeScale` sets it. The
 decode and its addresses are [../formats/sounds.md](../formats/sounds.md). Callers: `WorldSounds`,
-`Flight/Audio/GunVoice.cs`, `Flight/Ai/AiWeaponAudio.cs`, `Flight/Weapons/Projectile.cs`.
+`GunVoice`, `AiWeaponAudio`, `AiEngineAudio`, `FlightAudio`'s film engine, `ProjectilePool`.
 
 ## src/Mech3/WorldLights.cs
 Packs the `LIGHT_STATE` point lights, each as colour times ambient + diffuse, into the 2xN texture (`csky_light_data`,
