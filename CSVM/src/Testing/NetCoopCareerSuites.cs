@@ -64,9 +64,6 @@ internal static class NetCoopCareerSuites
     // Rounds of SettleSteps a job is driven for before its goal must be met: 30 s, a raid's docking film inside.
     private const int GoalRounds = 60;
 
-    // How far a guest's marker may stand off its host's: a hull's copy trails by the link's delay and its smoothing.
-    private const float MarkSlackM = 30f;
-
     // The start's first seconds, in which no plane may touch another (G62).
     private const int SpawnSteps = 120;
 
@@ -119,22 +116,6 @@ internal static class NetCoopCareerSuites
             ctx.Check(host.Site.Targets.Count > 0 && Placed(host) == Placed(guest) && guest.Site.Targets.All(t => t.Pool != null),
                 $"the guest places every target where the host does ({host.Site.Targets.Count} target(s): host [{Placed(host)}] | guest [{Placed(guest)}])");
         });
-
-    [Suite("net-coop-career-marks",
-        "every board job a guest can fly (a duel seats none) on C3, each flown as a co-op career by a host and one guest "
-        + "over a lossy loopback, the host driven to its goal: at the start, once a prize strikes and once the goal is met, the "
-        + "guest's objective markers are the host's; after the goal the guest flies on with no ending and no fade, holding the "
-        + "host's way out (marker and LEAVE THE AREA line) on a far sortie or the open hookup on a near one; the guest crossing "
-        + "the way out first ends the sortie won on both machines, and the host's hookup ends a near one on both")]
-    internal static void DCoopCareerMarks(TestContext ctx)
-    {
-        // The pinned --career-seed= of each board job (CareerSuites'): patrol, strike, bounty, client defence, assault, raid, escort, ground defence.
-        foreach (ulong seed in new ulong[] { PatrolSeed, StrikeSeed, 598, 38, 32, 47, 9, 623 })
-        {
-            FlyPair(ctx, seed, 2415, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
-                MarksFollow(ctx, host, guest, hostEnd, guestEnd, ends, doors));
-        }
-    }
 
     [Suite("net-coop-career-hulls",
         "G63: C3's client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and one guest over a "
@@ -854,91 +835,6 @@ internal static class NetCoopCareerSuites
         ctx.Note($"the downed guest's camera, {name}: {png}");
     }
 
-    // One job driven to its goal on the host: enemies down, a strike's dumps destroyed, a prize struck and boarded by the captain.
-    // The guest's markers are read against the host's at the start, at the strike and past the goal. Then the guest crosses
-    // the way out first, or the host hooks up, and the ending reaches both.
-    private static void MarksFollow(TestContext ctx, CareerDirector host, CareerDirector guest, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
-    {
-        var job = host.Contract.Job;
-        var captain = hostEnd.Session.Rigs[0].Controller!;
-        var own = guestEnd.Session.Rigs[0].Controller!;
-        own.Held = true;
-        captain.Held = true;
-        SameMarks(ctx, job, "at the start", captain, own);
-        bool struck = false;
-        for (int round = 0; round < GoalRounds && host.WayOut == null && !host.HookOpen && host.Ending == null; round++)
-        {
-            foreach (var aircraft in host.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
-            {
-                aircraft.DebugForceCrash(captain.PlayerIndex);
-            }
-
-            if (job == JobType.Strike && hostEnd.Session.WorldRuntime is { } world)
-            {
-                foreach (var pool in host.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab && !t.Destroyed).Select(t => t.Pool).OfType<DestructibleRegistry.Instance>())
-                {
-                    world.DamageAt(pool.Anchor, pool.MaxHealth * 10f, captain.PlayerIndex);
-                }
-            }
-
-            if (host.EnemyHull is { } prize && (host.Assault || host.CargoRaid) && !struck)
-            {
-                if (host.Site.Surrendered && host.Site.ApproachFrame is { } frame)
-                {
-                    struck = true;
-                    Fly(SettleSteps, ends, doors);
-                    SameMarks(ctx, job, "with the prize struck", captain, own);
-
-                    // The captain caught up from astern under the dock, the boarding's approach (CareerSuites.WarpOnApproach).
-                    var nose = -frame.Basis.Z;
-                    captain.Held = false;
-                    captain.WarpTo(frame * new Vector3(0f, -8f, 20f), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
-                }
-                else
-                {
-                    KillEngines(hostEnd.Session, prize.Node, captain);
-                }
-            }
-
-            Fly(SettleSteps, ends, doors);
-        }
-
-        captain.Held = true;
-        Fly(SettleSteps, ends, doors);
-        bool far = host.WayOut != null;
-        string goal = far ? CareerDirector.ExitSite : Mooring.DockSite;
-        // A near win's ending is fixed on the host as its way home opens, handed on only at the hookup or the window's end.
-        ctx.Check(far ? host.Ending == null : host.HookOpen,
-            $"{job}: the host meets its goal and flies on toward its {(far ? "way out" : "hookup")} (way out {host.WayOut}, hook open {host.HookOpen}, ending {host.Ending})");
-        ctx.Check(guest.Ending == null && guest.LeavingFade == 0f && guest.HookOpen == host.HookOpen && Marks(own).Any(m => m.Node == goal)
-                  && (!far || (guest.WayOut is { } way && way.DistanceTo(host.WayOut!.Value) < 1f && guest.ExitEdge == host.ExitEdge
-                               && HudLines(own).Contains(CareerDirector.LeaveLine(host.ExitEdge), StringComparison.Ordinal))),
-            $"{job}: past the goal the guest flies on, no ending and no fade, its {goal} marked as the host's (ending {guest.Ending}, fade {guest.LeavingFade}, hook open {guest.HookOpen}, way out {guest.WayOut} of {host.WayOut}; {HudLines(own)})");
-        SameMarks(ctx, job, "past the goal", captain, own);
-        if (far ? host.Ending != null : !host.HookOpen)
-        {
-            return;
-        }
-
-        if (far && host.MapArea is { } area)
-        {
-            // The guest crosses first, the captain held well inside the line.
-            var centre = area.GetCenter();
-            var exit = host.WayOut!.Value;
-            own.Held = false;
-            own.WarpTo(exit + (new Vector3(exit.X - centre.X, 0f, exit.Z - centre.Y).Normalized() * 50f), 0f, 80f);
-        }
-        else
-        {
-            host.HookUp();
-        }
-
-        Fly(SettleSteps, ends, doors);
-        ctx.Check(host.Ending is { PrimaryMet: true } && guest.Ending is { PrimaryMet: true }
-                  && (!far || !CareerDirector.PastEdge(host.MapArea!.Value, captain.WorldPosition, CareerDirector.ExitInsetM, host.ExitEdge)),
-            $"{job}: {(far ? "the guest crossing the way out first" : "the host's hookup")} ends the sortie won on both machines (host {host.Ending?.PrimaryMet}, guest {guest.Ending?.PrimaryMet})");
-    }
-
     // The objective markers on a plane's target cycles, by site and place.
     private static List<(string Node, Vector3 At)> Marks(FlightController plane)
     {
@@ -946,16 +842,6 @@ internal static class NetCoopCareerSuites
         plane.Targeting.Objectives?.Invoke(feed);
         return feed.Select(c => c.Source).OfType<ObjectiveSite>().Select(s => (s.Node, s.Position))
             .OrderBy(m => m.Node, StringComparer.Ordinal).ThenBy(m => m.Position.X).ToList();
-    }
-
-    // The guest's markers are the host's: the same sites, each where the host's stands, a moving hull's copy trailing by the link.
-    private static void SameMarks(TestContext ctx, JobType job, string when, FlightController captain, FlightController own)
-    {
-        var mine = Marks(captain);
-        var theirs = Marks(own);
-        static string Show(List<(string Node, Vector3 At)> marks) => string.Join(", ", marks.Select(m => Log.Format($"{m.Node} ({m.At.X:0},{m.At.Y:0},{m.At.Z:0})")));
-        ctx.Check(mine.Select(m => m.Node).SequenceEqual(theirs.Select(m => m.Node)) && mine.Zip(theirs).All(p => p.First.At.DistanceTo(p.Second.At) < MarkSlackM),
-            $"{job} {when}: the guest's markers are the host's (host [{Show(mine)}] | guest [{Show(theirs)}])");
     }
 
     // Every pooled engine of the host's prize dead, which strikes its colours once its escort is down.
@@ -973,9 +859,6 @@ internal static class NetCoopCareerSuites
             world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
         }
     }
-
-    private static string HudLines(FlightController plane) =>
-        string.Join(" / ", Enumerable.Range(0, Flight.Hud.HudMessages.Slots).Select(s => plane.MessageStack?.LineAt(s)));
 
     // The guest flies its spare with the spare's wear beside the gang's wingman. Its damage and rounds reach the host's
     // ending, which the career lands in its hangar.

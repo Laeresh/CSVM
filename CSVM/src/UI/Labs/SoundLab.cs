@@ -79,9 +79,6 @@ public sealed partial class SoundLab : Node
     /// <summary>The tuning as the file holds it, after any Save.</summary>
     public EnhancedSoundTuning Saved => _saved;
 
-    /// <summary>The readout's text as last written, empty before the panel first opens.</summary>
-    public string ReadoutText => _readout?.Text ?? "";
-
     public override void _Ready() => SetProcess(false);
 
     public override void _UnhandledInput(InputEvent @event)

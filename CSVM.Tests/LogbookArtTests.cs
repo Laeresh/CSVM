@@ -17,6 +17,7 @@ public sealed class LogbookArtTests
     /// <summary>Each listed file exists, decodes, carries an alpha channel and is scale times its authored frame, its
     /// frames side by side. A strip's scale, 1, is its own. Outside the object its ground is clear.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void EverySlot_IsAnAlphaPngAtItsScale()
     {
         string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "logbook");

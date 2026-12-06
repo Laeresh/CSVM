@@ -101,6 +101,7 @@ public class IslandSitesTests
     /// every ground target off the sea, lagoons and slopes past its 8 degrees. Every route lies over the grid's own middle.
     /// The start and every aircraft clear their ground by the lane clearance.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheCareersJobsFlyOverIslands()
     {
         var seeds = new ulong[] { 1, 2, 3, 4, 5, 7, 8, 10, 30 };
