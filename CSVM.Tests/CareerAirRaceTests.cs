@@ -37,7 +37,7 @@ public class CareerAirRaceTests
                     Assert.Equal(then.Offers.Select(o => o.Id), now.Offers.Select(o => o.Id));
                     foreach (var (a, b) in then.Offers.Zip(now.Offers))
                     {
-                        bool open = a.Id > 0 && port.Biome == null && a.Job is not (JobType.Recon or JobType.Smuggling) && CareerSorties.CanFly(port.World, JobType.AirRace);
+                        bool open = a.Id > 0 && port.Biome == null && a.Job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue) && CareerSorties.CanFly(port.World, JobType.AirRace);
                         bool drawn = CareerDice.For(seed * 7919, ContractBoard.AirRaceStream, a.Id).Unit(0) < tunes.AirRaceChance;
                         if (b.Job != JobType.AirRace)
                         {

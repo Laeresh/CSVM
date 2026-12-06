@@ -296,7 +296,7 @@ public sealed class ContractBoard
         ulong seed = dice.Next(6);
 
         // An air race pays only its purse, so it carries no fee, target, terms or betrayal; the world's owner hosts it.
-        if (job is not (JobType.Recon or JobType.Smuggling) && port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)
+        if (job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue) && port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)
             && CareerDice.For(careerSeed, AirRaceStream, id).Unit(0) < tunes.AirRaceChance)
         {
             return Factions.Shipped.Assign(new Contract(id, JobType.AirRace, EmployerKind.Nation, threat, 0, day, expires, seed, port.World), tunes, rivals);

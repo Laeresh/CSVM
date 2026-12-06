@@ -1250,7 +1250,7 @@ phase builds on it.
    job (#471), the smuggling run (#472) and the rescue (#473) on those routes, ambushes over the region's own ground,
    a crate pickup hook with our own crate models (#464), a bomb weapon type, and nation against
    nation contracts (#477). The other ideas are backlog issues, each planned when it is picked:
-   - pilot skills on the tabletop's six stats (#484), portraits and biographies (#485);
+   - portraits and biographies (#485);
    - retirement and its endings (#487);
    - liveries for the map nations (#489);
    - a 3D planning room (#490);

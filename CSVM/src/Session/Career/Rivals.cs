@@ -188,7 +188,7 @@ public sealed class Rivals
     public IReadOnlyList<Rival> All => _gangs;
 
     /// <summary>The active rivals that are pirate gangs, in the same order: the ones gang-flavoured text and recruits name.</summary>
-    public IEnumerable<Rival> Gangs => _gangs.Where(r => IsGang(r.Faction));
+    public IEnumerable<Rival> Gangs => _gangs.Where(r => _factions.IsGang(r.Faction));
 
     /// <summary>Every ace ever on a roster, any state, in roster id order.</summary>
     public IReadOnlyList<RosterAce> Aces => _aces;
@@ -445,8 +445,6 @@ public sealed class Rivals
     // The faction's place in the table, the key its rival draws are made on; -1 for none.
     private int TableIndex(string faction) => _factions.All.ToList().FindIndex(f => f.Id == faction);
 
-    private bool IsGang(string faction) => _factions.Of(faction)?.Kind == FactionKind.PirateGang;
-
     // The militia a rival's aces wear: its faction's livery, else a stand-in for a map nation. The stand-in is drawn
     // on HatedStream from the Instant Action militias that neither a pirate gang nor the player wears.
     private string? LiveryOf(string gang)
@@ -503,11 +501,11 @@ public sealed class Rivals
     }
 
     // At RivalTakeChancePerStrength a strength point, one offer of a home-region board not aimed at the rival, never a wingman's
-    // rescue. A hated security company or nation never takes an offer it posts; a pirate gang's pool stays as it was.
+    // rescue or an air race. A hated security company or nation never takes an offer it posts; a pirate gang's pool stays as it was.
     private void Take(Rival rival, int week, IReadOnlyList<PortState> ports, CareerTunes tunes)
     {
         var dice = CareerDice.For(_seed, TakeStream, week, TableIndex(rival.Faction));
-        bool gang = IsGang(rival.Faction);
+        bool gang = _factions.IsGang(rival.Faction);
         if (dice.Unit(0) >= rival.Strength * tunes.RivalTakeChancePerStrength)
         {
             return;
@@ -516,7 +514,7 @@ public sealed class Rivals
         // ponytail: never a generated world's offer, so the original boards' takes stand. Open it when rivals should fly them.
         var pool = ports.Where(p => p.Port.Region == rival.Home)
             .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction && o.Generated == null && o.Preset == null && o.Downed == null
-                && (gang || o.EmployerFaction != rival.Faction)).Select(o => (Port: p, Offer: o)))
+                && o.Job != JobType.AirRace && (gang || o.EmployerFaction != rival.Faction)).Select(o => (Port: p, Offer: o)))
             .ToList();
         if (pool.Count == 0)
         {

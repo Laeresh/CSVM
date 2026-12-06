@@ -1087,17 +1087,20 @@ public sealed record CareerTunes
     /// <summary>TUNE. How far, in metres on the ground plane, the pickup flies from the site once airborne to have left the area.</summary>
     public float RescueLeave { get; init; } = 1200f;
 
-    /// <summary>TUNE. The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>),
-    /// its AI rivals and its window in minutes. Provisional, the user to confirm.</summary>
+    /// <summary>TUNE. The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>).
+    /// Provisional, the user to confirm.</summary>
     public double AirRaceChance { get; init; } = 0.1;
 
+    /// <summary>TUNE. The AI rivals an air race seats after the wing. Provisional, the user to confirm.</summary>
     public int AirRaceRivals { get; init; } = 3;
 
+    /// <summary>TUNE. An air race's window in minutes. Provisional, the user to confirm.</summary>
     public int AirRaceMinutes { get; init; } = 5;
 
-    /// <summary>TUNE. The most cash one air race takes as its stake, and the step the flight check moves it by. Provisional, the user to confirm.</summary>
+    /// <summary>TUNE. The most cash one air race takes as its stake. Provisional, the user to confirm.</summary>
     public int AirRaceMaxStake { get; init; } = 5000;
 
+    /// <summary>TUNE. The step the flight check moves an air race's stake by. Provisional, the user to confirm.</summary>
     public int AirRaceStakeStep { get; init; } = 500;
 
     /// <summary>TUNE. What an air race pays by finishing place, first first, as multiples of the stake; any other place pays

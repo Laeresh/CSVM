@@ -489,7 +489,7 @@ public static class MissionGenerator
             : tunes.HunterChanceAtLine + ((tunes.HunterChanceAtMax - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
         // The hunters follow the flight in; the pirate hunters come from the far side, the rival across the line.
         Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.HunterDistance));
-        bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;
+        bool gangTarget = Factions.Shipped.IsGang(contract.TargetFaction);
         Party(ThirdParty.PirateHunters, gangTarget && fame >= tunes.PirateHunterFame ? tunes.PirateHunterChance : 0.0,
             null, AimAssist.PlayerTeam, spec.Centre - (back * tunes.StartDistance));
         Party(ThirdParty.Rival, rival != null && rival != contract.TargetFaction && rival != ally && grudge >= tunes.RivalGrudgeLine ? (double)grudge / Rival.MaxGrudge : 0.0,

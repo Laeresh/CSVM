@@ -139,6 +139,9 @@ public sealed class Factions
     /// <summary>The faction <paramref name="id"/>, or null for none or an id the table lacks.</summary>
     public Faction? Of(string? id) => id == null ? null : Array.Find(_all, f => f.Id == id);
 
+    /// <summary>Whether faction <paramref name="id"/> is a pirate gang; false for none or an id the table lacks.</summary>
+    public bool IsGang(string? id) => Of(id)?.Kind == FactionKind.PirateGang;
+
     /// <summary>The stock airframe ids faction <paramref name="id"/> flies: its livery's Instant Action
     /// group's aircraft. Empty for none, an unknown id or a faction with no livery.</summary>
     public IReadOnlyList<int> AirframesOf(string? id) => AirframesOfLivery(Of(id)?.Livery);

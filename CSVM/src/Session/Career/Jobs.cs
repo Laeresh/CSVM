@@ -69,7 +69,7 @@ public sealed class Jobs
     public int? LastEventDay { get; internal set; }
 
     /// <summary>The sortie an answered event asked for and nobody has flown yet, or null; a later one replaces it. It waits
-    /// on nothing: <see cref="TakeEventSortie"/> flies it, and the camera plane rides the next contract taken. The setter is the store's seam.</summary>
+    /// on nothing: <see cref="TakeEventSortie"/> flies it, and the camera plane rides the next contract taken that is neither a unique nor an air race. The setter is the store's seam.</summary>
     public EventSortieKind? PendingEventSortie { get; internal set; }
 
     /// <summary>The crew ids a pending pilot duel or mutiny flies against the gang: the duel's quarrelling pilot, or the
@@ -193,8 +193,9 @@ public sealed class Jobs
             FlownPresets = FlownPresets.Append(preset).ToArray();
         }
 
-        // B16: the studio's camera plane rides the next contract taken.
-        if (ActiveContract != null && PendingEventSortie == EventSortieKind.CameraPlane)
+        // B16: the studio's camera plane rides the next contract taken. A unique flies as set up and an air race never
+        // reaches the director, so the plane waits for an ordinary one.
+        if (ActiveContract is { Preset: null, Job: not JobType.AirRace } && PendingEventSortie == EventSortieKind.CameraPlane)
         {
             ActiveContract = ActiveContract with { Event = EventSortieKind.CameraPlane };
             ClearEventSortie();

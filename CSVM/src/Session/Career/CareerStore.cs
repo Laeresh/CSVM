@@ -1019,7 +1019,7 @@ public sealed class CareerStore
             }
 
             // Written for every ace outside a pirate gang, since a file without the key reads such an ace as law.
-            if (a.Law || !PirateGang(a.Gang))
+            if (a.Law || !Factions.Shipped.IsGang(a.Gang))
             {
                 w.WriteBoolean("law", a.Law);
             }
@@ -1059,8 +1059,6 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
-    private static bool PirateGang(string? faction) => Factions.Shipped.Of(faction)?.Kind == FactionKind.PirateGang;
-
     private static Rivals ReadRivals(JsonElement r, ulong seed)
     {
         bool Flag(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.GetBoolean();
@@ -1098,7 +1096,7 @@ public sealed class CareerStore
             Hidden = ReadHidden(a),
 
             // Before hated rivals only a nation's law ace sat outside a pirate gang, so a file without the key reads it so.
-            Law = a.TryGetProperty("law", out var law) ? law.GetBoolean() : !PirateGang(a.GetProperty("gang").GetString()),
+            Law = a.TryGetProperty("law", out var law) ? law.GetBoolean() : !Factions.Shipped.IsGang(a.GetProperty("gang").GetString()),
         }).ToList();
         var taken = r.GetProperty("taken").EnumerateArray().Select(t => new TakenOffer(
             t.GetProperty("port").GetString() ?? string.Empty,

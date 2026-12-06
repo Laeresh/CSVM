@@ -25,7 +25,7 @@ public class CareerRescueTests
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0 };
+        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0 };
         var before = tunes with { RescueChance = 0 };
         int open = 0, rescues = 0;
         foreach (var port in CareerPorts.All)

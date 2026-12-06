@@ -172,6 +172,23 @@ public class CareerRivalsTests
     }
 
     [Fact]
+    public void ARival_NeverTakesAnAirRace()
+    {
+        var tunes = new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 1 };
+        var (state, kept) = (Gang(tunes), Gang(tunes));
+        foreach (var port in state.Voyage.Ports)
+        {
+            port.Board.Restore(port.Board.NextId, port.Board.Offers.Select(o => o with { Job = JobType.AirRace }).ToList());
+        }
+
+        state.Rivals.Tick(1, state.Day, state.Voyage.Ports, tunes);
+        kept.Rivals.Tick(1, kept.Day, kept.Voyage.Ports, tunes);
+
+        Assert.Empty(state.Rivals.Taken);
+        Assert.NotEmpty(kept.Rivals.Taken);
+    }
+
+    [Fact]
     public void AContractAgainstARival_RaisesItsGrudge_ByTheDownsAndPrizes()
     {
         var state = Gang();
