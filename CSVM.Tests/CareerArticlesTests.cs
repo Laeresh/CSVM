@@ -190,8 +190,8 @@ public class CareerArticlesTests
 
         pilot.Morale = tunes.LowMoraleLine - 1;
         Assert.Equal(skills.Select(s => s - tunes.LowMoraleSkillStep), SortieOrder.PilotOf(pilot, tunes).Skills);
-        pilot[PilotSkill.Teamwork] = 0;
-        Assert.Equal(0, SortieOrder.PilotOf(pilot, tunes).Skills[(int)PilotSkill.Teamwork]);
+        pilot[PilotSkill.SixthSense] = 0;
+        Assert.Equal(0, SortieOrder.PilotOf(pilot, tunes).Skills[(int)PilotSkill.SixthSense]);
         pilot.Morale = tunes.LowMoraleLine;
         Assert.Equal(skills[0], SortieOrder.PilotOf(pilot, tunes).Skills[0]);
     }

@@ -64,11 +64,8 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace 
                 Wage = tunes.WageFor(CrewRole.Pilot, ace.Skills.Average()),
                 Morale = tunes.CaptiveRecruitMorale,
             };
-            foreach (var skill in Enum.GetValues<PilotSkill>())
-            {
-                pilot[skill] = ace.Skills[(int)skill];
-            }
-
+            pilot.SetSkills(ace.Stats ?? CrewMember.FromFour(ace.Skills));
+            pilot.Hidden = ace.Hidden;
             return pilot;
         }
 

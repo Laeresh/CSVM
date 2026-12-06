@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Spec;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -462,6 +463,17 @@ public sealed class CareerStore
                 var crew = root.GetProperty("crew");
                 state.Hands.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32());
                 state.LastPairing = ReadPairing(crew);
+                foreach (var member in state.Hands.Crew)
+                {
+                    // A pilot saved without hidden stats rolls them now, on their own stream, so every load agrees.
+                    member.RollHidden(seed, state.Tunes);
+
+                    // Only a save from before levels banks a level's cost; it counts toward that level and buys none.
+                    if (member.IsPilot)
+                    {
+                        member.Experience = Math.Min(member.Experience, member.NextLevelCost(state.Tunes) - 1);
+                    }
+                }
             }
 
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
@@ -913,7 +925,11 @@ public sealed class CareerStore
                 }
 
                 w.WriteEndArray();
+                WriteHidden(w, m.Hidden);
+
                 w.WriteNumber("experience", m.Experience);
+                w.WriteNumber("level", m.Level);
+                w.WriteNumber("points", m.StatPoints);
                 w.WriteString("traits", m.Traits.ToString());
             }
 
@@ -983,6 +999,14 @@ public sealed class CareerStore
             w.WriteStartArray("skills");
             Array.ForEach(a.Skills, w.WriteNumberValue);
             w.WriteEndArray();
+            if (a.Stats is { } stats)
+            {
+                w.WriteStartArray("stats");
+                Array.ForEach(stats, w.WriteNumberValue);
+                w.WriteEndArray();
+            }
+
+            WriteHidden(w, a.Hidden);
             w.WriteString("traits", a.Traits.ToString());
             w.WriteString("state", a.State.ToString());
             if (a.Grudge)
@@ -1076,6 +1100,8 @@ public sealed class CareerStore
             Grudge = Flag(a, "grudge"),
             ReturnsOnWeek = a.TryGetProperty("returns", out var returns) ? returns.GetInt32() : 0,
             Leader = Flag(a, "leader"),
+            Stats = a.TryGetProperty("stats", out var stats) ? stats.EnumerateArray().Select(s => s.GetInt32()).ToArray() : null,
+            Hidden = ReadHidden(a),
 
             // Before hated rivals only a nation's law ace sat outside a pirate gang, so a file without the key reads it so.
             Law = a.TryGetProperty("law", out var law) ? law.GetBoolean() : !PirateGang(a.GetProperty("gang").GetString()),
@@ -1136,17 +1162,33 @@ public sealed class CareerStore
         {
             member.Morale = morale.GetInt32();
         }
+        member.Hidden = ReadHidden(m);
+
+        // A pilot saved with the four grouped skills takes the six stats and the hidden three they fed.
         if (m.TryGetProperty("skills", out var skills))
         {
             var ratings = skills.EnumerateArray().Select(s => s.GetInt32()).ToArray();
-            foreach (var skill in Enum.GetValues<PilotSkill>())
-            {
-                member[skill] = ratings.ElementAtOrDefault((int)skill);
-            }
+            bool four = ratings.Length == 4;
+            member.SetSkills(four ? CrewMember.FromFour(ratings) : ratings);
+            member.Hidden ??= four ? CrewMember.HiddenFromFour(ratings) : null;
         }
 
+        (member.Level, member.StatPoints) = (Int("level"), Int("points"));
         return member;
     }
+
+    private static void WriteHidden(Utf8JsonWriter w, HiddenStats? hidden)
+    {
+        if (hidden is { } h)
+        {
+            w.WriteStartArray("hidden");
+            Array.ForEach(h.ToArray(), w.WriteNumberValue);
+            w.WriteEndArray();
+        }
+    }
+
+    private static HiddenStats? ReadHidden(JsonElement e) =>
+        e.TryGetProperty("hidden", out var h) ? HiddenStats.Of(h.EnumerateArray().Select(s => s.GetInt32()).ToArray()) : null;
 
     private static void WriteRounds(Utf8JsonWriter w, IEnumerable<KeyValuePair<AmmoLine, int>> rounds)
     {

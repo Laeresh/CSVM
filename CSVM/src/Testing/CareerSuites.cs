@@ -197,9 +197,9 @@ internal static class CareerSuites
     // Three wingman pilots, none on the flat rating 5 and one a Gunslinger, so each spawn's stats are its own.
     private static readonly CareerPilotSpec[] WorstCasePilots =
     {
-        new(901, new[] { 9, 9, 9, 9 }, 0),
-        new(902, new[] { 7, 3, 8, 2 }, (int)PilotTraits.Gunslinger),
-        new(903, new[] { 2, 8, 4, 6 }, 0),
+        new(901, CrewMember.FromFour(new[] { 9, 9, 9, 9 }), 0),
+        new(902, CrewMember.FromFour(new[] { 7, 3, 8, 2 }), (int)PilotTraits.Gunslinger),
+        new(903, CrewMember.FromFour(new[] { 2, 8, 4, 6 }), 0),
     };
 
     // What a rescue flight shoots down once the pickup comes in: nothing, the pickup or the captain.
@@ -541,9 +541,9 @@ internal static class CareerSuites
 
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
-        + "on Cover, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
+        + "on Cover, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Talker delay; Engage at will frees "
         + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
-        + "Cover holds the Teamwork leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
+        + "Cover holds the Talker leash and turns on an enemy attacking the captain, then on one attacking the wingman; a Hothead starts on Engage at will, "
         + "ignores Cover and obeys Attack my target")]
     internal static void CareerOrders(TestContext ctx)
     {
@@ -1186,7 +1186,7 @@ internal static class CareerSuites
             var rebels = Enumerable.Range(0, CareerTunes.Default.MutinyDeserters).Select(i => seats[i % seats.Count] with
             {
                 Plane = seats.Count + i,
-                Pilot = new CareerPilotSpec(DeserterCrew + i, new[] { 4, 4, 4, 4 }, 0),
+                Pilot = new CareerPilotSpec(DeserterCrew + i, new[] { 4, 4, 4, 4, 4, 4 }, 0),
             }).ToList();
             return seated.WithCareerSortie(sortie with { Job = (int)JobType.Patrol, Event = (int)EventSortieKind.Mutiny, Rebels = rebels });
         });
@@ -2797,7 +2797,7 @@ internal static class CareerSuites
         captain.Held = true;
         captain.PlaceHeld(dump.Centre + new Vector3(600f, 500f, 0f), dump.Centre);
         float start = wing.WorldPosition.DistanceTo(dump.Centre);
-        float obeyed = CareerTunes.Default.OrderDelay(career.GangFlight.Gang[1].Seat.Pilot!.Skills[(int)PilotSkill.Teamwork]) + 0.1f;
+        float obeyed = CareerTunes.Default.OrderDelay(CareerSorties.SkillsOf(career.GangFlight.Gang[1].Seat.Pilot!, CareerTunes.Default).Talker!.Value) + 0.1f;
         // The gunner ranked this dump itself before the order, as Engage at will can leave it.
         gunner.TakeTarget(dump, default, GameClock.Current?.Time ?? 0.0);
         career.GangFlight.Order(FlightOrder.AttackMyTarget, dump);
@@ -5818,7 +5818,7 @@ internal static class CareerSuites
         var sortie = seated.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         int top = CrewMember.MaxSkill;
-        seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Skills = new[] { top, top, top, top } } };
+        seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Skills = Enumerable.Repeat(top, seats[1].Pilot!.Skills.Count).ToArray(), Hidden = new HiddenStats(top, top, top) } };
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
@@ -5857,7 +5857,7 @@ internal static class CareerSuites
         ctx.Check(pad is { Visible: false } && pad.Glows(FlightOrder.EngageAtWill) && !pad.Flashing(FlightOrder.EngageAtWill),
             $"…and {OrderPad.KeyShowSeconds} s on the d-pad hides again, ENGAGE left glowing");
         career.Step(delay - 0.1f);
-        ctx.Check(!escort.FreeToEngage, $"ABLE-TO-FAIL CONTROL: {delay - 0.1f:0.00} s in, inside the {delay:0.00} s Teamwork delay, the wingman still covers");
+        ctx.Check(!escort.FreeToEngage, $"ABLE-TO-FAIL CONTROL: {delay - 0.1f:0.00} s in, inside the {delay:0.00} s Talker delay, the wingman still covers");
         career.Step(0.2f);
         ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage && escort.LeashM == null,
             $"after the delay Engage at will frees the escort to chase its ranked target (free {escort.FreeToEngage}, leash {escort.LeashM})");
@@ -5891,7 +5891,7 @@ internal static class CareerSuites
         career.GangFlight.Order(FlightOrder.CoverMe, null);
         career.Step(delay + 0.1f);
         ctx.Check(orders.Order(0) == FlightOrder.CoverMe && escort.LeashM == leash && !escort.FreeToEngage,
-            $"Cover holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the gang's side (free {escort.FreeToEngage})");
+            $"Cover holds the {leash:0} m Talker leash and keeps station while nothing attacks the gang's side (free {escort.FreeToEngage})");
         var attacker = enemies.First(e => !ReferenceEquals(e, mark));
         attacker.Pilot!.Gunner!.Target = captain;
         career.Step(1f / 60f);
@@ -5988,7 +5988,7 @@ internal static class CareerSuites
             $"a quit ends it cleanly with a report per gang plane ({career.Ending?.Result.Planes.Count} of {career.GangFlight.Gang.Count})");
     }
 
-    // The patrol's one AI wingman, its orders, and the Teamwork delay and leash its pilot flies by.
+    // The patrol's one AI wingman, its orders, and the Talker delay and leash its pilot flies by.
     private static (FlightOrders Orders, Flight.Ai.AiPilot Pilot, float Delay, float Leash)? OrderedWingman(TestContext ctx, CareerDirector career, FlightController captain)
     {
         if (career.GangFlight.Gang.Count < 2 || career.GangFlight.Orders.Count != career.GangFlight.Gang.Count - 1 || captain.Seat.FlightOrdered == null
@@ -5998,9 +5998,9 @@ internal static class CareerSuites
             return null;
         }
 
-        int teamwork = career.GangFlight.Gang[1].Seat.Pilot!.Skills[(int)PilotSkill.Teamwork];
-        ctx.Note($"wingman pilot teamwork {teamwork}, traits {(PilotTraits)career.GangFlight.Gang[1].Seat.Pilot!.Traits}");
-        return (career.GangFlight.Orders, pilot, CareerTunes.Default.OrderDelay(teamwork), CareerTunes.Default.CoverLeash(teamwork));
+        int talker = CareerSorties.SkillsOf(career.GangFlight.Gang[1].Seat.Pilot!, CareerTunes.Default).Talker!.Value;
+        ctx.Note($"wingman pilot talker {talker}, traits {(PilotTraits)career.GangFlight.Gang[1].Seat.Pilot!.Traits}");
+        return (career.GangFlight.Orders, pilot, CareerTunes.Default.OrderDelay(talker), CareerTunes.Default.CoverLeash(talker));
     }
 
     private static string HudLines(FlightController captain) =>
@@ -6024,12 +6024,16 @@ internal static class CareerSuites
                 $"gang plane {seat.Plane} flies {aircraft.Stats?.NodeName} ({node} wanted) with its bought armour less the carried wear: {string.Join(", ", zones.Select(z => $"{z.Def.Name} {z.Armor:0}/{z.Def.MaxArmor:0}"))}");
         }
 
-        // B11: each wingman flies its pilot's stats, unshifted on the player's team, and bails by its Nerve.
+        // B11: each wingman flies its pilot's six stats and rolled hidden three, unshifted on the player's team, and bails by
+        // its Constitution.
         var skills = AiSkills.Load(ctx.Zrdr);
         var flat = new AiSkillVector { DareDevil = 5, NaturalTouch = 5, SixthSense = 5, DeadEye = 5, QuickDraw = 5, SteadyHand = 5, StunRecovery = 5 };
         foreach (var (seat, aircraft) in career.GangFlight.Gang.Skip(1))
         {
             var want = CareerSorties.SkillsOf(seat.Pilot!, CareerTunes.Default);
+            // A seat a suite seats by hand may carry no hidden stats, as a rolled ace does.
+            ctx.Check(seat.Pilot!.Skills.Count == CrewMember.StatCount && (seat.Pilot.Hidden is not { } hidden || (want.DareDevil == hidden.DareDevil && want.StunRecovery == hidden.StunRecovery && want.Talker == hidden.Talker)),
+                $"wingman {seat.Plane} carries six stats and flies its hidden DareDevil, StunRecovery and Talker {seat.Pilot.Hidden}");
             float bail = skills.At("constitution_chance", want.Constitution!.Value);
             ctx.Check(aircraft.Pilot?.Gunner != null && aircraft.Pilot.Machine != null && NetBotSkillSuites.ArmedOn(aircraft, want, skills)
                     && aircraft.BailChance == bail,

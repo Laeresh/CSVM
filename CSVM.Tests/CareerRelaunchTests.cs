@@ -236,7 +236,9 @@ public class CareerRelaunchTests
 
         Assert.Equal((1, 3), (state.Hands.Captain.Sorties, state.Hands.Captain.Kills));
         Assert.Equal(1, pilot.Sorties);
-        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience);
+        // The 40 earned crosses the first level, which keeps the rest banked.
+        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience + (pilot.Level * tunes.LevelExperience[0]));
+        Assert.Equal(1, pilot.Level);
     }
 
     // A gang of planes on its first offer; plane `unfit` has no engine, so it cannot fly.

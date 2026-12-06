@@ -234,13 +234,13 @@ public sealed record WorldSpec
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
     /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
-    /// launch, <see cref="CareerWingmanSkill"/> sets every seat's pilot past the captain's to its rating.</summary>
+    /// launch, <see cref="CareerWingmanSkill"/> sets every stat, hidden ones too, of each pilot past the captain's to its rating.</summary>
     internal WorldSpec WithCareerSortie(CareerSortieSpec sortie) => this with
     {
         CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
             ? sortie with
             {
-                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = new[] { skill, skill, skill, skill } } } : s).ToList(),
+                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = Enumerable.Repeat(skill, p.Skills.Count).ToArray(), Hidden = new HiddenStats(skill, skill, skill) } } : s).ToList(),
             }
             : sortie,
     };

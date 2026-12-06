@@ -513,6 +513,11 @@ public static class CareerCoop
                 WriteInts(w, "skills", pilot.Skills);
                 w.WriteNumber("traits", pilot.Traits);
                 w.WriteString("name", pilot.Name);
+                if (pilot.Hidden is { } hidden)
+                {
+                    WriteInts(w, "hidden", hidden.ToArray());
+                }
+
                 w.WriteEndObject();
             }
 
@@ -559,7 +564,8 @@ public static class CareerCoop
 
             var pilot = s.TryGetProperty("pilot", out var p)
                 ? new CareerPilotSpec(p.GetProperty("id").GetInt32(), p.GetProperty("skills").EnumerateArray().Select(v => v.GetInt32()).ToArray(), p.GetProperty("traits").GetInt32(),
-                    p.TryGetProperty("name", out var n) ? n.GetString() : null)
+                    p.TryGetProperty("name", out var n) ? n.GetString() : null,
+                    p.TryGetProperty("hidden", out var h) ? HiddenStats.Of(h.EnumerateArray().Select(v => v.GetInt32()).ToArray()) : null)
                 : null;
             return new CareerSeatSpec(s.GetProperty("plane").GetInt32(), build, s.GetProperty("zoneDamage").EnumerateArray().Select(v => v.GetInt32()).ToArray(),
                 s.GetProperty("damagedParts").GetInt32(), fit, pilot, s.GetProperty("shippedSkins").GetBoolean(), Int(s, "guest"));

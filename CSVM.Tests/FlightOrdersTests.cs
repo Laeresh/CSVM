@@ -10,7 +10,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>B13's flight orders. Covered: the Teamwork delay, the Hothead rule, the Teamwork curves,
+/// <summary>B13's flight orders. Covered: the Talker delay, the Hothead rule, the Talker curves,
 /// the order controls with their pad layer under held Y, and the escort's release.</summary>
 public class FlightOrdersTests
 {
@@ -18,7 +18,7 @@ public class FlightOrdersTests
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
     [Fact]
-    public void TheDelay_ShrinksWithTeamworkFromSecondsToNearlyNone()
+    public void TheDelay_ShrinksWithTalkerFromSecondsToNearlyNone()
     {
         Assert.Equal(Tunes.OrderDelaySeconds.AtZero, Tunes.OrderDelay(0));
         Assert.Equal(Tunes.OrderDelaySeconds.AtNine, Tunes.OrderDelay(9));
@@ -33,8 +33,8 @@ public class FlightOrdersTests
     public void AWingman_ObeysAfterItsOwnDelay_InTheOrderGiven()
     {
         var orders = new FlightOrders(Tunes);
-        int loner = orders.Add(teamwork: 0, hothead: false);
-        int team = orders.Add(teamwork: 9, hothead: false);
+        int loner = orders.Add(talker: 0, hothead: false);
+        int team = orders.Add(talker: 9, hothead: false);
         Assert.Equal(FlightOrder.CoverMe, orders.Order(loner));
 
         Assert.Equal(2, orders.Give(FlightOrder.EngageAtWill, 10f));
@@ -54,7 +54,7 @@ public class FlightOrdersTests
     public void UseRockets_StandsBesideTheTargetingOrder()
     {
         var orders = new FlightOrders(Tunes);
-        int wingman = orders.Add(teamwork: 9, hothead: false);
+        int wingman = orders.Add(talker: 9, hothead: false);
         orders.Give(FlightOrder.EngageAtWill, 0f);
         orders.Give(FlightOrder.UseRockets, 0f);
         Assert.False(orders.Rockets(wingman));
@@ -67,8 +67,8 @@ public class FlightOrdersTests
     public void AHothead_IgnoresCoverMe_AndObeysTheOthers()
     {
         var orders = new FlightOrders(Tunes);
-        int steady = orders.Add(teamwork: 9, hothead: false);
-        int hothead = orders.Add(teamwork: 9, hothead: true);
+        int steady = orders.Add(talker: 9, hothead: false);
+        int hothead = orders.Add(talker: 9, hothead: true);
         Assert.Equal(FlightOrder.EngageAtWill, orders.Order(hothead));
 
         orders.Give(FlightOrder.AttackMyTarget, 0f);

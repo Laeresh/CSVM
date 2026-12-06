@@ -511,25 +511,28 @@ public static class CareerSorties
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }
 
-    /// <summary>A wingman's nine original stats from its pilot by the wingmen-market decision 4 table, each at its
-    /// skill's own rating. Gunnery sets DeadEye and QuickDraw; Airmanship NaturalTouch, SteadyHand and
-    /// DareDevil; Nerve SixthSense, StunRecovery and Constitution. Talker is a tune. A
-    /// Gunslinger adds its tunes to DeadEye and QuickDraw, capped at 9. Teamwork feeds no stat.</summary>
+    /// <summary>A wingman's nine original stats from its pilot. Each of the six tabletop stats sets the AI stat of its
+    /// name; the hidden three set the other three. A pilot without hidden stats, a rolled ace,
+    /// flies DareDevil at its SteadyHand, StunRecovery at its Constitution and the tunes' Talker. A Gunslinger adds its
+    /// tunes to DeadEye and QuickDraw, capped at 9.</summary>
     public static AiSkillVector SkillsOf(CareerPilotSpec pilot, CareerTunes tunes)
     {
+        ArgumentNullException.ThrowIfNull(pilot);
+        ArgumentNullException.ThrowIfNull(tunes);
         int Skill(PilotSkill skill, int bonus = 0) => Math.Clamp(pilot.Skills[(int)skill] + bonus, 0, 9);
         bool gunslinger = ((PilotTraits)pilot.Traits).HasFlag(PilotTraits.Gunslinger);
+        var hidden = CrewMember.HiddenOf(pilot.Skills, pilot.Hidden, tunes);
         return new AiSkillVector
         {
-            DeadEye = Skill(PilotSkill.Gunnery, gunslinger ? tunes.GunslingerDeadEyeBonus : 0),
-            QuickDraw = Skill(PilotSkill.Gunnery, gunslinger ? tunes.GunslingerQuickDrawBonus : 0),
-            NaturalTouch = Skill(PilotSkill.Airmanship),
-            SteadyHand = Skill(PilotSkill.Airmanship),
-            DareDevil = Skill(PilotSkill.Airmanship),
-            SixthSense = Skill(PilotSkill.Nerve),
-            StunRecovery = Skill(PilotSkill.Nerve),
-            Constitution = Skill(PilotSkill.Nerve),
-            Talker = tunes.PilotTalker,
+            DeadEye = Skill(PilotSkill.DeadEye, gunslinger ? tunes.GunslingerDeadEyeBonus : 0),
+            QuickDraw = Skill(PilotSkill.QuickDraw, gunslinger ? tunes.GunslingerQuickDrawBonus : 0),
+            NaturalTouch = Skill(PilotSkill.NaturalTouch),
+            SteadyHand = Skill(PilotSkill.SteadyHand),
+            SixthSense = Skill(PilotSkill.SixthSense),
+            Constitution = Skill(PilotSkill.Constitution),
+            DareDevil = hidden.DareDevil,
+            StunRecovery = hidden.StunRecovery,
+            Talker = hidden.Talker,
         };
     }
 

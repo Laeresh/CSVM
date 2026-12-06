@@ -1048,7 +1048,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class, and a career's tunes derived from its options.
 - `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
-- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with an asking wage and morale.
+- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.
 - `src/Session/Career/Notoriety.cs`, the gang's heat and fame as an owned module of the career state: the region and week a gain marks, the lines' facts, the law's fee and the weekly decay.
@@ -1061,7 +1061,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
 - `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.
 - `src/Session/Career/Market.cs`, the port's trade as an owned module of the career state: buy and sell prices with the quartermaster and standing, the weekly brokers, and every purchase and sale of rounds, rockets, airframes, guns, engines, planes and crates.
-- `src/Session/Career/Hands.cs`, the gang's crew as an owned module of the career state: the roster and the captain, the wage bill and the Articles, morale, hiring and dismissal, experience and skill raises, injury, the best fit skills other rules read, and the traitors.
+- `src/Session/Career/Hands.cs`, the gang's crew as an owned module of the career state: the roster and the captain, the wage bill and the Articles, morale, hiring and dismissal, experience, levels and stat raises, injury, the best fit skills other rules read, and the traitors.
 - `src/Session/Career/Jobs.cs`, the gang's work as an owned module of the career state: the contract taken and its negotiation and reveals, the pending events and their answers, base defences, the moneylender's collectors, and event sorties with their rebels.
 - `src/Session/Career/Spoils.cs`, what sorties bring home as an owned module of the career state: the salvage pool and its picks, the cargo hold's crates, found planes, captured zeppelins, and the brig's captives with their ransom, recruiting and release.
 - `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
@@ -1089,7 +1089,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Opposition.cs`, a career sortie's opposition: the enemies, rebels and third parties spawned and counted down, the waves, the double-cross and the raiders' picks.
 - `src/Session/Career/Pickup.cs`, a rescue's pickup plane: landed at the site on the path follower, held for its wait, and flown away.
 - `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried damage and the part rolls of each hit, stock and kills, the captain's orders and the traitor.
-- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover.
+- `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Talker delay before it obeys, the Hothead's refusal of Cover.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerProse.cs`, a contract's story from the committed prose pool: the employer's pitch for the board and its briefing words, drawn on the contract's seed.
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea, and of those holding a rescue pickup's run.

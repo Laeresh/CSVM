@@ -203,13 +203,28 @@ public class CareerRivalsTests
         pilot.Traits = PilotTraits.Hothead;
         string gang = state.Rivals.All[1].Faction;
 
-        var ace = state.Rivals.Join(pilot, gang, 10)!;
+        var ace = state.Rivals.Join(pilot, gang, 10, state.Tunes)!;
 
         Assert.Equal((pilot.Name, gang, 10, PilotTraits.Hothead, true, false), (ace.Name, ace.Gang, ace.Airframe, ace.Traits, ace.Grudge, ace.Leader));
-        Assert.Equal(Enum.GetValues<PilotSkill>().Select(s => pilot[s]), ace.Skills);
+        // An ace keeps four ratings: each pair of the pilot's stats gives its mean, and the hidden Talker the teamwork.
+        Assert.Equal(new[]
+        {
+            (pilot[PilotSkill.QuickDraw] + pilot[PilotSkill.DeadEye]) / 2, (pilot[PilotSkill.SteadyHand] + pilot[PilotSkill.NaturalTouch]) / 2,
+            (pilot[PilotSkill.Constitution] + pilot[PilotSkill.SixthSense]) / 2, pilot.Hidden!.Value.Talker,
+        }, ace.Skills);
         Assert.Equal(Factions.Shipped.Of(gang)!.Livery, ace.Militia);
         Assert.Same(ace, state.Rivals.Ace(ace.Id));
-        Assert.Null(state.Rivals.Join(pilot, "Pacifica", 10));
+        Assert.Null(state.Rivals.Join(pilot, "Pacifica", 10, state.Tunes));
+
+        // The same person keeps his six stats and hidden three on the roster, through a save, and back as a recruit.
+        var stats = Enum.GetValues<PilotSkill>().Select(s => pilot[s]).ToArray();
+        var saved = CareerStore.Deserialize(CareerStore.Serialize(state))!.Rivals.Ace(ace.Id)!;
+        Assert.Equal(stats, saved.Stats);
+        Assert.Equal(pilot.Hidden, saved.Hidden);
+        var recruit = new Captive(1, CaptiveRank.Pilot, 0, ace.Id).Recruit(saved, AceNames.Shipped, state.Tunes);
+        recruit.RollHidden(state.Seed + 1, state.Tunes);
+        Assert.Equal(stats, Enum.GetValues<PilotSkill>().Select(s => recruit[s]));
+        Assert.Equal(pilot.Hidden, recruit.Hidden);
     }
 
     [Fact]

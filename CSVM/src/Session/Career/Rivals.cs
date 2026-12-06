@@ -34,7 +34,7 @@ public enum PactKind
 
 /// <summary>
 /// One persistent named ace on a rival's roster, saved whole. Its <see cref="Id"/> is stable for the career,
-/// and a captive keeps it. <see cref="Skills"/> are in <see cref="PilotSkill"/> order. An ace that escaped
+/// and a captive keeps it. <see cref="Skills"/> are its four ratings (<see cref="CrewMember.FromFour"/>). An ace that escaped
 /// carries <see cref="Grudge"/> and is away until <see cref="ReturnsOnWeek"/>.
 /// </summary>
 public sealed class RosterAce
@@ -65,6 +65,12 @@ public sealed class RosterAce
     public int[] Skills { get; }
 
     public PilotTraits Traits { get; }
+
+    /// <summary>A defected crewman's six stats, which a recruit of the ace takes back; null for an ace rolled as one.</summary>
+    public int[]? Stats { get; init; }
+
+    /// <summary>A defected crewman's hidden stats, kept for life; null for an ace rolled as one.</summary>
+    public HiddenStats? Hidden { get; init; }
 
     public AceState State { get; set; }
 
@@ -274,21 +280,23 @@ public sealed class Rivals
     public int HeldAt(string port, int day) => _taken.Count(t => t.Port == port && t.ExpiresOn >= day);
 
     /// <summary>A defecting <paramref name="member"/> joins <paramref name="gang"/>'s roster with their name,
-    /// skills, traits and the <paramref name="airframe"/> they flew off in, wearing the gang's livery and a
+    /// stats and hidden ones, traits and the <paramref name="airframe"/> they flew off in. The ace wears the gang's livery and a
     /// grudge. Null when <paramref name="gang"/> is no active rival.</summary>
-    public RosterAce? Join(CrewMember member, string gang, int airframe)
+    public RosterAce? Join(CrewMember member, string gang, int airframe, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(tunes);
         if (Of(gang) == null)
         {
             return null;
         }
 
-        var skills = Enum.GetValues<PilotSkill>().Select(s => member[s]).ToArray();
-        var ace = new RosterAce(NextAceId++, gang, member.Name, LiveryOf(gang) ?? RolledAce.MilitiasFlying(airframe)[0], skills, member.Traits)
+        var ace = new RosterAce(NextAceId++, gang, member.Name, LiveryOf(gang) ?? RolledAce.MilitiasFlying(airframe)[0], member.ToFour(tunes), member.Traits)
         {
             Airframe = airframe,
             Grudge = true,
+            Stats = Enum.GetValues<PilotSkill>().Select(s => member[s]).ToArray(),
+            Hidden = member.Hidden,
         };
         _aces.Add(ace);
         return ace;

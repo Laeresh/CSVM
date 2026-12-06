@@ -192,7 +192,7 @@ public class CareerBrigTests
         Assert.Equal(AceState.Defected, ace.State);
         Assert.Equal((CrewRole.Pilot, ace.Name, ace.Gang), (member.Role, member.Name, member.Rival));
         Assert.True(member.Traits.HasFlag(PilotTraits.RivalAce | ace.Traits));
-        Assert.Equal(ace.Skills, Enum.GetValues<PilotSkill>().Select(s => member[s]));
+        Assert.Equal(CrewMember.FromFour(ace.Skills), Enum.GetValues<PilotSkill>().Select(s => member[s]));
         Assert.Equal(grudge + state.Tunes.CaptiveRecruitGrudge, rival.Grudge);
         Assert.Equal(AceState.Defected, CareerStore.Deserialize(CareerStore.Serialize(state))!.Rivals.Ace(ace.Id)!.State);
     }

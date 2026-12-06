@@ -4442,7 +4442,7 @@ public class OriginalLogbookTests
         string gang = state.Rivals.All[^1].Faction;
         for (int n = 0; n < 2; n++)
         {
-            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
+            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
         }
 
         Press(shell, OriginalLogbookScreen.TabKey(7));
@@ -4801,9 +4801,9 @@ public class OriginalLogbookTests
         var state = career.Current!;
         var pilot = state.Hands.Crew.Single(c => c.IsPilot);
         int index = state.Hands.Crew.ToList().IndexOf(pilot);
-        pilot[PilotSkill.Airmanship] = CrewMember.MaxSkill;
-        int rating = pilot[PilotSkill.Gunnery];
-        pilot.Experience = state.Tunes.SkillPointCosts[rating];
+        pilot[PilotSkill.NaturalTouch] = CrewMember.MaxSkill;
+        int rating = pilot[PilotSkill.DeadEye];
+        pilot.StatPoints = 1;
         Press(shell, OriginalLogbookScreen.TabKey(3));
 
         // The crew down the left page by name over the Articles and CHANGE. Nobody is picked, so the right page holds the
@@ -4824,7 +4824,7 @@ public class OriginalLogbookTests
         Assert.Contains(CareerCrewContent.ArticlesPay(state.Tunes, ArticlesMode.Wages), lines);
 
         // A pick washes its row and lays its personnel file over the right page, hiding the recruits. The file holds the
-        // name, the photo box and the four skills on six ruled stat rows, with the caption lines below them. FIRE and the
+        // name, the photo box and the six stats on six ruled stat rows, with the caption lines below them. FIRE and the
         // raises stand on it, a skill at 9 with its raise greyed.
         string pick = CareerCrewSpread.MemberRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Press(shell, pick);
@@ -4833,20 +4833,20 @@ public class OriginalLogbookTests
         Assert.DoesNotContain("RECRUITS", Lines(shell));
         Assert.DoesNotContain(state.Voyage.Recruits.Candidates[0].Name, Lines(shell));
         var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
-        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Gun", "Air", "Nerve", "Team" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
         var rules = sheet.Strokes.Where(s => s.Y1 == s.Y2 && s.Width <= 1f).GroupBy(s => s.X2 - s.X1).OrderByDescending(g => g.Key).First().ToList();
         Assert.Equal(CareerCrewSpread.StatRows, rules.Count);
         Assert.All(CareerCrewContent.CrewLines(state, pilot), l => Assert.True(sheet.Lines.Single(s => s.Text == l).Y > rules.Max(r => r.Y1), l));
         Assert.True(OnPage(Row(shell, CareerCrewPage.FireRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture)), right: true));
-        Assert.False(Row(shell, CrewRaise(index, PilotSkill.Airmanship)).Enabled);
-        Assert.True(Row(shell, CrewRaise(index, PilotSkill.Gunnery)).Enabled);
+        Assert.False(Row(shell, CrewRaise(index, PilotSkill.NaturalTouch)).Enabled);
+        Assert.True(Row(shell, CrewRaise(index, PilotSkill.DeadEye)).Enabled);
 
-        Press(shell, CrewRaise(index, PilotSkill.Gunnery));
+        Press(shell, CrewRaise(index, PilotSkill.DeadEye));
 
-        Assert.Equal((rating + 1, 0), (pilot[PilotSkill.Gunnery], pilot.Experience));
+        Assert.Equal((rating + 1, 0), (pilot[PilotSkill.DeadEye], pilot.StatPoints));
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
         Assert.True(career.Open(state.Name));
-        Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
+        Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.DeadEye]);
 
         // Back puts the file away and the recruits come back.
         shell.Step(new MenuCommands { Back = true });
@@ -5084,7 +5084,7 @@ public class OriginalLogbookTests
         var tag = CareerPrizesContent.CaptiveLines(career, state)[0].Tag;
         var recruit = captives[0].Recruit(state.Spoils.CapturedAce(captives[0]), AceNames.Shipped, state.Tunes);
         Assert.True(recruit.IsPilot);
-        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Gun", "Air", "Nerve", "Team", CareerCrewContent.RecruitLines(recruit)[0] };
+        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense", CareerCrewContent.RecruitLines(recruit)[0] };
         Assert.All(texts.Concat(tag.Skip(2)), t => Assert.Contains(sheet.Lines, l => l.Text == t));
         Assert.Equal(new[] { "RANSOM", "RECRUIT", "RELEASE" }, Enumerable.Range(0, 3).Select(k => Row(shell, CaptiveControl(state, 0, k)).Label));
         Assert.All(Enumerable.Range(0, 3), k => Assert.True(Row(shell, CaptiveControl(state, 0, k)) is { Enabled: true } r && OnPage(r, right: true), k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -5942,7 +5942,7 @@ public class OriginalLogbookTests
 
     // A pilot's raise row key on the crew page and its spread.
     private static string CrewRaise(int member, PilotSkill skill) =>
-        CareerCrewPage.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        CareerCrewPage.RaiseRowPrefix + ((member * CareerCrewContent.Skills.Length) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar. It is in the
     // faded ink, which tells it from a city on the chart under the log.

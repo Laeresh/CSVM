@@ -291,7 +291,7 @@ internal sealed class GangFlight
         }
     }
 
-    /// <summary>The captain orders the flight: each AI wingman obeys after its Teamwork delay. Attack
+    /// <summary>The captain orders the flight: each AI wingman obeys after its Talker delay. Attack
     /// my target names <paramref name="target"/>. The captain's HUD shows the order on its d-pad
     /// (<see cref="OrderPad"/>). Nothing happens once the sortie has ended.</summary>
     internal void Order(FlightOrder order, object? target)
@@ -353,7 +353,7 @@ internal sealed class GangFlight
             var plane = new GangPlane(seat, wingman);
             _gang.Add(plane);
             _wingmen.Add(plane);
-            _orders.Add(seat.Pilot?.Skills[(int)PilotSkill.Teamwork] ?? 0, ((PilotTraits)(seat.Pilot?.Traits ?? 0)).HasFlag(PilotTraits.Hothead));
+            _orders.Add(skills?.Talker ?? 0, ((PilotTraits)(seat.Pilot?.Traits ?? 0)).HasFlag(PilotTraits.Hothead));
 
             // The campaign's netless wingman: the formation escort on the captain, which the
             // standing order (Stand) frees to fight.
@@ -666,7 +666,7 @@ internal sealed class GangFlight
 
     // One wingman's standing order on its aircraft, every step. Engage at will and Attack my target
     // free the escort to chase. Cover hands the gunner the nearest attacker of the gang's side and
-    // frees the escort only onto one, inside the Teamwork leash. Use rockets shortens the rocket wait.
+    // frees the escort only onto one, inside the Talker leash. Use rockets shortens the rocket wait.
     private void Stand(int wingman)
     {
         var plane = _wingmen[wingman];
@@ -685,7 +685,7 @@ internal sealed class GangFlight
         if (pilot.Escort is { } escort)
         {
             escort.FreeToEngage = !cover || Attacks(pilot.Gunner?.Target);
-            escort.LeashM = cover ? tunes.CoverLeash(_orders.Teamwork(wingman)) : null;
+            escort.LeashM = cover ? tunes.CoverLeash(_orders.Talker(wingman)) : null;
         }
 
         if (pilot.Rocketeer is { } rockets)

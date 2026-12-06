@@ -148,9 +148,24 @@ public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, 
 /// a <c>Session.Career.DefenceKind</c> value: 0 an ambush's raiders, then the collectors, then the law's hunt (B15).</summary>
 public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckFactor, double GasCellsHullFactor, double GasCellsSealRate = 0.0, int Kind = 0);
 
+/// <summary>A career pilot's three hidden AI stats, rolled once when they join (<c>Session.Career.CrewMember.RollHidden</c>),
+/// saved and never changed. A save and the co-op snapshot write them as one array in this order.</summary>
+public readonly record struct HiddenStats(int DareDevil, int StunRecovery, int Talker)
+{
+    /// <summary>The stats read back from <see cref="ToArray"/>'s order.</summary>
+    public static HiddenStats Of(IReadOnlyList<int> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return new(values[0], values[1], values[2]);
+    }
+
+    /// <summary>The stats as the array a save writes.</summary>
+    public int[] ToArray() => new[] { DareDevil, StunRecovery, Talker };
+}
+
 /// <summary>A roster ace as plain values (<c>Session.Career.RosterAce</c>). <c>CareerSortieSpec.Ace</c> is the one a bounty
-/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Skills</c> in
-/// <c>Session.Career.PilotSkill</c> order, <c>Traits</c> its trait bits.</summary>
+/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Skills</c> its four
+/// ratings (gunnery, airmanship, nerve, teamwork), <c>Traits</c> its trait bits.</summary>
 public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, int Traits);
 
 /// <summary>One gang plane a career sortie seats, as <c>CareerSorties.SeatOf</c> builds it from a plane
@@ -165,10 +180,11 @@ public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyLi
     int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null, bool ShippedSkins = false, int? Guest = null);
 
 /// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
-/// <c>Skills</c> holds Gunnery, Airmanship, Nerve and Teamwork in <c>Session.Career.PilotSkill</c>
+/// <c>Skills</c> holds the six tabletop stats in <c>Session.Career.PilotSkill</c>
 /// order, each 0 to 9; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
-/// bits. <c>Name</c> is what the targeting readout and the radio call the wingman.</summary>
-public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits, string? Name = null);
+/// bits. <c>Name</c> is what the targeting readout and the radio call the wingman. <c>Hidden</c> is null for a
+/// pilot without them, a rolled ace.</summary>
+public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits, string? Name = null, HiddenStats? Hidden = null);
 
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,

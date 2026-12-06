@@ -88,12 +88,12 @@ order stands. The orders post no HUD message.
 | Order | AI wingmen |
 |---|---|
 | Attack my target | Switch to the captain's current target, held while it lives; then the normal ranking |
-| Cover | Fly escort on the captain and engage whatever attacks them, straying no further than their Teamwork allows |
+| Cover | Fly escort on the captain and engage whatever attacks them, straying no further than their Talker allows |
 | Engage at will | Pick targets by the normal target ranking and leave the formation to chase them |
 | Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands |
 
-Every AI wingman obeys every order after a reaction delay that shrinks with Teamwork, from
-several seconds at 0 to a fraction of one at 9. Teamwork also sets how far a Cover wingman
+Every AI wingman obeys every order after a reaction delay that shrinks with its hidden Talker, from
+several seconds at 0 to a fraction of one at 9. Talker also sets how far a Cover wingman
 strays from the captain to fight. A Hothead ignores Cover and stays on its current order. A
 wingman starts a sortie on Cover, the formation escort; a Hothead starts on Engage at will.
 
@@ -394,22 +394,33 @@ party in a sortie is told apart at a glance.
 ### Pilots
 
 The captain is the player's own pilot: they gain fame but no skills, since the player's hands are
-the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot has four skills rated 0
-to 9, each setting some of the original AI's nine 0 to 9 stats to its own rating:
+the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
+tabletop game's six pilot stats, 0 to 9, each setting the original AI's stat of the same name:
 
-| Skill | Original stats | Effect in flight |
+| Stat | Crew page | Effect in flight |
 |---|---|---|
-| Gunnery | DeadEye, QuickDraw | Aim error, and how oblique a shot the pilot takes (and so how many rounds and rockets it spends) |
-| Airmanship | NaturalTouch, SteadyHand, DareDevil | Which manoeuvres the pilot can fly, how steadily, and how readily it breaks into one |
-| Nerve | SixthSense, StunRecovery, Constitution | Sensing an attacker, recovering from a hit, and the chance to bail out when downed |
-| Teamwork | none | How well the pilot follows orders and covers the leader |
+| Constitution | Const | The chance to bail out when downed |
+| QuickDraw | Draw | How oblique a shot the pilot takes, and so how many rounds and rockets it spends |
+| DeadEye | Eye | Aim error |
+| SteadyHand | Hand | How steadily the pilot flies a manoeuvre |
+| NaturalTouch | Touch | Which manoeuvres the pilot can fly |
+| SixthSense | Sense | Sensing an attacker |
 
-Talker, the original's ninth stat, only sets how often a wingman speaks, and every wingman flies it
-at 5. A wingman's stats take no difficulty shift, as the original's own side never does.
+The original AI's other three stats are hidden: DareDevil (how readily it breaks into a manoeuvre),
+StunRecovery (recovering from a hit) and Talker (how often it speaks, and how quickly it answers an
+order and how close a Cover escort holds). Each pilot rolls them once when they join, in 3 to 7, and
+keeps them for life; the crew page never shows them and nothing trains them. A wingman's stats take
+no difficulty shift, as the original's own side never does.
 
-Pilots gain experience per sortie and per kill, and the player spends it on the crew page one skill
-point at a time, each point dearer the higher the skill. Ground crew keep the skill they were hired
-at. Each pilot also rolls one or two
+Pilots gain experience per sortie and per kill. Each level reached gives two stat points, which the
+player spends on the crew page one point at a time on the stats of their choice, each level dearer
+than the last. Ground crew keep the skill they were hired at. A career saved with the four grouped
+skills loads with gunnery as QuickDraw and DeadEye, airmanship as SteadyHand and NaturalTouch, and
+nerve as Constitution and SixthSense. Its hidden stats are the ones its four skills gave the AI
+(airmanship as DareDevil, nerve as StunRecovery, teamwork as Talker), so it flies and answers orders
+as before, and its banked experience counts toward its first level without buying one. A crew pilot
+who defects keeps his six stats and hidden three on the rival's roster, and takes them back if
+recruited from the brig. Each pilot also rolls one or two
 **traits**: *Gunslinger* (DeadEye and QuickDraw two points higher, up to 9: better aim, more ammunition spent), *Careful* (repairs on their plane
 cost less), *Greedy* (wants a bigger share), *Loyal* (never joins a mutiny), *Hothead* (ignores
 "Cover"), *Ace of another gang* (comes with a rival's grudge attached).
@@ -1148,7 +1159,7 @@ Engine-free types, unit-tested on their own, in a `Career` namespace beside `Ses
 - `Zeppelin`: modules and levels, hull and cell health, the port it is moored at or its travel
   order.
 - `CrewMember`: role, name, skills, traits, wage or share, morale, injury and the days left on it,
-  experience; pilots also hold their sortie, kill and crash history.
+  experience, level and stat points, a pilot's hidden stats; pilots also hold their sortie, kill and crash history.
 - `PlaneInstance`: the `CustomPlaneDef` record plus zone condition, damaged parts and history.
 - `Contract`: employer, job type, seed, port, threat rating, fee, expiry, negotiated terms.
 - `MissionSpec`: the generator's output, the one input the session needs to build a sortie.
@@ -1180,8 +1191,8 @@ hundred weeks) and then at the controls.
 | Crew wage | $100 to $400 a week by skill, the same band for each role |
 | Recruit pool | four candidates a week, each a pilot at even odds or else one of the six ground roles (mechanic, quartermaster, surgeon, gunner, navigator, radio operator) at even odds, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
 | Experience | a pilot banks 10 per sortie flown (crashed or not) and 10 per kill; the captain and ground crew bank none |
-| Skill point | costs 20, 30, 40, 60, 80, 110, 150, 200, 260 experience to raise a skill from 0, 1, ... 8 by one, the player picking the skill; 9 is the cap |
-| Wingman stats | each original stat at its skill's rating; Talker 5; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
+| Level | levels 1 to 8 cost 30, 40, 60, 80, 110, 150, 200, 260 experience, each later one 260; each gives 2 stat points, spent one at a time on the stats of the player's choice; 9 is a stat's cap |
+| Wingman stats | each tabletop stat sets its original stat; DareDevil, StunRecovery and Talker rolled once in 3 to 7; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
 | Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
@@ -1310,12 +1321,12 @@ says so.
 | 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Teamwork and Hothead mean nothing without them |
 | 2 | Pilot growth | **Experience, and the traits Gunslinger, Careful and Hothead**; Greedy, Loyal and Ace of another gang wait for phase 5 |
 | 3 | Ground crew roles | **Mechanic, Quartermaster, Surgeon**; gunner and navigator in phase 3, radio operator in phase 4 |
-| 4 | Pilot skills to the AI | **Four skills rated 0 to 9**, each feeding original stats by a fixed table: Gunnery to DeadEye and QuickDraw; Airmanship to NaturalTouch, SteadyHand, DareDevil; Nerve to SixthSense, StunRecovery, Constitution; Teamwork to the order following (no original stat); Talker stays flavour |
+| 4 | Pilot skills to the AI | Pilots are rated on the six tabletop stats, each setting the AI stat of its name; DareDevil, StunRecovery and Talker are rolled once per pilot, saved and hidden (see [Pilots](#pilots)) |
 | 5 | Nerve's "runs home damaged" | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
 | 6 | What decides "bailed" | **The voice dispatcher's Constitution roll** becomes the bail-out fact, carried on the down event into the result, so the cry matches the injury roll; capture waits for phase 4 |
 | 7 | The captain's injury | **Rolls, never dies**: killed becomes badly hurt; while out, the calendar skips to recovery with wages, debt payments and interest charged |
 | 8 | Hiring | **A weekly pool rolled from the seed**: pilots and the three roles, a fixed asking wage by skill and role (pilots $150 to $900, crew $100 to $400 a week), no signing fee, free firing; the wage bill is the sum of wages |
-| 9 | Who spends experience | **The player, on the crew page**, one point at a time, each point dearer the higher the skill (the curve is a tune) |
+| 9 | Who spends experience | Sorties earn experience toward levels, and each level gives stat points the player spends on the crew page on the stats of their choice |
 | 10 | Ground crew growth | **None**: ground crew keep the skill they were hired at |
 | 11 | Which parts are hold stock | **Guns (by calibre, a twin counts as two) and engines**; armour presses and hardpoints are bought at the catalogue price when fitted |
 | 12 | Where fitting happens | **`OriginalHangarScreen` in a career mode**: the airframe tab locked, engine and gun choices limited to the hold, a part taken off returns to it, armour and hardpoints charge the ledger |
@@ -1328,7 +1339,7 @@ says so.
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
-| 22 | How Teamwork weights an order | **Always obeyed, after a delay** shrinking with Teamwork; Teamwork also sets how tight a Cover escort holds; a Hothead ignores Cover |
+| 22 | How Teamwork weights an order | **Always obeyed, after a delay**; a Hothead ignores Cover. With Teamwork gone, the hidden Talker sets the delay and how tight a Cover escort holds |
 | 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
 | 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
 | 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |

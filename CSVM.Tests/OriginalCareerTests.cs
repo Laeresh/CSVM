@@ -281,7 +281,7 @@ public class OriginalCareerTests
             (new CrewInjury(captain, InjuryOutcome.Wounded, 4, null), "    Captain: wounded, 4 days"),
             (new CrewInjury(captain, InjuryOutcome.BadlyHurt, 21, null), "    Captain: badly hurt, 21 days"),
             (new CrewInjury(pilot, InjuryOutcome.Killed, 0, null), "    " + pilot.Name + ": killed"),
-            (new CrewInjury(pilot, InjuryOutcome.BadlyHurt, 28, PilotSkill.Airmanship), "    Airmanship down a point"),
+            (new CrewInjury(pilot, InjuryOutcome.BadlyHurt, 28, PilotSkill.SteadyHand), "    SteadyHand down a point"),
         })
         {
             Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome with { Injuries = new[] { injury } })));

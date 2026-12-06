@@ -335,7 +335,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             string gang = CareerReputationContent.Gauged(state).Last(f => state.Rivals.Of(f) != null);
             for (int n = 0; n < 2; n++)
             {
-                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
+                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
             }
 
             RevealStanding(gang);

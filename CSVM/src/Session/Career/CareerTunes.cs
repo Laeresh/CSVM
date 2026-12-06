@@ -205,13 +205,19 @@ public sealed record CareerTunes
     /// <summary>Experience a pilot banks for each kill, on top of the sortie's.</summary>
     public int ExperiencePerKill { get; init; } = 10;
 
-    /// <summary>Experience one skill point costs, indexed by the skill's rating before the raise
-    /// (0 to 8). Rising steeply, so a starting pilot gains a point in a few sorties and an ace's last
-    /// point takes a dozen or more.</summary>
-    public IReadOnlyList<int> SkillPointCosts { get; init; } = new[] { 20, 30, 40, 60, 80, 110, 150, 200, 260 };
+    /// <summary>Experience a pilot's next level costs, indexed by the levels reached; the last entry
+    /// prices every level past the list. Rising, so a starting pilot levels in a few sorties.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> LevelExperience { get; init; } = new[] { 30, 40, 60, 80, 110, 150, 200, 260 };
 
-    /// <summary>The Talker rating every wingman flies with. Talker stays flavour (wingmen-market decision 4), and 5 is
-    /// what the original's designers left it at nearly everywhere.</summary>
+    /// <summary>Stat points each level gives, spent one at a time on the crew page. Provisional, the user to confirm.</summary>
+    public int StatPointsPerLevel { get; init; } = 2;
+
+    /// <summary>The band a pilot's hidden DareDevil, StunRecovery and Talker are rolled in, around the 5 the
+    /// original's designers left Talker at nearly everywhere. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) HiddenStat { get; init; } = (3, 7);
+
+    /// <summary>The Talker a pilot without hidden stats flies with, a rolled ace: the original designers' 5.</summary>
     public int PilotTalker { get; init; } = 5;
 
     /// <summary>Rating points a Gunslinger adds to its DeadEye, the aim cone, so it hits more.</summary>
@@ -252,11 +258,11 @@ public sealed record CareerTunes
     /// surgeon nearly halves it. With no surgeon the base days apply (wingmen-market decision 25).</summary>
     public double SurgeonCutPerSkill { get; init; } = 0.05;
 
-    /// <summary>Seconds a wingman takes to obey a flight order at Teamwork 0 and at 9, linear between
-    /// (wingmen-market decision 22). A loner takes seconds, a team player all but none.</summary>
+    /// <summary>Seconds a wingman takes to obey a flight order at Talker 0 and at 9, linear between
+    /// (wingmen-market decision 22). A quiet pilot takes seconds, a talker all but none.</summary>
     public (float AtZero, float AtNine) OrderDelaySeconds { get; init; } = (4f, 0.25f);
 
-    /// <summary>Metres a Cover wingman strays from the captain to fight an attacker, at Teamwork 0
+    /// <summary>Metres a Cover wingman strays from the captain to fight an attacker, at Talker 0
     /// and at 9, linear between. The first is the decoded escort's own break-off.</summary>
     public (float AtZero, float AtNine) CoverLeashMetres { get; init; } = (1200f, 400f);
 
@@ -1521,11 +1527,11 @@ public sealed record CareerTunes
     /// <summary>The salvage picks a contract of <paramref name="threat"/> skulls gives.</summary>
     public int SalvagePicks(int threat) => SalvageBasePicks + (Math.Max(0, threat) / Math.Max(1, SkullsPerSalvagePick));
 
-    /// <summary>The seconds a wingman of <paramref name="teamwork"/> (clamped to 0 to 9) takes to obey.</summary>
-    public float OrderDelay(int teamwork) => ByTeamwork(OrderDelaySeconds, teamwork);
+    /// <summary>The seconds a wingman of <paramref name="talker"/> (clamped to 0 to 9) takes to obey.</summary>
+    public float OrderDelay(int talker) => ByTalker(OrderDelaySeconds, talker);
 
-    /// <summary>The Cover break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
-    public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
+    /// <summary>The Cover break-off distance of a wingman of <paramref name="talker"/>.</summary>
+    public float CoverLeash(int talker) => ByTalker(CoverLeashMetres, talker);
 
     /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
     /// A duel's hit rate takes the weapon kill's place (full-board decision 15); a base defence, paying no fee, carries none.
@@ -1544,6 +1550,6 @@ public sealed record CareerTunes
     public int RocketRack(string weaponId) =>
         RocketRacks.TryGetValue(weaponId, out int rack) ? rack : 1;
 
-    private static float ByTeamwork((float AtZero, float AtNine) ends, int teamwork) =>
-        ends.AtZero + ((ends.AtNine - ends.AtZero) * Math.Clamp(teamwork, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
+    private static float ByTalker((float AtZero, float AtNine) ends, int talker) =>
+        ends.AtZero + ((ends.AtNine - ends.AtZero) * Math.Clamp(talker, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
 }

@@ -235,6 +235,36 @@ public class CareerCoopTests
     }
 
     [Fact]
+    public void AnAllowedGuestsRaise_OnATabletopStat_CrossesAsARequestAndSpendsTheHostsPoint()
+    {
+        var (host, guest, hostDoor, guestDoor) = Joined();
+        hostDoor.HostFlow.GuestActions = true;
+        Settle(hostDoor, guestDoor);
+        guest.Relay = guestDoor.TellCareerRequest;
+        var pilot = host.Current!.Hands.Crew.First(c => c.IsPilot);
+        pilot.StatPoints = 1;
+        int rating = pilot[PilotSkill.SixthSense];
+
+        // The guest follows the host's career as it now stands, so the request's stamp names it.
+        Assert.True(guest.Follow(host.Snapshot()!));
+
+        Assert.True(guest.RaiseSkill(pilot.Id, PilotSkill.SixthSense));
+        Settle(hostDoor, guestDoor);
+        var heard = hostDoor.TakeCareerRequests().ToList();
+
+        Assert.Equal(nameof(CareerFeature.RaiseSkill), CareerCoop.ReadRequest(Assert.Single(heard))!.Verb);
+        Assert.Equal(new[] { pilot.Id, (int)PilotSkill.SixthSense }, CareerCoop.ReadRequest(heard[0])!.Args);
+        Assert.Equal(1, host.ApplyGuests(heard, allowed: true));
+        Assert.Equal((rating + 1, 0), (pilot[PilotSkill.SixthSense], pilot.StatPoints));
+
+        // A stat off the six is refused without throwing.
+        pilot.StatPoints = 1;
+        ulong stamp = CareerCoop.Stamp(host.Snapshot()!);
+        Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { pilot.Id, 6 }, Stamp: stamp)) }, allowed: true));
+        Assert.Equal(1, pilot.StatPoints);
+    }
+
+    [Fact]
     public void WithoutTheHostsLeave_AGuestReadsOnlyAndTheHostRefusesARequest()
     {
         var (host, guest, hostDoor, guestDoor) = Joined();
@@ -312,7 +342,7 @@ public class CareerCoopTests
         var seats = CareerSorties.FreshGangSeats(null).ToList();
         while (seats.Count < 1 + wingmen + spares)
         {
-            seats.Add(seats[^1] with { Plane = seats.Count, Pilot = new CareerPilotSpec(100 + seats.Count, new[] { 3, 3, 3, 3 }, 0) });
+            seats.Add(seats[^1] with { Plane = seats.Count, Pilot = new CareerPilotSpec(100 + seats.Count, new[] { 3, 3, 3, 3, 3, 3 }, 0) });
         }
 
         return CareerSorties.SortieOf(ContractBoard.FirstOffer(PatrolSeed), wingmen) with { Seats = seats };
