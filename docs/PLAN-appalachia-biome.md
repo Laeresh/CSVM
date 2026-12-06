@@ -141,6 +141,11 @@ sky in this plan.
 | 73 | The valley farms, round 1 (F15) | **Round 2: all of it.** A continuous patchwork along the valley in place of islands of rectangles |
 | 74 | Field, crop and track techniques (F15) | **Reuse the Plains' techniques; corn and hay are shared crops.** A new feature is shared machinery a profile turns on, with no biome in its code or asset names. The larger reordering of the generator is #539 |
 | 75 | The valley farms, round 2 (F15) | **Round 3: edges, crops, gaps.** No brown outline, crops that read close up, the gaps of seed 2 filled |
+| 76 | The valley farms, round 4 (F15) | **Pass.** The layout, the edges, the hedges and the colours pass. Corn close up and the build time stay open |
+| 77 | How a hideout's landing strip is used (F16) | **Scenery plus AI take-offs.** The engine has no physical landing. The strip is level scenery, and pirate planes at a hideout start from it with the original's scripted take-off roll. A scripted landing or a flown touchdown can follow later |
+| 78 | Where zeppelins fly over this biome (G18) | **Stay over the ridges.** Hulls keep their level loops above the crests |
+| 79 | Bluefield's nation, its rival, Coal's dear ports and the place name (G19) | **Keep all as built**: the Confederation of Dixie at the real coordinate, the Empire State as its rival, Coal dear at Manhattan alone, "the Pocahontas coalfield" |
+| 80 | When the branch lands on main, second ruling | **Together with the performance run**, when the user says the machine is free of other sessions. It replaces decision 72's timing |
 
 ## ⚠ Read this before implementing anything
 
@@ -2000,8 +2005,8 @@ class and keep many-seed sweeps in the release tier.
 
 ## F15 ◐ Valley farms and their fields
 
-**Landed on the branch after four rounds; the user has not ruled on rounds 3 and 4, and the build time
-is over its budget.**
+**Landed after four rounds; the user passed the layout, the edges and the colours (decision 76). Corn
+close up and the build time are open.**
 - **Layout.** `GeneratedFarms.Lay` lays blocks of strip fields along each valley's floor line
   (`ParallelRidges.ValleyLine`), on both sides of the valley lane, from the floor line outward. A floor
   stretch where no block fits tries two half blocks, and a block whose end side leans more than 31
@@ -2052,7 +2057,7 @@ strips with hedges and tree rows, seeds 1 and 3 are dense from above, and hay re
 windrows.
 
 **Open.**
-- The user has seen rounds 3 and 4 as montages and has not ruled.
+
 - **Build time.** On seed 1 the world's solve and meshes take about 3 to 6 s longer with farms than
   without, measured on a loaded machine, against a budget of about 2 s. `Lay` takes 1.4 to 2.5 s, and
   the ground carries about 109,000 more polygons (418,000 against 309,000): each plotted quad is split
@@ -2092,8 +2097,9 @@ sortie.
 **Approach.** A hideout kind placed in a side valley away from towns, with a levelled strip in the dirt
 ground aligned with the hollow, cleared of forest on its approach. A lumber camp kind placed at the
 foot of a cut-over patch from C8.
-<TODO: the strip's length and width for the planes that would land there; whether the game's landing
-logic needs anything more than level ground>
+The strip is about 40 m wide and 480 m long with cleared overruns, level across and at most 1.5 %
+along. The engine has no physical landing (any ground contact damages a plane), so the strip is scenery
+and pirate planes start from it with the scripted take-off roll (decision 77).
 
 **Model recommendation.** high.
 
@@ -2152,7 +2158,7 @@ the set pieces' circuits and the hideouts wait for F16 and F17.**
 - **Coal towns.** `GeneratedSites.From` adds `Grid.CoalTowns` as `Town` settlements, so a strike and a
   ground defence name one, and recon and smuggling checkpoints prefer them as named sites.
 - **Hulls.** A zeppelin hull keeps its level loop over the ridges, placed from the tile lanes as before.
-  `career-zeppelin-heights` holds a cargo raid from Bluefield in `LowHullSorties`.
+  `career-zeppelin-heights` holds a cargo raid from Bluefield in `LowHullSorties`. The user keeps hulls over the ridges (decision 78); on seed 1 only some valleys would hold a cargo hull below the crest.
 
 **What later items read.**
 - A set piece's circuit (F17) needs a landmark and a loop route that joins the nearest valley lane; a
@@ -2178,9 +2184,7 @@ on each of seeds 1 and 2 flew their gap three or four times in 200 s with no avo
 crash; away from the gaps the lowest turn at a dead end is about 100 m over ground.
 
 **Open.**
-- The user has not ruled on hulls inside valleys. On seed 1 the cargo hull's keel rule needs about 360
-  to 580 m in a valley against crests of 211 to 461 m beside it, so only some valleys hold a cargo hull
-  below the crest; it would need loop routes in the valley and a height rule of its own.
+
 - One fast plane cut a pass's link on seed 1 and came to 75 m over ground with ground at its height
   96 m away, without an avoidance.
 - The floor lines bend up to 58 degrees at single points, with one step of about 425 m; the turn limit
@@ -2245,10 +2249,7 @@ in order and the goods' order with Coal at 9. The chart shows Bluefield's tag, i
 over the Pocahontas coalfield, and its market Coal at 96 dollars a crate.
 
 **Open.**
-- The user has not ruled on four choices built the conservative way: the Confederation of Dixie against
-  the Appalachian Territory (which needs the port about 0.1 degrees further north or a nation that is not
-  its polygon), the Empire State against the Republic of Texas as Dixie's rival, Coal dear at Manhattan
-  alone, and the place name.
+
 - The probe leaves by a warp past the edge; the flight to the edge over the ridges is not flown.
 - The per-job run over the finished world, a base defence at the port in play, and the zeppelin heights
   over this biome wait for F16, F17 and G18.
