@@ -50,6 +50,11 @@ public enum JobType
     /// inside <see cref="MissionGenerator.SmuggleClock"/> (B12). Each alert over the ceiling cuts the pay and calls the patrol. A broker's
     /// offer converts at <see cref="CareerTunes.SmuggleChance"/> on <see cref="ContractBoard.SmuggleStream"/>, so no other offer moves.</summary>
     Smuggling,
+
+    /// <summary>The captain races a shipped course against AI rivals for a stake (<see cref="CareerSorties.RaceSpec"/>), paid by
+    /// finishing place (<see cref="CareerTunes.AirRacePurse"/>). The board converts <see cref="CareerTunes.AirRaceChance"/> of its offers
+    /// on <see cref="ContractBoard.AirRaceStream"/> where the world has a course, so no other offer moves.</summary>
+    AirRace,
 }
 
 /// <summary>The kind of employer that offers a contract; <see cref="Factions.KindsOf"/> names the
@@ -92,15 +97,12 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
     public double ExpensesShare(CareerTunes tunes) => Math.Min(1.0, Expenses * tunes.NegotiatedExpensesShare);
 }
 
-/// <summary>One offer on the board; the mission generator builds the sortie from
-/// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
-/// accepted is <see cref="ExpiresOn"/>, and it flies its port's world, <see cref="Chapter"/>, or over it the
-/// <see cref="Generated"/> world. An accepted one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
-/// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.
-/// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, and any offer its employer's hidden
-/// betrayal, <see cref="DoubleCross"/> (B13, <see cref="ContractModifiers.Crosses"/>).
-/// An event's sortie (B16), the studio's camera plane's contract, and a defence met on a trip's way name their kind in
-/// <see cref="Event"/> or <see cref="OnTheWay"/>.</summary>
+/// <summary>One offer on the board, whose sortie the mission generator builds from <see cref="Seed"/>, so it always flies the same
+/// mission. It can be accepted until <see cref="ExpiresOn"/> and flies its port's world, <see cref="Chapter"/>, or over it the
+/// <see cref="Generated"/> world. An accepted one carries its <see cref="Terms"/>, and a taken air race its <see cref="Stake"/>.
+/// The employer's and the target's <see cref="Factions"/> ids are null on a base defence. A trusted employer's offer may carry a
+/// friendly flight, <see cref="Support"/>, and any offer a hidden betrayal, <see cref="DoubleCross"/> (<see cref="ContractModifiers.Crosses"/>).
+/// An event's sortie, the camera plane's contract and a defence on the way name their kind in <see cref="Event"/> or <see cref="OnTheWay"/>.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -118,7 +120,8 @@ public sealed record Contract(
     bool DoubleCross = false,
     EventSortieKind? Event = null,
     GeneratedStage? Generated = null,
-    DefenceKind? OnTheWay = null);
+    DefenceKind? OnTheWay = null,
+    int Stake = 0);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -147,6 +150,10 @@ public sealed class ContractBoard
     /// Its number keeps every pinned suite seed's first offer unconverted at a chance up to 0.4.</summary>
     public const string PirateStream = "board-pirates-149646";
 
+    /// <summary>The dice stream deciding whether an offer is an air race, keyed as <see cref="ReconStream"/>. Its number keeps every
+    /// pinned suite or unit test seed's first offer unconverted at a chance up to 0.18.</summary>
+    public const string AirRaceStream = "board-air-race-142337";
+
     // The neighbour offer's own draws, keyed as NeighbourStream.
     private const string NeighbourOfferStream = "board generated offer";
 
@@ -165,11 +172,12 @@ public sealed class ContractBoard
     public int NextId { get; private set; } = 1;
 
     /// <summary>The first offer of a fresh board seeded with <paramref name="seed"/> on day 1, the
-    /// contract <c>--career-seed=</c> flies with no career behind it.</summary>
+    /// contract <c>--career-seed=</c> flies with no career behind it. An air race there keeps the job it converted, since a race
+    /// is no generated sortie.</summary>
     public static Contract FirstOffer(ulong seed)
     {
         var board = new ContractBoard();
-        board.Refresh(seed, 1, CareerTunes.Default);
+        board.Refresh(seed, 1, CareerTunes.Default with { AirRaceChance = 0 });
         return board.Offers[0];
     }
 
@@ -241,7 +249,7 @@ public sealed class ContractBoard
     // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    // A recon, a broker's smuggling run, then a pirate gang's hire each take their share on their own dice, keeping every other draw.
+    // A recon, a broker's smuggling run, an air race, then a pirate gang's hire take their shares on their own dice, keeping every draw.
     private static Contract Roll(CareerDice dice, ulong careerSeed, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing, Rivals? rivals)
     {
         int floor = tunes.ThreatFloorOf(port.Region);
@@ -253,6 +261,17 @@ public sealed class ContractBoard
             : employer == EmployerKind.Broker && CareerSorties.CanFly(port.World, JobType.Smuggling) && CareerDice.For(careerSeed, SmuggleStream, id).Unit(0) < tunes.SmuggleChance
                 ? JobType.Smuggling
                 : JobOf(jobs, dice);
+        int threat = reach ? Math.Max(low, high) : Math.Min(low, high);
+        int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
+        ulong seed = dice.Next(6);
+
+        // An air race pays only its purse, so it carries no fee, target, terms or betrayal; the world's owner hosts it.
+        if (job is not (JobType.Recon or JobType.Smuggling) && port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)
+            && CareerDice.For(careerSeed, AirRaceStream, id).Unit(0) < tunes.AirRaceChance)
+        {
+            return Factions.Shipped.Assign(new Contract(id, JobType.AirRace, EmployerKind.Nation, threat, 0, day, expires, seed, port.World), tunes, rivals);
+        }
+
         if (Factions.Shipped.Offers(EmployerKind.Pirate, job) && CareerDice.For(careerSeed, PirateStream, id).Unit(0) < tunes.PirateEmployerChance)
         {
             employer = EmployerKind.Pirate;
@@ -264,9 +283,6 @@ public sealed class ContractBoard
             return (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * factor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
         }
 
-        int threat = reach ? Math.Max(low, high) : Math.Min(low, high);
-        int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
-        ulong seed = dice.Next(6);
         var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: port.StageFor(seed, tunes)), tunes, rivals);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };

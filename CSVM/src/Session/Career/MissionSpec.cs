@@ -98,6 +98,9 @@ public enum ObjectiveKind
     /// <summary>Fly <see cref="CareerTunes.ReconLeave"/> clear of the last of <see cref="MissionSpec.Waypoints"/> once every
     /// one is reached, a recon's last primary.</summary>
     LeaveArea,
+
+    /// <summary>Finish an air race in a paying place (<see cref="CareerTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
+    FinishRace,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the

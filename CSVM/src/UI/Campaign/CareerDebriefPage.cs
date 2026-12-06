@@ -92,6 +92,7 @@ public sealed class CareerDebriefPage
             var pay = Legends is { } legends
                 ? new[] { ("Legends fee", Money(legends.Fee)), ("Act bonus", Money(legends.Bonus)) }
                     .Concat(legends.Plane is { } plane ? new[] { ("Plane kept", plane.Build.Name) } : Array.Empty<(string, string)>())
+                : _contract?.Job == JobType.AirRace ? new[] { ("Stake", Money(_outcome.Stake)), ("Purse", Money(_outcome.Fee)) }
                 : new[] { ("Contract fee", Money(_outcome.Fee)), ("Secondary bonus", Money(_outcome.Bonus)) };
             return pay.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
         }
@@ -159,6 +160,11 @@ public sealed class CareerDebriefPage
             if (_contract.Job == JobType.Smuggling)
             {
                 yield return string.Create(CultureInfo.InvariantCulture, $"Alerts raised: {_ending.Result.Alerts}, the fee paid at {_state.Tunes.SmugglePay(_ending.Result.Alerts) * 100:0} %.");
+            }
+
+            if (_contract.Job == JobType.AirRace)
+            {
+                yield return _ending.Result.RacePlace > 0 ? "Finished " + Flight.Modes.StuntRace.Ordinal(_ending.Result.RacePlace) + "." : "No finish.";
             }
         }
 

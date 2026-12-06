@@ -40,6 +40,9 @@ public static class CareerSorties
     /// <summary>The dice stream an overland ambush's generated world is drawn on (C22), keyed by the contract's seed.</summary>
     public const string OverlandStream = "overland world";
 
+    /// <summary>The dice stream an air race's course is drawn on, keyed by the contract's seed.</summary>
+    public const string RaceCourseStream = "air-race-course";
+
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A supply dump stands
     // our own models (SupplyDump, #464). Its entry names the worlds that offer strikes, and the copy placed
@@ -62,6 +65,20 @@ public static class CareerSorties
         ["C1C"] = new(-6000f, 0f, -4000f),
         ["C2B"] = new(-8000f, 0f, -3500f),
     };
+
+    // The shipped courses (res://data/courses) an air race flies on each world; career-air-race loads each.
+    private static readonly Dictionary<string, string[]> RaceCourses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["C1"] = new[] { "sample_out_and_back" },
+        ["C1B"] = new[] { "Island_Loop" },
+        ["C2"] = new[] { "Hollywood_Track_1" },
+        ["C3"] = new[] { "Harbour_Ring_Run", "Valley_Run" },
+        ["C4"] = new[] { "Crater_Lakes" },
+        ["C5"] = new[] { "River_Run" },
+    };
+
+    /// <summary>Every world and course an air race may fly.</summary>
+    public static IEnumerable<(string Chapter, string Name)> AllRaceCourses => RaceCourses.SelectMany(w => w.Value.Select(n => (w.Key, n)));
 
     /// <summary>The open-sea worlds a crossing's ambush may fly, in the install's order.</summary>
     public static IReadOnlyList<string> OpenSeaWorlds { get; } = OpenSea.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -111,14 +128,51 @@ public static class CareerSorties
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
     /// defence need a model for every target prefab. A recon and a smuggling run need the ground candidates, which <see cref="Generate"/> keeps
-    /// only on such a world. A base defence is never offered. Every other job flies on every world, whose <c>IA1</c>
-    /// authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// only on such a world, and an air race a shipped course. A base defence is never offered. Every other job flies on every world,
+    /// whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.AirRace => RaceCourses.ContainsKey(chapter),
         JobType.Defence => false,
         _ => true,
     };
+
+    /// <summary>The course an air race <paramref name="contract"/> flies on its world, drawn on <see cref="RaceCourseStream"/>; null on a world with none.</summary>
+    public static string? RaceCourse(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return RaceCourses.TryGetValue(contract.Chapter, out var names) ? names[CareerDice.For(contract.Seed, RaceCourseStream).Range(0, 0, names.Length - 1)] : null;
+    }
+
+    /// <summary>An air race <paramref name="contract"/>'s launch: a Stunt Race over its course, the captain in <paramref name="planeNode"/>
+    /// on <paramref name="fit"/> and <paramref name="build"/>. The rivals are bots, novices to two skulls and aces at five
+    /// (<see cref="CareerTunes.AirRaceRivals"/>, <see cref="CareerTunes.AirRaceMinutes"/>). ⚠ Derived from the pristine <paramref name="cli"/>.</summary>
+    public static SessionSpec RaceSpec(SessionSpec cli, Contract contract, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(tunes);
+        var skill = (Net.NetBotSkill)Math.Clamp((contract.Threat - 1) / 2, 0, 2);
+        var rivals = Enumerable.Range(0, tunes.AirRaceRivals).Select(_ => new VsBotEntry(null, skill, 0, string.Empty)).ToArray();
+        return SessionSpec.FromMenu(cli, contract.Chapter, new[] { planeNode }, MenuMode.Stunt, loadouts: new[] { fit }, customPlanes: new[] { build },
+            vsTimeMinutes: tunes.AirRaceMinutes, missionType: DogfightMissionType.StuntRace, bots: rivals, course: RaceCourse(contract));
+    }
+
+    /// <summary>How a career air race ended for its captain, seat 0, or null while it runs. A crash or a quit is a lost race. At the
+    /// race's end the place is the captain's standing, 0 without a finished run. A paying place meets the primary.</summary>
+    public static SortieEnding? RaceEnding(StuntRace race, bool crashed, bool quit, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(race);
+        ArgumentNullException.ThrowIfNull(tunes);
+        if (!crashed && !quit && !race.Ended)
+        {
+            return null;
+        }
+
+        int place = !crashed && !quit && race.Of(0) is { Finished: true } ? race.PlaceOf(0) : 0;
+        bool met = tunes.AirRacePurse(1, place) > 0;
+        return new SortieEnding(met, Array.Empty<MissionObjective>(), CaptainDown: false, quit, race.WindowElapsed, new SortieResult { PrimaryMet = met, RacePlace = place });
+    }
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s catalogue, or null where that world cannot place it.
     /// A world with no strike target model offers no ground site. A strike may name several

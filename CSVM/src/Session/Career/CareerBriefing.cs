@@ -119,8 +119,24 @@ public static class CareerBriefing
         JobType.CargoRaid => "Cargo raid",
         JobType.GroundDefence => "Ground defence",
         JobType.Smuggling => "Smuggling run",
+        JobType.AirRace => "Air race",
         _ => job.ToString(),
     };
+
+    /// <summary>An air race <paramref name="contract"/>'s briefing: its course and window, then its rivals, then the purse table.</summary>
+    public static IReadOnlyList<string> RaceLines(Contract contract, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(tunes);
+        string course = CareerSorties.RaceCourse(contract)?.Replace('_', ' ') ?? "no course";
+        var purses = tunes.AirRacePurses.Select((p, i) => Inv($"{Flight.Modes.StuntRace.Ordinal(i + 1)} {p:0.#}x"));
+        return new[]
+        {
+            Inv($"Air race, threat {contract.Threat} of 5: {course}, best run in {tunes.AirRaceMinutes} minutes."),
+            Inv($"{tunes.AirRaceRivals} rivals."),
+            "Purse: " + string.Join(", ", purses) + " the stake.",
+        };
+    }
 
     /// <summary>The primary a <paramref name="job"/> contract asks, the one the debrief names.</summary>
     public static MissionObjective Primary(JobType job) => new(job switch
@@ -132,6 +148,7 @@ public static class CareerBriefing
         JobType.Escort => ObjectiveKind.EscortHull,
         JobType.Recon => ObjectiveKind.LeaveArea,
         JobType.Smuggling => ObjectiveKind.ReachWaypoint,
+        JobType.AirRace => ObjectiveKind.FinishRace,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -148,6 +165,7 @@ public static class CareerBriefing
         ObjectiveKind.ReachWaypoint => Inv($"reach waypoint {objective.Site + 1}"),
         ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
         ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
+        ObjectiveKind.FinishRace => "finish in a paying place",
         ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };

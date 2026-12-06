@@ -189,6 +189,7 @@ public static class MissionGenerator
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
             JobType.Recon => Recon(contract, catalogue, wingmen, tunes, draw),
             JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
+            JobType.AirRace => null,
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }

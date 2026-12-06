@@ -403,6 +403,11 @@ public sealed class CareerState
     {
         ArgumentNullException.ThrowIfNull(result);
         var contract = Jobs.ActiveContract ?? throw new InvalidOperationException("no contract is active");
+        if (contract.Job == JobType.AirRace)
+        {
+            return SettleRace(contract, result);
+        }
+
         // C23: what the sortie moves, read back before the days pass for the debrief.
         var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
         // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
@@ -575,6 +580,22 @@ public sealed class CareerState
     {
         Workshop.Unqueue(plane);
         _planes.Remove(plane);
+    }
+
+    // An air race takes its stake and pays its purse by the captain's place. A sporting event, it moves no plane, flier, standing or heat.
+    private SortieOutcome SettleRace(Contract contract, SortieResult result)
+    {
+        string note = FormattableString.Invariant($"air race {contract.Id}");
+        int purse = Tunes.AirRacePurse(contract.Stake, result.RacePlace);
+        Ledger.Charge(Day, LedgerCategory.Wager, contract.Stake, note);
+        if (purse > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.Wager, purse, note);
+        }
+
+        (Jobs.ActiveContract, Jobs.Launch) = (null, null);
+        AdvanceDays(Tunes.SortieDays, inPort: true);
+        return new SortieOutcome(purse, 0, 0, 0, Array.Empty<int>(), Array.Empty<CrewInjury>()) { Stake = contract.Stake };
     }
 
     // A new career's mooring, heat and standing from its options, before its first boards roll at that standing.

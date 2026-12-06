@@ -153,6 +153,10 @@ public partial class Launcher : Node3D
     // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
     private bool _legendsFlown;
 
+    // The career's tunes while the career sortie in flight is an air race, a Stunt Race session with no career director
+    // (FollowCareerRace); null otherwise.
+    private Session.Career.CareerTunes? _careerRace;
+
     // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
     // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
     // crash's, so the sortie flies again rather than ending as that failure. Any other menu launch clears it.
@@ -1119,6 +1123,8 @@ public partial class Launcher : Node3D
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
 
+        FollowCareerRace(quit: false);
+
         // The same handover for a career sortie, whose result EndCareerSortie already applied, once
         // the captain has flown out the ending's hold.
         if (_pendingCareerEnding is { } careerEnding && _session?.Career is not { FlownOut: false })
@@ -1203,6 +1209,7 @@ public partial class Launcher : Node3D
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
         _careerLaunch = null;
         _legendsFlown = false;
+        _careerRace = null;
     }
 
     // The process's whole argv, Godot's own flags included. ⚠ Read /proc/self/cmdline on Linux:
@@ -1575,6 +1582,22 @@ public partial class Launcher : Node3D
 
         return StartHoldFrame.Held;
     }
+
+    // What EndCareerSortie applies for a contract, then saves. An Ironman quit counts as its saved launch's failure, so the
+    // debrief shows what the career applies. Internal for career-air-race, which settles through it.
+    internal static (Session.Career.SortieEnding Ending, Session.Career.SortieOutcome? Outcome) ApplyCareerEnding(CareerFeature? career,
+        Session.Career.Contract? flown, Session.Career.SortieEnding ending)
+    {
+        ending = career?.Current?.Jobs.Counted(ending) ?? ending;
+        return (ending, flown != null ? career?.CompleteSortie(flown, ending.Result) : null);
+    }
+
+    // A career air race's ending as FollowCareerRace reads it off the session: the race ended, its captain crashed, or the
+    // flight left (quit). Null while the race runs. Internal for career-air-race.
+    internal static Session.Career.SortieEnding? CareerRaceEnding(GameSession? session, bool quit, Session.Career.CareerTunes tunes) =>
+        session?.RaceDirector?.Race is { } race
+            ? Session.Career.CareerSorties.RaceEnding(race, session.SeatRigs.Count > 0 && session.SeatRigs[0].Controller?.Crashed == true, quit, tunes)
+            : null;
 #pragma warning restore SA1202, SA1204
 
     // A held start left before it was released. A guest that chose to leave drops its wire and lands
@@ -2264,6 +2287,21 @@ public partial class Launcher : Node3D
             OpenCareer()?.MarkLaunch(launched);
         }
 
+        // An air race flies its course as a Stunt Race, the captain alone against the bots; FollowCareerRace settles it.
+        if (sortie.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            var gang = OpenCareer()?.Current;
+            _careerRace = gang?.Tunes ?? Session.Career.CareerTunes.Default;
+            bool secondChances = gang?.Options.SecondChances != false;
+            // Without second chances there is no snapshot for FLY AGAIN to restore, as a sortie's restart is refused.
+            _careerLaunch = secondChances ? _careerLaunch : null;
+            _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], _careerRace).WithCareerRace(secondChances);
+            StepSortieSeed();
+            BindMenuPads(pads);
+            BeginLaunch();
+            return;
+        }
+
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerSorties.SortieOf(order, career)
             : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
@@ -2350,9 +2388,8 @@ public partial class Launcher : Node3D
             return;
         }
 
-        // An Ironman quit is the failure its saved launch holds, so the debrief shows what the career applies.
-        ending = OpenCareer()?.Current?.Jobs.Counted(ending) ?? ending;
-        if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
+        (ending, var applied) = ApplyCareerEnding(OpenCareer(), flown, ending);
+        if (applied is { } outcome)
         {
             // A failed sortie's debrief offers FLY AGAIN while the launch's snapshot stands; never past a network flight's door.
             bool again = !ending.PrimaryMet && _careerLaunch != null && _session?.Wire.Link == null;
@@ -2365,6 +2402,15 @@ public partial class Launcher : Node3D
         }
 
         _pendingCareerEnding = ending;
+    }
+
+    // A career air race's ending goes to EndCareerSortie, which settles the stake. Once: the ending clears the flown contract.
+    private void FollowCareerRace(bool quit)
+    {
+        if (_careerRace is { } tunes && _careerFlown != null && CareerRaceEnding(_session, quit, tunes) is { } ending)
+        {
+            EndCareerSortie(ending);
+        }
     }
 
     // A flown campaign mission is over, won or lost. Free the world and reopen the menu on the
@@ -2387,7 +2433,7 @@ public partial class Launcher : Node3D
     {
         // ⚠ Never rebuild a network flight past its door; NetFlight says which ones it may. Nor a career sortie with no
         // second chances, whose board offers no Restart (phase 6 decision 21).
-        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false })
+        if (_net.RefusesRestart() || (_spec.World.CareerSortie ?? _spec.World.Legends) is { SecondChances: false } || _spec.World.CareerRace == false)
         {
             return;
         }
@@ -2439,6 +2485,7 @@ public partial class Launcher : Node3D
     {
         if (_menuDriven && _session is { InSession: true })
         {
+            FollowCareerRace(quit: true);
             ReturnToMenu(_net.Landing(_session) ?? _exitDestination);
             return;
         }

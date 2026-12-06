@@ -202,7 +202,8 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
-        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        // An air race pays no fee for the studio to share.
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers.First(o => o.Job != JobType.AirRace).Id)!;
         int pay = (int)Math.Round(contract.Fee * state.Tunes.CameraPlaneFeeShare, MidpointRounding.AwayFromZero);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = won, CameraFilmed = filmed && won });

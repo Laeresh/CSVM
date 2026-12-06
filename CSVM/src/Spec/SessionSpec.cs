@@ -287,11 +287,11 @@ public sealed record SessionSpec
 
     /// <summary>Resolved. This run's stunt bests are kept in memory and never saved. It holds
     /// for a pinned run (<see cref="Det"/>), a scripted one (<see cref="ScriptedBy"/>, even under
-    /// <c>--no-det</c>) and synthetic splits (<see cref="LabSpec.DebugScoreboard"/>). The <c>--scores=</c>
+    /// <c>--no-det</c>), synthetic splits (<see cref="LabSpec.DebugScoreboard"/>) and a career race. The <c>--scores=</c>
     /// flag beats it. The player's record then holds only played runs, and a scripted board reads
     /// the same on every machine.</summary>
     public bool ScoresThrowaway =>
-        string.IsNullOrWhiteSpace(World.ScoresPath) && (Det || ScriptedBy.Length > 0 || Labs.DebugScoreboard);
+        string.IsNullOrWhiteSpace(World.ScoresPath) && (Det || ScriptedBy.Length > 0 || Labs.DebugScoreboard || World.CareerRace != null);
 
     // ---- The aircraft -------------------------------------------------------------------------
 
@@ -755,6 +755,9 @@ public sealed record SessionSpec
     /// name, so <c>Session.Career.CareerSorties.ResolveSpec</c> and the menu's launch pass it in.</summary>
     public SessionSpec WithCareerChapter(string chapter) =>
         this with { World = World.WithMission(chapter, "IA1") };
+
+    /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>).</summary>
+    public SessionSpec WithCareerRace(bool secondChances) => this with { World = World.WithCareerRace(secondChances) };
 
     /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>

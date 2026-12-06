@@ -75,6 +75,13 @@ public class CareerFactionsTests
                     var employer = Table.Of(c.EmployerFaction);
                     var target = Table.Of(c.TargetFaction);
                     Assert.NotNull(employer);
+                    if (c.Job == JobType.AirRace)
+                    {
+                        // An air race is the world's owner's, with no target.
+                        Assert.Null(target);
+                        continue;
+                    }
+
                     Assert.NotNull(target);
                     var kinds = Factions.KindsOf(c.Employer);
                     Assert.Contains(employer!.Kind, kinds);

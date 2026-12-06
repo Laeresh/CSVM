@@ -1687,13 +1687,20 @@ public class OriginalLogbookTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.Voyage.MoorAt("la-push");
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        bool Reveals(Contract o) => o.Job != JobType.Duel && CareerContractsContent.Revealed(state, o, career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal));
+
+        // La Push first, else the first port whose board reveals a bonus.
+        string? port = CareerPorts.All.Select(p => p.Id).Prepend("la-push").FirstOrDefault(id =>
+        {
+            state.Voyage.MoorAt(id);
+            return state.Voyage.Board.Offers.Any(Reveals);
+        });
+        Assert.True(port != null, "no port's board reveals a bonus");
         Press(shell, OriginalLogbookScreen.TabKey(1));
         var offers = state.Voyage.Board.Offers.ToList();
-        int at = offers.FindIndex(o => o.Job != JobType.Duel && CareerContractsContent.Revealed(state, o, career.Weather).Any(l => l.StartsWith("Bonus: ", StringComparison.Ordinal)));
-        Assert.True(at >= 0, "no offer at La Push reveals a bonus");
+        int at = offers.FindIndex(Reveals);
         Press(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Press(shell, CareerContractsPage.MoreRowPrefix + "1");
         Press(shell, CareerContractsPage.AcceptKey);

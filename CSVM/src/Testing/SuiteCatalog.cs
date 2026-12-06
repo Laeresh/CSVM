@@ -253,6 +253,7 @@ public static class SuiteCatalog
         "canopy-clumps",
         "canopy-mask",
         "canopy-models",
+        "career-air-race",
         "career-bomb-drop",
         "career-borrowed-hulls",
         "career-bounty-duel",

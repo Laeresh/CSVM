@@ -404,6 +404,18 @@
     }
   },
   "jobs": {
+    "AirRace": {
+      "Nation": {
+        "story": [
+          "{employer} is running an air race over {port} and the book is open. Put your stake down before the start and fly the course against the field. Finish in the money and the purse pays several times what you laid.",
+          "There is a race over {port} this week, Captain, with a purse {employer} puts up. Stake what you like within reason. First place pays four to one."
+        ],
+        "tail": [
+          "The course starts {direction} of here.",
+          "Fly the course clean and fast."
+        ]
+      }
+    },
     "Bounty": {
       "Corporation": {
         "story": [

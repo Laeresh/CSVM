@@ -195,7 +195,8 @@ public class OriginalCareerTests
         var state = career.Current!;
         Press(shell, OriginalLogbookScreen.TabKey(1));
         var lines = Lines(shell);
-        Assert.All(state.Voyage.Board.Offers, o => Assert.Contains(Name(o.EmployerFaction) + " vs " + Name(o.TargetFaction), lines));
+        // An air race has no target, so it names its host alone.
+        Assert.All(state.Voyage.Board.Offers, o => Assert.Contains(Name(o.EmployerFaction) + (o.TargetFaction == null ? string.Empty : " vs " + Name(o.TargetFaction)), lines));
 
         // A neutral employer changes no term, so THE JOB says none.
         var offer = state.Voyage.Board.Offers[0];

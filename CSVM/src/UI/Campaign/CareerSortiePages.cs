@@ -63,7 +63,8 @@ public sealed class CareerSortieDraft
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         _weapon = weapon;
         Contract = story != null ? null : contract ?? State.Jobs.ActiveContract;
-        Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats;
+        Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job is JobType.Duel or JobType.AirRace ? 1 : SortieOrder.MaxSeats;
+        Stake = Math.Min(State.Tunes.AirRaceStakeStep, State.Jobs.MaxStake);
         var planes = SortieOrder.DefaultPlanes(State, Seats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = new List<SeatPick>();
@@ -103,6 +104,9 @@ public sealed class CareerSortieDraft
     /// <summary>The seat ammo selection edits.</summary>
     public int AmmoSeat { get; set; }
 
+    /// <summary>The stake an air race launches on, <see cref="StepStake"/>'s; the launch places it (<see cref="Jobs.PlaceStake"/>).</summary>
+    public int Stake { get; private set; }
+
     /// <summary>Where the sortie's chart is, its title card's name: a crossing's trip, a generated world's place, else the
     /// port flying the chapter's world. Null with no contract or no such port.</summary>
     public string? ChartName => Story is { } story ? Port(story.Mission.ChapterFolder)
@@ -120,6 +124,11 @@ public sealed class CareerSortieDraft
             if (Story is { } story)
             {
                 return story.Objectives;
+            }
+
+            if (Contract is { Job: JobType.AirRace } race)
+            {
+                return CareerBriefing.RaceLines(race, State.Tunes);
             }
 
             if (Mission == null)
@@ -469,6 +478,15 @@ public sealed class CareerSortieDraft
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
     /// stays out of it, so its plane does not fly (wingmen-market decision 27).</summary>
     public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal, Story != null);
+
+    /// <summary>Moves <see cref="Stake"/> one <see cref="CareerTunes.AirRaceStakeStep"/> up or down, held between one step and
+    /// <see cref="Jobs.MaxStake"/>; with <paramref name="wrap"/> a step up past the most comes back to the least.</summary>
+    public void StepStake(int direction, bool wrap = false)
+    {
+        int step = State.Tunes.AirRaceStakeStep, most = State.Jobs.MaxStake, least = Math.Min(step, most);
+        int next = Stake + (Math.Sign(direction) * step);
+        Stake = wrap && next > most ? least : Math.Clamp(next, least, most);
+    }
 
     /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
     /// other seats' picks: the order would still stand and, for pylon <paramref name="cell"/>, load

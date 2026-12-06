@@ -38,10 +38,10 @@ public class CareerClientDefenceTests
         var counts = BoardDays(CareerPorts.Start, 1000).GroupBy(o => o.Job).ToDictionary(g => g.Key, g => g.Count());
         int total = counts.Values.Sum();
         _out.WriteLine($"C3 over 1,000 board days: {total} offers, {string.Join(", ", counts.OrderBy(c => c.Key).Select(c => $"{c.Key} {c.Value} ({100.0 * c.Value / total:0.0} %)"))}");
-        Assert.Equal(new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling }, counts.Keys.Order());
-        // About an even share each: 0.81 to 1.44 of it, the 9 to 16 % this band held over nine jobs. A smuggling run is a share of
-        // the brokers' offers alone (CareerSmugglingTests), so the even share is the other jobs'.
-        var drawn = counts.Where(c => c.Key != JobType.Smuggling).Select(c => c.Value).ToList();
+        Assert.Equal(new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling, JobType.AirRace }, counts.Keys.Order());
+        // About an even share each: 0.81 to 1.44 of it, the 9 to 16 % this band held over nine jobs. A smuggling run and an air race
+        // are shares converted on streams of their own (CareerSmugglingTests, CareerAirRaceTests), so the even share is the other jobs'.
+        var drawn = counts.Where(c => c.Key is not (JobType.Smuggling or JobType.AirRace)).Select(c => c.Value).ToList();
         double even = (double)drawn.Sum() / drawn.Count;
         Assert.All(drawn, n => Assert.InRange(n, even * 0.81, even * 1.44));
     }

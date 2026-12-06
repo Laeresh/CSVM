@@ -144,7 +144,7 @@ public sealed class Factions
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs
     /// <see cref="CareerTunes.HomeNationWeight"/>: the port flying the contract's generated biome, else its chapter's. The target is one of the employer's enemies, a pirate
     /// gang on a defence job where it has one. A target or pirate employer of <paramref name="rivals"/> homed in that port's region
-    /// weighs <see cref="CareerTunes.HomeGangWeight"/>. A nation's offer may turn on a rival nation (<see cref="RivalStream"/>), and a base defence names none.</summary>
+    /// weighs <see cref="CareerTunes.HomeGangWeight"/>. A nation's offer may turn on a rival nation (<see cref="RivalStream"/>); a base defence names none, an air race only the owner.</summary>
     public Contract Assign(Contract contract, CareerTunes tunes, Rivals? rivals = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -163,6 +163,11 @@ public sealed class Factions
         var port = (contract.Generated == null ? null : CareerPorts.All.FirstOrDefault(p => p.Biome == contract.Generated.Biome))
             ?? CareerPorts.All.FirstOrDefault(p => p.World == contract.Chapter);
         string? owner = port?.Nation;
+        if (contract.Job == JobType.AirRace)
+        {
+            return contract with { EmployerFaction = owner, TargetFaction = null };
+        }
+
         var homeGangs = port == null ? null : rivals?.HomeTo(port.Region);
         // Only a pirate hire weighs the home gangs, so every other kind's pick stays as it fell.
         bool Home(Faction f) => contract.Employer == EmployerKind.Pirate && homeGangs?.Contains(f.Id) == true;

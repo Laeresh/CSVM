@@ -117,6 +117,9 @@ internal sealed class CareerSortieHost
     internal int? OwnSeat => _net()?.CoopFlow is { } flow && HostDraft?.Guests.FirstOrDefault(g => g.Slot == flow.Slot) is { } own ? own.Seat : null;
 
 
+    /// <summary>Whether an open co-op door refuses the draft: an air race flies the captain alone, so it would strand the guests.</summary>
+    internal bool RaceRefused => _sortie?.Contract?.Job == JobType.AirRace && _net() is { IsCoopHost: true, Released: false };
+
     /// <summary>Whether every guest is Ready, as the campaign's FLY MISSION waits on (<see cref="NetPlayFeature.CoopAllReady"/>);
     /// true off a co-op host's door.</summary>
     internal bool GuestsReady => _net() is not { IsCoopHost: true, Released: false } door || door.CoopAllReady;
@@ -431,6 +434,17 @@ internal sealed class CareerSortieHost
                 && LegendsLaunch(story.Mission.Seq, sortie, new[] { seat }, null, out _) is { } legends
                 ? legends with { Order = order }
                 : null;
+        }
+
+        if (order.Contract?.Job == JobType.AirRace)
+        {
+            if (RaceRefused || !_sortie.State.Jobs.PlaceStake(_sortie.Stake))
+            {
+                return null;
+            }
+
+            // ⚠ The staked contract is a new record: the flown contract must be it, or the ending's apply finds no match.
+            order = order with { Contract = _sortie.State.Jobs.ActiveContract };
         }
 
         var seats = GuestSeats(order);

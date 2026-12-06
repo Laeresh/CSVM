@@ -649,6 +649,105 @@ internal static class CareerSuites
         }
     }
 
+    [Suite("career-air-race",
+        "an air race off a scratch gang's board, staked at the most the gang may stake and settled as the launcher settles it "
+        + "(Launcher.CareerRaceEnding, then ApplyCareerEnding, the menu career's save): every world's race course loads from the shipped "
+        + "courses, and the race flies its course as a Stunt Race of the captain alone against the tunes' rivals, its Restart offered "
+        + "under second chances and its bests never saved. The captain's posted run takes first at the race's end, which pays four "
+        + "times the stake. Put back by the restart's snapshot, the same race lost by a crash and then by a quit each loses the stake. "
+        + "ABLE-TO-FAIL CONTROL: a race still running settles nothing, and a lobby race keeps its bests")]
+    internal static void AnAirRaceSettlesItsStakeByPlace(TestContext ctx)
+    {
+        const string cell = "air race";
+        foreach (var (chapter, name) in CareerSorties.AllRaceCourses)
+        {
+            ctx.Check(Flight.Modes.CourseLibrary.ShippedChoices(chapter).Any(c => c.Name == name), $"[{cell}] {chapter} ships the course {name}");
+        }
+
+        // The menu's career feature over a scratch store, the first seed whose start board offers a race.
+        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "air-race-careers"));
+        var career = Enumerable.Range(1, 500).Select(s =>
+        {
+            var f = new CareerFeature(() => store, newSeed: () => (ulong)s);
+            return f.Start("Racing Gang " + s) ? f : null;
+        }).First(f => f?.Current?.Voyage.Board.Offers.Any(o => o.Job == JobType.AirRace) == true)!;
+        var state = career.Current!;
+        var tunes = state.Tunes;
+        var offer = state.Voyage.Board.Offers.First(o => o.Job == JobType.AirRace);
+        string world = offer.Chapter!;
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.ChapterGamez(world), $"{world} gamez");
+        career.Accept(offer.Id);
+        int stake = state.Jobs.MaxStake;
+        ctx.Check(stake > 0 && !state.Jobs.PlaceStake(stake + 1) && state.Jobs.PlaceStake(stake),
+            $"[{cell}] the stake takes the most the gang may stake (${stake}) and refuses a dollar over it");
+        var flown = state.Jobs.ActiveContract!;
+        string snapshot = career.RestartSnapshot()!;
+        var lobby = CareerSorties.RaceSpec(SessionSpec.Parse(Array.Empty<string>()), flown, "player_pfighter", null, null, tunes);
+        ctx.Check(lobby.WithCareerRace(true).ScoresThrowaway && !lobby.ScoresThrowaway,
+            $"[{cell}] a career race's bests are never saved, where a lobby race's are (the control)");
+        var spec = CareerSorties.RaceSpec(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), flown, "player_pfighter", null, null, tunes).WithCareerRace(true);
+        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        ctx.Check(spec is { Kind.Stunt: true } && spec.Match.VsBots.Count == tunes.AirRaceRivals && roster?.Length == 1 + tunes.AirRaceRivals,
+            $"[{cell}] the race is a Stunt Race of the captain and {tunes.AirRaceRivals} rivals on {world} ({spec.Match.VsBots.Count} bot(s), {roster?.Length ?? 0} seat(s))");
+        if (roster == null)
+        {
+            return;
+        }
+
+        var ambient = NetCombatSuites.Ambient.Save();
+        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, offer.Seed, roster);
+        try
+        {
+            var session = end.Session;
+            if (!end.Built || session.RaceDirector?.Race is not { } race || session.SeatRigs.Count == 0 || session.SeatRigs[0].Controller is not { } captain)
+            {
+                ctx.Check(false, $"[{cell}] the session builds the race");
+                return;
+            }
+
+            for (int step = 0; race.Phase == Flight.Modes.StuntRacePhase.Opening && step < Mathf.RoundToInt(10f / GameClock.FixedDt); step++)
+            {
+                session._PhysicsProcess(GameClock.FixedDt);
+            }
+
+            ctx.Check(session.RestartOffered, $"[{cell}] a career race under second chances offers Restart");
+
+            // The captain's run is posted rather than flown: the course's own gate tests are stunt-race-bot's.
+            race.RunStarted(0);
+            race.RunFinished(0, 1f);
+            ctx.Check(Launcher.CareerRaceEnding(session, quit: false, tunes) == null,
+                $"ABLE-TO-FAIL CONTROL: [{cell}] a race still running settles nothing ({race.Phase})");
+            race.Advance(race.TimeLeft + 1f);
+            race.Advance(float.MaxValue / 4f);
+
+            // Each settlement through the launcher's own seams; the wager is the Wager lines the career saved.
+            int Wager() => career.Current!.Ledger.Entries.Where(e => e.Category == LedgerCategory.Wager).Sum(e => e.Cash);
+            (SortieEnding? Ending, SortieOutcome? Outcome) Settle(bool quit) =>
+                Launcher.CareerRaceEnding(session, quit, tunes) is { } ending ? Launcher.ApplyCareerEnding(career, flown, ending) : (null, null);
+
+            var (won, outcome) = Settle(quit: false);
+            int wager = Wager();
+            ctx.Check(won is { Result.RacePlace: 1, PrimaryMet: true } && outcome?.Fee == 4 * stake && wager == 3 * stake && career.Current!.Jobs.ActiveContract == null,
+                $"[{cell}] first place at the race's end pays four times the stake, ${3 * stake} up on the wager (place {won?.Result.RacePlace}, purse {outcome?.Fee}, wager {wager})");
+
+            career.Restore(snapshot);
+            captain.DebugForceCrash();
+            var (crashed, _) = Settle(quit: false);
+            int crashLoss = Wager();
+            career.Restore(snapshot);
+            var (left, _) = Settle(quit: true);
+            int quitLoss = Wager();
+            ctx.Check(crashed is { Result.RacePlace: 0, PrimaryMet: false } && crashLoss == -stake && left is { Quit: true, Result.RacePlace: 0 } && quitLoss == -stake,
+                $"[{cell}] put back by the restart's snapshot, a crash and then a quit each lose the stake (wager {crashLoss} and {quitLoss})");
+        }
+        finally
+        {
+            end.Close();
+            ambient.Restore();
+        }
+    }
+
     [Suite("career-crossing",
         "an ambush on a Hawaii crossing flown the menu's way (C21): the first scratch gang ambushed on its trip from Kapuai to Hollywood "
         + "takes the defence of no fee at Hollywood's threat floor over the open-sea world its seed draws, not Hollywood's. Its briefing's "

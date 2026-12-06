@@ -507,7 +507,8 @@ public partial class GameSession : Node3D
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
     /// flight is its host's, which restarts it for every machine. Nor does a career sortie with no second chances, Ironman's
     /// among them (phase 6 decision 21); a <c>--career-seed=</c> sortie, which has no save, keeps it.</summary>
-    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false };
+    internal bool RestartOffered => (_wire.Link is null or { IsHost: true }) && (_spec.World.CareerSortie ?? _spec.World.Legends) is not { SecondChances: false }
+        && _spec.World.CareerRace != false;
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>
@@ -3601,6 +3602,18 @@ public partial class GameSession : Node3D
         if (_iaDirector != null || _campaign != null || _career != null)
         {
             _restartSession();
+            return;
+        }
+
+        // A career air race is a career sortie too: never a new window in place with its stake pending. The race board's and
+        // the auto-rematch's Restart reach here ungated, so the second-chances refusal is checked again.
+        if (_spec.World.CareerRace is { } secondChances)
+        {
+            if (secondChances)
+            {
+                _restartSession();
+            }
+
             return;
         }
         if (_raceDirector is { } race)

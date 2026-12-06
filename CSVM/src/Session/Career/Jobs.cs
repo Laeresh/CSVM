@@ -137,6 +137,9 @@ public sealed class Jobs
     /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>
     public int RevealCap => Reveals(CareerTunes.RevealAll);
 
+    /// <summary>The most an air race may take as its stake: the cash on hand, never over <see cref="CareerTunes.AirRaceMaxStake"/>.</summary>
+    public int MaxStake => Math.Max(0, Math.Min(_career.Ledger.Cash, Tunes.AirRaceMaxStake));
+
     private CareerTunes Tunes => _career.Tunes;
 
     /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
@@ -201,9 +204,22 @@ public sealed class Jobs
         return ActiveContract;
     }
 
+    /// <summary>Puts <paramref name="stake"/> on the active air race, which its settlement takes. False, changing nothing, with no
+    /// air race active or a stake outside 1 to <see cref="MaxStake"/>.</summary>
+    public bool PlaceStake(int stake)
+    {
+        if (ActiveContract is not { Job: JobType.AirRace } race || stake < 1 || stake > MaxStake)
+        {
+            return false;
+        }
+
+        ActiveContract = race with { Stake = stake };
+        return true;
+    }
+
     /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
     /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot and owes nobody. A board
-    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>).</summary>
+    /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>), an air race none.</summary>
     public void AbandonContract()
     {
         if (ActiveContract?.Job == JobType.Defence)
@@ -215,8 +231,9 @@ public sealed class Jobs
         {
             ClearEventSortie();
         }
-        else if (ActiveContract != null)
+        else if (ActiveContract is { Job: not JobType.AirRace })
         {
+            // An air race's owner hosts it and employs nobody.
             _career.Standing.Abandon(ActiveContract, Tunes);
         }
 

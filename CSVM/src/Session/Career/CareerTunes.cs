@@ -995,6 +995,23 @@ public sealed record CareerTunes
     /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
     public int HeatSmuggleWon { get; init; } = 5;
 
+    /// <summary>TUNE. The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>),
+    /// its AI rivals and its window in minutes. Provisional, the user to confirm.</summary>
+    public double AirRaceChance { get; init; } = 0.1;
+
+    public int AirRaceRivals { get; init; } = 3;
+
+    public int AirRaceMinutes { get; init; } = 5;
+
+    /// <summary>TUNE. The most cash one air race takes as its stake, and the step the flight check moves it by. Provisional, the user to confirm.</summary>
+    public int AirRaceMaxStake { get; init; } = 5000;
+
+    public int AirRaceStakeStep { get; init; } = 500;
+
+    /// <summary>TUNE. What an air race pays by finishing place, first first, as multiples of the stake; any other place pays
+    /// nothing (<see cref="AirRacePurse"/>). Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> AirRacePurses { get; init; } = new[] { 4.0, 2.0, 1.0 };
+
     /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
     public float StartDistance { get; init; } = 3000f;
 
@@ -1374,8 +1391,14 @@ public sealed record CareerTunes
         JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => ClientDefenceFeeFactor,
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
         JobType.Smuggling => SmugglingFeeFactor,
+        JobType.AirRace => 0.0,
         _ => 1.0,
     };
+
+    /// <summary>What an air race staked <paramref name="stake"/> pays at finishing <paramref name="place"/> (1 for first), by
+    /// <see cref="AirRacePurses"/>; 0 for no finish (place 0) or a place past the table.</summary>
+    public int AirRacePurse(int stake, int place) =>
+        place >= 1 && place <= AirRacePurses.Count ? (int)Math.Round(Math.Max(0, stake) * AirRacePurses[place - 1], MidpointRounding.AwayFromZero) : 0;
 
     /// <summary>The share of its fee a smuggling run pays after <paramref name="alerts"/> alerts: <see cref="SmuggleAlertCut"/> less
     /// per alert, never under <see cref="SmugglePayFloor"/>.</summary>

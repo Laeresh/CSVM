@@ -164,6 +164,9 @@ public sealed class SortieResult
     /// <summary>The <c>CALLBACK</c> code (965 to 967) of the airframe a Legends mission swapped the captain into, null for none.
     /// The captain's gang plane reports what it took up to the swap.</summary>
     public int? Swap { get; init; }
+
+    /// <summary>An air race's finishing place for the captain, 1 for first, 0 for no finish, a crash or a quit.</summary>
+    public int RacePlace { get; init; }
 }
 
 /// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.
@@ -203,6 +206,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
     public int StudioPay { get; init; }
+
+    /// <summary>The cash an air race took as its stake; its purse is <see cref="Fee"/>.</summary>
+    public int Stake { get; init; }
 
     /// <summary>C23: each faction's standing moved by the sortie, by faction id, the double-cross's loss included.</summary>
     public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();
