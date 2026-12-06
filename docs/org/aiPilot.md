@@ -679,7 +679,15 @@ a human-flown plane is the exception: it keeps both classes at a weight of 1.25
 ([`targeting.md`](targeting.md)), so a player's rear gunner still shoots an objective in a dogfight. The same preference
 runs inside the hold through `AiTargetRanking.KeepsStandingTarget`, so an enemy aeroplane coming
 into reach takes an ally off a camp building at once rather than at the hold's end. A hull is neither
-class and keeps its ranked place. `--ai-targeting=decoded` puts the single running minimum back and
+class and keeps its ranked place. So does a turret or structure whose `rating_biases` term attracts,
+that is, an objective bias below zero after the turret's flat `+37.5`
+(`AiTargetRanking.WithdrawnByAircraftFirst`): the preference answers what an ally does with no
+authored intent, and a roster that names a structure with a positive weight has authored one. Every
+such entry in the install is on team 2 and names a zeppelin or its engines (`piratezep`,
+`cargozep*`, `workersvoyagezep`, `g_engine*`), so the allies the preference was chosen for are
+untouched, while CM19's Warhawks (`["piratezep", 0.8]`, −600 rank units on every Pandora gun and
+engine through the parent walk) rank the Pandora against the player on the decoded arithmetic
+instead of dropping it whenever any aeroplane is in reach. `--ai-targeting=decoded` puts the single running minimum back and
 the bare decoded hold with it, and the order is then the two biases' alone.
 `Flight/Ai/SurfaceGunner` never takes the preference, since it
 drops non-aircraft candidates anyway.
