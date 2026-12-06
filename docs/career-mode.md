@@ -807,6 +807,7 @@ weekly simulation:
 - they grow stronger when left alone and weaker when beaten;
 - they keep a **grudge** against the gang, which rises when the gang kills their pilots or steals
   their prizes and makes them appear in the gang's sorties as a third party;
+- they ally with each other by strength and grudge (below);
 - they can be made allies for a while, which a broker's contract may offer and later betray.
 
 A **named ace** is a roster entry with a portrait, a voice line pool from the existing combat voice
@@ -822,6 +823,25 @@ Instant Action livery yet, so its aces share one stand-in militia that no pirate
 stops being a rival when its standing climbs back above hated; its aces stay on the roster and fly
 for it again if it is hated again. A nation's law ace for the heat hunt is never one of its rival
 aces.
+
+**Strength and alliances.** A rival's strength is its fleet plus `CareerTunes.RivalStrengthPerAce`
+for each living ace; a jailed ace no longer counts. Each of its planes the gang downs takes
+`RivalStrengthPerDown` off the fleet at once, a won raid against it takes `RivalShrink` at the next
+payday, and a week left alone gives `RivalGrowth` back. STANDING's RIVALS shows each gang's strength
+and its ally. The pirate gangs ally and part at the weekly payday, a pair to an alliance, from week
+`AllyFromWeek` on, so a fresh career opens with none. A gang under `AllyWeakBelow` allies with the
+strongest unallied gang from `AllyStrongFrom` until both are strong or both weak. Two strong gangs
+that each hold a grudge from `RivalGrudgeLine` ally against the gang until a grudge falls under the
+line or either falls under the weak line. Every alliance formed or broken is kept as a dated record
+in the save (the last `Rivals.NewsKept`) and is a fact of the Timeline on its own day. In a sortie
+against a gang, its ally's planes join on the enemy side at `AllyJoinChance`, drawn on a key of their
+own so a sortie against a gang with no ally is unchanged; a grudging rival that is the target's ally
+flies as the ally, not on team 3. Every value is provisional.
+
+**Factions as data.** A faction is a row of `CSVM/data/career_factions.json`. The code reads the
+factions by kind, never by name, so a new pirate gang row is rolled as a rival, allies and flies in
+its livery with no code change. A faction with no entry in `career_prose.json` is named in a story by
+its table name.
 
 ## Between missions: events
 
@@ -1215,8 +1235,7 @@ phase builds on it.
    nation contracts (#477). The other ideas are backlog issues, each planned when it is picked:
    - pilot skills on the tabletop's six stats (#484), portraits and biographies (#485);
    - retirement and its endings (#487);
-   - alliances between pirate gangs and more factions as data (#488), liveries for the map
-     nations (#489);
+   - liveries for the map nations (#489);
    - a 3D planning room (#490);
    - the rescue job (#473), the air race wager (#492), time of day on generated worlds (#493);
    - an economy retune, salvage value first, after the plan's jobs are in (#494).

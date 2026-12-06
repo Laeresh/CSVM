@@ -465,6 +465,30 @@ public sealed record CareerTunes
 
     public int RivalGrudgePerAce { get; init; } = 15;
 
+    /// <summary>What each rival plane the gang downs takes off that rival's strength at once. Provisional, the user to confirm.</summary>
+    public int RivalStrengthPerDown { get; init; } = 2;
+
+    /// <summary>What each living ace adds to its rival's strength (<see cref="Rivals.StrengthOf"/>). Provisional, the user to confirm.</summary>
+    public int RivalStrengthPerAce { get; init; } = 5;
+
+    /// <summary>The strength under which a pirate gang is weak: it seeks a strong ally, and a pact against the gang breaks
+    /// (<see cref="Rivals.Tick"/>). Provisional, the user to confirm.</summary>
+    public int AllyWeakBelow { get; init; } = 50;
+
+    /// <summary>The strength from which a pirate gang is strong: it shelters a weak one, or with a grudge allies against the
+    /// gang. Provisional, the user to confirm.</summary>
+    public int AllyStrongFrom { get; init; } = 70;
+
+    /// <summary>The first week whose payday forms or breaks a pact, so a fresh career opens with none. Provisional, the user to confirm.</summary>
+    public int AllyFromWeek { get; init; } = 4;
+
+    /// <summary>The chance a contract against a gang's planes brings its ally's flight in, on the enemy team. Provisional, the user to confirm.</summary>
+    public double AllyJoinChance { get; init; } = 0.5;
+
+    /// <summary>How far beyond the sortie's centre, away from the flight's start, an ally's flight comes in: past the
+    /// pirate hunters' <see cref="StartDistance"/>. Provisional, the user to confirm.</summary>
+    public float AllyDistance { get; init; } = 4000f;
+
     /// <summary>The weeks an escaped ace is away, and the chance it comes back in a dearer airframe rather than
     /// with a skill point. Provisional, the user to confirm.</summary>
     public int AceReturnWeeks { get; init; } = 2;
@@ -702,11 +726,11 @@ public sealed record CareerTunes
 
     /// <summary>The share of the contract's opposition budget each third party is bought with, in <see cref="ThirdParty"/>
     /// order. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> ThirdBudgetShares { get; init; } = new[] { 0.5, 0.5, 0.75, 0.5 };
+    public IReadOnlyList<double> ThirdBudgetShares { get; init; } = new[] { 0.5, 0.5, 0.75, 0.5, 0.5 };
 
     /// <summary>The seconds into a sortie each third party joins, in <see cref="ThirdParty"/> order; 0 is at the start.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<float> ThirdArrivalSeconds { get; init; } = new[] { 60f, 45f, 90f, 0f };
+    public IReadOnlyList<float> ThirdArrivalSeconds { get; init; } = new[] { 60f, 45f, 90f, 0f, 60f };
 
     /// <summary>The fame each team 3 plane the gang downs brings. Provisional, the user to confirm.</summary>
     public int FamePerThirdDown { get; init; } = 1;

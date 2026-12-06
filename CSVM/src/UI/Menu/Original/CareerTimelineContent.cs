@@ -11,7 +11,7 @@ namespace CSVM.UI.Menu.Original;
 /// What the logbook's Timeline writes, pure over the career's state: every dated fact the state knows and the two weeks
 /// shown. The facts are the events <see cref="CareerState.NextEvent"/> chooses from and each shop job's done day
 /// (<see cref="Workshop.WorkOrders"/>). Each hurt pilot's return and the last day of each offer and the taken contract
-/// join them. The words are the hub's, the bridge's and the zeppelin page's.
+/// join them, with each alliance formed or broken. The words are the hub's, the bridge's and the zeppelin page's.
 /// <see cref="CareerTimelineSpread"/> lays them out.
 /// </summary>
 internal static class CareerTimelineContent
@@ -65,6 +65,8 @@ internal static class CareerTimelineContent
             entries.Add((state.Day + pilot.InjuryDaysLeft, pilot.Name + " fit to fly"));
         }
 
+        // Each alliance formed or broken on its own day. The page starts at today, so only a payday's own news shows.
+        entries.AddRange(state.Rivals.News.Where(n => n.Day >= state.Day).Select(n => (n.Day, Factions.NameOf(n.Gang) + (n.Formed ? " allies with " : " breaks with ") + Factions.NameOf(n.Ally))));
         entries.Add((state.NextPayday, "Payday"));
         if (state.Zeppelin.Work is { } work)
         {
@@ -87,7 +89,7 @@ internal static class CareerTimelineContent
 
     // The job and who hires for it, as the hub's notes name a contract without its hidden threat.
     private static string Job(Contract c) =>
-        CareerBriefing.Title(c.Job) + (c.EmployerFaction is { } id ? " for " + (Factions.Shipped.Of(id)?.Name ?? id) : string.Empty);
+        CareerBriefing.Title(c.Job) + (c.EmployerFaction is { } id ? " for " + Factions.NameOf(id) : string.Empty);
 
     /// <summary>One page's week: its heading and its first and last day.</summary>
     public readonly record struct Week(string Heading, int First, int Last);

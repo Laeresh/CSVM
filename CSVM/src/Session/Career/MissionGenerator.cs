@@ -468,9 +468,10 @@ public static class MissionGenerator
     /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/> unless <paramref name="huntersQuiet"/>, and hunters after
     /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
     /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
-    /// carries it. A duel, a base defence, a mutiny and a unique contract take none.</summary>
+    /// carries it. The target gang's <paramref name="ally"/> comes at <see cref="CareerTunes.AllyJoinChance"/>, and as the
+    /// region's rival it flies as the ally. A duel, a base defence, a mutiny and a unique contract take none.</summary>
     public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
-        CareerTunes? tunes = null, RolledAce? rivalAce = null, bool huntersQuiet = false)
+        CareerTunes? tunes = null, RolledAce? rivalAce = null, bool huntersQuiet = false, string? ally = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
@@ -490,11 +491,14 @@ public static class MissionGenerator
         bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;
         Party(ThirdParty.PirateHunters, gangTarget && fame >= tunes.PirateHunterFame ? tunes.PirateHunterChance : 0.0,
             null, AimAssist.PlayerTeam, spec.Centre - (back * tunes.StartDistance));
-        Party(ThirdParty.Rival, rival != null && rival != contract.TargetFaction && grudge >= tunes.RivalGrudgeLine ? (double)grudge / Rival.MaxGrudge : 0.0,
+        Party(ThirdParty.Rival, rival != null && rival != contract.TargetFaction && rival != ally && grudge >= tunes.RivalGrudgeLine ? (double)grudge / Rival.MaxGrudge : 0.0,
             rival, ThirdTeam, spec.Centre + (side * tunes.StartDistance));
         // Support joins 300 m behind the flight's start, so it forms up on the captain.
         Party(ThirdParty.Support, contract.Support && contract.EmployerFaction != null ? 1.0 : 0.0, contract.EmployerFaction, AimAssist.PlayerTeam,
             spec.PlayerStart + (back * 300f));
+        // The ally comes in behind its friend's ground, past where the pirate hunters start.
+        Party(ThirdParty.Ally, ally != null && ally != contract.TargetFaction ? tunes.AllyJoinChance : 0.0, ally, InstantActionRuntime.EnemyTeam,
+            spec.Centre - (back * tunes.AllyDistance));
         return flights.Count == 0 ? spec : spec with { ThirdParties = flights, RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
 
         // One party on its own key: the chance first, then a hunter's security company, then its planes.
@@ -533,7 +537,7 @@ public static class MissionGenerator
                 bool lead = i == 0 && kind == ThirdParty.Rival && rivalAce != null;
                 var (airframe, skill, value) = lead ? (rivalAce!.Airframe, SkillTier.Ace, rivalAce.Value) : (bought[i].Airframe, bought[i].Skill, bought[i].Value);
                 flights.Add(new EnemyFlight(airframe, skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, value,
-                    Ace: lead, Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind]));
+                    Ace: lead, Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind], Party: kind));
             }
         }
     }

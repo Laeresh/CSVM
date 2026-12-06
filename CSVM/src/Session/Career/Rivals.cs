@@ -22,6 +22,16 @@ public enum AceFate
     Escaped,
 }
 
+/// <summary>Why two pirate gangs are allied (<see cref="Rivals.Tick"/>).</summary>
+public enum PactKind
+{
+    /// <summary>A weak gang under a strong one's wing.</summary>
+    Shelter,
+
+    /// <summary>Two strong gangs with a grudge, against the gang.</summary>
+    AgainstGang,
+}
+
 /// <summary>
 /// One persistent named ace on a rival's roster, saved whole. Its <see cref="Id"/> is stable for the career,
 /// and a captive keeps it. <see cref="Skills"/> are in <see cref="PilotSkill"/> order. An ace that escaped
@@ -114,16 +124,25 @@ public sealed class Rival
 
     /// <summary>The weeks a lost lieutenant's successor joins.</summary>
     public List<int> Openings { get; } = new();
+
+    /// <summary>The pirate gang it is allied with, or null; the ally names it back.</summary>
+    public string? Ally { get; set; }
+
+    /// <summary>What its alliance with <see cref="Ally"/> is; read only while it has one.</summary>
+    public PactKind Pact { get; set; }
 }
 
 /// <summary>An offer a rival took off a board; its slot stays empty until the offer would have expired.</summary>
 public sealed record TakenOffer(string Port, int Id, int ExpiresOn, string Rival);
 
+/// <summary>An alliance formed or broken at the payday of <paramref name="Day"/>, a dated fact of the career's Timeline.</summary>
+public sealed record AllianceNews(int Day, string Gang, string Ally, bool Formed);
+
 /// <summary>
 /// The career's rival gangs and their aces' roster. <see cref="Roll"/> picks <see cref="CareerTunes.RivalCount"/>
 /// of the faction table's pirate gangs, pure in the career's seed. It mints each a leader and lieutenants.
 /// <see cref="Review"/> adds a hated security company or nation.
-/// <see cref="Tick"/> is the weekly simulation at payday. Every draw is on a stream of its own, so no board
+/// <see cref="Tick"/> is the weekly simulation at payday. Pirate gangs ally and part there. Every draw is on a stream of its own, so no board
 /// draw moves. A taken offer leaves its slot empty until it would have expired.
 /// </summary>
 public sealed class Rivals
@@ -141,9 +160,13 @@ public sealed class Rivals
     /// <summary>The stream a hated security company's or nation's rival is drawn on (<see cref="Review"/>), keyed by its table index.</summary>
     public const string HatedStream = "rival-hated";
 
+    /// <summary>How many alliance records <see cref="News"/> keeps, so a long career's save stays bounded.</summary>
+    public const int NewsKept = 40;
+
     private readonly List<Rival> _gangs = new();
     private readonly List<RosterAce> _aces = new();
     private readonly List<TakenOffer> _taken = new();
+    private readonly List<AllianceNews> _news = new();
     private readonly ulong _seed;
     private readonly Factions _factions;
     private readonly AceNames _names;
@@ -166,6 +189,9 @@ public sealed class Rivals
 
     /// <summary>The offers taken and not yet expired.</summary>
     public IReadOnlyList<TakenOffer> Taken => _taken;
+
+    /// <summary>The last <see cref="NewsKept"/> alliances formed and broken, oldest first.</summary>
+    public IReadOnlyList<AllianceNews> News => _news;
 
     /// <summary>The roster id the next ace takes; ids are never reused.</summary>
     public int NextAceId { get; private set; }
@@ -200,6 +226,15 @@ public sealed class Rivals
 
     /// <summary>The active rival that is faction <paramref name="faction"/>, or null.</summary>
     public Rival? Of(string? faction) => _gangs.Find(r => r.Faction == faction);
+
+    /// <summary>A rival's strength: its fleet (<see cref="Rival.Strength"/>) and <see cref="CareerTunes.RivalStrengthPerAce"/>
+    /// for each living ace on its roster, a captive's left out.</summary>
+    public int StrengthOf(Rival rival, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(rival);
+        ArgumentNullException.ThrowIfNull(tunes);
+        return rival.Strength + (tunes.RivalStrengthPerAce * RosterOf(rival.Faction).Count(a => a.State == AceState.Active));
+    }
 
     /// <summary>The active rivals' faction ids homed in <paramref name="region"/>.</summary>
     public IReadOnlyList<string> HomeTo(CareerRegion region) => _gangs.Where(r => r.Home == region).Select(r => r.Faction).ToList();
@@ -313,9 +348,18 @@ public sealed class Rivals
     }
 
     /// <summary>Applies a flown <paramref name="contract"/> against an active rival. Its grudge rises by
-    /// <see cref="CareerTunes.RivalGrudgeFlown"/> and a share per enemy downed and per prize taken. Met, it is beaten.</summary>
+    /// <see cref="CareerTunes.RivalGrudgeFlown"/> and a share per enemy downed and per prize taken. Met, it is beaten.
+    /// Every rival, the target, its ally or a team 3 rival, loses <see cref="CareerTunes.RivalStrengthPerDown"/> a plane of it the gang downed.</summary>
     internal void Weigh(Contract contract, SortieResult result, CareerTunes tunes)
     {
+        foreach (var down in result.EnemyDowns.Where(d => d.ByGang))
+        {
+            if (Of(down.Faction ?? contract.TargetFaction) is { } hit)
+            {
+                hit.Strength = Math.Max(tunes.RivalMinStrength, hit.Strength - tunes.RivalStrengthPerDown);
+            }
+        }
+
         if (Of(contract.TargetFaction) is not { } rival)
         {
             return;
@@ -359,14 +403,21 @@ public sealed class Rivals
             Staff(rival, week, tunes);
             Take(rival, week, ports, tunes);
         }
+
+        // A fresh career opens with no pact: the strengths it rolled are not yet the career's doing.
+        if (week >= tunes.AllyFromWeek)
+        {
+            ReviewPacts(day, tunes);
+        }
     }
 
     /// <summary>Restores a saved roster exactly; the store's seam.</summary>
-    internal void Restore(IEnumerable<Rival> gangs, IEnumerable<RosterAce> aces, IEnumerable<TakenOffer> taken, int nextAceId)
+    internal void Restore(IEnumerable<Rival> gangs, IEnumerable<RosterAce> aces, IEnumerable<TakenOffer> taken, int nextAceId, IEnumerable<AllianceNews>? news = null)
     {
         _gangs.AddRange(gangs);
         _aces.AddRange(aces);
         _taken.AddRange(taken);
+        _news.AddRange(news ?? Enumerable.Empty<AllianceNews>());
         NextAceId = nextAceId;
     }
 
@@ -466,5 +517,65 @@ public sealed class Rivals
         var (port, offer) = pool[dice.Range(1, 0, pool.Count - 1)];
         port.Board.Accept(offer.Id);
         _taken.Add(new TakenOffer(port.Port.Id, offer.Id, offer.ExpiresOn, rival.Faction));
+    }
+
+    // The pirate gangs' alliances, a pair each, after the week's strengths. A pact breaks once its reason is gone. A weak
+    // gang's breaks when both are strong or both weak. One against the gang breaks when a grudge falls under the line or
+    // either is weak. Then, in the table's order, strong gangs with a grudge pair up, and each weak gang takes the strongest left.
+    private void ReviewPacts(int day, CareerTunes tunes)
+    {
+        var gangs = Gangs.ToList();
+        int Power(Rival r) => StrengthOf(r, tunes);
+        bool Grudged(Rival r) => r.Grudge >= tunes.RivalGrudgeLine;
+        foreach (var gang in gangs.Where(g => g.Ally != null))
+        {
+            if (Of(gang.Ally) is not { } ally)
+            {
+                gang.Ally = null;
+                continue;
+            }
+
+            int low = Math.Min(Power(gang), Power(ally)), high = Math.Max(Power(gang), Power(ally));
+            bool holds = gang.Pact == PactKind.AgainstGang ? Grudged(gang) && Grudged(ally) && low >= tunes.AllyWeakBelow
+                : low < tunes.AllyStrongFrom && high >= tunes.AllyWeakBelow;
+            if (!holds && TableIndex(gang.Faction) < TableIndex(ally.Faction))
+            {
+                Part(gang, ally);
+            }
+        }
+
+        var free = gangs.Where(g => g.Ally == null).ToList();
+        var sworn = free.Where(g => Power(g) >= tunes.AllyStrongFrom && Grudged(g)).ToList();
+        for (int i = 0; i + 1 < sworn.Count; i += 2)
+        {
+            Form(sworn[i], sworn[i + 1], PactKind.AgainstGang);
+        }
+
+        foreach (var weak in free.Where(g => g.Ally == null && Power(g) < tunes.AllyWeakBelow).ToList())
+        {
+            if (free.Where(g => g.Ally == null && g != weak && Power(g) >= tunes.AllyStrongFrom).OrderByDescending(Power).FirstOrDefault() is { } strong)
+            {
+                Form(weak, strong, PactKind.Shelter);
+            }
+        }
+
+        void Form(Rival a, Rival b, PactKind kind)
+        {
+            (a.Ally, b.Ally, a.Pact, b.Pact) = (b.Faction, a.Faction, kind, kind);
+            Record(new AllianceNews(day, a.Faction, b.Faction, Formed: true));
+        }
+
+        void Part(Rival a, Rival b)
+        {
+            (a.Ally, b.Ally) = (null, null);
+            Record(new AllianceNews(day, a.Faction, b.Faction, Formed: false));
+        }
+    }
+
+    // Keeps the newest NewsKept records.
+    private void Record(AllianceNews news)
+    {
+        _news.Add(news);
+        _news.RemoveRange(0, Math.Max(0, _news.Count - NewsKept));
     }
 }

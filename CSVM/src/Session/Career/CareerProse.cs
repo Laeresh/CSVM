@@ -208,7 +208,9 @@ public sealed partial class CareerProse
         return Pick(contract.Seed, 0, Texts("defences", kind.ToString(), "story"), slots);
     }
 
-    private string[] Names(string? faction) => Texts("factions", faction, "names");
+    // A faction the pool has no names for, a data row added alone, is called by its table name.
+    private string[] Names(string? faction) =>
+        Texts("factions", faction, "names") is { Length: > 0 } names ? names : faction == null ? Array.Empty<string>() : new[] { Factions.NameOf(faction) };
 
     // The strings at a path of the pool, none where any step is missing.
     private string[] Texts(params string?[] path)

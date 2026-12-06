@@ -956,6 +956,12 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
+            if (r.Ally != null)
+            {
+                w.WriteString("ally", r.Ally);
+                w.WriteString("pact", r.Pact.ToString());
+            }
+
             w.WriteEndObject();
         }
 
@@ -1011,6 +1017,22 @@ public sealed class CareerStore
         }
 
         w.WriteEndArray();
+        if (rivals.News.Count > 0)
+        {
+            w.WriteStartArray("allianceNews");
+            foreach (var n in rivals.News)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("day", n.Day);
+                w.WriteString("gang", n.Gang);
+                w.WriteString("ally", n.Ally);
+                w.WriteBoolean("formed", n.Formed);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
     }
 
@@ -1026,6 +1048,8 @@ public sealed class CareerStore
             {
                 Grudge = g.GetProperty("grudge").GetInt32(),
                 Beaten = Flag(g, "beaten"),
+                Ally = g.TryGetProperty("ally", out var ally) ? ally.GetString() : null,
+                Pact = g.TryGetProperty("pact", out var pact) ? Enum.Parse<PactKind>(pact.GetString() ?? string.Empty) : PactKind.Shelter,
             };
             if (g.TryGetProperty("openings", out var openings))
             {
@@ -1056,8 +1080,13 @@ public sealed class CareerStore
             t.GetProperty("id").GetInt32(),
             t.GetProperty("expires").GetInt32(),
             t.GetProperty("by").GetString() ?? string.Empty)).ToList();
+        // A save from before the alliances has no alliance record.
+        var news = r.TryGetProperty("allianceNews", out var pacts)
+            ? pacts.EnumerateArray().Select(n => new AllianceNews(n.GetProperty("day").GetInt32(), n.GetProperty("gang").GetString() ?? string.Empty,
+                n.GetProperty("ally").GetString() ?? string.Empty, n.GetProperty("formed").GetBoolean())).ToList()
+            : new List<AllianceNews>();
         var rivals = new Rivals(seed, Factions.Shipped, AceNames.Shipped);
-        rivals.Restore(gangs, aces, taken, r.GetProperty("nextAce").GetInt32());
+        rivals.Restore(gangs, aces, taken, r.GetProperty("nextAce").GetInt32(), news);
         return rivals;
     }
 

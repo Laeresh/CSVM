@@ -290,6 +290,7 @@ public static class CareerSorties
             Ace = kind == DefenceKind.Hunt && sortie.Target is { } law ? career.Rivals.LawAce(law, career.Week, career.Tunes)?.Spec
                 : career.Rivals.Target(contract, career.Week)?.Spec,
             RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, contract.Seed)?.Spec,
+            Ally = career.Rivals.Of(sortie.Target)?.Ally,
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = contract.Job == JobType.Defence

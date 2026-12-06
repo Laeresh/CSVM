@@ -67,7 +67,7 @@ internal static class CareerContractsContent
         };
         return new List<string>
         {
-            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + FactionName(party) : "Raiders under no flag",
+            CareerSorties.DefenceFaction(kind, port, state.Notoriety.HeatRegion, raid.Seed) is { } party ? "Raiders of " + Factions.NameOf(party) : "Raiders under no flag",
             ground + Sky(state, raid, weather),
             "No fee",
         };
@@ -78,8 +78,8 @@ internal static class CareerContractsContent
     {
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
-            : FactionName(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
-        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + FactionName(c.TargetFaction) : employer + " vs " + FactionName(c.TargetFaction);
+            : Factions.NameOf(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
+        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + Factions.NameOf(c.TargetFaction) : employer + " vs " + Factions.NameOf(c.TargetFaction);
     }
 
     /// <summary>The hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.</summary>
@@ -221,8 +221,6 @@ internal static class CareerContractsContent
             yield return "A support flight joins the sortie";
         }
     }
-
-    private static string FactionName(string id) => Factions.Shipped.Of(id)?.Name ?? id;
 
     // A contract's weather and night as a terms line's tail.
     private static string Sky(CareerState state, Contract c, CareerWeather weather)

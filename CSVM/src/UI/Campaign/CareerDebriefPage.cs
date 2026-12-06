@@ -118,7 +118,7 @@ public sealed class CareerDebriefPage
 
     private static string Signed(int n) => n.ToString("+0;-0;0", CultureInfo.InvariantCulture);
 
-    private static string FactionName(string? id) => id == null ? "Someone" : Factions.Shipped.Of(id)?.Name ?? id;
+    private static string FactionName(string? id) => id == null ? "Someone" : Factions.NameOf(id);
 
     // A goods kind in words: MachineParts reads "Machine parts".
     private static string GoodsWords(GoodsKind kind) =>
@@ -235,6 +235,7 @@ public sealed class CareerDebriefPage
                 ThirdParty.Hunters => "Bounty hunters of " + FactionName(faction) + " came after the gang.",
                 ThirdParty.PirateHunters => FactionName(faction) + "'s pirate hunters flew on the gang's side.",
                 ThirdParty.Rival => FactionName(faction) + " joined the fight, hostile to all.",
+                ThirdParty.Ally => FactionName(faction) + " flew in for its ally.",
                 _ => FactionName(faction) + " sent a support flight.",
             };
         }

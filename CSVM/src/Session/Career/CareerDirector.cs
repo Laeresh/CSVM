@@ -409,7 +409,7 @@ public sealed class CareerDirector
         var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
-            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false) with
+            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false, ally: sky?.Ally) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,

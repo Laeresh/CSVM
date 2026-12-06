@@ -249,17 +249,20 @@ internal sealed class Opposition
     /// <summary>How many bounty hunters flew: every raider of the trip event's hunters, else the in-sortie party's planes that arrived.</summary>
     internal int HuntersFlown() => HuntersEvent ? _enemies.Count : _third.Count(t => IsHunter(t.Flight) && !t.Aircraft.Inert);
 
-    /// <summary>C23: each third party that joined, by the kind its team and faction tell (<c>MissionGenerator.WithThirdParties</c>).</summary>
+    /// <summary>C23: each third party that joined, by its named party, else the kind its team and faction tell (<c>MissionGenerator.WithThirdParties</c>).</summary>
     internal List<(ThirdParty Kind, string? Faction)> ThirdPartiesMet() => _third
         .Where(t => t.Flight.Wave == EnemyWave.Third && !t.Aircraft.Inert)
-        .Select(t => (t.Flight.Team == MissionGenerator.ThirdTeam ? ThirdParty.Rival
+        .Select(t => (t.Flight.Party ?? (t.Flight.Team == MissionGenerator.ThirdTeam ? ThirdParty.Rival
             : t.Flight.Team != AimAssist.PlayerTeam ? ThirdParty.Hunters
-            : t.Flight.Faction == _director.Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters, t.Flight.Faction))
+            : t.Flight.Faction == _director.Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters), t.Flight.Faction))
         .Distinct().ToList();
 
 
-    // An in-sortie bounty hunter: a third party on the enemy team, never the double-cross.
-    private static bool IsHunter(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Team == InstantActionRuntime.EnemyTeam;
+    // An in-sortie bounty hunter: a third party on the enemy team, never the double-cross nor the target gang's ally.
+    private static bool IsHunter(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Team == InstantActionRuntime.EnemyTeam && !IsAlly(flight);
+
+    // The target gang's ally, by the party the generator named (MissionGenerator.WithThirdParties).
+    private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
 
     // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
     private static int DifficultyOf(SkillTier skill) => skill switch
@@ -610,15 +613,16 @@ internal sealed class Opposition
     // B11: the third parties joining at their time, each party announced once as it comes in.
     private void ReleaseThirdParties()
     {
-        foreach (var party in _third.Where(t => t.Aircraft.Inert && t.Flight.Arrives > 0f && _elapsed() >= t.Flight.Arrives).GroupBy(t => t.Flight.Team).ToList())
+        foreach (var party in _third.Where(t => t.Aircraft.Inert && t.Flight.Arrives > 0f && _elapsed() >= t.Flight.Arrives).GroupBy(t => (t.Flight.Team, Ally: IsAlly(t.Flight))).ToList())
         {
             foreach (var (flight, aircraft) in party)
             {
                 aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
             }
 
-            Log.Info("core", $"career: a third party joins after {_elapsed():0.0} s on team {party.Key}, {party.Count()} aircraft");
-            _post(party.Key == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND" : party.Key == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
+            Log.Info("core", $"career: a third party joins after {_elapsed():0.0} s on team {party.Key.Team}, {party.Count()} aircraft");
+            _post(party.Key.Ally ? "ALLIED GANG INBOUND" : party.Key.Team == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND"
+                : party.Key.Team == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
         }
     }
 }

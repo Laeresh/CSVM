@@ -24,7 +24,7 @@ internal static class CareerReputationContent
         var named = state.Voyage.Board.Offers.Cast<Contract?>().Append(state.Jobs.ActiveContract)
             .SelectMany(c => new[] { c?.EmployerFaction, c?.TargetFaction });
         return state.Standing.All.Keys.Concat(named).OfType<string>().Distinct(StringComparer.Ordinal)
-            .OrderByDescending(state.Standing.Of).ThenBy(Name, StringComparer.Ordinal).ToList();
+            .OrderByDescending(state.Standing.Of).ThenBy(Factions.NameOf, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>A standing row: the standing, the faction's name and its tier.</summary>
@@ -32,7 +32,7 @@ internal static class CareerReputationContent
     {
         ArgumentNullException.ThrowIfNull(state);
         int standing = state.Standing.Of(faction);
-        return string.Join('\t', standing.ToString("+0;-0;0", CultureInfo.InvariantCulture), Name(faction),
+        return string.Join('\t', standing.ToString("+0;-0;0", CultureInfo.InvariantCulture), Factions.NameOf(faction),
             TierWords[Standing.Tier(standing, state.Tunes)]);
     }
 
@@ -90,7 +90,7 @@ internal static class CareerReputationContent
         }
     }
 
-    /// <summary>One rival's lines: its name and home region, then its strength and grudge. Its aces follow, the leader
+    /// <summary>One rival's lines: its name and home region, then its strength, grudge and ally. Its aces follow, the leader
     /// first, as cells: the rank, the name, the airframe and the state.</summary>
     public static List<string> Gang(CareerState state, Rival rival, Func<int, string> airframe)
     {
@@ -99,8 +99,9 @@ internal static class CareerReputationContent
         ArgumentNullException.ThrowIfNull(airframe);
         var rows = new List<string>
         {
-            Name(rival.Faction).ToUpperInvariant() + ", " + CareerWords.Words(rival.Home),
-            string.Format(CultureInfo.InvariantCulture, "Strength {0}, grudge {1}", rival.Strength, rival.Grudge),
+            Factions.NameOf(rival.Faction).ToUpperInvariant() + ", " + CareerWords.Words(rival.Home),
+            string.Format(CultureInfo.InvariantCulture, "Strength {0}, grudge {1}", state.Rivals.StrengthOf(rival, state.Tunes), rival.Grudge)
+                + (rival.Ally is { } ally ? ", allied with " + Factions.NameOf(ally) : string.Empty),
         };
         foreach (var ace in state.Rivals.RosterOf(rival.Faction).OrderByDescending(a => a.Leader))
         {
@@ -150,6 +151,4 @@ internal static class CareerReputationContent
 
         return gives;
     }
-
-    private static string Name(string faction) => Factions.Shipped.Of(faction)?.Name ?? faction;
 }

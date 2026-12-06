@@ -130,6 +130,9 @@ public sealed class Factions
         return Enumerable.Range(0, stock.Count).Where(a => group.Contains(stock[a].Name)).ToList();
     }
 
+    /// <summary>The shipped table's name of faction <paramref name="id"/>, the id itself for one it lacks.</summary>
+    public static string NameOf(string id) => Shipped.Of(id)?.Name ?? id;
+
     /// <summary>Whether a faction of <paramref name="employer"/>'s kinds offers <paramref name="job"/>.</summary>
     public bool Offers(EmployerKind employer, JobType job) => _all.Any(f => KindsOf(employer).Contains(f.Kind) && f.Jobs.Contains(job));
 
