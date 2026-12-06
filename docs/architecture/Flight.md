@@ -1998,7 +1998,9 @@ the unsafe fraction requires.
 ## src/Flight/Camera/OrbitCamera.cs
 The static inspection view's orbit-camera controller (drag to orbit, wheel to zoom, AABB framing):
 owns the orbit state and drives a camera it does not own. `Frame` takes the eye and pivot the host
-resolved, and `MergedAabb` merges a subtree's world-space mesh boxes, shared with the anim lab. The
+resolved, and `MergedAabb` merges a subtree's world-space mesh boxes, shared with the anim lab; the
+parked-plane view merges only drawn subtrees, so the viewer's hidden cockpit interior stays out of
+the framing. The
 `lookAt` argument is a pivot point rather than a direction, since with the eye it also sets the
 radius the wheel and the drag work in.
 

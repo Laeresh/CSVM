@@ -501,7 +501,7 @@ internal static class WorldAndToolSuites
     // marker. Able to fail: without the Skip arm the interior build finds no cockpit1; without the
     // mount it sits at the plane origin at authored (~20x) scale.
     [Suite("cockpit-interior",
-        "the player plane's cockpit1 interior builds hidden at the cockpit_camera marker, an AI-style build gains nothing, and the per-mode hiding follows the pilot's view (B11) in that pilot's own pane alone, while another pane and the Danger Zone photograph still draw the whole airframe")]
+        "the player plane's cockpit1 interior builds hidden at the cockpit_camera marker, an AI-style build gains nothing, and the per-mode hiding follows the pilot's view (B11) in that pilot's own pane alone, while another pane and the Danger Zone photograph still draw the whole airframe, and the viewer's orbit framing leaves the hidden interior out")]
     internal static void CockpitInterior(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -527,6 +527,7 @@ internal static class WorldAndToolSuites
                 return;
 
             ctx.Check(!interior.Visible, $"the interior is built hidden");
+            OrbitFraming(ctx, exterior, withInterior);
             ctx.Check(builder.InteriorEye == builder.CockpitCameraOffset
                     && (interior.Transform * builder.InteriorEye).IsEqualApprox(builder.CockpitCameraOffset)
                     && interior.Basis.Orthonormalized().IsEqualApprox(Basis.Identity),
@@ -607,6 +608,30 @@ internal static class WorldAndToolSuites
             exterior?.Free();
             withInterior?.Free();
             textures.Dispose();
+        }
+    }
+
+    // The viewer orbits the box GameSession merges with drawnOnly, so the hidden interior must not
+    // reach it. Able to fail: the merge over every mesh, the control, differs from the exterior's box.
+    internal static void OrbitFraming(TestContext ctx, Node3D exterior, Node3D withInterior)
+    {
+        ctx.Host.AddChild(exterior);
+        ctx.Host.AddChild(withInterior);
+        try
+        {
+            var plain = Flight.Camera.OrbitCamera.MergedAabb(exterior, drawnOnly: true);
+            var drawn = Flight.Camera.OrbitCamera.MergedAabb(withInterior, drawnOnly: true);
+            var every = Flight.Camera.OrbitCamera.MergedAabb(withInterior);
+            ctx.Check(drawn.IsEqualApprox(plain),
+                $"the orbit framing box leaves the hidden interior out drawn={drawn} exterior={plain}");
+            // The synthetic interior sits inside its airframe's box, so only the install can fail it.
+            ctx.Check(ctx.SyntheticData || !every.IsEqualApprox(plain),
+                $"ABLE-TO-FAIL CONTROL: a merge over every mesh takes the interior in every={every}");
+        }
+        finally
+        {
+            ctx.Host.RemoveChild(exterior);
+            ctx.Host.RemoveChild(withInterior);
         }
     }
 

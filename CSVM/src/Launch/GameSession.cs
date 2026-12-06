@@ -3654,7 +3654,7 @@ public partial class GameSession : Node3D
         // ⚠ Use the --node= stage's own box, measured before the labs joined the subtree: MeshLab
         // parks empty overlay meshes at the session origin, and a merge over the live tree would
         // stretch a distant subtree's box back to them.
-        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!);
+        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!, drawnOnly: true);
         var pivot = _spec.Placement.LookAt;
         if (pivot == null && _spec.Placement.CamDir is { } dir)
         {

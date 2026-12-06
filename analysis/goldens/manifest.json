@@ -72,7 +72,7 @@
     {
       "name": "viewer-bhawk",
       "frame": 30,
-      "hash": "c4db752a7e1ffecf2198d6f87875df51",
+      "hash": "cb9b1289cd47160b442f1af020ab86e4",
       "exercises": "one aircraft built and painted: PlaneBuilder with the cockpit interior subtree the viewer lab builds, the default Fortune Hunters livery and decals, the orbit camera's framing, the launcher-default light; static by construction, 0 px at 30 vs 360.",
       "release": true,
       "args": ["--viewer", "--plane=player_bhawk", "--det", "--mute"]
