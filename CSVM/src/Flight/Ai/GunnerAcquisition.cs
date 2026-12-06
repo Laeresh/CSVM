@@ -204,7 +204,7 @@ public sealed class GunnerAcquisition
         // structure target, so the aircraft walk costs nothing on the ordinary aeroplane duel.
         return AiTargetRanking.KeepsStandingTarget(shooter.Position, shooter.Forward,
             attack, AiScorer.Jet,
-            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft && rank.IsStructureClass && EnemyAircraftRanks(gunner, shooter),
+            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft && AiTargetRanking.WithdrawnByAircraftFirst(rank) && EnemyAircraftRanks(gunner, shooter),
             rank);
     }
 

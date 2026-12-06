@@ -154,7 +154,7 @@ plane-root to destroyed transform chain baked in, and `WingFlares`, `DamagePanel
 `CockpitDamagePanels` expose the nodes the build collected. A caller building a second aeroplane of one airframe and livery passes the
 `painter` the first composed, so those skins are composed once (PERF-22). `spinningProps` selects the flight propeller set
 (`PropParts.cs`); `Build` and `BuildDestroyed` resolve model pack replacements under the airframe's model node (each logs how many drew), `Build` applies the model pack's `rig.json` to the built tree (`PlaneRigPatch.cs`; a bad rig throws, or with `PlaneRigPatch.PlayerNotice` set is logged, reported there and left out), exposes an applied rig's `cockpit` section as `Cockpit` (null for no rig or a rig left out), then reads `CockpitCameraOffset` off the `cockpit_camera` marker or the rig's position for it, which the flight camera mounts at with the decoded `HeadPitchOffsetRad` tilt this file also owns. `cockpitInterior`
-mounts `cockpit1` hidden at that offset under `InteriorScale` (times `interiorScaleFactor`, the stereo path's per-plane factor) and that same tilt (`FlatMount`; `InteriorToPlane` and `InteriorFromPlane` carry a pose through it, engine-free), or for the stereo path untilted with the original's eye, the marker read in interior units (`StereoMount`, `InteriorEye`), on a builder of its own that takes the airframe's own model pack keys, never a bare or chapter key (`SceneBuilder.HdAirframeKeysOnly`), so `planes/<model>/cockpit1.glb` and the airframe's files replace interior nodes with surfaces carrying the interior's depth bias (logged as a count of their own; a plane mod's own `cockpit1` draws from its file, a copied donor interior from the archive alone, `ModAirframes.HasOwnInterior`), then `ParkInteriorStates` walks it, darkening exactly what `reset_bulletholes` does (the `bulNx` hole quads, never the meshless `bulletN` groups over them) plus the two warning lamps. A body cockpit (`Cockpit.FromBody`) then moves the rig's named assemblies and glass out of it onto the airframe through the flat mount on either path (`CockpitTransplant.cs`, exposed as `CockpitPanel`), on an interior builder keyed to receive no shadow at the unfactored `InteriorScale` bias; under the stereo path the panel also takes a twin of each drawn body mesh from a second, stereo-keyed airframe builder (`StereoBody`, paired by `BodyTwins.cs`) and the moved glass's reticle, while for the flat cockpit pass `FlatBody` hangs a hidden twin of each on it, sharing the original's mesh on copies of its materials, which `Repaint` keeps in step; any other build with a section naming gauges places them inside `cockpit1` in its own units (`CockpitTransplant.PoseInside`), on either path. `raceGhost` keys the airframe builder alone for the race ghost, never the interior's, and `xrInterior` keys the interior's alone for the stereo path (`Flight/Hud/XrCockpit.cs`), which also leaves out the head plate outside a body cockpit (`CockpitPlate.cs`, counted in `InteriorOmittedPolygons`, and cut by shape from pack replacements, counted in `ReplacedPlateTriangles`) and draws the sight's reticle collimated on the glass where the build drew it, after any posing (`GunsightReticle.cs` `Drawn`, counted in `GunsightReticles`). Camera decode: [../org/cameraViews.md](../org/cameraViews.md).
+mounts `cockpit1` hidden at that offset under `InteriorScale` (times `interiorScaleFactor`, the stereo path's per-plane factor), untilted with the original's eye, the marker read in interior units, on both paths (`InteriorMount`, `InteriorEye`; `InteriorToPlane` and `InteriorFromPlane` carry a pose through it, engine-free), on a builder of its own that takes the airframe's own model pack keys, never a bare or chapter key (`SceneBuilder.HdAirframeKeysOnly`), so `planes/<model>/cockpit1.glb` and the airframe's files replace interior nodes with surfaces carrying the interior's depth bias (logged as a count of their own; a plane mod's own `cockpit1` draws from its file, a copied donor interior from the archive alone, `ModAirframes.HasOwnInterior`), then `ParkInteriorStates` walks it, darkening exactly what `reset_bulletholes` does (the `bulNx` hole quads, never the meshless `bulletN` groups over them) plus the two warning lamps. A body cockpit (`Cockpit.FromBody`) then moves the rig's named assemblies and glass out of it onto the airframe through the unfactored mount on either path (`CockpitTransplant.cs`, exposed as `CockpitPanel`), on an interior builder keyed to receive no shadow at the unfactored `InteriorScale` bias; under the stereo path the panel also takes a twin of each drawn body mesh from a second, stereo-keyed airframe builder (`StereoBody`, paired by `BodyTwins.cs`) and the moved glass's reticle, while for the flat cockpit pass `FlatBody` hangs a hidden twin of each on it, sharing the original's mesh on copies of its materials, which `Repaint` keeps in step; any other build with a section naming gauges places them inside `cockpit1` in its own units (`CockpitTransplant.PoseInside`), on either path. `raceGhost` keys the airframe builder alone for the race ghost, never the interior's, and `xrInterior` keys the interior's alone for the stereo path (`Flight/Hud/XrCockpit.cs`), which also leaves out the head plate outside a body cockpit (`CockpitPlate.cs`, counted in `InteriorOmittedPolygons`, and cut by shape from pack replacements, counted in `ReplacedPlateTriangles`) and draws the sight's reticle collimated on the glass where the build drew it, after any posing (`GunsightReticle.cs` `Drawn`, counted in `GunsightReticles`). Camera decode: [../org/cameraViews.md](../org/cameraViews.md).
 
 ## src/Mech3/BodyTwins.cs
 A body cockpit's airframe twins: each drawn body mesh paired (`BodyTwin`) with a hidden copy under
@@ -629,7 +629,7 @@ positions plus co-located groups. `Format` prints one dump block per plane, and 
 `AirframeRegistry.Stock` as model to display pairs, is the list the source [../formats/markers.md](../formats/markers.md), `--dump-markers`
 and `UI/Overlays/MarkerOverlay.cs` share. `FormatRigTemplate` writes the starting `rig.json`: every marker,
 and a body `cockpit` section from `CockpitPoses`, each `cockpit1` gauge assembly and the glass carried
-through `PlaneBuilder.InteriorToPlane` (the flat mount, never the stereo one) to where cockpit view drew it.
+through `PlaneBuilder.InteriorToPlane` (the unfactored mount) to where cockpit view drew it.
 `FindNamedMarker` reads one non-weapon node by name, skipping the alternate-state subtrees.
 
 ## src/Mech3/PlaneRig.cs
@@ -654,10 +654,10 @@ picks the flare set by each original's plane-frame x, a rig flare stamped with t
 
 ## src/Mech3/CompiledAnim.cs
 Reader for the fork's compiled `cam_anim`/`mis_anim` extraction (zip or dir), the modding path beside `AnimZbd.cs`: typed definitions,
-events, and the SI-script pool, where `Script(index)` parses lazily in `metadata.json` order. The
-`unknown_seq` destruction slot parses into `AnimDefinition.DeathSlot`, deliberately off `Sequences`
-so bootstrap and the sequence-walking derivations never see it and only
-`DestructibleDamage.RunDeathSequence` dispatches it. The `ACTIVATION_PREREQUISITE` node-state form parses
+events, and the SI-script pool, where `Script(index)` parses lazily in `metadata.json` order.
+`AnimDefinition.Parse` restores the loader's record order: the extraction's first sequence beside an
+`unknown_seq` is the `DAMAGE_SEQUENCE` record, appended ON_CALL so no start runs it, and
+`unknown_seq` is the array's last ([../org/sequences.md](../org/sequences.md)). The `ACTIVATION_PREREQUISITE` node-state form parses
 into `AnimDefinition.PrereqNodes` beside the anim-list form's `PrereqAnims`, and `AnimDefs.cs`
 reads the reader spelling into the same list. Decode, including the `active_raw` bit a leaf's state
 is read from: [../formats/anim-definitions.md](../formats/anim-definitions.md), [../formats/destructibles.md](../formats/destructibles.md).
@@ -697,7 +697,8 @@ following its host's pose each frame. `PlayOneShot(name, worldPos, rng)` is the 
 name to a member first. Radio lines, combat voice included, never come here: they are flat and
 belong to `MissionRadio.cs`. `HasStream` answers availability after the prewarm, `OneShotsStarted` that a cue fired. `LateBy`, set only during a guest's catch-up, starts a one-shot that far in and skips one already over. Who hears
 an emitter is `Display/SplitScreen.cs`'s per-pane model, fed by `SetListeners`: `Tick` measures to the
-nearest and levels every player from `SoundFalloff.cs`, never Godot's. Next: `SoundFalloff.cs`.
+nearest and levels every player from `SoundFalloff.cs`, never Godot's; a definition without `3D`
+keeps its `VOLUME` level at any distance, unpanned. Under Enhanced Sound `Attach` gives the Spruce Goose's engine emitter `snd_spruce_loop`. Next: `SoundFalloff.cs`.
 
 ## src/Mech3/SoundFalloff.cs
 The original's positional gain law, engine-free: what a listener distance, a definition's `RANGE`
@@ -705,9 +706,9 @@ pair and its `VOLUME` come to in decibels. `AttenuationDb` is the distance term 
 the linear-gain conversion (ten decibels per doubling, not `20 log10`), `GainDb` the sum with the
 silence floor. No Godot attenuation model expresses the shape, since the ramp is measured from the
 full-volume radius. `SessionGainDb` is what the play paths call: the law at `RangeScale`, the one
-piece of state here, shipping at the remake-only `ShippedRangeScale` (`--sound-range-scale=`). The
+piece of state here, `DefaultRangeScale` (1) unless `--sound-range-scale=` or `sound.rangeScale` sets it. The
 decode and its addresses are [../formats/sounds.md](../formats/sounds.md). Callers: `WorldSounds`,
-`Flight/Audio/GunVoice.cs`, `Flight/Ai/AiWeaponAudio.cs`.
+`GunVoice`, `AiWeaponAudio`, `AiEngineAudio`, `FlightAudio`'s film engine, `ProjectilePool`.
 
 ## src/Mech3/WorldLights.cs
 Packs the `LIGHT_STATE` point lights, each as colour times ambient + diffuse, into the 2xN texture (`csky_light_data`,
@@ -770,9 +771,9 @@ decodes a whole file into the same `AnimArchive` model `AnimArchive.Load` builds
 extraction, every SI script decoded up front, and `Load(game, path, label)` returns null without a
 source or without the file. It rebuilds each definition and script as the property tree the
 model's `Parse` members take, so the model is the same by construction; `AnimArchive.FromDecoded`
-is the one entry it adds to the model. `Spec/GameData.cs`'s chapter loader calls it for a session's
-two archives. `Read` refuses a file whose records do not tile it. Layout and rules:
-[../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
+is the one entry it adds. Of the call table it keeps each entry's kind (`AnimEvent.StopsWithCaller`).
+`Spec/GameData.cs`'s chapter loader calls it for a session's two archives. `Read` refuses a file
+whose records do not tile it. Layout: [../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
 
 ## src/Mech3/AnimZbdEvents.cs
 The sequence events of a compiled anim archive for `AnimZbd`: each of the 35 shipped event types'
@@ -798,24 +799,33 @@ in cell space and the two axes run opposite ways; both are in [../formats/interp
 ## src/Mech3/AnimRuntime.cs
 The animation engine: bootstrap passes (mission setup, anchored RESET_STATEs, ON_STARTUP, startanims, a safety net), then dispatch-table
 event playback; an unhandled event kind is counted, never fatal. It owns the live definition instances and their condition evaluation, the
-destructible-damage entries and the sinks callers configure (`DamageAt`, `ApplyDamageStages`, `CarryState`, `ResetDestructible`, `ApplyReplicatedHealth`; `DestructibleKilled`, `DestructibleDamaged`, `DestructibleChipped`, `DamageReplicated`), which forward to `Anim/DestructibleDamage.cs`, the world-effects runtime (`PlayEffectAt` over a hidden template stage), the emitter prewarm (`PrewarmEmitters` in one call, `PrewarmSlice` resumable for a caller
+destructible-damage entries and the sinks callers configure (`DamageAt`, `ApplyDamageStages`, `CarryState`, `ResetDestructible`, `ApplyReplicatedHealth`; `DestructibleKilled`, `DestructibleDamaged`, `DestructibleChipped`, `DamageReplicated`; `OperandCall` for a call aimed at a node another owner answers for), which forward to `Anim/DestructibleDamage.cs`, the world-effects runtime (`PlayEffectAt` over a hidden template stage), the emitter prewarm (`PrewarmEmitters` in one call, `PrewarmSlice` resumable for a caller
 with a frame budget, which never splits one def), the range-deferred start sweep (a range start,
-from that sweep or from a call made inside the band, names its episode owner's seat to `RangeTriggerOwner`, as does a code-raising `PLAYER_RANGE` pass for its first code-raising callee) and the vehicle/library-root index, and hands every construction site a sealed `TemplateStage`. Its
+from that sweep or from a call made inside the band, names its episode owner's seat to `RangeTriggerOwner`, as does a code-raising `PLAYER_RANGE` pass for its first code-raising callee) and the vehicle/library-root index, and hands every construction site a sealed `TemplateStage`. A mission trigger called while every player is outside its `EXECUTION_BY_RANGE` band waits in that sweep and then starts as the trigger itself would have. Once started, a ranged definition runs at any distance. Its
 range gates read the players through `RangePositions`: the last pose they flew, while
 `PlayerRangeHeld` says a cutscene is posing their aeroplanes, and `RangeGates` says which machine answers each gate (`Anim/RangeGateAuthority.cs`). `FastForward` is the per-definition
-rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). What binds a member is on that member:
+rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, the hide of a library copy a call placed in the world, and at an end by running out the switch-off of its lights, puffers and dynamic sounds and the stop of its `LOCAL_NAME` callees. What binds a member is on that member:
 the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, the undercover
-probe's decode, the death call's site follow. Each dispatch axis is a sibling module; the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/TemplateStage.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
+probe's decode, the death call's site follow. Each dispatch axis is a sibling module; the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
 
 ## src/Mech3/Anim/
 `AnimRuntime`'s private nested types promoted to top-level `internal` types in their own namespace,
 purely for file size: `IAnimMotion` (`ScriptPlayback`/`SpinMotion`/`FromToMotion`/`OpacityFade`/
 `MotionRuntime`), `AnimLight` (built only by `LightChannel`) and the bind-census `AnchorKind` enum.
 Not an independently owned subsystem; `AnimRuntime` drives all of it. `MotionSet`, `EmitterDirector`,
-`SoundChannel`, `LightChannel`, `PoseChannel`, `DestructibleDamage`, `NameResolver` and `TemplateStage` share the
+`SoundChannel`, `LightChannel`, `PoseChannel`, `DestructibleDamage`, `NameResolver`, `DefinitionEnds` and `TemplateStage` share the
 namespace and ARE owned in their own right, each with its entry below. `SpinMotion.ComposeSpin` is
 the one member reached from outside without `AnimRuntime` at all, by `Flight/Airframe/PropAnimator.cs`. The
 motion decode, both contact tiers and the readings they supersede: [../org/objectMotion.md](../org/objectMotion.md).
+
+## src/Mech3/Anim/DefinitionEnds.cs
+What a definition does when it ends, for the runtime that sets `AnimRuntime.EndsDefinitions`: the
+pending `RESET_TIME` waits, the instant `RESET_STATE`, and the hide of a library root whose own
+start put it in the world (`Mark`, `Started`, `Ended`, `Tick`). It owns which definition's start
+added each root, so another definition on the same root never removes it. `Ended` takes the rest of
+the teardown as an action and runs it after the removal, a positive `RESET_TIME` later; the runtime
+passes one only for an end by running out, since a stop has torn down already. Decode:
+[../org/sequences.md](../org/sequences.md#what-a-definition-does-when-it-ends).
 
 ## src/Mech3/Anim/MotionSet.cs
 `AnimRuntime`'s live motions as a module: `Add` (owner stamp, `(Target, Channel)` eviction,
@@ -840,8 +850,8 @@ tradeoff are in this file's own doc comments. `Tick` holds an emitter stopped wh
 ## src/Mech3/Anim/SoundChannel.cs
 One runtime's `SOUND_NODE`/`SOUND` events as a module: `HandleSoundNode` (declare, place and start
 the pooled ambient emitter), `HandleSound` (the one-shot destruction/impact player, positioned by
-`OneShotSoundPosition`; a radio line or VO chain goes to `MissionRadio` instead), the late-failure census, `Reset` (the crash rig's respawn) and `DiscardFor`
-(the teardown reach-in, keyed by anchor like lights). `AnimRuntime` keeps the two case labels and
+`OneShotSoundPosition`; a radio line or VO chain goes to `MissionRadio` instead), the late-failure census, `Reset` (the crash rig's respawn), `DiscardFor`
+(the teardown reach-in, keyed by anchor like lights) and `SwitchOff` (a definition's end). `AnimRuntime` keeps the two case labels and
 the sound reach-ins inside `OBJECT_ACTIVE_STATE` and `OBJECT_ADD_CHILD`, and keeps `Sounds` and
 `SoundHandledElsewhere` as public fields callers configure; the channel reads both through closures
 rather than a constructor snapshot. Ambient emitter plumbing is `WorldSounds.cs`; the definition
@@ -851,8 +861,8 @@ grammar is docs/formats/sounds.md.
 One runtime's `LIGHT_STATE`/`LIGHT_ANIMATION` events: `HandleLightState` (a partial update that
 never defaults an absent field), `HandleLightAnimation` (the signed-delta tween over `run_time`),
 `Tick` (the advance, then the owner's whole `WorldLights` frame or, under
-`AnimRuntime.ContributeLightsTo`, only a registered submission), `Reset` and `DiscardFor`, which
-`PlayEffectAt` also runs on a reused pooled copy so each call starts dark like the original's
+`AnimRuntime.ContributeLightsTo`, only a registered submission), `SwitchOff` (a definition's end,
+keeping the entry), `Reset` and `DiscardFor`, which `PlayEffectAt` also runs on a reused pooled copy so each call starts dark like the original's
 per-call clone. Under `Utils/ReduceFlashingSetting` it submits no gun hit's `gunhit_lt`. `Lights` and
 `LightViewerPositions` stay fields on `AnimRuntime`, read through closures that fold in the
 single-camera fallback. `AnimLight` is constructed nowhere else. Read `WorldLights.cs` next.
@@ -870,11 +880,12 @@ docs/formats/anim-definitions/cutscenes.md.
 ## src/Mech3/Anim/DestructibleDamage.cs
 One runtime's destructible damage and death as a module: `SpendHealth` (the one place a pool is
 lowered, shared by a local and a replicated hit, which raises the host's publish sinks), the
-`DAMAGE_SEQUENCE` stages, `RunDeathSequence` with its RESET-derived swap fallback, the silent
-`CarryState` pose, `ResetDestructible`, the `CALL_ANIMATION` kill and the pool sync an
-`OBJECT_ACTIVE_STATE` role swap drives. It owns the death bracket (`InDeathCall`, `Dying`) the
-dispatch reads to relocate and record a death's calls. The registry and `_rest` stay on
-`AnimRuntime`, which keeps the public entries and sinks as forwards. Decode: docs/formats/destructibles.md.
+`DAMAGE_SEQUENCE` stages, `RunDeathSequence` (one start of the definition's array) with its
+RESET-derived swap fallback, the silent `CarryState` pose, `ResetDestructible`, a `DiesBelowZero` pool's unclamped HP and death only
+below zero, the `CALL_ANIMATION` kill and the pool sync an `OBJECT_ACTIVE_STATE` role swap
+drives. It owns the death bracket (`InDeathCall`, `Dying`) the dispatch reads to relocate and
+record a death's calls. The registry and `_rest` stay on `AnimRuntime`, which keeps the public
+entries and sinks as forwards. Decode: docs/formats/destructibles.md.
 
 ## src/Mech3/Anim/OpacityWriter.cs
 Writes a subtree's opacity per instance: the `csky_opacity` instance shader parameter on every
@@ -941,7 +952,7 @@ damaged via `DamageAt`. `Resolve(struck)` climbs to the nearest claiming pool, w
 everything under it (what the original stamps its handler over) and, through its anchor alone, for nothing. `Instance`
 carries its `Centre` (the damage node's gamez box centre, a replacement's ignored, the one position every reader takes) and that centre's
 `Velocity` (stepped by `ZeppelinRuntime` for a zeppelin's zones, else zero), a mission record's fields (`Team`,
-`Owner`, `Gasbag`, `Dormant`, `Reseed`), and the anchor's name and gamez ancestors for `TargetPool`, cached under the parent's id. Schema: docs/formats/destructibles.md; teams, position and velocity docs/org/targeting.md.
+`Owner`, `Gasbag`, `DiesBelowZero`, `Dormant`, `Reseed`), and the anchor's name and gamez ancestors for `TargetPool`, cached under the parent's id. Schema: docs/formats/destructibles.md; teams, position and velocity docs/org/targeting.md.
 
 ## src/Mech3/WavFile.cs
 Pure-C# WAV parser with an MS ADPCM to PCM16 decoder (`DecodeMsAdpcm`), no Godot dependencies:
@@ -982,20 +993,20 @@ The state-driven score: one non-positional streaming channel beside `WorldSounds
 emitters, so the menu, the cabin and the mission director all drive the same track. `Enter(state)`
 cues the sound-group or definition name the original's data names for that state; `Cue(name)` is
 the raw form for a name the data supplies directly. One track at a time, hard cuts, no crossfade;
-`NoteCombat` + `Tick` run the battle hold and its fade. The channel's own volume is the fade gain
-times the duck and nothing else: the player's music level is the Music bus's gain
-(`Utils/AudioMix.cs`). The selection rules, the fade rates and the tracks that ship with no trigger
-are docs/org/music.md.
+`NoteCombat` + `Tick` run the battle hold and its fade on the objectives' mission time `Tick` is
+handed, so a pause does not spend the hold, and the duck on wall time. The volume is the fade gain times the duck
+and nothing else: the player's music level is the Music bus's gain (`Utils/AudioMix.cs`). The
+selection rules, the fade rates and the tracks that ship with no trigger are docs/org/music.md.
 
 ## src/Mech3/MissionRadio.cs
-The mission radio queue, the flat Voice channel beside `MusicPlayer` and `WorldSounds`' 3D emitters.
-`Cue(name)` queues an objective callout (a radio definition or a VO dialogue chain) and returns its
-line count, 0 for a name this channel does not own. `Speak(name, rng, speakerId)` queues a combat
-voice line on the same queue without the cue delay; `IsSpeaking(speakerId)` answers the voice gate
-whether that pilot's own line still holds the channel. One call speaks at a time: a chain runs back
-to back, a later call queues behind rather than cutting in, `Cancel` is `STOP_QUEUED_SOUNDS`, and a
-call waiting past its `QUEUE` tolerance is dropped. `LateBy` (a guest's catch-up) joins a call where the host's is, through `LateStart.cs`. Streams come from `WorldSounds.StreamFor`. Cue
-delay: docs/formats/objectives.md; the queue, classes and tolerance: docs/formats/sounds.md.
+The flat Voice channel beside `MusicPlayer` and `WorldSounds`' emitters. `Cue(name)` queues an
+objective callout (a radio line or a VO chain) and returns its line count, 0 for a name it does not
+own; `Speak` queues a combat line, and `IsSpeaking` answers the voice gate. Both queue at once.
+One call speaks at a time, every line (a chain's too) starting `QueueGapSeconds` after the last
+stopped; `Cancel` is `STOP_QUEUED_SOUNDS`, a call reached past its `QUEUE` deadline is dropped, and
+`Idle` says the channel is at rest. `Tick` runs on the session step and on `GameClock.HeldDt`
+under a pause or a cutscene hold; `LateBy` joins a guest's late call (`LateStart.cs`). Streams:
+`WorldSounds.StreamFor`. Cue dispatch: docs/formats/objectives.md; queue: docs/formats/sounds.md.
 
 ## src/Mech3/LateStart.cs
 Engine-free: where a run of back-to-back clips stands once started a given time late, as the clip

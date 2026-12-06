@@ -327,6 +327,8 @@ public partial class GameSession : Node3D
     // A full world stood for a plane, which the terrain shadow bake needs; false on a node subtree.
     private bool _fullWorld;
     private SceneBuilder? _worldScene;
+    // The world's staged props (WorldSession.StagedProps), which the band's object gate judges.
+    private IReadOnlyList<Node3D> _stagedProps = Array.Empty<Node3D>();
     // The session-owned texture archive, kept open past the build scope so the data-driven crash can
     // bake its effect puffers lazily at crash time (the same reason --anim-lab keeps it open, but that
     // path hands it to the AnimLab node instead). Disposed by ReturnToMenu on teardown so a map reload
@@ -1217,6 +1219,12 @@ public partial class GameSession : Node3D
             // replicated timestamp sees the correction land on one frame. Wall time, so a chat
             // line keeps its ten seconds whatever the sim clock is doing.
             _wire.Advance(delta);
+            // The original pumps its radio under the pause screen and a cutscene's hold. The line on
+            // air and the queue behind it carry on there (docs/formats/sounds.md).
+            if (clock.HeldDt(delta) is > 0f and var heldDt)
+            {
+                _voices?.Radio?.Tick(heldDt);
+            }
             if (clock.ParentDriven)
             {
                 DriveParentSimulation(clock);
@@ -1597,14 +1605,15 @@ public partial class GameSession : Node3D
         return _humanScan;
     }
 
-    // Every drawn thing the cloud band's per-object zone gate judges by its own altitude, meaning
-    // the session's aircraft and its placed zeppelins. Same reused-list shape as AllAircraft, read
-    // fresh each frame because both rosters change all flight long.
+    // Every drawn thing the cloud band's per-object zone gate judges by its own altitude: the
+    // session's aircraft, its placed zeppelins and the world's staged props. Same
+    // reused-list shape as AllAircraft, read fresh each frame because the rosters change all flight long.
     private IReadOnlyList<Node3D> GatedObjects()
     {
         _gatedScan.Clear();
         _gatedScan.AddRange(AllAircraft());
         _zeppelins?.CollectHosts(_gatedScan);
+        _gatedScan.AddRange(_stagedProps);
         return _gatedScan;
     }
 
@@ -2009,6 +2018,7 @@ public partial class GameSession : Node3D
         state.CrashProgram = session.Program;
         state.WorldScene = session.Builder.Scene;
         _worldScene = session.Builder.Scene;
+        _stagedProps = session.StagedProps;
         state.WorldRuntime = session.Runtime;
         _interiorFill = Effects.InteriorFill.Build(state.Gamez, session.Runtime);
         // The mission's craters, which need world colliders both to find the terrain a round struck
@@ -3670,7 +3680,7 @@ public partial class GameSession : Node3D
         // ⚠ Use the --node= stage's own box, measured before the labs joined the subtree: MeshLab
         // parks empty overlay meshes at the session origin, and a merge over the live tree would
         // stretch a distant subtree's box back to them.
-        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!);
+        var aabb = subject ?? OrbitCamera.MergedAabb(_plane!, drawnOnly: true);
         var pivot = _spec.Placement.LookAt;
         if (pivot == null && _spec.Placement.CamDir is { } dir)
         {

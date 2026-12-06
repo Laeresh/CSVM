@@ -247,6 +247,8 @@ public static class SuiteCatalog
         "campaign-coop-hangar-owner",
         "campaign-cutscene-ownership",
         "campaign-hangar-handover",
+        "campaign-launch-cadence",
+        "campaign-medusa-wake",
         "campaign-racers",
         "campaign-zeppelin-crash",
         "canopy-activation",

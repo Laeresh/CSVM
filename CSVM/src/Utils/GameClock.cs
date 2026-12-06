@@ -150,6 +150,27 @@ public sealed class GameClock
         Time += Steps * (double)Dt;
     }
 
+    /// <summary>Seconds a frame still spends while a pause or a cutscene hold stops the simulation.
+    /// It is 0 when the simulation's own step spends them.
+    /// A realtime halt counts the wall delta; the fixed modes count one step a frame, so a scripted
+    /// pause stays deterministic. ⚠ Keep a scripted or start hold at 0: nothing runs ahead there.
+    /// </summary>
+    public float HeldDt(double wallDelta)
+    {
+        if (StartHeld || ScriptHeld)
+        {
+            return 0f;
+        }
+
+        if (Halted)
+        {
+            return Steps > 0 ? 0f : Mode == RunMode.Realtime ? (float)wallDelta : FixedDt;
+        }
+
+        // The mission-end hold also holds authored animation; it is not a cutscene.
+        return SimHeld && !AuthoredAnimationHeld ? FrameDt : 0f;
+    }
+
     /// <summary>The realtime authored-animation dt. Zero hands animation to its frame callback:
     /// parent-driven modes and <see cref="SimHeld"/> both need the movie's separate frame path,
     /// while <see cref="AuthoredAnimationHeld"/> keeps both paths quiet.</summary>

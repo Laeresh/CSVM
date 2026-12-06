@@ -284,11 +284,13 @@ names (`seafloor`(2), `lava`(4), `fire`(5), `airstrip`(8), `opensesame`(9), `dea
 
 **Naming an id and binding nothing on it is the opposite case, and plays nothing.** The block is
 found, so it is read rather than inherited, and it yields a row with no bindings. That is `enemy` on
-the 28 entries whose value is null, and the 30 cal slug's own `player`, whose slots are all authored
-empty. The distinction is the whole behavioural content of the mechanism: nobody names `dirt`, so
-every weapon's impact reaches it, while the guns name `player` and leave it empty, so a gun round on
-an aircraft draws nothing, and a rocket, which never names `player` at all, throws its ground
-burst there.
+the 28 entries whose value is null, and the `player` blocks of `wep_00`, `wep_01` and `wep_02`, whose
+slots are all authored empty. The distinction is the whole behavioural content of the mechanism:
+nobody names `dirt`, so every weapon's impact reaches it, while those three guns name `player` and
+leave it empty, so their rounds on an aircraft draw nothing, and a rocket, which never names
+`player` at all, throws its ground burst there. The other `CANNON` weapons (`wep_23`, `wep_29`,
+`wep_30` to `wep_73`, `wep_130` to `wep_170`) bind their caliber's `*_gunhit` and `bullet_hit_sg` on
+`player`.
 
 The engine-side mechanism (the parse loop, the row layout, the runtime index) is decoded in
 [`../org/weaponImpact.md`](../org/weaponImpact.md).

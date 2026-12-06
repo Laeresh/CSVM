@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
@@ -171,7 +172,7 @@ public class EngineAudioModelTests
             EngineAudioCurves.EngineDefFor(stats, damaged: true, rng: null!, firstPersonView: true));
     }
 
-    /// <summary>The decoded damage gate: the swap needs the worst zone BELOW a quarter health, so a
+    /// <summary>The decoded damage gate: the swap needs the worst engine zone BELOW a quarter health, so a
     /// graze keeps the healthy loop. Engine-out is the mask's other modelled bit and swaps on its
     /// own however healthy the airframe is.</summary>
     [Fact]
@@ -183,6 +184,64 @@ public class EngineAudioModelTests
         Assert.True(EngineAudioCurves.EngineDamaged(0.2499f));
         Assert.True(EngineAudioCurves.EngineDamaged(0f));
         Assert.True(EngineAudioCurves.EngineDamaged(1f, engineDead: true));
+    }
+
+    /// <summary>Only a zone the airframe flags <c>engine</c> trips the damaged loop. Each zone is
+    /// taken below a quarter health on its own, and the loop swaps for the flagged ones alone.
+    /// The table is the shipped vehicle data's (docs/formats/vehicle.md, destroyable_parts).</summary>
+    [ExtractedDataTheory]
+    [InlineData("player_pfighter", "tail")]
+    [InlineData("player_bhawk", "tail")]
+    [InlineData("player_fbrand", "leftwing", "rightwing")]
+    [InlineData("player_avenger", "leftwing", "rightwing")]
+    [InlineData("player_kestrel", "leftwing", "rightwing")]
+    [InlineData("player_brigand", "nose")]
+    [InlineData("player_fury", "nose")]
+    [InlineData("player_autogyro", "nose")]
+    [InlineData("player_peacemaker", "nose")]
+    [InlineData("player_balmoral", "nose")]
+    [InlineData("player_warhawk", "nose")]
+    public void OnlyAnEngineZoneBelowAQuarterSwapsTheLoop(string node, params string[] engineZones)
+    {
+        var stats = PlaneStats.Load(SharedZrdr, node);
+        Assert.Equal(engineZones, stats.DestroyableParts.Where(p => p.Engine).Select(p => p.Name));
+        for (int zone = 0; zone < stats.DestroyableParts.Count; zone++)
+        {
+            var damage = PlaneDamage.For(stats);
+            damage.MirrorZone(zone, 0f, 0.2f);
+            bool engine = engineZones.Contains(damage.Zones[zone].Def.Name);
+            Assert.True(engine == EngineAudioCurves.EngineDamaged(damage.EngineHealthFraction),
+                $"{node} {damage.Zones[zone].Def.Name} at 20 % health");
+        }
+    }
+
+    /// <summary>A copy of another player's plane gates on its airframe's <c>r*</c> def, which flags
+    /// the tail on every airframe. A tail hit swaps the copy's loop and a nose hit never does.</summary>
+    [ExtractedDataTheory]
+    [InlineData("player_pfighter")]
+    [InlineData("player_bhawk")]
+    [InlineData("player_fbrand")]
+    [InlineData("player_avenger")]
+    [InlineData("player_kestrel")]
+    [InlineData("player_brigand")]
+    [InlineData("player_fury")]
+    [InlineData("player_autogyro")]
+    [InlineData("player_peacemaker")]
+    [InlineData("player_balmoral")]
+    [InlineData("player_warhawk")]
+    public void ARemoteCopySwapsTheLoopOnItsTailAlone(string node)
+    {
+        var stats = PlaneStats.Load(SharedZrdr, node);
+        Assert.Equal(new[] { "tail" }, stats.RemoteEngineZones);
+        for (int zone = 0; zone < stats.DestroyableParts.Count; zone++)
+        {
+            var damage = PlaneDamage.For(stats);
+            damage.UseEngineZones(stats.RemoteEngineZones!);
+            damage.MirrorZone(zone, 0f, 0.2f);
+            bool tail = damage.Zones[zone].Def.Name == "tail";
+            Assert.True(tail == EngineAudioCurves.EngineDamaged(damage.EngineHealthFraction),
+                $"{node} remote copy {damage.Zones[zone].Def.Name} at 20 % health");
+        }
     }
 
     /// <summary>The pitch law is a linear DRAW across the entry's own two floats, not a derivation

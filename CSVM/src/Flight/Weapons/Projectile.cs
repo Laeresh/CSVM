@@ -472,7 +472,7 @@ public sealed partial class ProjectilePool : Node3D
     // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
     // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
     private readonly List<TanglerCloud> _tanglerClouds = new();
-    private readonly List<AudioStreamPlayer> _sfxPool = new();
+    private readonly List<AudioStreamPlayer3D> _sfxPool = new();
     // The stand-in fireball's sprite scatter and the muzzle-flash roll (gun dispersion itself
     // was removed). Held rather than resolved per draw.
     private readonly RandomNumberGenerator _rng = Rng.Stream(Rng.Weapons);
@@ -780,19 +780,16 @@ public sealed partial class ProjectilePool : Node3D
     /// bound to this, so a landing piece, a round and a wingtip cannot disagree about the sea.</summary>
     public static bool SurfaceIsWater(Node? collider) => SurfaceIdOf(collider) == SurfaceRegistry.Water;
 
-    /// <summary>A one-shot's distance term: linear falloff from 1 at <paramref name="rangeMin"/>
-    /// to 0 at <paramref name="rangeMax"/>, the same [full-volume, audible] pair
-    /// <see cref="WorldSounds"/> reads for its positional emitters. <paramref name="distance"/> is
-    /// measured to the NEAREST human, not the nearest pane camera. TUNE: linear rather than
-    /// Godot's inverse-distance curve, since these stay plain <c>AudioStreamPlayer</c>s. Static so
-    /// <c>FlightAudio</c>'s one-shots reuse this term too.</summary>
-    public static float DistanceGain(float distance, float rangeMin, float rangeMax)
+    /// <summary>A weapon one-shot's level in decibels, by <see cref="WorldSounds"/>' rule. It is the
+    /// definition's own <c>VOLUME</c>, plus the decoded distance term for a positional definition
+    /// only, with no weapon factor (docs/formats/sounds.md). The distance
+    /// is to the NEAREST human, and <c>float.MaxValue</c> skips the term.</summary>
+    public static float OneShotGainDb(SoundDef def, float distance, float rangeScale, float mixGain)
     {
-        if (distance >= float.MaxValue)
-            return 1f;
-        if (rangeMax <= rangeMin)
-            return distance <= rangeMax ? 1f : 0f;
-        return Mathf.Clamp(1f - (distance - rangeMin) / (rangeMax - rangeMin), 0f, 1f);
+        float db = def.Is3D && distance < float.MaxValue
+            ? SoundFalloff.GainDb(distance, def.RangeMin, def.RangeMax, def.Volume, rangeScale)
+            : SoundFalloff.VolumeDb(def.Volume);
+        return db + Mathf.LinearToDb(mixGain);
     }
 
     /// <summary>The builder a pylon body draws through, the airframe's settings over a chapter's
@@ -1151,9 +1148,13 @@ public sealed partial class ProjectilePool : Node3D
         AddChild(_casingModels);
         for (int i = 0; i < 8; i++)
         {
-            // The bus is set here and never per shot: the pool is built once and every player in it
-            // is handed back and reused, so a per-shot write would be the same value every time.
-            var p = new AudioStreamPlayer { Bus = AudioBuses.Effects };
+            // The bus is set once here: every player is reused, so a per-shot write repeats it.
+            // ⚠ Do not restore an attenuation model or a MaxDistance: OneShotGainDb is the level.
+            var p = new AudioStreamPlayer3D
+            {
+                Bus = AudioBuses.Effects,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
+            };
             AddChild(p);
             _sfxPool.Add(p);
         }
@@ -3447,11 +3448,10 @@ public sealed partial class ProjectilePool : Node3D
 
     private float RandRange(float a, float b) => a + _rng.Randf() * (b - a);
 
-    // A weapon's SOUND binding may name a SOUND_GROUPS entry rather than a plain sounds.json SETS
-    // def; resolve it through the group first, same as WorldSounds.PlayOneShot, or the lookup
-    // below misses. These players are non-positional, so splitscreen gain (MixGain, plus a
-    // distance term against the nearest human) is applied by hand. The 0.2f factor is the
-    // pre-existing tuned balance, carried rather than re-tuned.
+    // A weapon's SOUND binding may name a SOUND_GROUPS entry rather than a SETS def. It resolves
+    // through the group first, as WorldSounds.PlayOneShot does, or the lookup below misses. The
+    // player stands at the point and pans to each pane's listener as WorldSounds' one-shots do,
+    // while OneShotGainDb sets the level, distance and MixGain included.
     private void PlaySound(string sndName, Vector3 worldPos)
     {
         if (_sounds == null || _soundDefs == null)
@@ -3467,10 +3467,11 @@ public sealed partial class ProjectilePool : Node3D
         var player = _sfxPool[_sfxNext];
         _sfxNext = (_sfxNext + 1) % _sfxPool.Count;
         player.Stream = stream;
+        player.GlobalPosition = worldPos;
+        player.PanningStrength = def.Is3D ? 1f : 0f;
         float nearest = NearestPlayerDistance(worldPos);
-        float distanceGain = DistanceGain(nearest, def.RangeMin, def.RangeMax);
-        float gain = def.Volume * 0.2f * MixGain * distanceGain;
-        player.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.002f, gain));
+        float gainDb = OneShotGainDb(def, nearest, SoundFalloff.RangeScale, MixGain);
+        player.VolumeDb = gainDb;
         player.Play();
         // Verification breadcrumb: the first few one-shots confirm the computed
         // gain without needing a lucky --volume=0 listen, same convention as the impact fx/snd
@@ -3478,14 +3479,12 @@ public sealed partial class ProjectilePool : Node3D
         if (_soundGainsLogged < 8)
         {
             _soundGainsLogged++;
-            Log.Info("sound", $"sound gain: {resolved} MixGain={MixGain:0.00} dist={(nearest >= float.MaxValue ? "n/a" : Log.Format($"{nearest:0}m"))} range=[{def.RangeMin:0}-{def.RangeMax:0}]m distGain={distanceGain:0.00} vol={gain:0.000}");
+            Log.Info("sound", $"sound gain: {resolved} MixGain={MixGain:0.00} dist={(nearest >= float.MaxValue ? "n/a" : Log.Format($"{nearest:0}m"))} range=[{def.RangeMin:0}-{def.RangeMax:0}]m {(def.Is3D ? "3d" : "flat")} gain={gainDb:0.0}dB");
         }
     }
 
-    // The NEAREST PlayerPositions entry to `worldPos`,
-    // D31's "nearest human" reading, C21's `PLAYER_RANGE` seam reused for audio.
-    // float.MaxValue with nobody wired (the weapon bench, suite labs),
-    // which DistanceGain reads as "skip the term".
+    // The NEAREST PlayerPositions entry to `worldPos`, the `PLAYER_RANGE` seam reused for audio.
+    // float.MaxValue with nobody wired (the weapon bench, suite labs) skips the distance term.
     private float NearestPlayerDistance(Vector3 worldPos)
     {
         var positions = PlayerPositions?.Invoke();

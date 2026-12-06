@@ -603,7 +603,8 @@ covers it.
   assert the episode's DURATION too, and build the world the way the session that runs it does.**
   With `camera1` unbound a drop completed in the frame it started; bound, it runs 4.43 s.
 - **INSTR-22**, **An aircraft that sinks below `FlightController`'s under-map backstop is teleported
-  to its spawn with no crash flag, so gate a flown leg on an altitude floor.**
+  to its spawn with no crash flag unless its respawn rule crashes it there (the story rule), so gate
+  a flown leg on an altitude floor.** On the story rule the leg ends on a `Downed` report instead.
 - **INSTR-26**, **Model realtime at the clock-adapter boundary, not by giving each consumer a
   private callback again.** Install a Realtime `GameClock`, confirm it is not `ParentDriven`, and
   step `SessionSimulation` with the physics delta.
@@ -867,6 +868,13 @@ owner. Rerun it alone with the entry's command: red alone, it is the change's un
 on the unchanged build (METHOD-8); green alone, the landing carries a `Waiver:` line naming that
 owner. An entry leaves when its owner closes. A `DEFERRED` result (`memory`, `rebuild`, `quiet`, `gaming mode`) is
 not a red: re-run, with `-WaitQuiet` when other sessions' Godots are live (`docs/tooling.md`).
+
+- **A windowed shard crashed mid-run without a report**: `!! wN: Godot exited -1073741819` (or
+  `-1073740940`) and no `test-report.json`, its `.log.err` ending in `Fatal error. 0xC0000005` under
+  `Godot.Collections.Array.Finalize` or `Godot.StringName.Finalize`, the `.log.out` ending inside a
+  world build; or its engine-errors check failed on `Parameter "_p" is null. at: _unref` under
+  `Godot.Collections.Dictionary.Finalize`. Owner #546. Rerun: `.\scripts\RunTests.ps1 -Filter career- -SkipUnits -SkipGoldens
+  -WaitQuiet`.
 
 ## The standing checklist
 

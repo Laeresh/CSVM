@@ -220,14 +220,27 @@ marks another objective completed without running its effects.
 
 Run once, inside the tick that detects completion (`FUN_0046a490`, 0x46a90c onward).
 `COMPLETED_SOUND_GROUP [group]` goes to the objective layer's cue dispatcher (`FUN_0046cc50` →
-`FUN_0046caf0`) with a **1 s start delay**, the same delay `WAKEUP_SOUND_GROUP`'s ordinary path
-passes `FUN_00593590`.
+`FUN_0046caf0`, called at 0x0046a978 with the objective's `+0x550` group, and at 0x0046a9b0 with
+its class's `*_COMPLETE_SOUND`, which resolves to nothing in the shipped data), which plays it **at once, at gain 1.0**. Nothing holds a cue
+back before it reaches the sound library.
+
+- `FUN_0046cc50(def)` is `FUN_0046caf0(def, target = 1.0, kind = 3, start = 1.0)` on the tracked-cue
+  list at `0x0071b438`.
+- `FUN_0046caf0` calls `FUN_00593590(def, start)` in the same call. `FUN_00593590` hands the second
+  argument to the group picker (`FUN_0059ab40`) or to `FUN_00593b80`, which multiplies it into the
+  volume: `def[6] * master * callback gain * start`. A `QUEUE` definition then goes to
+  `FUN_00593a70`, whose item carries no start time, only the deadline stamp at `+0x38`.
+- The record it keeps (`def`, handle, state, gain `+0xc`, target `+0x10`, kind `+0x14`) is a fade
+  record ([music.md](../org/music.md), "Fades"). With `target <= start` it is created in state 4,
+  which `FUN_0046cdf0` never ramps, and it is swept when its sound ends.
+- `WAKEUP_SOUND_GROUP`'s ordinary path (`FUN_0046cc70`) passes the same 1.0 straight to
+  `FUN_00593590` as a gain.
 
 ⚠ **The dispatcher's 15 s interval is a music guard, not a speech one.** `FUN_0046caf0` gates it on
 `FUN_00480460`, which tests bit 3 of the game's own sound-flag word; the keyword table that builds
 that word (0x628744, consumed at 0x4802e0) is `NOROGUE` 1, `WINGMAN` 2, `VOICE` 4, **`MUSIC` 8**,
 `SFX` 0x10, `OPTIONAL` 0x40. A music cue raised while the previous one's 15 s hold is unexpired is
-**refused** (`return 0`), not delayed, and a music cue is dispatched with a 0 s delay. A voice line
+**refused** (`return 0`), not delayed, and an accepted music cue starts at gain 0 and fades in. A voice line
 is subject to no such interval: its only wait rule is its own `QUEUE` tolerance
 ([sounds.md](sounds.md)). ⚠ Do not read this interval as spacing between spoken lines; it silences
 short-tolerance chatter that the original plays.

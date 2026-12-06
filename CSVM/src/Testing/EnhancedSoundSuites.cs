@@ -70,6 +70,53 @@ internal static class EnhancedSoundSuites
         }
     }
 
+    [Suite("enhanced-sound-goose",
+        "the Spruce Goose's engine in a built C2/M01 world (C5/M03 when the run's own world is C2/M01, "
+        + "which the harness caches): started through its own g_enginesound, under Original Sound its "
+        + "one emitter plays the authored snd_zepengine, and under Enhanced Sound the shipped but unbound "
+        + "snd_spruce_loop at that definition's own RANGE")]
+    internal static void EnhancedSoundGoose(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
+        var (chapter, mission) = ctx.Chapter == "C2" && ctx.Mission == "M01" ? ("C5", "M03") : ("C2", "M01");
+        var soundDefs = SoundDefs.Load(ctx.Zrdr);
+        var spruce = soundDefs[WorldSounds.GooseLoop];
+        var zep = soundDefs[WorldSounds.GooseAuthored];
+        bool wasEnhanced = SoundModeSetting.EnhancedOn;
+        try
+        {
+            foreach (bool enhanced in new[] { false, true })
+            {
+                SoundModeSetting.EnhancedOn = enhanced;
+                ctx.WithWorld(chapter, collision: false, mission, world =>
+                {
+                    if (world.Session.Program.ByAnimName("g_enginesound") is not { Count: > 0 } defs)
+                    {
+                        throw new SuiteSkippedException($"{chapter}/{mission} carries no g_enginesound");
+                    }
+                    var runtime = world.Runtime;
+                    runtime.Start(defs[0], runtime.AnchorsOf(defs[0]).FirstOrDefault());
+                    for (int i = 0; i < 6; i++)
+                    {
+                        runtime.Advance(Dt);
+                    }
+                    var goose = runtime.Sounds!.EmitterSounds()
+                        .Where(s => WorldSounds.IsUnder(s.Host, WorldSounds.GooseHost)).ToList();
+                    string want = enhanced ? WorldSounds.GooseLoop : WorldSounds.GooseAuthored;
+                    ctx.Check(goose.Count == 1 && goose[0].Name == want,
+                        $"{(enhanced ? "Enhanced" : "Original")} Sound: the Goose's engine emitter plays {want} (got [{string.Join(", ", goose.Select(g => g.Name))}])");
+                    ctx.Check(goose.Count != 1 || goose[0].RangeMax == (enhanced ? spruce.RangeMax : zep.RangeMax),
+                        $"it plays at that definition's own audible radius ({(goose.Count == 1 ? goose[0].RangeMax : 0f)} m)");
+                });
+            }
+        }
+        finally
+        {
+            SoundModeSetting.EnhancedOn = wasEnhanced;
+        }
+    }
+
     private static FlightAudio BuildAudio(TestContext ctx, SoundArchive archive,
         System.Collections.Generic.Dictionary<string, SoundDef> defs,
         System.Collections.Generic.Dictionary<string, SoundGroup> groups, PlaneStats stats, WeaponDefs weapons)

@@ -74,6 +74,12 @@ public sealed class WorldSession
     /// </summary>
     public AircraftStage? Aircraft { get; private set; }
 
+    /// <summary>The unplaced subtrees a definition parks on placed content or flies: the staged
+    /// props (CM19's hook aeroplanes) and <see cref="Aircraft"/>'s <c>piratefighter</c> and
+    /// <c>balmoral</c>. Their gamez nodes carry <c>zone_id</c> −1, so the cloud band judges each
+    /// by its own span, as it does a flown aircraft (<c>ObjectZoneGate</c>).</summary>
+    public IReadOnlyList<Node3D> StagedProps { get; private set; } = Array.Empty<Node3D>();
+
     /// <summary>The mission's pickup proximity sensors, empty outside the four missions that
     /// carry <c>pickups.zrd</c>.</summary>
     public IReadOnlyList<PickupSpec> Pickups { get; private set; } = Array.Empty<PickupSpec>();
@@ -333,6 +339,7 @@ public sealed class WorldSession
             DebugMotions = o.DebugAnim,
             QualityLod = o.AnimLod,
             AutoStart = o.AutoStart,
+            EndsDefinitions = true,
             Seed = o.RuntimeSeed,
             Setup = missionSetup,
             EmitterFactory = o.EmitterFactory ?? o.ArchiveEmitterFactory(textures, o.EffectsParent),
@@ -394,15 +401,17 @@ public sealed class WorldSession
         bool cutscenes = intro || s.Landings.Count > 0 || s.MissionCutsceneAnims.Count > 0 || o.ScriptedFilms;
         if (o.Cutscenes is { } rootNames && cutscenes)
         {
-            BuildCutsceneRoots(root, gamez, builder, animProgram, rootNames);
+            BuildCutsceneRoots(root, gamez, builder, animProgram, animRuntime, rootNames);
         }
 
         // Not gated on cutscenes: a staged prop is ordinary mission content, and its definitions run
         // out of the mission's startanims in every mode that builds the whole world.
         var seated = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
+        var stagedProps = new List<Node3D>();
+        s.StagedProps = stagedProps;
         if (o.NodeSubtree == null)
         {
-            BuildStagedProps(root, gamez, builder, animProgram, o.PlanesGamez, seated);
+            BuildStagedProps(root, gamez, builder, animProgram, o.PlanesGamez, seated, stagedProps);
         }
 
         // ⚠ Every cutscene, not an intro alone: a mid-mission definition poses the flown aeroplane
@@ -413,6 +422,18 @@ public sealed class WorldSession
             s.Aircraft = AircraftStage.Build(root, gamez.ShippedNodeCount, planesGamez, textures);
             // speed_cue's puffers ride `player`; parked, it stands for no aircraft pose to emit at.
             animRuntime.HostUnposed = s.Aircraft.IsParkedMarker;
+            // Parentless in the archive: the original adds each to the world as a definition rooted
+            // on it starts, and removes it as that ends (docs/org/sequences.md).
+            foreach (var staged in new[] { s.Aircraft.Prop, s.Aircraft.Chuteman })
+            {
+                if (staged != null)
+                    animRuntime.MarkWorldCopy(staged);
+            }
+            foreach (var plane in new[] { s.Aircraft.Prop, s.Aircraft.Balmoral })
+            {
+                if (plane != null)
+                    stagedProps.Add(plane);
+            }
         }
         // The emitter pool has to be in the tree before the bootstrap builds into it.
         if (animRuntime.Sounds is { } worldSounds)
@@ -608,9 +629,9 @@ public sealed class WorldSession
     // off. Standing them up before the bind is what makes the bars data rather than an overlay
     // (docs/formats/anim-definitions/cutscenes.md).
     private static void BuildCutsceneRoots(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, CutsceneNames names)
+        AnimProgram program, AnimRuntime runtime, CutsceneNames names)
     {
-        BuildCompositionFrames(root, gamez, program);
+        BuildCompositionFrames(root, gamez, program, runtime);
         var camera = new Node3D { Name = names.CameraNode };
         // ⚠ Stamp the gamez index a scene-built node would carry. Every compiled cutscene binds
         // `camera1` through its symbol table, and a claimed index with no node behind it makes
@@ -639,11 +660,12 @@ public sealed class WorldSession
 
     // The composition frames this program reparents into: a bodiless, childless gamez library root
     // the world1 walk never reaches, named as an OBJECT_ADD_CHILD parent. A cutscene writes its
-    // keyframes in such a frame's space and moves the camera under it, so a frame with no node
+    // keyframes in such a frame's space and moves the camera under it. A frame with no node
     // behind it leaves the whole shot in world space at the gamez origin. Two exist in this
-    // install, CM02's `wingwalk_parent` and CM07's `carney_pickup_parent`
+    // install, CM02's `wingwalk_parent` and CM22's `carney_pickup_parent`
     // (docs/formats/anim-definitions/cutscenes.md).
-    private static void BuildCompositionFrames(Node3D root, GameZ gamez, AnimProgram program)
+    private static void BuildCompositionFrames(Node3D root, GameZ gamez, AnimProgram program,
+        AnimRuntime runtime)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var def in program.Defs)
@@ -670,6 +692,9 @@ public sealed class WorldSession
                     frame.SetMeta(AnimRuntime.IndexMeta, node.Index);
                     root.AddChild(frame);
                     frame.Transform = node.Local ?? Transform3D.Identity;
+                    // ⚠ Bank the authored rest before TopLevel: an adoption reads it after clearing
+                    // TopLevel, which keeps the global pose (cutscenes.md, "turns with its host").
+                    runtime.RestOf(frame);
                     // ⚠ Keep this: a placed root, and its motion must launch from where the
                     // definition put it rather than re-home to its authored rest at the map
                     // origin (docs/org/objectMotion.md, "The re-home rule").
@@ -685,7 +710,7 @@ public sealed class WorldSession
     // (docs/formats/mission-entities/enemy-generators.md). A seated root lands on the flown
     // aircraft's interior: `apassengers` on `pass_st` (docs/org/cameraViews.md, "The passenger seat").
     private static void BuildStagedProps(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, GameZ? planesGamez, Dictionary<string, Node3D> seated)
+        AnimProgram program, GameZ? planesGamez, Dictionary<string, Node3D> seated, List<Node3D> props)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Node3D? seats = null;
@@ -733,6 +758,7 @@ public sealed class WorldSession
                     // its authored rest hangs an aeroplane at the map origin until then.
                     AnimRuntime.SetSubtreeActive(built, false);
                     root.AddChild(built);
+                    props.Add(built);
                     Log.Info("anim", $"anim: staged prop '{node.Name}' (gamez {node.Index}) stood up for a reparent onto '{host!.Name}'");
                 }
             }

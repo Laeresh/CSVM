@@ -180,7 +180,7 @@ public class MarkerRigTests
     }
 
     [Fact]
-    public void TheCockpitTemplateCarriesEachAssemblyAndTheGlassThroughTheFlatMount()
+    public void TheCockpitTemplateCarriesEachAssemblyAndTheGlassThroughTheInteriorMount()
     {
         var (gamez, root) = Cockpit(glassInSpeedometer: false);
         var rig = MarkerRig.Extract(gamez, "plane")!;

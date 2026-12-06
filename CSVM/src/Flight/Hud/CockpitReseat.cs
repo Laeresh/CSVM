@@ -167,7 +167,7 @@ public sealed class CockpitReseat
     }
 
     // The copy hangs under a seat node that undoes the interior's scale, so it keeps its authored
-    // size in airframe metres. The interior's tilt stays, so a disc faces along the nacelle.
+    // size in airframe metres. The interior's axes are the airframe's, so a disc faces along the nacelle.
     // `reference` is the airframe point that lands on `anchor`. A station's layers share it, so
     // they keep their offsets from one another.
     private static Node3D Seat(Node3D interior, Node3D source, Transform3D parent, Vector3 reference,

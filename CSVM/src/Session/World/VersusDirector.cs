@@ -26,8 +26,8 @@ public sealed class VersusDirector
 {
     /// <summary>Seconds a downed pilot watches the crash cam before auto-respawning; R skips
     /// early. The return is at the pilot's own spawn point, full, with no invulnerability.
-    /// UNDECODED: the original's delay is the crash def's RESET_TIME
-    /// (docs/org/multiplayer-scoring.md). An Instant Action life spends the same delay.</summary>
+    /// UNMEASURED: the original's delay is the crash def's own run, whose RESET_TIME 0 raises the
+    /// respawn as it ends (docs/org/multiplayer-scoring.md). An Instant Action life spends the same delay.</summary>
     internal const float RespawnDelay = 3f;
 
     /// <summary>Seconds the ended world flies on, its end lines up, before a lobby match lands on

@@ -1167,12 +1167,12 @@ public class SessionSpecTests
     }
 
     [Fact]
-    public void TheSoundRangeScaleDefaultsToTheShippedFactor()
+    public void TheSoundRangeScaleDefaultsToTheAuthoredRadii()
     {
-        // The one assertion of the shipped departure's value: a session nobody passes the flag to
-        // plays every positional voice at 2.5 times its authored radii.
-        Assert.Equal(2.5f, SoundFalloff.ShippedRangeScale);
-        Assert.Equal(SoundFalloff.ShippedRangeScale, S("--fly").Host.SoundRangeScale);
+        // The default reads the radii as authored, as the original does; no flag leaves the
+        // config key to decide.
+        Assert.Equal(1f, SoundFalloff.DefaultRangeScale);
+        Assert.Null(S("--fly").Host.SoundRangeScale);
         Assert.Equal(1f, S("--sound-range-scale=1").Host.SoundRangeScale);
         Assert.Equal(2f, S("--sound-range-scale=2").Host.SoundRangeScale);
         Assert.Equal(0.5f, S("--sound-range-scale=0.5").Host.SoundRangeScale);
@@ -1185,7 +1185,7 @@ public class SessionSpecTests
         foreach (string bad in new[] { "0", "-1", "far", "2,5" })
         {
             var s = S($"--sound-range-scale={bad}");
-            Assert.Equal(SoundFalloff.ShippedRangeScale, s.Host.SoundRangeScale);
+            Assert.Null(s.Host.SoundRangeScale);
             Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("not a positive number"));
         }
     }

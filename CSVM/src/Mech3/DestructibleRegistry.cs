@@ -243,6 +243,11 @@ public sealed class DestructibleRegistry
         /// candidate pass drops these; every other channel keeps them.</summary>
         public bool Gasbag { get; set; }
 
+        /// <summary>Whether the pool survives at exactly zero HP and dies only below it. The
+        /// original's zeppelin gasbag and record-cannon handlers use this rule
+        /// (docs/formats/mission-entities.md "Part damage"). Every other pool dies at zero.</summary>
+        public bool DiesBelowZero { get; set; }
+
         /// <summary>The shooter id of the last hit spent on this pool. It is -1 for a hit nobody
         /// fired: a ram, a script's kill or a caller naming no shooter. The original credits a part's
         /// death to the attacker of the one hit that took it to zero.</summary>

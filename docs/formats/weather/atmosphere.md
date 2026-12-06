@@ -151,7 +151,11 @@ top), `_DAT_00a06f84` (`BOTTOM`) and `_DAT_00a06f88` (core bottom) with their re
 by `DAT_00a06f70`, which is set only where the mission authors a band.
 
 > **Landed.** The remake ports the cull. `WeatherState.ObjectZone` is the rule above and
-> `Session.Objectives.ObjectZoneGate` applies it per frame to the session's aircraft and zeppelins, moving
+> `Session.Objectives.ObjectZoneGate` applies it per frame to the session's aircraft and zeppelins
+> and to the world's staged props (`WorldSession.StagedProps`: CM19's hook aeroplanes, `zone_id` −1
+> nodes parked on the zone-2 fortress, would otherwise draw against the sky dome under the deck;
+> the original hides them through their parent, since `FUN_004c7b60` skips a failed node's
+> children, and judging each prop by its own height approximates that), moving
 > each object's meshes onto the zone's visual layer the camera cull mask already narrows to, so
 > the effect meshes hanging under an aircraft ride with it. A mesh already wearing a layer of its
 > own (the own-airframe hide, a per-pane copy) stays ungated, since a cull mask ORs its bits and

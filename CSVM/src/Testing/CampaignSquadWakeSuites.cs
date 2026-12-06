@@ -156,6 +156,68 @@ internal static class CampaignSquadWakeSuites
         ctx.Note($"{Chapter}/{Mission}: '{NodeOverrideBlock}' wakes on the world node its name resolves to, not its authored spawn");
     }
 
+    internal static (Vector3 Position, Vector3 Forward) PlayerPose(
+        IReadOnlyList<(string Name, List<object?> Fields)> blocks)
+    {
+        if (Fields(blocks, CampaignRosterPlan.PlayerBlock) is { } fields
+            && AiSkills.RosterSpawnPose(fields) is { } pose)
+        {
+            return (pose.Position, new Basis(Vector3.Up, Mathf.DegToRad(pose.YawDeg)) * Vector3.Forward);
+        }
+        return (new Vector3(0f, 800f, 0f), Vector3.Forward);
+    }
+
+    // A human rig nobody flies. The leader pass needs a player, and the ranking needs a human to
+    // resolve the authored 'player' role against.
+    internal static FlightController HumanRig(TestContext ctx, GameZ planesGamez,
+        TextureArchive textures, ProjectilePool live, Vector3 pos, Vector3 lookAt)
+    {
+        var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
+        var model = new PlaneBuilder(planesGamez, textures).Build(ctx.PlaneName);
+        var rig = new FlightController
+        {
+            PlaneModel = model,
+            Collider = PlaneCollider.Build(model),
+            Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
+                ? PlaneDamage.For(stats) : null,
+            PlayerIndex = FlightRoster.ShooterIdBase - 1,
+            IsHumanPiloted = true,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
+            Team = AimAssist.PlayerTeam,
+        };
+        rig.AddChild(model);
+        rig.Setup(new FlightModel(stats), null, new CamParams(), pos, lookAt);
+        rig.Name = "player1";
+        ctx.Host.AddChild(rig);
+        return rig;
+    }
+
+    // The session's own AI spawner with no world effects, the shape CampaignRosterSuites uses.
+    internal static FlightRoster Spawner(TestContext ctx, GameZ planesGamez, TextureArchive textures,
+        ProjectilePool live)
+    {
+        var spec = SessionSpec.Parse(Array.Empty<string>());
+        var resources = new AircraftAssemblyResources
+        {
+            PlanesGamez = planesGamez,
+            StatsFor = plane => PlaneStats.Load(ctx.Zrdr, plane),
+            AiStatsFor = (plane, aiDef) => PlaneStats.LoadForAi(ctx.Zrdr, plane, aiDef),
+            PaintRng = new RandomNumberGenerator(),
+            Zrdr = ctx.Zrdr,
+            StockLoadouts = StockLoadouts.Load(),
+            WeaponDefs = WeaponDefs.Load(ctx.Zrdr, null),
+            WeaponMessages = ctx.Data.Messages,
+            Textures = textures,
+            Shakes = ShakeDefs.Load(ctx.Zrdr),
+        };
+        return new FlightRoster(FlightRosterPolicy.From(spec),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
+            null!, ctx.Host, resources,
+            new FlightWorldBindings { Projectiles = live, Gamez = planesGamez },
+            new HumanRosterBindings());
+    }
+
     private static void DriveNodeOverride(TestContext ctx, TestWorld world, CampaignDirector director,
         IReadOnlyList<(string Name, List<object?> Fields)> blocks,
         ZrdrSet missionZrdr, ZrdrSet chapterZrdr, TextureSet texturesPath, StringBuilder report)
@@ -610,67 +672,5 @@ internal static class CampaignSquadWakeSuites
             }
         }
         return null;
-    }
-
-    private static (Vector3 Position, Vector3 Forward) PlayerPose(
-        IReadOnlyList<(string Name, List<object?> Fields)> blocks)
-    {
-        if (Fields(blocks, CampaignRosterPlan.PlayerBlock) is { } fields
-            && AiSkills.RosterSpawnPose(fields) is { } pose)
-        {
-            return (pose.Position, new Basis(Vector3.Up, Mathf.DegToRad(pose.YawDeg)) * Vector3.Forward);
-        }
-        return (new Vector3(0f, 800f, 0f), Vector3.Forward);
-    }
-
-    // The human rig this suite flies nothing with: it exists so the leader pass has a player and
-    // the ranking has a human to resolve the authored 'player' role against.
-    private static FlightController HumanRig(TestContext ctx, GameZ planesGamez,
-        TextureArchive textures, ProjectilePool live, Vector3 pos, Vector3 lookAt)
-    {
-        var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
-        var model = new PlaneBuilder(planesGamez, textures).Build(ctx.PlaneName);
-        var rig = new FlightController
-        {
-            PlaneModel = model,
-            Collider = PlaneCollider.Build(model),
-            Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
-                ? PlaneDamage.For(stats) : null,
-            PlayerIndex = FlightRoster.ShooterIdBase - 1,
-            IsHumanPiloted = true,
-            Weapons = { Projectiles = live },
-            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
-            Team = AimAssist.PlayerTeam,
-        };
-        rig.AddChild(model);
-        rig.Setup(new FlightModel(stats), null, new CamParams(), pos, lookAt);
-        rig.Name = "player1";
-        ctx.Host.AddChild(rig);
-        return rig;
-    }
-
-    // The session's own AI spawner with no world effects, the shape CampaignRosterSuites uses.
-    private static FlightRoster Spawner(TestContext ctx, GameZ planesGamez, TextureArchive textures,
-        ProjectilePool live)
-    {
-        var spec = SessionSpec.Parse(Array.Empty<string>());
-        var resources = new AircraftAssemblyResources
-        {
-            PlanesGamez = planesGamez,
-            StatsFor = plane => PlaneStats.Load(ctx.Zrdr, plane),
-            AiStatsFor = (plane, aiDef) => PlaneStats.LoadForAi(ctx.Zrdr, plane, aiDef),
-            PaintRng = new RandomNumberGenerator(),
-            Zrdr = ctx.Zrdr,
-            StockLoadouts = StockLoadouts.Load(),
-            WeaponDefs = WeaponDefs.Load(ctx.Zrdr, null),
-            WeaponMessages = ctx.Data.Messages,
-            Textures = textures,
-            Shakes = ShakeDefs.Load(ctx.Zrdr),
-        };
-        return new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            null!, ctx.Host, resources,
-            new FlightWorldBindings { Projectiles = live, Gamez = planesGamez },
-            new HumanRosterBindings());
     }
 }

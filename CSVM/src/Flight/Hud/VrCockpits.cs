@@ -21,15 +21,15 @@ namespace CSVM.Flight.Hud;
 public readonly record struct VrCockpit(float InteriorScaleFactor, float EyeOffsetZ, float EyeOffsetY = 0f,
     float StoreOffsetZ = 0f, float StoreOffsetY = 0f, float StoreSpread = 1f)
 {
-    /// <summary>The shipped values for a plane nobody has judged at the headset: the flat mount, no
+    /// <summary>The shipped values for a plane nobody has judged at the headset: the flat scale, no
     /// offset.</summary>
     public static readonly VrCockpit Default = new(1f, 0f);
 
     /// <summary>The interior's mount scale in metres per interior unit.</summary>
     public float InteriorScale => PlaneBuilder.InteriorScale * InteriorScaleFactor;
 
-    /// <summary>The eye offset in the aircraft's frame: along the stereo mount's Y and Z, which are
-    /// the aircraft's own (<see cref="PlaneBuilder.StereoMount"/>).</summary>
+    /// <summary>The eye offset in the aircraft's frame: along the interior mount's Y and Z, which are
+    /// the aircraft's own (<see cref="PlaneBuilder.InteriorMount"/>).</summary>
     public Vector3 EyeOffsetInAircraft => new(0f, EyeOffsetY, EyeOffsetZ);
 
     /// <summary>The stores' offset from their true pylon poses in the aircraft's frame, positive up

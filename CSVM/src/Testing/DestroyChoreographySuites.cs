@@ -325,31 +325,35 @@ internal static class DestroyChoreographySuites
         });
     }
 
-    // ---- the compiled destruction slot dispatches at death --------------------------------------
+    // ---- the array's last sequence, the extraction's `unknown_seq`, dispatches at death ----------
 
-    // The live-path start check the direct-Start stop-sequence suite cannot make: a real kill must
-    // dispatch the def's compiled destruction slot (AnimDefinition.DeathSlot), the block carrying
-    // nearly all of large_30sec_fire's death calls. An unparsed block no-ops every one of them and
-    // every "the fire ends on time" check reads the absence as a pass (DIAG-20). Subject: a C1 AA gun.
-    // Able to fail: with RunDeathSlot deleted, no destruction_slot lane ever dispatches.
-    [Suite("death-slot",
-        "a killed destructible dispatches its compiled destruction slot, the block carrying the 30 s fire's 1,035 death calls (BL-276)")]
-    internal static void DeathSlotDispatches(TestContext ctx)
+    // The live-path start check the direct-Start stop-sequence suite cannot make. A real kill must
+    // dispatch the array's last sequence, which the extraction files as `unknown_seq`. It carries
+    // nearly all of large_30sec_fire's death calls. Dropped, it no-ops every one of them,
+    // and every "the fire ends on time" check reads the absence as a pass (DIAG-20).
+    // Able to fail: with CompiledAnim.Parse leaving `unknown_seq` out of the array, it never dispatches.
+    [Suite("death-last-sequence",
+        "a killed destructible with a DAMAGE_SEQUENCE record dispatches the last sequence of its array, an Initial one carrying a CALL_ANIMATION (the extraction's unknown_seq, home of the 30 s fire's 1,035 death calls, BL-276)")]
+    internal static void LastSequenceDispatches(TestContext ctx)
     {
         ctx.WithWorld(ctx.Chapter, collision: false, world =>
         {
             var runtime = world.Runtime;
             DestructibleRegistry.Instance? gun = null;
+            AnimSequence? lastSequence = null;
             foreach (var inst in runtime.Destructibles.All)
             {
-                if (inst.Def.DeathSlot is { } s && s.Events.Any(e => e.Kind == "CallAnimation"))
+                var array = inst.Def.ArraySequences.ToList();
+                if (array.Count > 0 && array.Count < inst.Def.Sequences.Count && !array[^1].OnCallOnly
+                    && array[^1].Events.Any(e => e.Kind == "CallAnimation"))
                 {
                     gun = inst;
+                    lastSequence = array[^1];
                     break;
                 }
             }
-            ctx.Check(gun != null, $"chapter ships a destructible with a calling destruction slot chapter={ctx.Chapter}");
-            if (gun == null)
+            ctx.Check(gun != null, $"chapter ships a destructible whose last sequence calls chapter={ctx.Chapter}");
+            if (gun == null || lastSequence == null)
             {
                 return;
             }
@@ -359,15 +363,15 @@ internal static class DestroyChoreographySuites
             }
 
             var gunDef = gun.Def;
-            var slotDispatches = new List<(string Kind, string? Name)>();
+            var lastDispatches = new List<(string Kind, string? Name)>();
             var previous = runtime.OnEventDispatched;
             try
             {
                 runtime.OnEventDispatched = d =>
                 {
-                    if (d.Def == gunDef && d.Sequence == "destruction_slot")
+                    if (d.Def == gunDef && d.Sequence == lastSequence.Name)
                     {
-                        slotDispatches.Add((d.EventKind, d.EventName));
+                        lastDispatches.Add((d.EventKind, d.EventName));
                     }
                 };
                 runtime.DamageAt(gun.Anchor, gun.MaxHealth + 1f);
@@ -381,10 +385,10 @@ internal static class DestroyChoreographySuites
                 runtime.OnEventDispatched = previous;
             }
 
-            ctx.Check(slotDispatches.Count > 0,
-                $"the destruction slot dispatched on death def={gunDef.AnimName} events={slotDispatches.Count}");
-            ctx.Check(slotDispatches.Any(e => e.Kind == "CallAnimation"),
-                $"the slot's CALL_ANIMATION dispatched targets=[{string.Join(",", slotDispatches.Where(e => e.Kind == "CallAnimation").Select(e => e.Name))}]");
+            ctx.Check(lastDispatches.Count > 0,
+                $"the last sequence dispatched on death def={gunDef.AnimName} seq={lastSequence.Name} events={lastDispatches.Count}");
+            ctx.Check(lastDispatches.Any(e => e.Kind == "CallAnimation"),
+                $"its CALL_ANIMATION dispatched targets=[{string.Join(",", lastDispatches.Where(e => e.Kind == "CallAnimation").Select(e => e.Name))}]");
         });
     }
 
@@ -412,10 +416,10 @@ internal static class DestroyChoreographySuites
             }
 
             var def = subject.Def;
-            // Initial sequences only: the overkill hit also runs DAMAGE_SEQUENCE, and the slot runs
-            // whether or not Start refused, so either would pass a refused start.
+            // Initial sequences only: the overkill hit also runs DAMAGE_SEQUENCE, which a refused
+            // start would not stop.
             var initialNames = def.Sequences
-                .Where(s => !s.OnCallOnly && !s.Name.Equals("DAMAGE_SEQUENCE", System.StringComparison.OrdinalIgnoreCase))
+                .Where(s => !s.OnCallOnly)
                 .Select(s => s.Name)
                 .ToHashSet(System.StringComparer.OrdinalIgnoreCase);
             int initial = 0;
@@ -2481,7 +2485,7 @@ internal static class DestroyChoreographySuites
                 || (!active && name.Contains("healthy", System.StringComparison.OrdinalIgnoreCase));
         }));
 
-    // A live pool whose Initial sequences or destruction slot INVALIDATE_ANIMATION its own name.
+    // A live pool whose Initial sequences INVALIDATE_ANIMATION its own name.
     private static bool DeathInvalidatesItself(DestructibleRegistry.Instance inst)
     {
         var def = inst.Def;
@@ -2489,16 +2493,7 @@ internal static class DestroyChoreographySuites
         {
             return false;
         }
-        var death = def.Sequences.Where(s => !s.OnCallOnly).ToList();
-        if (death.Count == 0)
-        {
-            return false;
-        }
-        if (def.DeathSlot is { } slot)
-        {
-            death.Add(slot);
-        }
-        return death.Any(s => s.Events.Any(e => e.Kind == "InvalidateAnimation"
+        return def.Sequences.Where(s => !s.OnCallOnly).Any(s => s.Events.Any(e => e.Kind == "InvalidateAnimation"
             && string.Equals(e.Data.Str("name"), name, System.StringComparison.OrdinalIgnoreCase)));
     }
 
@@ -3331,7 +3326,7 @@ internal static class DestroyChoreographySuites
             // and the cockpit pass takes the interior out afterwards (GameSession.BuildCockpitPasses).
             if (builder.CockpitInterior is { } interior)
             {
-                pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, null, null);
+                pass = Flight.Hud.CockpitOverlay.Build(ctx.Host, interior, builder.CockpitCameraOffset, null, null);
             }
 
             rig.ManualAdvance = true;

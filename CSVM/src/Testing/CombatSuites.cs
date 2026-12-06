@@ -2826,7 +2826,7 @@ internal static class CombatSuites
     // the decode's constants, so a failure here is the port drifting.
     [Suite("engine-voice-duck",
         "a queued voice line on air pulls every engine slot down at (1 - L)/s until its level meets " +
-        "the authored limit L = 0.4, an objective cue's start delay not counting as air time, a " +
+        "the authored limit L = 0.4, an objective cue going on air at the next radio step, a " +
         "combat line counting like a mission line, a respawn under the line starting at the ducked " +
         "level, the gain climbing back at (1 - L) x 0.1667/s once the queue is quiet, an in-range AI " +
         "engine stepping the same gain again and a culled one not, while an unducked control voice " +
@@ -2925,11 +2925,8 @@ internal static class CombatSuites
                 $"with the channel quiet the gain holds 1 and the engine sounds at full level (gain={duck.Gain:0.000})");
 
             ctx.Check(radio.Cue(missionLine, new System.Random(1)) == 1, $"the mission line {missionLine} queues");
-            Run(0.9f);
-            ctx.Check(radio.OnAir == null && duck.Gain == 1f,
-                $"the cue's 1 s start delay is not air time (gain={duck.Gain:0.000})");
-            UntilOnAir();
-            ctx.Check(radio.OnAir == missionLine, $"the mission line goes on air (on-air={radio.OnAir})");
+            Frame();
+            ctx.Check(radio.OnAir == missionLine, $"an objective cue goes on air at the next radio step, with no start delay (on-air={radio.OnAir})");
             float g0 = duck.Gain;
             float t = Run(0.5f);
             float expected = g0 - (fall * t);

@@ -15,10 +15,10 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>How loud a firing gun is at the reach the build SHIPS. Two mounts a pilot meets in the
+/// <summary>How loud a firing gun is at the default reach. Two mounts a pilot meets in the
 /// air: a world turret's own voice and an AI aeroplane's caliber loop. Its sibling
-/// <see cref="TurretVoiceSuites"/> reads the same law at the authored radii, and asks whether a
-/// voice exists at all. This one asks what a listener 200 to 1000 m off gets, which is what a
+/// <see cref="TurretVoiceSuites"/> reads the same law and asks whether a
+/// voice exists at all. This one asks what a listener 50 to 500 m off gets, which is what a
 /// complaint about not hearing a shooting enemy is about.</summary>
 internal static class GunVoiceReachSuites
 {
@@ -36,19 +36,19 @@ internal static class GunVoiceReachSuites
     private const float StepDt = 1f / 60f;
     private const int ShotBudgetFrames = 1200;
 
-    // Where both halves assert. Inside every gun cue's scaled audible radius, and past the shelf
+    // Where both halves assert. Inside every gun cue's audible radius, and past the shelf
     // its band buys. The level read there is on the law's ramp, not on its flat head.
-    private const float EngagementMetres = 300f;
+    private const float EngagementMetres = 120f;
 
     [Suite("gun-voice-reach",
-        "what a listener 200 to 1000 m from a firing gun actually gets at the reach the build ships "
+        "what a listener 50 to 500 m from a firing gun actually gets at the default reach "
         + "(BL-933): a C4 belly ring firing on a parked plane holds a voice that is granted, "
-        + "unculled and at the decoded law's own level for snd_chaingun's authored RANGE at 300 m, "
-        + "and an AI aeroplane's snd_30cal loop the same at 300 m, both carrying no engine "
+        + "unculled and at the decoded law's own level for snd_chaingun's authored RANGE at 120 m, "
+        + "and an AI aeroplane's snd_30cal loop the same at 120 m, both carrying no engine "
         + "attenuation model and no MaxDistance so that law is the only curve on them; the cull of "
-        + "each is its authored audible distance times the shipped range factor times the decoded "
-        + "1.1 margin, and the level at 200, 300, 500, 800 and 1000 m is recorded as a note, since "
-        + "a turret cue reaching 500 m and a 30-cal reaching 375 m is what the data buys and no "
+        + "each is its authored audible distance times the decoded "
+        + "1.1 margin, and the level at 50, 120, 200, 300 and 500 m is recorded as a note, since "
+        + "a turret cue reaching 220 m and a 30-cal reaching 165 m is what the data buys and no "
         + "amount of level work moves it")]
     internal static void GunVoiceReach(TestContext ctx)
     {
@@ -58,8 +58,8 @@ internal static class GunVoiceReachSuites
         TextureSet texturesPath = ctx.ChapterTextures(ReachChapter);
         ctx.RequireData(texturesPath, $"{ReachChapter} textures");
 
-        // The whole point of this suite: the reach a player flies with, not the decoded radii.
-        using var shipped = TestContext.AtShippedSoundRadii();
+        // Pinned at scale 1, the default, so a sound.rangeScale in config.json cannot move the numbers.
+        using var authored = TestContext.AtAuthoredSoundRadii();
 
         var turretDefs = TurretDefs.Load(ctx.Zrdr);
         var weapons = WeaponDefs.Load(ctx.Zrdr, null);
@@ -124,7 +124,7 @@ internal static class GunVoiceReachSuites
                 var away = (ears[0] - muzzle).Normalized();
                 ctx.Check(Mathf.IsEqualApprox(voice.Emitter().Cull,
                         turretDef.RangeMax * SoundFalloff.RangeScale * WeaponSoundCue.CullMargin),
-                    $"the ring's {TurretCue} is culled at {voice.Emitter().Cull:0} m, its authored {turretDef.RangeMax:0} m grown by the shipped x{SoundFalloff.RangeScale:0.###} and the decoded {WeaponSoundCue.CullMargin:0.0} margin");
+                    $"the ring's {TurretCue} is culled at {voice.Emitter().Cull:0} m, its authored {turretDef.RangeMax:0} m at x{SoundFalloff.RangeScale:0.###} grown by the decoded {WeaponSoundCue.CullMargin:0.0} margin");
                 TurretVoiceSuites.CheckPlayers(ctx, voice);
 
                 var rows = new List<string>();
@@ -170,7 +170,7 @@ internal static class GunVoiceReachSuites
                 }
                 ctx.Check(Mathf.IsEqualApprox(mount.LoopCull,
                         mountDef.RangeMax * SoundFalloff.RangeScale * WeaponSoundCue.CullMargin),
-                    $"…culled at {mount.LoopCull:0} m, its authored {mountDef.RangeMax:0} m grown by the same two factors");
+                    $"…culled at {mount.LoopCull:0} m, its authored {mountDef.RangeMax:0} m grown by the same margin");
                 ctx.Note($"mount {MountCue} RANGE [{mountDef.RangeMin:0}, {mountDef.RangeMax:0}] at x{SoundFalloff.RangeScale:0.###}, cull {mount.LoopCull:0} m: {string.Join(", ", mountRows)}");
             });
         }
@@ -185,9 +185,8 @@ internal static class GunVoiceReachSuites
         }
     }
 
-    // The distances a shooting enemy is met at. An engagement opens around 800 m and closes inside
-    // 300 m, and the complaint covers that whole span.
-    private static float[] ProbeDistances() => new[] { 200f, EngagementMetres, 500f, 800f, 1000f };
+    // The distances a shooting enemy is met at, from inside every gun cue's shelf to past both culls.
+    private static float[] ProbeDistances() => new[] { 50f, EngagementMetres, 200f, 300f, 500f };
 
     private static string Row(float metres, bool sounding, float gainDb, float lawDb) =>
         sounding

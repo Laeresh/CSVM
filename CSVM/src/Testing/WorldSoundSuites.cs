@@ -21,13 +21,19 @@ internal static class WorldSoundSuites
     // were dropped, since every distance under test sits past the cull from there.
     private static readonly Vector3 FarEar = new(0f, 0f, 20000f);
 
+    // A launch cutscene's engine sound and the dry-dock crane, both without the 3D flag. Synthetic
+    // data has neither, so the suite reads its first flat definition there.
+    private static readonly string[] FlatNames = { "snd_scene1", "snd_mechanicalmove" };
+
     [Suite("world-sound-falloff",
         "a live ambient emitter's level over distance: the pooled AudioStreamPlayer3D carries no "
         + "engine attenuation model and no MaxDistance, Tick sets its volume from the decoded "
         + "RANGE curve at the nearest of several listeners, the level holds at the authored full "
         + "volume through the shelf, falls ten decibels per doubling of the reach past it to thirty "
         + "down at the audible radius, tails from there to the floor over the last tenth, and a "
-        + "one-shot spawned out of range is already at the floor before any frame runs")]
+        + "one-shot spawned out of range is already at the floor before any frame runs, while a "
+        + "definition without the 3D flag holds its full level there and does not pan, as a "
+        + "one-shot and as an emitter")]
     internal static void WorldSoundFalloff(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -110,9 +116,60 @@ internal static class WorldSoundSuites
             int started = sounds.OneShotsStarted;
             sounds.PlayOneShot(name, new Vector3(def.RangeMax * 2f, 0f, 0f), new Random(7));
             ctx.Check(sounds.OneShotsStarted > started, $"a one-shot of '{name}' started");
-            float shotDb = LastOneShot(sounds).VolumeDb;
+            float shotDb = LastPlayer(sounds).VolumeDb;
             ctx.Check(MathF.Abs(SoundFalloff.FloorDb - shotDb) <= DbSlack,
                 $"a one-shot spawned past the cull is silent before any frame runs actual={shotDb:0.00}");
+
+            // The 3D one-shot's distance, so the same reach that silences it is shown not to
+            // touch a flat definition.
+            var far = new Vector3(def.RangeMax * 2f, 0f, 0f);
+            host.GlobalPosition = far;
+            var flats = new List<string>();
+            if (ctx.SyntheticData)
+            {
+                if (defs.Where(kv => IsFlat(sounds, kv.Key, kv.Value)).Select(kv => kv.Key).FirstOrDefault() is { } any)
+                {
+                    flats.Add(any);
+                }
+            }
+            else
+            {
+                foreach (string n in FlatNames)
+                {
+                    bool resolves = defs.TryGetValue(n, out var d) && IsFlat(sounds, n, d);
+                    ctx.Check(resolves, $"'{n}' is a flat definition with a WAV behind it");
+                    if (resolves)
+                    {
+                        flats.Add(n);
+                    }
+                }
+            }
+            ctx.Check(flats.Count > 0, $"a definition without the 3D flag has a WAV behind it");
+            foreach (string flat in flats)
+            {
+                var flatDef = defs[flat];
+                float want = SoundFalloff.VolumeDb(flatDef.Volume);
+                sounds.PlayOneShot(flat, far, new Random(7));
+                var shot = LastPlayer(sounds);
+                var node = sounds.Create(flat);
+                ctx.Check(node != null, $"'{flat}' built an emitter");
+                var emitter = LastPlayer(sounds);
+                if (node != null)
+                {
+                    sounds.Attach(node, host);
+                    sounds.SetActive(node, true);
+                }
+                sounds.Tick();
+                report.AppendLine($"flat {flat} at {far.X:0} m: one-shot {shot.VolumeDb:0.00} dB, emitter {emitter.VolumeDb:0.00} dB, want {want:0.00}");
+                ctx.Check(MathF.Abs(want - shot.VolumeDb) <= DbSlack,
+                    $"a '{flat}' one-shot at {far.X:0} m keeps its full level {want:0.00} dB actual={shot.VolumeDb:0.00}");
+                ctx.Check(MathF.Abs(want - emitter.VolumeDb) <= DbSlack,
+                    $"a '{flat}' emitter at {far.X:0} m keeps its full level {want:0.00} dB actual={emitter.VolumeDb:0.00}");
+                ctx.Check(shot.PanningStrength == 0f && emitter.PanningStrength == 0f,
+                    $"a '{flat}' one-shot and emitter do not pan actual={shot.PanningStrength:0.##}/{emitter.PanningStrength:0.##}");
+            }
+            ctx.Check(player.PanningStrength > 0f,
+                $"the 3D emitter still pans actual={player.PanningStrength:0.##}");
         }
         finally
         {
@@ -128,8 +185,12 @@ internal static class WorldSoundSuites
     private static AudioStreamPlayer3D Player(WorldSounds sounds) =>
         (AudioStreamPlayer3D)sounds.GetChild(0);
 
-    private static AudioStreamPlayer3D LastOneShot(WorldSounds sounds) =>
+    private static AudioStreamPlayer3D LastPlayer(WorldSounds sounds) =>
         (AudioStreamPlayer3D)sounds.GetChild(sounds.GetChildCount() - 1);
+
+    // Not 3D and not a radio line, with a WAV behind it.
+    private static bool IsFlat(WorldSounds sounds, string name, SoundDef def) =>
+        !def.Is3D && !def.Queued && sounds.HasStream(name);
 
     // The first 3D definition with a WAV behind it, rather than a hard-coded name: which
     // definitions resolve is a property of the player's own install.

@@ -6,11 +6,11 @@ using Godot;
 
 namespace CSVM.Launch;
 
-/// <summary>The game's sound held under the pause menu. When the pause halts the clock, every player
-/// sounding under the session holds its place. The mission's score on the process's music channel
-/// holds too, and both resume where they stopped. A network pause is an overlay over a world that
-/// runs on, so its sound runs on too. The menu's own sounds play on <see cref="MenuAudioService"/>,
-/// outside the session, and are never touched.
+/// <summary>The game's sound under the pause menu: when the pause halts the clock, every player
+/// under the session but the mission radio's holds its place. The score on the process's music
+/// channel holds too. The radio plays on, as the original's does. A network pause is an overlay
+/// over a world that runs on, so its sound runs on too. The menu's own sounds play on
+/// <see cref="MenuAudioService"/>, outside the session, and are never touched.
 /// Module entry: docs/architecture/Launch.md on src/Launch/SessionSoundPause.cs.</summary>
 internal sealed partial class SessionSoundPause : Node
 {
@@ -78,7 +78,9 @@ internal sealed partial class SessionSoundPause : Node
         {
             foreach (var node in _session.FindChildren("*", type, recursive: true, owned: false))
             {
-                if (SetPaused(node, true))
+                // ⚠ Never hold the mission radio. Its queue runs on the held clock, so a held voice
+                // would fall silent while its line's time ran out (docs/formats/sounds.md).
+                if (node.GetParent() is not MissionRadio && SetPaused(node, true))
                     _held.Add(node);
             }
         }

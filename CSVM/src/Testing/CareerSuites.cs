@@ -148,6 +148,9 @@ internal static class CareerSuites
     // far over the zero-time reader form.
     private const float MinHookupFilm = 15f;
 
+    // pirate_hook_extend's last arm motion ends 3 s in: rotate_larm3/rotate_rarm3 from 1 s for 2 s.
+    private const float HookExtendSeconds = 3f;
+
     // One of the Pandora's two launch doors open_pzeplaunchdoors swings 110 degrees.
     private const string LaunchDoor = "front_door_left";
 
@@ -2515,6 +2518,12 @@ internal static class CareerSuites
                 && eye.GlobalPosition.DistanceTo(camera.GlobalPosition) < 0.01f && captain.Inert,
             $"the docking is an unskippable film (playing {cutscene?.Playing} '{cutscene?.Anim}', skippable {cutscene?.Skippable}, letterbox rows {cutscene?.FilmRowsShown}), camera1 under the hull {camera != null && hull.IsAncestorOf(camera)} with the pane {(camera == null ? -1f : eye.GlobalPosition.DistanceTo(camera.GlobalPosition)):0.00} m off it, the captain out of flight {captain.Inert}");
         var hook = DockingHook(captain);
+        float atStart = hook == null ? 0f : HookReach(hook);
+
+        // ⚠ Read once the extend has run, never at its start: its arms scale out from 1 s. Until then a
+        // retract the docking stopped holds them collapsed by its RESET_STATE.
+        FlyLive(session, HookExtendSeconds);
+        ctx.Note($"the hook's arm scale {atStart:0.00} as the docking starts, {(hook == null ? 0f : HookReach(hook)):0.00} {HookExtendSeconds:0} s in");
         ctx.Check(hook != null && hook.IsVisibleInTree() && HookReach(hook) > 1f,
             $"the captain's docking hook {hook?.Name.ToString() ?? "(none found)"} is out on the crane (shown {hook?.IsVisibleInTree()}, arm scale {(hook == null ? 0f : HookReach(hook)):0.00})");
         if (Photograph(ctx, session, eye.GlobalTransform, eye.Fov) is { } image)

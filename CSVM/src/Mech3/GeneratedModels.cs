@@ -582,11 +582,12 @@ public sealed partial class GeneratedModels : Node
             ["health"] = spec.Health,
             ["local_nodes_only"] = true,
             ["reset_state"] = new Dictionary<string, object?> { ["events"] = new List<object?> { Active(HealthyName, true), Active(DestroyedName, false) } },
+            // The extraction's layout: the damage record first in `sequences`, the array's last in `unknown_seq`.
             ["sequences"] = new List<object?>
             {
                 new Dictionary<string, object?> { ["name"] = "DAMAGE_SEQUENCE", ["seq_state"] = "Initial", ["events"] = damage },
-                new Dictionary<string, object?> { ["name"] = "destroy_" + model, ["seq_state"] = "Initial", ["events"] = death },
             },
+            ["unknown_seq"] = new Dictionary<string, object?> { ["name"] = "destroy_" + model, ["seq_state"] = "Initial", ["events"] = death },
         };
         return AnimDefinition.Parse(new AnimData(def), "generated:" + model);
     }

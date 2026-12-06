@@ -72,7 +72,7 @@
     {
       "name": "viewer-bhawk",
       "frame": 30,
-      "hash": "5a6553646e9e62b970ed1c1957e7c912",
+      "hash": "cb9b1289cd47160b442f1af020ab86e4",
       "exercises": "one aircraft built and painted: PlaneBuilder with the cockpit interior subtree the viewer lab builds, the default Fortune Hunters livery and decals, the orbit camera's framing, the launcher-default light; static by construction, 0 px at 30 vs 360.",
       "release": true,
       "args": ["--viewer", "--plane=player_bhawk", "--det", "--mute"]
@@ -95,7 +95,7 @@
     {
       "name": "c1-cockpit",
       "frame": 120,
-      "hash": "87a90d9fe18f5bac433648fa792c7f18",
+      "hash": "30f365309a6463ff2099ed4e06c0ccac",
       "exercises": "Held pitch-and-roll flight from the pilot's seat: the cockpit1 interior in its own SubViewport world, its needles, drum, horizon glass, belt lights and readouts blended in gamma space, canopy and gunsight over world-lit C1; frame-sensitive 43.35 %.",
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute"]
     },
@@ -195,7 +195,7 @@
     {
       "name": "c1-cockpit-enhanced",
       "frame": 120,
-      "hash": "1c1f93c5dbc99d5ff4755351935abe72",
+      "hash": "cac657d754106f2ad36cb6618bb13e7d",
       "exercises": "Enhanced graphics from the pilot's seat in held pitch-and-roll flight: the shaded cockpit1 interior in its transparent pass with MSAA and no TAA, over the enhanced C1 world with TAA; frame-sensitive 41.10 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute", "--graphics=enhanced"]

@@ -38,6 +38,34 @@ public class SweepCadenceTests
         Assert.Equal(new Vector3(9f, 0f, 0f), fromReset); // a respawn forgets the carried motion
     }
 
+    /// <summary>An entity grace holds the origin where the ram left the airframe. So the first sweep
+    /// after it spans the whole graced fall, and a dive through the sea at y = 0 is struck then.
+    /// The control: an unheld grace sweeps from under the water and strikes nothing.</summary>
+    [Fact]
+    public void AGraceHoldsTheOriginSoTheFirstSweepAfterItSpansTheFall()
+    {
+        var held = new SweepCadence();
+        var unheld = new SweepCadence();
+        held.Hold(new Vector3(0f, 20f, 0f));
+
+        for (int i = 0; i < 6; i++)
+        {
+            var entering = new Vector3(0f, 20f - (10f * i), 0f);   // 20, 10, 0, -10, -20, -30
+            Assert.False(held.Advance(entering, out _, suppressed: true));
+            Assert.False(unheld.Advance(entering, out _, suppressed: true));
+        }
+
+        Assert.True(held.Advance(new Vector3(0f, -40f, 0f), out var from));
+        Assert.Equal(new Vector3(0f, 20f, 0f), from);
+        Assert.True(unheld.Advance(new Vector3(0f, -40f, 0f), out var unheldFrom));
+        Assert.Equal(new Vector3(0f, -30f, 0f), unheldFrom);
+
+        // Spent once: the sweep after it carries only the skipped step again.
+        Assert.False(held.Advance(new Vector3(0f, -60f, 0f), out _));
+        Assert.True(held.Advance(new Vector3(0f, -70f, 0f), out var next));
+        Assert.Equal(new Vector3(0f, -60f, 0f), next);
+    }
+
     /// <summary>The sequence from the controls: a shallow graze, then the pilot turns back into
     /// the same wall at a steeper angle. Both contacts spend the pair, so the hull walks
     /// 80 → 60 → 40 on the install's 50 floor rather than stopping after the first.</summary>

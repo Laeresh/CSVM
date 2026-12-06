@@ -48,8 +48,9 @@ public struct RankedTargetCandidate
     /// class priority at all.</summary>
     public bool IsAircraft;
 
-    /// <summary>Whether this candidate came from the turret or the structure pool, the two classes
-    /// the aircraft-first preference suppresses while an aircraft ranks. A surface hull is a
+    /// <summary>Whether this candidate came from the turret or the structure pool. The aircraft-first
+    /// preference suppresses both while an aircraft ranks, except a candidate whose objective term
+    /// attracts (<see cref="AiTargetRanking.WithdrawnByAircraftFirst"/>). A surface hull is a
     /// vehicle candidate and carries neither this nor <see cref="IsAircraft"/>.</summary>
     public bool IsStructureClass;
 
@@ -224,7 +225,7 @@ public static class AiTargetRanking
         TargetScore scoreAny = default, scoreFree = default;
         for (int i = 0; i < candidates.Count; i++)
         {
-            if (dropStructures && candidates[i].IsStructureClass)
+            if (dropStructures && WithdrawnByAircraftFirst(candidates[i]))
                 continue;
             var s = Score(ownPos, ownForward, attackRange, scorer, candidates[i], playersPreferred);
             if (s.Rank >= NotRanked)
@@ -259,8 +260,15 @@ public static class AiTargetRanking
     /// turret or structure target away at once rather than at the hold's end.</summary>
     public static bool KeepsStandingTarget(Vector3 ownPos, Vector3 ownForward, float attackRange,
         AiScorer scorer, bool aircraftWithdraws, in RankedTargetCandidate standing) =>
-        !(aircraftWithdraws && standing.IsStructureClass)
+        !(aircraftWithdraws && WithdrawnByAircraftFirst(standing))
         && Score(ownPos, ownForward, attackRange, scorer, standing).Rank < NotRanked;
+
+    /// <summary>Whether the aircraft-first preference withdraws this candidate: a turret or
+    /// structure whose objective term does not pull it. One a roster's own <c>rating_biases</c>
+    /// attracts (a negative term) keeps its decoded ranked place. Decode and reason:
+    /// docs/org/aiPilot.md "What CSVM ports of this".</summary>
+    public static bool WithdrawnByAircraftFirst(in RankedTargetCandidate c) =>
+        c.IsStructureClass && c.ObjectiveBias >= 0f;
 
     /// <summary>The objectiveBias term for a named candidate, from the FIRST matching
     /// <c>rating_biases</c> entry; 0 with no list or no match. The ends saturate rather than scale:

@@ -54,8 +54,9 @@ So the table is never sparse. Every id the weapon says nothing about answers `de
 ⚠ **Naming an id and binding nothing on it is the opposite case and stays empty.** The block is
 found, so it is parsed rather than copied over, and it yields a row with no bindings, which plays
 nothing. Only the miss arm copies. In the shipped data this separates `dirt`(13), which no weapon
-names at all, from the guns' own `player`(6) blocks, whose `ANIMATION`/`EFFECT`/`SOUND` slots are
-authored empty, and from `enemy`(7), whose value is null on 28 entries. A reader that collapses
+names at all, from the `player`(6) blocks of `wep_00`, `wep_01` and `wep_02`, whose
+`ANIMATION`/`EFFECT`/`SOUND` slots are authored empty, and from `enemy`(7), whose value is null on
+28 entries. A reader that collapses
 "named and empty" into "absent" gets one of the two cases wrong whichever way it collapses them,
 which is why `WeaponDefs.ParseImpact` tracks presence apart from what parsed.
 
@@ -197,5 +198,33 @@ paints the `WriteTextureSetMap pock1.tif` decal only into materials carrying the
 `default`/`water`/`buildings`, so `player`(6) is unnamed for them too, and a struck aircraft reads
 as `player`(6). Both ids copy `default`, and `wep_06`'s `default` row is
 `SURFACE_ANIMATION he_ground_effect` + `SOUND snd_missile_explode`. A rocket therefore throws its
-full ground burst on a dirt tile and on another plane, from one arm. A 30 cal round on that same
-plane draws nothing, because the guns name `player` and leave it empty.
+full ground burst on a dirt tile and on another plane, from one arm.
+
+The guns' `player` blocks are not alike. `wep_00`, `wep_01` and `wep_02` leave every slot empty, so
+a round from them on a plane draws and sounds nothing of its own; `wep_03` binds only
+`SURFACE_ANIMATION random_gun_impact`; and every other `CANNON` weapon (`wep_23`, `wep_29`, `wep_30`
+to `wep_73`, `wep_130` to `wep_170`) binds its caliber's `*_gunhit` and `SOUND bullet_hit_sg`. Of the
+non-gun rows, `wep_04` and `wep_13` leave `player`'s `SOUND` null.
+
+## What one gun round on the player's own aeroplane sounds
+
+Two cues, from one call. `FUN_005ac7a0` runs the damage path `FUN_005abcf0` at `0x005ac80f`, whose
+struck-object handler is the vehicle's (`FUN_004b9770`, reached through `struck + 0xbc`), and that
+calls the damage routine `FUN_004b9bc0` at `0x004b9ac1`. For a `CANNON` round on the player's own
+vehicle it plays `warning_shot_sound` (`0x004b9ea9`, the shield absorbed the round) or
+`bullet_hit_sound` (`0x004b9ec9`), flat ([weaponFire.md](weaponFire.md), "The incoming-fire cues").
+Back in the performer, `FUN_005ad100` at `0x005ac91f` then plays the row's `SOUND` positionally at
+the hit point, gated only on the hook mask's bit 1, which no gun's hook sets. So the original plays
+the row's sound and one of the two incoming-fire cues on every such round. Where the row is
+`player`(6) on a gun that binds `bullet_hit_sg` there, that is two draws from the same group on one
+frame. CSVM does the same: `ProjectilePool.Apply` plays the row once, and
+`FlightController`'s projectile-hit path plays the cue through `FlightAudio`.
+
+⚠ **Which row a struck aircraft reads is not settled.** The index is the struck material's `soil`
+dword (`material + 0x20`), and every one of the 954 materials in the extracted `planes` archive
+carries `Default`(0). The only writer of that dword found is the setter `FUN_0055b0a0`, called by the
+quick-sand init (`FUN_004e5590`, ids 3 and 0) and by an anim-script command that parses a
+`soil_<name>` string (`FUN_004c56c0`); no extracted file contains `soil_`. If nothing else writes it,
+a gun round on an aircraft reads `default`, not `player`, and the second cue is the gun's ground hit
+sound rather than a second ricochet. CSVM's `ProjectilePool.SurfaceIdOf` answers `player` for an
+aircraft.

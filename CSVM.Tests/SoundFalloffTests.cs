@@ -118,12 +118,12 @@ public sealed class SoundFalloffTests
             foreach (float bad in new[] { 0f, -2f, float.NaN, float.PositiveInfinity })
             {
                 SoundFalloff.SetRangeScale(bad);
-                Assert.Equal(SoundFalloff.ShippedRangeScale, SoundFalloff.RangeScale);
+                Assert.Equal(SoundFalloff.DefaultRangeScale, SoundFalloff.RangeScale);
             }
         }
         finally
         {
-            SoundFalloff.SetRangeScale(SoundFalloff.ShippedRangeScale);
+            SoundFalloff.SetRangeScale(SoundFalloff.DefaultRangeScale);
         }
     }
 

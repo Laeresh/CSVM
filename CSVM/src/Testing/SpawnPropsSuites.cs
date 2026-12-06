@@ -149,6 +149,11 @@ internal static class SpawnPropsSuites
         ctx.Check(sounding > 0, $"{rig.Name}: the rig still loads a definition that sounds {PropStartSound}, so the check is not empty");
     }
 
+    // Whether a named node under the aeroplane is on screen: visible, and not faded to nothing. An
+    // unfaded subtree reads -1 and counts as solid.
+    internal static bool Shown(FlightController rig, string node) =>
+        FindNamed(rig.PlaneModel!, node) is { Visible: true } found && Alpha(found) is < 0f or > 0.01f;
+
     // One AI aircraft through the roster, high over the stage and holding its course.
     private static FlightController? SpawnAi(FlightRoster roster, string plane, string? aiDef, Vector3 at)
     {
@@ -157,11 +162,6 @@ internal static class SpawnPropsSuites
             AiDef: aiDef));
         return roster.AiAircraft.Count > before ? roster.AiAircraft[^1] : null;
     }
-
-    // Whether a named node under the aeroplane is on screen: visible, and not faded to nothing. An
-    // unfaded subtree reads -1 and counts as solid.
-    private static bool Shown(FlightController rig, string node) =>
-        FindNamed(rig.PlaneModel!, node) is { Visible: true } found && Alpha(found) is < 0f or > 0.01f;
 
     private static Node3D? FindNamed(Node root, string name)
     {

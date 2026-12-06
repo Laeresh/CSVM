@@ -696,8 +696,8 @@ the eye (the Warhawk's 7.9), inside a tub 22-39 units wide. At 0.04 m per unit t
 0.22-0.36 m, but the panel sits only 0.42-0.51 m away (the Warhawk's 0.32 m) and the tub is 0.9-1.6 m wide: depth is
 compressed and width is stretched, which is what an 80° flat view wants. Ten interiors (all but the
 Warhawk) also carry a flat head-and-shoulders plate 0.16-1.8 units behind the eye. These distances
-are from the interior's origin, where the flat view's eye sits; from the original's eye (below) the
-dials sit 10.6-12.4 units away on every airframe, the Warhawk's 11.9.
+are from the interior's origin. From the original's eye (below), where both views sit, the dials
+sit 10.6-12.4 units away on every airframe, the Warhawk's 11.9.
 
 ### Where the eye sits in the interior
 
@@ -719,12 +719,17 @@ The Kestrel's and Peacemaker's pilots really sit off the aircraft's centreline: 
 marker is on the right boom, the open seat with the rear turret behind it. So the outside eye is
 faithful, and only the eye inside the interior moved.
 
-The flat view draws the interior from its origin, mounted at the −4.70° head-pitch tilt, which
-brings the sight to within about a degree of the guns on the 0.75-unit airframes and leaves it
-8.7° and 10.3° to the side on the Kestrel and the Peacemaker. The stereo interior takes the
-original's eye: `PlaneBuilder.StereoMount` mounts it untilted with the marker's numbers on the
-marker, and `PlaneBuilder.InteriorEye` hands that point to `XrCockpit` and the collimated reticle.
-Head-look is not applied to either mount.
+Both views take the original's eye: `PlaneBuilder.InteriorMount` mounts the interior untilted with
+the marker's numbers on the marker, and `PlaneBuilder.InteriorEye` hands that point to the flat
+cockpit pass (`CockpitOverlay`), `XrCockpit` and the collimated reticle. The camera carries the
+−4.70° head-pitch offset and the interior does not, as in the original, so the sight glass and the
+gun pipper both sit on the nose axis. `InteriorEyeTests` pins that on all eleven airframes. Head-look
+is not applied to the mount.
+
+⚠ The interior's origin is not an eye. Drawn from it, the sight sits 2.90° to 15.67° high and up
+to 10.25° to the side. Tilting the mount by the −4.70° head-pitch offset does not repair it: that
+leaves the gun pipper 0.60° (about 6 px at 720p) off the sight ring on the best airframes and the
+sideways offsets untouched.
 
 ### The passenger seat
 
@@ -988,8 +993,3 @@ interior's other blended surfaces.
 - **What reads `instruments.zrd`.** Its seven gauge positions (z −17.5, x ±9) are not where the
   built `cockpit1` meshes put the same assemblies (z ≈ −10.6, x ±5.0), and no uniform scale maps one
   onto the other. The port reads the meshes.
-- **The flat view's tilted interior mount overshoots by 0.60°.** It leaves the gun pipper about 6 px
-  above the sight ring's crosshair at 720p where the original has them coincident. The cause is the
-  flat eye at the interior's origin rather than at the marker ("Where the eye sits in the
-  interior"), which also leaves the Kestrel's and Peacemaker's flat sights 8.7° and 10.3° to the
-  side. The flat view has not taken the stereo interior's eye.

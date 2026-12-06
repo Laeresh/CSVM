@@ -975,7 +975,7 @@ internal static class ModPlaneSuites
         {
             var interior = builder.CockpitInterior;
             ctx.Check(interior != null && Near(builder.CockpitCameraOffset, parentEye)
-                    && interior.Transform.IsEqualApprox(PlaneBuilder.FlatMount(builder.CockpitCameraOffset)),
+                    && interior.Transform.IsEqualApprox(PlaneBuilder.InteriorMount(builder.CockpitCameraOffset)),
                 $"{id}: an interior is mounted at the mod's cockpit_camera {builder.CockpitCameraOffset}");
             var drawn = interior == null ? new List<MeshInstance3D>() : Meshes(interior, null).ToList();
             int own = drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta));

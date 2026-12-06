@@ -9,8 +9,8 @@ namespace CSVM.Session.Objectives;
 /// zone from its own vertical span against the cloud band's midpoint
 /// (<see cref="WeatherState.ObjectZone"/>). Its meshes then move onto that zone's visual layer, so
 /// a camera whose <see cref="CSVM.Mech3.ZoneGate"/> state sits on the band's far side does not
-/// draw it. Aircraft, zeppelins and whatever effect meshes hang under them come through here. The
-/// authored world is stamped once by <c>SceneBuilder</c> off its gamez <c>zone_id</c> instead.
+/// draw it. Aircraft, zeppelins, staged props and whatever effect meshes hang under them come
+/// through here. The authored world is stamped once by <c>SceneBuilder</c> off its gamez <c>zone_id</c> instead.
 /// Owned and ticked by <see cref="World.WeatherRig"/>; decode:
 /// docs/formats/weather/atmosphere.md.</summary>
 public sealed class ObjectZoneGate

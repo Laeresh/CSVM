@@ -631,7 +631,7 @@ internal static class HdModelSwapSuites
         {
             var a = plain.CockpitInterior!;
             var b = scaled.CockpitInterior!;
-            ctx.Check(b.Transform.IsEqualApprox(PlaneBuilder.StereoMount(scaled.CockpitCameraOffset, PlaneBuilder.InteriorScale * factor))
+            ctx.Check(b.Transform.IsEqualApprox(PlaneBuilder.InteriorMount(scaled.CockpitCameraOffset, PlaneBuilder.InteriorScale * factor))
                     && scaled.ReplacedPlateTriangles == plain.ReplacedPlateTriangles && plain.ReplacedPlateTriangles > 0,
                 $"scaled: the round trip with the table mounts at {factor} times InteriorScale and cuts its plate the same");
             var glassA = a.GetNodeOrNull<Node3D>(CockpitTransplant.GlassName);

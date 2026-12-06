@@ -116,7 +116,8 @@ public sealed class PlaneStats
 
     /// <summary>The def chain's own <c>mode</c> key ("jet", "wingman", "ship"), nearest wins: the AI
     /// chain on an AI load, the player chain otherwise. It is the vehicle class the original stores
-    /// at <c>obj+0x67c</c>, and the only consumer here is <see cref="WithAiSpawnJitter"/>'s gate.
+    /// at <c>obj+0x67c</c>; <see cref="WithAiSpawnJitter"/>'s gate and the contact sweep's aeroplane
+    /// test read it.
     /// Null where no def in the chain authors one.</summary>
     public string? VehicleMode;
 
@@ -184,11 +185,9 @@ public sealed class PlaneStats
     public float AiStructBias;
 
     // rudder_tol: how much horizontal aim error justifies banking rather than ruddering
-    // (docs/org/aiControlLaw.md). ⚠ A HIGHER value means MORE rudder, not less, clearing the
-    // threshold is what selects the bank branch. At the 0.2 default any target ahead is banked
-    // toward and the rudder is reserved for targets nearly dead astern; `autogyro` and `balmoral`
-    // author 1.0, the ceiling the compared quantity can never exceed, which puts a lateral-dominant
-    // error on the rudder even dead ahead. Only `balmoral` reaches this law (the autogyro is class 1).
+    // (docs/org/aiControlLaw.md). ⚠ A HIGHER value means MORE rudder, not less. Clearing the
+    // threshold is what selects the bank branch. The `autogyro` and `balmoral` author 1.0, the
+    // ceiling, which puts a lateral-dominant error on the rudder even dead ahead. Both fly the law.
     public float RudderTol = 0.2f;
 
     // is_autogyro: the authored bare flag, the vehicle record's byte +0x21c. It reaches no torque,
@@ -363,6 +362,12 @@ public sealed class PlaneStats
     /// <summary>The plane's damageable sections ('destroyable_parts', nearest def in
     /// the kind_of chain). Empty when the def has none (damage model disabled).</summary>
     public List<DestroyablePart> DestroyableParts = new();
+
+    /// <summary>The zones the airframe's <c>r*</c> remote-player def flags <c>engine</c> (the tail
+    /// on every shipped one), or null with no such def. The original builds a remote player's plane
+    /// from that def (docs/org/vehicleDamage.md, "A remote player's aircraft"). A remote copy's
+    /// damaged-engine loop gates on these zones.</summary>
+    public IReadOnlyCollection<string>? RemoteEngineZones;
 
     /// <summary>The def-authored whole-vehicle pair ('armor'/'health', nearest def in the
     /// damage chain), the AI base defs carry one (docs/formats/vehicle.md, fighters
@@ -941,6 +946,20 @@ public sealed class PlaneStats
                 stats.DestroyableParts.Add(part);
             }
             break;
+        }
+
+        // pdevastator -> rdevastator: the original's plane table pairs the two on one row.
+        if (!forAi && found.StartsWith("p", StringComparison.OrdinalIgnoreCase)
+            && defs.TryGetValue("r" + found[1..], out var remoteDef) && remoteDef.List("destroyable_parts") is { } remoteParts)
+        {
+            var zones = new List<string>();
+            foreach (var item in remoteParts)
+            {
+                if (item is List<object?> { Count: > 0 } p && p[0] is string zone && p.Contains("engine"))
+                    zones.Add(zone);
+            }
+
+            stats.RemoteEngineZones = zones;
         }
 
         // stock engine power factor: 'engine' prop → engines.json row [id, name, power]

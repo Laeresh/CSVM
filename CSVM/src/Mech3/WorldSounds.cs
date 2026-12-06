@@ -40,6 +40,11 @@ public sealed partial class WorldSounds : Node3D
     /// reads this to find the channel rather than being handed a second reference.</summary>
     public MissionRadio? Radio;
 
+    /// <summary>Remake-only, Enhanced Sound alone: the Spruce Goose's engine emitter plays the
+    /// shipped <c>snd_spruce_loop</c> in place of the zeppelin engine its data names. The original
+    /// never binds that loop (docs/formats/sounds.md).</summary>
+    internal const string GooseHost = "sprucegoose", GooseAuthored = "snd_zepengine", GooseLoop = "snd_spruce_loop";
+
     private const float OneShotGrace = 0.5f; // s before a non-playing one-shot is swept
     // A StringName, read every frame per emitter: a string literal here would convert per call.
     private static readonly StringName PlayedMeta = "csky_played";
@@ -53,6 +58,10 @@ public sealed partial class WorldSounds : Node3D
     // swept in Tick once they stop. The grace lets Play() take effect before a not-yet-playing one
     // is mistaken for finished. FlushOneShots frees them for a harness that pumps no frames.
     private readonly List<OneShot> _oneShots = new();
+
+    // Read once, like every stream this world holds from its build: a mid-flight mode switch
+    // reaches the emitters from the next flight.
+    private readonly bool _enhanced = SoundModeSetting.EnhancedOn;
 
     private float _logClock;
     private Func<IReadOnlyList<Vector3>>? _listeners;
@@ -135,6 +144,10 @@ public sealed partial class WorldSounds : Node3D
                 continue;
             }
             decoded += PrewarmOne(name);
+            if (_enhanced && name.Equals(GooseAuthored, StringComparison.OrdinalIgnoreCase))
+            {
+                decoded += PrewarmOne(GooseLoop);
+            }
         }
         return decoded;
     }
@@ -196,6 +209,7 @@ public sealed partial class WorldSounds : Node3D
             VolumeDb = SoundFalloff.VolumeDb(def.Volume),
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
             Bus = AudioBuses.Effects,
+            PanningStrength = def.Is3D ? 1f : 0f,
         };
         AddChild(player);
         var emitter = new Emitter
@@ -203,6 +217,7 @@ public sealed partial class WorldSounds : Node3D
             Name = name,
             Player = player,
             Looped = def.Looped,
+            Positional = def.Is3D,
             RangeMin = def.RangeMin,
             RangeMax = def.RangeMax,
             Volume = def.Volume,
@@ -228,6 +243,22 @@ public sealed partial class WorldSounds : Node3D
             return;
         e.Host = host;
         e.Offset = offset;
+        if (_enhanced && e.Name.Equals(GooseAuthored, StringComparison.OrdinalIgnoreCase)
+            && IsUnder(host, GooseHost) && _defs.TryGetValue(GooseLoop, out var def)
+            && StreamFor(GooseLoop) is { } stream)
+        {
+            // The loop's own definition whole, RANGE and VOLUME, at the zeppelin emitter's place.
+            e.Player.Stop();
+            e.Player.Stream = stream;
+            e.Player.VolumeDb = SoundFalloff.VolumeDb(def.Volume);
+            e.Player.PanningStrength = def.Is3D ? 1f : 0f;
+            e.Name = GooseLoop;
+            e.Looped = def.Looped;
+            e.Positional = def.Is3D;
+            e.RangeMin = def.RangeMin;
+            e.RangeMax = def.RangeMax;
+            e.Volume = def.Volume;
+        }
     }
 
     /// <summary>Switches an emitter on or off, the reader's <c>OBJECT_ACTIVE_STATE</c> or the
@@ -304,7 +335,7 @@ public sealed partial class WorldSounds : Node3D
                 _oneShots.RemoveAt(i);
                 continue;
             }
-            ApplyFalloff(shot.Player, ears, shot.RangeMin, shot.RangeMax, shot.Volume);
+            ApplyFalloff(shot.Player, ears, shot.Positional, shot.RangeMin, shot.RangeMax, shot.Volume);
         }
 
         for (int i = _emitters.Count - 1; i >= 0; i--)
@@ -335,7 +366,7 @@ public sealed partial class WorldSounds : Node3D
                 continue;
             }
             e.Player.GlobalPosition = pos;
-            ApplyFalloff(e.Player, ears, e.RangeMin, e.RangeMax, e.Volume);
+            ApplyFalloff(e.Player, ears, e.Positional, e.RangeMin, e.RangeMax, e.Volume);
             // A LOOPED stream is marked as a forward loop by SoundArchive, so one Play() runs
             // forever; the one non-looping SOUND_NODE name in the data (snd_freighter) fires once
             // and is deliberately not restarted here.
@@ -348,13 +379,41 @@ public sealed partial class WorldSounds : Node3D
         LogOnce(ears);
     }
 
+    // Whether the node or one of its ancestors carries the gamez name, read the way LogOnce reads it.
+    internal static bool IsUnder(Node? node, string gamezName)
+    {
+        for (; node != null; node = node.GetParent())
+        {
+            string name = node.HasMeta("cs_name") ? node.GetMeta("cs_name").AsString() : node.Name.ToString();
+            if (name.Equals(gamezName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The definition each live emitter plays, with its host, one entry per emitter, for
+    /// a suite that asks which sound an object's emitter resolved to.</summary>
+    internal IEnumerable<(string Name, Node3D? Host, float RangeMax)> EmitterSounds()
+    {
+        foreach (var e in _emitters)
+        {
+            yield return (e.Name, e.Host, e.RangeMax);
+        }
+    }
+
+    /// <summary>Whether any emitter of a definition name is switched on, for a suite.</summary>
+    internal bool AnyActive(string name) => _emitters.Exists(e => e.Name == name && e.Active);
+
     // Drives one player's level off the decoded curve (SoundFalloff), measured to the nearest
     // listener because that is the pane whose volume wins the mix. A caller that supplied no
-    // listeners leaves the player at its authored level rather than guessing a distance.
+    // listeners leaves the player at its authored level rather than guessing a distance. So does a
+    // definition without the 3D flag, which has no distance model and no pan (docs/formats/sounds.md).
     private static void ApplyFalloff(AudioStreamPlayer3D player, IReadOnlyList<Vector3>? ears,
-        float rangeMin, float rangeMax, float volume)
+        bool positional, float rangeMin, float rangeMax, float volume)
     {
-        if (ears == null || ears.Count == 0 || !IsInstanceValid(player))
+        if (!positional || ears == null || ears.Count == 0 || !IsInstanceValid(player))
         {
             return;
         }
@@ -421,6 +480,7 @@ public sealed partial class WorldSounds : Node3D
             AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
             Bus = AudioBuses.Effects,
             PitchScale = rate,
+            PanningStrength = def.Is3D ? 1f : 0f,
         };
         AddChild(player);
         player.GlobalPosition = worldPos;
@@ -428,12 +488,13 @@ public sealed partial class WorldSounds : Node3D
         var shot = new OneShot
         {
             Player = player,
+            Positional = def.Is3D,
             RangeMin = def.RangeMin,
             RangeMax = def.RangeMax,
             Volume = def.Volume,
         };
         // Set here as well as in Tick: a short cue can finish before the next frame's pass.
-        ApplyFalloff(player, _listeners?.Invoke(), shot.RangeMin, shot.RangeMax, shot.Volume);
+        ApplyFalloff(player, _listeners?.Invoke(), shot.Positional, shot.RangeMin, shot.RangeMax, shot.Volume);
         _oneShots.Add(shot);
         player.Play(LateBy > 0f ? LateBy * rate : 0f);
         OneShotsStarted++;
@@ -485,6 +546,7 @@ public sealed partial class WorldSounds : Node3D
     {
         public AudioStreamPlayer3D Player = null!;
         public float Age;
+        public bool Positional;   // the 3D flag: without it no distance term applies
         public float RangeMin;    // RANGE's full-volume distance, m
         public float RangeMax;    // RANGE's audible distance, m
         public float Volume;      // VOLUME's linear gain
@@ -499,6 +561,7 @@ public sealed partial class WorldSounds : Node3D
         public Vector3 Offset;    // in the host's own frame
         public bool Active;       // OBJECT_ACTIVE_STATE / the compiled event's active_state
         public bool Looped;
+        public bool Positional;   // the 3D flag: without it no distance term applies
         public float RangeMin;    // RANGE's full-volume distance, m
         public float RangeMax;    // RANGE's audible distance, m
         public float Volume;      // VOLUME's linear gain

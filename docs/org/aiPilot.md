@@ -364,6 +364,42 @@ Its writers are the constructor's zero (`FUN_004aff80`, `0x004b00ee`), the def c
 `0x0046587f` write, raise-only). **No script command writes it**: `SET_AI_ATTACK_RADIUS` has no
 activation counterpart anywhere in the image.
 
+### The awake test
+
+`FUN_004897c0`'s second vehicle walk computes the awake byte `+0x944` for every vehicle whose dead
+byte `+0x91d` is clear or whose wreck flag `+0x91f` is set, and that is not the player and has
+`+0xf8` clear. The player is awake outright; a `+0xf8` vehicle is awake and takes `FUN_00470210`
+alone. For the rest, with `d` the player's position (`DAT_0071c298 + 0x204`) minus the vehicle's:
+
+| Disjunct | Where | What it is | CSVM |
+|---|---|---|---|
+| `+0x91f` set | `0x004899d6` | the wreck is falling | the crash branch of `FlightController.SimStep` runs ahead of the gate |
+| `+0x354` set forces sleep | `0x004899e0` | the cutscene AI park (`FUN_0041f250`) | `Inert` with `Parked`, which takes no step at all |
+| `+0xcc` set | `0x004899ea` | the scripted-path flag | `Held`, the generator run and the roster path follower |
+| `+0x2f4 == 2` | `0x004899f4` | the goal-net task | none: no shipped net carries a goal node |
+| `+0x2fc` live | `0x004899fd`-`0x00489a0e` | `primary_target`, its vtable `+0x14` (`0x004a5a70` for a vehicle) reading its dead byte | the escort's `Leader` while in play, else a named `PrimaryTargetName` |
+| `+0x324` set | `0x00489a10` | the roster block's activation flag (`FUN_0047c210`, `0x0047c867`, off block `+0x54`) | none: every shipped block leaves the slot `0.0` |
+| the cylinder | `0x00489a28`–`0x00489a48` | `d.x² + d.z² <= +0x318` and `+0x31c <= d.y <= +0x320` | `ActivationRange`, carried and not read |
+
+The floor (`FUN_00476250`, `0x004763f4`–`0x00476445`) raises `+0x318` to `r²` and the band to `-r`
+and `+r` for `r = min_ai_active_dist`; the `DEDG` widening writes `9000²` and `±9000` the same way.
+So the band is the radius above and below wherever a shipped writer sets it.
+
+An awake vehicle takes, in order, the obstacle probe `FUN_0041f810` (states below 4), the AI update
+`FUN_0041c270`, the physics (`FUN_00489ea0`, or `FUN_00490590` in state 5), the per-weapon tick
+`FUN_004b7670`, `FUN_004b6820` and the engine-sound update `FUN_004b18a0`. An asleep one takes none
+of them and its scene node is not moved, so it hangs where it stopped, drawn. Its dead byte is
+untouched, so `DEDG` and `TRAVELERS` count it and rounds still reach it. The target candidate list
+`TargetVehicle` admits only awake vehicles (`0x004a5b20`), so no AI picks a sleeper. On the edge
+into sleep the walk releases the selected target `+0x948` and both engine-sound slots
+(`FUN_004b14e0(0)` and `(1)`, `0x00489b57`-`0x00489b7f`); on the edge back it re-arms the dwell
+`+0x300` to the clock plus `rand()/32767 × +0x308` (`0x00489b31`-`0x00489b4f`).
+
+⚠ **CSVM does not port the gate: every AI aircraft is simulated at any distance.** The awake test
+is the original's way of saving CPU, and the remake keeps full simulation by design, so a
+left-behind aircraft keeps flying and fighting. The CSVM column names where each wake condition
+lives, for a reader comparing the two.
+
 ⚠ **So a `DEDG` widening never reaches acquisition.** Both volumes ship at 2,000 m and the widening
 raises the activation triple alone ([../formats/objectives.md](../formats/objectives.md)), so a
 watched group is SIMULATED out to 9,000 m while every member still admits candidates only inside
@@ -679,7 +715,15 @@ a human-flown plane is the exception: it keeps both classes at a weight of 1.25
 ([`targeting.md`](targeting.md)), so a player's rear gunner still shoots an objective in a dogfight. The same preference
 runs inside the hold through `AiTargetRanking.KeepsStandingTarget`, so an enemy aeroplane coming
 into reach takes an ally off a camp building at once rather than at the hold's end. A hull is neither
-class and keeps its ranked place. `--ai-targeting=decoded` puts the single running minimum back and
+class and keeps its ranked place. So does a turret or structure whose `rating_biases` term attracts,
+that is, an objective bias below zero after the turret's flat `+37.5`
+(`AiTargetRanking.WithdrawnByAircraftFirst`): the preference answers what an ally does with no
+authored intent, and a roster that names a structure with a positive weight has authored one. Every
+such entry in the install is on team 2 and names a zeppelin or its engines (`piratezep`,
+`cargozep*`, `workersvoyagezep`, `g_engine*`), so the allies the preference was chosen for are
+untouched, while CM19's Warhawks (`["piratezep", 0.8]`, −600 rank units on every Pandora gun and
+engine through the parent walk) rank the Pandora against the player on the decoded arithmetic
+instead of dropping it whenever any aeroplane is in reach. `--ai-targeting=decoded` puts the single running minimum back and
 the bare decoded hold with it, and the order is then the two biases' alone.
 `Flight/Ai/SurfaceGunner` never takes the preference, since it
 drops non-aircraft candidates anyway.

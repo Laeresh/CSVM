@@ -24,6 +24,9 @@ namespace CSVM.Testing;
 /// combat voice, and the inert state they wait in.</summary>
 internal static class AiSuites
 {
+    /// <summary>The step every suite pumps the mission radio by.</summary>
+    internal const float RadioStep = 0.1f;
+
     // The margin the sound manager leaves over a definition's audible distance before it silences
     // the voice (docs/formats/sounds.md). Held here as the decode's own figure rather than read
     // off WeaponSoundCue. A build that culls an aircraft's gun loop at the RANGE pair then fails.
@@ -3937,12 +3940,12 @@ internal static class AiSuites
     internal static float FlatDb(IReadOnlyDictionary<string, SoundDef> defs, string name) =>
         Mathf.LinearToDb(System.Math.Max(defs[name].Volume, 0.0001f));
 
-    // Steps the radio until its channel and queue are empty, at most a minute of clips.
+    // Steps the radio until it is idle, gap included, at most a minute of clips.
     internal static void PumpRadio(MissionRadio radio)
     {
-        for (int i = 0; i < 600 && (radio.OnAir != null || radio.Pending > 0); i++)
+        for (int i = 0; i < 600 && !radio.Idle; i++)
         {
-            radio.Tick(0.1f);
+            radio.Tick(RadioStep);
         }
     }
 

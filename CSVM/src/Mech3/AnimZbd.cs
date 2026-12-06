@@ -89,8 +89,16 @@ public static class AnimZbd
         Refs(data, ref pos, d.U8(221), 44, 0, 36, names.DynamicSounds);
         Refs(data, ref pos, d.U8(222), 40, 0, -1, names.StaticSounds);
         var prereqs = Prereqs(data, ref pos, d.U8(224));
-        pos += d.U8(226) * 72; // the anim refs, which events name only by their index
-        Expect(pos <= data.Length, "anim refs", pos);
+        // The call table, which events name only by their index. A record whose +0x40 is set is
+        // a LOCAL_NAME call (FUN_00515c00), extracted as a CallObjectConnector.
+        Expect(pos + (d.U8(226) * 72) <= data.Length, "anim refs", pos);
+        var animRefs = new List<object?>();
+        for (int i = 0; i < d.U8(226); i++, pos += 72)
+        {
+            var r = new AnimBytes(data, pos);
+            animRefs.Add(Bag((r.U32(64) != 0 ? "CallObjectConnector" : "CallAnimation", Bag(("name", r.Name(0, 32))))));
+        }
+
         List<object?>? scriptIds = null;
         if (d.U8(227) > 0)
         {
@@ -107,12 +115,14 @@ public static class AnimZbd
             ("anim_root_name", rootName),
             ("activation", Activations[activation]),
             ("execution", (flags & 0x02) != 0 ? Bag(("ByRange", d.Range(164))) : "None"),
+            ("reset_time", F(d.F32(172))),
             ("health", F(d.F32(180))),
             ("activ_prereq_min_to_satisfy", N(d.U8(225))),
             ("si_script_ids", scriptIds),
             ("objects", objects),
             ("nodes", nodes),
-            ("activ_prereqs", prereqs));
+            ("activ_prereqs", prereqs),
+            ("anim_refs", animRefs));
         if (d.U32(208) != 0)
         {
             tree["reset_state"] = Sequence(data, ref pos, names, named: false);
@@ -125,6 +135,8 @@ public static class AnimZbd
         }
 
         tree["sequences"] = sequences;
+        // ⚠ These labels are the extraction's order, not the game's: CompiledAnim.Parse reorders
+        // them (docs/org/sequences.md, "The index is the authored ordinal").
         if (d.U32(212) != 0)
         {
             tree["unknown_seq"] = Sequence(data, ref pos, names);

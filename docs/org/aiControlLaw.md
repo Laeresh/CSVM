@@ -21,7 +21,7 @@ law; the port is plan item `E41`.
 | `FUN_0041e760` | The class-4 wingman driver |
 | **`FUN_0041b560`** | **The control law.** Aim point plus target velocity in, three stick channels and the throttle lever out |
 | `FUN_004209b0` | The maneuver executor (mode 1), which writes the channels itself |
-| `FUN_0041c080` | The autogyro steering law (class 1), a different channel set |
+| `FUN_0041c080` | The class-1 (`heli`) steering law, a different channel set; no shipped def is class 1 |
 | `FUN_00460be0` | The quadratic intercept solver the law aims with |
 | `FUN_004200d0` | The stun handler, which zeroes the channels |
 | `FUN_004b1160` | The steady-hand test the damage handler rolls, a damage-weighted power law |
@@ -229,9 +229,13 @@ rudder, a roll command in the thousandths, wings level.
 | **1.0**, authored by `autogyro` and `balmoral` | `1 > 1` is false at the very most, so a lateral-dominant error ALWAYS goes on the RUDDER | `1 > 1` is false, so rudder whenever the lateral error dominates |
 
 So the key is what its name says, a tolerance on how much horizontal aim error justifies banking
-rather than ruddering, and the two defs that raise it to 1.0 are **rudder-steered aircraft**. The
-`autogyro` is class 1 and never reaches this law, which leaves the **`balmoral` as the one
-aeroplane in the game that turns onto a target ahead with rudder instead of bank.**
+rather than ruddering, and the two defs that raise it to 1.0 are **rudder-steered aircraft**.
+**Both reach this law.** The `autogyro` inherits `mode jet` from `basic_airplane`, so its class at
+`obj+0x67c` is 0 (only `mode heli` makes class 1, `0x0047b041`), and the combat driver diverts
+only a nonzero class away from the law (`0x0041d9f0`). `is_autogyro` is a separate key that
+neither the drivers nor the law read (its readers are the mouse arm and the maneuver chooser,
+[flightModel.md](flightModel.md)). **The `autogyro` and the `balmoral` are the two aircraft that
+turn onto a target ahead with rudder instead of bank.**
 
 **7. Wings level.** When `emergency` is clear, both `|bx| < params[2]` and `|by| < params[3]`, and
 the aircraft is not near vertical (`|noseY| < 0.9`), the roll command is overwritten with `0.2 ·` a
@@ -501,7 +505,7 @@ Every write to `+0x100`, `+0x108` and `+0x10c` in the image, by function. The se
 |---|---|
 | `FUN_0041b560` | The law above. All three, plus the throttle |
 | `FUN_004209b0` | The **maneuver executor**, mode 1. Steps a program at `obj+0x9a4`…`+0x9a8` (stride 0x20), index `+0x9b0`, step deadline `+0x89c`; drives the three channels toward the step's attitude, or copies the step's own three values verbatim when it carries them. Applies the **same** `+0x8c4`…`+0x8d8` scales and limits and the same `+0x974` factor, so the maneuver library and the law share one output stage. Its throttle is bang-bang toward 80.4672 m/s against the patrol table's 0.8/1.1. Exhausting the program sets mode back to 0 |
-| `FUN_0041c080` | The **autogyro** law, class 1. A different channel set (`+0xfc`, `+0x100`, `+0x104`): heading error scaled by `3/pi` and clamped to ±1, so full deflection at 60° of error, plus a `fpatan` elevation angle |
+| `FUN_0041c080` | The class-1 (`heli`) law, which the `autogyro` (class 0) does not fly. A different channel set (`+0xfc`, `+0x100`, `+0x104`): heading error scaled by `3/pi` and clamped to ±1, so full deflection at 60° of error, plus a `fpatan` elevation angle |
 | `FUN_0041d1f0` | The class-3/5 surface-vehicle branch, the same heading-error law written straight into `+0xfc`/`+0x100` |
 | `FUN_0041d9f0` | Its class-1 branch, a hover-style law writing `+0xfc`/`+0x100` |
 | `FUN_004200d0` | The stun handler. Zeroes all three raw and all three copied |

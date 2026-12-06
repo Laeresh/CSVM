@@ -15,9 +15,9 @@ namespace CSVM.Flight.Airframe;
 /// takes and which way its hinge faces. The angles themselves are the mix's.</summary>
 public sealed class ControlSurfaceAnimator
 {
-    private const float CanardMaxZ = -1f;     // hinge this far toward the nose (−Z) = canard
-                                              // (Bloodhawk elevators at z −4.2; every
-                                              // conventional tail surface sits at z ≥ 0.19)
+    internal const float CanardMaxZ = -1f;     // hinge this far toward the nose (−Z) = canard
+                                               // (Bloodhawk elevators at z −4.2; every
+                                               // conventional tail surface sits at z ≥ 0.19)
 
     // The fraction of a surface's chord behind its forward-most vertex that still counts as its
     // leading edge. A slightly raked edge still yields one hinge line.
@@ -103,12 +103,13 @@ public sealed class ControlSurfaceAnimator
                 var axis = ControlSurfaces.HingeAxis(n3d, kind);
                 Vector3? rigPivot = n3d.HasMeta(ControlSurfaces.HingePivotMeta)
                     ? n3d.GetMeta(ControlSurfaces.HingePivotMeta).AsVector3() : null;
-                // The slot angle already carries the original's sign. Two frame flips remain: a rotated
-                // mount (canard groups carry yaw π) and a nose-mounted elevator, raising the nose the
-                // other way. A rig axis is a hinge line, so its written direction flips nothing.
+                // The slot angle already carries the original's sign. A rotated mount (canard groups
+                // carry yaw π) flips the frame; a nose-mounted elevator takes the canard angle. A rig
+                // axis is a hinge line, so its written direction flips nothing.
                 float d = (acc.Basis * axis).Dot(ControlSurfaces.HingeAxis(kind));
                 float scale = d < 0f ? -1f : 1f;
                 float hingeZ = rigPivot is { } p ? (acc * p).Z : acc.Origin.Z;
+                bool canard = false;
                 SurfaceSlot slot;
                 switch (kind)
                 {
@@ -122,8 +123,11 @@ public sealed class ControlSurfaceAnimator
                     case ControlSurfaces.Kind.ElevatorRight:
                         slot = kind == ControlSurfaces.Kind.ElevatorLeft
                             ? SurfaceSlot.ElevatorLeft : SurfaceSlot.ElevatorRight;
-                        if (hingeZ < CanardMaxZ)
-                            scale = -scale;
+                        canard = hingeZ < CanardMaxZ;
+                        // ⚠ A canard's roll side is where it is drawn, never its name. The Bloodhawk's
+                        // l_elevator1 sits at +X. ponytail: a canard at x = 0 counts as right.
+                        if (canard)
+                            slot = (acc * LeadingEdge(n3d)).X < 0f ? SurfaceSlot.ElevatorLeft : SurfaceSlot.ElevatorRight;
                         break;
                     default:
                         slot = SurfaceSlot.Rudder;
@@ -132,7 +136,7 @@ public sealed class ControlSurfaceAnimator
 
                 // ⚠ The outside surfaces turn about their origin, as the original turns them,
                 // unless a plane rig places their hinge.
-                surfaces.Add(new Surface(n3d, axis, slot, scale,
+                surfaces.Add(new Surface(n3d, axis, slot, scale, canard,
                     rigPivot ?? (interior ? LeadingEdge(n3d) : Vector3.Zero)));
             }
         }
@@ -145,7 +149,7 @@ public sealed class ControlSurfaceAnimator
     {
         foreach (var s in _surfaces)
         {
-            var turn = new Basis(s.Axis, _mix[s.Slot] * s.Scale);
+            var turn = new Basis(s.Axis, (s.Canard ? _mix.CanardAngle(s.Slot) : _mix[s.Slot]) * s.Scale);
             s.Node.Basis = s.BaseBasis * turn;
             // Turning about the pivot instead of the origin moves the origin by the difference.
             s.Node.Position = s.BasePosition + (s.BaseBasis * (s.Pivot - (turn * s.Pivot)));
@@ -158,17 +162,19 @@ public sealed class ControlSurfaceAnimator
         public readonly Basis BaseBasis;  // build-time local basis; deflection composes on top
         public readonly Vector3 Axis;     // hinge axis in the node's local frame
         public readonly SurfaceSlot Slot;
-        public readonly float Scale;      // the mount's frame flips, ±1
+        public readonly float Scale;      // the mount's frame flip, ±1
+        public readonly bool Canard;      // a nose-mounted elevator, posed from the canard angle
         public readonly Vector3 BasePosition; // build-time local position
         public readonly Vector3 Pivot;    // the hinge point in the node's own frame, zero = origin
 
-        public Surface(Node3D node, Vector3 axis, SurfaceSlot slot, float scale, Vector3 pivot)
+        public Surface(Node3D node, Vector3 axis, SurfaceSlot slot, float scale, bool canard, Vector3 pivot)
         {
             Node = node;
             BaseBasis = node.Basis;
             Axis = axis;
             Slot = slot;
             Scale = scale;
+            Canard = canard;
             BasePosition = node.Position;
             Pivot = pivot;
         }

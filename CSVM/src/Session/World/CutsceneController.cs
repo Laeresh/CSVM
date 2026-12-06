@@ -255,7 +255,7 @@ public sealed partial class CutsceneController : Node
     public bool HeldForEnding { get; private set; }
 
     /// <summary>Whether the player is out of flight: input suspended, the airframe pinned and
-    /// undrawn, engine audio released (code 11).</summary>
+    /// undrawn unless posed, the engine heard at the aircraft (code 11).</summary>
     public bool OutOfFlight { get; private set; }
 
     /// <summary>The rate this episode's own definitions are running at, 1 at real speed. A
@@ -454,6 +454,7 @@ public sealed partial class CutsceneController : Node
         // The rate rides the runtime's own advance, so it reaches a realtime flown session and the
         // parent-driven probe clock through the one path both step through.
         runtime.FastForward = _fastForward;
+        runtime.OperandCall = StopOwnerPropellers;
 
         _cutsceneCamera = First(runtime.FindNodes(CameraNode));
         // ⚠ The runtime's root, not the camera's parent right now: this binds AFTER the bootstrap,
@@ -963,9 +964,9 @@ public sealed partial class CutsceneController : Node
     }
 
     // The gameplay end state the intro definitions author in their own RESET_STATE, raised here
-    // because a CSVM RESET_STATE dispatch deliberately raises no callbacks and the original's
-    // RESET_TIME schedule is undecoded. Also retracts the bars: nothing stops the letterbox
-    // definition by name, in this engine or the original.
+    // because a CSVM RESET_STATE dispatch raises no callbacks. The runtime's end-of-definition
+    // reset skips a block that carries one. Also retracts the bars: the caller's teardown stops
+    // the letterbox only at an end, and a skip hands off first.
     private void Restore(string why)
     {
         Log.Info("anim", $"cutscene: '{Anim}' {why} at t={Utils.GameClock.Current?.Time ?? 0.0:0.##}, handing off after {_codes.Count} code(s)");
@@ -1251,6 +1252,24 @@ public sealed partial class CutsceneController : Node
         }
     }
 
+    // The hookup film's CALL_ANIMATION stopprops with OPERAND_NODE player: the owner's propeller
+    // slot plays the wind-down on its own airframe, as a choke does. Docs: cutscenes.md.
+    private bool StopOwnerPropellers(string anim, Node3D operand)
+    {
+        // A freed host stays on the runtime until the next bind replaces it.
+        if (!IsInstanceValid(this) || !ReferenceEquals(operand, _playerMarker)
+            || OwnerPilot is not { } pilot || !IsInstanceValid(pilot)
+            || !string.Equals(anim, pilot.Propellers.StopAnim, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // A slot already stopped (a choke) or without a rig declines, so the world still plays the call.
+        bool wasStopped = pilot.Propellers.Stopped;
+        pilot.Propellers.Stop(pilot.PlaneModel, () => pilot.CrashRig.Runtime);
+        return !wasStopped && pilot.Propellers.Stopped;
+    }
+
     // The chrome and the view target: CameraOwned is what silences the whole per-frame camera arm,
     // which is also what stops the cockpit rules being re-asserted over the cutscene every frame.
     // The rig's world overlays go down with the chrome: a CanvasLayer ignores depth, so the flare
@@ -1278,11 +1297,10 @@ public sealed partial class CutsceneController : Node
     }
 
     // Out of flight: the airframe holds its pose, takes no input and is neither drawn nor hittable,
-    // and its sound handles go with it. This IS the original's OBJECT_ACTIVE_STATE [player, false]:
-    // its `player` node is the flown aircraft, resolved by name at runtime and carrying whichever
-    // airframe the pilot bought (docs/formats/anim-definitions/cutscenes.md). What CSVM has no node
-    // for is the POSE half, so an intro's own aircraft motion drops instead of playing and the
-    // airframe stays undrawn for the whole cutscene (BL-482).
+    // and its flat loops are released. This IS the original's OBJECT_ACTIVE_STATE [player, false].
+    // Its `player` node is the flown aircraft, resolved by name at runtime, whatever airframe the
+    // pilot bought (docs/formats/anim-definitions/cutscenes.md). The pose half is
+    // StagePlayerAircraft's.
     private void ApplyOutOfFlight(bool on)
     {
         OutOfFlightChanged?.Invoke(on);
@@ -1301,7 +1319,7 @@ public sealed partial class CutsceneController : Node
 
             pilot.Held = on;
             pilot.Inert = on;
-            pilot.Presentation.Audio?.SetPaused(on);
+            pilot.Presentation.Audio?.SetOutOfFlight(on);
         }
 
         if (!on)

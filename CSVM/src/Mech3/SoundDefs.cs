@@ -56,6 +56,7 @@ public static class SoundDefs
                                 && r[0] is float min && r[1] is float max:
                                 def.RangeMin = min;
                                 def.RangeMax = max;
+                                def.Is3D = true; // the original's loader sets its positional bit on RANGE too
                                 break;
                             case "VOLUME" when Val() is { Count: >= 1 } v && v[0] is float vol:
                                 def.Volume = vol;
@@ -239,7 +240,7 @@ public sealed class SoundDef
     public string Name = "";
     public string WavName = "";
     public bool Looped;          // LOOPED flag: plays as a forward loop
-    public bool Is3D;            // 3D flag: positional
+    public bool Is3D;            // 3D flag or RANGE key: positional
     public bool Frequency;       // FREQUENCY flag: the engine pitch-shifts this sound
     public float RangeMin = 130f, RangeMax = 1020f; // RANGE [full-volume dist, audible dist], m
     public float Volume = 1f;    // VOLUME base gain
