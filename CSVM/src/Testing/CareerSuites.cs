@@ -47,7 +47,7 @@ internal static class CareerSuites
     // D31: a single-site C3 strike with a crate whose dumps are drawn in the shallows and move far to clear ground.
     private const ulong ShallowsSeed = 136;
 
-    // A threat 2 C3 recon far from the mooring naming two checkpoints, two flak and two of the first wave at each.
+    // A threat 2 C3 recon far from the mooring naming three checkpoints, flak at each and a net of two off each.
     private const ulong ReconSeed = 63;
 
     // A threat 1 smuggling run on Hawaii over three checkpoints, launched from the moored hull (B12).
@@ -350,6 +350,17 @@ internal static class CareerSuites
             c.Check(career.Ending is { PrimaryMet: false, CaptainDown: true } && !career.Mission.Objectives.Any(career.Site.IsMet),
                 $"the captain shot down before any checkpoint loses the recon: {career.Ending?.ToString() ?? "no ending"}");
         });
+    }
+
+    [Suite("career-recon-nets",
+        "the --career-seed=63 recon's air sleeps in nets off its checkpoints. The gang flown along the route on the deck reaches the end with no "
+        + "net woken; 900 m off a net on the deck wakes nothing and 900 m off it above the ceiling wakes it with SPOTTED! on the HUD. A woken "
+        + "plane dragged past its leash with its quarry beside it disengages and steers back to its net, which wakes again as the gang returns")]
+    internal static void CareerReconNets(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, ReconSeed, (c, session, career, captain) => FlyReconOnTheDeck(c, session, career, captain));
+        FlySortie(ctx, ReconSeed, (c, session, career, captain) => WakeAndLeashANet(c, session, career, captain));
     }
 
     [Suite("career-briefing-pins",
@@ -4251,6 +4262,117 @@ internal static class CareerSuites
             ctx.Check(route.All(p => new Vector2(p.X - hull.Position.X, p.Z - hull.Position.Z).Length() >= ring),
                 $"every checkpoint stands {ring:0} m or more from the gang's zeppelin: {string.Join(", ", route.Select(p => $"{new Vector2(p.X - hull.Position.X, p.Z - hull.Position.Z).Length():0} m"))}");
         }
+    }
+
+    // The whole gang warped abreast in 50 m steps along the launch, every checkpoint and the way out, 60 m over the ground under it.
+    // The way out leaves the last checkpoint on the bearing farthest from every net.
+    private static void FlyReconOnTheDeck(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var tunes = career.Tunes;
+        var route = career.Mission.Waypoints;
+        var nets = career.Opposition.Enemies.Where(e => e.Flight.Net >= 0).ToList();
+        var middles = nets.Select(e => career.Opposition.NetCentre(e.Flight.Net)).Distinct().ToList();
+        ctx.Check(nets.Count == career.Opposition.Enemies.Count && nets.Count > 0 && nets.All(e => e.Aircraft.InPlay && e.Aircraft.Pilot?.Tether is { Radius: 0f }),
+            $"every one of {nets.Count} enemies flies asleep in a net, {middles.Count} nets");
+        var out1 = Enumerable.Range(0, 12).Select(i => new Vector3(MathF.Sin(MathF.Tau * i / 12f), 0f, MathF.Cos(MathF.Tau * i / 12f)))
+            .MaxBy(d => middles.Min(m => new Vector2(m.X - route[^1].X - (d.X * 1200f), m.Z - route[^1].Z - (d.Z * 1200f)).Length()));
+        var path = new List<Vector3> { captain.WorldPosition };
+        path.AddRange(route);
+        path.Add(route[^1] + (out1 * (tunes.ReconLeave + 200f)));
+        var gang = career.GangFlight.Flying.ToList();
+        float lowest = float.MaxValue;
+        for (int leg = 1; leg < path.Count && career.Ending == null; leg++)
+        {
+            var from = path[leg - 1] with { Y = 0f };
+            var to = path[leg] with { Y = 0f };
+            int steps = Math.Max(1, (int)(from.DistanceTo(to) / 50f));
+            for (int s = 1; s <= steps && career.Ending == null; s++)
+            {
+                var at = from.Lerp(to, (float)s / steps);
+                for (int i = 0; i < gang.Count; i++)
+                {
+                    var p = at + new Vector3(60f * i, 0f, 0f);
+                    gang[i].WarpTo(p with { Y = (career.Site.Ground?.Sample(p.X, p.Z)?.Height ?? 0f) + 60f }, MissionGenerator.HeadingTo(from, to), 60f);
+                }
+
+                lowest = Math.Min(lowest, middles.Min(m => new Vector2(m.X - at.X, m.Z - at.Z).Length()));
+                career.Step(1f / 60f);
+            }
+        }
+
+        ctx.Note($"recon on the deck: {lowest:0} m from the nearest net at the closest");
+        ctx.Check(career.Ending is { PrimaryMet: true } && career.Opposition.NetsWoken == 0 && nets.All(e => e.Aircraft.Pilot?.Tether is { Radius: 0f })
+                && !HudLines(captain).Contains("SPOTTED", StringComparison.Ordinal),
+            $"the gang on the deck along {route.Count} checkpoints and out, {lowest:0} m from the nearest net at its closest, wins with no net woken ({career.Opposition.NetsWoken} woken, ending {career.Ending?.ToString() ?? "none"})");
+    }
+
+    // Net 1 approached on the deck then above the ceiling; one of its planes dragged past its leash and stepped once, then the gang back.
+    private static void WakeAndLeashANet(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var tunes = career.Tunes;
+        var net = career.Opposition.Enemies.Where(e => e.Flight.Net == 0).Select(e => e.Aircraft).ToList();
+        var middle = career.Opposition.NetCentre(0);
+        var away = new Vector3(middle.X - career.Mission.Waypoints[0].X, 0f, middle.Z - career.Mission.Waypoints[0].Z).Normalized();
+        float Ground(Vector3 p) => career.Site.Ground?.Sample(p.X, p.Z)?.Height ?? 0f;
+        var gang = career.GangFlight.Flying.ToList();
+
+        void Hold(Vector3 at, float over)
+        {
+            for (int i = 0; i < gang.Count; i++)
+            {
+                var p = at + new Vector3(0f, 0f, 30f * i);
+                gang[i].WarpTo(p with { Y = Ground(p) + over }, 0f, 60f);
+            }
+
+            career.Step(1f / 60f);
+        }
+
+        var near = middle with { Y = 0f } + (away * 900f);
+        Hold(near, 60f);
+        ctx.Check(net.Count > 0 && career.Opposition.NetsWoken == 0 && net.All(a => a.Pilot?.Tether is { Radius: 0f }),
+            $"900 m off net 1 at 60 m over the ground wakes none of its {net.Count} aircraft ({career.Opposition.NetsWoken} woken)");
+        Hold(near, tunes.CheckpointCeiling + 150f);
+        ctx.Check(career.Opposition.NetsWoken == 1 && net.All(a => a.Pilot?.Tether is { } t && t.Radius == tunes.ReconNetLeash) && HudLines(captain).Contains("SPOTTED!", StringComparison.Ordinal),
+            $"900 m off it {tunes.CheckpointCeiling + 150f:0} m over the ground wakes it with SPOTTED! ({career.Opposition.NetsWoken} woken, HUD {HudLines(captain)})");
+
+        var pursuer = net[0];
+        pursuer.NextPilotInput(1f / 60f);
+        bool engaged = pursuer.Pilot?.Gunner?.Disengaged == false;
+        var dragged = middle with { Y = 0f } + (away * (tunes.ReconNetLeash + 300f));
+        Hold(dragged + (away * 200f), tunes.CheckpointCeiling + 150f);
+        pursuer.WarpTo(dragged with { Y = Ground(dragged) + 300f }, MissionGenerator.HeadingTo(middle, dragged), 60f);
+        career.Step(1f / 60f);
+        pursuer.NextPilotInput(1f / 60f);
+        var pilot = pursuer.Pilot!;
+        var node = pilot.Patrol is { CurrentIndex: >= 0 } walk ? walk.Net.Nodes[walk.CurrentIndex].Position : pursuer.WorldPosition;
+        var home = middle - pursuer.WorldPosition;
+        bool back = new Vector2(node.X - pursuer.WorldPosition.X, node.Z - pursuer.WorldPosition.Z).Dot(new Vector2(home.X, home.Z)) > 0f;
+        ctx.Check(engaged && pilot.Tether is { Radius: 0f } && pilot.Gunner?.Disengaged == true && pilot.SteeringPatrol && back,
+            $"woken it engages, and {tunes.ReconNetLeash + 300f:0} m from its net with the captain 200 m off it breaks off and steers for its net (engaged {engaged}, tether {pilot.Tether?.Radius:0}, disengaged {pilot.Gunner?.Disengaged}, on its patrol {pilot.SteeringPatrol}, node toward home {back})");
+
+        // The session's own steps fly it, the gang held where it was each step.
+        float Off() => new Vector2(pursuer.WorldPosition.X - middle.X, pursuer.WorldPosition.Z - middle.Z).Length();
+        float left = Off();
+        var parked = gang.Select(a => a.WorldPosition).ToList();
+        for (int i = 0; i < 1800; i++)
+        {
+            for (int g = 0; g < gang.Count; g++)
+            {
+                gang[g].WarpTo(parked[g], 0f, 60f);
+            }
+
+            StepLive(session);
+        }
+
+        ctx.Note($"recon leash: the pursuer flies back from {left:0} m to {Off():0} m off its net in 30 s");
+        ctx.Check(Off() < tunes.ReconNetLeash - 1000f && pilot.Tether is { Radius: 0f } && pilot.Gunner?.Disengaged == true && career.Opposition.NetsWoken == 1,
+            $"30 s on it flies back from {left:0} m to {Off():0} m off its net, asleep, the captain still beside the leash ({career.Opposition.NetsWoken} woken)");
+
+        Hold(near, tunes.CheckpointCeiling + 150f);
+        ctx.Check(career.Opposition.NetsWoken == 2 && pilot.Tether is { } again && again.Radius == tunes.ReconNetLeash,
+            $"the gang back 900 m off the net wakes it again ({career.Opposition.NetsWoken} woken, tether {pilot.Tether?.Radius:0})");
     }
 
     // B12: a smuggling run flown under its ceiling through every checkpoint, after a 4 s climb over it at the first when climb is set.

@@ -168,7 +168,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 89. ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
 90. ☑ A pin on every recon checkpoint
 91. ☑ The loading and pause screens name the sortie
-92. ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+92. ☑ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
 93. ☑ The client escort: the hull in danger, either win, "No gasbag lost"
 94. ☑ THE JOB's lines do not overlap
 
@@ -5053,7 +5053,45 @@ pause screen of a career sortie; other modes keep theirs.
 
 **Verify.** Captures of both screens for a patrol and a strike; the user.
 
-## G92 ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+## G92 ☑ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+
+**Landed.** A recon's fighters could not be flown past. The first wave stood on the legs between the checkpoints, each leg's
+group live once the checkpoint before it was passed, and the reserve came at 120 s from the far side; every career enemy carries
+Instant Action's 10 km attack and return volumes, so each plane once live hunted the gang wherever it flew. The user's E54 recon
+(C2, threat 2, the game log of that evening) shows it: 10 enemies, 2 in reserve, a group released at each checkpoint (40.9, 57.3,
+95.3 s) and the reserve at 120 s, all chasing the captain. Now the whole air sleeps in nets (`EnemyFlight.Net`), one per
+checkpoint, `ReconNetOffset` (1.5 to 2 km) off it on whichever of 12 bearings stands farthest from the route flown from the launch.
+Each plane circles its spawn point (`ReconNetOrbit`, 400 m, orchestrator default, open to the user) with its pilot's tether at
+radius 0, which keeps its gunner disengaged; the tether is the CTF defender's (`AiPilot.Tether`). `Opposition.StepNets` wakes a net
+once a gang plane comes within `ReconNetWake` (1 km) of its middle, `ReconNetWakeLow` (500 m) under `CheckpointCeiling` over the
+ground beneath it; the tether becomes `ReconNetLeash` (3 km) and the HUD reads SPOTTED!. Past the leash the pilot disengages
+itself, `StepNets` sets the tether back to 0, the plane flies its circle home asleep and wakes again on the same rule. The recon's
+reserve purchases join the nets (orchestrator default, open to the user): a reserve on a clock would hunt a flight no net saw. The
+briefing reads "N enemy aircraft wait off the checkpoints". `ClearSpawns` leaves a sleeping net where it is placed, and
+`NearMooring` does not count the nets, so whether a recon drops from the gang's hull still depends on its checkpoints alone. The
+checkpoint's marker stands on the ground at its middle (`Site.Floor`), so its range reads to the place; the ceiling rule is
+unchanged, and a smuggling run's marker keeps its ceiling. Every figure is a tune in `CareerTunes`, marked provisional.
+- Before picture in the numbers above; after: `career-recon-nets` (seed 63 on C3, nets of 2, 2 and 2 at 1580, 1523 and 1963 m
+  off their checkpoints, the gang's closest pass on the deck 1287 m from a net).
+- Files: `MissionGenerator.cs` (`Nets`, `ClearOfPath`, `ClearSpawns`), `MissionSpec.cs` (`EnemyFlight.Net`), `Opposition.cs`
+  (`Orbit`, `NetCentre`, `StepNets`, `NetsWoken`), `CareerDirector.cs`, `Site.cs` (`Floor`, the marker), `CareerSorties.cs`
+  (`NearMooring`), `CareerBriefing.cs`, `CareerTunes.cs`, `CareerSuites.cs`, `analysis/engine-suite-weights.json` (an estimated
+  weight for the new suite), `docs/career-mode.md`, `docs/architecture/Session.md`.
+- Tests: the `career-recon-nets` suite. The gang warped on the deck along every checkpoint and out wins with no net woken; 900 m
+  off net 1 at 60 m over the ground wakes nothing, at 300 m it wakes the net with SPOTTED!; a woken plane steps engaged, then 3.3 km
+  out with the captain 200 m off it breaks off and steers for its net. The session's own steps then fly it 30 s, back from 3300 m
+  to 1461 m off its net, still asleep; the gang back near the net wakes it again. That flight runs the session's live steps and asks no
+  physics query, so the single-frame harness limit (INSTR-13) does not touch it; no live RunProbe flight was needed. Unit tests
+  `CareerReconTests.ItsOpposition_IsTheBudgets_InNetsOffTheCheckpoints_AndFlakAtTheCheckpoints` (400 seeds, threats 1 to 5: each
+  net in its offset band, more than 500 m from every leg flown from the launch and more than 1 km from the launch) and
+  `TheReconSeed_FliesThreeCheckpointsOnHawaii_OutOfTheMooringsLeaveRing`; `CareerSpawnRulesTests` skips the sleeping nets.
+- No capture: a hands-off probe of seed 63 shows the checkpoint only as the edge arrow, and the marker's height is the one look change.
+- Open: a sleeping plane shot at does not wake its net; a net is kept clear of the flight's start, not of the gang's hull when a
+  recon drops from it.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A recon can be flown through without a fight: the enemy nets sit farther from the
 checkpoints, their detection range is shorter, a warning shows when the gang is spotted, and an

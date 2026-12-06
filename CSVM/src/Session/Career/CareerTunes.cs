@@ -1013,6 +1013,22 @@ public sealed record CareerTunes
     /// <summary>TUNE. How far, in metres on the ground plane, a recon flies from its last checkpoint to leave.</summary>
     public float ReconLeave { get; init; } = 2000f;
 
+    /// <summary>TUNE. A recon's enemy waits in nets, one off each checkpoint this far from it on the ground plane, metres, drawn
+    /// between the two. Each plane circles its spawn point at <see cref="ReconNetOrbit"/>. Provisional, retuned after the user's run.</summary>
+    public (float Min, float Max) ReconNetOffset { get; init; } = (1500f, 2000f);
+
+    public float ReconNetOrbit { get; init; } = 400f;
+
+    /// <summary>TUNE. A recon net wakes with a gang plane this near its middle on the ground plane, metres. The low figure
+    /// holds under <see cref="CheckpointCeiling"/> over the ground. Provisional, retuned after the user's run.</summary>
+    public float ReconNetWake { get; init; } = 1000f;
+
+    public float ReconNetWakeLow { get; init; } = 500f;
+
+    /// <summary>TUNE. A woken recon plane past this many metres of its net's middle breaks off and flies back to sleep in it.
+    /// It wakes again on <see cref="ReconNetWake"/>. Provisional, retuned after the user's run.</summary>
+    public float ReconNetLeash { get; init; } = 3000f;
+
     /// <summary>TUNE. B12: the share of a broker's board offers a smuggling run takes (<see cref="ContractBoard.SmuggleStream"/>), and how
     /// many checkpoints one names, the last the drop. Provisional, the user to confirm.</summary>
     public double SmuggleChance { get; init; } = 0.1;

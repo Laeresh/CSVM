@@ -62,7 +62,7 @@ public static class CareerBriefing
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
                 JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
-                JobType.Recon => Inv($"{first} enemy aircraft on the route."),
+                JobType.Recon => Inv($"{first} enemy aircraft wait off the checkpoints."),
                 JobType.Smuggling => Inv($"Over {tunes.SmuggleGrace:0} seconds above the ceiling raises an alert, each cutting the pay by {tunes.SmuggleAlertCut * 100:0} %."),
                 JobType.Exhibition => Inv($"{first} enemy aircraft are out to spoil the show."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),

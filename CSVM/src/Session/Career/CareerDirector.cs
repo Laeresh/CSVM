@@ -869,6 +869,11 @@ public sealed class CareerDirector
         }
 
         Opposition.StepWaves();
+        if (Mission.Job == JobType.Recon)
+        {
+            Opposition.StepNets(gang);
+        }
+
         if (alerter != null)
         {
             Opposition.Hunt(alerter);

@@ -45,6 +45,9 @@ internal sealed class Opposition
     private readonly List<HullPart> _raidParts = new();
     private readonly List<EnemyPilot> _raidPursuers = new();
 
+    // Each recon net's middle, by its checkpoint (NetCentre).
+    private readonly Dictionary<int, Vector3> _netCentres = new();
+
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
@@ -87,6 +90,9 @@ internal sealed class Opposition
 
     /// <summary>Where the released ambush came in, its flights' mean spawn point in world X and Z; null before.</summary>
     internal (float X, float Z)? AmbushAt { get; private set; }
+
+    /// <summary>How many times a recon net has woken (<see cref="StepNets"/>).</summary>
+    internal int NetsWoken { get; private set; }
 
     /// <summary>Whether the contract's double-cross flight has turned on the gang (B13); false on a sortie without one.</summary>
     internal bool DoubleCrossReleased => _crossAt != null;
@@ -145,6 +151,65 @@ internal sealed class Opposition
 
             SpawnEnemy(inputs, flight, own == null ? null : liveries[own]);
         }
+
+        foreach (var net in _director.Mission.Enemies.Where(e => e.Net >= 0).GroupBy(e => e.Net))
+        {
+            var at = NetCentre(net.Key);
+            var checkpoint = _director.Mission.Waypoints[net.Key];
+            Log.Info("core", $"career: recon net {net.Key + 1} of {net.Count()} aircraft asleep at ({at.X:0},{at.Z:0}), {new Vector2(at.X - checkpoint.X, at.Z - checkpoint.Z).Length():0} m off its checkpoint");
+        }
+    }
+
+    /// <summary>A recon net's middle, the mean spawn point of its flights; read by the suites.</summary>
+    internal Vector3 NetCentre(int net)
+    {
+        if (!_netCentres.TryGetValue(net, out var at))
+        {
+            var points = _director.Mission.Enemies.Where(e => e.Net == net).Select(e => e.Position).ToList();
+            _netCentres[net] = at = points.Aggregate(Vector3.Zero, (sum, p) => sum + p) / Math.Max(1, points.Count);
+        }
+
+        return at;
+    }
+
+    /// <summary>A recon's nets: a woken plane past <see cref="CareerTunes.ReconNetLeash"/> of its net falls asleep and its patrol flies
+    /// it home. A net with a plane asleep wakes whole once a plane of <paramref name="gang"/> comes within <see cref="CareerTunes.ReconNetWake"/>,
+    /// <see cref="CareerTunes.ReconNetWakeLow"/> under <see cref="CareerTunes.CheckpointCeiling"/>, with SPOTTED! on the HUD.</summary>
+    internal void StepNets(IReadOnlyList<FlightController> gang)
+    {
+        var tunes = _director.Tunes;
+        foreach (var net in _enemies.Where(e => e.Flight.Net >= 0 && e.Aircraft.InPlay && e.Aircraft.Pilot != null).GroupBy(e => e.Flight.Net))
+        {
+            var centre = NetCentre(net.Key);
+            foreach (var (_, plane) in net)
+            {
+                if (plane.Pilot!.Tether is { Radius: > 0f } && AiPilot.BeyondTether(plane.WorldPosition, plane.Pilot.Tether))
+                {
+                    plane.Pilot.Tether = (centre, 0f);
+                    Log.Info("core", $"career: {plane.Name} breaks off {tunes.ReconNetLeash:0} m from recon net {net.Key + 1} after {_elapsed():0.0} s and flies back to it");
+                }
+            }
+
+            var asleep = net.Where(e => e.Aircraft.Pilot!.Tether is { Radius: 0f }).ToList();
+            var spotter = asleep.Count == 0 ? null : gang.FirstOrDefault(a => a.InPlay && Flat(a.WorldPosition - centre) <= (Low(a) ? tunes.ReconNetWakeLow : tunes.ReconNetWake));
+            if (spotter == null)
+            {
+                continue;
+            }
+
+            foreach (var (_, plane) in asleep)
+            {
+                plane.Pilot!.Tether = (centre, tunes.ReconNetLeash);
+            }
+
+            NetsWoken++;
+            Log.Info("core", $"career: {spotter.Name} {Flat(spotter.WorldPosition - centre):0} m off wakes recon net {net.Key + 1} ({asleep.Count} aircraft) at {spotter.WorldPosition.Y:0} m{(Low(spotter) ? ", flying low" : "")} after {_elapsed():0.0} s");
+            _post("SPOTTED!");
+        }
+
+        static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
+        bool Low(FlightController a) => a.WorldPosition.Y <= (_director.Site.Ground?.Sample(a.WorldPosition.X, a.WorldPosition.Z)?.Height ?? 0f) + tunes.CheckpointCeiling;
     }
 
     /// <summary>The raiders go for the defended hull as a Zeppelin vs Zeppelin bot does (<c>ZvzBotObjective</c>).
@@ -265,6 +330,19 @@ internal sealed class Opposition
     // The target gang's ally, by the party the generator named (MissionGenerator.WithThirdParties).
     private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
 
+    // A recon plane's holding circle about its spawn point, at its height.
+    private static AiNet Orbit(Vector3 at, float radius)
+    {
+        const int nodes = 8;
+        return new AiNet
+        {
+            Id = -1,
+            Name = "recon_net",
+            Nodes = Enumerable.Range(0, nodes).Select(i => new AiNetNode(at + (new Vector3(MathF.Sin(MathF.Tau * i / nodes), 0f, MathF.Cos(MathF.Tau * i / nodes)) * radius), Array.Empty<float>())).ToList(),
+            Edges = Enumerable.Range(0, nodes).Select(i => (i, (i + 1) % nodes)).ToList(),
+        };
+    }
+
     // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
     private static int DifficultyOf(SkillTier skill) => skill switch
     {
@@ -335,6 +413,13 @@ internal sealed class Opposition
             pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
         }
 
+        if (flight.Net >= 0)
+        {
+            // A zero tether keeps it asleep; its orbit is also the way home once its leash breaks.
+            pilot.Patrol = new AiNetFollower(Orbit(flight.Position, _director.Tunes.ReconNetOrbit), Rng.NewSystemRandom(Rng.Ai));
+            pilot.Tether = (NetCentre(flight.Net), 0f);
+        }
+
         bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
         int rating = 3 + (2 * (int)flight.Skill);
         var ace = AceOf(flight);
@@ -366,6 +451,8 @@ internal sealed class Opposition
         {
             // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
             pilot.Gunner.PrimaryTargetName = Raid || _director.GroundDefence ? null : "player";
+            // An asleep net's gunner takes nothing before its pilot's first step reads the tether.
+            pilot.Gunner.Disengaged = flight.Net >= 0;
             if (_director.GroundDefence)
             {
                 // B19: the site's buildings stay ranked with the gang in reach, and the bias pulls the pick to them.
