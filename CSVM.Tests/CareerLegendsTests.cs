@@ -368,6 +368,26 @@ public class CareerLegendsTests
         Assert.Null(Running(CareerTunes.Quiet).CompleteLegendsMission(met: true)!.Flown);
     }
 
+    // A wingman killed in a mission costs the survivors as a contract's death does, though no contract weighs the sortie.
+    [Fact]
+    public void AWingmanKilledInAMission_CostsTheSurvivorsMorale()
+    {
+        var gang = Gang(CareerTunes.Quiet, planes: 2);
+        gang.AdvanceDays(21);
+        var dead = gang.Hands.Crew.First(c => c.IsPilot && c.Role != CrewRole.Captain);
+        var survivors = gang.Hands.Crew.Where(c => c != dead && c.Role != CrewRole.Captain).ToList();
+        Assert.NotEmpty(survivors);
+        Assert.True(gang.Tunes.MoraleDeath > 0);
+        var before = survivors.Select(c => c.Morale).ToList();
+        var flown = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 1, Pilot = dead.Id, Crashed = true, Injury = InjuryOutcome.Killed } } };
+
+        gang.CompleteLegendsMission(met: true, flown: flown);
+
+        Assert.DoesNotContain(dead, gang.Hands.Crew);
+        Assert.Equal(before.Select(m => Math.Max(0, m - gang.Tunes.MoraleDeath)), survivors.Select(c => c.Morale));
+        Assert.All(survivors, c => Assert.Equal(MoraleCause.Killed, c.MoraleCause));
+    }
+
     // B11: the seats a mission flies, the captain's and the gang wingman's with their pilots, slug loaded and the options carried.
     [Fact]
     public void LegendsSeats_TheCaptainAndAWingman_RefusedWithNoActOrAnUnfitSeat()
@@ -412,7 +432,7 @@ public class CareerLegendsTests
 
         Assert.Null(refusal);
         Assert.Equal(new[] { 3, 2 }, spares!.Select(s => s.Plane));
-        Assert.Equal(gang.Planes[3].ZoneDamage(ArmourZone.Tail), spares[0].ZoneDamage[(int)ArmourZone.Tail]);
+        Assert.Equal(gang.Planes[3].ZoneDamage(ArmourZone.Tail), spares![0].ZoneDamage[(int)ArmourZone.Tail]);
         Assert.All(spares, s => Assert.True(s.Pilot == null && s.Guest == null && s.Fit!.PylonFor(1) == LoadoutChoice.None));
         Assert.Equal(new[] { 2, 3 }, CareerSorties.LegendsSpares(gang, seats, new[] { 2, 2 }, out _)!.Select(s => s.Plane));
         Assert.Null(CareerSorties.LegendsSpares(gang, seats, new[] { 1 }, out refusal));
@@ -441,7 +461,7 @@ public class CareerLegendsTests
 
         Assert.Equal(solo.Wingmen, seated.Wingmen);
         Assert.Equal(new int?[] { null, 1, 2 }, seated.Seats!.Select(s => s.Guest));
-        Assert.Equal(new[] { 0, 2, 1 }, seated.Seats.Select(s => s.Plane));
+        Assert.Equal(new[] { 0, 2, 1 }, seated.Seats!.Select(s => s.Plane));
         Assert.Equal(StockAirframes.Node(10), field[1].PlaneNode);
 
         var cli = Spec.SessionSpec.Parse(new[] { "--mute" });
@@ -450,7 +470,7 @@ public class CareerLegendsTests
         Assert.Equal((int?)1, word.Legends);
         var guest = CareerCoop.GuestSpec(cli, word, 2)!;
         Assert.Equal(("", (int?)1, false, (CareerSortieSpec?)null), (guest.World.CampaignProfile, guest.World.CampaignMissionSeq, guest.World.Career, guest.World.CareerSortie));
-        Assert.Equal(seated.Seats.Select(s => (s.Plane, s.Guest)), guest.World.Legends!.Value.Seats!.Select(s => (s.Plane, s.Guest)));
+        Assert.Equal(seated.Seats!.Select(s => (s.Plane, s.Guest)), guest.World.Legends!.Value.Seats!.Select(s => (s.Plane, s.Guest)));
         Assert.Equal(gang.Planes[1].Build.Name, guest.Aircraft.MenuCustomPlanes[0]!.Name);
         Assert.Null(CareerCoop.GuestSpec(cli, word, 3));
     }

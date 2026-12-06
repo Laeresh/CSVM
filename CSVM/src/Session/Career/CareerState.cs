@@ -550,7 +550,10 @@ public sealed class CareerState
         {
             var wrecked = new List<int>();
             var (rounds, rockets) = ApplyReports(flown, wrecked);
-            result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, CreditFliers(flown)) };
+            var injuries = CreditFliers(flown);
+            // No WeighSortie runs here, so a comrade killed costs the crew as a contract's death does.
+            Hands.ShakeCrew(-Tunes.MoraleDeath * injuries.Count(i => i.Outcome == InjuryOutcome.Killed && i.Member.Role != CrewRole.Captain), MoraleCause.Killed);
+            result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, injuries) };
         }
 
         AdvanceDays(Tunes.SortieDays, inPort: true);

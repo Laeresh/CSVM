@@ -1095,7 +1095,7 @@ public class GeneratedWorldTests
                 {
                     passes++;
                     Assert.NotEqual(yard, p.MaterialIndex);
-                    Assert.True(pass.UvCoords!.Max(uv => uv.Y) - pass.UvCoords.Min(uv => uv.Y) > 1e-3f, $"seed {seed}: an edge overlay piece reads one row");
+                    Assert.True(pass.UvCoords!.Max(uv => uv.Y) - pass.UvCoords!.Min(uv => uv.Y) > 1e-3f, $"seed {seed}: an edge overlay piece reads one row");
                 }
             }
             Assert.True(passes > 0, $"seed {seed}: no gravel edge overlay");

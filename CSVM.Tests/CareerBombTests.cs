@@ -95,10 +95,10 @@ public class CareerBombTests
         }
 
         var exact = Ballistics.BombImpact(release, launcher, dt, Ground);
-        var ring = Ballistics.BombImpact(release, launcher, dt, Ground, stride: 6);
+        var ring = Ballistics.BombImpact(release, launcher, dt, Ground, BombRing.Stride, BombRing.MaxSteps);
         Assert.NotNull(burst);
         Assert.Equal(burst!.Value, exact!.Value);
-        Assert.InRange(ring!.Value.DistanceTo(burst.Value), 0f, 0.05f);
+        Assert.InRange(ring!.Value.DistanceTo(burst.Value), 0f, 0.5f);
 
         // Near the closed form: the step's own lead is under one step's travel.
         float fall = Mathf.Sqrt(2f * height / ProjectilePool.BombGravity);

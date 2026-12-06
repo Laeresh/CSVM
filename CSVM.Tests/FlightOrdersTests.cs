@@ -79,6 +79,25 @@ public class FlightOrdersTests
         Assert.True(orders.Rockets(wingman));
     }
 
+    // Two presses before the first comes due: the pad's label and every wingman, slow or quick, end withdrawn together.
+    [Fact]
+    public void TwoUseRockets_BeforeTheFirstComesDue_LeaveThePadAndTheWingmenWithdrawn()
+    {
+        var orders = new FlightOrders(Tunes);
+        var pad = new CSVM.Flight.Hud.OrderPad();
+        int slow = orders.Add(talker: 0, hothead: false);
+        int quick = orders.Add(talker: 9, hothead: false);
+        foreach (float at in new[] { 0f, 0.05f })
+        {
+            pad.Give(FlightOrder.UseRockets);
+            orders.Give(FlightOrder.UseRockets, at);
+        }
+
+        orders.Due(60f);
+        Assert.False(pad.Glows(FlightOrder.UseRockets));
+        Assert.Equal((false, false), (orders.Rockets(slow), orders.Rockets(quick)));
+    }
+
     [Fact]
     public void AHothead_IgnoresCoverMe_AndObeysTheOthers()
     {
