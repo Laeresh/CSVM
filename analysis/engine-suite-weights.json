@@ -212,6 +212,7 @@
     "city-ground": 7.191,
     "cloud-band-object-gate": 0.025,
     "cloud-band-point-gate": 0.226,
+    "cloud-band-staged-prop-gate": 2.29,
     "cloud-field-fade": 9.289,
     "cloud-puff-cutout-order": 3.526,
     "cloud-puffs": 6.499,

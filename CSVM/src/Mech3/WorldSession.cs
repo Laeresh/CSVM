@@ -74,6 +74,12 @@ public sealed class WorldSession
     /// </summary>
     public AircraftStage? Aircraft { get; private set; }
 
+    /// <summary>The unplaced subtrees a definition parks on placed content or flies: the staged
+    /// props (CM19's hook aeroplanes) and <see cref="Aircraft"/>'s <c>piratefighter</c> and
+    /// <c>balmoral</c>. Their gamez nodes carry <c>zone_id</c> −1, so the cloud band judges each
+    /// by its own span, as it does a flown aircraft (<c>ObjectZoneGate</c>).</summary>
+    public IReadOnlyList<Node3D> StagedProps { get; private set; } = Array.Empty<Node3D>();
+
     /// <summary>The mission's pickup proximity sensors, empty outside the four missions that
     /// carry <c>pickups.zrd</c>.</summary>
     public IReadOnlyList<PickupSpec> Pickups { get; private set; } = Array.Empty<PickupSpec>();
@@ -401,9 +407,11 @@ public sealed class WorldSession
         // Not gated on cutscenes: a staged prop is ordinary mission content, and its definitions run
         // out of the mission's startanims in every mode that builds the whole world.
         var seated = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
+        var stagedProps = new List<Node3D>();
+        s.StagedProps = stagedProps;
         if (o.NodeSubtree == null)
         {
-            BuildStagedProps(root, gamez, builder, animProgram, o.PlanesGamez, seated);
+            BuildStagedProps(root, gamez, builder, animProgram, o.PlanesGamez, seated, stagedProps);
         }
 
         // ⚠ Every cutscene, not an intro alone: a mid-mission definition poses the flown aeroplane
@@ -420,6 +428,11 @@ public sealed class WorldSession
             {
                 if (staged != null)
                     animRuntime.MarkWorldCopy(staged);
+            }
+            foreach (var plane in new[] { s.Aircraft.Prop, s.Aircraft.Balmoral })
+            {
+                if (plane != null)
+                    stagedProps.Add(plane);
             }
         }
         // The emitter pool has to be in the tree before the bootstrap builds into it.
@@ -697,7 +710,7 @@ public sealed class WorldSession
     // (docs/formats/mission-entities/enemy-generators.md). A seated root lands on the flown
     // aircraft's interior: `apassengers` on `pass_st` (docs/org/cameraViews.md, "The passenger seat").
     private static void BuildStagedProps(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, GameZ? planesGamez, Dictionary<string, Node3D> seated)
+        AnimProgram program, GameZ? planesGamez, Dictionary<string, Node3D> seated, List<Node3D> props)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Node3D? seats = null;
@@ -745,6 +758,7 @@ public sealed class WorldSession
                     // its authored rest hangs an aeroplane at the map origin until then.
                     AnimRuntime.SetSubtreeActive(built, false);
                     root.AddChild(built);
+                    props.Add(built);
                     Log.Info("anim", $"anim: staged prop '{node.Name}' (gamez {node.Index}) stood up for a reparent onto '{host!.Name}'");
                 }
             }

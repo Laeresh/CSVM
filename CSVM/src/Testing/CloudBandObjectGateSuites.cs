@@ -129,6 +129,48 @@ internal static class CloudBandObjectGateSuites
         ctx.Note($"{BandChapter}/{BandMission}: a zeppelin above the band's {F(centre)} m midpoint is culled for a camera under the band and drawn for one above it, and the mirror holds");
     }
 
+    // CM19's hook aeroplanes are gamez zone -1 nodes reparented onto the zone-2 Black Hat fortress.
+    // Left ungated, they draw against the sky dome for a camera under the deck, where the fortress is culled.
+    [Suite("cloud-band-staged-prop-gate",
+        "C4/M04's staged hook aeroplanes are offered to the band's object gate and, parked on the "
+        + "fortress above the midpoint, take zone 2 like the fortress: culled for a camera under the "
+        + "band, drawn above it, and drawn at both states while the volumetric clouds hold the zone")]
+    internal static void CloudBandStagedPropsGate(TestContext ctx)
+    {
+        const string chapter = "C4", mission = "M04", parked = "anim_warhawk", fortress = "bhf";
+        ZrdrSet missionZrdr = ctx.MissionZrdr(chapter, mission);
+        ctx.RequireData(missionZrdr, $"{chapter}/{mission} zrdr");
+        var weather = WeatherState.Load(missionZrdr)
+            ?? throw new SuiteSkippedException($"{chapter}/{mission} carries no weather.zrd");
+        ctx.Check(weather.HasCloudBand, $"{chapter}/{mission} authors a CLOUD_COVER band, midpoint {F(weather.CloudBandCentre)}");
+        ctx.WithWorld(chapter, collision: false, mission, world =>
+        {
+            var staged = world.Session.StagedProps;
+            Node3D? prop = null;
+            foreach (var root in staged)
+            {
+                if (AnimRuntime.NameOf(root) == parked)
+                    prop = root;
+            }
+            ctx.Check(prop != null, $"'{parked}' is among the world's {staged.Count} staged props the gate is offered");
+            var hall = world.Runtime.FindNodes(fortress) is { Count: > 0 } hits ? FirstMesh(hits[0]) : null;
+            ctx.Check(hall != null && hall.Layers == ZoneGate.LayerFor(2), $"the fortress draws on zone 2's layer, 0x{hall?.Layers ?? 0:x}");
+            if (prop == null || hall == null)
+                return;
+
+            var gate = new ObjectZoneGate();
+            gate.Tick(staged, weather, fogZoneArmed: false, NoVolumes, open: false);
+            var mesh = FirstMesh(prop);
+            uint layer = mesh?.Layers ?? 0;
+            ctx.Note($"'{parked}' at y={F(prop.GlobalPosition.Y)}: layers=0x{layer:x}");
+            ctx.Same(hall.Layers, layer, $"'{parked}' parked on the fortress takes the fortress's zone layer");
+            ctx.Check((ZoneGate.CullMask(FullMask, 1) & layer) == 0, $"a camera under the band does not draw it");
+            ctx.Check((ZoneGate.CullMask(FullMask, 2) & layer) != 0, $"a camera above the band draws it");
+            ctx.Check((ZoneGate.HeldCullMask(FullMask, 1) & layer) != 0 && (ZoneGate.HeldCullMask(FullMask, 1) & hall.Layers) != 0,
+                $"held by the volumetric clouds, a camera under the band draws it and the fortress alike");
+        });
+    }
+
     // An ungated particle above the band draws against the sky dome for a camera under the deck,
     // since the deck tiles are culled there. The original zones every particle by its own height
     // against the band's midpoint (0x473580), and the rounds follow the same rule here.
@@ -369,6 +411,18 @@ internal static class CloudBandObjectGateSuites
 
     private static int CameraState(WeatherState weather, float altitude) =>
         weather.CameraWeatherState(new Vector3(0f, altitude, 0f), false, NoVolumes);
+
+    private static VisualInstance3D? FirstMesh(Node node)
+    {
+        if (node is MeshInstance3D mesh)
+            return mesh;
+        foreach (var child in node.GetChildren())
+        {
+            if (FirstMesh(child) is { } found)
+                return found;
+        }
+        return null;
+    }
 
     private static string F(float value) => value.ToString("0.0", CultureInfo.InvariantCulture);
 }
