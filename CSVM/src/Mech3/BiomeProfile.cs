@@ -148,6 +148,8 @@ public sealed record BiomeProfile
 
     public required FarmTune Farms { get; init; }
 
+    public required CampTune Camps { get; init; }
+
     public required TreeTune Trees { get; init; }
 
     public required ForestTune Forest { get; init; }
@@ -200,6 +202,10 @@ public sealed record BiomeProfile
                 || p.Farms.FringeTexture.Length == 0 || p.Farms.YardTexture.Length == 0 || p.Farms.LaneTexture.Length == 0)))
         {
             throw new JsonException("a biome profile that grows corn or hay names its ground, and one that lays farms its four field grounds, fringe, yard and lane");
+        }
+        if (p.Camps.CampsMax + p.Camps.HideoutsMax > 0 && (p.Farms.FarmsMax <= 0 || p.Camps.DirtTexture.Length == 0))
+        {
+            throw new JsonException("a biome profile that lays camps names their dirt and its edge, and lays farms, whose plots and lane ground the camps draw in");
         }
         if (new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Corn, g.Hay, g.Yard }
             .Any(l => l?.Cover is { } c && !Enum.TryParse<GroundCover.Cover>(c, ignoreCase: true, out _)))
@@ -1147,6 +1153,35 @@ public sealed record BiomeProfile
         public required string FringeTexture { get; init; }
         public required string YardTexture { get; init; }
         public required string LaneTexture { get; init; }
+    }
+
+    /// <summary>Lumber camps and pirate hideouts on the valley floors (<see cref="GeneratedCamps"/>): <see cref="CampsMin"/> to
+    /// <see cref="CampsMax"/> camps at the forest's cut-overs, <see cref="HideoutsMin"/> to <see cref="HideoutsMax"/> hideouts, each
+    /// with a dirt landing strip. They draw the farms' yard and lane grounds. Each key is listed in docs/architecture/Mech3.md.
+    /// Both maxima 0 lay none.</summary>
+    public sealed record CampTune
+    {
+        public required int CampsMin { get; init; }
+        public required int CampsMax { get; init; }
+        public required float CampCut { get; init; }
+        public required float CampGrade { get; init; }
+        public required float CampClear { get; init; }
+        public required float TrackReach { get; init; }
+        public required int HideoutsMin { get; init; }
+        public required int HideoutsMax { get; init; }
+        public required float HideoutKeep { get; init; }
+        public required float HideoutSpacing { get; init; }
+        public required float HideoutClear { get; init; }
+        public required float HideoutRemote { get; init; }
+        public required float StripLength { get; init; }
+        public required float StripWidth { get; init; }
+        public required float StripOverrun { get; init; }
+        public required float DepartureMetres { get; init; }
+        public required float StripGrade { get; init; }
+        public required float StripCut { get; init; }
+        public required float ApproachSlope { get; init; }
+        public required float ApproachMetres { get; init; }
+        public required string DirtTexture { get; init; }
     }
 
     /// <summary>Trees on the survey grid (<see cref="GeneratedTrees"/>): shelterbelts along <see cref="BeltShare"/> of the

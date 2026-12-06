@@ -177,7 +177,10 @@ public static class GeneratedSites
         var rail = grid.Profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute ? grid.Lines?.Rail : null;
         bool Refused(float x, float z) => grid.RockAt(x, z) || (rail?.Near(x, z, RailClear) ?? false);
         // A coal town is a town a strike or a ground defence can name, its circle the box round its buildings and heaps.
-        var settlements = grid.Settlements.Concat(grid.CoalTowns.Select(t => new GeneratedSettlements.Settlement(GeneratedSettlements.Town, t.Bounds.GetCenter(), t.Bounds, t.Up))).ToList();
+        // A hideout is a pirate base a strike names as the Plains' are, and a lumber camp a town; each circle is round its buildings.
+        var settlements = grid.Settlements.Concat(grid.CoalTowns.Select(t => new GeneratedSettlements.Settlement(GeneratedSettlements.Town, t.Bounds.GetCenter(), t.Bounds, t.Up)))
+            .Concat(grid.Camps.Select(c => new GeneratedSettlements.Settlement(c.Kind == GeneratedCamps.Hideout ? GeneratedSettlements.Base : GeneratedSettlements.Town,
+                c.Bounds.GetCenter(), c.Bounds, c.Front))).ToList();
         var (valleys, passes) = grid.Profile.ValleyClearance > 0f && grid.ValleyLines.Count > 0 ? ValleyPaths(grid) : (null, null);
         return Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks.Concat(elevators).ToList(), grid.Pads,

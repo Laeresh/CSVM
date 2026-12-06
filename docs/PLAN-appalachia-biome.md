@@ -147,6 +147,8 @@ sky in this plan.
 | 79 | Bluefield's nation, its rival, Coal's dear ports and the place name (G19) | **Keep all as built**: the Confederation of Dixie at the real coordinate, the Empire State as its rival, Coal dear at Manhattan alone, "the Pocahontas coalfield" |
 | 80 | When the branch lands on main, second ruling | **Together with the performance run**, when the user says the machine is free of other sessions. It replaces decision 72's timing |
 | 81 | Corn close up (F15) | **Pass, land it.** Rows 2 m apart with dark lanes, a 2.4 m wall at the field's edge and tan tassel tips. Broad leaves stay an open note |
+| 82 | Where a hideout sits (F16) | **Valley floor, but remote.** The strip needs 480 m of level ground, so a hideout lies on a valley floor, with no field, farmstead or track within about 600 m and no town near. It replaces the plan's side hollows |
+| 83 | Hideouts and lumber camps, round 2 (F16) | **Pass both, land it.** The lumber yard's hard rectangle and its straight track stay as open notes |
 
 ## ⚠ Read this before implementing anything
 
@@ -287,7 +289,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 14. ☑ Coal towns and their spoil heaps
 15. ◐ Valley farms and their fields
-16. ☐ Lumber camps and pirate hideouts with a landing strip
+16. ◐ Lumber camps and pirate hideouts with a landing strip
 17. ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
 
 ### Wave G, missions and the close
@@ -2092,30 +2094,82 @@ layout asks about once per node. Sampling a run every 32 m fails the slope rule.
 fields draws a brown outline round every field. A field whose pieces turn their rows at each bend shows
 a straight seam. A hedge can run through its own block's field, a pasture can land on rock between
 samples, and a track piece's corner can touch a creek bed: each has a guard and a seed in the test.
-## F16 ☐ Lumber camps and pirate hideouts with a landing strip
+## F16 ◐ Lumber camps and pirate hideouts with a landing strip
 
-**Goal.** Lumber camps stand beside cut-over slopes, and two to four pirate hideouts lie up side
-hollows at dead mines, each with a dirt landing strip a plane can use, tents, crates and a still.
+**Landed after two rounds; the user passed both looks (decisions 82 and 83). The take-offs from the
+strip (decision 77) are open.**
+- **Module.** `GeneratedCamps.Lay` lays the hideouts, then the lumber camps and their tracks, in the
+  `Grid` constructor after the forest's cut-overs are planned (`ForestCover.PlanCutOvers`) and before
+  `GeneratedFarms.Lay`, which keeps off the camps' ground, the hideouts' quiet ground and the tracks.
+  The camps' ground plots stand in front of the farms' in `Grid.Farms`.
+- **Hideouts.** Two to four on every seed from 1 to 40, on a valley floor (decision 82). A valley
+  with a coal town, a lumber camp or the rail is tried after every quiet one. A hideout keeps
+  `hideout_keep` (1,800 m) from a coal town with its buildings as well as its site point, and
+  `hideout_spacing` (3,000 m) from the next hideout. Its quiet ground is the strip, its departure runs
+  and the grove, grown by `hideout_remote` (600 m): no farm plot lies in it, no lumber track crosses
+  it, and `ForestCover` scatters clumps of trees over its floor. The buildings stand in a grove
+  (`ForestCover.Grove`) with a clearing that opens onto the strip.
+- **The strip.** 480 by 40 m of dirt (`Crop.Dirt`, the picture `appalachia_strip`), on a plane fitted
+  to the ground and held to `strip_grade` (1.5 %). The heights are levelled a quad diagonal past the
+  strip and eased back over 64 m, so the 64 m mesh draws it flat. `departure_metres` (300 m) past each
+  end is kept free of forest, objects and fields, and a 3 degree approach is open over
+  `approach_metres` (1,000 m). The edge is the fields' fringe: a thin frayed band of meadow along a
+  straight line. The `Strip` record carries both ends on the ground, the width, the heading and a
+  parking point beside the shelter, 5 to 60 m off the strip, with a forest-free way to it.
+- **Lumber camps.** Two or three on 39 of the seeds 1 to 40, each below a cut-over, largest cut-over
+  first, tried on a 48 m lattice up to 1,200 m past the cut, on a plane tilted along the fall by at
+  most `camp_grade` (0.08). A spot no track reaches within `track_reach` (900 m) is passed over, so
+  every camp has a track to the valley lane or the rail. A track fords a stream up to 12 m wide and
+  keeps off coal towns. The yard is a dirt plot.
+- **Reuse.** The levelling is `Grid.Reshape` with `SaveHeights` and `RestoreHeights`; the strip, the
+  yard and the tracks are farm plots and the farms' lane segments; the fringe is the fields' rim.
+- **Sites.** `GeneratedSites` offers a hideout as a `Base` and a lumber camp as a `Town`;
+  `MissionGenerator.Hideouts` lists the hideouts. A strike from Bluefield names a hideout and puts
+  its buildings on the enemy team.
+- **Profile.** The `camps` group stands in all four profiles, zero or empty outside this biome.
 
-**Evidence (confidence: lead-only).** The user: "pirate hideouts should have a dirt landing strip". The
-Plains' pirate bases are settlements a strike can name, their models put on the enemy team for that
-sortie.
+**What later items read.**
+- `Camp.Strip` (`A`, `B`, `Width`, `Heading`, `Parking`) is what the take-offs start from. A strike's
+  first wave is placed in the air on `DefenderRing` in `MissionGenerator.Strike`; a hideout's wave
+  would start on the strip through `Flight/Ai/PathFollower`'s scripted take-off roll.
+- `Camp.Reach` and `Camp.Quiet` are the ground a set piece or a reservoir (F17) keeps off. A lake has
+  to be decided before `GeneratedCamps.Lay`, or the camps have to read lakes through
+  `GeneratedLines.BedOrWithin`, as their `Clear` reads the lines.
+- On seed 1 the solve and the meshes take about 0.3 s longer, measured before round 2; planning the
+  cut-overs moved out of `ForestCover.Of` into the constructor, about 0.7 s.
 
-**Approach.** A hideout kind placed in a side valley away from towns, with a levelled strip in the dirt
-ground aligned with the hollow, cleared of forest on its approach. A lumber camp kind placed at the
-foot of a cut-over patch from C8.
-The strip is about 40 m wide and 480 m long with cleared overruns, level across and at most 1.5 %
-along. The engine has no physical landing (any ground contact damages a plane), so the strip is scenery
-and pirate planes start from it with the scripted take-off roll (decision 77).
+**Verified.** On the merged tree the default unit tier passes (10,285) with the release tier of the
+generated-world, farm, camp and career classes (42) and the engine suites `generated-models`,
+`career-worlds`, `career-overland`, `career-zeppelin-heights`, `career-waypoint-patrol`,
+`career-ground-defence` and `career-multi-site-strike` with no engine error; the mesh hash proof matches
+on all 189 lines, so the other biomes' ground is unchanged. `CampsHoldOverSeeds` holds the rules over
+seeds 1 to 40: a flat strip, an open approach, no field in the quiet ground, no camp on a coal town's
+ground, a track to every lumber camp. A strike flown by a probe from Bluefield named a hideout as its
+pirate base and was won. The orchestrator viewed ten round 2 tiles at full size: the hideout from 600 m
+lies among scattered woods with no field near, the strip's corners are clean, and a lumber camp stands
+at the forest's foot with its track running down between the fields.
 
-**Model recommendation.** high.
+**Open.**
+- **Take-offs.** Pirate planes do not start from the strip yet (decision 77).
+- The lumber yard is a hard-edged rectangle of dirt, and its track runs dead straight. The cut-over
+  stands up to 1.2 km from its camp and is not in one view with it.
+- The strip has no wheel ruts; they need a picture of their own.
+- Seed 29 has no lumber camp: its two cut-overs fail the level cut and no valley floor lies in track
+  reach.
+- Under original graphics the scattered woods read as flat patches from above.
+- The pictures predate the last placement fixes (a camp off a coal town's ground, a farmstead yard out
+  of the quiet ground). Nothing is seen in motion, on the Deck or at the controls.
 
-**Verify.** A montage of a hideout from 100 m and from over the ridge; a landing and take-off flown at
-the strip in a live session; the user's verdict.
+**Original approach (kept for reference).** A hideout kind placed in a side valley away from towns, up
+side hollows at dead mines, with a levelled strip in the dirt ground aligned with the hollow, cleared of
+forest on its approach. A lumber camp kind placed at the foot of a cut-over patch from C8.
 
 **⚠ Traps.** A hideout is meant to be hard to find from high up, but a strike has to find it; the
-briefing and the lane must lead there.
-
+briefing and the lane must lead there. Among the farms a hideout reads as a field with a grove. A
+farmstead yard sampled every 8 m skips its far side and reaches into the quiet ground. A hideout's site
+point can keep its distance from a coal town while its buildings do not. A track that never crosses a
+field leaves a third of the camps with none, so the tracks are laid before the farms. A camp track
+fords streams, so the farms' water check leaves the camps' ground to the camps' test.
 ## F17 ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
 
 **Goal.** Every world has the viaduct carrying the rail over the river at a water gap; about two in

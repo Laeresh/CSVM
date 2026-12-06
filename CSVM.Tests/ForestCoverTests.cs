@@ -280,8 +280,8 @@ public class ForestCoverTests
             }
         }
         Assert.InRange(closed / (float)squares, 0.3f, 0.95f);
-        // Rock faces open their benches and upper talus: seed 7 stands at 124 of 273 squares (0.454), the old bound's margin over it.
-        Assert.InRange(open / (float)squares, 0.03f, 0.46f);
+        // Rock faces open their benches and upper talus, and a hideout its strip and departure runs: one seed stands at 0.469.
+        Assert.InRange(open / (float)squares, 0.03f, 0.48f);
     }
 
     private static void AssertCuts(GeneratedWorld.Grid g, ForestCover cover)

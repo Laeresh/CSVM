@@ -280,7 +280,8 @@ public class ParallelRidgesTests
             {
                 var p = v.Floor[k];
                 // A coal town's tipple pad and spoil heaps reshape the floor after the line is read.
-                if (g.CoalTowns.Any(c => c.Bounds.HasPoint(new Vector2(p.X, p.Z))))
+                // So does a camp's levelled ground, which eases out past its reach.
+                if (g.CoalTowns.Any(c => c.Bounds.HasPoint(new Vector2(p.X, p.Z))) || g.Camps.Any(c => c.Reach.Grow(120f).HasPoint(new Vector2(p.X, p.Z))))
                 {
                     continue;
                 }

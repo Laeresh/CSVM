@@ -135,7 +135,7 @@ public static class MissionGenerator
     public static IReadOnlyList<Vector3> Hideouts(SiteCatalogue catalogue)
     {
         ArgumentNullException.ThrowIfNull(catalogue);
-        // ponytail: a pirate base's yard stands in for a landing strip, which no port's world lays yet. Offer a strip here once one does.
+        // ponytail: a pirate base's middle stands in for a landing strip; a hideout's strip (GeneratedCamps.Strip) is not offered here yet.
         return catalogue.Settlements.Where(s => s.Kind == GeneratedSettlements.Base).Select(s => s.Position with { Y = s.Altitude }).ToList();
     }
 

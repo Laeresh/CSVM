@@ -62,15 +62,23 @@ public static class GeneratedFarms
         Lane,
         Hedge,
         Yard,
+
+        /// <summary>A camp's packed dirt (<see cref="GeneratedCamps"/>), drawn as a yard is in the camps' own ground.</summary>
+        Dirt,
     }
 
     /// <summary>Lays the farm blocks along <paramref name="g"/>'s valley floors and appends their farmsteads to
-    /// <paramref name="objects"/>. Draws on its own seeded stream, so nothing else the grid lays moves.</summary>
-    internal static List<Farm> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects)
+    /// <paramref name="objects"/>, keeping off the plots in <paramref name="keeps"/>. Draws on its own seeded stream, so
+    /// nothing else the grid lays moves.</summary>
+    internal static List<Farm> Lay(GeneratedWorld.Grid g, List<GeneratedWorld.PlacedObject> objects, IReadOnlyList<Plot> keeps, IReadOnlyList<Plot> paths)
     {
         var t = g.Profile.Farms;
         var rng = new Random(unchecked((g.Seed * 7919) + 67));
         var taken = new PlotIndex();
+        foreach (var keep in keeps)
+            taken.Add(keep);
+        foreach (var path in paths)
+            taken.AddCrossable(path);
         var blocks = new List<Farm>();
         int farmsteads = 0;
         foreach (var valley in g.ValleyLines)
@@ -113,7 +121,7 @@ public static class GeneratedFarms
 
         // Each field's sides open to the meadow, once every plot is laid; a rim fades the meadow in over those alone.
         var all = new PlotIndex();
-        foreach (var plot in blocks.SelectMany(b => b.Plots))
+        foreach (var plot in blocks.SelectMany(b => b.Plots).Concat(paths))
             all.Add(plot);
         return blocks.ConvertAll(b => b with { Plots = b.Plots.Select(p => p.Field ? p with { Open = OpenSides(p, all) } : p).ToList() });
     }
@@ -137,6 +145,14 @@ public static class GeneratedFarms
             }
         }
         return on.ToDictionary(e => e.Key, e => e.Value.ToArray());
+    }
+
+    /// <summary>A lane plot <paramref name="half"/> metres either side of the segment from <paramref name="a"/> to <paramref name="b"/>.</summary>
+    internal static Plot Segment(Vector2 a, Vector2 b, float half)
+    {
+        var d = (b - a).Normalized();
+        var n = new Vector2(-d.Y, d.X) * half;
+        return Plot.Of(new[] { a - n, b - n, b + n, a + n }, Crop.Lane, Colors.White, d);
     }
 
     // Per side of a plot, whether two of three points 6 m past it lie in no plot. A narrower gap to the next plot takes no
@@ -212,12 +228,12 @@ public static class GeneratedFarms
             // A coarse pass on the line first: most offsets fail on it, and only a passing one pays for the lane's width.
             bool open = true;
             for (float u = 0f; u <= len && open; u += 2f * Step)
-                open = Arable(g, frame.World(u + (Mathf.Lerp(s0, s1, u / len) * v), v), Spine(u), taken, slopes: false);
+                open = Arable(g, frame.World(u + (Mathf.Lerp(s0, s1, u / len) * v), v), Spine(u), taken, slopes: false, crossing: true);
             for (float u = 0f; u <= len && open; u += LaneStep)
-                open = Open(g, frame.World(u + (Mathf.Lerp(s0, s1, u / len) * v), v), frame.Side * w, Spine(u), taken);
+                open = Open(g, frame.World(u + (Mathf.Lerp(s0, s1, u / len) * v), v), frame.Side * w, Spine(u), taken, crossing: true);
             // The ends where the lane's corners lie, on the skewed end sides and past the last step.
             foreach (int k in new[] { 0, sides.Count - 1 })
-                open = open && Open(g, frame.World(Side(k, v), v), 0.5f * (frame.World(Side(k, v + w), v + w) - frame.World(Side(k, v - w), v - w)), Spine(sides[k].U), taken);
+                open = open && Open(g, frame.World(Side(k, v), v), 0.5f * (frame.World(Side(k, v + w), v + w) - frame.World(Side(k, v - w), v - w)), Spine(sides[k].U), taken, crossing: true);
             road = open ? v : -1f;
         }
         float start = road >= 0f ? road + w : 0f;
@@ -534,13 +550,6 @@ public static class GeneratedFarms
             yield return Strip(frame, u, cuts[c], cuts[c + 1], half, crop, tone);
     }
 
-    // A lane plot `half` metres either side of the segment from a to b.
-    private static Plot Segment(Vector2 a, Vector2 b, float half)
-    {
-        var d = (b - a).Normalized();
-        var n = new Vector2(-d.Y, d.X) * half;
-        return Plot.Of(new[] { a - n, b - n, b + n, a + n }, Crop.Lane, Colors.White, d);
-    }
 
     // Whether the open ground holds a link lane from a to b, its ends aside, as they touch the lanes they join.
     private static bool Clear(GeneratedWorld.Grid g, Vector2 a, Vector2 b, float half, float spine, PlotIndex taken)
@@ -555,8 +564,8 @@ public static class GeneratedFarms
     }
 
     // Whether a lane's whole width is open at a point on its line, `across` reaching from the line to one edge.
-    private static bool Open(GeneratedWorld.Grid g, Vector2 p, Vector2 across, float spine, PlotIndex taken) =>
-        Arable(g, p, spine, taken, slopes: false) && Arable(g, p + across, spine, taken, slopes: false) && Arable(g, p - across, spine, taken, slopes: false);
+    private static bool Open(GeneratedWorld.Grid g, Vector2 p, Vector2 across, float spine, PlotIndex taken, bool crossing = false) =>
+        Arable(g, p, spine, taken, false, crossing) && Arable(g, p + across, spine, taken, false, crossing) && Arable(g, p - across, spine, taken, false, crossing);
 
     // Whether a farmstead's yard fits round its middle: its ground open and rising no more than the yard's rise.
     private static bool YardFits(GeneratedWorld.Grid g, Vector2 middle, Vector2 front, float spine, PlotIndex taken)
@@ -564,11 +573,12 @@ public static class GeneratedFarms
         var t = g.Profile.Farms;
         var x = new Vector2(front.Y, -front.X);
         float lo = float.MaxValue, hi = float.MinValue;
-        for (float a = Yard.X0; a <= Yard.X1; a += 8f)
+        // Each lattice runs to its far side, which the 8 m step alone would miss, so no edge reaches into kept ground.
+        for (float a = Yard.X0; a < Yard.X1 + 8f; a += 8f)
         {
-            for (float b = Yard.Z0; b <= Yard.Z1; b += 8f)
+            for (float b = Yard.Z0; b < Yard.Z1 + 8f; b += 8f)
             {
-                var p = middle + (x * a) + (front * b);
+                var p = middle + (x * Math.Min(a, Yard.X1)) + (front * Math.Min(b, Yard.Z1));
                 if (!Arable(g, p, spine, taken, slopes: false))
                     return false;
                 float y = g.HeightAt(p.X, p.Y);
@@ -581,11 +591,11 @@ public static class GeneratedFarms
     // Whether a field may lie at a world point: in the map's inner square, off water, beds, rail, pads, pins, rock, towns
     // and earlier plots. A field (slopes) also needs gentle ground near the floor line, outside the woodlots. The cheap
     // tests go first, the look through the lines' index last.
-    private static bool Arable(GeneratedWorld.Grid g, Vector2 p, float spine, PlotIndex taken, bool slopes)
+    private static bool Arable(GeneratedWorld.Grid g, Vector2 p, float spine, PlotIndex taken, bool slopes, bool crossing = false)
     {
         var t = g.Profile.Farms;
         float inner = g.HalfExtent - g.BorderMetres - GeneratedWorld.MeshMetres;
-        if (MathF.Abs(p.X - g.Centre.X) > inner || MathF.Abs(p.Y - g.Centre.Y) > inner || g.WaterAt(p.X, p.Y) || taken.Holds(p, 1f)
+        if (MathF.Abs(p.X - g.Centre.X) > inner || MathF.Abs(p.Y - g.Centre.Y) > inner || g.WaterAt(p.X, p.Y) || taken.Holds(p, 1f, crossing)
             || g.HeightAt(p.X, p.Y) - spine > t.FloorAbove + (slopes ? 0f : t.YardRise))
             return false;
         if (slopes)
@@ -696,6 +706,15 @@ public static class GeneratedFarms
     {
         private readonly Dictionary<(int, int), List<Plot>> _cells = new();
 
+        // The ways a valley lane may cross, though nothing else lies on them.
+        private readonly HashSet<Plot> _crossable = new(ReferenceEqualityComparer.Instance);
+
+        public void AddCrossable(Plot plot)
+        {
+            Add(plot);
+            _crossable.Add(plot);
+        }
+
         public void Add(Plot plot)
         {
             var b = plot.Bounds;
@@ -720,7 +739,8 @@ public static class GeneratedFarms
             return false;
         }
 
-        public bool Holds(Vector2 p, float margin) =>
-            _cells.TryGetValue(((int)MathF.Floor(p.X / 64f), (int)MathF.Floor(p.Y / 64f)), out var list) && list.Any(q => q.Depth(p.X, p.Y) > -margin);
+        public bool Holds(Vector2 p, float margin, bool crossing = false) =>
+            _cells.TryGetValue(((int)MathF.Floor(p.X / 64f), (int)MathF.Floor(p.Y / 64f)), out var list)
+            && list.Any(q => q.Depth(p.X, p.Y) > -margin && !(crossing && _crossable.Contains(q)));
     }
 }

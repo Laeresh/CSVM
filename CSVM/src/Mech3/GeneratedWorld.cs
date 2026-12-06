@@ -302,7 +302,7 @@ public static class GeneratedWorld
                 Plots = new[] { AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.WheatRipe!.Texture, sand), AddMaterial(gamez, g.WheatYoung!.Texture, sand),
                     AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand), g.Corn != null ? AddMaterial(gamez, g.Corn.Texture, sand) : -1,
                     g.Hay != null ? AddMaterial(gamez, g.Hay.Texture, sand) : -1, AddMaterial(gamez, g.Sand.Replaces!, sand), AddMaterial(gamez, g.Sand.Replaces!, sand),
-                    AddMaterial(gamez, f.YardTexture, sand) },
+                    AddMaterial(gamez, f.YardTexture, sand), terrain.Camps.Count > 0 ? AddMaterial(gamez, profile.Camps.DirtTexture, sand) : -1 },
                 PlotVerge = AddMaterial(gamez, g.Sand.Replaces!, sand),
                 PlotFringe = AddMaterial(gamez, f.FringeTexture, sand),
                 PlotYardEdge = AddMaterial(gamez, f.YardTexture + "_edge", sand),
@@ -928,7 +928,8 @@ public static class GeneratedWorld
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Corn?.Texture, g.Hay?.Texture, g.Yard?.Texture,
             g.Yard?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
-            profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Farms.LaneTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
+            profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Farms.LaneTexture,
+            profile.Camps.DirtTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
 
     // The corners of one kind joined through 4-neighbours to that kind in row `from`.
@@ -1143,7 +1144,7 @@ public static class GeneratedWorld
                             int verge = p.Material == palette.Sand || p.Material == palette.SandBare || p.Material == palette.PlotVerge ? palette.PlotVerge : p.Material;
                             rest = grow > 0f ? Outline(rest, plot, 0f, next, verge, p.Ground, null) : rest;
                             int own = palette.Plots![(int)plot.Crop];
-                            rest = plot.Field && fringe > 0f && plot.Open != null ? Outline(rest, plot, -fringe, next, own, Ground.Sand, plot.Open) : rest;
+                            rest = ((plot.Field && plot.Open != null) || plot.Crop == GeneratedFarms.Crop.Dirt) && fringe > 0f ? Outline(rest, plot, -fringe, next, own, Ground.Sand, plot.Open) : rest;
                             if (plot.Crop == GeneratedFarms.Crop.Lane && rest.Length >= 3)
                             {
                                 var (dir, mid) = (plot.Rows, plot.Middle);
@@ -1968,6 +1969,12 @@ public static class GeneratedWorld
             int k = Nearest(field, open);
             AddFade(poly, mesh, palette.PlotFringe, c => -field.Inside(k, At(c).X, At(c).Y), fringe);
         }
+        else if (plot is { Crop: GeneratedFarms.Crop.Dirt } dirt && fringe > 0f && dirt.Depth(middle.X, middle.Y) < fringe)
+        {
+            // A camp's dirt wears into the meadow on every side, as a field's rim does on its open ones.
+            int k = Nearest(dirt, null);
+            AddFade(poly, mesh, palette.PlotFringe, c => -dirt.Inside(k, At(c).X, At(c).Y), fringe);
+        }
         else if (verge != null && verge.Where(p => p.Crop == GeneratedFarms.Crop.Yard).MaxBy(p => p.Depth(middle.X, middle.Y)) is { } yard)
         {
             int k = Nearest(yard, null);
@@ -2665,13 +2672,35 @@ public static class GeneratedWorld
                     }
                 }
             }
-            // The farms after the towns and the rail, whose ground they keep off; their plots cut the quads they reach.
+            // The camps level their ground before the farms take it, the cut-overs planned first on the ground they read.
+            var camps = new List<GeneratedCamps.Camp>();
+            if (_profile.Camps.CampsMax + _profile.Camps.HideoutsMax > 0 && ValleyLines.Count > 0)
+            {
+                CutOvers = ForestCover.PlanCutOvers(this);
+                camps = GeneratedCamps.Lay(this, objects);
+            }
+            // The farms after the towns, the rail and the camps, whose ground they keep off; their plots cut the quads they reach.
+            // A camp's track is a way the valley lane may cross, though no field lies on it.
             if (_profile.Farms.FarmsMax > 0 && ValleyLines.Count > 0)
             {
-                Farms = GeneratedFarms.Lay(this, objects);
+                Farms = GeneratedFarms.Lay(this, objects, camps.SelectMany(c => c.Quiet is { } q ? c.Keeps.Append(q) : c.Keeps).ToList(),
+                    camps.SelectMany(c => c.Plots.Where(p => p.Crop == GeneratedFarms.Crop.Lane)).ToList());
+                _plots = GeneratedFarms.Index(this, Farms);
+            }
+            // The camps' ground joins the farms'.
+            if (camps.Count > 0)
+            {
+                Camps = camps;
+                Farms = Camps.Select(c => c.Ground).Concat(Farms).ToList();
                 _plots = GeneratedFarms.Index(this, Farms);
             }
         }
+
+        /// <summary>The lumber camps and pirate hideouts, with their models, plots and landing strips; empty where the profile lays none.</summary>
+        public IReadOnlyList<GeneratedCamps.Camp> Camps { get; } = Array.Empty<GeneratedCamps.Camp>();
+
+        /// <summary>The forest's cut-overs as planned before the camps levelled their ground; null where none were planned here.</summary>
+        public IReadOnlyList<ForestCover.CutOver>? CutOvers { get; }
 
         /// <summary>The valley farms with their fields, lanes and farmsteads; empty where the profile lays none.</summary>
         public IReadOnlyList<GeneratedFarms.Farm> Farms { get; } = Array.Empty<GeneratedFarms.Farm>();

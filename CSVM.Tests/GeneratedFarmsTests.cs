@@ -155,7 +155,9 @@ public class GeneratedFarmsTests
         var lines = g.Lines!;
         var forest = ForestCover.Of(g)!;
         Assert.NotEmpty(g.Farms);
-        var plots = g.Farms.SelectMany(f => f.Plots).ToList();
+        // The camps' ground joins the farms', but GeneratedCampsTests holds it: a camp's track may ford a stream.
+        var camp = g.Camps.SelectMany(c => c.Plots).ToHashSet(ReferenceEqualityComparer.Instance);
+        var plots = g.Farms.SelectMany(f => f.Plots).Where(p => !camp.Contains(p)).ToList();
         var fields = plots.Where(p => p.Field).ToList();
         float area = 0f;
         foreach (var farm in g.Farms.Where(f => f.Yard != null))

@@ -27,6 +27,18 @@ public sealed class ForestCover
     // Metres a farm's fencerow reaches off its line, past the widest row's edge; and the trees' clearance round a farmstead's yard.
     private const float RowReach = 26f, YardClear = 6f;
 
+    // Metres past a landing strip's edge and departure run the trees keep clear of, before their frayed fade.
+    private const float StripEdge = 6f;
+
+    // Metres round a strip's parking point the trees keep clear: past the strip's edge, about 25 m away.
+    private const float ParkClear = 32f;
+
+    // TUNE. Metres round a hideout's buildings its grove stands closed, before it fades into the floor over 40 m.
+    private const float GroveMetres = 70f;
+
+    // TUNE. Metres across the clumps of trees scattered over a hideout's quiet floor.
+    private const float ScatterMetres = 70f;
+
     private static readonly ConditionalWeakTable<GeneratedWorld.Grid, ForestCover?> Covers = new();
 
     private readonly GeneratedWorld.Grid _grid;
@@ -77,8 +89,29 @@ public sealed class ForestCover
         _along = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
         _across = new Vector2(-_along.Y, _along.X);
         Fields();
-        PlanCuts();
+        if (grid.CutOvers is { } planned)
+            _cuts.AddRange(planned);
+        else
+            PlanCuts();
         Calibrate();
+    }
+
+    // The fields and cut-overs alone, read off the ground before the camps level it (PlanCutOvers).
+    private ForestCover(GeneratedWorld.Grid grid)
+    {
+        _grid = grid;
+        _t = grid.Profile.Forest;
+        _seed = (uint)grid.Seed;
+        _hedges = new Dictionary<int, GeneratedFarms.Plot[]>();
+        _yards = _hedges;
+        _shares = Array.Empty<float>();
+        Species = Array.Empty<Kind>();
+        ClassTargets = new Dictionary<string, float>();
+        float heading = grid.ParallelRidges is { } ridges ? Mathf.DegToRad(ridges.Heading) : 0f;
+        _along = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
+        _across = new Vector2(-_along.Y, _along.X);
+        Fields();
+        PlanCuts();
     }
 
     /// <summary>What a slot of the lattice holds: a standing tree, young growth (an edge's brush or a cut-over's regrowth),
@@ -117,8 +150,15 @@ public sealed class ForestCover
     public static ForestCover? Of(GeneratedWorld.Grid grid)
     {
         ArgumentNullException.ThrowIfNull(grid);
-        return Covers.GetValue(grid, g => g.Profile.Forest is { SeedShare: > 0 } t && Hash(g.Seed, 0, 0, 77) < t.SeedShare
-            ? new ForestCover(g, ReadPalette(t.Models)) : null);
+        return Covers.GetValue(grid, g => Lays(g) ? new ForestCover(g, ReadPalette(g.Profile.Forest.Models)) : null);
+    }
+
+    /// <summary>The cut-overs <see cref="CutOvers"/> holds on <paramref name="grid"/>, planned on its ground as it stands, or null
+    /// where the forest lays none. The grid plans them before the camps level ground at their feet, which would move them.</summary>
+    public static List<CutOver>? PlanCutOvers(GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        return Lays(grid) ? new ForestCover(grid)._cuts : null;
     }
 
     /// <summary>The model-folder text at <paramref name="path"/> under <see cref="ModelsFolder"/>, through Godot for a
@@ -435,6 +475,9 @@ public sealed class ForestCover
         return o;
     }
 
+    // Whether the grid's seed and profile lay a forest.
+    private static bool Lays(GeneratedWorld.Grid g) => g.Profile.Forest is { SeedShare: > 0 } t && Hash(g.Seed, 0, 0, 77) < t.SeedShare;
+
     // The tree a kept slot holds: species, colour, size and turn.
     private Tree Make(int i, int j, float x, float z, Growth growth, float density)
     {
@@ -513,7 +556,28 @@ public sealed class ForestCover
         if (open >= 1f)
             return 1f;
         // A few lone trees stand anywhere on the open floor.
-        return Math.Max(Math.Max(Math.Max(open, Woodlot(_t, _seed, x, z)), Math.Max(Fencerow(x, z), Riparian(x, z))), LoneTrees);
+        return Math.Max(Math.Max(Math.Max(open, Woodlot(_t, _seed, x, z)), Math.Max(Fencerow(x, z), Riparian(x, z))), Math.Max(LoneTrees, Grove(x, z, fray)));
+    }
+
+    // A hideout's grove: woods standing close round its buildings on the open floor, so it hides from above. Its quiet
+    // ground holds clumps of trees and brush, fading out at its edge, none on the strip's line out to the approach.
+    private float Grove(float x, float z, float fray)
+    {
+        float grove = 0f;
+        var p = new Vector2(x, z);
+        for (int k = 0; k < _grid.Camps.Count; k++)
+        {
+            var camp = _grid.Camps[k];
+            if (camp.Strip is not { } strip || camp.Quiet is not { } quiet || !quiet.Bounds.HasPoint(p))
+                continue;
+            float near = camp.Distance(p);
+            grove = Math.Max(grove, 1f - SmoothStep(GroveMetres, GroveMetres + 40f, near + fray));
+            float edge = Math.Min(near, Math.Max(strip.Outside(p, 0f), 0f)), remote = _grid.Profile.Camps.HideoutRemote;
+            float clumps = SmoothStep(0.58f, 0.72f, Noise(x / ScatterMetres, z / ScatterMetres, _seed + 94)) * (0.4f + (0.6f * Noise(x / 17f, z / 17f, _seed + 95)));
+            float line = SmoothStep(20f, 50f, MathF.Abs((p - new Vector2(strip.Middle.X, strip.Middle.Z)).Cross(strip.Along)) - (0.5f * strip.Width));
+            grove = Math.Max(grove, clumps * line * (1f - SmoothStep(remote - 150f, remote, edge)));
+        }
+        return grove;
     }
 
     // Rows of trees along the floor's field edges: fields in the strike's frame, each edge kept on a share. A row wanders
@@ -629,6 +693,24 @@ public sealed class ForestCover
             {
                 float fray = (Noise(x / 40f, z / 40f, _seed + 77) - 0.5f) * 2f * _t.FrayDepth;
                 clear = Math.Min(clear, SmoothStep(town.Clear, town.Clear + 30f, town.Distance(new Vector2(x, z)) + fray));
+            }
+        }
+        // A camp clears its own margin round its buildings, frayed; a landing strip its ends' overruns too.
+        for (int k = 0; k < _grid.Camps.Count; k++)
+        {
+            var camp = _grid.Camps[k];
+            if (camp.Reach.HasPoint(new Vector2(x, z)))
+            {
+                // The fray only widens a clearing, so no trunk stands in a building or on the strip.
+                float fray = MathF.Abs(Noise(x / 30f, z / 30f, _seed + 89) - 0.5f) * 2f * _t.FrayDepth;
+                clear = Math.Min(clear, SmoothStep(camp.Clear, camp.Clear + 12f, camp.Distance(new Vector2(x, z)) - (fray * camp.Clear / (camp.Clear + 10f))));
+                if (camp.Strip is { } strip)
+                {
+                    clear = Math.Min(clear, SmoothStep(StripEdge, StripEdge + 25f, strip.Outside(new Vector2(x, z), camp.Overrun) - fray));
+
+                    // The parking ground and its way onto the strip stay open, so planes taxi out.
+                    clear = Math.Min(clear, SmoothStep(ParkClear, ParkClear + 15f, new Vector2(strip.Parking.X - x, strip.Parking.Z - z).Length() - fray));
+                }
             }
         }
         // No tree in a field, a lane or a yard, a hedge aside; a farmstead's yard clears with a frayed margin.

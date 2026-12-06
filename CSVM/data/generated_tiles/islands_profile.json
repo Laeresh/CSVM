@@ -124,6 +124,12 @@
     "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0, "lane_width": 0,
     "fringe": 0, "fringe_texture": "", "yard_texture": "", "lane_texture": ""
   },
+  "camps": {
+    "camps_min": 0, "camps_max": 0, "camp_cut": 0, "camp_grade": 0, "camp_clear": 0, "track_reach": 0,
+    "hideouts_min": 0, "hideouts_max": 0, "hideout_keep": 0, "hideout_spacing": 0, "hideout_clear": 0, "hideout_remote": 0,
+    "strip_length": 0, "strip_width": 0, "strip_overrun": 0, "departure_metres": 0, "strip_grade": 0, "strip_cut": 0,
+    "approach_slope": 0, "approach_metres": 0, "dirt_texture": ""
+  },
   "trees": {
     "belt_share": 0, "farm_belt_share": 0, "rows_min": 0, "rows_max": 0, "row_metres": 0, "tree_metres": 0, "offset_metres": 0,
     "track_clear": 0, "max_slope": 0, "yard_trees_min": 0, "yard_trees_max": 0, "dead_min": 0, "dead_max": 0

@@ -165,6 +165,14 @@ kept below the zenith.
   off the water, the rail, pads, rock and the towns. A farmstead stands at the block's upper end with a dirt lane
   down between two strips. Fields are convex plots the ground mesh cuts along their sides, so no field edge follows
   a quad, and the forest keeps out of them and draws fencerows along a share of their sides.
+- Lumber camps and pirate hideouts are laid before the farms (`GeneratedCamps`, the profile's `camps` group, all 0
+  outside appalachia). A lumber camp stands below a cut-over on the nearest ground that levels, its yard in packed dirt
+  (`appalachia_strip`), and a dirt track runs from it to a valley floor or the rail; the fields keep off the track and the
+  valley lane crosses it. A hideout stands at a dead mine near a quiet valley's end, away from the towns, the rail and
+  the lumber camps, beside a dirt landing strip whose ground is levelled a quad's diagonal past its edges, so the 64 m
+  mesh draws it exactly flat. A grove stands close round the buildings, no farm or track lies within 600 m, and clumps
+  of trees stand over that quiet floor; the forest clears the strip and its departure runs. The dirt wears into the
+  meadow at its sides. A strike can name a hideout, which the sites offer as a pirate base.
 - Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
   seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
   field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and

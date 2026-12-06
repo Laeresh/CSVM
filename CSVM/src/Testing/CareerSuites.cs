@@ -1713,8 +1713,11 @@ internal static class CareerSuites
                 && flak.All(f => f.Pool is { MaxHealth: 30f } && f.Pool.Anchor.Name.ToString() == $"pm_{battery}_battery" && f.Guns.Count == 1
                     && f.Guns.All(g => g.Activated && g.Alive && g.Team == team)),
             $"{career.Contract.Job} over {session.Spec.World.GeneratedBiome}: {flak.Count} of the biome's own batteries, each with one gun awake on team {team} ({string.Join(", ", flak.Select(f => $"{f.Pool?.Anchor.Name}: {f.Pool?.MaxHealth:0} HP, {f.Guns.Count} gun(s) {string.Join("/", f.Guns.Select(g => $"{(g.Activated ? "awake" : "asleep")} team {g.Team}"))}"))})");
-        ctx.Check(sortie != null && dumps.Count > 0 && dumps.All(d => d.Pool?.Anchor.Name.ToString().StartsWith($"pm_{sortie.DumpPart("crate_stack")}_dump", StringComparison.Ordinal) == true)
-                && career.Site.Targets.All(NoChapterModel),
+        // A struck pirate base stands its own generated models as the targets beside any dump.
+        bool camp = career.Mission.Settlement is { Kind: GeneratedSettlements.Base };
+        bool Own(CareerTarget d) => d.Pool?.Anchor.Name.ToString() is { } name
+            && name.StartsWith(camp ? "pm_" : $"pm_{sortie?.DumpPart("crate_stack")}_dump", StringComparison.Ordinal);
+        ctx.Check(sortie != null && dumps.Count > 0 && dumps.All(Own) && career.Site.Targets.All(NoChapterModel),
             $"its {dumps.Count} dump(s) stand the biome's own parts and no target holds {chapterModel} ({string.Join(", ", dumps.Select(d => $"{d.Pool?.Anchor.Name} of {d.Copy.GetChildCount()} part(s)"))})");
         if (flak.FirstOrDefault() is not { Pool: not null } first || session.WorldRuntime is not { } runtime)
         {

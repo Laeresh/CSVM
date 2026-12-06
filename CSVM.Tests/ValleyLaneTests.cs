@@ -79,8 +79,8 @@ public class ValleyLaneTests
             Assert.All(sites.Routes.SelectMany(r => r.Edges.Select(e => (r.Points[e.A], r.Points[e.B]))), e => Assert.False(Crosses(new Vector2(e.Item1.X, e.Item1.Z), new Vector2(e.Item2.X, e.Item2.Z), c, d), $"seed {seed}: a lane crosses the tunnel at {e.Item1}"));
         }
 
-        // Every coal town is a town; the hulls fly level over the ridges, clear of the ground within HullLook of their routes.
-        Assert.Equal(grid.CoalTowns.Count, sites.Settlements.Count(s => s.Kind == GeneratedSettlements.Town));
+        // Every coal town and lumber camp is a town; the hulls fly level over the ridges, clear of the ground within HullLook of their routes.
+        Assert.Equal(grid.CoalTowns.Count + grid.Camps.Count(c => c.Kind == GeneratedCamps.Lumber), sites.Settlements.Count(s => s.Kind == GeneratedSettlements.Town));
         Assert.All(sites.Zeppelins, z => Assert.True(z.Route!.Points.All(p => p.Y >= GeneratedSites.Clear(probe, p.X, p.Z, profile.LaneClearance, GeneratedSites.HullLook) - 0.01f), $"seed {seed}: {z.Node} low"));
     }
 
