@@ -193,7 +193,7 @@ kept below the zenith.
   where the river runs nearly straight. The deck crosses as squarely as the approach curves allow, two to seven
   45 m arches with both abutments 10 m off the water, level 30 m or more over it. It is built from `SetPieceKit`'s
   pieces and carries its own track. On about two seeds in three the line takes a tunnel through a ridge nose where the
-  river loops (`Tunnels`), a recorded span with no track. The sidings are recorded with place and heading for later placers. Each siding leaves the main line at a
+  river loops (`Tunnels`). Where the ground covers the large bore, the span is built from `SetPieceKit`'s portals and whole 24 m linings, which carry the track; each portal stands at the end of a cutting between its wing walls, and the ridge closes over the bore behind it. A Balmoral passes with 6.4 m a side and 12.6 m under the crown. Elsewhere it stays a recorded span with no track. The sidings are recorded with place and heading for later placers. Each siding leaves the main line at a
   switch at both ends, its diverging rails drawn over the shared ballast. Trees and stones keep off it through `OnBed` and `Near`, the map draws it, and its collider is ground.
   Every rail runs on through the border block to the grid's edge. It meets the block's mirror square and level, so the
   map edge shows it continuing as its own image. The river's rail is carried on beside the river; where the ridge field
@@ -256,7 +256,7 @@ kept below the zenith.
   it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
   floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
 - A rail line a mission can follow or strike: its course and grade (`GeneratedLines.Rail`), its creek and wash bridges,
-  its sidings with place and heading (`Sidings`), the built viaduct with its pieces, and the tunnel spans and an open route's viaduct spans a later item builds.
+  its sidings with place and heading (`Sidings`), the built viaduct and tunnel with their pieces, and an open route's spans a later item builds.
 - A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains, Bluefield the ridge-and-valley. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a

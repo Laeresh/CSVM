@@ -97,7 +97,9 @@ public class RockFaceTests
         {
             for (int qx = 0; qx < g.Quads; qx++)
             {
-                if (g.GroundAt(qx, qz) != GeneratedWorld.Ground.Rock)
+                // A portal's cutting slices its flank steeper than any ledge, so quads near a face are not the ledges' to judge.
+                var mid = new Vector2(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m));
+                if (g.GroundAt(qx, qz) != GeneratedWorld.Ground.Rock || (g.Lines?.Rail?.Faces.Any(f => f.At.DistanceTo(mid) < 200f) ?? false))
                     continue;
                 quads++;
                 var fall = face.Fall(qx, qz);

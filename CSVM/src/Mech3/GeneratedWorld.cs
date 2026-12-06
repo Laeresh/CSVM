@@ -1098,6 +1098,12 @@ public static class GeneratedWorld
                     pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => Middle(mesh, p) is var m
                         && heaps.Any(h => h.LiftAt(new Vector2(m.X, m.Z)) > 0f) ? (Piece: p, Material: palette.Yard, Ground: ground) : (Piece: p, Material: material, Ground: ground)).ToList();
                 }
+                else if (t.PortalAt(qx, qz))
+                {
+                    // A portal's cutting walls draw as rock where they stand steep, as a cut through a ridge shows its rock.
+                    pieces = Finer(mesh, corners, GeneratedCoalTowns.HeapCutMetres, t).Select(p => Steep(mesh, p)
+                        ? (Piece: p, Material: palette.Rock, Ground: Ground.Rock) : (Piece: p, Material: material, Ground: ground)).ToList();
+                }
                 // A lot's cleared field runs back in, rows and scour as the field's, up to the settlement's noisy margin.
                 bool runIn = palette.Fields != null && t.RunIn(qx, qz) != null;
                 var lotField = runIn ? t.LotFieldAt(qx, qz) : Field.None;
@@ -1203,6 +1209,11 @@ public static class GeneratedWorld
                     FieldMetres(t, mesh.Vertices[c], true), FieldMetres(t, mesh.Vertices[c], false),
                     (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]),
                 }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
+                // No ground is drawn inside a built bore, so neither it nor its collider blocks the bore.
+                if (t.BoreAt(qx, qz) && t.Lines?.Rail is { } bored)
+                {
+                    pieces = pieces.Where(p => !p.Piece.Any(c => bored.InBore(mesh.Vertices[c]))).ToList();
+                }
                 foreach (var (piece, pieceMaterial, pieceGround) in pieces)
                 {
                     bool ranIn = RanIn(pieceMaterial);
@@ -1636,6 +1647,13 @@ public static class GeneratedWorld
         var values = piece.Select(c => value(mesh.Vertices[c])).ToList();
         return values.Min() >= 0f || values.Max() <= 0f ? new[] { piece }
             : new[] { Split(mesh, piece, value), Split(mesh, piece, v => -value(v)) }.Where(p => p.Length >= 3);
+    }
+
+    // Whether a piece's face tilts more than about 40 degrees from level.
+    private static bool Steep(GameZMesh mesh, int[] piece)
+    {
+        var (a, b, c) = (mesh.Vertices[piece[0]], mesh.Vertices[piece[1]], mesh.Vertices[piece[2]]);
+        return MathF.Abs((b - a).Cross(c - a).Normalized().Y) < 0.75f;
     }
 
     // A piece's middle, the mean of its corners.
@@ -2384,6 +2402,9 @@ public static class GeneratedWorld
         // Each quad a settlement's yard clears to bare prairie; null where none is laid.
         private bool[]? _yards;
         private Dictionary<int, GeneratedCoalTowns.Heap[]>? _heaps;
+
+        // The quads a built portal reshapes, drawn by the finer cut, and the quads over a built bore; null where none is.
+        private HashSet<int>? _portalQuads, _boreQuads;
         private Dictionary<int, GeneratedFarms.Plot[]>? _plots;
         private bool[]? _gravel;
 
@@ -2662,6 +2683,9 @@ public static class GeneratedWorld
             if (_lines?.Rail is { } carried)
             {
                 objects.AddRange(carried.ViaductModels(HeightAt));
+                // From here the portals' cuttings and hills stand in the ground (HeightAt), drawn by their quads' finer cut.
+                MarkPortals(carried);
+                objects.AddRange(carried.TunnelModels(HeightAt));
             }
             if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
             {
@@ -2853,17 +2877,24 @@ public static class GeneratedWorld
             float u = (x - Centre.X + HalfExtent) / MeshMetres, v = (z - Centre.Y + HalfExtent) / MeshMetres;
             int a = (int)MathF.Floor(u), b = (int)MathF.Floor(v);
             float fu = u - a, fv = v - b;
-            if (HeapsOn(a, b) is not { } heaps)
+            var heaps = HeapsOn(a, b);
+            var portal = PortalAt(a, b) ? _lines!.Rail : null;
+            if (heaps == null && portal == null)
             {
                 return Plain(a, b, fu, fv);
             }
-            // A heap's quad reads its cut's cells, each corner the plain ground lifted by the heap, split as the quad is.
+            // A heap's or a portal's quad reads its cut's cells, split as the quad is. Each corner is the plain ground, lifted
+            // by a heap or reshaped by a portal.
             const int N = (int)(MeshMetres / GeneratedCoalTowns.HeapCutMetres);
             float su = fu * N, sv = fv * N;
             int ia = Math.Min((int)su, N - 1), ib = Math.Min((int)sv, N - 1);
             float x0 = Centre.X - HalfExtent + (a * MeshMetres), z0 = Centre.Y - HalfExtent + (b * MeshMetres);
-            float L(int i, int j) => Plain(a, b, (float)i / N, (float)j / N)
-                + heaps.Sum(h => h.LiftAt(new Vector2(x0 + (i * GeneratedCoalTowns.HeapCutMetres), z0 + (j * GeneratedCoalTowns.HeapCutMetres))));
+            float L(int i, int j)
+            {
+                var p = new Vector2(x0 + (i * GeneratedCoalTowns.HeapCutMetres), z0 + (j * GeneratedCoalTowns.HeapCutMetres));
+                float plain = Plain(a, b, (float)i / N, (float)j / N);
+                return (portal?.PortalGround(p.X, p.Y, plain) ?? plain) + (heaps?.Sum(h => h.LiftAt(p)) ?? 0f);
+            }
             return Split(L(ia, ib), L(ia, ib + 1), L(ia + 1, ib + 1), L(ia + 1, ib), su - ia, sv - ib);
         }
 
@@ -3322,6 +3353,12 @@ public static class GeneratedWorld
         /// <summary>The spoil heaps whose foot reaches into mesh quad (qx, qz), null on a quad no heap reaches.</summary>
         internal GeneratedCoalTowns.Heap[]? HeapsOn(int qx, int qz) => _heaps != null && _heaps.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
 
+        /// <summary>Whether a built portal reshapes mesh quad (qx, qz), which then draws by the finer cut.</summary>
+        internal bool PortalAt(int qx, int qz) => _portalQuads != null && _portalQuads.Contains((qz * _quads) + qx);
+
+        /// <summary>Whether mesh quad (qx, qz) lies over a built bore, so its pieces inside the bore are not drawn.</summary>
+        internal bool BoreAt(int qx, int qz) => _boreQuads != null && _boreQuads.Contains((qz * _quads) + qx);
+
         /// <summary>The farms' fields and lanes whose bounds reach into mesh quad (qx, qz), null on a quad none reaches.</summary>
         internal GeneratedFarms.Plot[]? PlotsOn(int qx, int qz) => _plots != null && _plots.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
 
@@ -3714,6 +3751,50 @@ public static class GeneratedWorld
         private static float Split(float h00, float h01, float h11, float h10, float fu, float fv) => fv >= fu
             ? h00 + (fu * (h11 - h01)) + (fv * (h01 - h00))
             : h00 + (fu * (h10 - h00)) + (fv * (h11 - h10));
+
+        // Marks the quads each built portal reshapes, sampled on the finer cut's cells, and the quads over each built bore.
+        private void MarkPortals(GeneratedRail rail)
+        {
+            const float Cell = GeneratedCoalTowns.HeapCutMetres;
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            foreach (var (at, _, _, _) in rail.Faces)
+            {
+                int qa = (int)MathF.Floor((at.X - x0) / MeshMetres), qb = (int)MathF.Floor((at.Y - z0) / MeshMetres);
+                for (int b = Math.Max(0, qb - 8); b <= Math.Min(_quads - 1, qb + 8); b++)
+                {
+                    for (int a = Math.Max(0, qa - 8); a <= Math.Min(_quads - 1, qa + 8); a++)
+                    {
+                        bool changed = false;
+                        for (int j = 0; j <= MeshMetres / Cell && !changed; j++)
+                        {
+                            for (int i = 0; i <= MeshMetres / Cell && !changed; i++)
+                            {
+                                float plain = Plain(a, b, i * Cell / MeshMetres, j * Cell / MeshMetres);
+                                changed = MathF.Abs(rail.PortalGround(x0 + (a * MeshMetres) + (i * Cell), z0 + (b * MeshMetres) + (j * Cell), plain) - plain) > 0.01f;
+                            }
+                        }
+                        if (changed)
+                        {
+                            (_portalQuads ??= new HashSet<int>()).Add((b * _quads) + a);
+                        }
+                    }
+                }
+            }
+            foreach (var s in rail.Tunnels.Where(s => s.Pieces != null))
+            {
+                for (float along = s.From; along <= s.To; along += 16f)
+                {
+                    var q = GeneratedLines.At(rail.Line, along).At;
+                    for (int b = (int)MathF.Floor((q.Y - z0 - 48f) / MeshMetres); b <= (int)MathF.Floor((q.Y - z0 + 48f) / MeshMetres); b++)
+                    {
+                        for (int a = (int)MathF.Floor((q.X - x0 - 48f) / MeshMetres); a <= (int)MathF.Floor((q.X - x0 + 48f) / MeshMetres); a++)
+                        {
+                            (_boreQuads ??= new HashSet<int>()).Add((b * _quads) + a);
+                        }
+                    }
+                }
+            }
+        }
 
         // The plain ground on quad (a, b)'s two triangles at a share (fu, fv) across it.
         private float Plain(int a, int b, float fu, float fv)

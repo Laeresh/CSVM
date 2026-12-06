@@ -153,6 +153,7 @@ sky in this plan.
 | 85 | How the dam goes on (F17) | **Park it; the viaduct and the tunnel come first.** The rail runs beside the river on every world, so a river dam drowns it. The dam built on a side creek's valley reads as a levee with a ribbon lake and fits 3 worlds in 40; it stays on the branch `ap-f17`, unmerged |
 | 86 | The forest's switch distances (C29) | **A lab the user tunes in flight.** The user sees two hard rings where the tree models switch and asks for a lab to set the distances. A lab opened in flight frees the mouse and gives it back on close |
 | 87 | The viaduct as built (F17) | **Land it, then fix the ends, and fix the embankment's texture.** The earth bank beside each abutment ends in a sheer face. The user on the rail embankment: "It's really low res and clashes with the world" |
+| 88 | The tunnel as built (F17) | **Pass, land it.** Tunnels stand on 20 worlds in 40. The trees in a cutting, the bore's flat black roof panels and a sheer cutting side stay as open notes |
 
 ## ⚠ Read this before implementing anything
 
@@ -2244,7 +2245,19 @@ field leaves a third of the camps with none, so the tracks are laid before the f
 fords streams, so the farms' water check leaves the camps' ground to the camps' test.
 ## F17 ◐ The set pieces placed: viaduct, tunnel, dam and reservoir
 
-**The viaduct is landed (decision 87); the tunnel is open and the dam is parked (decision 85).**
+**The viaduct (decision 87) and the tunnel (decision 88) are landed; the dam is parked (decision 85).**
+- **The tunnel.** `GeneratedRail.Tunnel` trims each stretch `AddTunnels` marks to the longest run where
+  the drawn ground covers the crown, the lining and 1.5 m, then to two portals and whole 24 m linings.
+  The pieces ride in `Span.Pieces`, reversed for the border block's images, and stand along the line,
+  so a curved or graded bore works.
+- **The ground at a portal.** `PortalGround` cuts the approach between the wing walls and raises a 28 m
+  hill from 12 m behind each face, reaching at most half the bore; those quads draw on an 8 m grid and
+  `HeightAt` reads the same ground. A ground piece with a corner inside the bore is dropped, mesh and
+  collision both, and the ridge above stays closed. `Grade` stops its clamp at the faces and `OnBed`
+  keeps placed things out of the cuttings. The AI's lanes and its obstacle probe read the ridge.
+- **Seeds 1 to 40:** 23 bores on 20 seeds, 80 to 920 m long, several curved; a Balmoral clears 6.4 m a
+  side and 12.6 m under the crown. The tool house, the tie stack and the fan house are destructible;
+  the portals and linings are landmarks.
 - **The crossing is planned from the river.** `GeneratedRail.PlaceViaduct` looks along 800 m of river
   either side of the planned crossing for a reach that runs nearly straight, tries the squarest turn
   first (90 down to 20 degrees) and takes the fewest whole 45 m bays, at most seven, that put both
@@ -2268,24 +2281,36 @@ fords streams, so the farms' water check leaves the camps' ground to the camps' 
   points (decision 12).
 
 **What later items read.** `AddTunnels` runs on the final points after the crossing is laid, so a
-change to the crossing moves the tunnels. A tunnel span's ends snap to the line's 16 m points and its
-grade is not level; the kit's linings are whole 24 m pieces, so the span is trimmed to whole segments
-and carries them through a `Pieces` field on `Span`. The border block's images copy spans through
-`Mirrored` and `SpanOf(Nearest)` and need the pieces reversed, as `ImageOf` does for the viaduct. A
-bridge strike needs hit points and a wreck for the bays, or a target on the signal box.
+change to the crossing moves the tunnels. `Rail.Faces` holds each portal's face; `RockFaceTests` skips
+rock quads within 200 m of one, where the cutting is steeper than a ledge. A bridge strike needs hit
+points and a wreck for the bays, or a target on the signal box. G18's circuits can lead a player
+through a bore, never an AI lane.
 
 **Verified.** On the merged tree the unit tier passes (10,289), the release tier of the generated,
 biome and career classes passes (43, with `GeneratedViaductTests.ViaductsHoldOverSeeds` over forty
 seeds and `GeneratedRailTests.TheRailHoldsOverManySeeds`), the mesh hash proof matches on all 189
 lines, and `generated-models`, `career-worlds`, `career-overland`, `fog-state` and
 `graphics-vegetation-quality` pass with no engine error. The orchestrator viewed six captures of
-seeds 1 and 2 at full size.
+seeds 1 and 2 at full size. With the tunnel on the merged tree the unit tier passes again (10,290) with
+the release tier of the same classes (44, `GeneratedTunnelTests.TunnelsHoldOverSeeds` among them),
+the hash proof matches on all 189 lines, and `generated-models`, `career-worlds`, `career-overland`, `career-zeppelin-heights` and `fog-state` pass. The orchestrator viewed the tunnel's six
+captures of seeds 1 and 2 at full size.
 
 **Open.**
 - The earth bank beside each abutment ends in a sheer face with stretched grass (decision 87).
 - The rail embankment's texture is coarse and clashes with the ground around it (decision 87).
 - Seeds 33 and 34 (the formation at 40 and 43 m) and seed 34's raised bank are not seen in a picture.
 - No flight through an arch, no frame cost, no look under original graphics from the air.
+- The tunnel stands on 20 seeds in 40, short of the goal's two in three.
+- Tunnel faults seen in pictures: tree models stand on seed 1's cutting floor beside the track (placed
+  by something other than the forest), the drawn track bed stands proud of the portal floor, the
+  bore's crown reads as flat black panels, and one side of seed 1's cutting is a tall sheer rock face
+  with the fan house standing on it.
+- On a graded bore the floor steps at every lining joint and the riser shows white (the user in
+  freecam on seed 1); a fix is in work.
+- White glowing blobs sit on straight stretches of the rail line, a NaN pixel the glow spreads; the
+  user saw them before the viaduct and the tunnel were built.
+- No plane is flown through a bore; the short curved bores and the border block's images are not seen.
 
 **The parts still to build** follow as planned.
 

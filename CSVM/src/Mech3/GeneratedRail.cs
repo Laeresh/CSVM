@@ -99,6 +99,25 @@ public sealed class GeneratedRail
     // water. The formation stands on its drawn embankment there.
     private const float FillInner = 64f, FillOuter = 96f;
 
+    // The built bore's lining thickness and the margin of ground kept over it, metres.
+    private const float Lining = 1.2f, CoverMargin = 1.5f;
+
+    // A portal's cutting: the headwall's half width, the wing walls' splay to 13 m more, the cut's slope and its reach
+    // before the face, metres.
+    private const float HeadwallHalf = 32f, WingSplay = 13f, CutSlope = 1.5f, CutReach = 64f;
+
+    // Metres behind a face the ground first rises: past an 8 m cell's diagonal, so no cell crossing the face rises in the mouth.
+    private const float FaceClear = 12f;
+
+    // The hill raised over the bore behind a portal, metres over the formation, and how far in it reaches.
+    private const float HillRise = 28f, HillReach = 160f;
+
+    // The built bore is the large one, so the Balmoral passes.
+    private static readonly (float HalfWidth, float Wall, float Rise) Bore = SetPieceKit.Bore(false);
+
+    // The ground a built bore keeps over its formation: the crown, the lining and a margin.
+    private static readonly float Cover = Bore.Wall + Bore.Rise + Lining + CoverMargin;
+
     private readonly GeneratedWorld.Grid _grid;
     private readonly GeneratedLines _lines;
     private readonly BiomeProfile.LineTune _t;
@@ -109,6 +128,9 @@ public sealed class GeneratedRail
     private readonly List<Siding> _sidings = new();
     private readonly Dictionary<(int, int), List<int>> _cells = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), float> _clearance = new();
+
+    // Each built portal: its face's middle, the unit way into the bore, the formation's height there and its hill's reach.
+    private readonly List<(Vector2 At, Vector2 In, float Y, float Hill)> _faces = new();
 
     // Metres along the line inside the map's inner square, where sidings may lie (Inside).
     private (float From, float To) _inside;
@@ -127,7 +149,8 @@ public sealed class GeneratedRail
     /// <summary>Where the line crosses the river, a viaduct's place, left unbuilt.</summary>
     public IReadOnlyList<Span> Viaducts => _viaducts;
 
-    /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place, left unbuilt.</summary>
+    /// <summary>Where the line runs deeper than the tunnel depth under the ground, a tunnel's place. Beside a river it is
+    /// built where the ground covers the bore, its ends the portals' faces; elsewhere it is left unbuilt.</summary>
     public IReadOnlyList<Span> Tunnels => _tunnels;
 
     /// <summary>Each creek crossing's bridge.</summary>
@@ -139,6 +162,8 @@ public sealed class GeneratedRail
     /// <summary>Half the formation's width, metres.</summary>
     public float HalfWidth => 0.5f * _t.RailFormation;
 
+    /// <summary>The built portals' faces: each one's middle, the unit way into the bore, the formation's height and the hill's reach.</summary>
+    public IReadOnlyList<(Vector2 At, Vector2 In, float Y, float Hill)> Faces => _faces;
     // Metres from the middle the earthwork reaches: a cut reaches farther than a fill (CutCore).
     private float Reach => HalfWidth + Math.Max(_t.RailCore, CutCore) + _t.RailEase;
 
@@ -155,6 +180,10 @@ public sealed class GeneratedRail
     /// <summary>Whether a world point lies on the rail's bed: the formation and its shoulder, a siding's beside it. Not over a tunnel.</summary>
     public bool OnBed(float x, float z)
     {
+        if (InCutting(x, z))
+        {
+            return true;
+        }
         if (Nearest(x, z, HalfWidth + Shoulder + SidingOffset) is not { } n)
         {
             return false;
@@ -221,6 +250,65 @@ public sealed class GeneratedRail
                     : new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, s.Start.Y + p.Y, at.Y), s.StartHeading + p.Heading, 8f, Origin: true);
             }
         }
+    }
+
+    /// <summary>The built tunnels' pieces stood in the world, each by its origin on the formation where it stands. Each turns
+    /// with the line there, which may curve and climb in a bore. The works stand on <paramref name="ground"/>.</summary>
+    public IEnumerable<GeneratedWorld.PlacedObject> TunnelModels(Func<float, float, float> ground)
+    {
+        foreach (var s in _tunnels.Where(s => s.Pieces != null))
+        {
+            foreach (var p in s.Pieces!)
+            {
+                var on = GeneratedLines.At(Line, s.From + p.Along);
+                var at = on.At + (new Vector2(-on.Direction.Y, on.Direction.X) * p.Across);
+                float heading = Heading(on.Direction) + p.Heading;
+                yield return float.IsNaN(p.Y)
+                    ? new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground(at.X, at.Y), at.Y), heading, 8f)
+                    : new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, on.Water + p.Y, at.Y), heading, 8f, Origin: true);
+            }
+        }
+    }
+
+    /// <summary>The ground under a world point where a built portal cuts or covers it, from the <paramref name="plain"/>
+    /// ground there. Before each face a cutting at the formation runs between the wing walls; behind it a hill closes over
+    /// the bore. Elsewhere the plain ground.</summary>
+    public float PortalGround(float x, float z, float plain)
+    {
+        foreach (var (at, inward, y, reach) in _faces)
+        {
+            var d = new Vector2(x, z) - at;
+            float s = d.Dot(inward), c = MathF.Abs(d.Cross(inward)), floor = y - Sink;
+            if (s < -CutReach - 400f || s > HillReach + 400f || c > 400f)
+            {
+                continue;
+            }
+            float wide = HeadwallHalf + Math.Clamp(-s * MathF.Tan(Mathf.DegToRad(30f)), 0f, WingSplay);
+            // The cutting's floor falls at the ruling grade before the face, so it never stands over a line falling away.
+            float cut = floor - (_t.RailGrade * Math.Max(0f, -s)) + (CutSlope * Math.Max(Math.Max(0f, c - wide), Math.Max(s - FaceClear, -s - CutReach)));
+            float hill = floor + Math.Min(HillRise, CutSlope * Math.Min(s - FaceClear, reach - s)) - (CutSlope * Math.Max(0f, c - HeadwallHalf));
+            plain = Math.Max(Math.Min(plain, cut), hill);
+        }
+        return plain;
+    }
+
+    /// <summary>Whether a ground point lies inside a built bore: within the lining of the line, over the floor and under
+    /// the crown's cover. A ground piece with such a corner is not drawn.</summary>
+    public bool InBore(Vector3 v)
+    {
+        // A finer cut's cell past the lining still reaches into the bore, so the reach takes one more cell.
+        if (_faces.Count == 0 || Nearest(v.X, v.Z, Bore.HalfWidth + Lining + GeneratedCoalTowns.HeapCutMetres) is not { } n)
+        {
+            return false;
+        }
+        foreach (var s in _tunnels)
+        {
+            if (s.Pieces != null && n.Point.Along > s.From && n.Point.Along < s.To)
+            {
+                return v.Y > n.Point.Water + 0.5f - Sink && v.Y < n.Point.Water + Cover;
+            }
+        }
+        return false;
     }
 
     /// <summary>Lays the rail beside the river of <paramref name="lines"/> and grades the solved heights <paramref name="h"/>
@@ -615,6 +703,10 @@ public sealed class GeneratedRail
         {
             creekCrossings.AddRange(GeneratedLines.Crossings(Line, creek).Where(c => c.AlongA < _inside.From || c.AlongA > _inside.To).Select(c => (creek, c.AlongA, c.AlongB)));
         }
+        for (int k = 0; k < _tunnels.Count; k++)
+        {
+            _tunnels[k] = Tunnel(_tunnels[k], h) ?? _tunnels[k];
+        }
         Grade(h);
         foreach (var (creek, along, creekAlong) in creekCrossings.Where(c => !Unbuilt(c.Along)))
         {
@@ -834,8 +926,16 @@ public sealed class GeneratedRail
             points.Select(q => q.Floor).ToArray(), points.Select(q => q.Gap).ToArray(), by);
         int Nearest(float along) => Enumerable.Range(0, _points.Count).MinBy(k => MathF.Abs(_points[k].Along - along));
         _viaducts.AddRange(viaducts.Select(v => v.s.Pieces != null ? ImageOf(v.s, v.Item2, v.Item3) : SpanOf(Nearest(v.Item2), Nearest(v.Item3), v.s.Water, v.s.Width)));
-        _tunnels.AddRange(tunnels.Select(v => SpanOf(Nearest(v.Item2), Nearest(v.Item3), v.s.Water, v.s.Width)));
+        _tunnels.AddRange(tunnels.Select(v => v.s.Pieces != null ? ImageOf(v.s, v.Item2, v.Item3) : SpanOf(Nearest(v.Item2), Nearest(v.Item3), v.s.Water, v.s.Width)));
         _bridges.AddRange(bridges);
+        foreach (var s in _tunnels.Where(s => s.Pieces != null))
+        {
+            var (a, b) = (GeneratedLines.At(Line, s.From), GeneratedLines.At(Line, s.To));
+            // A hill reaches half the bore at most, so a short or curved bore's hill never stands past its other face.
+            float reach = Math.Min(HillReach, 0.5f * (s.To - s.From));
+            _faces.Add((a.At, a.Direction, a.Water, reach));
+            _faces.Add((b.At, -b.Direction, b.Water, reach));
+        }
     }
 
     // The images, in metres along, of the stretch from `from` to `to` where it lies within an end's mirrored reach. An image
@@ -1288,6 +1388,61 @@ public sealed class GeneratedRail
             pieces.Select(p => p with { Along = p.Along - from }).ToList());
     }
 
+    // The built tunnel in the stretch `s`. It takes the longest run whose drawn ground keeps the bore's cover over its middle
+    // and walls. That run is trimmed to whole lining segments about its middle; null where it holds fewer than two.
+    private Span? Tunnel(Span s, float[] h)
+    {
+        var at = _points.Where(q => q.Along >= s.From && q.Along <= s.To).ToList();
+        var covered = Runs(at.Count, k =>
+        {
+            var side = new Vector2(-at[k].Direction.Y, at[k].Direction.X) * (Bore.HalfWidth + Lining);
+            return new[] { at[k].At - side, at[k].At, at[k].At + side }.All(q => Drawn(h, q) - at[k].Water >= Cover);
+        });
+        if (covered.Count == 0)
+        {
+            return null;
+        }
+        var (ks, ke) = covered.MaxBy(r => r.To - r.From);
+        float run = at[ke].Along - at[ks].Along;
+        int segments = (int)((run - (2f * SetPieceKit.PortalDepth)) / SetPieceKit.Segment);
+        if (segments < 2)
+        {
+            return null;
+        }
+        float length = (2f * SetPieceKit.PortalDepth) + (segments * SetPieceKit.Segment), from = at[ks].Along + (0.5f * (run - length));
+        var (a, b) = (GeneratedLines.At(Line, from), GeneratedLines.At(Line, from + length));
+        return new Span(from, from + length, new Vector3(a.At.X, a.Water, a.At.Y), new Vector3(b.At.X, b.Water, b.At.Y), Heading(a.Direction), Heading(b.Direction), 0f, 0f,
+            SetPieceKit.Tunnel(length));
+    }
+
+    // The ground at a point as the chunk mesh draws it from the heights `h`. It reads one sample a mesh quad, each quad split
+    // from its low corner to its high one, as Grid.HeightAt does.
+    private float Drawn(float[] h, Vector2 q)
+    {
+        int n = _grid.Samples, stride = (int)(GeneratedWorld.MeshMetres / _grid.Spacing);
+        float u = (q.X - _grid.Centre.X + _grid.HalfExtent) / GeneratedWorld.MeshMetres, v = (q.Y - _grid.Centre.Y + _grid.HalfExtent) / GeneratedWorld.MeshMetres;
+        int a = Math.Clamp((int)MathF.Floor(u), 0, ((n - 1) / stride) - 1), b = Math.Clamp((int)MathF.Floor(v), 0, ((n - 1) / stride) - 1);
+        float fu = u - a, fv = v - b;
+        float H(int i, int j) => h[(j * stride * n) + (i * stride)];
+        float h00 = H(a, b), h01 = H(a, b + 1), h11 = H(a + 1, b + 1), h10 = H(a + 1, b);
+        return fv >= fu ? h00 + (fu * (h11 - h01)) + (fv * (h01 - h00)) : h00 + (fu * (h10 - h00)) + (fv * (h11 - h10));
+    }
+
+    // Whether a point lies in a built portal's cutting, where nothing is placed.
+    private bool InCutting(float x, float z)
+    {
+        foreach (var (at, inward, _, _) in _faces)
+        {
+            var d = new Vector2(x, z) - at;
+            float s = d.Dot(inward);
+            if (s > -CutReach - 32f && s < FaceClear + 20f && MathF.Abs(d.Cross(inward)) < HeadwallHalf + WingSplay + 40f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // A built viaduct's image between `from` and `to` along the mirrored line: its pieces run back from its far end, turned about.
     private Span ImageOf(Span s, float from, float to)
     {
@@ -1338,9 +1493,10 @@ public sealed class GeneratedRail
             float beyond = Math.Max(s.From - along, along - s.To);
             keep *= s.Pieces != null ? Mathf.SmoothStep(-16f, 16f, beyond) : Mathf.SmoothStep(0f, 32f, beyond);
         }
+        // A built tunnel's cut stops at its faces; PortalGround shapes the ground at each face.
         foreach (var s in _tunnels)
         {
-            keep *= Mathf.SmoothStep(-32f, 0f, Math.Max(s.From - along, along - s.To));
+            keep *= Mathf.SmoothStep(s.Pieces != null ? -8f : -32f, 0f, Math.Max(s.From - along, along - s.To));
         }
         // A wash's bridge stands over the wash as it is, so no fill dams it.
         foreach (var b in _bridges)
@@ -1377,7 +1533,7 @@ public sealed class GeneratedRail
                 h[k] += (target - h[k]) * w;
 
                 // No ground stands over the formation outside a tunnel's depth: every quad holding the formation is cut under it.
-                if (near.Distance < ClampMetres && guard >= 1f && !_tunnels.Any(s => near.Point.Along > s.From + CutCore && near.Point.Along < s.To - CutCore))
+                if (near.Distance < ClampMetres && guard >= 1f && !_tunnels.Any(s => near.Point.Along > s.From + (s.Pieces != null ? 0f : CutCore) && near.Point.Along < s.To - (s.Pieces != null ? 0f : CutCore)))
                 {
                     h[k] = Math.Min(h[k], target);
                 }
@@ -1488,7 +1644,8 @@ public sealed class GeneratedRail
     /// <summary>A stretch of the line left unbuilt: metres along from and to, and its ends (a tunnel's portals) at the
     /// formation's height. Each end has the line's heading in degrees from world x toward z. A viaduct's also carries the
     /// river's water height and width at the crossing; a tunnel's are 0. A built viaduct's <see cref="Pieces"/> run from
-    /// its start along the straight to its end, the formation their datum; an unbuilt span has none.</summary>
+    /// its start along the straight to its end, the formation their datum. A built tunnel's run along the line, each on
+    /// the formation where it stands. An unbuilt span has none.</summary>
     public readonly record struct Span(float From, float To, Vector3 Start, Vector3 End, float StartHeading, float EndHeading, float Water, float Width,
         IReadOnlyList<SetPieceKit.Piece>? Pieces = null);
 

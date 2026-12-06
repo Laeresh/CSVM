@@ -1121,29 +1121,9 @@ public class GeneratedWorldTests
         return gz;
     }
 
-    // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x, `ground` on every quad) carries the
-    // objects and any `extra` fields. Heights count up along both axes, so a turned sample is told apart from its neighbours.
-    private static string ObjectTiles(int width, string objects, string extra = "", char ground = '0')
-    {
-        string Heights(int w, bool ramp) => string.Join(",", Enumerable.Range(0, 33).SelectMany(j => Enumerable.Range(0, (w * 32) + 1)
-            .Select(i => ramp ? (120f + (i * 0.01f) + (j * 0.0001f)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "120")));
-        string cells = width == 1 ? "[[0,0]]" : "[[0,0],[1,0]]";
-        string edges = string.Join(",", Enumerable.Repeat("\"LL\"", 2 + (2 * width)));
-        return $$"""
-            {"cell_metres":1024,"height_samples":33,"ground_quads":16,"tiles":[
-            {"name":"plain","edges":["LL","LL","LL","LL"],"weight":1,"heights":[{{Heights(1, false)}}],"ground":"{{new string('0', 256)}}"},
-            {"name":"camp","cells":{{cells}},"edges":[{{edges}}],"weight":0,"heights":[{{Heights(width, true)}}],"ground":"{{new string(ground, 256 * width)}}","objects":{{objects}}{{extra}}}]}
-            """;
-    }
-
-    private static float Wrap(float u) => u - MathF.Floor(u);
-
-    // Equal on the unit circle, so 0.9999 and 0.0001 count as the same texel.
-    private static bool Near(float a, float b) => MathF.Min(MathF.Abs(a - b), 1f - MathF.Abs(a - b)) < 1e-3f;
-
     // Materials 1-3 are the desert's (sand, scrub, rock), 0 a building's. One partition cell holds
     // a ground tile and a marker; the world's area is C2's.
-    private static GameZ HandBuiltWorld(out GameZNode world, out int tile, out int marker)
+    internal static GameZ HandBuiltWorld(out GameZNode world, out int tile, out int marker)
     {
         var gz = new GameZ();
         foreach (var name in new[] { "wall.tif", "terpat04.tif", "terpat01.tif", "cliff01.tif" })
@@ -1176,6 +1156,26 @@ public class GeneratedWorldTests
         world.PartitionNodes = new List<int> { tile, marker };
         return gz;
     }
+
+    // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x, `ground` on every quad) carries the
+    // objects and any `extra` fields. Heights count up along both axes, so a turned sample is told apart from its neighbours.
+    private static string ObjectTiles(int width, string objects, string extra = "", char ground = '0')
+    {
+        string Heights(int w, bool ramp) => string.Join(",", Enumerable.Range(0, 33).SelectMany(j => Enumerable.Range(0, (w * 32) + 1)
+            .Select(i => ramp ? (120f + (i * 0.01f) + (j * 0.0001f)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "120")));
+        string cells = width == 1 ? "[[0,0]]" : "[[0,0],[1,0]]";
+        string edges = string.Join(",", Enumerable.Repeat("\"LL\"", 2 + (2 * width)));
+        return $$"""
+            {"cell_metres":1024,"height_samples":33,"ground_quads":16,"tiles":[
+            {"name":"plain","edges":["LL","LL","LL","LL"],"weight":1,"heights":[{{Heights(1, false)}}],"ground":"{{new string('0', 256)}}"},
+            {"name":"camp","cells":{{cells}},"edges":[{{edges}}],"weight":0,"heights":[{{Heights(width, true)}}],"ground":"{{new string(ground, 256 * width)}}","objects":{{objects}}{{extra}}}]}
+            """;
+    }
+
+    private static float Wrap(float u) => u - MathF.Floor(u);
+
+    // Equal on the unit circle, so 0.9999 and 0.0001 count as the same texel.
+    private static bool Near(float a, float b) => MathF.Min(MathF.Abs(a - b), 1f - MathF.Abs(a - b)) < 1e-3f;
 
     private static void GravelEdgeFades(params int[] seeds)
     {
