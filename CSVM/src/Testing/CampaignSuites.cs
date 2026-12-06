@@ -143,7 +143,7 @@ internal static class CampaignSuites
 
                 if (Live(registry, persistedNodes[node]) is { } live && live.MaxHealth > 0f)
                 {
-                    world.Runtime.DamageAt(persistedNodes[node], live.MaxHealth);
+                    world.Runtime.DamageAt(persistedNodes[node], live.MaxHealth + 1f);
                     carried.Add(node);
                     report.AppendLine($"destroyed persisted node={node} name={persistedNodes[node].Name}");
                 }
@@ -1829,7 +1829,7 @@ internal static class CampaignSuites
             {
                 if (world.Runtime.Destructibles.Resolve(node) is { MaxHealth: > 0f } live)
                 {
-                    world.Runtime.DamageAt(node, live.MaxHealth);
+                    world.Runtime.DamageAt(node, live.MaxHealth + 1f);
                     killed++;
                 }
                 else
@@ -2116,7 +2116,7 @@ internal static class CampaignSuites
                 continue;
             }
 
-            runtime.DamageAt(inst.Anchor, live.MaxHealth);
+            runtime.DamageAt(inst.Anchor, live.MaxHealth + 1f);
             report.AppendLine($"destroyed save-only node={index} name={inst.Anchor.Name}");
             return index;
         }

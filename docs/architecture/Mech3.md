@@ -879,10 +879,11 @@ docs/formats/anim-definitions/cutscenes.md.
 One runtime's destructible damage and death as a module: `SpendHealth` (the one place a pool is
 lowered, shared by a local and a replicated hit, which raises the host's publish sinks), the
 `DAMAGE_SEQUENCE` stages, `RunDeathSequence` with its RESET-derived swap fallback, the silent
-`CarryState` pose, `ResetDestructible`, the `CALL_ANIMATION` kill and the pool sync an
-`OBJECT_ACTIVE_STATE` role swap drives. It owns the death bracket (`InDeathCall`, `Dying`) the
-dispatch reads to relocate and record a death's calls. The registry and `_rest` stay on
-`AnimRuntime`, which keeps the public entries and sinks as forwards. Decode: docs/formats/destructibles.md.
+`CarryState` pose, `ResetDestructible`, a `DiesBelowZero` pool's unclamped HP and death only
+below zero, the `CALL_ANIMATION` kill and the pool sync an `OBJECT_ACTIVE_STATE` role swap
+drives. It owns the death bracket (`InDeathCall`, `Dying`) the dispatch reads to relocate and
+record a death's calls. The registry and `_rest` stay on `AnimRuntime`, which keeps the public
+entries and sinks as forwards. Decode: docs/formats/destructibles.md.
 
 ## src/Mech3/Anim/OpacityWriter.cs
 Writes a subtree's opacity per instance: the `csky_opacity` instance shader parameter on every
@@ -949,7 +950,7 @@ damaged via `DamageAt`. `Resolve(struck)` climbs to the nearest claiming pool, w
 everything under it (what the original stamps its handler over) and, through its anchor alone, for nothing. `Instance`
 carries its `Centre` (the damage node's gamez box centre, a replacement's ignored, the one position every reader takes) and that centre's
 `Velocity` (stepped by `ZeppelinRuntime` for a zeppelin's zones, else zero), a mission record's fields (`Team`,
-`Owner`, `Gasbag`, `Dormant`, `Reseed`), and the anchor's name and gamez ancestors for `TargetPool`, cached under the parent's id. Schema: docs/formats/destructibles.md; teams, position and velocity docs/org/targeting.md.
+`Owner`, `Gasbag`, `DiesBelowZero`, `Dormant`, `Reseed`), and the anchor's name and gamez ancestors for `TargetPool`, cached under the parent's id. Schema: docs/formats/destructibles.md; teams, position and velocity docs/org/targeting.md.
 
 ## src/Mech3/WavFile.cs
 Pure-C# WAV parser with an MS ADPCM to PCM16 decoder (`DecodeMsAdpcm`), no Godot dependencies:

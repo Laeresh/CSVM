@@ -997,6 +997,7 @@ public sealed partial class ZeppelinRuntime : Node
                 // rocketeer's torpedo match all read; a zone node carries no mission-structure
                 // meta, so the registry cannot stamp it and the record's healthy list is the source.
                 inst.Gasbag = true;
+                inst.DiesBelowZero = true;
                 zep.GasbagInstances.Add(inst);
                 // The pool stands on the zone group, but the flagged mission structure is the
                 // state child the entry names (gasbag1/panels), whose own slot is the team the
@@ -1036,6 +1037,7 @@ public sealed partial class ZeppelinRuntime : Node
             var inst = ZonePool(runtime, zep.Host, cannon.Cannon, cannon.Hp, cannon.DestroyAnim);
             if (inst != null)
             {
+                inst.DiesBelowZero = true;
                 zep.CannonZones.Add(new CannonZone(cannon, inst));
             }
         }

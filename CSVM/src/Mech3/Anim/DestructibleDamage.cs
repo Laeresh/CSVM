@@ -406,9 +406,11 @@ internal sealed class DestructibleDamage
     {
         float before = inst.Health;
         int stageBefore = inst.DamageStage;
-        inst.Health = Math.Max(0f, health);
+        // A below-zero pool keeps its spent HP unclamped, as the original stores it, so a replicated
+        // copy reads the death off the same value.
+        inst.Health = inst.DiesBelowZero ? health : Math.Max(0f, health);
         ApplyDamageStages(inst);
-        bool destroyed = inst.Health <= 0f;
+        bool destroyed = inst.DiesBelowZero ? inst.Health < 0f : inst.Health <= 0f;
         if (destroyed)
         {
             inst.Status = DestructibleRegistry.State.Destroyed;
@@ -430,7 +432,7 @@ internal sealed class DestructibleDamage
             _rt.DestructibleChipped?.Invoke(inst);
     }
 
-    // Runs a destructible's death the instant its HP reaches zero.
+    // Runs a destructible's death the instant its pool dies (at zero HP, or below it for a DiesBelowZero pool).
     // ⚠ Play ALL the def's Initial sequences through Start; never try to pick "the death sequence"
     // out by name. The swap sits in a sequence whose name varies and is only reliably Initial
     // (docs/formats/destructibles.md).
