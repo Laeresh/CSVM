@@ -654,10 +654,10 @@ picks the flare set by each original's plane-frame x, a rig flare stamped with t
 
 ## src/Mech3/CompiledAnim.cs
 Reader for the fork's compiled `cam_anim`/`mis_anim` extraction (zip or dir), the modding path beside `AnimZbd.cs`: typed definitions,
-events, and the SI-script pool, where `Script(index)` parses lazily in `metadata.json` order. The
-`unknown_seq` destruction slot parses into `AnimDefinition.DeathSlot`, deliberately off `Sequences`
-so bootstrap and the sequence-walking derivations never see it and only
-`DestructibleDamage.RunDeathSequence` dispatches it. The `ACTIVATION_PREREQUISITE` node-state form parses
+events, and the SI-script pool, where `Script(index)` parses lazily in `metadata.json` order.
+`AnimDefinition.Parse` restores the loader's record order: the extraction's first sequence beside an
+`unknown_seq` is the `DAMAGE_SEQUENCE` record, appended ON_CALL so no start runs it, and
+`unknown_seq` is the array's last ([../org/sequences.md](../org/sequences.md)). The `ACTIVATION_PREREQUISITE` node-state form parses
 into `AnimDefinition.PrereqNodes` beside the anim-list form's `PrereqAnims`, and `AnimDefs.cs`
 reads the reader spelling into the same list. Decode, including the `active_raw` bit a leaf's state
 is read from: [../formats/anim-definitions.md](../formats/anim-definitions.md), [../formats/destructibles.md](../formats/destructibles.md).
@@ -880,7 +880,7 @@ docs/formats/anim-definitions/cutscenes.md.
 ## src/Mech3/Anim/DestructibleDamage.cs
 One runtime's destructible damage and death as a module: `SpendHealth` (the one place a pool is
 lowered, shared by a local and a replicated hit, which raises the host's publish sinks), the
-`DAMAGE_SEQUENCE` stages, `RunDeathSequence` (one instance, the slot a runner) with its
+`DAMAGE_SEQUENCE` stages, `RunDeathSequence` (one start of the definition's array) with its
 RESET-derived swap fallback, the silent `CarryState` pose, `ResetDestructible`, a `DiesBelowZero` pool's unclamped HP and death only
 below zero, the `CALL_ANIMATION` kill and the pool sync an `OBJECT_ACTIVE_STATE` role swap
 drives. It owns the death bracket (`InDeathCall`, `Dying`) the dispatch reads to relocate and

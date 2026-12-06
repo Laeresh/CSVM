@@ -935,8 +935,26 @@ index is exactly the keyword's ordinal in the source. Nothing sorts or reorders.
 Both are filled by the same event-list reader the array slots use, and both are stepped by direct
 single-sequence calls outside the tick walk (`FUN_004ed340` steps `+0xd0` on start;
 `FUN_004e71e0` zeroes the instance clock and steps `+0xd4`). Neither occupies an index, neither is
-reachable by `CALL_SEQUENCE`, and neither is advanced by the walk. mech3ax's `unknown_seq` is the
-`+0xd4` damage record.
+reachable by `CALL_SEQUENCE`, and neither is advanced by the walk. A start resets and runs the
+array alone (`FUN_004ed8c0` -> `FUN_004ed600` walks `+0xcc` for `+0xd8` records), so a
+destructible's death never runs its `DAMAGE_SEQUENCE`. The record is stepped only from the two
+damage handlers (`FUN_004e7150` at `004e7191`, the slot-0 handler at `004e7274`), once per hit, the
+lethal hit included, before the death check.
+
+⚠ **The compiled archives store the damage record BEFORE the array, and the extraction labels them
+in the other order.** The compiled loader `FUN_00521b80` reads each 272-byte record, its support
+arrays, then a 0x40 record plus events for `+0xd0` when that pointer is non-zero, then one for
+`+0xd4` when that is non-zero, and only then the `+0xd8` array records into `+0xcc`. mech3ax (and
+`AnimZbd.cs`, which mirrors it) reads reset, then `+0xd8` sequences, then the extra record, so with
+a damage record present its `sequences[0]` is the `+0xd4` record and its `unknown_seq` is the
+array's LAST sequence. The data agrees on every definition: across all chapters' compiled archives
+`unknown_seq` is non-null on 1,544 definitions, and on all 1,544 `sequences[0]` is the record named
+`DAMAGE_SEQUENCE`; no `DAMAGE_SEQUENCE` sits anywhere else. CM18's `cg1zmaingun5` is the plain
+case: its array is the single Initial sequence `destroy_maingun` (30 s of fire and debris), which
+the start runs at the gun's death. Of the 1,544 last sequences, 1,409 are Initial and run with
+every start; 135 are ON_CALL, and each of those is a `CALL_SEQUENCE` target of its own
+definition (the water towers' `h2twr_puffer2`, the C1 buildings' `part9_trail`, `fire_n_smoke`), so
+it runs when its caller reaches it. `AnimDefinition.Parse` restores the loader's order.
 
 ⚠ The name resolution is **memoized into the event**, not recomputed. `CALL_SEQUENCE` scans the
 array comparing the record's name at `seq+0` and stores the resulting index in the event payload at
@@ -1368,7 +1386,7 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 | **The `STOP_SEQUENCE` DISABLE is not persisted** | A halt is not remembered, so a later `CALL_SEQUENCE` on the same name starts the sequence again, where the original's DONE state refuses it until the definition resets. **123 definitions name one sequence in both a call and a stop** (mostly `flame_light_seq`), but whether any reaches the stop BEFORE the call at run time is a control-flow question a static census cannot answer, persisting the flag would move all 123 on a divergence none of them is known to observe |
 | **The branch-taken stack** stands in for the original's arrival distinction | See the residual above: it needs a nesting shape no shipped definition has |
 | **A 256-dispatch-per-tick guard** | Bounds a zero-length sequence within one tick; the remainder defers to the next. The original has no such cap |
-| **A reader `DAMAGE_SEQUENCE` occupies a slot**, where the original keeps it out of the array | `AnimDefs.cs` appends it to `Def.Sequences` so `ApplyDamageStages` can find it by name, which gives it an index the original's standalone `anim+0xd4` record never has. Nothing calls it, and an insertion cannot invert the order of the sequences around it, so the same-tick rule is unaffected |
+| **The `DAMAGE_SEQUENCE` record occupies a slot**, where the original keeps it out of the array | Both front-ends add it to `Def.Sequences` through `AnimDefinition.AddDamageSequence`, so `ApplyDamageStages` can find it by name, which gives it an index the original's standalone `anim+0xd4` record never has. It is marked ON_CALL, so no start runs it. Nothing calls it, and an insertion cannot invert the order of the sequences around it, so the same-tick rule is unaffected; the compiled front-end appends it after the array, so the compiled indices are the original's |
 | **A start from outside the tick's walk fires its t=0 events at once**, where the original waits for the next dispatcher pass | The bootstrap, a mission or range trigger and a death burst read state that exists only inside the bracket that opened them, and a settled pose is what the build hands on. A call the walk itself dispatched does take the original's order: it is queued and stepped when the walk ends |
 | **`EXECUTION_BY_RANGE` gates the start, not every tick** | See "The band gate". The per-tick hold is the original's CPU saving; CSVM runs every live definition at any distance. The bootstrap, mission-trigger and range-gated cutscene starts park until the band, and any other start fires its t=0 events at once (the row above) |
 | **The u16 pass-counter wrap** at 65,536, not reproduced | Unreachable within a session, and `-1` already spells "infinite" |

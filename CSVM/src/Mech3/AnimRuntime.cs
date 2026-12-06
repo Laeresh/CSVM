@@ -819,8 +819,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             NameOf,
             s => IndexWorld(s, indexByPointer: false),
             ApplyResetStatesWithin);
-        _damage = new DestructibleDamage(this, _destructibles, Targets, ResetInstance, RunDeathSlot,
-            DamageNodeOf);
+        _damage = new DestructibleDamage(this, _destructibles, Targets, ResetInstance, DamageNodeOf);
     }
 
     /// <summary>Raised the first time a name query hands a node out, this runtime's own or a caller's
@@ -2068,10 +2067,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// every sequence that is not ACTIVATION ON_CALL. Starting a def already live on the same
     /// anchor restarts it; CALL_ANIMATION deliberately does not take this path for a running
     /// animation. The death burst sets <paramref name="protectSelfInvalidate"/> against a same-name
-    /// self stop (<see cref="_startingInstances"/>), and <paramref name="withDeathSlot"/> to run the
-    /// destruction slot on this instance. False when a gate refused.</summary>
-    internal bool Start(AnimDefinition def, Node3D? anchor, bool protectSelfInvalidate = false,
-        bool withDeathSlot = false)
+    /// self stop (<see cref="_startingInstances"/>). False when a gate refused.</summary>
+    internal bool Start(AnimDefinition def, Node3D? anchor, bool protectSelfInvalidate = false)
     {
         // ⚠ Keep the depth bound. CALL_ANIMATION chains are data and some chapters author cycles,
         // which recurse until the stack dies, since a start fires its t=0 events immediately.
@@ -2105,10 +2102,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         var inst = new AnimInstance(def, anchor);
         foreach (var seq in def.Sequences.Where(s => !s.OnCallOnly))
             inst.AddRunner(seq);
-        // ⚠ Before the t=0 burst. An all-instant DAMAGE_SEQUENCE retires the instance there, and a
-        // slot added later starts the death a second time.
-        if (withDeathSlot && def.DeathSlot is { } slot)
-            inst.AddRunner(slot);
         if (inst.Finished)
         {
             // Every sequence ON_CALL: FUN_004ecd20's first update finds none in state 0 or 1 and
@@ -4170,37 +4163,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 }
             }
         }
-    }
-
-    // Dispatches the def's compiled destruction slot when a gate refused the death's own Start.
-    // The slot carries most of the install's death calls, which the listed sequences never reach.
-    // ⚠ Run it as a runner ON any live instance, so its timed events advance with the death. A
-    // reset's Stop then tears it down too. ⚠ Keep the zero advance inside the death bracket and under
-    // Start's self-invalidate protection; slots use the consume-the-trigger idiom.
-    private void RunDeathSlot(AnimDefinition def, Node3D? anchor)
-    {
-        if (def.DeathSlot is not { } slot)
-            return;
-        var live = InstanceOf(def, anchor);
-        if (live == null)
-        {
-            live = new AnimInstance(def, anchor);
-            AddLive(live);
-        }
-        live.AddRunner(slot);
-        _startDepth++;
-        _startingInstances.Push((live, true));
-        try
-        {
-            live.Advance(this, 0f);
-        }
-        finally
-        {
-            _startingInstances.Pop();
-            _startDepth--;
-        }
-        // A slot that drained in the zero advance is retired by the next Advance sweep, which
-        // runs the full finish path (emitters, TTLs, template hides), nothing special here.
     }
 
     private bool Flipped(string kind, Node3D? anchor, bool result)

@@ -122,11 +122,10 @@ four of the six left bays to the hull death alone, and C2B/M04's third primary i
 count of five of the six `deploy_gmzep_lbroadNN` going INVALID
 ([objectives.md](objectives.md)), which only a bay's destruction writes.
 
-⚠ **A call to a bay's destroy definition credits nothing unless it runs through that definition's
-pool.** The four `deploy_*`/`retract_*` invalidations sit in the compiled destruction slot, which
-only a death dispatches ([destructibles.md](destructibles.md), "The slot is loaded and dispatched
-at death"); a plain start on the caller's anchor runs the listed sequences alone and writes no
-objective-visible state.
+⚠ **A call to a bay's destroy definition runs through that definition's pool.** The four
+`deploy_*`/`retract_*` invalidations sit in the definition's last sequence, which the extraction
+files as `unknown_seq` and which its death's start runs ([destructibles.md](destructibles.md), "The
+death runs the array"). The pool route is what also marks the bay's own pool destroyed.
 
 Those four invalidations are the section's PAIR, not the one bay: `destroy_gmzep_lbroad11` and
 `destroy_gmzep_lbroad12` each latch both `deploy_gmzep_lbroad11` and `deploy_gmzep_lbroad12` off.

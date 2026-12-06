@@ -135,6 +135,8 @@ public static class AnimZbd
         }
 
         tree["sequences"] = sequences;
+        // ⚠ These labels are the extraction's order, not the game's: CompiledAnim.Parse reorders
+        // them (docs/org/sequences.md, "The index is the authored ordinal").
         if (d.U32(212) != 0)
         {
             tree["unknown_seq"] = Sequence(data, ref pos, names);

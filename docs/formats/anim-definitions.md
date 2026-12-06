@@ -635,10 +635,10 @@ chapters' `player_crash_default`/`player_crash_dirt` are all `null`.
 
 One spelling is counted and deliberately NOT honoured: 33 reader `CALL_SEQUENCE` bodies carry the
 bare token, which the compiled form never does (56,750/56,750 of the field's occurrences are on
-`CallAnimation`) and so has no decoded semantics. The 879 flagged calls in the `unknown_seq`
-destruction slot dispatch since `BL-276`, the slot is loaded as
-`AnimDefinition.DeathSlot` and runs at death (see [destructibles.md](destructibles.md)), so its
-flags behave like any dispatched call's (a routed effect call's hold is counted, not honoured).
+`CallAnimation`) and so has no decoded semantics. The 879 flagged calls in the extraction's
+`unknown_seq`, which is the array's last sequence (see [destructibles.md](destructibles.md)),
+dispatch like any sequence's, so their flags behave like any dispatched call's (a routed effect
+call's hold is counted, not honoured).
 
 **An `OBJECT_ACTIVE_STATE` pair around a call is a scope, not a lifetime.** The data's idiom for
 "emit here" is three events with no `START_TIME` between them, activate a bare node, call the
@@ -1455,8 +1455,8 @@ are not visible from the byte format alone, each measured against this install.
   than authored intent.
   **Scope, the 530 positive counts are not one thing.** **462 carry no period of their own** and
   are the frames-denominated set (`LOOP 70` ≈ 1.2 s, `LOOP 200` ≈ 3.3 s at 1/60); 376 of them sit
-  in `sequences`, the list the runtime executes, and 86 in the undecoded `unknown_seq`, which it
-  does not. The other **68 carry a `START_TIME` on the `Loop` event itself, the per-iteration
+  in the extraction's `sequences` and 86 in its `unknown_seq`, the array's last sequence, which the
+  runtime executes too ([destructibles.md](destructibles.md)). The other **68 carry a `START_TIME` on the `Loop` event itself, the per-iteration
   period in SECONDS** (`huge_fireball` 10 × 0.05 s, `sputter_fire_obj` 100 × 0.2 s, `shipsink`
   7 × 2.5 s). Their authored periods span 0.01–5.0 s, and **0.01 s is below a 1/60 frame**, so the
   timing layer is real-valued seconds, not tick-quantised, whatever the tick turns out to be.

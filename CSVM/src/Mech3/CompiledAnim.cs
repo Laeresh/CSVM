@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text.Json;
 using CSVM.Utils;
 using Godot;
@@ -198,6 +199,10 @@ public sealed class AnimDefinition
     /// form, carried as a decoded <c>motions</c> list after <see cref="Parse"/>.</summary>
     public const string AllNamesKind = "ObjectMotionSiScriptAllNames";
 
+    /// <summary>The name the <c>anim+0xd4</c> damage record carries in both front-ends, and the one
+    /// <c>ApplyDamageStages</c> finds it by.</summary>
+    public const string DamageSequenceName = "DAMAGE_SEQUENCE";
+
     public readonly List<AnimSequence> Sequences = new();
 
     /// <summary>This definition's symbol table: the node name each event refers to → that node's
@@ -272,13 +277,6 @@ public sealed class AnimDefinition
     /// "What a definition does when it ends".</summary>
     public float ResetTime = -1f;
 
-    /// <summary>The compiled destruction slot, mech3ax's <c>unknown_seq</c> (decode and census:
-    /// docs/formats/destructibles.md). ⚠ Deliberately kept OFF <see cref="Sequences"/> so
-    /// bootstrap and every sequence-walking derivation stay untouched;
-    /// <c>DestructibleDamage.RunDeathSequence</c> is the one dispatcher. Null on reader-sourced
-    /// defs.</summary>
-    public AnimSequence? DeathSlot;
-
     public string SourceFile = "";
     /// <summary>The archive this def came from, and therefore the pool
     /// <see cref="SiScriptIds"/> index into. Null for zrdr-sourced defs (no scripts exist
@@ -288,12 +286,19 @@ public sealed class AnimDefinition
     private const int AllNamesRecordSize = 76;
     private const int AllNamesHeaderSize = 12;
 
+    private AnimSequence? _damageSequence;
+
     public bool OnStartup => Activation.Equals("OnStartup", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Any def carrying HEALTH &gt; 0 is a destructible world object, this is the whole
     /// test (docs/formats/destructibles.md). <see cref="Activation"/> then says what may damage it
     /// (<c>WeaponHit</c> vs <c>WeaponOrCollideHit</c>).</summary>
     public bool Destructible => Health > 0f;
+
+    /// <summary>The original's sequence array (<c>anim+0xcc</c>) in index order: every sequence but
+    /// the damage record <see cref="AddDamageSequence"/> appended.</summary>
+    public IEnumerable<AnimSequence> ArraySequences =>
+        Sequences.Where(s => !ReferenceEquals(s, _damageSequence));
 
     public static AnimDefinition Parse(AnimData d, string sourceFile)
     {
@@ -360,18 +365,26 @@ public sealed class AnimDefinition
         }
         if (d.Obj("reset_state") is { } reset)
             def.ResetState = AnimSequence.Parse(reset);
-        foreach (var seq in d.Objects("sequences"))
+        // ⚠ The extraction mislabels by order. With `unknown_seq` present, `sequences` opens with the
+        // +0xd4 damage record and `unknown_seq` is the array's last sequence. Decode:
+        // docs/org/sequences.md, "The index is the authored ordinal".
+        var listed = new List<AnimData>(d.Objects("sequences"));
+        AnimSequence? damage = null;
+        if (d.Obj("unknown_seq") is { } last && listed.Count > 0)
+        {
+            damage = AnimSequence.Parse(listed[0]);
+            listed.RemoveAt(0);
+            if (damage.Name != DamageSequenceName)
+                Log.Warn("anim", $"anim def '{def.AnimName ?? def.Name}': the record before the array is named '{damage.Name}', not {DamageSequenceName}; read as the damage record");
+            listed.Add(last);
+        }
+        foreach (var seq in listed)
             def.Sequences.Add(AnimSequence.Parse(seq));
         foreach (var seq in def.Sequences)
             foreach (var ev in seq.Events)
                 ExpandAllNamesScript(ev, def.NodeList);
-        // The slot's authored name is empty; give the debugger timeline a recognizable lane.
-        if (d.Obj("unknown_seq") is { } slot
-            && AnimSequence.Parse(slot) is { Events.Count: > 0 } death)
-        {
-            death.Name = "destruction_slot";
-            def.DeathSlot = death;
-        }
+        if (damage != null)
+            def.AddDamageSequence(damage);
         MarkStopsWithCaller(def, new List<AnimData>(d.Objects("anim_refs")));
         return def;
     }
@@ -381,15 +394,25 @@ public sealed class AnimDefinition
     /// gate").</summary>
     public bool InBand(float distanceSquared) => distanceSquared >= RangeMin && distanceSquared < RangeMax;
 
-    /// <summary>Every event the definition authors: its sequences, its RESET_STATE and its death
-    /// slot.</summary>
+    /// <summary>Every event the definition authors: its sequences and its RESET_STATE.</summary>
     public IEnumerable<AnimEvent> AllEvents()
     {
-        foreach (var seq in new List<AnimSequence?>(Sequences) { ResetState, DeathSlot })
+        foreach (var seq in new List<AnimSequence?>(Sequences) { ResetState })
         {
             foreach (var ev in seq?.Events ?? new List<AnimEvent>())
                 yield return ev;
         }
+    }
+
+    /// <summary>Appends the <c>DAMAGE_SEQUENCE</c> record, found by name. The original keeps it at
+    /// <c>anim+0xd4</c>, stepped by the damage handler alone. Marking it ON_CALL keeps a start from
+    /// running it (docs/org/sequences.md).</summary>
+    internal void AddDamageSequence(AnimSequence damage)
+    {
+        damage.Name = DamageSequenceName;
+        damage.OnCallOnly = true;
+        Sequences.Add(damage);
+        _damageSequence = damage;
     }
 
     // The extraction splits a call's slot index by the wait flag, -1 being no slot. A LOCAL_NAME

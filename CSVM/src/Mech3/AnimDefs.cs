@@ -210,9 +210,9 @@ public static class AnimDefs
                 case "DAMAGE_SEQUENCE":
                     if (value != null)
                     {
-                        var damage = new AnimSequence { Name = "DAMAGE_SEQUENCE" };
+                        var damage = new AnimSequence();
                         damage.Events.AddRange(ParseEvents(value));
-                        def.Sequences.Add(damage);
+                        def.AddDamageSequence(damage);
                     }
                     break;
             }

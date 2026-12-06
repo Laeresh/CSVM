@@ -15,10 +15,6 @@ namespace CSVM.Mech3.Anim;
 /// there. Decode: docs/formats/destructibles.md.</summary>
 internal sealed class DestructibleDamage
 {
-    // The magic sequence name a destructible's progressive-damage script carries in both the reader
-    // and compiled forms (docs/formats/destructibles.md).
-    private const string DamageSequenceName = "DAMAGE_SEQUENCE";
-
     private readonly AnimRuntime _rt;
 
     private readonly DestructibleRegistry _registry;
@@ -26,8 +22,6 @@ internal sealed class DestructibleDamage
     private readonly Func<AnimEvent, AnimDefinition, Node3D?, List<Node3D>> _targets;
 
     private readonly Action<AnimDefinition, Node3D> _resetInstance;
-
-    private readonly Action<AnimDefinition, Node3D?> _runDeathSlot;
 
     private readonly Func<AnimDefinition, Node3D, Node3D> _damageNodeOf;
 
@@ -42,14 +36,12 @@ internal sealed class DestructibleDamage
 
     public DestructibleDamage(AnimRuntime rt, DestructibleRegistry registry,
         Func<AnimEvent, AnimDefinition, Node3D?, List<Node3D>> targets,
-        Action<AnimDefinition, Node3D> resetInstance, Action<AnimDefinition, Node3D?> runDeathSlot,
-        Func<AnimDefinition, Node3D, Node3D> damageNodeOf)
+        Action<AnimDefinition, Node3D> resetInstance, Func<AnimDefinition, Node3D, Node3D> damageNodeOf)
     {
         _rt = rt;
         _registry = registry;
         _targets = targets;
         _resetInstance = resetInstance;
-        _runDeathSlot = runDeathSlot;
         _damageNodeOf = damageNodeOf;
     }
 
@@ -262,7 +254,7 @@ internal sealed class DestructibleDamage
 
     private static AnimSequence? DamageSequenceOf(AnimDefinition def) =>
         def.Sequences.FirstOrDefault(s =>
-            string.Equals(s.Name, DamageSequenceName, StringComparison.OrdinalIgnoreCase));
+            string.Equals(s.Name, AnimDefinition.DamageSequenceName, StringComparison.OrdinalIgnoreCase));
 
     // How many of a DAMAGE_SEQUENCE's health thresholds hp has fallen at or below, the object's
     // current damage stage. Monotonic in falling HP, so it is a safe escalation gate.
@@ -374,8 +366,6 @@ internal sealed class DestructibleDamage
         foreach (var seq in def.Sequences.Where(s => !s.OnCallOnly))
             if (seen.Add(seq))
                 pending.Enqueue(seq);
-        if (def.DeathSlot is { } slot && seen.Add(slot))
-            pending.Enqueue(slot);
         while (pending.Count > 0)
         {
             var seq = pending.Dequeue();
@@ -446,9 +436,7 @@ internal sealed class DestructibleDamage
             // The same span InDeathCall brackets as the whole burst.
             using (PerfSample.Scope(PerfSite.DebrisSpawn))
             {
-                // A refused Start still dispatches the slot, on an instance of its own.
-                if (!_rt.Start(inst.Def, inst.Anchor, protectSelfInvalidate: true, withDeathSlot: true))
-                    _runDeathSlot(inst.Def, inst.Anchor);
+                _rt.Start(inst.Def, inst.Anchor, protectSelfInvalidate: true);
             }
         }
         finally
@@ -540,8 +528,7 @@ internal sealed class DestructibleDamage
     }
 
     // The sequences a death plays, with the def each resolves its targets through. They are the
-    // def's own Initial sequences, its compiled destruction slot, and the ON_CALL sequences those
-    // two reach through CALL_SEQUENCE. Every sequence of a chained swap target follows, since
+    // def's own Initial sequences and the ON_CALL sequences those reach through CALL_SEQUENCE. Every sequence of a chained swap target follows, since
     // AuthorsSwap accepts its swap in an ON_CALL sequence too.
     private IEnumerable<(AnimDefinition Def, AnimSequence Seq)> DeathSequencesOf(AnimDefinition def)
     {
