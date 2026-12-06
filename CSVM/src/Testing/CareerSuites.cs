@@ -669,11 +669,11 @@ internal static class CareerSuites
     }
 
     [Suite("career-bomb-drop",
-        "the career's glidebomb (E41) on a --career-seed= strike: the captain's first left pylon hangs wep_25 as C3's glide_bomb body, "
-        + "one rocket-trigger pull from level flight short of a supply dump releases it at the plane's velocity, the round keeps "
+        "the career's glidebomb (E41) on a --career-seed= strike: the captain's first left pylon hangs wep_25 as our own glidebomb, wings folded, "
+        + "the bomb ring lies on the ground ahead and hides once the pylon is dry, one rocket-trigger pull from level flight short of a supply dump releases it at the plane's velocity, the round keeps "
         + "that horizontal velocity, falls under gravity alone and turns nose-down all the way, detonates on the ground, and the dump "
-        + "takes wep_25's 10 HEALTH_DAMAGE scaled by the 1 - d²/155² falloff at its nearest distance from the burst; the AI wingman "
-        + "ordered the same bomb flies that pylon empty; photographs the hung bomb, the fall and the burst")]
+        + "takes wep_25's 10 HEALTH_DAMAGE scaled by the 1 - d²/155² falloff at its nearest distance from the burst, within 3 m of the ring's point; "
+        + "the AI wingman ordered the same bomb flies that pylon empty; photographs the hung bomb, the ring, the unfold, the glide, the fall and the burst")]
     internal static void CareerBombDrop(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -2971,15 +2971,11 @@ internal static class CareerSuites
             $"the AI wingman ordered the same bomb flies its pylon empty ({string.Join(", ", wingBombs.Select(h => $"pylon{h.Index} {h.Ammo}/{h.Capacity}"))})");
         var hung = hp.Pylon.GetNodeOrNull<Node3D>($"ordnance{hp.Index}");
         var meshes = hung?.FindChildren("*", nameof(MeshInstance3D), true, false).Count ?? 0;
-        // wep_25's own FLYOUT MODEL, the body a world without glide_bomb hangs instead.
-        var incendiary = pool.BuildPylonBody(WeaponDefs.Load(ctx.Zrdr, null).Get("wep_04")!);
         ctx.Check(hp.Ammo == 1 && hung is { Visible: true } && meshes > 0,
             $"the captain's pylon{hp.Index} hangs one {hp.Weapon.Id} ({hp.Ammo} aboard), its body shown with {meshes} mesh(es)");
-        float hungSize = hung == null ? 0f : Bounds(hung, Transform3D.Identity).Size.Length();
-        float incendiarySize = incendiary == null ? 0f : Bounds(incendiary, Transform3D.Identity).Size.Length();
-        ctx.Check(hungSize > 0f && incendiarySize > 0f && Mathf.Abs(hungSize - incendiarySize) > 0.05f,
-            $"the hung body is glide_bomb's, not the incendiary's ({hungSize:0.00} m across against {incendiarySize:0.00} m)");
-        incendiary?.Free();
+        var hungWing = hung?.GetNodeOrNull<Node3D>("wing_r");
+        ctx.Check(hungWing != null && hungWing.Basis.X.Dot(Vector3.Back) > 0.99f,
+            $"the hung body is our own glidebomb, its right wing folded back along the body ({hungWing?.Basis.X})");
 
         var dump = career.Site.Targets.First(t => t.Prefab != MissionGenerator.FlakPrefab).Pool!;
         const float height = 300f, speed = 60f, shortOf = 60f;
@@ -3026,6 +3022,17 @@ internal static class CareerSuites
             return slot < 0 ? null : rounds[slot];
         }
 
+        // The ring with the bomb selected, where a drop now would land; photographed from behind the plane and from above.
+        var ring = captain.GetNodeOrNull<BombRing>("bomb_ring");
+        ring?.Place(null);
+        var predicted = ring?.Point;
+        ctx.Check(predicted != null && ring!.Visible, $"the bomb ring lies on the ground ahead with the bomb selected ({predicted})");
+        if (predicted is { } spot)
+        {
+            Shoot("ring", release - (approach * 25f) + (Vector3.Up * 8f), spot, 50f);
+            Shoot("ring-above", spot - (approach * 40f) + (Vector3.Up * 70f), spot, 50f);
+        }
+
         var launched = captain.WorldVelocity;
         captain.Weapons.AutoFireRockets = true;
         session._Process(GameClock.FixedDt);
@@ -3035,6 +3042,8 @@ internal static class CareerSuites
             $"one pull releases the bomb at the plane's velocity: {first?.Velocity} against {launched}, {hp.Ammo} left on pylon{hp.Index}");
         session._Process(GameClock.FixedDt);
         ctx.Check(hung is { Visible: false }, $"the pylon's body hides with the bomb gone");
+        ring?.Place(null);
+        ctx.Check(ring is { Visible: false }, $"the ring hides with the pylon dry");
 
         // Damage reaching the dump, read where the session's sink applies it.
         var shares = new List<(Node? Body, float Damage, float Lost)>();
@@ -3070,7 +3079,7 @@ internal static class CareerSuites
 
         var last = first ?? default;
         float lastDip = last.Velocity.Normalized().Dot(Vector3.Down);
-        bool dipping = true, level = true, shotFalling = false;
+        bool dipping = true, level = true, shotFalling = false, shotUnfold = false, shotGlide = false;
         float flown = 0f;
         for (; flown < 2f * fall && Bomb() is { } now; flown += GameClock.FixedDt)
         {
@@ -3078,6 +3087,18 @@ internal static class CareerSuites
             dipping &= dip > lastDip;
             level &= new Vector2(now.Velocity.X - last.Velocity.X, now.Velocity.Z - last.Velocity.Z).Length() < 0.001f;
             (last, lastDip) = (now, dip);
+            if (!shotUnfold && flown >= GlidebombModel.UnfoldDelay + (GlidebombModel.UnfoldSeconds * 0.5f))
+            {
+                shotUnfold = true;
+                Shoot("unfold", now.Pos + (side * 4f) + (Vector3.Down * 2.5f) + (approach * 1.5f), now.Pos, 40f);
+            }
+
+            if (!shotGlide && flown >= 2.5f)
+            {
+                shotGlide = true;
+                Shoot("glide", now.Pos + (side * 9f) + (Vector3.Up * 3f) - (approach * 10f), now.Pos - (approach * 5f), 50f);
+            }
+
             if (!shotFalling && flown >= fall * 0.6f)
             {
                 shotFalling = true;
@@ -3085,6 +3106,12 @@ internal static class CareerSuites
             }
 
             session._Process(GameClock.FixedDt);
+
+            // The trail's puffs age in their own frame callback, which a hand-stepped session never runs.
+            foreach (var puffer in pool.GetChildren().OfType<Puffer>())
+            {
+                puffer._Process(GameClock.FixedDt);
+            }
         }
 
         (pool.ShooterDamageSink, pool.DamageSink, pool.EffectSink) = (shooterSink, plainSink, effectSink);
@@ -3104,6 +3131,9 @@ internal static class CareerSuites
         var played = effects.Where(e => e.Point.DistanceTo(burst) < 2f).Select(e => e.Name).ToList();
         ctx.Check(ground && effect.HasBlastDamage && effect.BlastRadius == 155f && played.Contains(effect.EffectName!),
             $"the bomb detonates on the ground ({hit.Count} hit, surface {surface}) {burst.DistanceTo(dump.Centre):0} m from the dump's centre, playing {string.Join(", ", played)} ({effect.EffectName} with {effect.Sound} wanted)");
+        // The ring was placed one step before the release, about a metre of flight short of it.
+        float ringMiss = predicted is { } ringAt ? ringAt.DistanceTo(burst) : float.PositiveInfinity;
+        ctx.Check(ringMiss < 3f, $"the ring lay {ringMiss:0.0} m from the burst");
         var census = new List<ProjectilePool.BlastCoverRow>();
         pool.BlastCoverCensus(space, burst, normal, hp.Weapon.ImpactProximity ?? 0f, census);
         var share = shares.FirstOrDefault();

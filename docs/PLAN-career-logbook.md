@@ -163,7 +163,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 84. ☑ Salvage rarer: munitions first, airframes seldom
 85. ☑ No questions only on jobs that raise heat
 86. ☑ Morale reworked
-87. ☐ The glidebomb's model, its fall and a target marker
+87. ☑ The glidebomb's model, its fall and a target marker
 88. ☑ STANDING trimmed
 89. ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
 90. ☑ A pin on every recon checkpoint
@@ -4860,7 +4860,40 @@ weighing and on abandoning; each member keeps the cause of its last morale move 
 
 **Verify.** Unit tests of each move; CREW shows the cause of the last move; the user over a run.
 
-## G87 ☐ The glidebomb's model, its fall and a target marker
+## G87 ☑ The glidebomb's model, its fall and a target marker
+
+**Landed.** The bug: `ProjectilePool.BuildFlyoutModel` never showed the body's root. Off C3 and C5 the
+bomb flies the incendiary body posed at the incendiary def's `RESET_STATE`, which hides the root, and only a
+rocket runs a def that shows it again, so on C2 (where E54 flew) the dropped bomb fell unseen. The pool
+now shows every flyout body's root at spawn; a rocket's def still poses it after. The bomb now draws our
+own model on every world (`CSVM/data/ordnance_models/glidebomb.py` on the model kit, written to
+`glidebomb.glb.bin` through `MakeVegetationModel.ps1 -Folder ordnance_models -Species glidebomb`): an
+olive body with a yellow nose band, four tail fins in an X, and two wings on one dorsal pivot that hang
+folded back along the body on the pylon and swing open from 0.25 s after release over 0.6 s
+(`GlidebombModel`). In the glide it rolls 3 degrees either way at 0.8 Hz with a third of that in yaw,
+growing in as the wings open, and lays a thin grey smoke trail of the muzzle smoke sprites every 1.2 m
+(`GlidebombModel.Trail`), all (orchestrator default, open to the user). The incendiary body stands in
+only without the file; the chapters' `glide_bomb` stays the scripted drops' own. The ring
+(`BombRing`): while the selected pylon holds an armed bomb, a thin see-through warm-white ring lies on
+the ground where a drop now would land, its radius 1.8 percent of the eye's distance and at least 3 m
+(orchestrator default, open to the user). It is flown by `Ballistics.BombImpact` over `BombStep`, the
+step the pool now flies every bomb with, so the two cannot disagree. `HumanFlightAdapter` adds it only
+to a fit carrying a bomb, so no other flight draws anything new. Tests: `CareerBombTests.TheRingsPoint_IsWhereALevelDropBursts`
+(three speeds and heights: the predicted point is the pool's stepped burst exactly, the ring's 6-step
+stride within 5 cm); `career-bomb-drop` now checks the folded hung wing, the ring shown before the drop
+and hidden after, and the burst within 3 m of the ring's point (measured inside it), and photographs
+each stage. Captures in `.scratchKeep\g87\`: `bug-c2-falling-before.png` and `bug-c2-falling-after.png`
+(C2, the incendiary path before and after the root fix), `hung.png`, `ring.png`, `ring-above.png`,
+`unfold.png`, `glide.png`, `falling.png`, `burst.png`, `montage.png`. Files:
+`Flight/Weapons/Projectile.cs`, `Flight/Weapons/ProjectileFlyoutAnim.cs`, `Flight/Weapons/Ballistics.cs`,
+`Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/SceneBuilder.cs`
+(`OwnModelMaterial`), `Session/Roster/HumanFlightAdapter.cs`, `Testing/CareerSuites.cs`,
+`CSVM.Tests/CareerBombTests.cs`, `data/ordnance_models/`, `scripts/MakeVegetationModel.ps1`,
+`docs/formats/weapons.md`, `docs/tooling.md`, `docs/architecture.md`, `docs/architecture/Flight.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The glidebomb has its own model, is seen in flight from the drop to the burst with some
 motion of its own (fins or a glide wobble), and a marker shows where a drop from the current flight

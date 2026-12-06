@@ -174,9 +174,9 @@ swallow. The rule itself is `Bindings/HandoverLatch.cs`, which the load gate sha
 ## src/Flight/Weapons/Ballistics.cs
 The VELOCITY/ACCELERATION/GRAVITY integration every round steps with: a static, Godot-`Node`-free
 class holding `Step`, one round's per-frame advance mutating position and velocity in place, and
-`March`, the reticle's whole capped walk with its range cap and iteration bound. Extracted so the
-live pool and the pipper cannot silently diverge, while each caller keeps its own step size and its
-own surrounding loop. `LaunchSpeed` is the seed pair both take, and the motor rule and the prohibition
+`March`, the reticle's capped walk. Extracted so the pool and the pipper cannot silently diverge,
+while each caller keeps its own step size and loop. `BombStep` and `BombImpact`, a released bomb's
+fall and its first meeting with the ground, are shared by the pool and the bomb ring. `LaunchSpeed` is the seed pair both take, and the motor rule and the prohibition
 on ever reducing a speed are stated at the members that hold them. Behaviour:
 [../org/ordnanceTypes.md](../org/ordnanceTypes.md); the census behind a fixed `dt` for `March`:
 [../formats/weapons.md](../formats/weapons.md). Read `Projectile.cs` for the pool that steps it.
@@ -1522,6 +1522,21 @@ launch pose; `Update` shows or hides each per its live `Hardpoint.Ammo`, the roo
 mounted body rides the plane and is freed with it. `Unmount` takes the set back off, detaching each
 body from its pylon immediately rather than queueing it, so the weapon lab's rebuild-on-swap cannot
 leave the old ordnance hanging beside the new. `--fly` only. In a stereo seat each body also gets a copy built through the stereo interior's shader and hung on `XrCockpit.Hang`, steady and stencilled beside the interior's wing, at the place the plane's `vr_cockpits.json` store fields give it; the body leaves the pilot's pane through `CockpitVisibility.Reseat`, and the pylon, the launch point, stays put.
+
+## src/Flight/Weapons/GlidebombModel.cs
+The career glidebomb's own model, read once from `data/ordnance_models/glidebomb.glb.bin` (made by
+`glidebomb.py` on the model kit, [../tooling.md](../tooling.md)). `Build` instances it through a
+`SceneBuilder`'s `OwnModelMaterial`, in the original's winding, wings folded; `ProjectilePool`'s
+`BuildFlyoutBody` hands it out for `wep_25` on every world, so the pylon and the falling round both draw it.
+Without the file the incendiary body stands in. `Unfold` and `Wobble` are the pool's draw-time pose by
+the round's age, and `Trail` is the thin distance-laid smoke the pool lends a released bomb.
+
+## src/Flight/Weapons/BombRing.cs
+The bomb sight: a thin see-through ring on the ground where a drop now would land, shown while the
+selected pylon holds an armed bomb. Each frame it flies `Ballistics.BombImpact` from the pylon at the
+plane's velocity against the world's colliders, the same `BombStep` the pool flies the bomb with, and
+sizes the ring by the eye's distance. `HumanFlightAdapter` adds one to a human's plane only when its
+fit carries a bomb, so no other flight draws it.
 
 ## src/Flight/Airframe/PlaneCollider.cs
 Derives up to sixteen plane-frame convex hulls from the built model's gamez mesh triangles alone

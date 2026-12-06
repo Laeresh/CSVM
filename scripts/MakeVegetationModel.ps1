@@ -12,6 +12,7 @@
 # Plains model generator (CSVM/data/plains_models/plains.py, PLAINS lines; renders go to
 # .scratch/vegetation/plains/). -Folder appalachia_models -Species appalachia runs the coal-town
 # generator (APPALACHIA lines), which reads the Poly Haven photos named in its MATERIALS.md.
+# -Folder ordnance_models -Species glidebomb writes the career glidebomb's model (ORDNANCE lines).
 #
 # Pure ASCII on purpose (CLAUDE.md): PowerShell 5.1 mangles a BOM-less non-ASCII script.
 #
@@ -24,7 +25,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Species,
     [string]$Chapter,
     [switch]$NoRender,
-    [ValidateSet('vegetation_models', 'city_models', 'plains_models', 'appalachia_models')][string]$Folder = 'vegetation_models',
+    [ValidateSet('vegetation_models', 'city_models', 'plains_models', 'appalachia_models', 'ordnance_models')][string]$Folder = 'vegetation_models',
     [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -53,7 +54,7 @@ $log = Join-Path $scratch "$Species.log"
 $ErrorActionPreference = 'Continue'
 & $Blender --background --factory-startup --python-exit-code 1 --python $script -- @pyArgs *> $log
 $code = $LASTEXITCODE
-Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|PLAINS|APPALACHIA) ' }
+Get-Content -LiteralPath $log | Where-Object { $_ -match '^(VEG|CITY|PLAINS|APPALACHIA|ORDNANCE) ' }
 if ($code -ne 0) {
     Get-Content -LiteralPath $log -Tail 30
     Write-Host "Blender failed (exit $code); full log: $log"

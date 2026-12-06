@@ -282,9 +282,6 @@ public sealed partial class ProjectilePool : Node3D
     // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
     // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
     private static readonly float SplashColumnWidthScale = 8f;
-    // The gamez roots of glidebomb.flt, C3's and C5's names for it. A world loading neither shows
-    // wep_25's own FLYOUT MODEL instead (docs/formats/weapons.md, "The glidebomb on a pylon").
-    private static readonly string[] BombModels = { "glide_bomb", "glide_bombC5" };
     // The column's authored flipbook frames, reusing TextureCycler's frame-swap machinery: not
     // reached by SceneBuilder's automatic registration, since splash1_splash's polygon binds a
     // sibling material with no cycle block, so EnsureSplashFlipbook registers it lazily instead.
@@ -1278,6 +1275,8 @@ public sealed partial class ProjectilePool : Node3D
             // launch look and its t=0 events start the trail at the muzzle.
             if (weapon.IsRocket)
                 StartFlyoutAnim(slot, muzzle.Origin, muzzle.Basis);
+            else if (weapon.IsBomb)
+                _proj[slot].Trail = AcquireBombTrail(muzzle.Origin, muzzle.Basis);
         }
 
         int ammoIdx = MuzzleAmmoIndex(weapon);
@@ -1427,7 +1426,11 @@ public sealed partial class ProjectilePool : Node3D
             }
 
             Steer(ref p, dt);
-            Ballistics.Step(ref next, ref p.Vel, p.Accel, p.Grav, p.Cap, dt);
+            // A bomb steps through BombStep, the fall the bomb ring predicts with.
+            if (p.Weapon.IsBomb)
+                Ballistics.BombStep(ref next, ref p.Vel, dt);
+            else
+                Ballistics.Step(ref next, ref p.Vel, p.Accel, p.Grav, p.Cap, dt);
             next += p.Inherited * (carried * dt);
             var vel = p.Vel + p.Inherited * carried;
             float stepLen = (next - prev).Length();
@@ -1513,6 +1516,7 @@ public sealed partial class ProjectilePool : Node3D
             // and anything it switches on now homes at the new pose.
             if (p.Rig != null)
                 AdvanceFlyoutAnim(i, ref p, dt, next, FlyoutPose(next, vel).Basis);
+            p.Trail?.Puffer.Emit(next, FlyoutPose(next, vel).Basis, dt);
         }
 
         StepTanglerClouds(dt);
@@ -2181,8 +2185,11 @@ public sealed partial class ProjectilePool : Node3D
     private Node3D? BuildFlyoutModel(WeaponDef weapon)
     {
         var inst = BuildFlyoutBody(weapon);
-        if (inst != null)
-            _flyoutModels.AddChild(inst);
+        if (inst == null)
+            return null;
+        // ⚠ Show the root here: a reset may hide it. Only a rocket runs a def that shows it again.
+        inst.Visible = true;
+        _flyoutModels.AddChild(inst);
         return inst;
     }
 
@@ -2190,15 +2197,15 @@ public sealed partial class ProjectilePool : Node3D
     {
         if (_flyoutGamez == null || weapon.Flyout?.Model is not { } modelName)
             return null;
-        string? bombModel = weapon.IsBomb ? Array.Find(BombModels, name => FlyoutNode(name) != null) : null;
-        modelName = bombModel ?? modelName;
+        // The glidebomb draws our own model on every world; the incendiary body stands in without the file.
+        if (weapon.IsBomb && GlidebombModel.Build(scene) is { } own)
+            return own;
         if (FlyoutNode(modelName) is not { } node)
             return null;
 
         int replacedBefore = scene.ReplacedMeshCount;
         var inst = InstanceBody(scene, node);
-        // The glidebomb has no def of its own: the table's MODEL_ANIMATION poses the incendiary body.
-        if (inst != null && bombModel == null)
+        if (inst != null)
             PoseAtResetState(inst, weapon);
         // Verification breadcrumb (once per model name): confirms the named prototype resolved and
         // instanced real geometry, without needing a lucky screenshot; then it goes quiet.
@@ -3554,6 +3561,11 @@ public sealed partial class ProjectilePool : Node3D
                 // roll about the round's own nose axis, pure roll, so the nose stays on velocity.
                 if (p.RollRate != 0f)
                     pose = new Transform3D(pose.Basis * new Basis(Vector3.Back, p.RollRate * p.Age), pose.Origin);
+                if (p.Weapon.IsBomb)
+                {
+                    pose = new Transform3D(pose.Basis * GlidebombModel.Wobble(p.Age), pose.Origin);
+                    GlidebombModel.Unfold(p.Model, p.Age);
+                }
                 p.Model.GlobalTransform = pose;
                 // Verification breadcrumb (once): read the APPLIED world basis back, through the
                 // prototype's own parent chain, and confirm the body's nose (local -Z) actually
@@ -3655,6 +3667,7 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 HitHalf;   // MODEL's AABB. Zero when nothing is hittable (no body to strike)
         public Node3D? Model;    // the FLYOUT MODEL body (rockets only; null for gun tracers)
         public FlyoutRig? Rig;   // the running FLYOUT MODEL_ANIMATION instance and what it drives
+        public TrailEmitter? Trail; // a bomb's own smoke trail (GlidebombModel.Trail); a rocket's is its rig's
         public float RollRate;   // rad/s about the nose axis (the sonic spinner); 0 = no roll
         public float Age;        // s since launch, drives the roll angle
         public int Shooter;      // who fired it (PlayerIndex); NoShooter when nobody owns it
