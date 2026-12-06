@@ -3217,7 +3217,10 @@ in a single inter-frame interval at 30 fps, and it does not accumulate.
   included; whether a spawn also leaves the origin stale is not decoded, so a spawn grace holds
   nothing. The grace writes sit on the non-player branch only (`param_1 != DAT_0071c298`), against
   a struck object of class 0 or 4 (`+0x67c`), so the original arms no grace when the player is the
-  striker. The port arms it on every ram that damages the struck aeroplane.
+  striker. They share that branch with the 0.2 cut and the clearing of `local_11`, and none of the
+  three reads the severity. The port arms the pair on the resolver's entity detection
+  (`ContactOutcome.ArmsGrace`), so a person's ram arms none and a bot seat's arms both: a bot seat
+  is not the one player pointer the branch tests.
 - **`obj+0xB4`, a post-drop settling window.** Clock + **2.5**, written on the spawn paths only.
   `FUN_00452450` gives the context: the entity is repositioned, yawed to −π/2, and given the launch
   velocity minus 22.352 m/s vertically, which is a drop from a carrier at 50 mph. `AiGeneratorRuntime`

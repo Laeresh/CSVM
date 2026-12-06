@@ -116,7 +116,8 @@ public sealed class PlaneStats
 
     /// <summary>The def chain's own <c>mode</c> key ("jet", "wingman", "ship"), nearest wins: the AI
     /// chain on an AI load, the player chain otherwise. It is the vehicle class the original stores
-    /// at <c>obj+0x67c</c>, and the only consumer here is <see cref="WithAiSpawnJitter"/>'s gate.
+    /// at <c>obj+0x67c</c>; <see cref="WithAiSpawnJitter"/>'s gate and the contact sweep's aeroplane
+    /// test read it.
     /// Null where no def in the chain authors one.</summary>
     public string? VehicleMode;
 

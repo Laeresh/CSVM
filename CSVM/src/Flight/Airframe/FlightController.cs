@@ -3776,10 +3776,11 @@ public partial class FlightController : Node3D
         _model.Position += outcome.PushOut;
 
         // The node the report deliberately does not carry, read here for the applying alone.
-        if (outcome.DamageStruckAircraft && (hitBody as AircraftBody)?.Rig is { } struckRig)
+        var struckRig = (hitBody as AircraftBody)?.Rig;
+        if (outcome.DamageStruckAircraft)
+            struckRig?.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
+        if (outcome.ArmsGrace && struckRig != null)
         {
-            struckRig.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
-            // Both parties go collision-free, so neither re-resolves the overlap they are still in.
             ArmCollisionGrace();
             struckRig.ArmCollisionGrace();
         }
