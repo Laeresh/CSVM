@@ -1,3 +1,4 @@
+using System;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -48,12 +49,30 @@ public class AudioMixTests
     }
 
     [Fact]
-    public void TheShippedDefaultsSitSixDbUnderTheRestingGain()
+    public void TheShippedEffectsLevelIsTheOriginalsSfxGain()
     {
-        Assert.Equal(0.5f, AudioMix.Gain(AudioMix.DefaultMusic, AudioMix.DefaultMaster));
-        Assert.Equal(-6.0206f, AudioMix.VolumeDb(AudioMix.DefaultMusic, AudioMix.DefaultMaster), 3);
+        Assert.Equal(0.5f, AudioMix.Gain(AudioMix.DefaultEffects, AudioMix.DefaultMaster));
         Assert.Equal(-6.0206f, AudioMix.VolumeDb(AudioMix.DefaultEffects, AudioMix.DefaultMaster), 3);
-        Assert.Equal(-6.0206f, AudioMix.VolumeDb(AudioMix.DefaultVoice, AudioMix.DefaultMaster), 3);
+    }
+
+    // The original's defaults are SfxVolume 0.5, MusicVolume 0.65 and VoiceVolume 0.75, each
+    // converted on the ten-decibels-per-doubling curve. The two buses above Effects reproduce
+    // those gaps on the bus curve to the nearest whole level.
+    [Theory]
+    [InlineData(AudioMix.DefaultMusic, 0.65f)]
+    [InlineData(AudioMix.DefaultVoice, 0.75f)]
+    public void TheShippedDefaultsKeepTheOriginalsCategoryBalance(int level, float original)
+    {
+        float want = SoundFalloff.VolumeDb(original) - SoundFalloff.VolumeDb(0.5f);
+        float got = AudioMix.VolumeDb(level, AudioMix.DefaultMaster)
+            - AudioMix.VolumeDb(AudioMix.DefaultEffects, AudioMix.DefaultMaster);
+        Assert.InRange(got - want, -0.1f, 0.1f);
+        float nextUp = AudioMix.VolumeDb(level + 1, AudioMix.DefaultMaster)
+            - AudioMix.VolumeDb(AudioMix.DefaultEffects, AudioMix.DefaultMaster);
+        float nextDown = AudioMix.VolumeDb(level - 1, AudioMix.DefaultMaster)
+            - AudioMix.VolumeDb(AudioMix.DefaultEffects, AudioMix.DefaultMaster);
+        Assert.True(Math.Abs(got - want) <= Math.Abs(nextUp - want) && Math.Abs(got - want) <= Math.Abs(nextDown - want),
+            $"level {level} is not the nearest whole level to a {want:0.###} dB gap");
     }
 
     [Fact]

@@ -1154,7 +1154,7 @@ internal static class MenuOriginalSuites
         WalkTo(host, seat, shell, OriginalOptionsScreen.AudioDoorKey);
         Press(host, seat, Accept);
         WalkTo(host, seat, shell, OriginalAudioPage.VoiceKey);
-        for (int step = 0; step < 12; step++)
+        for (int step = 0; step <= AudioMix.MaxLevel / SliderControl.KeyStep; step++)
         {
             Press(host, seat, Left);
         }

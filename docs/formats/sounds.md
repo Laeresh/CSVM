@@ -293,11 +293,31 @@ and the only divergence that favours the retail build is three of those.
 |---|---|---|
 | definition level | `1000 log2(VOLUME x SoundVolume x category)` hundredths of a decibel, `FUN_00593620` called from `FUN_00597c20` and from the play entry `FUN_00593b80` | `SoundFalloff.VolumeDb`, the same ten-decibels-per-doubling conversion |
 | distance | the bands above, added in hundredths at `0x00597e98` (the ramp) and `0x00597e47` (the tail) | `SoundFalloff.AttenuationDb`, the same bands |
-| category level | `SfxVolume` 0.5, `MusicVolume` 0.65, `VoiceVolume` 0.75 as shipped (`FUN_0043fb50`, `0x3f000000` / `0x3f266666` / `0x3f400000`), chosen by the classifier at `0x004802e0`, whose tokens `NOROGUE`, `WINGMAN`, `VOICE`, `MUSIC`, `SFX` and `OPTIONAL` set bits 1, 2, 4, 8, 0x10 and 0x40 of def`+0x10`, read by the level callback at `0x004803c0` (installed at `0x004a811d`) | the `Effects`, `Music` and `Voice` buses at `20 log10(level/100 x master/100)`, `Utils/AudioMix.cs`, the same shipped level of 50 out of 100 |
+| category level | `SfxVolume` 0.5, `MusicVolume` 0.65, `VoiceVolume` 0.75 as shipped (`FUN_0043fb50`, `0x3f000000` / `0x3f266666` / `0x3f400000`), chosen by the classifier at `0x004802e0`, whose tokens `NOROGUE`, `WINGMAN`, `VOICE`, `MUSIC`, `SFX` and `OPTIONAL` set bits 1, 2, 4, 8, 0x10 and 0x40 of def`+0x10`, read by the level callback at `0x004803c0` (installed at `0x004a811d`) | the `Effects`, `Music` and `Voice` buses at `20 log10(level/100 x master/100)`, `Utils/AudioMix.cs`, shipped at `Effects` 50, `Music` 77 and `Voice` 98 out of 100 |
 | output gain | `SoundVolume`, default 1.0 (`FUN_00591af0`) | bus 0, the developer `--volume=` |
 | per-voice ceiling | the play call's own gain through the same product, voice`+0x24`; a `SOUND` node plays at gain 1.0 (`FUN_004e0d60` passes `0x3f800000`), so it never bites | none |
 | write | `IDirectSoundBuffer::SetVolume`, vtable `+0x3c`, floored at `-10000` | `AudioStreamPlayer3D.VolumeDb`, the level at the listener while the attenuation model is `Disabled` and `MaxDistance` is 0 |
 | stereo | `SetPan`, vtable `+0x40`, `1600 x (offset . listener right axis) / dist` (`0x00597df8`, scale at `0x00609428`): the FAR channel loses up to 16 dB and the near one loses nothing, so a voice dead ahead drives both channels at the level above | the engine's own stereo law, cosine of half the azimuth at `panning_strength` 1, which is constant power: both channels 3.01 dB down dead ahead and astern, the near channel at the full level abeam and the far one silent |
+
+⚠ **The shipped levels keep the original's balance between categories, not its slider positions.**
+The callback at `0x004803c0` takes `VoiceVolume` for bit 4 (getter `0x004405d0` at `0x004803ea`),
+`MusicVolume` for bit 8 (`0x00440610` at `0x00480406`), 1.0 for bit 0x20 and `SfxVolume` for bit
+0x10 (`0x00440650` at `0x00480439`); bit 1 can return 0 through `0x0049ca50`, and a definition with
+none of them falls through to `VoiceVolume` (`0x00480450`). The loader `FUN_0043fb50` registers
+each level under its name (`SfxVolume`, `MusicVolume`, `VoiceVolume`, with `SfxOn`, `MusicOn` and
+`VoiceOn` beside them) and writes the defaults before the registry load lays a saved value over
+them (`docs/org/input.md`). On the original's ten-decibels-per-doubling curve the defaults are
+-10.00, -6.21 and -4.15 dB, so music stands 3.79 dB and voice 5.85 dB over effects. The remake's
+bus converts on `20 log10`, so 50, 65 and 75 would give gaps of 2.28 and 3.52 dB. `Effects` keeps
+50, whose gain of 0.5 is the `SfxVolume` the engine voice duck compares against
+([vehicle.md](vehicle.md)), and `Music` 77 and `Voice` 98 stand 3.75 and 5.85 dB over it. The
+whole mix then sits 3.98 dB over the original's, as the siren comparison below measures for
+effects. `Master` has no counterpart among the original's options; the nearest is `SoundVolume`
+(1.0), which no menu row sets. ⚠ Every remake player of a sound definition sits on `Effects`,
+including the flat cockpit-and-UI class, where the fall-through above would give the original's
+untagged definitions `VoiceVolume`; which string the classifier reads for a definition was not
+traced. A level a player has saved keeps its value: a moved default reaches only an options file
+that never carried that level.
 
 ⚠ **No term in that chain changes the reach, so the default range scale is 1.** The police siren
 (`RANGE [200, 1200]`, no `VOLUME` key) with both mixers at their maximum, in decibels at the near

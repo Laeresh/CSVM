@@ -471,6 +471,24 @@ public class OptionsStoreTests
         Assert.Null(def.Resolution);
     }
 
+    /// <summary>A moved shipped default reaches only a level the file never carried. A level saved
+    /// at the old default of 50 loads as 50, and a field left unset stays null for the new default
+    /// to fill.</summary>
+    [Fact]
+    public void ASavedLevelKeepsItsValueWhenTheShippedDefaultMoves()
+    {
+        var store = new OptionsStore(TestData.TempDir());
+        store.Save(new OptionsDef { AudioMusic = 50, AudioVoice = 50 });
+        var def = store.Load();
+
+        Assert.Equal(50, def.AudioMusic);
+        Assert.Equal(50, def.AudioVoice);
+        Assert.Null(def.AudioEffects);
+        Assert.Null(def.AudioMaster);
+        Assert.NotEqual(AudioMix.DefaultMusic, def.AudioMusic);
+        Assert.NotEqual(AudioMix.DefaultVoice, def.AudioVoice);
+    }
+
     /// <summary>A level of 0 is the mute a player set, not a level they never set, and the two are
     /// different answers: null takes the shipped default and 0 takes silence. This is why the
     /// fields are <c>int?</c>; a plain <c>int</c> would make a saved mute unreachable.</summary>
