@@ -1054,12 +1054,14 @@ internal static class CareerSuites
         + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
-        + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. The client's hull is photographed for the user")]
+        + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. A third flight puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas "
+        + "bag. The client's hull is photographed for the user")]
     internal static void CareerClientDefence(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, ClientSeed, DefendTheClient);
         FlySortie(ctx, FarClientSeed, LoseTheClient);
+        FlySortie(ctx, FarClientSeed, PressPastThePursuer);
     }
 
     [Suite("career-weather-flown",
@@ -1204,13 +1206,15 @@ internal static class CareerSuites
         + "on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks its own targets, the first wave going for a gas bag. A first flight "
         + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "
         + "still up; a second downs every raider and wins it early; a third brings the hull down at half its gas bags, rounded up, "
-        + "which loses it unpaid. The escorted hull is photographed for the user")]
+        + "which loses it unpaid. A fourth puts the captain on a raider's tail, and the raider, its torpedo ready, holds its gas bag. "
+        + "The escorted hull is photographed for the user")]
     internal static void CareerEscort(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, EscortSeed, EscortToTheTime);
         FlySortie(ctx, EscortSeed, EscortPastEveryRaider);
         FlySortie(ctx, EscortSeed, LoseTheClient);
+        FlySortie(ctx, EscortSeed, PressPastThePursuer);
     }
 
     [Suite("career-ground-defence",
@@ -5129,6 +5133,27 @@ internal static class CareerSuites
             $"the escort's {CareerTunes.Default.EscortSeconds:0} s with the hull flying win it, {career.Opposition.Enemies.Count(e => e.Aircraft.InPlay)} raider(s) still up ({career.Ending}): {HudLines(captain)}");
     }
 
+    // A raider with its torpedo ready presses its run on the client's gas bag with the captain on its tail.
+    // Hits on the moved hull are not measured here: a moved body misses the space queries inside one frame.
+    private static void PressPastThePursuer(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (CheckClient(ctx, session, career, captain) is not (>= 0 and var index))
+        {
+            return;
+        }
+
+        var parts = new List<HullPart>();
+        session.ZeppelinHulls!.CollectHullParts(index, parts);
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).ToHashSet();
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial && e.Aircraft.InPlay).Aircraft;
+        var nose = raider.NoseDirection.Normalized();
+        var tail = raider.WorldPosition - (nose * 300f);
+        captain.WarpTo(tail, MissionGenerator.HeadingTo(tail, raider.WorldPosition), 80f);
+        bool pursued = AiModeMachine.IsPursuedBy(nose, raider.WorldPosition, captain.WorldPosition, captain.WorldVelocity);
+        career.Step(GameClock.FixedDt);
+        ctx.Check(pursued && raider.Pilot?.Gunner?.Target is { } t && bags.Contains(t),
+            $"the {career.Contract.Job}'s raider {raider.Name}, its torpedo ready and the captain on its tail (pursued {pursued}), holds {TargetPool.TargetLabel(raider.Pilot?.Gunner?.Target)}");
+    }
     // B14: every raider down, the second wave too, wins the escort before its time.
     private static void EscortPastEveryRaider(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {

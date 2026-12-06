@@ -349,7 +349,10 @@ alone, and the flight launches from it. Two raider waves, bought as a contract's
 carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
 here and on a client defence or an escort, goes for the defended hull as a Zeppelin vs Zeppelin bot
 does: it turns on a gang plane on its tail, else torpedoes a gas bag while a torpedo is ready, else
-guns the hull's cannons, turrets and engines. Every
+guns the hull's cannons, turrets and engines. On a client defence or an escort a raider with a torpedo
+ready presses its run on a gas bag past any plane on its tail, so drawing the raiders off does not keep
+the client's hull safe; left alone, a threat 3 raid brings C3's escorted `cargozep1` down in about two
+minutes. Every
 raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
 captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
 are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
@@ -617,14 +620,14 @@ debrief:
 No term has a cap beyond the points. Every rate is a tune. A fourth choice, **No questions**, trades
 points for a lower heat gain on underworld work, in a later phase.
 
-A contract can also carry **bonus objectives** (no transport lost, finish under a time, capture
+A contract can also carry **bonus objectives** (no gasbag lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
 A duel's bonus is a gun hit rate above 70 % in place of the weapon kill. Each pays a fifth of the
 base fee and only on a met primary: finish under a time reads the sortie's clock at the win, a
 weapon kill needs the captain's own kill with guns or rockets, capture instead of destroy a
-boarded zeppelin on an assault, and no transport lost a client's or an escorted hull that loses no
+boarded zeppelin on an assault, and no gasbag lost a client's or an escorted hull that loses no
 gas bag. An escort rolls no finish time, since its primary is one. A ground defence rolls neither no
-transport lost nor capture instead of destroy. A
+gasbag lost nor capture instead of destroy. A
 revealed bonus shows on the HUD as "BONUS: ..." from the start and again when met; a hidden one is
 still tracked and paid, and the debrief names every bonus, met or missed, marking the hidden ones.
 A contract flown in a rolled weather adds that weather's share to the fee it pays.
@@ -1410,7 +1413,7 @@ says so.
 | 3 | Prizes | **Sell or ransom**: a captured transport's cargo goes to the Cargo hold and sells at a port; a captured zeppelin is sold or ransomed at the debrief. The user added: "a small chance (5%) that cargo is a fitted plane that gets added to the hangar or if the hangar is full player can choose to sell it or sell a plane that he already has." Keeping a zeppelin as a second hull is later |
 | 4 | The Brig | **Ransom only**: the Brig module's level sets how many captives it holds; a captured prize's pilot is held and ransomed for money at a port. Recruit and release come with phase 5's standing |
 | 5 | Modifiers | **Weather, night and a hidden ambush**: weather and time of day through the existing weather system, shown on the board; a hidden ambush wave the radio can reveal. A third party and the double-cross wait for phase 5 |
-| 6 | Bonus objectives | **Hidden until the radio reveals them**: a contract may carry one or two (no transport lost, finish under a time, capture instead of destroy, a specific weapon kill); the Radio room at level 1 reveals none on the board, level 2 one, level 3 all. Hidden ones still pay and are named in the debrief |
+| 6 | Bonus objectives | **Hidden until the radio reveals them**: a contract may carry one or two (no gasbag lost, finish under a time, capture instead of destroy, a specific weapon kill); the Radio room at level 1 reveals none on the board, level 2 one, level 3 all. Hidden ones still pay and are named in the debrief |
 | 7 | The radio operator | **The operator reveals, the room caps**: a ground role like gunner and navigator; the Radio room's level sets the most that can be revealed; with no operator aboard nothing is revealed, a skill 5 or better operator reaches the room's cap. Negotiation points come from the room alone |
 | 8 | The Cargo hold | **A crate cap by level**: 4 / 8 / 14 crates at levels 1 / 2 / 3; a full hold refuses more crates at the debrief (sell at once at a discount instead), as the hangar deck refuses planes. Cargo sells at any port, and some ports pay more for some goods |
 | 9 | Aces for bounty and duel | **A rolled ace per contract**: a name, a plane and paint, skills 7 to 9, kept only for that contract; phase 5 makes aces persistent rivals |

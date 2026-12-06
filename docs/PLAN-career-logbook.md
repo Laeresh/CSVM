@@ -169,7 +169,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 90. ☑ A pin on every recon checkpoint
 91. ☑ The loading and pause screens name the sortie
 92. ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
-93. ☐ The client escort: the hull in danger, either win, "No gasbag lost"
+93. ☑ The client escort: the hull in danger, either win, "No gasbag lost"
 94. ☑ THE JOB's lines do not overlap
 
 ## Dependency and parallelism notes
@@ -5039,7 +5039,35 @@ the HUD's radio line for the warning; the checkpoint at ground level with its ce
 
 **Verify.** A seeded suite flying the checkpoints on the deck reaches the end unengaged; the user.
 
-## G93 ☐ The client escort: the hull in danger, either win, "No gasbag lost"
+## G93 ☑ The client escort: the hull in danger, either win, "No gasbag lost"
+
+**Landed.** The hull could always be downed; the raiders were drawn off it. Each step a raider took a gang plane on its
+tail before its torpedo run (`ZvzBotObjective.Pick`'s pursuer rule), so a gang flying among the raiders kept every
+torpedo in its pylon. The user's E54 escort (C2, `multiplayer1zep`, the game log of that evening) shows it: the raiders
+flip between "torpedoes a gas bag" and "turns on its pursuer" for 162 s and launch three torpedoes, and no gas bag is lost.
+Left alone the hull falls: a live `--career-seed=9` escort on C3 with the gang held 6 km off (a temporary hook, not kept)
+loses `cargozep1` to torpedoes after 114.5 s of its 240, and the same with the wingman left free. `Pick` now takes
+`pressTorpedo`, and `Opposition.StepRaiders` passes it on a client defence and an escort: a raider with a torpedo ready goes
+for the nearest gas bag past any pursuer, and between launches turns on its pursuer as before. The base defence and
+Zeppelin vs Zeppelin keep the old order (orchestrator default, open to the user). The either-win was already built
+(`ObjectiveKind.EscortHull`: 4 minutes with the hull flying, or every raider of both waves down, whichever first; the
+hull lost before it fails the job), so the escort's win is unchanged; `career-escort` already flew each way of winning
+and the loss. The client defence has no clock: it is won with every raider down, so evading never wins it, and the same
+torpedo press now applies to its raiders. The bonus reads "no gasbag lost" (`CareerBriefing.Bonus`); it suits only the
+escort and the client defence, both of which judge it on a gas bag lost, so the label changed for both and the cargo raid
+never shows it. The engine harness cannot measure hits on the hull: a moved physics body misses the space queries inside
+one frame (the `zeppelin-damage` suite's INSTR-13), so a suite flight of 240 s there left every pool at full health while
+the live run brought the hull down. The suites check the targeting instead. `career-escort` and `career-client-defence`
+each add a flight that puts the captain on a raider's tail inside its attack range, and the raider, its torpedo ready,
+holds a gas bag (fails with the press off: the raider takes P1). Unit test
+`APressedTorpedoRunTakesAGasBagPastAPursuer`; `CareerEscortTests` checks the label. No captures: nothing drawn changes but
+the bonus's words. Files: `ZvzBotObjective.cs`, `Opposition.cs`, `CareerBriefing.cs`, `CareerTunes.cs` (comment),
+`CareerSuites.cs`, `ZvzBotObjectiveTests.cs`, `CareerEscortTests.cs`, `docs/career-mode.md`,
+`docs/architecture/Flight.md`, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The escorted zeppelin can be shot down, so an escort cannot be won by evading. The win is
 either the hull alive for 4 minutes or the escort's fighters down, not both. The bonus reads "No

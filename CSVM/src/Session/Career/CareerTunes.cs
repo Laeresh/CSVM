@@ -377,7 +377,7 @@ public sealed record CareerTunes
     /// <summary>The seconds a finish-under-a-time bonus allows. Provisional, the user to confirm.</summary>
     public int BonusTimeSeconds { get; init; } = 300;
 
-    /// <summary>The jobs each bonus suits; a kind not listed suits every job. No transport lost is the
+    /// <summary>The jobs each bonus suits; a kind not listed suits every job. No gasbag lost is the
     /// escort's and the client defence's (its hull holding); capture instead of destroy is prize capture's
     /// and cargo raid's. Each job appends itself as it lands. Provisional, the user to confirm.</summary>
     public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>

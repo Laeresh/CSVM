@@ -190,7 +190,7 @@ public static class CareerBriefing
     /// <summary>What <paramref name="bonus"/> asks, in the board's, the HUD's and the debrief's words.</summary>
     public static string Bonus(BonusObjective bonus) => bonus.Kind switch
     {
-        BonusKind.NoTransportLost => "no transport lost",
+        BonusKind.NoTransportLost => "no gasbag lost",
         BonusKind.UnderTime => Inv($"finish under {bonus.Seconds / 60}:{bonus.Seconds % 60:00}"),
         BonusKind.CaptureInsteadOfDestroy => "capture instead of destroy",
         BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",

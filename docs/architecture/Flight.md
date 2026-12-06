@@ -722,7 +722,8 @@ shooting at the bot's own hull, then an enemy on its tail inside its attack radi
 (`AiModeMachine.IsPursuedBy`), then the other hull. A bot carrying a torpedo stays on the nearest
 live gas bag; otherwise its guns take broadside cannons, then turrets, then engines. `HullPart` and
 `EnemyPilot` are the snapshots it reads. `Session/World/ZeppelinVersusRuntime.cs` feeds it on the
-host and writes the pick onto `AiGunner.Target`. Read `ZvzBotObjectiveTests.cs`.
+host and writes the pick onto `AiGunner.Target`; the career's raiders (`Opposition.StepRaiders`) pass
+`pressTorpedo`, which puts a ready torpedo's gas bag ahead of both enemy rules. Read `ZvzBotObjectiveTests.cs`.
 
 ## src/Flight/Ai/DeathmatchBotObjective.cs
 Where a Deathmatch bot with no target flies, a remake-only rule decided each step and engine-free:

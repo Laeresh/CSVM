@@ -149,7 +149,8 @@ internal sealed class Opposition
 
     /// <summary>The raiders go for the defended hull as a Zeppelin vs Zeppelin bot does (<c>ZvzBotObjective</c>).
     /// They take a pursuer among <paramref name="gang"/> first, a gas bag while a torpedo can fire, else the hull's guns.
-    /// Left to the ranking alone they dogfight the gang and never launch a torpedo.</summary>
+    /// Left to the ranking alone they dogfight the gang and never launch a torpedo. On a client's hull a ready torpedo
+    /// presses its run past any pursuer. Drawing the raiders off then cannot hold the escort's clock.</summary>
     internal void StepRaiders(IEnumerable<FlightController> gang)
     {
         string? node = _director.Defence ? _director.GangHull?.Node : _director.ClientHull?.Node;
@@ -178,7 +179,7 @@ internal sealed class Opposition
 
             bool torpedo = GunnerAcquisition.GasbagOrdnanceReady(raider.Weapons.Loadout, raider.Pilot.Rocketeer, raider.Weapons.InfiniteAmmo);
             if (ZvzBotObjective.Pick(raider.WorldPosition, raider.NoseDirection, raider.Pilot.Machine?.AttackRange ?? 0f, torpedo,
-                    _raidPursuers, _raidParts, gunner.Target, out string why) is { } target && !ReferenceEquals(target, gunner.Target))
+                    _raidPursuers, _raidParts, gunner.Target, out string why, pressTorpedo: _director.ClientDefence || _director.Escort) is { } target && !ReferenceEquals(target, gunner.Target))
             {
                 gunner.OrderTarget(target);
                 Log.Info("core", $"career: raider {raider.Name} {why}, {TargetPool.TargetLabel(target)}");

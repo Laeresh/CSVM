@@ -110,6 +110,7 @@ public class CareerEscortTests
     public void NoTransportLost_SuitsTheEscort_AndNoFinishTimeDoes()
     {
         Assert.True(Tunes.BonusSuits(BonusKind.NoTransportLost, JobType.Escort));
+        Assert.Equal("no gasbag lost", CareerBriefing.Bonus(new BonusObjective(BonusKind.NoTransportLost, 100)));
         Assert.False(Tunes.BonusSuits(BonusKind.UnderTime, JobType.Escort));
         Assert.True(Tunes.BonusSuits(BonusKind.UnderTime, JobType.ClientDefence));
         Assert.True(Tunes.BonusSuits(BonusKind.WeaponKill, JobType.Escort));
