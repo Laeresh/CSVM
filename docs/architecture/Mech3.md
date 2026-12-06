@@ -1002,9 +1002,9 @@ objective callout (a radio line or a VO chain) and returns its line count, 0 for
 own; `Speak` queues a combat line without the cue delay, and `IsSpeaking` answers the voice gate.
 One call speaks at a time, every line (a chain's too) starting `QueueGapSeconds` after the last
 stopped; `Cancel` is `STOP_QUEUED_SOUNDS`, a call reached past its `QUEUE` deadline is dropped, and
-`Idle` says the channel is at rest. `LateBy` joins a guest's late call where the host's
-is, via `LateStart.cs`. Streams: `WorldSounds.StreamFor`. Cue delay: docs/formats/objectives.md;
-the queue, classes and tolerance: docs/formats/sounds.md.
+`Idle` says the channel is at rest. `Tick` runs on the session step, and on `GameClock.HeldDt`
+under a pause or a cutscene hold. `LateBy` joins a guest's late call where the host's is, via
+`LateStart.cs`. Cue delay: docs/formats/objectives.md; queue and clock: docs/formats/sounds.md.
 
 ## src/Mech3/LateStart.cs
 Engine-free: where a run of back-to-back clips stands once started a given time late, as the clip

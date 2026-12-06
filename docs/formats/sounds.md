@@ -116,10 +116,16 @@ call likewise only on reaching it, and opens the gap for it.
 the pump's second argument is set, and every caller passes `DAT_0071d558 == 0`: the mission frame
 (0x004a0276), the pause screen's frame `0x004a1510` (it updates the dialog the open method
 `0x004a13f0` stored at `+0x8`, 0x004a14cd) at 0x004a152a, and the load screen's at 0x004a207e. The
-same flag holds `FUN_0045e410`'s timers; its meaning is undecoded. So under the pause screen the
-voice on air plays on and the queue keeps moving. ⚠ The remake differs: `MissionRadio` steps on the
-mission step, which stops under the pause sheet, while its player is not paused. The line on air
-plays out under the sheet, and after the resume the channel stays silent for what was left of it.
+same flag holds `FUN_0045e410`'s timers. Nothing in the executable writes `DAT_0071d558`: its five
+references (0x00427cbd, 0x004a0269, 0x0045e411, 0x004a151a, 0x004a206e) all read it, and it is zero
+in the image, so the argument is always set. The frame step is `DAT_009ad744`, which `FUN_0059c0c0`
+computes from `GetTickCount` every frame of the main loop (0x005ccf55) before the active state's frame
+runs, the pause state's included. The open method touches no sound. So under the pause screen the
+voice on air plays on, the 0.3 s gap runs out, a stale head item drops on its deadline, and the next
+item starts. The mission frame `FUN_004a0220` calls the pump first, ahead of the cutscene hold
+`DAT_0071c50c` and the out-of-flight gate on player `+0x91d`, so a cutscene does not stop the queue
+either. `MissionRadio` steps on the mission step, and on `GameClock.HeldDt` on a frame a pause or a
+cutscene hold stops that step, so it runs on through both.
 
 While an item is on air the engine slots of every aircraft duck ([vehicle.md](vehicle.md), "A
 voice line ducks every engine").

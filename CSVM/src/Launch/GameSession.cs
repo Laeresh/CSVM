@@ -1218,6 +1218,12 @@ public partial class GameSession : Node3D
             // replicated timestamp sees the correction land on one frame. Wall time, so a chat
             // line keeps its ten seconds whatever the sim clock is doing.
             _wire.Advance(delta);
+            // The original pumps its radio under the pause screen and a cutscene's hold. The line on
+            // air and the queue behind it carry on there (docs/formats/sounds.md).
+            if (clock.HeldDt(delta) is > 0f and var heldDt)
+            {
+                _voices?.Radio?.Tick(heldDt);
+            }
             if (clock.ParentDriven)
             {
                 DriveParentSimulation(clock);
