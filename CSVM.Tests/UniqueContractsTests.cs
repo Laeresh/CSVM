@@ -100,6 +100,19 @@ public class UniqueContractsTests
         old.Remove("flownPresets");
         old.Remove("activeContract");
         Assert.Empty(CareerStore.Deserialize(old.ToJsonString())!.Jobs.FlownPresets);
+
+        // A preset off the table, as an edited save holds, loads as an ordinary contract, and a flown one is no index.
+        Assert.Equal(19, Presets.Count);
+        foreach (int bad in new[] { 19, -1 })
+        {
+            var edited = JsonNode.Parse(text)!.AsObject();
+            edited["activeContract"]!["preset"] = bad;
+            edited["flownPresets"] = new JsonArray(bad);
+            var odd = CareerStore.Deserialize(edited.ToJsonString())!;
+            Assert.Null(odd.Jobs.ActiveContract!.Preset);
+            Assert.Null(UniqueContracts.PresetOf(bad));
+            odd.AdvanceDays(1);
+        }
     }
 
     [Fact]

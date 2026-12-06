@@ -208,6 +208,7 @@ internal static class CareerSuites
         None,
         Pickup,
         Captain,
+        NoPath,
     }
 
     [Suite("career-target-copy",
@@ -363,14 +364,15 @@ internal static class CareerSuites
     [Suite("career-rescue",
         "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) hold the pickup inert until the "
         + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, stops on the site's ground "
-        + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On two "
-        + "more C3 flights the pickup shot down loses it, and so does the captain shot down")]
+        + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On three "
+        + "more C3 flights the pickup shot down loses it, so does the captain shot down, and so does a ground that holds no pickup path")]
     internal static void CareerRescue(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None));
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.Pickup));
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.Captain));
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.NoPath));
         string plains = BiomeProfile.Named("plains")!.Chapter;
         ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
         FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: plains, stage: RescueStage);
@@ -3075,8 +3077,12 @@ internal static class CareerSuites
                 return;
             }
 
+            // The award may cross a level, which spends its cost out of Experience, so the check adds those costs back.
+            var levels = state.Hands.Crew.ToDictionary(m => m.Id, m => m.Level);
             var outcome = feature.CompleteSortie(contract, ending.Result);
             var saved = store.Load(gang);
+            int Earned(CrewMember m) => m.Experience + Enumerable.Range(levels[m.Id], m.Level - levels[m.Id])
+                .Sum(l => saved!.Tunes.LevelExperience[Math.Min(l, saved.Tunes.LevelExperience.Count - 1)]);
             c.Check(outcome is { Fee: > 0 } && saved is { Jobs.ActiveContract: null } && saved.Planes[0].Kills == 1
                     && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
                 $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
@@ -3086,7 +3092,7 @@ internal static class CareerSuites
             string credited = string.Join(", ", flown.Select(m => $"{m?.Id}: {m?.Sorties} sorties {m?.Kills} kills {m?.Experience} xp"));
             c.Check(saved != null && pairing.Count == ending.Result.Planes.Count && saved.LastPairing.OrderBy(p => p.Key).SequenceEqual(pairing.OrderBy(p => p.Key))
                     && flown.All(m => m is { Sorties: 1 }) && saved.Hands.Captain.Kills == 1
-                    && flown.Where(m => m is { IsPilot: true }).All(m => m!.Experience == saved.Tunes.ExperiencePerSortie + (m.Kills * saved.Tunes.ExperiencePerKill)),
+                    && flown.Where(m => m is { IsPilot: true }).All(m => Earned(m!) == saved.Tunes.ExperiencePerSortie + (m!.Kills * saved.Tunes.ExperiencePerKill)),
                 $"every seated flier is credited the sortie through its report, the captain's kill counted, and the pairing is saved (reports {reports}; credited {credited})");
             c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
                 $"a second delivery of the same ending applies nothing");
@@ -4196,6 +4202,21 @@ internal static class CareerSuites
         captain.PlaceHeld(over, over + captain.NoseDirection);
         career.Step(dt);
         ctx.Check(career.Site.Reached == 1 && pickup.Inert, $"the captain over the site reaches it and the pickup still waits ({career.Site.Reached} reached)");
+        if (lose == Lose.NoPath)
+        {
+            // A world whose ground holds no run calls in no pickup, and the rescue ends lost instead of waiting forever.
+            career.Site.Ground = null;
+            for (float t = 0f; t < tunes.RescuePickupDelay + 1f && career.Ending == null; t += dt)
+            {
+                Clear();
+                career.Step(dt);
+            }
+
+            ctx.Check(career.Pickup.Stranded && career.Pickup.Aircraft == null && career.Ending is { PrimaryMet: false, CaptainDown: false },
+                $"a pickup with no path loses the rescue (ending {career.Ending?.ToString() ?? "none"})");
+            return;
+        }
+
         float called = 0f;
         for (; called < tunes.RescuePickupDelay + 1f && pickup.Inert; called += dt)
         {

@@ -138,7 +138,7 @@ internal sealed class Site
     internal ZeppelinRuntime? Zeppelins { get; private set; }
 
     /// <summary>The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.</summary>
-    internal IGroundProbe? Ground { get; private set; }
+    internal IGroundProbe? Ground { get; set; }
 
     /// <summary>The prize once a plane boards it, null before.</summary>
     internal CapturedPrize? Capture => _capture;

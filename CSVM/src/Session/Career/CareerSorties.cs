@@ -250,9 +250,9 @@ public static class CareerSorties
         {
             // A suite may force the support, double-cross or event sortie (B16, with its job) its seat transform set;
             // a fresh gang's seats copy the offer's. A forced preset flies its unique contract at its world's port.
-            if (spec.World.CareerSortie?.Preset is { } preset)
+            if (spec.World.CareerSortie?.Preset is { } preset && UniqueContracts.PresetOf(preset) is { } row)
             {
-                var port = CareerPorts.All.First(p => p.Biome == null && p.World == UniqueContracts.PresetOf(preset)!.Environment);
+                var port = CareerPorts.All.First(p => p.Biome == null && p.World == row.Environment);
                 return (UniqueContracts.Offer(preset, port, seed, 1, CareerTunes.Default), Math.Min(SeedWingmen, seated));
             }
 

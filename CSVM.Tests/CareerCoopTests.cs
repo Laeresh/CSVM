@@ -305,6 +305,8 @@ public class CareerCoopTests
             CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.BuyCargo), new[] { -5, 1 }, Stamp: stamp)),
             CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.BuyEngine), new[] { 99, 0, 0, 1 }, Stamp: stamp)),
             CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.Search), new[] { 77, 1, 0, 0, 0, 0 }, Stamp: stamp)),
+            CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.Search), new[] { (int)BrokerGoods.Guns, 1_000_000, 0, 0, 0, 0 }, Stamp: stamp)),
+            CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.Search), new[] { (int)BrokerGoods.Rockets, 1, 0, 0, 0, 0 }, Stamp: stamp) with { Text = "made-up" }),
         };
         Assert.Equal(0, host.ApplyGuests(garbled));
         Assert.Equal(cash, host.Current.Ledger.Cash);

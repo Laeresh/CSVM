@@ -59,6 +59,9 @@ internal sealed class Pickup
     /// <summary>Whether the pickup was shot down before the sortie ended.</summary>
     internal bool Lost { get; private set; }
 
+    /// <summary>Whether no pickup can come: its plane did not spawn, or the built ground holds no path. The rescue then fails.</summary>
+    internal bool Stranded { get; private set; }
+
     /// <summary>The path the pickup flies (<see cref="PathOver"/> on the built ground). Null until called in.</summary>
     internal IReadOnlyList<Vector3>? Path { get; private set; }
 
@@ -178,6 +181,8 @@ internal sealed class Pickup
             Inert: true, ShippedSkins: true, AttackRating: 3, PilotName: "Pickup"));
         if (Aircraft == null)
         {
+            Log.Warn("core", $"career: the pickup did not spawn, no pickup comes");
+            Stranded = true;
             return;
         }
 
@@ -288,6 +293,7 @@ internal sealed class Pickup
         {
             Log.Warn("core", $"career: the built world holds no pickup path at ({site.Position.X:0},{site.Position.Z:0}), no pickup comes");
             Aircraft = null;
+            Stranded = true;
             return;
         }
 

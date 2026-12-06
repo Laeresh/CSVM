@@ -175,10 +175,11 @@ public sealed class Broker
 
     /// <summary>Places a search request for <paramref name="lot"/> at <see cref="SearchPrice"/>, due
     /// <see cref="CareerTunes.BrokerSearchDays"/> from today. Refused, changing nothing, under <see cref="Refusal"/>, for a
-    /// plane or an empty lot, or short of cash.</summary>
+    /// plane, a lot not of one, an unpriced rocket, or short of cash. Every <see cref="Searchable"/> lot is of one.</summary>
     public bool Search(BrokerLot lot)
     {
-        if (Refusal != null || lot.Goods == BrokerGoods.Plane || lot.Count <= 0
+        if (Refusal != null || lot.Goods == BrokerGoods.Plane || lot.Count != 1
+            || (lot.Goods == BrokerGoods.Rockets && !Rockets(Tunes).Contains(lot.Rocket!))
             || !_career.Pay(LedgerCategory.Market, SearchPrice(lot), "broker's search: " + lot))
         {
             return false;

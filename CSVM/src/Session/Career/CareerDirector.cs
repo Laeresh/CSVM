@@ -874,11 +874,11 @@ public sealed class CareerDirector
             Opposition.Hunt(alerter);
         }
 
-        // A rescue is lost with its pickup; the captain's down ends it as any sortie's does.
+        // A rescue is lost with its pickup, or when none can come; the captain's down ends it as any sortie's does.
         Pickup.Step(dt, Site.Reached > 0);
-        if (Pickup.Lost)
+        if (Pickup.Lost || Pickup.Stranded)
         {
-            Post("THE PICKUP IS SHOT DOWN");
+            Post(Pickup.Lost ? "THE PICKUP IS SHOT DOWN" : "NO PICKUP CAN COME IN");
             Finish(captainDown: Relaunch.Offered != null);
             return;
         }

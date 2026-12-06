@@ -461,18 +461,12 @@ public sealed class CareerStore
             else
             {
                 var crew = root.GetProperty("crew");
-                state.Hands.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32());
+                state.Hands.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(m => ReadMember(m, state.Tunes)), crew.GetProperty("nextId").GetInt32());
                 state.LastPairing = ReadPairing(crew);
                 foreach (var member in state.Hands.Crew)
                 {
                     // A pilot saved without hidden stats rolls them now, on their own stream, so every load agrees.
                     member.RollHidden(seed, state.Tunes);
-
-                    // Only a save from before levels banks a level's cost; it counts toward that level and buys none.
-                    if (member.IsPilot)
-                    {
-                        member.Experience = Math.Min(member.Experience, member.NextLevelCost(state.Tunes) - 1);
-                    }
                 }
             }
 
@@ -1136,7 +1130,7 @@ public sealed class CareerStore
         return pairing;
     }
 
-    private static CrewMember ReadMember(JsonElement m)
+    private static CrewMember ReadMember(JsonElement m, CareerTunes tunes)
     {
         int Int(string key) => m.TryGetProperty(key, out var v) ? v.GetInt32() : 0;
         T Word<T>(string key)
@@ -1174,6 +1168,13 @@ public sealed class CareerStore
         }
 
         (member.Level, member.StatPoints) = (Int("level"), Int("points"));
+
+        // Only a save from before levels banks a level's cost; it counts toward that level and buys none.
+        if (!m.TryGetProperty("level", out _) && member.IsPilot)
+        {
+            member.Experience = Math.Min(member.Experience, member.NextLevelCost(tunes) - 1);
+        }
+
         return member;
     }
 
@@ -1631,7 +1632,8 @@ public sealed class CareerStore
             Event = c.TryGetProperty("event", out var e) ? Enum.Parse<EventSortieKind>(e.GetString() ?? string.Empty) : null,
             OnTheWay = c.TryGetProperty("onTheWay", out var way) ? Enum.Parse<DefenceKind>(way.GetString() ?? string.Empty) : null,
             Stake = c.TryGetProperty("stake", out var stake) ? stake.GetInt32() : 0,
-            Preset = c.TryGetProperty("preset", out var preset) ? preset.GetInt32() : null,
+            // A preset off the table loads as an ordinary contract.
+            Preset = c.TryGetProperty("preset", out var preset) && UniqueContracts.PresetOf(preset.GetInt32()) != null ? preset.GetInt32() : null,
             Downed = c.TryGetProperty("downed", out var downed) ? downed.GetInt32() : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),

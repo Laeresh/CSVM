@@ -244,6 +244,24 @@ public class CareerBrokerTests
     }
 
     [Fact]
+    public void ASearchRequest_OfOtherThanOne_OrOfAnUnpricedRocket_IsRefused()
+    {
+        var state = Gang(brokerChance: 1);
+        int cash = state.Ledger.Cash;
+        var gun = state.Broker.Searchable.First(l => l.Goods == BrokerGoods.Guns);
+        var rack = state.Broker.Searchable.First(l => l.Goods == BrokerGoods.Rockets);
+
+        Assert.False(state.Broker.Search(gun with { Count = 1_000_000 }));
+        Assert.False(state.Broker.Search(gun with { Count = 2 }));
+        Assert.False(state.Broker.Search(rack with { Rocket = "made-up" }));
+        Assert.Equal(cash, state.Ledger.Cash);
+        Assert.Empty(state.Broker.Searches);
+
+        // ABLE-TO-FAIL CONTROL: the searchable rack itself is placed.
+        Assert.True(state.Broker.Search(rack));
+    }
+
+    [Fact]
     public void TheRadio_ReportsDealsAtOtherPortsWithinItsReach_SetByTheRoomAndTheOperator()
     {
         var state = Gang(brokerChance: 1);

@@ -30,8 +30,9 @@ public static class UniqueContracts
         _ => JobType.Patrol,
     };
 
-    /// <summary>The preset of index <paramref name="preset"/>, null for none.</summary>
-    public static InstantActionPreset? PresetOf(int? preset) => preset is { } index ? Mech3.InstantAction.Presets[index] : null;
+    /// <summary>The preset of index <paramref name="preset"/>, null for none or an index off the table, as a save or a guest may send.</summary>
+    public static InstantActionPreset? PresetOf(int? preset) =>
+        preset is { } index && index >= 0 && index < Mech3.InstantAction.Presets.Count ? Mech3.InstantAction.Presets[index] : null;
 
     /// <summary><paramref name="contract"/>'s preset, null for a contract that is no unique one.</summary>
     public static InstantActionPreset? PresetOf(Contract contract) => PresetOf((contract ?? throw new ArgumentNullException(nameof(contract))).Preset);

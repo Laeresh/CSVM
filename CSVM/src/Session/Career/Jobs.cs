@@ -320,7 +320,7 @@ public sealed class Jobs
 
         if (Late(ActiveContract))
         {
-            ActiveContract = null;
+            (ActiveContract, Launch, LaunchLegends) = (null, null, null);
         }
 
         var waiting = _career.Voyage.Ports.SelectMany(p => p.Board.Offers).Append(ActiveContract).Select(c => c?.Downed).OfType<int>().ToHashSet();

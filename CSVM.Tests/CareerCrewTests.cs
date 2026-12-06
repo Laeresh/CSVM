@@ -534,6 +534,23 @@ public class CareerCrewTests
         Assert.Equal(6, resaved["skills"]!.AsArray().Count);
         Assert.Equal(3, resaved["hidden"]!.AsArray().Count);
     }
+
+    [Fact]
+    public void Store_KeepsALevelledPilotsExperience_PastHisNextLevelsCost()
+    {
+        // As a load after the level costs were lowered: only a save from before levels is clamped.
+        var tunes = CareerTunes.Default;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(NewCareer(2)))!;
+        var member = node["crew"]!["members"]!.AsArray().First(m => (string?)m!["role"] == "Pilot")!.AsObject();
+        int id = (int)member["id"]!;
+        int banked = tunes.LevelExperience[2] + 40;
+        member["level"] = 2;
+        member["experience"] = banked;
+
+        var loaded = CareerStore.Deserialize(node.ToJsonString())!.Hands.Crew.First(c => c.Id == id);
+        Assert.Equal((2, banked), (loaded.Level, loaded.Experience));
+    }
+
     [Fact]
     public void Hire_IsRefusedWhenCashCannotCoverTheFee()
     {
