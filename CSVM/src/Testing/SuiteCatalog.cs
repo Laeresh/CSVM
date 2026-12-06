@@ -243,6 +243,7 @@ public static class SuiteCatalog
         "campaign-cabbie-run",
         "campaign-cm09-docking",
         "campaign-coop-hangar-owner",
+        "campaign-medusa-wake",
         "campaign-zeppelin-crash",
         "canopy-activation",
         "canopy-clumps",
