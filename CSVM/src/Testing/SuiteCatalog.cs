@@ -345,6 +345,7 @@ public static class SuiteCatalog
         "net-combat-events",
         "net-coop-cabbie-delivered",
         "net-coop-career",
+        "net-coop-career-acts",
         "net-coop-career-films",
         "net-coop-career-hulls",
         "net-coop-career-strike",

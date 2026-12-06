@@ -29,6 +29,11 @@ public sealed record CareerDraftGuest(int Slot, int Seat, string Name, bool Read
     public const int Spare = -1;
 }
 
+/// <summary>A co-op guest's request to change its host's career: the career operation's name and its whole-number
+/// arguments. A rocket's weapon id rides in <paramref name="Text"/>. <paramref name="Stamp"/> is the
+/// <see cref="CareerCoop.Stamp"/> of the copy the guest pressed on, which the host's career must still match.</summary>
+public sealed record CareerRequest(string Verb, IReadOnlyList<int> Args, string? Text = null, ulong Stamp = 0);
+
 /// <summary>A co-op host's debrief as its guests show it (G69): the outcome line, the objectives, the flight's lines, the
 /// bill and the results block. Each flight line carries the guest whose plane it reports (<see cref="PlaneReport.Guest"/>).
 /// The gang's planes and the capture carry null. <paramref name="Chart"/> is the marks on the host's chart, null with none drawn.</summary>
@@ -293,6 +298,42 @@ public static class CareerCoop
     public static (int Count, SeatPick Pick, (int Count, int Seat)? Ask)? ReadGuestPick(string json) =>
         Parse(json, o => (o.GetProperty("count").GetInt32(), ReadPick(o.GetProperty("pick")),
             Int(o, "asks") is { } asks && Int(o, "seat") is { } seat ? (asks, seat) : ((int, int)?)null));
+
+    /// <summary><paramref name="request"/> as one line of JSON.</summary>
+    public static string WriteRequest(CareerRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Json(w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("verb", request.Verb);
+            WriteInts(w, "args", request.Args);
+            w.WriteString("text", request.Text);
+            w.WriteNumber("stamp", request.Stamp);
+            w.WriteEndObject();
+        });
+    }
+
+    /// <summary>The request <see cref="WriteRequest"/> wrote, or null for text that is not one.</summary>
+    public static CareerRequest? ReadRequest(string json) => Parse(json, o => new CareerRequest(
+        o.GetProperty("verb").GetString() ?? string.Empty,
+        o.GetProperty("args").EnumerateArray().Select(v => v.GetInt32()).ToArray(),
+        o.GetProperty("text").GetString(),
+        o.GetProperty("stamp").GetUInt64()));
+
+    /// <summary>A career's save text reduced to one number (FNV-1a), the same on every machine for the same text. A host and
+    /// a guest following its last save stamp the same career alike.</summary>
+    public static ulong Stamp(string snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ulong hash = 14695981039346656037UL;
+        foreach (char c in snapshot)
+        {
+            hash = (hash ^ c) * 1099511628211UL;
+        }
+
+        return hash;
+    }
 
     /// <summary><paramref name="word"/> as one line of JSON: each line an array, a flight line's guest after its text.</summary>
     public static string WriteDebrief(CareerDebriefWord word)

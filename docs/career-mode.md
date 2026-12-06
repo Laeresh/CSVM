@@ -936,8 +936,17 @@ humans join as **guests** and take wingman seats, on team id `1`; any seat no hu
 filled by an AI pilot from the gang's roster, so the flight is always at most four planes (see
 [The flight](#the-flight)). A guest flies one of the gang's planes and never brings one from their
 own career. Their kills, spent stock and damage count against the gang like an AI wingman's, but a
-guest has no wage, no injury and no persistent skills, and cannot spend from the ledger. Each guest
-has the same one relaunch as the captain.
+guest has no wage, no injury and no persistent skills, and spends from the ledger only where the host
+allows it (below). Each guest has the same one relaunch as the captain.
+
+Between sorties a guest browses the host's career as it was last saved, read-only. The host's Chart
+carries one switch, GUESTS ACT, off on each new co-op door. While it is on, a guest acts as the
+host does on the Hangar, Crew and Market tabs (the refit aside, which edits on its own machine): each
+press goes to the host as a request, the host applies it through its own career's action, its
+refusals included, and saves, and the save reaches every guest. A guest never writes the career
+itself. The host refuses every request while the switch is off, and refuses one pressed on a save
+older than its career, whose plane, recruit or captive may since have moved; the guest presses again
+on the newer save.
 
 In a contract the host gives each guest an AI wingman's seat (the seats in order unless the host
 picks; a duel takes none). Before launch a guest may ask for another AI wingman's seat on its flight
@@ -1193,7 +1202,7 @@ phase builds on it.
    - retirement and its endings (#487);
    - alliances between pirate gangs and more factions as data (#488), liveries for the map
      nations (#489);
-   - a 3D planning room (#490), a co-op guest acting in the hangar, market and crew (#491);
+   - a 3D planning room (#490);
    - the rescue job (#473), the air race wager (#492), time of day on generated worlds (#493);
    - an economy retune, salvage value first, after the plan's jobs are in (#494).
 

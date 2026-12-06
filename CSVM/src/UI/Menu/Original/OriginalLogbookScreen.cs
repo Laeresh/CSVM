@@ -609,10 +609,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         page.BuildRows(rows);
 
-        // A co-op guest's copy of its host's career only browses: every row that acts greys, as a refused one does (G68).
+        // A co-op guest's copy of its host's career only browses: every row that acts greys, as a refused one does. A host's
+        // leave keeps the Hangar's, the Crew's and the Market's rows live, each a request, the refit aside, whose edits are this machine's.
+        bool allowed = _career.Relay != null && Tabs[Tab].Screen is OriginalScreen.CareerHangar or OriginalScreen.CareerCrew or OriginalScreen.CareerPort;
         for (int i = 0; _career.Following && i < rows.Count; i++)
         {
-            if (!Array.Exists(Browsing, key => rows[i].Key.StartsWith(key, StringComparison.Ordinal)))
+            bool live = allowed && !rows[i].Key.StartsWith(CareerHangarPage.RefitRowPrefix, StringComparison.Ordinal);
+            if (!live && !Array.Exists(Browsing, key => rows[i].Key.StartsWith(key, StringComparison.Ordinal)))
             {
                 rows[i] = rows[i] with { Enabled = false };
             }
@@ -902,6 +905,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         };
         door.ShowCoop(board, SessionAdvertMessage.NoMission, 0, 0);
 
+        // A guest's action changes the career as the host's own press would, and the save below carries it to every guest.
+        // It waits while a refit lies on the table, whose scrap would put the career back without it.
+        int applied = Hangar.Refit == null ? _career.ApplyGuests(door.TakeCareerRequests(), door.HostFlow.GuestActions) : 0;
+
         // Every guest browses the career as it was last saved (G68); a guest that joins later hears it on its first step.
         if (_sortie.Packed() is { } saved)
         {
@@ -919,12 +926,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _sortie.StepHost(door);
         }
 
-        return false;
+        return applied > 0;
     }
 
     /// <summary>A co-op guest's career leaves with its link: the host's career it followed closes unsaved.</summary>
     public void DropGuest()
     {
+        _career.Relay = null;
         if (_career.Following)
         {
             _career.Close();
@@ -1652,7 +1660,13 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The host's debrief of a sortie just flown opens over either (G69).
     private bool StepGuest(NetPlayFeature door)
     {
-        var (heard, career) = (_sortie.Heard, _career.Current);
+        var (heard, career, relay) = (_sortie.Heard, _career.Current, _career.Relay);
+        if (door.CoopGuestActionsAllowed != (relay != null))
+        {
+            // Only on a change, so a guest's frame allocates no delegate. DropGuest clears it with the door.
+            _career.Relay = door.CoopGuestActionsAllowed ? door.TellCareerRequest : null;
+        }
+
         bool debrief = _host.Screen == OriginalScreen.CareerDebrief;
         bool sortie = _sortie.StepGuest(door);
         if (sortie && (SortiePage == null || debrief))
@@ -1676,6 +1690,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current);
+        return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current) || (relay == null) != (_career.Relay == null);
     }
 }

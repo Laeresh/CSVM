@@ -22,8 +22,8 @@ namespace CSVM.Testing;
 
 /// <summary>A career sortie flown together, a host and one guest in one process over a lossy loopback. Each end runs the
 /// door the menus hold and the session the launcher builds from it. The host's field, the seat replacement and the
-/// sortie it tells are the launcher's own helpers. A claim here is about the path a player's launch takes. Nothing
-/// here opens a career store, on either end.</summary>
+/// sortie it tells are the launcher's own helpers. A claim here is about the path a player's launch takes. Only the guest
+/// requests suite opens a career store, a scratch one on each end.</summary>
 internal static class NetCoopCareerSuites
 {
     // The pinned C3 patrol near the mooring (CareerSuites' patrol seed): a fresh gang's captain and one wingman.
@@ -116,6 +116,71 @@ internal static class NetCoopCareerSuites
             ctx.Check(host.Site.Targets.Count > 0 && Placed(host) == Placed(guest) && guest.Site.Targets.All(t => t.Pool != null),
                 $"the guest places every target where the host does ({host.Site.Targets.Count} target(s): host [{Placed(host)}] | guest [{Placed(guest)}])");
         });
+
+    [Suite("net-coop-career-acts",
+        "a career host and one guest over a lossy loopback, the guest following the host's saved career: with the host's "
+        + "switch off the guest's BUY sends nothing and the host's cash holds; with it on the guest's BUY crosses as a "
+        + "request, the host applies it through its own career's buy, its cash drops, and its next save reaches the guest, "
+        + "whose copy then shows the drop")]
+    internal static void FCoopCareerRequests(TestContext ctx)
+    {
+        var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2417));
+        var hostDoor = Door(mesh[0]);
+        var guestDoor = Door(mesh[1]);
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "net-coop-career-acts");
+        var host = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "host")), newSeed: () => 7);
+        var guest = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "guest")));
+        try
+        {
+            hostDoor.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
+            hostDoor.Offer(SessionAdvertMessage.NoMission, "Host", 1);
+            guestDoor.OpenJoin();
+            ctx.Check(host.Start("Acting Gang"), $"the host starts a career");
+            var (calibre, shelf) = host.Current!.Voyage.Shelf.Guns.First();
+            int cash = host.Current.Ledger.Cash;
+
+            // One frame of each end as the logbook steps it. The host applies what its guests asked and tells its save. The
+            // guest follows that save and relays only while the host's flow gives leave.
+            void Frames(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    hostDoor.ShowCoop(NetCoopScreen.Cabin, SessionAdvertMessage.NoMission, 0, 0);
+                    host.ApplyGuests(hostDoor.TakeCareerRequests(), hostDoor.HostFlow.GuestActions);
+                    hostDoor.TellCareer(CareerCoop.Pack(host.Snapshot()!), CoopCareerKind.Saved);
+                    if (guestDoor.CoopCareerSaved is { } saved && CareerCoop.Unpack(saved) is { } text)
+                    {
+                        guest.Follow(text);
+                    }
+
+                    guest.Relay = guestDoor.CoopGuestActionsAllowed ? guestDoor.TellCareerRequest : null;
+                    hostDoor.Step(GameClock.FixedDt);
+                    guestDoor.Step(GameClock.FixedDt);
+                }
+            }
+
+            Frames(SettleSteps);
+            bool refused = !guest.BuyGuns(calibre, 1);
+            Frames(SettleSteps);
+            ctx.Check(guestDoor.IsCoopGuest && guest.Following && refused && host.Current.Ledger.Cash == cash && guest.Current!.Ledger.Cash == cash,
+                $"without the host's leave the guest's buy is refused and the host's cash holds ({refused}, {host.Current.Ledger.Cash} of {cash})");
+
+            hostDoor.HostFlow.GuestActions = true;
+            Frames(SettleSteps);
+            bool sent = guestDoor.CoopGuestActionsAllowed && guest.BuyGuns(calibre, 1);
+            Frames(SettleSteps);
+            int paid = cash - host.Current.Ledger.Cash;
+            ctx.Check(sent && paid > 0 && host.Current.Voyage.Shelf.GunsOf(calibre) == shelf - 1 && host.Current.Hold.GunsOf(new GunStock(calibre)) == 1,
+                $"with leave the guest's buy changes the host's career: {paid} paid, the shelf's .{calibre} guns {shelf} to {host.Current.Voyage.Shelf.GunsOf(calibre)}");
+            ctx.Check(guest.Current!.Ledger.Cash == host.Current.Ledger.Cash && guest.Current.Hold.GunsOf(new GunStock(calibre)) == 1,
+                $"and the host's save reaches the guest, whose copy shows it ({guest.Current.Ledger.Cash}, host {host.Current.Ledger.Cash})");
+        }
+        finally
+        {
+            guestDoor.Discard();
+            hostDoor.Discard();
+        }
+    }
 
     [Suite("net-coop-career-hulls",
         "G63: C3's client defence (seed 38) and cargo raid (seed 47), each flown as a co-op career by a host and one guest over a "

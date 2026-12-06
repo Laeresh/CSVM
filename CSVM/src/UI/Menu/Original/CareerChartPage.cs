@@ -39,6 +39,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     /// <summary>The standing-orders telegram as a row, which opens CONTRACTS.</summary>
     internal const string OrdersKey = "LB_ORDERS";
 
+    /// <summary>A co-op host's switch that allows guest actions on the Hangar, Crew and Market tabs (<see cref="CoopHostFlow.GuestActions"/>).</summary>
+    internal const string GuestsKey = "LB_GUESTS_ACT";
+
     /// <summary>A string tag's body.</summary>
     internal const float TagWidth = CareerLogbookChrome.TagWidth;
     internal const float TagHeight = CareerLogbookChrome.TagHeight;
@@ -205,6 +208,11 @@ internal sealed class CareerChartPage : CareerLogbookPage
             plaques.Add((CareerBridgePage.GiveUpKey, "GIVE UP THE ACT", !state.Finished));
         }
 
+        if (Router.Door is { IsCoopHost: true } door)
+        {
+            plaques.Add((GuestsKey, door.HostFlow.GuestActions ? "GUESTS ACT: ON" : "GUESTS ACT: OFF", true));
+        }
+
         for (int i = 0; i < plaques.Count; i++)
         {
             rows.Add(new OriginalRow(plaques[i].Key, plaques[i].Label, OriginalRowKind.TextButton,
@@ -265,6 +273,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             case OrdersKey:
                 Router.OpenTab(Array.FindIndex(OriginalLogbookScreen.Tabs, t => t.Screen == OriginalScreen.CareerContracts));
+                break;
+            case GuestsKey when Router.Door is { IsCoopHost: true } door:
+                door.HostFlow.GuestActions = !door.HostFlow.GuestActions;
                 break;
             default:
                 var held = Career.Current?.Voyage.Held;

@@ -463,6 +463,9 @@ public sealed class NetPlayFeature : IMenuFeature
     /// <summary>This co-op guest's host's career as it last saved it, packed (G68); null before one arrives.</summary>
     public string? CoopCareerSaved => IsCoopGuest ? _transport?.CareerSaved?.Json : null;
 
+    /// <summary>Whether this co-op guest's career host allows guest actions on its career (<see cref="CoopHostFlow.GuestActions"/>).</summary>
+    public bool CoopGuestActionsAllowed => IsCoopGuest && CoopFlow is { GuestActions: true };
+
     /// <summary>This co-op guest's host's debrief while the host's flow shows it under the round it was sent in (G69). Null
     /// otherwise, so an earlier sortie's never stands for the one just flown.</summary>
     public string? CoopCareerDebrief =>
@@ -754,6 +757,43 @@ public sealed class NetPlayFeature : IMenuFeature
 
         _pickSent = json;
         _transport.Tell(_hostPeer, new CoopCareerMessage(_epoch, json, CoopCareerKind.Pick));
+    }
+
+    /// <summary>Sends this co-op guest's career request as <paramref name="json"/> to its host, each one, a repeat too.</summary>
+    public void TellCareerRequest(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (_transport != null && IsCoopGuest && _hostPeer >= 0)
+        {
+            _transport.Tell(_hostPeer, new CoopCareerMessage(_epoch, json, CoopCareerKind.Request));
+        }
+    }
+
+    /// <summary>The career requests this co-op host's seated guests sent and it has not yet taken, oldest first. Off a host,
+    /// or with none heard, it is empty and allocates nothing.</summary>
+    public IEnumerable<string> TakeCareerRequests()
+    {
+        if (!IsCoopHost || _transport == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var heard = _transport.TakeCareerRequests();
+        if (heard.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var seated = new List<string>(heard.Count);
+        foreach (var (peer, word) in heard)
+        {
+            if (_admission.Seated(peer))
+            {
+                seated.Add(word.Json);
+            }
+        }
+
+        return seated;
     }
 
     /// <summary>Sends every seated co-op guest each object of the campaign's persist log. A host
@@ -1380,7 +1420,12 @@ public sealed class NetPlayFeature : IMenuFeature
         _transport != null && _transport.PickAt(peer, local) is { } pick && pick.Epoch == _epoch && pick.Ready;
 
     // Zero is skipped, so a pick a guest never sent (epoch 0) is never counted as current.
-    private void NextRound() => _epoch = (byte)(_epoch == byte.MaxValue ? 1 : _epoch + 1);
+    // A new round, or a closed door, drops the guests' career requests heard and not yet taken.
+    private void NextRound()
+    {
+        _epoch = (byte)(_epoch == byte.MaxValue ? 1 : _epoch + 1);
+        _ = _transport?.TakeCareerRequests();
+    }
 
     private void SendFlows()
     {

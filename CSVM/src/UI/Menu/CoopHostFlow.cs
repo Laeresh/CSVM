@@ -37,6 +37,10 @@ public sealed class CoopHostFlow
     /// </summary>
     public CoopFilmMessage? FilmShown { get; private set; }
 
+    /// <summary>Whether a career host allows guest actions: its guests press its Hangar, Market and Crew tabs as it does.
+    /// Each guest's flow carries it, and the host applies a guest's request only while it holds. Off on each new door.</summary>
+    public bool GuestActions { get; set; }
+
     internal byte MissionSeq => _seq;
 
     internal byte Progress => _progress;
@@ -142,7 +146,7 @@ public sealed class CoopHostFlow
         {
             var flow = new CoopFlowMessage(Screen, _seq, round, (byte)Math.Min(slot, byte.MaxValue), mask, humans,
                 _progress, _won, _airframes, _bySlot is { } kills ? kills.GetValueOrDefault(slot) : _objectives, _cash, (byte)Math.Min(localPlayers, byte.MaxValue),
-                (byte)Math.Clamp(seats - 1, 0, byte.MaxValue));
+                (byte)Math.Clamp(seats - 1, 0, byte.MaxValue), GuestActions);
             slot += seats;
             var told = TellingTo(peer);
             if (told.Flow == flow)
@@ -195,6 +199,7 @@ public sealed class CoopHostFlow
         _cash = 0;
         _bySlot = null;
         FilmShown = null;
+        GuestActions = false;
     }
 
     private static bool Seated(IReadOnlyList<(int Peer, int Seats)> seated, int peer)

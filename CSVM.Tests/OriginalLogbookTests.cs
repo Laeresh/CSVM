@@ -2292,13 +2292,16 @@ public class OriginalLogbookTests
                 Press(shell, OriginalLogbookScreen.TabKey(tab));
                 Press(guestShell, OriginalLogbookScreen.TabKey(tab));
                 Assert.Equal(OriginalLogbookScreen.Tabs[tab].Screen, guestShell.Screen);
+                // The host's Chart alone carries its GUESTS ACT switch.
                 var lines = Lines(guestShell);
-                Assert.Equal(Lines(shell), lines);
+                var hostRows = shell.Rows.Where(r => r.Key != CareerChartPage.GuestsKey).ToList();
+                Assert.Equal(tab == 0, shell.Rows.Count != hostRows.Count);
+                Assert.Equal(Lines(shell).Where(l => !l.StartsWith("GUESTS ACT", StringComparison.Ordinal)), lines);
                 Assert.Contains(CareerWords.Money(state.Ledger.Cash), lines);
-                Assert.Equal(shell.Rows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
+                Assert.Equal(hostRows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
 
                 // Every live row of the host's that acts is greyed on the guest, and pressing what is live there changes nothing.
-                var acting = shell.Rows.Where(r => r.Enabled && !guestShell.Rows.Single(g => g.Key == r.Key).Enabled).Select(r => r.Key).ToList();
+                var acting = hostRows.Where(r => r.Enabled && !guestShell.Rows.Single(g => g.Key == r.Key).Enabled).Select(r => r.Key).ToList();
                 Assert.DoesNotContain(acting, k => k.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
                 Assert.True(tab != 0 || acting.Contains(CareerBridgePage.WaitKey));
                 foreach (var row in guestShell.Rows.Where(r => r.Enabled && r.Visible && !r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal)).ToList())
@@ -2345,6 +2348,67 @@ public class OriginalLogbookTests
             Assert.Equal(OriginalScreen.CareerGuest, guestShell.Screen);
             Assert.True(followed.Following);
             Assert.True(guest.IsCoopGuest);
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A host's GUESTS ACT lets its guest's Market BUY act. The press crosses to the host, which buys through its own career.
+    // The host's save brings the purchase back to the guest. Off, the guest's BUY greys.
+    [Fact]
+    public void ACareerHostsGuest_BuysOnTheMarketOnlyWhileTheHostLetsItAct()
+    {
+        var shell = Bridge(out var career);
+        var guestShell = Shell(out var followed, out var guestStore);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            Press(guestShell, OriginalLogbookScreen.TabKey(4));
+            var gun = new GunStock(career.Current!.Voyage.Shelf.Guns.First().Key);
+            int cash = career.Current.Ledger.Cash;
+            PickMarket(guestShell, followed, i => i.Gun == gun);
+            Assert.False(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
+
+            Press(shell, OriginalLogbookScreen.TabKey(0));
+            Assert.Equal("GUESTS ACT: OFF", Row(shell, CareerChartPage.GuestsKey).Label);
+            Press(shell, CareerChartPage.GuestsKey);
+            Assert.Equal("GUESTS ACT: ON", Row(shell, CareerChartPage.GuestsKey).Label);
+            Run(5);
+            Assert.True(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
+            Press(guestShell, CareerMarketSpread.BuyKey);
+            Assert.Equal(cash, followed.Current!.Ledger.Cash);
+            Run(5);
+
+            Assert.True(career.Current.Ledger.Cash < cash);
+            Assert.Equal(1, career.Current.Hold.GunsOf(gun));
+            Assert.Equal(career.Snapshot(), followed.Snapshot());
+            Assert.Empty(guestStore.List());
         }
         finally
         {
