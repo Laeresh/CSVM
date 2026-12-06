@@ -40,6 +40,9 @@ internal static class NetCoopCareerSuites
     // The longest a guest's door is stepped for its host's opener to arrive.
     private const int OpenerSteps = 600;
 
+    // The guest's callsign in the requests suite, which the host's leave is kept under.
+    private const string GuestName = "Sheila";
+
     // A burst of the guest's guns, a second long, for the rounds its report spends.
     private const int BurstSteps = 60;
 
@@ -252,7 +255,8 @@ internal static class NetCoopCareerSuites
         "a career host and one guest over a lossy loopback, the guest following the host's saved career: with the host's "
         + "switch off the guest's BUY sends nothing and the host's cash holds; with it on the guest's BUY crosses as a "
         + "request, the host applies it through its own career's buy, its cash drops, and its next save reaches the guest, "
-        + "whose copy then shows the drop")]
+        + "whose copy then shows the drop; a refit visit's armour and name cross as one request at BOOK THE WORK and land on "
+        + "the host's plane and back on the guest; the leave is saved under the guest's callsign and read back by a new door")]
     internal static void FCoopCareerRequests(TestContext ctx)
     {
         var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2417));
@@ -261,6 +265,10 @@ internal static class NetCoopCareerSuites
         string dir = System.IO.Path.Combine(ctx.ScratchDir, "net-coop-career-acts");
         var host = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "host")), newSeed: () => 7);
         var guest = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(dir, "guest")));
+        var options = new OptionsStore(System.IO.Path.Combine(dir, "options"));
+        options.Save(new OptionsDef());
+        hostDoor.HostFlow.Options = () => options;
+        guestDoor.Identity.PlayerName = GuestName;
         try
         {
             hostDoor.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
@@ -277,7 +285,7 @@ internal static class NetCoopCareerSuites
                 for (int i = 0; i < frames; i++)
                 {
                     hostDoor.ShowCoop(NetCoopScreen.Cabin, SessionAdvertMessage.NoMission, 0, 0);
-                    host.ApplyGuests(hostDoor.TakeCareerRequests(), hostDoor.HostFlow.GuestActions);
+                    host.ApplyGuests(hostDoor.TakeCareerRequests());
                     hostDoor.TellCareer(CareerCoop.Pack(host.Snapshot()!), CoopCareerKind.Saved);
                     if (guestDoor.CoopCareerSaved is { } saved && CareerCoop.Unpack(saved) is { } text)
                     {
@@ -296,7 +304,7 @@ internal static class NetCoopCareerSuites
             ctx.Check(guestDoor.IsCoopGuest && guest.Following && refused && host.Current.Ledger.Cash == cash && guest.Current!.Ledger.Cash == cash,
                 $"without the host's leave the guest's buy is refused and the host's cash holds ({refused}, {host.Current.Ledger.Cash} of {cash})");
 
-            hostDoor.HostFlow.GuestActions = true;
+            hostDoor.HostFlow.SetGuestActs(GuestName, true);
             Frames(SettleSteps);
             bool sent = guestDoor.CoopGuestActionsAllowed && guest.BuyGuns(calibre, 1);
             Frames(SettleSteps);
@@ -305,6 +313,20 @@ internal static class NetCoopCareerSuites
                 $"with leave the guest's buy changes the host's career: {paid} paid, the shelf's .{calibre} guns {shelf} to {host.Current.Voyage.Shelf.GunsOf(calibre)}");
             ctx.Check(guest.Current!.Ledger.Cash == host.Current.Ledger.Cash && guest.Current.Hold.GunsOf(new GunStock(calibre)) == 1,
                 $"and the host's save reaches the guest, whose copy shows it ({guest.Current.Ledger.Cash}, host {host.Current.Ledger.Cash})");
+
+            // A refit visit fits the guest's copy alone and crosses as one request at BOOK THE WORK.
+            int nose = host.Current.Planes[0].ZoneCapacity(ArmourZone.Nose);
+            string entry = guest.OpenRefit()!;
+            bool fitted = guest.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1) && guest.RenamePlane(0, "Acted");
+            bool booked = guest.CommitRefit(0, entry);
+            Frames(SettleSteps);
+            var plane = host.Current.Planes[0];
+            ctx.Check(fitted && booked && plane.ZoneCapacity(ArmourZone.Nose) > nose && plane.Build.Name == "Acted" && guest.Current!.Planes[0].Build.Name == "Acted",
+                $"with leave the guest's refit is booked on the host's plane and reaches the guest ({fitted}, {booked}, nose {nose} to {plane.ZoneCapacity(ArmourZone.Nose)}, {plane.Build.Name})");
+
+            // The leave is kept under the guest's callsign: a new door over the same options reads it back.
+            ctx.Check(new CoopHostFlow { Options = hostDoor.HostFlow.Options }.GuestActs(GuestName),
+                $"the host's leave for {GuestName} is saved by callsign and read back by a new door");
         }
         finally
         {

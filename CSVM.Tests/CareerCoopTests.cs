@@ -9,6 +9,7 @@ using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu;
+using CSVM.Utils;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -19,6 +20,9 @@ public class CareerCoopTests
 {
     // The pinned C3 patrol the co-op suite flies.
     private const ulong PatrolSeed = 14136;
+
+    // The joined guest's callsign, which the host's leave is kept under.
+    private const string GuestName = "Sheila";
 
     [Fact]
     public void SeatGuest_TakesTheWingmanOverAndKeepsThePlaneAndPilot()
@@ -211,7 +215,7 @@ public class CareerCoopTests
     public void AnAllowedGuestsBuy_CrossesAsARequestAndChangesTheHostsCareerAlone()
     {
         var (host, guest, hostDoor, guestDoor) = Joined();
-        hostDoor.HostFlow.GuestActions = true;
+        hostDoor.HostFlow.SetGuestActs(GuestName, true);
         Settle(hostDoor, guestDoor);
         Assert.True(guestDoor.CoopGuestActionsAllowed);
         guest.Relay = guestDoor.TellCareerRequest;
@@ -224,7 +228,7 @@ public class CareerCoopTests
 
         Assert.Equal(nameof(CareerFeature.BuyGuns), CareerCoop.ReadRequest(Assert.Single(heard))!.Verb);
         Assert.Equal(new[] { calibre, 1 }, CareerCoop.ReadRequest(heard[0])!.Args);
-        Assert.Equal(1, host.ApplyGuests(heard, allowed: true));
+        Assert.Equal(1, host.ApplyGuests(heard));
         Assert.True(host.Current.Ledger.Cash < cash);
         Assert.Equal(shelf - 1, host.Current.Voyage.Shelf.GunsOf(calibre));
         Assert.Equal(1, host.Current.Hold.GunsOf(new GunStock(calibre)));
@@ -238,7 +242,7 @@ public class CareerCoopTests
     public void AnAllowedGuestsRaise_OnATabletopStat_CrossesAsARequestAndSpendsTheHostsPoint()
     {
         var (host, guest, hostDoor, guestDoor) = Joined();
-        hostDoor.HostFlow.GuestActions = true;
+        hostDoor.HostFlow.SetGuestActs(GuestName, true);
         Settle(hostDoor, guestDoor);
         guest.Relay = guestDoor.TellCareerRequest;
         var pilot = host.Current!.Hands.Crew.First(c => c.IsPilot);
@@ -254,13 +258,13 @@ public class CareerCoopTests
 
         Assert.Equal(nameof(CareerFeature.RaiseSkill), CareerCoop.ReadRequest(Assert.Single(heard))!.Verb);
         Assert.Equal(new[] { pilot.Id, (int)PilotSkill.SixthSense }, CareerCoop.ReadRequest(heard[0])!.Args);
-        Assert.Equal(1, host.ApplyGuests(heard, allowed: true));
+        Assert.Equal(1, host.ApplyGuests(heard));
         Assert.Equal((rating + 1, 0), (pilot[PilotSkill.SixthSense], pilot.StatPoints));
 
         // A stat off the six is refused without throwing.
         pilot.StatPoints = 1;
         ulong stamp = CareerCoop.Stamp(host.Snapshot()!);
-        Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { pilot.Id, 6 }, Stamp: stamp)) }, allowed: true));
+        Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { pilot.Id, 6 }, Stamp: stamp)) }));
         Assert.Equal(1, pilot.StatPoints);
     }
 
@@ -277,10 +281,19 @@ public class CareerCoopTests
         Settle(hostDoor, guestDoor);
         Assert.Empty(hostDoor.TakeCareerRequests());
 
-        // A request that arrives anyway, as from a guest whose leave the host has since taken back, changes nothing.
+        // A request that arrives anyway, as from a guest whose leave the host has since taken back, is dropped at the door.
         ulong stamp = CareerCoop.Stamp(host.Snapshot()!);
         string request = CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.BuyGuns), new[] { calibre, 1 }, Stamp: stamp));
-        Assert.Equal(0, host.ApplyGuests(new[] { request }, allowed: false));
+        guestDoor.TellCareerRequest(request);
+        Settle(hostDoor, guestDoor);
+        Assert.Empty(hostDoor.TakeCareerRequests());
+
+        // Another guest's leave is not this one's.
+        hostDoor.HostFlow.SetGuestActs("Somebody Else", true);
+        guestDoor.TellCareerRequest(request);
+        Settle(hostDoor, guestDoor);
+        Assert.False(guestDoor.CoopGuestActionsAllowed);
+        Assert.Empty(hostDoor.TakeCareerRequests());
         Assert.Equal(cash, host.Current.Ledger.Cash);
 
         // Garbled requests are refused, an enum or a calibre off every table among them, without throwing.
@@ -293,14 +306,147 @@ public class CareerCoopTests
             CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.BuyEngine), new[] { 99, 0, 0, 1 }, Stamp: stamp)),
             CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.Search), new[] { 77, 1, 0, 0, 0, 0 }, Stamp: stamp)),
         };
-        Assert.Equal(0, host.ApplyGuests(garbled, allowed: true));
+        Assert.Equal(0, host.ApplyGuests(garbled));
         Assert.Equal(cash, host.Current.Ledger.Cash);
 
         // ABLE-TO-FAIL CONTROL: the same request with leave buys once. Its stamp then names a career the buy moved on from,
         // so the repeat, whose indices could name other targets, is refused.
-        Assert.Equal(1, host.ApplyGuests(new[] { request, request }, allowed: true));
+        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        guestDoor.TellCareerRequest(request);
+        guestDoor.TellCareerRequest(request);
+        Settle(hostDoor, guestDoor);
+        Assert.Equal(1, host.ApplyGuests(hostDoor.TakeCareerRequests()));
         Assert.True(host.Current.Ledger.Cash < cash);
         Assert.Equal(1, host.Current.Hold.GunsOf(new GunStock(calibre)));
+    }
+
+    [Fact]
+    public void AnAllowedGuestsRefit_FitsItsCopyAndCrossesAsOneRequestAtBook_WhichTheHostBooks()
+    {
+        var (host, guest, hostDoor, guestDoor) = Joined();
+        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        Settle(hostDoor, guestDoor);
+        guest.Relay = guestDoor.TellCareerRequest;
+        string followed = guest.Snapshot()!;
+        int nose = host.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose), cash = host.Current.Ledger.Cash;
+
+        string entry = guest.OpenRefit()!;
+        Assert.True(guest.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1));
+        Assert.True(guest.RenamePlane(0, "Gul"));
+        Assert.True(guest.RenamePlane(0, "Gull"));
+        Assert.True(guest.Repaint(0, b => HangarFeature.SetDecal(b, 0, 7)));
+
+        // The picks fit the guest's copy alone and nothing crosses before BOOK THE WORK.
+        Assert.True(guest.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose) > nose);
+        Settle(hostDoor, guestDoor);
+        Assert.Empty(hostDoor.TakeCareerRequests());
+
+        Assert.True(guest.CommitRefit(0, entry));
+        Assert.Equal(followed, guest.Snapshot());
+        Settle(hostDoor, guestDoor);
+        var heard = hostDoor.TakeCareerRequests().ToList();
+        var request = CareerCoop.ReadRequest(Assert.Single(heard))!;
+        Assert.Equal(nameof(CareerFeature.CommitRefit), request.Verb);
+        Assert.Equal(3, request.Text!.Split('\n').Length);
+
+        Assert.Equal(1, host.ApplyGuests(heard));
+        var plane = host.Current.Planes[0];
+        Assert.True(plane.ZoneCapacity(ArmourZone.Nose) > nose);
+        Assert.Equal(("Gull", 7, false), (plane.Build.Name, plane.Build.NoseDecal, plane.ShippedSkins));
+        Assert.True(host.Current.Ledger.Cash < cash);
+        Assert.True(plane.InShop);
+    }
+
+    [Fact]
+    public void AGuestsRefit_IsRefusedWhenStaleOrWithoutLeave_AndARefusedPickPutsTheHostBack()
+    {
+        var (host, guest, hostDoor, guestDoor) = Joined();
+        int nose = host.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose);
+        int press = (nose / HangarEconomy.ArmourUnitsPerStep) + 1;
+
+        // Without leave there is no relay: the visit fits nothing.
+        string entry = guest.OpenRefit()!;
+        Assert.False(guest.FitArmour(0, ArmourZone.Nose, press));
+        Assert.False(guest.CommitRefit(0, entry));
+
+        // With leave, a host's save during the visit leaves the guest's copy still until the visit ends. The visit's request
+        // carries the stamp of the copy it opened on, so it is refused.
+        hostDoor.HostFlow.SetGuestActs(GuestName, true);
+        Settle(hostDoor, guestDoor);
+        guest.Relay = guestDoor.TellCareerRequest;
+        entry = guest.OpenRefit()!;
+        Assert.True(guest.FitArmour(0, ArmourZone.Nose, press));
+        Assert.True(host.Wait());
+        Assert.True(guest.Follow(host.Snapshot()!));
+        Assert.True(guest.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose) > nose);
+        Assert.True(guest.CommitRefit(0, entry));
+        Assert.Equal(host.Snapshot(), guest.Snapshot());
+        Settle(hostDoor, guestDoor);
+        string saved = host.Snapshot()!;
+        Assert.Equal(0, host.ApplyGuests(hostDoor.TakeCareerRequests()));
+        Assert.Equal(saved, host.Snapshot());
+
+        // A visit whose later pick is refused (an armour zone off the plane) changes nothing on the host.
+        ulong stamp = CareerCoop.Stamp(saved);
+        string picks = string.Join('\n',
+            CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.FitArmour), new[] { 0, (int)ArmourZone.Nose, press })),
+            CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.FitArmour), new[] { 0, 99, 1 })));
+        var refused = CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.CommitRefit), new[] { 0 }, picks, stamp));
+        Assert.Equal(0, host.ApplyGuests(new[] { refused }));
+        Assert.Equal(saved, host.Snapshot());
+
+        // So does a name the name box could not type, and a wing past the two.
+        foreach (var bad in new[]
+        {
+            new CareerRequest(nameof(CareerFeature.RenamePlane), new[] { 0 }, "Gull\nX"),
+            new CareerRequest(nameof(CareerFeature.RenamePlane), new[] { 0 }, "Güll"),
+            new CareerRequest(nameof(CareerFeature.FitHardpoints), new[] { 0, 2, 1 }),
+        })
+        {
+            Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.CommitRefit), new[] { 0 }, CareerCoop.WriteRequest(bad), stamp)) }));
+            Assert.Equal(saved, host.Snapshot());
+        }
+
+        // A pick on another plane than the visit's is refused too. ABLE-TO-FAIL CONTROL: the armour pick alone books.
+        string other = CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.FitArmour), new[] { 1, (int)ArmourZone.Nose, press }));
+        Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.CommitRefit), new[] { 0 }, other, stamp)) }));
+        string armour = picks.Split('\n')[0];
+        Assert.Equal(1, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.CommitRefit), new[] { 0 }, armour, stamp)) }));
+        Assert.True(host.Current.Planes[0].ZoneCapacity(ArmourZone.Nose) > nose);
+    }
+
+    [Fact]
+    public void AHostsLeaveForAGuest_IsSavedByCallsign_AndRestoredOnTheNextDoor()
+    {
+        var store = new OptionsStore(TestData.TempDir());
+        var first = new CoopHostFlow { Options = () => store };
+        Assert.False(first.GuestActs(GuestName));
+        first.SetGuestActs(GuestName, true);
+        first.SetGuestActs("  ", true);
+
+        // A new door, as after a restart, reads the leave back by name; another name and a blank one have none.
+        var next = new CoopHostFlow { Options = () => store };
+        Assert.True(next.GuestActs(GuestName));
+        Assert.True(next.GuestActs(" Sheila "));
+        Assert.False(next.GuestActs("Bob"));
+        Assert.False(next.GuestActs(""));
+        Assert.Equal(new[] { GuestName }, store.Load().NetGuestsActing);
+
+        Assert.True(next.GuestActs("SHEILA"));
+
+        next.SetGuestActs(GuestName, false);
+        Assert.False(new CoopHostFlow { Options = () => store }.GuestActs(GuestName));
+
+        // The list keeps the latest MaxGuestsActing names given; one more drops the longest given.
+        foreach (int i in Enumerable.Range(0, CoopHostFlow.MaxGuestsActing + 1))
+        {
+            next.SetGuestActs($"Pilot {i}", true);
+        }
+
+        var reread = new CoopHostFlow { Options = () => store };
+        Assert.Equal(CoopHostFlow.MaxGuestsActing, store.Load().NetGuestsActing!.Length);
+        Assert.False(reread.GuestActs("Pilot 0"));
+        Assert.True(reread.GuestActs("Pilot 1") && reread.GuestActs($"Pilot {CoopHostFlow.MaxGuestsActing}"));
     }
 
     // A host's started career and a guest following its save, their doors joined over a clean loopback.
@@ -315,6 +461,7 @@ public class CareerCoopTests
         var router = new RouterAccess(port => new UpnpPortMapResult(UpnpPortMapOutcome.NoGateway, port, "", "none"), _ => { });
         var hostDoor = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0], router);
         var guestDoor = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1], router);
+        guestDoor.Identity.PlayerName = GuestName;
         hostDoor.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
         hostDoor.Offer(SessionAdvertMessage.NoMission, "Host Gang", 1);
         guestDoor.OpenJoin();

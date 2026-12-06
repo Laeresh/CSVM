@@ -533,6 +533,11 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _controls = controls;
         _net = net;
         _netOptions = netOptions;
+        if (net != null)
+        {
+            net.HostFlow.Options = netOptions;
+        }
+
         _profiles = profiles;
         Data = data ?? Spec.GameData.Empty;
         _campaignLayout = CampaignLayout.Over(layout);

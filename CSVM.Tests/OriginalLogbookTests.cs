@@ -2294,9 +2294,9 @@ public class OriginalLogbookTests
                 Assert.Equal(OriginalLogbookScreen.Tabs[tab].Screen, guestShell.Screen);
                 // The host's Chart alone carries its GUESTS ACT switch.
                 var lines = Lines(guestShell);
-                var hostRows = shell.Rows.Where(r => r.Key != CareerChartPage.GuestsKey).ToList();
+                var hostRows = shell.Rows.Where(r => !r.Key.StartsWith(CareerChartPage.GuestsKey, StringComparison.Ordinal)).ToList();
                 Assert.Equal(tab == 0, shell.Rows.Count != hostRows.Count);
-                Assert.Equal(Lines(shell).Where(l => !l.StartsWith("GUESTS ACT", StringComparison.Ordinal)), lines);
+                Assert.Equal(Lines(shell).Where(l => !l.StartsWith("GUEST ACTS", StringComparison.Ordinal)), lines);
                 Assert.Contains(CareerWords.Money(state.Ledger.Cash), lines);
                 Assert.Equal(hostRows.Select(r => (r.Key, r.Label)), guestShell.Rows.Select(r => (r.Key, r.Label)));
 
@@ -2356,7 +2356,7 @@ public class OriginalLogbookTests
         }
     }
 
-    // A host's GUESTS ACT lets its guest's Market BUY act. The press crosses to the host, which buys through its own career.
+    // A host's switch for its guest by callsign lets the guest's Market BUY act. The press crosses to the host, which buys through its own career.
     // The host's save brings the purchase back to the guest. Off, the guest's BUY greys.
     [Fact]
     public void ACareerHostsGuest_BuysOnTheMarketOnlyWhileTheHostLetsItAct()
@@ -2384,6 +2384,7 @@ public class OriginalLogbookTests
             Press(shell, OriginalNetInfoBox.OkKey);
             shell.NetInfo.Draft.Callsign = "Captain";
             Press(shell, OriginalNetInfoBox.OkKey);
+            guest.Identity.PlayerName = "Gull";
             guest.OpenJoin();
             Run(40);
             Assert.True(guestShell.Logbook!.OpenGuest());
@@ -2396,9 +2397,9 @@ public class OriginalLogbookTests
             Assert.False(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
 
             Press(shell, OriginalLogbookScreen.TabKey(0));
-            Assert.Equal("GUESTS ACT: OFF", Row(shell, CareerChartPage.GuestsKey).Label);
-            Press(shell, CareerChartPage.GuestsKey);
-            Assert.Equal("GUESTS ACT: ON", Row(shell, CareerChartPage.GuestsKey).Label);
+            Assert.Equal("GULL ACTS: OFF", Row(shell, CareerChartPage.GuestKey(0)).Label);
+            Press(shell, CareerChartPage.GuestKey(0));
+            Assert.Equal("GULL ACTS: ON", Row(shell, CareerChartPage.GuestKey(0)).Label);
             Run(5);
             Assert.True(Row(guestShell, CareerMarketSpread.BuyKey).Enabled);
             Press(guestShell, CareerMarketSpread.BuyKey);
@@ -2409,6 +2410,71 @@ public class OriginalLogbookTests
             Assert.Equal(1, career.Current.Hold.GunsOf(gun));
             Assert.Equal(career.Snapshot(), followed.Snapshot());
             Assert.Empty(guestStore.List());
+        }
+        finally
+        {
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
+    // A guest with leave opens REFIT. When the host starts a sortie the guest's visit ends unbooked. The guest's copy follows
+    // the host again, no pick crosses, and the visit is off the guest's Hangar.
+    [Fact]
+    public void ACareerHostsGuest_RefitsWithLeave_AndTheHostsSortieEndsAnOpenVisitUnbooked()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var guestShell = Shell(out var followed, out _, hangar: true);
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var guest = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        guestShell.StandInNetDoor(guest);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                guestShell.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            shell.Logbook!.ToggleCoop();
+            shell.NetInfo.Draft.GameName = "Gulls";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            shell.NetInfo.Draft.Callsign = "Captain";
+            Press(shell, OriginalNetInfoBox.OkKey);
+            guest.Identity.PlayerName = "Gull";
+            guest.OpenJoin();
+            Run(40);
+            Assert.True(guestShell.Logbook!.OpenGuest());
+            Run(5);
+            Press(guestShell, CareerGuestPage.LogKey);
+            Press(shell, OriginalLogbookScreen.TabKey(0));
+            Press(shell, CareerChartPage.GuestKey(0));
+            Run(5);
+
+            Press(guestShell, OriginalLogbookScreen.TabKey(2));
+            Assert.True(Row(guestShell, CareerHangarPage.RefitRowPrefix + "0").Enabled);
+            Press(guestShell, CareerHangarPage.RefitRowPrefix + "0");
+            Assert.True(Row(guestShell, CareerRefitPage.BookKey).Enabled);
+            int nose = career.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose);
+            Assert.True(followed.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1));
+
+            // The host takes a contract and flies it while the visit lies open.
+            Assert.True(career.Accept(career.Current.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id));
+            Press(shell, CareerBridgePage.FlyKey);
+            Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+            Run(10);
+
+            Assert.Equal(OriginalScreen.CareerBriefing, guestShell.Screen);
+            Assert.Equal(nose, followed.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose));
+            Assert.Equal(career.Current.Jobs.ActiveContract?.Id, followed.Current.Jobs.ActiveContract?.Id);
+            Assert.Equal(nose, career.Current.Planes[0].ZoneCapacity(ArmourZone.Nose));
+            Assert.False(followed.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1));
+            Assert.DoesNotContain(guestShell.Rows, r => r.Key == CareerRefitPage.BookKey);
         }
         finally
         {

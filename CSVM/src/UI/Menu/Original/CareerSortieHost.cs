@@ -391,7 +391,7 @@ internal sealed class CareerSortieHost
             return HostDraft != null;
         }
 
-        if (HostDraft?.Career != word.Career && !(CareerCoop.Unpack(word.Career) is { } text && _career.Follow(text)))
+        if (HostDraft?.Career != word.Career && !(CareerCoop.Unpack(word.Career) is { } text && _career.FollowSortie(text)))
         {
             return HostDraft != null;
         }

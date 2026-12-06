@@ -8,7 +8,7 @@ namespace CSVM.Net;
 /// picks under way and which humans are Ready. Once a mission ends it carries the result. The host
 /// sends one to each guest on every change, since the slot differs per guest. Its
 /// <see cref="Extra"/> is how many seats after <see cref="Slot"/> that guest's other players got.
-/// <see cref="GuestActions"/> is a career host's leave for its guests' requests to change its career.
+/// <see cref="GuestActions"/> is a career host's leave for that guest's requests to change its career.
 /// It stays in the lobby, never reaches a session, and is reliable, since each is a whole state.</summary>
 public readonly record struct CoopFlowMessage(
     NetCoopScreen Screen, byte MissionSeq, byte Epoch, byte Slot,
