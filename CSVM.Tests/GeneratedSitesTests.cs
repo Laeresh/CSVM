@@ -221,8 +221,8 @@ public class GeneratedSitesTests
 
     /// <summary>On the desert and the coast the borrowed records become the mooring, cargo, client and assault hulls, one per
     /// hull node. Each starts on a level lane route of loops alone. Every start clears the ground within
-    /// <see cref="GeneratedSites.MooringLook"/>, every route point the ground within <see cref="GeneratedSites.HullLook"/>, and the
-    /// starts stand apart. All four zeppelin jobs generate over it. The records' own poses and names move nothing.</summary>
+    /// <see cref="GeneratedSites.MooringLook"/>, and the starts stand apart. The career's height rule raises a flown route in the
+    /// built world. All four zeppelin jobs generate over it. The records' own poses and names move nothing.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -249,7 +249,6 @@ public class GeneratedSitesTests
             {
                 Assert.True(Inside(p), $"{z.Net} at {p}");
                 Assert.Equal(z.Position.Y, p.Y);
-                AssertClear(grid, p, GeneratedSites.HullLook, z.Net);
             });
             // Loops only: a flying hull's follower would hold for good at a dead end.
             Assert.All(Enumerable.Range(0, route.Points.Count), i => Assert.True(route.Edges.Count(e => e.A == i || e.B == i) >= 2));

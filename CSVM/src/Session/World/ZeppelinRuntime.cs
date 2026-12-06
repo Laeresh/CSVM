@@ -323,10 +323,30 @@ public sealed partial class ZeppelinRuntime : Node
         var from = zep.Host.GlobalPosition;
         var follower = new AiNetFollower(net, Rng.NewSystemRandom(Rng.Ai), ArrivalFloorM,
             _trailerTarget?.Invoke(net), observesStopPoints: true);
-        follower.Update(from);
+        follower.Update(from - (Vector3.Up * zep.Motion.Lift));
         zep.Motion.Follower = follower;
         Log.Info("flight", $"zep: '{zep.Def.Node}' onto net '{net.Name}#{net.Id}' by the mission script, seated at node {follower.CurrentIndex} of {net.Nodes.Count} from ({from.X:0},{from.Y:0},{from.Z:0})");
         return true;
+    }
+
+    /// <summary>Lifts the hull <paramref name="node"/> by <paramref name="rise"/> metres before its first step, and every net it
+    /// flies with it (<see cref="ZeppelinMotion.Lift"/>), a later <see cref="SetNet"/>'s too. It draws no random number.</summary>
+    public void Raise(string node, float rise)
+    {
+        if (rise <= 0f || Find(node) is not { } zep)
+        {
+            return;
+        }
+
+        zep.Motion.Lift += rise;
+        zep.Motion.ResumeAt(zep.Motion.Position + (Vector3.Up * rise), zep.Motion.YawRad, zep.Motion.PitchRad);
+        // A guest's replica holds its placed pose until the host's first sample, so it starts from the raised one.
+        if (zep.Replica is { Accepted: 0 })
+        {
+            zep.Replica = new ZeppelinReplica(zep.Motion.Position, zep.Motion.YawRad, zep.Motion.PitchRad);
+        }
+
+        Place(zep.Host, zep.Motion.Position, zep.Motion.YawRad, zep.Motion.PitchRad);
     }
 
     /// <summary>The zeppelin arm of <c>SET_AI_TEAM</c> (<c>FUN_00469e20</c> into the record fan

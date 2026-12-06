@@ -32,7 +32,11 @@ public enum MapEdge
 
 /// <summary>One zeppelin a career sortie builds: its record, its team and the seat it holds at. A null
 /// seat flies its record's net, found by name in <paramref name="Route"/> before the chapter's nets.</summary>
-public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null);
+public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null)
+{
+    /// <summary>Whether the hull flies a route: it holds no seat. The career's height rule raises only such a hull.</summary>
+    public bool Flown => Seat == null;
+}
 
 /// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
 /// down or the player quit, and the sim seconds flown. It carries the result the career applies.
@@ -696,6 +700,7 @@ public sealed class CareerDirector
             }
         }
 
+        ClearRoutes(world);
         GangFlight.PrepareAll();
 
         foreach (var objective in Mission.Objectives)
@@ -969,6 +974,33 @@ public sealed class CareerDirector
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
+
+    // The career's one height rule, on every world: each flown hull rises by KeelClearance.Rise, measured on its posed, drawn
+    // hull. A held hull keeps its seat, the gang's at MooringMinAltitude.
+    // A guest raises its copy too, so its replica starts near the host's height; the host's ZeppelinState stays authoritative.
+    private void ClearRoutes(AnimRuntime? world)
+    {
+        var flown = Hulls.Where(h => h.Flown).Select(h => (Node: h.Def.Node, Host: world?.FindNodes(h.Def.Node).FirstOrDefault())).ToList();
+        if ((Site.Zeppelins ?? flown.Select(h => h.Host).OfType<Node3D>().Select(Site.RuntimeOf).FirstOrDefault(z => z != null)) is not { } zeppelins)
+        {
+            return;
+        }
+
+        var hosts = new List<Node3D>();
+        zeppelins.CollectHosts(hosts);
+        foreach (var (node, found) in flown)
+        {
+            if (found is not { } host || zeppelins.MotionFor(node) is not { } motion)
+            {
+                continue;
+            }
+
+            var box = KeelClearance.HullBox(host);
+            float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.HullClearance, motion.Lift);
+            zeppelins.Raise(node, rise);
+            Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.HullClearance:0} m");
+        }
+    }
 
     private void SendFilm(int seat, int film) =>
         SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerFilm, (ushort)seat, film, 0f));

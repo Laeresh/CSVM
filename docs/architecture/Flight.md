@@ -577,10 +577,10 @@ The kinematic zeppelin motion law: flies a `ZeppelinDef` along its net through `
 forward-only along the facing, speed by `max_accel` toward `max_speed`, and yaw and pitch through the
 decoded per-axis steer law, whose commanded rate eases inside 25 degrees of error and whose angle
 advances scaled by the speed fraction the hull is making, so a stopped hull cannot turn. No per-step
-pitch band (the record's pair is degrees compared against radians). Stop points: throttle cut inside
-the hold distance, then pose decayed onto the node and the leg's bearing; a seated follower
-station-keeps. `Follow` takes a replicated hull's pose. Steering:
-[../formats/mission-entities.md](../formats/mission-entities.md). Read `ZeppelinReplica.cs` next.
+pitch band (the record's pair is degrees compared against radians). `Lift` raises its net's nodes
+(the career's height rule). Stop points: throttle cut inside the hold distance, then pose decayed
+onto the node and the leg's bearing; a seated follower station-keeps. `Follow` takes a replicated
+hull's pose. Steering: [../formats/mission-entities.md](../formats/mission-entities.md). Read `ZeppelinReplica.cs` next.
 
 ## src/Flight/Airframe/ZeppelinReplica.cs
 A network guest's zeppelin, the original's receiver law: each host sample sets a target position,

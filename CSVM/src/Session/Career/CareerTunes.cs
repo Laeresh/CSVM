@@ -1054,6 +1054,11 @@ public sealed record CareerTunes
     /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
     public float MooringMinAltitude { get; init; } = 400f;
 
+    /// <summary>The least air, in metres, a flown hull's keel keeps over the tallest ground, water or building under its
+    /// route, on every world (<see cref="KeelClearance.Rise"/>). A route is raised to it, never lowered. It leaves room
+    /// under a transport's crane for the boarding approach.</summary>
+    public float HullClearance { get; init; } = 100f;
+
     /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (zeppelin-travel
     /// decision 14). Provisional, the user to confirm.</summary>
     public float TrapezeHangSeconds { get; init; } = 2f;

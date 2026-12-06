@@ -196,6 +196,18 @@ internal sealed class Site
     internal static bool InCamp(SettlementSite camp, string root, Vector3 at) =>
         root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
 
+    /// <summary>The zeppelin runtime holding <paramref name="hull"/>: the one OppositionStage adds beside the world under its own name.</summary>
+    internal static ZeppelinRuntime? RuntimeOf(Node3D hull)
+    {
+        ZeppelinRuntime? found = null;
+        for (Node? at = hull.GetParent(); at != null && found == null; at = at.GetParent())
+        {
+            found = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
+        }
+
+        return found;
+    }
+
     /// <summary>The objective key of a target: a placed copy's holder, or an adopted model's own root, which is unique in the world.</summary>
     internal static string KeyOf(CareerTarget t) =>
         t.Copy.GetParent()?.Name.ToString() is { } holder && holder.StartsWith(TargetHolder, StringComparison.Ordinal) ? holder : t.Copy.Name.ToString();
@@ -868,14 +880,7 @@ internal sealed class Site
     private bool OnSite(DestructibleRegistry.Instance inst) =>
         _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor));
 
-    // The runtime OppositionStage adds beside the world under its own name.
-    private void FindHulls(Node3D hull)
-    {
-        for (Node? at = hull.GetParent(); at != null && Zeppelins == null; at = at.GetParent())
-        {
-            Zeppelins = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
-        }
-    }
+    private void FindHulls(Node3D hull) => Zeppelins ??= RuntimeOf(hull);
 
     /// <summary>B12: one plane's watch over a smuggling run's ceiling. Over it for more than the grace in a row raises one alert; the
     /// plane must drop back under before it can raise another. It watches only once the plane has first flown under, since a

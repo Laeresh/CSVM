@@ -169,10 +169,17 @@ internal static class CareerSuites
     // Every world a port flies, in the install's order.
     private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
-    // G65: the raids flown with their zeppelin too low at the controls, by their menu contracts.
+    // The raids flown with their zeppelin too low at the controls, by their menu contracts. Then C5's escort, whose client
+    // starts at the terminal tower, and C4's assault, whose IAZep route passes over pod4_hi. Then IA1's assault hull on C3
+    // and C1, and C3's cargo raid on cargozep1.
     private static readonly Contract[] LowHullSorties =
     {
         new(0, JobType.CargoRaid, EmployerKind.Broker, 4, 0, 0, 0, 2124785650583809831, "C5"),
+        new(0, JobType.Escort, EmployerKind.Broker, 3, 0, 0, 0, 2124785650583809831, "C5"),
+        new(0, JobType.ZeppelinAssault, EmployerKind.Broker, 3, 0, 0, 0, 2124785650583809831, "C4"),
+        new(0, JobType.ZeppelinAssault, EmployerKind.Broker, 3, 0, 0, 0, 2124785650583809831, "C3"),
+        new(0, JobType.ZeppelinAssault, EmployerKind.Broker, 3, 0, 0, 0, 2124785650583809831, "C1"),
+        new(0, JobType.CargoRaid, EmployerKind.Broker, 3, 0, 0, 0, 2124785650583809831, "C3"),
         new(0, JobType.CargoRaid, EmployerKind.Broker, 3, 0, 0, 0, 8036336711279731981, "C2", Generated: new GeneratedStage("plains", 1357640977, false)),
         new(0, JobType.CargoRaid, EmployerKind.Broker, 5, 0, 0, 0, 3309309057508545850, "C2", Generated: new GeneratedStage("plains", 892308632, false)),
     };
@@ -859,9 +866,11 @@ internal static class CareerSuites
     }
 
     [Suite("career-zeppelin-heights",
-        "G65: every hull a sortie flies keeps its keel above whatever stands under its route, ground, water or building, by at least "
-        + "the hull's own depth under its node, along every leg and past its ends by half the hull: C5's cargo raid (M03's cargozep3 "
-        + "on M3Cargo3) and two raids over a generated plains world, the sorties flown too low at the controls")]
+        "the career's one height rule: every hull a sortie flies along a route keeps its keel above whatever stands under the route, "
+        + "ground, water or building, by at least the sortie's HullClearance tune, along every leg and past its ends by half the hull, "
+        + "and every held hull holds its seat on a one-node net: C5's cargo raid (M03's cargozep3 on M3Cargo3), C5's escort (M02's "
+        + "workersvoyagezep from the terminal tower), the zeppelin assault (IA1's multiplayer1zep on IAZep) on C4, over pod4_hi, on "
+        + "C3 and on C1, C3's cargo raid (M01's cargozep1) and two raids over a generated plains world")]
     internal static void CareerZeppelinHeights(TestContext ctx)
     {
         foreach (var contract in LowHullSorties)
@@ -5163,11 +5172,10 @@ internal static class CareerSuites
     private static void TransportBuilt(TestContext ctx, GameSession session, CareerDirector career, FlightController captain) =>
         RaidHull(ctx, session, career);
 
-    // G65: each placed hull's lowest belly clearance along its flown net. Rays fall across the hull's beam every RouteStep
-    // metres of each leg, run on half a hull past its ends. The hulls' own bodies are passed.
+    // Each flown hull's lowest keel clearance along the net its follower flies, measured on its drawn model in the flown world.
+    // A held hull holds its seat on a one-node net, which is checked, and its clearance is noted only.
     private static void HullsClear(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        const float RouteStep = 20f;
         if (career.Site.Zeppelins is not { } zeppelins || zeppelins.LiveCount == 0)
         {
             ctx.Check(false, $"the {career.Contract.Job} on {session.Spec.World.Chapter} places a hull");
@@ -5176,71 +5184,30 @@ internal static class CareerSuites
 
         var hosts = new List<Node3D>();
         zeppelins.CollectHosts(hosts);
-        var passed = new Godot.Collections.Array<Rid>();
-        foreach (var host in hosts)
-        {
-            foreach (var body in host.FindChildren("*", nameof(CollisionObject3D), true, false).OfType<CollisionObject3D>())
-            {
-                passed.Add(body.GetRid());
-            }
-        }
-
-        var query = new GodotWorldQuery(captain);
-        (float Top, string What) Under(Vector3 at) =>
-            query.Ray(new Vector3(at.X, WorldGroundProbe.Ceiling, at.Z), new Vector3(at.X, WorldGroundProbe.Floor, at.Z), CollisionLayers.World, passed, out var hit)
-                ? (hit.Position.Y, hit.Collider?.GetParent()?.Name.ToString() ?? hit.Collider?.Name.ToString() ?? "?")
-                : (WorldGroundProbe.Floor, "nothing");
+        var under = KeelClearance.Under(new GodotWorldQuery(captain), hosts);
+        float clearance = career.Tunes.HullClearance;
+        int flown = 0;
         for (int i = 0; i < hosts.Count; i++)
         {
             string node = zeppelins.NodeAt(i)!;
-            var net = zeppelins.MotionFor(node)!.Follower.Net;
-            var box = LocalBox(hosts[i]);
-            float half = Math.Max(box.Size.X, box.Size.Z) / 2f, beam = Math.Min(box.Size.X, box.Size.Z) / 2f;
-            var points = net.Nodes.Select(n => n.Position).ToList();
-            var legs = net.Edges.Count > 0 ? net.Edges.Select(e => (points[e.A], points[e.B])).ToList() : points.Select(p => (p, p)).ToList();
-            var worst = (Clearance: float.MaxValue, At: Vector3.Zero, What: "");
-            foreach (var (a, b) in legs)
+            var motion = zeppelins.MotionFor(node)!;
+            var net = motion.Follower.Net;
+            var box = KeelClearance.HullBox(hosts[i]);
+            var worst = KeelClearance.Keel(net, box, under, motion.Lift);
+            bool held = !career.Hulls.FirstOrDefault(h => h.Def.Node == node).Flown;
+            ctx.Note($"{session.Spec.World.Chapter} {career.Contract.Job}: {node}{(held ? " (held)" : "")} on {net.Name} ({net.Nodes.Count} nodes, {net.Nodes.Min(p => p.Position.Y):0}-{net.Nodes.Max(p => p.Position.Y):0} m, raised {motion.Lift:0} m), hull {box.Size.X:0} x {box.Size.Y:0} x {box.Size.Z:0} m, keel {-box.Position.Y:0} m under its node, lowest clearance {worst.Clearance:0} m over '{worst.What}' at ({worst.At.X:0},{worst.At.Z:0})");
+            if (held)
             {
-                var flat = new Vector3(b.X - a.X, 0f, b.Z - a.Z);
-                var along = flat.LengthSquared() > 1f ? flat.Normalized() : Vector3.Forward;
-                var side = along.Cross(Vector3.Up);
-                float length = flat.Length();
-                for (float s = -half; s <= length + half; s += RouteStep)
-                {
-                    var at = a.Lerp(b, length > 0f ? Math.Clamp(s / length, 0f, 1f) : 0f) + (along * (s - Math.Clamp(s, 0f, length)));
-                    foreach (float w in new[] { -beam, 0f, beam })
-                    {
-                        var (top, what) = Under(at + (side * w));
-                        float clear = at.Y + box.Position.Y - top;
-                        if (clear < worst.Clearance)
-                        {
-                            worst = (clear, at + (side * w), what);
-                        }
-                    }
-                }
+                ctx.Check(net.Nodes.Count == 1 && motion.Lift == 0f, $"{node} holds its seat on a one-node net, unraised ({net.Nodes.Count} nodes, raised {motion.Lift:0} m)");
             }
-
-            ctx.Note($"{session.Spec.World.Chapter} {career.Contract.Job}: {node} on {net.Name} ({net.Nodes.Count} nodes, {points.Min(p => p.Y):0}-{points.Max(p => p.Y):0} m), hull {box.Size.X:0} x {box.Size.Y:0} x {box.Size.Z:0} m, belly {-box.Position.Y:0} m under its node, lowest clearance {worst.Clearance:0} m over '{worst.What}' at ({worst.At.X:0},{worst.At.Z:0})");
-            // As much air under the keel as the hull hangs below its node: a margin scaled by the hull's own model.
-            float depth = -box.Position.Y;
-            ctx.Check(worst.Clearance >= depth, $"{node}'s keel clears everything under its route on {net.Name} by its own {depth:0} m depth ({worst.Clearance:0} m at its lowest, over '{worst.What}')");
-        }
-    }
-
-    // The hull's drawn extent in its own frame, y up. Hidden parts are a destroyed state's.
-    private static Aabb LocalBox(Node3D host)
-    {
-        var to = host.GlobalTransform.AffineInverse();
-        Aabb box = default;
-        bool any = false;
-        foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
-        {
-            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
-            box = any ? box.Merge(local) : local;
-            any = true;
+            else
+            {
+                flown++;
+                ctx.Check(worst.Clearance >= clearance - 0.5f, $"{node}'s keel clears everything under its route on {net.Name} by {clearance:0} m ({worst.Clearance:0} m at its lowest, over '{worst.What}')");
+            }
         }
 
-        return box;
+        ctx.Check(flown > 0, $"the {career.Contract.Job} on {session.Spec.World.Chapter} flies a hull along a route");
     }
 
     private static void PhotographTarget(TestContext ctx, GameSession session, Node3D hull, FlightController plane, string suite = "career-zeppelin-assault")

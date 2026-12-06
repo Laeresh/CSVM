@@ -737,6 +737,12 @@ any part that mission's definitions only switch on in place of a healthy twin st
 shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pods its story mission
 hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
+The career owns the height of every hull a sortie flies along a route, on a chapter's world and a
+generated one alike: the hull's keel stays at least `CareerTunes.HullClearance` (100 m) over the tallest ground, water or building under its route.
+The rule only raises: the route and the hull's start rise together by what the keel lacks, and a
+borrowed route already higher keeps its height. A held hull keeps its seat, the gang's own at its
+mooring and a client defence's at its record.
+
 ## Standing, heat and the law
 
 **Standing** is one number per power (each nation, corporation and militia), from -100 to 100. It

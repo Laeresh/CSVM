@@ -1429,14 +1429,12 @@ ridges.
 
 **⚠ Traps.** Zeppelin routes need level air clear of ground; a valley may be too narrow for a hull.
 The other biomes' lanes must not change. A borrowed hull's level route height in `GeneratedSites.Hulls`
-is the highest of three values: `lane_clearance` over the highest ground within `HullLook` (400 m) of
-each route point, `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start,
-and the borrowed record's own height. Over 350 m ridges on a 250 m floor that puts a hull at about
-750 m. The release-tier engine suite `career-zeppelin-heights` requires the keel (the node height less
-the hull's depth, 84 m for the cargo hull and 49 m for the Pandora) to clear every ground, water and
-building top under the route, and half a hull past its ends, by at least that depth: add a sortie over
-this biome to its `LowHullSorties` list. #483 holds the open question of one clearance rule for every
-sortie.
+is the higher of `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start
+and the borrowed record's own height. The career's one height rule (`CareerDirector.ClearRoutes`) then
+raises a flown route in the built world until the keel (the node height less the hull's depth, 84 m
+for the cargo hull) clears every ground, water and building top under the route, and half a hull past
+its ends, by `CareerTunes.HullClearance`. The release-tier engine suite `career-zeppelin-heights` holds
+it: add a sortie over this biome to its `LowHullSorties` list.
 
 ## G19 ☐ The Bluefield port, and every career job flown
 
