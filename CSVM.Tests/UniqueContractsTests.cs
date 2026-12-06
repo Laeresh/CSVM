@@ -130,6 +130,10 @@ public class UniqueContractsTests
             Assert.Equal(contract.Job, spec.Job);
             if (jobs[i] == JobType.Duel)
             {
+                // Priced from the middle of the threat band, not its top.
+                var band = Tunes.FeeBand(contract.Threat);
+                Assert.Equal((int)Math.Round((band.Min + band.Max) / 2.0 / 100 * Tunes.DuelFeeFactor * Tunes.UniqueFeeFactor * Tunes.FeeScale, MidpointRounding.AwayFromZero) * 100, contract.Fee);
+                Assert.True(contract.Fee < band.Max * Tunes.DuelFeeFactor * Tunes.UniqueFeeFactor * Tunes.FeeScale);
                 Assert.Single(spec.Enemies, e => e.Ace);
                 continue;
             }

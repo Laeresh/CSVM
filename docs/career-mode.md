@@ -581,7 +581,7 @@ zeppelin assault, a stunt preset an exhibition. The preset's waves are the enemi
 and militia, each wave in its own militia's paint, the first wave at the start and every later one the
 reserve, in once half the first is down. A unique flies as the preset sets it up: no rolled weather,
 night, ambush, bonus or third party. The briefing names the preset and each wave, and a win costs
-every wave's militia its standing. The threat is the waves' value in skulls, five for an ace's duel, and the fee is the top of that
+every wave's militia its standing. The threat is the waves' value in skulls, five for an ace's duel, and the fee is the middle of that
 band times the job's factor and 1.5. A generated world's port offers none. Every number is a
 provisional tune.
 

@@ -56,7 +56,7 @@ public static class UniqueContracts
     }
 
     /// <summary>Preset <paramref name="index"/>'s contract on <paramref name="port"/>'s board on <paramref name="day"/>. Its threat is
-    /// <see cref="ThreatOf"/>; its fee the top of that band times the job's factor and <see cref="CareerTunes.UniqueFeeFactor"/>.
+    /// <see cref="ThreatOf"/>; its fee the middle of that band times the job's factor and <see cref="CareerTunes.UniqueFeeFactor"/>.
     /// The target is the first wave's faction; an exhibition is a studio's corporate hire.</summary>
     public static Contract Offer(int index, Port port, ulong careerSeed, int day, CareerTunes tunes)
     {
@@ -65,7 +65,8 @@ public static class UniqueContracts
         var preset = PresetOf(index)!;
         var job = JobOf(preset);
         int threat = ThreatOf(preset, tunes);
-        int fee = (int)Math.Round(tunes.FeeBand(threat).Max / 100 * tunes.FeeFactor(job) * tunes.UniqueFeeFactor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+        var band = tunes.FeeBand(threat);
+        int fee = (int)Math.Round((band.Min + band.Max) / 2.0 / 100 * tunes.FeeFactor(job) * tunes.UniqueFeeFactor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
         return new Contract(IdBase - index, job, job == JobType.Exhibition ? EmployerKind.Corporation : EmployerKind.Militia, threat, fee, day, day + tunes.MaxExpiryDays,
             CareerDice.For(careerSeed, Stream, index).Next(0), port.World, TargetFaction: preset.Waves.Length > 0 ? FactionOf(preset.Waves[0].Militia) : null, Preset: index);
     }
