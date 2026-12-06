@@ -173,6 +173,12 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
     {
+        // A unique contract flies its preset as set up, with no weather, night, ambush or bonus.
+        if (contract.Preset != null)
+        {
+            return new ContractModifiers(null, false, false, Array.Empty<BonusObjective>());
+        }
+
         // A fight within the gang carries nothing beside it, nor does an air race.
         if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny || contract.Job == JobType.AirRace)
         {

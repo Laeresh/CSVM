@@ -20,7 +20,8 @@ internal static class CareerContractsContent
 
     /// <summary>An offer's head line: the job, its threat as stars and the fee.</summary>
     public static string OfferHead(Contract c, int threat, int fee) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", CareerBriefing.Title(c.Job).ToUpperInvariant(), new string('*', threat), Money(fee));
+        CultureInfo.InvariantCulture, "{0} {1}  {2}",
+        (UniqueContracts.PresetOf(c) is { } preset ? "Unique: " + preset.Name : CareerBriefing.Title(c.Job)).ToUpperInvariant(), new string('*', threat), Money(fee));
 
     /// <summary>An offer's modifiers, pure in the contract's seed, so rolled where shown and never saved.</summary>
     public static ContractModifiers Modifiers(CareerState state, Contract c, CareerWeather weather) => ContractModifiers.Roll(c, weather, state.Tunes);

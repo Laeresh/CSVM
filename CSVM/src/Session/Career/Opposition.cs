@@ -117,19 +117,24 @@ internal sealed class Opposition
     internal int DownsOf(int team) => _teamDowns.GetValueOrDefault(team);
 
 
-    /// <summary>Spawns the mission's enemies in the target faction's livery, then each third party in its own. Called
-    /// after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
+    /// <summary>Spawns the mission's enemies in their flight's livery (the target faction's when it names none),
+    /// then each third party in its own. Called after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
     internal void Spawn(InstantActionDirector.ActorBuildInputs inputs)
     {
         var livery = _session.World.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
         Log.Info("core", $"career: the enemies fly {_session.World.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
+        var liveries = new Dictionary<string, PaintScheme?>();
         foreach (var flight in _director.Mission.Enemies)
         {
-            SpawnEnemy(inputs, flight, livery);
+            if (flight.Livery is { } own && !liveries.ContainsKey(own))
+            {
+                liveries[own] = MilitiaScheme(inputs, own);
+            }
+
+            SpawnEnemy(inputs, flight, flight.Livery is { } wave ? liveries[wave] : livery);
         }
 
         // B11: each third party in its own faction's livery, shipped skins for none.
-        var liveries = new Dictionary<string, PaintScheme?>();
         foreach (var flight in _director.Mission.ThirdParties)
         {
             string? own = Factions.Shipped.Of(flight.Faction)?.Livery;
@@ -307,7 +312,7 @@ internal sealed class Opposition
         }
     }
 
-    // The ace wears its own militia's paint; every other enemy the target faction's livery, and a third
+    // The ace wears its own militia's paint; every other enemy its flight's livery, and a third
     // party its own. A third party joining later waits inert; one on the gang's team escorts the captain.
     private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, PaintScheme? livery)
     {

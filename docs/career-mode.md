@@ -569,6 +569,21 @@ offer expires.
 | **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
 | **Air race wager** | The captain alone flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window, in the captain's own plane. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the captain's place at the race's end: first four times the stake, second twice, third the stake back; a finish outside the three, no finished run, a crash or a quit pays nothing, and the stake is lost. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5 (never a generated biome's) become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. It flies the captain alone, so a co-op host's flight check refuses its launch | the stunt race, its course runner and bots |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (the wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
+| **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in order, each a primary waypoint, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. Offered only as a stunt preset's unique contract | Instant Action's `stunt_flying` zones, the camera plane's escort |
+
+### Unique contracts
+
+From 10 fame, the board of each original port offers its world's Instant Action Table of Contents
+presets as unique contracts, marked with the preset's name, one at a time and last on the board,
+until each is taken once. Taking one flies it, whatever comes of the sortie. The preset's type
+picks the job: an ace's duel a duel against the rolled ace, a squadron a patrol, a zeppelin run a
+zeppelin assault, a stunt preset an exhibition. The preset's waves are the enemies by aircraft, skill
+and militia, each wave in its own militia's paint, the first wave at the start and every later one the
+reserve, in once half the first is down. A unique flies as the preset sets it up: no rolled weather,
+night, ambush, bonus or third party. The briefing names the preset and each wave, and a win costs
+every wave's militia its standing. The threat is the waves' value in skulls, five for an ace's duel, and the fee is the top of that
+band times the job's factor and 1.5. A generated world's port offers none. Every number is a
+provisional tune.
 
 ### Negotiation
 

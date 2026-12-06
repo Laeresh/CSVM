@@ -7,13 +7,10 @@ One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traf
 Traps do not live here; the rule is in `docs/architecture.md`.
 
 ## src/UI/Menu/InstantActionPresets.cs
-The original's Instant Action Table of Contents as data: the 19 preset scenarios, in the shared menu
-namespace beside the feature that applies them. A row names its environment by chapter code and
-its mission type, aircraft, militias and skills by name, never by the record's dropdown indices, so
-no roster reordering invalidates it; `Resolve` finds the indices in `InstantActionFeature`'s
-rosters, every presentation's single source of order. Presets fly stock airframes, so nothing here waits on the hangar. The record layout, the
-offsets, the sentinel substitution for an unused wave slot and each preset's configuration are in
-[../formats/instant-action.md](../formats/instant-action.md), "Table of Contents presets".
+The original's Instant Action Table of Contents applied to the setup screen. The 19 preset rows are
+`Mech3.InstantAction.Presets`; `Resolve` finds each row's dropdown indices in `InstantActionFeature`'s
+rosters, every presentation's single source of order, and fills an unused wave slot with the decoded
+sentinel substitution. Presets fly stock airframes, so nothing here waits on the hangar.
 
 ## src/UI/Hangar/PlanePickerRoster.cs
 The picker roster rule behind every human plane pick, engine-free so it tests without a menu

@@ -51,7 +51,7 @@ public class CareerProseTests
         }
 
         // Every pair, since a broker's contract hires any faction for any job the board offers.
-        foreach (var job in Enum.GetValues<JobType>().Where(j => j != JobType.Defence))
+        foreach (var job in Enum.GetValues<JobType>().Where(j => j is not (JobType.Defence or JobType.Exhibition)))
         {
             // An air race is only ever a nation's, the world's owner.
             foreach (var kind in Factions.Shipped.All.Select(f => f.Kind).Distinct().Where(k => job != JobType.AirRace || k == FactionKind.Nation))

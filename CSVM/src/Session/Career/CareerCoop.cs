@@ -147,6 +147,7 @@ public static class CareerCoop
             w.WriteBoolean("doubleCross", s.DoubleCross);
             WriteInt(w, "traitor", s.Traitor);
             WriteInt(w, "event", s.Event);
+            WriteInt(w, "preset", s.Preset);
             if (s.Generated is { } g)
             {
                 w.WriteStartObject("generated");
@@ -192,7 +193,7 @@ public static class CareerCoop
                 o.GetProperty("grudge").GetInt32(), o.GetProperty("fame").GetInt32(), ReadAce(o, "ace"), ReadAce(o, "rivalAce"),
                 o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
-                o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean());
+                o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"));
             return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }

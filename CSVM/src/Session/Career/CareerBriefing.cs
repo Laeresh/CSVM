@@ -47,6 +47,7 @@ public static class CareerBriefing
                 JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
                 JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
                 JobType.Smuggling => Inv($"Smuggling run, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints to the drop inside {Clock(MissionGenerator.SmuggleClock(spec, tunes))}, under {tunes.SmuggleCeiling:0} m over the ground the whole way."),
+                JobType.Exhibition => Inv($"Exhibition, threat {spec.Threat} of 5: fly the danger zones in order for the studio's cameras."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -62,6 +63,7 @@ public static class CareerBriefing
                 JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
                 JobType.Recon => Inv($"{first} enemy aircraft on the route."),
                 JobType.Smuggling => Inv($"Over {tunes.SmuggleGrace:0} seconds above the ceiling raises an alert, each cutting the pay by {tunes.SmuggleAlertCut * 100:0} %."),
+                JobType.Exhibition => Inv($"{first} enemy aircraft are out to spoil the show."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
@@ -106,6 +108,17 @@ public static class CareerBriefing
             });
         }
 
+        // A unique contract names its preset and each wave as the preset sets it up.
+        if (UniqueContracts.PresetOf(spec.Preset) is { } preset)
+        {
+            lines.Insert(1, Inv($"Unique: {preset.Name}."));
+            lines.InsertRange(2, preset.Waves.Select((w, k) => Inv($"Wave {k + 1}: {w.Count} {w.Militia} {w.Aircraft}, {w.Skill}.")));
+            if (spec.Job == JobType.Exhibition && spec.Waypoints.Count > 0)
+            {
+                lines.Add(Inv($"Zones: {spec.Waypoints.Count}."));
+            }
+        }
+
         lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));
         return lines;
     }
@@ -147,7 +160,7 @@ public static class CareerBriefing
         JobType.CargoRaid => ObjectiveKind.CaptureCargo,
         JobType.Escort => ObjectiveKind.EscortHull,
         JobType.Recon => ObjectiveKind.LeaveArea,
-        JobType.Smuggling => ObjectiveKind.ReachWaypoint,
+        JobType.Smuggling or JobType.Exhibition => ObjectiveKind.ReachWaypoint,
         JobType.AirRace => ObjectiveKind.FinishRace,
         _ => ObjectiveKind.DestroyWave,
     }, true);

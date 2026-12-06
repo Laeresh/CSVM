@@ -69,6 +69,10 @@ public sealed class Jobs
     /// mutiny's angry members. Those are taken at the answer, at most <see cref="CareerTunes.MutinyDeserters"/>. The setter is the store's seam.</summary>
     public IReadOnlyList<int> EventSortieCrew { get; internal set; } = Array.Empty<int>();
 
+    /// <summary>The Instant Action presets whose unique contract the gang has taken, each offered no more (<see cref="UniqueContracts"/>).
+    /// Taking one flies it, whatever comes of the sortie. The setter is the store's seam.</summary>
+    public IReadOnlyCollection<int> FlownPresets { get; internal set; } = Array.Empty<int>();
+
     /// <summary>The contract a flight check flies for <see cref="PendingEventSortie"/>, at the moored port's threat floor and
     /// world. The duel flies a duel and the mutiny a patrol. The merchant is a client defence for its fee or a cargo raid on the
     /// port's owner. The hunters are a base defence against a security company. A generated world's port flies its world.
@@ -175,6 +179,11 @@ public sealed class Jobs
         if (ActiveContract != null)
         {
             _career.Hands.Sabotage(ActiveContract);
+        }
+
+        if (ActiveContract?.Preset is { } preset)
+        {
+            FlownPresets = FlownPresets.Append(preset).ToArray();
         }
 
         // B16: the studio's camera plane rides the next contract taken.

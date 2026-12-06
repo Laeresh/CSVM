@@ -517,7 +517,7 @@ the launchscreen's Instant Action wizard. The first two funnel through one priva
 `BuildDef(ZrdrDict)`, `LoadFromJson` doing nothing but mapping a JSON object onto the same
 key/[values] shape `ZrdrDict` already wraps, so a hand-authored mission parses through exactly the
 path a real chapter's does; the wizard overlays only the fields a pilot can configure onto the
-chosen environment's own `Load` result. `Militias` is the decoded militia table, each militia's aircraft and accent, read by the wizard and by the bot seats. `spawn_points` and `dzones` stay in `Flight/Modes/SpawnPoints`
+chosen environment's own `Load` result. `Militias` is the decoded militia table, each militia's aircraft and accent, read by the wizard and by the bot seats. `Presets` is the 19 Table of Contents presets, read by the setup screen (`UI.Menu.InstantActionPresets`) and the career's unique contracts. A row names its environment by chapter code and its mission type, aircraft, militias and skills by name, never by the record's dropdown indices, so no roster reordering invalidates it; the record layout, the offsets, the sentinel substitution and each preset's configuration are in [../formats/instant-action.md](../formats/instant-action.md), "Table of Contents presets". `spawn_points` and `dzones` stay in `Flight/Modes/SpawnPoints`
 and `Flight/Modes/StuntMission`, and the wingmen's fit rides beside the def (`WorldSpec.IaWingmanLoadout`) since it is a flight type. Two fields no `ia.json` key carries are the remake's own rules: `Lives`, and `RaceWindowMinutes`, the split screen stunt race's window, which only the wizard sets and which defaults to 5. Every optional key's default: [../formats/instant-action.md](../formats/instant-action.md).
 
 ## src/Mech3/AiSkills.cs

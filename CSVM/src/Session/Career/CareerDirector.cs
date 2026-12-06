@@ -422,6 +422,12 @@ public sealed class CareerDirector
             Log.Info("core", $"career: the studio's camera plane flies with the gang");
         }
 
+        if (contract.Job == JobType.Exhibition)
+        {
+            mission = UniqueContracts.WithCameras(mission, tunes);
+            Log.Info("core", $"career: the studio's two camera autogyros film {UniqueContracts.PresetOf(contract)?.Name}");
+        }
+
         if (modifiers.DoubleCross)
         {
             mission = MissionGenerator.WithDoubleCross(mission, contract.EmployerFaction) with { DoubleCrossRevealed = modifiers.DoubleCrossShown(shown) };
@@ -633,6 +639,17 @@ public sealed class CareerDirector
     /// objective (<see cref="MissionGenerator.WithCrate"/>), so no other objective's index moves.</summary>
     internal void DropCrate() => Mission = Mission with { Objectives = Mission.Objectives.Where(o => o.Kind != ObjectiveKind.HookCrate).ToList() };
 
+    /// <summary>An exhibition flies <paramref name="zones"/>, the world's danger zones as the launch placed them, in order
+    /// (<see cref="UniqueContracts.WithZones"/>). Called before the actors are built; every other sortie is left as it is.</summary>
+    internal void FlyZones(IReadOnlyList<Vector3> zones)
+    {
+        Mission = UniqueContracts.WithZones(Mission, zones);
+        if (Mission.Job == JobType.Exhibition)
+        {
+            Log.Info("core", $"career: the exhibition flies {Mission.Waypoints.Count} danger zone(s)");
+        }
+    }
+
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
     /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon
     /// rounds count on <paramref name="projectiles"/> for the hit ratio, and its orders reach the
@@ -723,7 +740,7 @@ public sealed class CareerDirector
             Post("RADIO: DOUBLE-CROSS EXPECTED");
         }
 
-        if (Opposition.ThirdParties.Any(t => t.Flight.Camera))
+        if (Contract.Event == EventSortieKind.CameraPlane && Opposition.ThirdParties.Any(t => t.Flight.Camera))
         {
             Post("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING");
         }
@@ -1113,6 +1130,8 @@ public sealed class CareerDirector
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
             Alerts = Site.Alerts,
+            Zones = Mission.Waypoints.Count,
+            ZonesFlown = Math.Min(Site.Reached, Mission.Waypoints.Count),
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             HullLost = hullLost,
             Prizes = Site.Capture == null ? new() : new() { Site.Capture },

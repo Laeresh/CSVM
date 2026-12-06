@@ -2786,6 +2786,13 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
+        // An exhibition's checkpoints are the world's danger zones, which only this world's gamez places.
+        if (_career?.Mission.Job == JobType.Exhibition && state.Gamez is { } showWorld
+            && StuntMission.Load(showWorld, state.MissionZrdr, state.Data.Messages) is { } show)
+        {
+            _career.FlyZones(show.Zones.Select(z => z.Position).ToList());
+        }
+
         // The career sortie's wingmen and enemies, at the same point: the wingmen read P1's pose.
         if (_career is { } careerActors)
         {

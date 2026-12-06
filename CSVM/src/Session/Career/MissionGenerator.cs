@@ -171,7 +171,7 @@ public static class MissionGenerator
 
         return (contract.Job switch
         {
-            JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
+            JobType.Patrol or JobType.Exhibition => Patrol(contract, catalogue, wingmen, tunes, draw),
             JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw, defence, ace),
             JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.Duel => Duel(contract, catalogue, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
@@ -191,7 +191,7 @@ public static class MissionGenerator
             JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
             JobType.AirRace => null,
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? ClearSpawns(spec with { Event = contract.Event }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
+        }) is { } spec ? ClearSpawns(UniqueContracts.Fly(spec, contract, tunes) with { Event = contract.Event, Preset = contract.Preset }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }
 
     /// <summary><paramref name="spec"/> with every first-wave enemy, the planes live at the start, moved clear of a launch at
@@ -276,13 +276,13 @@ public static class MissionGenerator
     public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence;
 
     /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
-    /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, 200 m aside.</summary>
-    public static MissionSpec WithCameraPlane(MissionSpec spec, CareerTunes? tunes = null)
+    /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, <paramref name="aside"/> metres aside.</summary>
+    public static MissionSpec WithCameraPlane(MissionSpec spec, CareerTunes? tunes = null, float aside = 200f)
     {
         ArgumentNullException.ThrowIfNull(spec);
         tunes ??= CareerTunes.Default;
         var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
-        var at = spec.PlayerStart + (back * 300f) + (new Vector3(-back.Z, 0f, back.X) * 200f);
+        var at = spec.PlayerStart + (back * 300f) + (new Vector3(-back.Z, 0f, back.X) * aside);
         var camera = new EnemyFlight(tunes.CameraPlaneAirframe, SkillTier.Rookie, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, 0,
             Team: AimAssist.PlayerTeam, Camera: true);
         return spec with { ThirdParties = spec.ThirdParties.Append(camera).ToList() };
@@ -468,14 +468,14 @@ public static class MissionGenerator
     /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/> unless <paramref name="huntersQuiet"/>, and hunters after
     /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
     /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
-    /// carries it. A duel, a base defence and a mutiny take none.</summary>
+    /// carries it. A duel, a base defence, a mutiny and a unique contract take none.</summary>
     public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
         CareerTunes? tunes = null, RolledAce? rivalAce = null, bool huntersQuiet = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
         tunes ??= CareerTunes.Default;
-        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny)
+        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny || contract.Preset != null)
         {
             return spec;
         }
@@ -570,6 +570,15 @@ public static class MissionGenerator
         var own = Factions.Shipped.AirframesOf(target);
         int reach = CareerTunes.AtLevel(tunes.UnlockedByThreat, threat);
         return own.Count > 0 ? own : Enumerable.Range(0, HangarEconomy.Airframes.Length).Where(id => HangarEconomy.Airframes[id].Availability <= reach).ToList();
+    }
+
+    /// <summary>A reserve plane, coming in from the side opposite the flight's start at <paramref name="bearing"/> from <paramref name="centre"/>.</summary>
+    internal static EnemyFlight Reserve(int airframe, SkillTier skill, int value, Vector3 centre, float bearing, CareerTunes tunes)
+    {
+        float far = tunes.StartDistance * 1.2f;
+        var at = centre - new Vector3(far * MathF.Sin(bearing), 0, far * MathF.Cos(bearing));
+        at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        return new EnemyFlight(airframe, skill, at, HeadingTo(at, centre), null, EnemyWave.Reserve, value);
     }
 
     // B12, B11: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
@@ -1203,15 +1212,6 @@ public static class MissionGenerator
         var start = centre + new Vector3(tunes.StartDistance * MathF.Sin(bearing), 0, tunes.StartDistance * MathF.Cos(bearing));
         start.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
         return (start, HeadingTo(start, centre), bearing);
-    }
-
-    // The reserve comes in from the side opposite the flight's start.
-    private static EnemyFlight Reserve(int airframe, SkillTier skill, int value, Vector3 centre, float bearing, CareerTunes tunes)
-    {
-        float far = tunes.StartDistance * 1.2f;
-        var at = centre - new Vector3(far * MathF.Sin(bearing), 0, far * MathF.Cos(bearing));
-        at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
-        return new EnemyFlight(airframe, skill, at, HeadingTo(at, centre), null, EnemyWave.Reserve, value);
     }
 
     private static MissionSpec Spec(

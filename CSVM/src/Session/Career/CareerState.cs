@@ -419,6 +419,13 @@ public sealed class CareerState
             fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
         }
 
+        // An exhibition pays its share of the zones flown, a met primary or not.
+        if (contract.Job == JobType.Exhibition)
+        {
+            fee = (int)Math.Round((contract.Terms.FeeOf(contract.Fee, Tunes) + weather) * CareerTunes.ExhibitionPay(result),
+                MidpointRounding.AwayFromZero);
+        }
+
         // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
         int bonus = result.PrimaryMet
             ? (int)Math.Round(contract.Fee * Tunes.SecondaryBonusShare * Math.Max(0, result.SecondariesMet), MidpointRounding.AwayFromZero)
@@ -633,7 +640,7 @@ public sealed class CareerState
 
             foreach (var port in Voyage.Ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals);
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals, Jobs.FlownPresets);
             }
 
             Hands.Heal();

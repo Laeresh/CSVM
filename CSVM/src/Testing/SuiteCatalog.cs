@@ -280,6 +280,7 @@ public static class SuiteCatalog
         "career-relaunch",
         "career-smuggling",
         "career-sortie",
+        "career-unique-contracts",
         "career-waypoint-patrol",
         "career-weather",
         "career-weather-flown",

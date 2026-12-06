@@ -118,7 +118,8 @@ public static class CareerSorties
     /// launch is unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) =>
         spec.World.CareerSeed is { } seed
-            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? spec.World.Chapter : ChapterOf(ContractBoard.FirstOffer(seed)))
+            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? spec.World.Chapter
+                : UniqueContracts.PresetOf(spec.World.CareerSortie?.Preset) is { } preset ? preset.Environment : ChapterOf(ContractBoard.FirstOffer(seed)))
             : spec;
 
     /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or
@@ -128,13 +129,13 @@ public static class CareerSorties
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
     /// defence need a model for every target prefab. A recon and a smuggling run need the ground candidates, which <see cref="Generate"/> keeps
-    /// only on such a world, and an air race a shipped course. A base defence is never offered. Every other job flies on every world,
-    /// whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// only on such a world, and an air race a shipped course. A base defence and an exhibition, only ever a unique contract, are never offered.
+    /// Every other job flies on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
         JobType.AirRace => RaceCourses.ContainsKey(chapter),
-        JobType.Defence => false,
+        JobType.Defence or JobType.Exhibition => false,
         _ => true,
     };
 
@@ -188,8 +189,9 @@ public static class CareerSorties
             catalogue = catalogue.WithGround(_ => false);
         }
 
+        // A unique contract flies its preset's waves as placed, never spread over waypoints.
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, CareerTunes.Default, aces, ace == null ? null : RolledAce.Of(ace, CareerTunes.Default), defence) is { } one
-            ? MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
+            ? contract.Preset != null ? one : MissionGenerator.WithCrate(MissionGenerator.WithWaypoints(MissionGenerator.WithSites(one, catalogue, CareerTunes.Default), catalogue, CareerTunes.Default), CareerTunes.Default)
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
@@ -225,7 +227,13 @@ public static class CareerSorties
         if (spec.World.CareerSeed is { } seed)
         {
             // A suite may force the support, double-cross or event sortie (B16, with its job) its seat transform set;
-            // a fresh gang's seats copy the offer's.
+            // a fresh gang's seats copy the offer's. A forced preset flies its unique contract at its world's port.
+            if (spec.World.CareerSortie?.Preset is { } preset)
+            {
+                var port = CareerPorts.All.First(p => p.Biome == null && p.World == UniqueContracts.PresetOf(preset)!.Environment);
+                return (UniqueContracts.Offer(preset, port, seed, 1, CareerTunes.Default), Math.Min(SeedWingmen, seated));
+            }
+
             var first = ContractBoard.FirstOffer(seed);
             return (spec.World.CareerSortie is { } fresh
                 ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross, Event = (EventSortieKind?)fresh.Event, Job = fresh.Event != null ? (JobType)fresh.Job : first.Job }
@@ -237,7 +245,7 @@ public static class CareerSorties
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
-                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated), Math.Min(sortie.Wingmen, seated));
+                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -247,7 +255,8 @@ public static class CareerSorties
     /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
-            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated);
+            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
+            Preset: contract.Preset);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After

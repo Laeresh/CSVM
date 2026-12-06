@@ -278,6 +278,18 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
+            // Optional, written only once a unique contract is taken.
+            if (state.Jobs.FlownPresets.Count > 0)
+            {
+                w.WriteStartArray("flownPresets");
+                foreach (int preset in state.Jobs.FlownPresets)
+                {
+                    w.WriteNumberValue(preset);
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteStartObject("ports");
             foreach (var port in state.Voyage.Ports)
             {
@@ -523,6 +535,9 @@ public sealed class CareerStore
             // An older file's "salvaged" object is read past. PLAN-career-logbook C38 removed the salvage marks. Its counts
             // are shares of the counts above, so the hold stands whole without it.
 
+            // Optional: a file without it has taken no unique contract. Read before the boards, which offer the rest.
+            state.Jobs.FlownPresets = root.TryGetProperty("flownPresets", out var flown) ? flown.EnumerateArray().Select(p => p.GetInt32()).ToArray() : Array.Empty<int>();
+
             // A version 2 file holds one port's stock at its root, which becomes the start port's
             // (zeppelin-travel decision 8). A port the file lacks rolls this week's stock and today's board.
             var ports = version == Version ? root.GetProperty("ports") : default;
@@ -551,7 +566,7 @@ public sealed class CareerStore
                 else
                 {
                     port.Shelf.Restock(port.Seed, state.Week, state.Tunes, cheap: port.Port.Cheap);
-                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame, rivals: state.Rivals, taken: state.Jobs.FlownPresets);
                 }
             }
 
@@ -1485,6 +1500,12 @@ public sealed class CareerStore
             w.WriteNumber("stake", c.Stake);
         }
 
+        // Optional, written only on a unique contract.
+        if (c.Preset is { } preset)
+        {
+            w.WriteNumber("preset", preset);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1528,6 +1549,7 @@ public sealed class CareerStore
             Event = c.TryGetProperty("event", out var e) ? Enum.Parse<EventSortieKind>(e.GetString() ?? string.Empty) : null,
             OnTheWay = c.TryGetProperty("onTheWay", out var way) ? Enum.Parse<DefenceKind>(way.GetString() ?? string.Empty) : null,
             Stake = c.TryGetProperty("stake", out var stake) ? stake.GetInt32() : 0,
+            Preset = c.TryGetProperty("preset", out var preset) ? preset.GetInt32() : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)
@@ -1537,7 +1559,7 @@ public sealed class CareerStore
         };
 
         // B16: an event sortie names its factions as it was rolled, none included.
-        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null
+        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null || contract.Preset != null
             ? contract with
             {
                 EmployerFaction = employer.ValueKind == JsonValueKind.String ? employer.GetString() : null,

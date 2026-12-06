@@ -1255,6 +1255,15 @@ public sealed record CareerTunes
     public int FamePerAce { get; init; } = 3;
 
     public int FamePerPrize { get; init; } = 2;
+    /// <summary>TUNE. The fame the gang needs before a port's board offers its world's Instant Action presets as unique contracts
+    /// (<see cref="UniqueContracts"/>). Provisional, the user to confirm.</summary>
+    public int UniqueFameThreshold { get; init; } = 10;
+
+    /// <summary>TUNE. A unique contract's fee over the top of its threat's band, after the job's own factor. Provisional.</summary>
+    public double UniqueFeeFactor { get; init; } = 1.5;
+
+    /// <summary>TUNE. The fame an exhibition brings with every danger zone flown, a share of it for a share flown. Provisional.</summary>
+    public int ExhibitionFame { get; init; } = 3;
 
     /// <summary>The chance per fame point that a board offer takes the higher of its two threat draws
     /// (<see cref="Heat.ReachesHigh"/>). The chance stops at its most, half the offers from 50 fame.</summary>
@@ -1403,6 +1412,11 @@ public sealed record CareerTunes
     /// <summary>The share of its fee a smuggling run pays after <paramref name="alerts"/> alerts: <see cref="SmuggleAlertCut"/> less
     /// per alert, never under <see cref="SmugglePayFloor"/>.</summary>
     public double SmugglePay(int alerts) => Math.Max(SmugglePayFloor, 1.0 - (Math.Max(0, alerts) * SmuggleAlertCut));
+
+    /// <summary>The share of its fee and <see cref="ExhibitionFame"/> an exhibition pays for <paramref name="result"/>'s zones flown
+    /// over its zones. A show with no zones pays all of it for a met primary, none without.</summary>
+    public static double ExhibitionPay(SortieResult result) =>
+        (result ?? throw new ArgumentNullException(nameof(result))).Zones <= 0 ? (result.PrimaryMet ? 1.0 : 0.0) : Math.Clamp((double)result.ZonesFlown / result.Zones, 0.0, 1.0);
 
     /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
     public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);

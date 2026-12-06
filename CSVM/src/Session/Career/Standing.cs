@@ -71,7 +71,7 @@ public sealed class Standing
     }
 
     /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,
-    /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>. Failed, the employer loses
+    /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
     /// <see cref="CareerTunes.StandingFailedLoss"/>. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
@@ -85,7 +85,10 @@ public sealed class Standing
         }
 
         Change(contract.EmployerFaction, tunes.StandingGain);
-        Change(contract.TargetFaction, -tunes.StandingTargetLoss);
+        foreach (string? target in UniqueContracts.PresetOf(contract) is { } preset ? (IEnumerable<string?>)UniqueContracts.TargetsOf(preset) : new[] { contract.TargetFaction })
+        {
+            Change(target, -tunes.StandingTargetLoss);
+        }
     }
 
     /// <summary>Applies an abandoned <paramref name="contract"/> (#504): the employer loses half of what a met one gains in

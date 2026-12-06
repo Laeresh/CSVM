@@ -120,6 +120,12 @@ public sealed class SortieResult
     /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="CareerTunes.SmugglePay"/>).</summary>
     public int Alerts { get; init; }
 
+    /// <summary>The sortie's waypoints, and how many of them the gang reached. An exhibition is paid by their share
+    /// (<see cref="CareerTunes.ExhibitionPay"/>).</summary>
+    public int Zones { get; init; }
+
+    public int ZonesFlown { get; init; }
+
     /// <summary>Whether the sortie flew the contract's rolled weather, which adds its share to the fee.</summary>
     public bool WeatherFlown { get; init; }
 

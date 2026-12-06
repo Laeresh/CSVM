@@ -121,7 +121,8 @@ public enum SkillTier
 /// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.
 /// A waypoint patrol's flight meets the flight on its <see cref="Leg"/> (<see cref="MissionGenerator.WithWaypoints"/>), -1 for none.</summary>
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
-    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1);
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
+    string? Livery = null); // A unique contract's wave paints in its own militia's livery, over the sortie's.
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>
@@ -232,6 +233,9 @@ public sealed record MissionSpec
 
     /// <summary>The event sortie the contract flies (B16, <see cref="Contract.Event"/>), null for a board contract.</summary>
     public EventSortieKind? Event { get; init; }
+
+    /// <summary>A unique contract's Instant Action preset (<see cref="Contract.Preset"/>), which the briefing names; null otherwise.</summary>
+    public int? Preset { get; init; }
 
     /// <summary>A base defence met on the way with no zeppelin, <see cref="DefenceKind.Crossing"/> (C21) or
     /// <see cref="DefenceKind.Overland"/> (C22); null on every other sortie. The briefing reads it.</summary>

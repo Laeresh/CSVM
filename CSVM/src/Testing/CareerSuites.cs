@@ -1155,6 +1155,35 @@ internal static class CareerSuites
         });
     }
 
+    [Suite("career-unique-contracts",
+        "two --career-seed= sorties on C1 from seed 10, each forced to a unique contract's Instant Action preset. Hat Trick: a patrol "
+        + "against the preset's three Black Hat Warhawks at veteran, all in the first wave; downed, they win the sortie and the settlement "
+        + "pays the fee. Swan's Gauntlet: an exhibition over IA1's danger zones, each a primary waypoint, with the preset's four Black Swan "
+        + "Furies at ace and the studio's two camera autogyros on the gang's team; every zone flown wins it and the settlement pays the "
+        + "whole fee and the exhibition's fame")]
+    internal static void CareerUniqueContracts(TestContext ctx)
+    {
+        const string world = "C1";
+        ctx.RequireData(ctx.ChapterGamez(world), $"{world}'s world");
+        FlySortie(ctx, FarSeed, DownTheSquadron, spec => Unique(spec, 4), world);
+        FlySortie(ctx, FarSeed, FlyTheShow, spec => Unique(spec, 9), world);
+
+        static SessionSpec Unique(SessionSpec spec, int preset)
+        {
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var row = UniqueContracts.PresetOf(preset)!;
+            var job = UniqueContracts.JobOf(row);
+            var target = UniqueContracts.FactionOf(row.Waves[0].Militia);
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with
+            {
+                Job = (int)job,
+                Preset = preset,
+                Target = target,
+                Livery = Factions.Shipped.Of(target)?.Livery,
+            });
+        }
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -1732,6 +1761,75 @@ internal static class CareerSuites
 
         ctx.Check(career.Ending is { PrimaryMet: true, Result.CameraFilmed: true },
             $"the contract's enemies down win the patrol with the camera plane filmed ({career.Ending?.PrimaryMet}, filmed {career.Ending?.Result.CameraFilmed})");
+    }
+
+    // A unique contract's enemies are its preset's waves, by airframe, skill, faction and paint, in order, and nothing more.
+    private static void FliesThePreset(TestContext ctx, CareerDirector career, int preset, JobType job)
+    {
+        var waves = UniqueContracts.PresetOf(preset)!.Waves;
+        var want = waves.SelectMany((w, k) => Enumerable.Repeat($"{w.Aircraft} {UniqueContracts.SkillOf(w.Skill)} {UniqueContracts.FactionOf(w.Militia)} {w.Militia} {(k == 0 ? EnemyWave.Initial : EnemyWave.Reserve)}", w.Count));
+        var flown = career.Opposition.Enemies.Select(e =>
+            $"{Mech3.InstantAction.Airframes[e.Flight.Airframe].Name} {e.Flight.Skill} {e.Flight.Faction} {e.Flight.Livery} {e.Flight.Wave}").ToList();
+        ctx.Check(career.Contract.Preset == preset && career.Contract.Job == job && career.Mission.Job == job && want.SequenceEqual(flown),
+            $"{UniqueContracts.PresetOf(preset)!.Name} flies a {career.Contract.Job} against [{string.Join(", ", flown)}]");
+    }
+
+    // The flown sortie applied to a fresh career holding its contract: the fee its result earns and the fame it brings.
+    private static void Settle(TestContext ctx, CareerDirector career, double share)
+    {
+        var state = CareerState.New("Unique Gang", FarSeed, new[] { new CustomPlaneDef { Name = "Unique Plane", Airframe = 5, Engine = 1 } }, CareerTunes.Quiet);
+        state.Jobs.ActiveContract = career.Contract;
+        var end = career.Ending!.Result;
+        var result = new SortieResult { PrimaryMet = career.Ending.PrimaryMet, Zones = end.Zones, ZonesFlown = end.ZonesFlown };
+        int fame = state.Notoriety.Fame;
+        state.CompleteSortie(result);
+        int paid = state.Ledger.Entries.Where(e => e.Category == LedgerCategory.ContractFee).Sum(e => e.Cash);
+        ctx.Check(paid == (int)Math.Round(career.Contract.Fee * share, MidpointRounding.AwayFromZero) && state.Notoriety.Fame - fame == Heat.FameOf(career.Contract, result, state.Tunes)
+                && state.Jobs.ActiveContract == null,
+            $"the settlement pays {paid} of the {career.Contract.Fee} fee at {share * 100:0} % and {state.Notoriety.Fame - fame} fame");
+    }
+
+    // A unique squadron patrol: the preset's waves, downed, win it and the fee is paid.
+    private static void DownTheSquadron(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        FliesThePreset(ctx, career, 4, JobType.Patrol);
+        foreach (var (_, plane) in career.Opposition.Enemies)
+        {
+            plane.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending is { PrimaryMet: true }, $"the squadron down wins the unique patrol ({career.Ending?.PrimaryMet})");
+        if (career.Ending != null)
+        {
+            Settle(ctx, career, 1.0);
+        }
+    }
+
+    // An exhibition: IA1's danger zones in order, filmed by two camera autogyros, every one flown for the whole fee.
+    private static void FlyTheShow(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        FliesThePreset(ctx, career, 9, JobType.Exhibition);
+        var zones = career.Mission.Waypoints;
+        var cameras = career.Opposition.ThirdParties.Where(t => t.Flight.Camera).Select(t => t.Aircraft).ToList();
+        ctx.Check(zones.Count > 0 && career.Mission.Objectives.Count == zones.Count && career.Mission.Objectives.All(o => o is { Kind: ObjectiveKind.ReachWaypoint, Primary: true }),
+            $"the exhibition flies {zones.Count} danger zone(s), each a primary waypoint");
+        ctx.Check(cameras.Count == 2 && cameras.All(c => c is { Team: AimAssist.PlayerTeam, InPlay: true } && c.Pilot?.Escort is { FreeToEngage: false })
+                && !HudLines(captain).Contains("CAMERA PLANE", StringComparison.Ordinal),
+            $"two camera autogyros fly on the gang's team, never free to engage, and no camera bonus is posted ({cameras.Count} cameras; {HudLines(captain)})");
+        PastTheLaunch(session);
+        for (int k = 0; k < zones.Count && career.Ending == null; k++)
+        {
+            captain.WarpTo(zones[k], MissionGenerator.HeadingTo(zones[k], zones[Math.Min(k + 1, zones.Count - 1)]), 60f);
+            career.Step(1f / 60f);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true, Result: { ZonesFlown: var flown, Zones: var all } } && flown == all && all == zones.Count,
+            $"every zone flown wins the show ({career.Ending?.Result.ZonesFlown} of {career.Ending?.Result.Zones} zones, primary {career.Ending?.PrimaryMet})");
+        if (career.Ending != null)
+        {
+            Settle(ctx, career, 1.0);
+        }
     }
 
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.

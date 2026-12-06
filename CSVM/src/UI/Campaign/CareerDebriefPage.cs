@@ -166,6 +166,12 @@ public sealed class CareerDebriefPage
             {
                 yield return _ending.Result.RacePlace > 0 ? "Finished " + Flight.Modes.StuntRace.Ordinal(_ending.Result.RacePlace) + "." : "No finish.";
             }
+
+            if (_contract.Job == JobType.Exhibition)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture,
+                    $"Danger zones flown: {_ending.Result.ZonesFlown} of {_ending.Result.Zones}, the fee paid at {CareerTunes.ExhibitionPay(_ending.Result) * 100:0} %.");
+            }
         }
 
         foreach (var met in _ending.Met.Where(o => !o.Primary))

@@ -55,6 +55,10 @@ public enum JobType
     /// finishing place (<see cref="CareerTunes.AirRacePurse"/>). The board converts <see cref="CareerTunes.AirRaceChance"/> of its offers
     /// on <see cref="ContractBoard.AirRaceStream"/> where the world has a course, so no other offer moves.</summary>
     AirRace,
+
+    /// <summary>A unique contract's stunt show (<see cref="UniqueContracts"/>): fly the world's danger zones in order while the studio's
+    /// camera autogyros film it. The fee and the fame are paid by the share of zones flown. Never drawn by the board.</summary>
+    Exhibition,
 }
 
 /// <summary>The kind of employer that offers a contract; <see cref="Factions.KindsOf"/> names the
@@ -121,7 +125,8 @@ public sealed record Contract(
     EventSortieKind? Event = null,
     GeneratedStage? Generated = null,
     DefenceKind? OnTheWay = null,
-    int Stake = 0);
+    int Stake = 0,
+    int? Preset = null); // A unique contract's Instant Action preset (UniqueContracts).
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -185,8 +190,10 @@ public sealed class ContractBoard
     /// employer's terms by <paramref name="standing"/>. The gang's <paramref name="fame"/> lifts some new
     /// offers' threat (<see cref="Heat.ReachesHigh"/>). <paramref name="held"/> slots stay empty: the
     /// unexpired offers rivals took, so no later offer moves. A neighbour offer takes no slot, id or draw of the board's own,
-    /// and stands after them, so no own offer moves or changes place. The targets favour <paramref name="rivals"/> homed in the region.</summary>
-    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0, Rivals? rivals = null)
+    /// and stands after them, so no own offer moves or changes place. The targets favour <paramref name="rivals"/> homed in the region.
+    /// A unique contract not in <paramref name="taken"/> stands last, on dice of its own (<see cref="UniqueContracts"/>).</summary>
+    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0, Rivals? rivals = null,
+        IReadOnlyCollection<int>? taken = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         _offers.RemoveAll(c => c.ExpiresOn < day);
@@ -196,12 +203,17 @@ public sealed class ContractBoard
         {
             int id = NextId++;
             _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), careerSeed, id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
-            if (neighbour != null && _offers.Count(c => c.Id < 0) < MaxNeighbourOffers
+            if (neighbour != null && _offers.Count(c => c.Id < 0 && c.Preset == null) < MaxNeighbourOffers
                 && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
             {
                 _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), careerSeed, -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes),
                     neighbour, day, tunes, standing, rivals));
             }
+        }
+
+        if (!_offers.Any(c => c.Preset != null) && UniqueContracts.OfferAt(_port, fame, taken, tunes) is { } preset)
+        {
+            _offers.Add(UniqueContracts.Offer(preset, _port, careerSeed, day, tunes));
         }
     }
 
