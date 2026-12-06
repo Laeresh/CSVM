@@ -1170,7 +1170,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _missionCallDepth++;
         try
         {
-            return PlayCore(animName, fallbackAnchor, applyReset: true, scope: null, ParkOutOfBand);
+            return PlayCore(animName, fallbackAnchor, applyReset: true, scope: null, ParkOutOfBand,
+                refuseLive: true);
         }
         finally
         {
@@ -2515,14 +2516,18 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     // Play's one loop. scope keeps only anchors at or under it. With a park, an instance already
     // parked is refused before its reset; park is asked after the reset, and true withholds the start.
+    // With refuseLive, a live placed instance is refused rather than restarted.
     private List<(AnimDefinition Def, Node3D? Anchor)> PlayCore(string animName, Node3D? fallbackAnchor,
-        bool applyReset, Node3D? scope, Func<AnimDefinition, Node3D?, bool>? park)
+        bool applyReset, Node3D? scope, Func<AnimDefinition, Node3D?, bool>? park, bool refuseLive = false)
     {
         var started = new List<(AnimDefinition Def, Node3D? Anchor)>();
         foreach (var def in _program.ByAnimName(animName))
         {
             var anchors = Anchors(def);
-            if (anchors.Count == 0)
+            // ⚠ A placeless def is a template outside the world, which the original clones rather than
+            // refuses (bit 0x100). With one instance per anchor, it keeps the restart.
+            bool placed = anchors.Count > 0;
+            if (!placed)
             {
                 // A placeless def (its NAME resolves nothing) falls back to the caller's staging
                 // anchor, such as the animation debugger's dummy. Null is global resolution, the
@@ -2536,6 +2541,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 // A parked definition is a started one waiting on its band, and the original refuses
                 // a call onto a running definition before its reset (FUN_004ed8c0).
                 if (park != null && anchor != null && IsRangeParked(def, anchor))
+                    continue;
+                if (refuseLive && placed && IsLive(def, anchor))
                     continue;
                 // ⚠ Pass applyReset:false for the crash trigger; its reset restores the healthy
                 // panels and hides the wreck. Re-posing IS the reset, so it clears the invalidation

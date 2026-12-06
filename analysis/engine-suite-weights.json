@@ -51,6 +51,7 @@
     "anim-node-prerequisite-minimum": 9.89,
     "anim-reset-time": 0.005,
     "anim-template-copy-removed": 0.004,
+    "anim-wake-running": 0.003,
     "anim-zeppelin-ladder-facing": 9.01,
     "audio-buses": 0.251,
     "audio-levels-launch": 0.029,

@@ -60,6 +60,9 @@ internal static class CampaignLaunchHookSuites
     private const float CadenceToleranceS = 0.15f;
     private const float CadenceLimitS = 115f;
 
+    // launch_warhawk's ride from its start to CALLBACK 801, measured by this suite's own run.
+    private const float HookRideS = 4.97f;
+
     // The script wakes OBJECTIVE38 at 120.1 s and OBJECTIVE26 at 240.0 s. The stop limit covers
     // one whole crane cycle and the next one's exit check.
     private const float LoadingS = 55f;
@@ -118,7 +121,8 @@ internal static class CampaignLaunchHookSuites
         + "autogyro chain, as OBJECTIVE3 does) and OBJECTIVE65 (the Warhawk chain, as OBJECTIVE6 "
         + "does) together: the three autogyros launch 12.0 and 12.3 s apart, the Warhawk chain "
         + "holds behind OBJECTIVE106 until the gyro chain's last nap runs out, then the Warhawks "
-        + "follow at 12.3 s and finally 4.8 and 7.5 s, and the seven wakes put all six in the air; "
+        + "follow at 12.3 s and finally 4.8 and 7.5 s, and the seven wakes put all six in the air, "
+        + "the fifth one hook ride after OBJECTIVE73 since OBJECTIVE74's wake onto the running hook is refused; "
         + "then the Pandora's crane, woken by OBJECTIVE38, cycles every 45 s, is still loading 55 s on, and stops on "
         + "OBJECTIVE26's pzep_stop_loading")]
     internal static void CampaignLaunchCadence(TestContext ctx)
@@ -246,6 +250,13 @@ internal static class CampaignLaunchHookSuites
         ctx.Same(3, gyros, $"each of the three autogyro wakes puts one bhatgyro in the air");
         ctx.Same(WarhawkCount, warhawks,
             $"the seven Warhawk wakes put all {WarhawkCount} bhatwarhawk blocks in the air");
+        // OBJECTIVE74 wakes the hook 4.8 s into OBJECTIVE73's ride and the start gate refuses it.
+        // The fifth Warhawk leaves on the first ride's callback, not on a restarted ride's.
+        string fifth = WarhawkFamily + "_5";
+        bool launched = inPlay.TryGetValue(fifth, out float fifthAt);
+        float afterWake = launched && woke.TryGetValue(73, out float wake73) ? fifthAt - wake73 : -1f;
+        ctx.Check(Math.Abs(afterWake - HookRideS) <= CadenceToleranceS,
+            $"'{fifth}' is in play {afterWake:0.000} s after OBJECTIVE73, one hook ride ({HookRideS:0.00} s), the second wake refused");
         ctx.Note($"{Chapter}/{Mission}: launches follow the script's nap sums, gyros then Warhawks in series");
         Loading(ctx, world, director, graph, report);
     }
@@ -497,6 +508,13 @@ internal static class CampaignLaunchHookSuites
             $"OBJECTIVE{FirstWarhawkObjective}'s WAKE_ANIM launches '{WarhawkFamily}_1' through the real graph, {first:0.00} s in");
         ctx.Same(1, InPlayCount(rigs, WarhawkFamily, WarhawkCount),
             $"…and exactly one Black Hat leaves the hook, not the whole family");
+
+        // The script's 12.3 s gap outlasts the ride, and a wake onto the running hook is refused.
+        for (float t = 0f; t < LaunchLimitS && world.Runtime.AnimStateOf(WarhawkAnim) == 2; t += StepDt)
+        {
+            director.Step(StepDt);
+            world.Runtime.Advance(StepDt);
+        }
 
         graph.Wake(SecondWarhawkObjective);
         float second = StepUntilLaunched(director, world, rigs, WarhawkFamily, 2);

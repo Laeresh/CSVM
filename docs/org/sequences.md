@@ -759,6 +759,27 @@ keyed on `(def, anchor)`, which is the pair the original deliberately leaves out
 more permissive across anchors and never stricter, so it can drop a call only when the callee is
 already live on that same anchor.
 
+### A mission trigger meets the same gate
+
+`WAKE_ANIM` reaches the gate first. The objective handler `FUN_00469af0` resolves the name at
+`+0x53c` through `FUN_00523820`, the optional node at `+0x540` through `FUN_00465e30`, and calls
+`FUN_004edda0(def, node, 0, 0, 0)`, a thunk to `FUN_004edc50`, whose first act is
+`FUN_004ed8c0(def, node)`. A refusal returns 0 there and `FUN_004edc50` returns 0 with nothing
+else done: no reset (the `RESET_STATE` step `FUN_004ed340` and the clock reset `FUN_004ed600` sit
+behind the acceptance), no position write and no network message (`FUN_005256e0`). The
+`landings.zrd` rows, the ladder and the start lists reach the same `FUN_004edda0`. So a wake onto a
+definition in state 2 or 6 leaves the running instance exactly as it was, its clock included.
+
+`AnimRuntime.PlayMissionTrigger` refuses the same way: a placed `(def, anchor)` with a live instance
+is skipped before its `RESET_STATE`, and the call reports it as not started. A placeless definition
+keeps its restart, because the original's equivalent is a template rooted outside the world, which
+takes the bit-set clone above, and CSVM holds one instance per anchor. The shipped case is CM19
+(C4/M04): `OBJECTIVE74` wakes `launch_warhawk` 4.8 s into `OBJECTIVE73`'s 11.93 s hook ride, and
+the refusal sends the fifth Warhawk off the first ride's `CALLBACK 801`, one ride (4.97 s) after
+`OBJECTIVE73`. `OBJECTIVE75`'s wake, 12.3 s after `OBJECTIVE73`, finds the ride ended and starts the
+sixth. The same mission's `launch_autogyro` and `launch_brigand` wakes stand 12.0 s or more apart,
+and every other definition the shipped scripts wake more than once runs out in the tick of its start.
+
 `WAIT_FOR_COMPLETION` (bit `0x10`) is checked at `004eba0e` against a cached instance pointer kept in
 the call table (`def+0x104`, stride `0x48`, cache at `entry+0x44`, written back after each start at
 `004eb55d` / `004eba04`): a non-null cache in state 2 or 6 yields without advancing, anything else
@@ -856,7 +877,7 @@ CSVM also gates the **start**. An `ON_STARTUP` definition at the bootstrap, a mi
 mission cutscene park out of band in `AnimRuntime`'s range-deferred queue. They start when a player
 enters the band, and from then the per-tick read pauses them whenever every player leaves it. A
 second call onto a parked definition is refused before its reset, as the original refuses one
-onto its waiting instance. A parked mission
+onto its waiting instance, and so is a mission trigger onto a running one. A parked mission
 trigger starts with the trigger's own conditions: inside the trigger depth (an `SI` script's
 duration holds its sequence) and with the owner its call already named. Of the shipped
 mission-trigger targets only CM18's `call_destroy_the_cargozep` (600 m) carries a band, and its

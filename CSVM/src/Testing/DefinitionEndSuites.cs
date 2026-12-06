@@ -6,9 +6,9 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>What a definition does when it ends, over constructed definitions on a bare stage. One
-/// suite times the RESET_STATE by RESET_TIME, the other removes the library copy a call placed.
-/// Decode: docs/org/sequences.md, "What a definition does when it ends".</summary>
+/// <summary>What a definition does when it ends, over constructed definitions on a bare stage. A
+/// refused wake leaves a running one to reach its end. Decode: docs/org/sequences.md,
+/// "What a definition does when it ends" and "The restart refusal".</summary>
 internal static class DefinitionEndSuites
 {
     private const float Tick = 1f / 60f;
@@ -207,6 +207,41 @@ internal static class DefinitionEndSuites
         {
             runtime.Free();
             sounds.Free();
+            stage.Free();
+        }
+    }
+
+    [Suite("anim-wake-running",
+        "a WAKE_ANIM onto a definition that is still running starts nothing, leaves its clock and pose "
+        + "where they stand and applies no RESET_STATE, as the original's start gate refuses it; once "
+        + "the definition has ended the next wake starts it again")]
+    internal static void WakeRunning(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "WakeRunningStage" };
+        var bulb = Lamp(stage, "lamp_ride");
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var def = LampDef("lamp_ride", -1f);
+            def.Sequences[0].Events[1].StartTime = 1f;
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { def }));
+            ctx.Same(1, runtime.PlayMissionTrigger("lamp_ride").Count, $"the first wake starts the definition");
+            Run(runtime, 0.5f);
+            float before = runtime.ClockOf("lamp_ride") ?? -1f;
+            ctx.Same(0, runtime.PlayMissionTrigger("lamp_ride").Count, $"a second wake while it runs starts nothing");
+            float after = runtime.ClockOf("lamp_ride") ?? -1f;
+            ctx.Check(before > 0.4f && after == before, $"and leaves its clock where it stood, {before:0.000} s -> {after:0.000} s");
+            ctx.Check(bulb.Visible, $"and applies no RESET_STATE, so the bulb stays on");
+            Run(runtime, 0.7f);
+            ctx.Check(runtime.ClockOf("lamp_ride") == null, $"the first run ends at its 1 s event, not 1 s after the refused wake");
+            ctx.Same(1, runtime.PlayMissionTrigger("lamp_ride").Count, $"a wake after the end starts it again");
+            ctx.Check(runtime.ClockOf("lamp_ride") is < 0.01f, $"from its start");
+        }
+        finally
+        {
+            runtime.Free();
             stage.Free();
         }
     }
