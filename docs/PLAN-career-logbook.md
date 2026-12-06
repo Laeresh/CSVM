@@ -4642,7 +4642,7 @@ board tests read the head's parts. Captures in `.scratchKeep/g81/`: `contracts-b
 `CareerContractsSpread.cs`, `CareerChartPage.cs`, `CareerSortieBriefing.cs`, `CareerBridgeContent.cs`,
 `OriginalLogbookTests.cs`, `CareerProseTests.cs`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4672,7 +4672,7 @@ second Use rockets and checks the rocket wait back at x1. No capture: the look i
 `CSVM.Tests/FlightOrdersTests.cs`, `docs/career-mode.md` ("Wingman orders"), `docs/architecture/Flight.md`,
 `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4714,7 +4714,7 @@ log with the new timing line shows where the 3 s goes. Captures: `.scratchKeep\g
 late-opened list's whole countdown), `CSVM.Tests/CareerRelaunchTests.cs`, `docs/career-mode.md`,
 `docs/architecture/Flight.md`, `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4765,7 +4765,7 @@ moved to the new rolls. Files: `Session/Career/CareerTunes.cs`, `Session/Career/
 `UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerSalvageTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`,
 `docs/career-mode.md`, `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4798,7 +4798,7 @@ names one beforehand, so it does not count (orchestrator default, open to the us
 pirate gang: three terms after). Files: `Heat.cs`, `CareerContractsContent.cs`, `CareerContractsPage.cs`,
 `CareerContractsSpread.cs`, `CareerHeatTests.cs`, `OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4837,7 +4837,7 @@ unchanged. Captures: `.scratchKeep\g86\crew-before.png`, `.scratchKeep\g86\crew-
 `CSVM.Tests/CareerEventSortieTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/career-mode.md`,
 `docs/architecture/Session.md`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4891,7 +4891,7 @@ each stage. Captures in `.scratchKeep\g87\`: `bug-c2-falling-before.png` and `bu
 `CSVM.Tests/CareerBombTests.cs`, `data/ordnance_models/`, `scripts/MakeVegetationModel.ps1`,
 `docs/formats/weapons.md`, `docs/tooling.md`, `docs/architecture.md`, `docs/architecture/Flight.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4928,7 +4928,7 @@ for the Contracts spread. Captures: `.scratchKeep\g88\standing-before.png`,
 `UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/OriginalLogbookTests.cs`,
 `CSVM.Tests/CareerAlliancesTests.cs`, `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4957,7 +4957,7 @@ one more point. A click still only acts. Tests: `ThePadRule_OnContracts_AFocuses
 capture. Files: `CareerContractsSpread.cs`, `CareerLogbookPage.cs`, `OriginalLogbookTests.cs`,
 `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -4992,7 +4992,7 @@ chapter's chart or a wider chart).
   report) and `-after.png` (pins 1, 2 and 3 at the edges with their dashes);
   `briefing-recon-before.png`/`-after.png` (seed 63 on C3, unchanged).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -5035,7 +5035,7 @@ keep their own screens; Restart keeps the orders.
 - A `--debug-load` CLI capture holds at 0.30 until the probe's timeout, before this change as after
   it; the frames up to there are the screen.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -5089,7 +5089,7 @@ unchanged, and a smuggling run's marker keeps its ceiling. Every figure is a tun
 - Open: a sleeping plane shot at does not wake its net; a net is kept clear of the flight's start, not of the gang's hull when a
   recon drops from it.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -5137,7 +5137,7 @@ the bonus's words. Files: `ZvzBotObjective.cs`, `Opposition.cs`, `CareerBriefing
 `CareerSuites.cs`, `ZvzBotObjectiveTests.cs`, `CareerEscortTests.cs`, `docs/career-mode.md`,
 `docs/architecture/Flight.md`, `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
@@ -5174,7 +5174,7 @@ plaques; the test's longest case stays clear. Files: `CareerContractsSpread.cs`,
 `OriginalLogbookScreen.cs` (the pose), `CareerStoryFitSuites.cs`, `OriginalLogbookTests.cs`, `docs/architecture/UI.md`,
 `docs/org/menu-inventory.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the plan branch (Verification commit 27f6940e4) passed: units 10395/0, engine suites 585/0 with engine errors clean, goldens 13 hash-identical. The look and the feel at the controls are judged in E54's next run.
 
 **Original approach (kept for reference).**
 
