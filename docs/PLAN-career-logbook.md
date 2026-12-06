@@ -166,8 +166,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 87. ☐ The glidebomb's model, its fall and a target marker
 88. ☑ STANDING trimmed
 89. ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
-90. ☐ A pin on every recon checkpoint
-91. ☐ The loading and pause screens name the sortie
+90. ☑ A pin on every recon checkpoint
+91. ☑ The loading and pause screens name the sortie
 92. ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
 93. ☐ The client escort: the hull in danger, either win, "No gasbag lost"
 94. ☑ THE JOB's lines do not overlap
@@ -4940,7 +4940,28 @@ on the page after spending (on ACCEPT when the points run out).
 
 **Verify.** A logbook test of the pad's walk; the user on a pad.
 
-## G90 ☐ A pin on every recon checkpoint
+## G90 ☑ A pin on every recon checkpoint
+
+**Landed.** The missing pins were sites past the chapter sheet's chart: `TryProject` failed for them
+and `ComposePins` dropped the pin. Every kind does it, not only recon (the first sweep found C2's
+recon missing 9 objective pins over 12 seeds, C2's smuggling 18, C1B's patrol 19), so no framing of
+the window fixes it. An objective pin off the window is now held at the window's edge, as the start
+mark already was, and the route's dashes run to it (orchestrator default, open to the user: such a
+pin points the way rather than marking the place; placing it truly needs the sites kept on the
+chapter's chart or a wider chart).
+- `UI/Menu/Original/CareerSortieBriefing.cs`: `ComposePins` clamps an off-window pin to the window.
+- `UI/Menu/Original/CareerPoseAid.cs`: `--menu=career:briefing-recon-hollywood`, seed 2's recon moved
+  to C2, whose checkpoints all lie past Hollywood's chart (no `FirstOffer` seed briefs one).
+- Tests: the `career-briefing-pins` suite (every chapter, patrol, strike, recon and smuggling, seeds
+  1 to 12: each objective has as many pins as site groups, all inside the window);
+  `OriginalLogbookTests.AWaypointPastTheChartsWindow_IsPinnedAtItsEdge`.
+- Captures in `.scratchKeep/g90/`: `briefing-recon-hollywood-before.png` (pin 2 only, the user's
+  report) and `-after.png` (pins 1, 2 and 3 at the edges with their dashes);
+  `briefing-recon-before.png`/`-after.png` (seed 63 on C3, unchanged).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A recon briefing pins every checkpoint, numbered as its objective.
 
@@ -4953,7 +4974,37 @@ their sites.
 
 **Verify.** A logbook test that every recon checkpoint has a pin inside the window; a capture.
 
-## G91 ☐ The loading and pause screens name the sortie
+## G91 ☑ The loading and pause screens name the sortie
+
+**Landed.** A career sortie's loading and pause screens are the briefing's wide board: the strategic
+chart, the sortie sheet with its pins and title card, and the orders slip, composed by the same code
+the briefing draws with (`CareerSortieBriefing.Orders` over `CareerSortiePage.ComposeSheet` and the
+static `ComposeSlip`). The menu sortie composes it once at launch from the draft its host already
+holds, so the load screen adds no work while the world builds; a `--career-seed=` flight composes it
+from a scratch career's draft of the same contract. An air race, a Legends flight and a co-op guest
+keep their own screens; Restart keeps the orders.
+- Pause: the blackboard sheet's five strips stand under the slip, RESUME, RESTART and PREFERENCES
+  across and PHOTO MODE and QUIT under the last two (orchestrator default, open to the user), with
+  the walk, hit test, cursor and pointer of the pause dialog; the pointer maps through the wide fit.
+- Loading: the blackboard's propeller and lamp bar stand under the slip, centred in the document
+  column (orchestrator default, open to the user), on the Paper palette.
+- Files: `UI/Menu/Original/CareerSortieBriefing.cs` (`Orders`, `PauseStrips`, `ComposeSlip`,
+  `LoadPropellerAt`), `CareerSortiePage.cs` (`ComposeSheet`), `CareerSortieHost.cs`,
+  `OriginalPauseBoard.cs` (`Under`), `UI/Menu/MenuExit.cs` (`CareerSortieExit.Orders`),
+  `UI/Boards/AuthoredPointer.cs` (an authored width), `UI/Screens/LoadScreens.cs` (`Orders`,
+  `OrdersMotion`), `LoadBoard.cs`, `Launch/LaunchBoards.cs`, `SessionBoards.cs`
+  (`BuildCareerPauseBoard`), `Launcher.cs` (`CareerOrders`), `GameSession.cs`, `ProcessMenu.cs`.
+- Tests: the `career-sortie-orders` suite (a patrol's and a strike's board is wide and writes the
+  slip and pin 1; the five strips stand under the slip, each hit at its own plate, and walk as above).
+- Captures in `.scratchKeep/g91/`: `pause-patrol-before.png` and `load-patrol-before.png` (the FREE
+  FLIGHT blackboard); `pause-patrol-after.png`, `pause-strike-after.png`, `load-patrol-after.png`,
+  `load-strike-after.png` (seeds 179 and 108).
+- A `--debug-load` CLI capture holds at 0.30 until the probe's timeout, before this change as after
+  it; the frames up to there are the screen.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A career sortie's loading screen and pause screen show the mission type and its objectives
 instead of "free flight"; better, they reuse the campaign's map loading and pause screens with the

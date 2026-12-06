@@ -126,14 +126,16 @@ public sealed record CampaignMissionExit(
 /// session generates the sortie from the contract. The flight check's whole order rides
 /// <paramref name="Order"/>: per seat the gang plane and its loads, null for a launch without one.
 /// A co-op host's launch carries the door's wire in <paramref name="Net"/>. The wingman seat each joined guest takes
-/// rides <paramref name="GuestSeats"/> in join order (<c>CareerSorties.SeatGuests</c>), null for the seats in order.</summary>
+/// rides <paramref name="GuestSeats"/> in join order (<c>CareerSorties.SeatGuests</c>), null for the seats in order.
+/// The loading and pause screens show <paramref name="Orders"/>, the briefing's chart and orders slip (G91).</summary>
 public sealed record CareerSortieExit(
     CSVM.Session.Career.Contract Contract,
     int Wingmen,
     IReadOnlyList<MenuSeatChoice> Seats,
     CSVM.Session.Career.SortieOrder? Order = null,
     MenuNetLaunch? Net = null,
-    IReadOnlyList<int>? GuestSeats = null) : MenuExit;
+    IReadOnlyList<int>? GuestSeats = null,
+    CSVM.UI.Boards.ComposedBoard? Orders = null) : MenuExit;
 
 /// <summary>A Legends act's story mission launch (phase 6 B11): its <c>cm_sequence</c> position and the career seats
 /// (<c>CareerSorties.LegendsOf</c>). Then one <see cref="MenuSeatChoice"/> per joined human, seat 0 the captain's. A co-op

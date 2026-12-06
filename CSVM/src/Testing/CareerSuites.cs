@@ -352,6 +352,92 @@ internal static class CareerSuites
         });
     }
 
+    [Suite("career-briefing-pins",
+        "on every chapter, each patrol, strike, recon and smuggling run of a spread of seeds pins every objective inside the briefing "
+        + "chart's map window, a site past it at the window's edge (G90)")]
+    internal static void CareerBriefingPins(TestContext ctx)
+    {
+        var feature = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "pin-careers")));
+        feature.Start("Pins Gang");
+        var window = CSVM.UI.Menu.Original.CareerSortiePage.MapWindow;
+        foreach (string chapter in Worlds)
+        {
+            foreach (var job in new[] { JobType.Patrol, JobType.Strike, JobType.Recon, JobType.Smuggling })
+            {
+                int drafts = 0, missing = 0;
+                var lost = new List<string>();
+                for (ulong seed = 1; seed <= 12; seed++)
+                {
+                    var draft = CareerSortieDraft.Open(feature, ctx.Data, chapter, Job(job, seed, chapter));
+                    if (draft.Mission is not { } mission || draft.Window(window.Width / window.Height) is not { } band)
+                    {
+                        continue;
+                    }
+
+                    drafts++;
+                    var shown = new EscapeMap(string.Empty, new BriefingPoint(window.X, window.Y), new EscapeRect(0, 0, (int)window.Width, (int)window.Height), band.World);
+                    var pins = CSVM.UI.Menu.Original.CareerSortieBriefing.ComposePins(shown, new CSVM.UI.Menu.Original.BoardLayers(), mission);
+                    for (int i = 0; i < mission.Objectives.Count; i++)
+                    {
+                        int sites = CareerSortieDraft.PinGroups(mission, CareerSortieDraft.Sites(mission, mission.Objectives[i])).Count;
+                        var mine = pins.Where(p => p.Objective == i).ToList();
+                        if (mine.Count != sites || !mine.All(p => p.X >= shown.ScreenX0 && p.X <= shown.ScreenX1 && p.Y >= shown.ScreenY0 && p.Y <= shown.ScreenY1))
+                        {
+                            missing++;
+                            lost.Add($"seed {seed} objective {i + 1}: {mine.Count} of {sites} pin(s) at {string.Join(", ", mine.Select(p => $"({p.X:0},{p.Y:0})"))}");
+                        }
+                    }
+                }
+
+                ctx.Check(missing == 0, $"{chapter}'s {job}: {drafts} draft(s), {missing} objective pin(s) off the window {string.Join("; ", lost.Take(6))}");
+            }
+        }
+    }
+
+    [Suite("career-sortie-orders",
+        "a patrol's and a strike's loading and pause board is the briefing's wide chart, pins and orders slip, and the pause's five strips "
+        + "stand under the slip on the wide board, hit and walked as the pause dialog's (G91)")]
+    internal static void CareerSortieOrders(TestContext ctx)
+    {
+        var feature = new CareerFeature(() => new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "orders-careers")));
+        feature.Start("Orders Gang");
+        foreach (var job in new[] { JobType.Patrol, JobType.Strike })
+        {
+            var draft = CareerSortieDraft.Open(feature, ctx.Data, "C2", Job(job, 3, "C2"));
+            var orders = CSVM.UI.Menu.Original.CareerSortieBriefing.Orders(draft);
+            var lines = orders.Lines.Concat(orders.Overlays.SelectMany(p => p.Lines)).Select(l => l.Text).ToList();
+            ctx.Check(orders.AuthoredWidth == CSVM.Display.BoardFit.WideWidth, $"{job}: the orders board is wide ({orders.AuthoredWidth})");
+            ctx.Check(lines.Contains("SORTIE ORDERS") && lines.Contains("1"), $"{job}: the board writes the slip and pin 1: {string.Join(" | ", lines.Take(8))}");
+        }
+
+        if (CSVM.UI.Screens.PauseSheet.LoadOwnMode(ctx.Zrdr, ctx.Data.Messages, string.Empty) is not { } sheet)
+        {
+            ctx.Check(false, $"the own-mode pause sheet reads");
+            return;
+        }
+
+        var strips = CSVM.UI.Menu.Original.CareerSortieBriefing.PauseStrips(sheet.Strips);
+        var moved = sheet with { Strips = strips };
+        var doc = CSVM.UI.Menu.Original.CareerSortiePage.Document;
+        float slipFoot = CSVM.UI.Menu.Original.CareerSortieBriefing.Slip.Y + CSVM.UI.Menu.Original.CareerSortieBriefing.Slip.Height;
+        ctx.Check(strips.Count == 5 && strips.All(s => s is { } b && b.At.X >= doc.X && b.At.X + CSVM.UI.Screens.PauseScreens.StripWidth <= doc.X + doc.Width
+            && b.At.Y >= slipFoot && b.At.Y + CSVM.UI.Screens.PauseScreens.StripHeight <= CSVM.Display.BoardFit.AuthoredHeight),
+            $"the five strips stand under the slip in the document column: {string.Join(", ", strips.Select(s => s is { } b ? $"({b.At.X:0},{b.At.Y:0})" : "none"))}");
+        for (int row = 0; row < strips.Count; row++)
+        {
+            if (strips[row] is { } b)
+            {
+                int hit = CSVM.UI.Screens.PauseScreens.RowAt(moved, b.At.X + 10f, b.At.Y + 10f);
+                ctx.Check(hit == row, $"strip {row} is hit at its own plate ({hit})");
+            }
+        }
+
+        // RESUME(0) RESTART(2) PREFERENCES(3) across, PHOTO MODE(1) under RESTART, QUIT(4) under PREFERENCES.
+        ctx.Check(CSVM.UI.Screens.PauseScreens.Step(strips, 0, 1, 0) == 2 && CSVM.UI.Screens.PauseScreens.Step(strips, 2, 0, 1) == 1
+            && CSVM.UI.Screens.PauseScreens.Step(strips, 3, 0, 1) == 4 && CSVM.UI.Screens.PauseScreens.Step(strips, 1, 1, 0) == 4,
+            $"the strips walk RESUME to RESTART, down to PHOTO MODE, PREFERENCES down to QUIT, PHOTO MODE right to QUIT");
+    }
+
     [Suite("career-smuggling",
         "the --career-seed=399 smuggling run on C3 holds its whole patrol inert. Flown under the ceiling through every checkpoint in time it "
         + "wins with no alert and the full fee; on a second flight 4 s over the ceiling raises one alert, which releases the patrol on the "

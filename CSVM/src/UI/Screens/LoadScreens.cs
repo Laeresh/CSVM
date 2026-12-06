@@ -211,6 +211,33 @@ public static class LoadScreens
                 ? board
                 : Blackboard(Texts(missionType, subject, zrdr, messages, note), pumped);
 
+    /// <summary>A career sortie's board (G91): <paramref name="orders"/>, its chart and orders slip. The blackboard's propeller
+    /// stands at <paramref name="at"/>, its unlit lamp bar beside it as the blackboard spaces them. A pumped board
+    /// leaves the still propeller to <see cref="OrdersMotion"/>.</summary>
+    public static ComposedBoard Orders(ComposedBoard orders, (float X, float Y) at, bool pumped)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        var pictures = new List<BoardPicture>();
+        if (!pumped)
+        {
+            pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, Propeller[0]), at.X, at.Y));
+        }
+
+        pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ChalkBarArt), at.X + ChalkBarX - ChalkPropellerX, at.Y + ChalkBarY - ChalkPropellerY));
+        // Before the first turned page: from it on the view draws parts over the moving layer, which would hide the lit fill.
+        var overlays = new List<BoardPanel>(orders.Overlays);
+        int turned = overlays.FindIndex(p => p.Smooth);
+        overlays.Insert(turned < 0 ? overlays.Count : turned, new BoardPanel(Array.Empty<BoardFill>(), pictures, Array.Empty<BoardLine>()));
+        return new ComposedBoard(orders.Pictures, orders.Strokes, orders.Lines, orders.Plaques, orders.Notes, orders.Backdrop, orders.Fills, overlays)
+        {
+            AuthoredWidth = orders.AuthoredWidth,
+        };
+    }
+
+    /// <summary>The moving pieces of <see cref="Orders"/>'s board with its propeller at <paramref name="at"/>.</summary>
+    public static LoadMotion OrdersMotion((float X, float Y) at) =>
+        new(ChalkFillArt, at.X + ChalkBarX - ChalkPropellerX, at.Y + ChalkBarY - ChalkPropellerY, Propeller, at.X, at.Y, false);
+
     /// <summary>The two moving pieces of one launch's screen, found once because a build reports
     /// its steps ten times a second and a composition is not worth redoing per step.</summary>
     public static LoadMotion MotionFor(bool campaign, LoadSheet? sheet)
@@ -277,7 +304,10 @@ public static class LoadScreens
         };
         return new ComposedBoard(
             still.Pictures, still.Strokes, still.Lines, still.Plaques,
-            still.Notes, still.Backdrop, still.Fills, overlays);
+            still.Notes, still.Backdrop, still.Fills, overlays)
+        {
+            AuthoredWidth = still.AuthoredWidth,
+        };
     }
 
     /// <summary>The line a load screen held for the other machines writes. It is the original's
@@ -308,7 +338,10 @@ public static class LoadScreens
         };
         return new ComposedBoard(
             still.Pictures, still.Strokes, still.Lines, still.Plaques,
-            still.Notes, still.Backdrop, still.Fills, overlays);
+            still.Notes, still.Backdrop, still.Fills, overlays)
+        {
+            AuthoredWidth = still.AuthoredWidth,
+        };
     }
 
     /// <summary>The board with <paramref name="question"/> standing over it in the original's query
@@ -342,7 +375,10 @@ public static class LoadScreens
         }
         return new ComposedBoard(
             board.Pictures, board.Strokes, board.Lines, board.Plaques,
-            board.Notes, board.Backdrop, board.Fills, overlays);
+            board.Notes, board.Backdrop, board.Fills, overlays)
+        {
+            AuthoredWidth = board.AuthoredWidth,
+        };
     }
 
     /// <summary>Where the leave question's answer stands on the authored board, 0 for Yes and 1 for

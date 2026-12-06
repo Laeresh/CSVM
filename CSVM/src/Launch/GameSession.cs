@@ -140,6 +140,9 @@ public partial class GameSession : Node3D
     // Where an ended career sortie goes, routed by the Launcher. Null on a command-line launch,
     // which logs the ending and flies on.
     private readonly Action<SortieEnding>? _careerSortieEnded;
+
+    // A career sortie's chart and orders, which its pause screen stands its strips over (G91); null for any other flight.
+    private readonly UI.Boards.ComposedBoard? _careerOrders;
     // A finished lobby match's landing on Game Scores, routed by the Launcher. Null leaves the
     // ending to the in-flight board.
     private readonly Action? _versusLobbyLanding;
@@ -392,6 +395,7 @@ public partial class GameSession : Node3D
         _campaignMissionEnded = ctx.CampaignMissionEnded;
         _instantActionWrapup = ctx.InstantActionWrapup;
         _careerSortieEnded = ctx.CareerSortieEnded;
+        _careerOrders = ctx.CareerOrders;
         _versusLobbyLanding = ctx.VersusLobbyLanding;
         _music = ctx.Music;
     }
@@ -2320,6 +2324,7 @@ public partial class GameSession : Node3D
             Messages = _paths.Data.Messages,
             Rimage = _paths.Data.Rimage,
             DataRoot = _paths.DataRoot,
+            CareerOrders = _careerOrders,
         });
         var boards = _boards;
         if (_menuPads != null)

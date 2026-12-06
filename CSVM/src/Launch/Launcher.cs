@@ -157,6 +157,9 @@ public partial class Launcher : Node3D
     // The race is a Stunt Race session with no career director.
     private (Session.Career.CareerTunes Tunes, int Wingmen)? _careerRace;
 
+    // The menu career sortie's chart and orders, which its loading and pause screens show (G91); null on every other launch.
+    private UI.Boards.ComposedBoard? _careerOrders;
+
     // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
     // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
     // crash's, so the sortie flies again rather than ending as that failure. Any other menu launch clears it.
@@ -1215,6 +1218,7 @@ public partial class Launcher : Node3D
     internal void LaunchedFrom(MenuExit exit)
     {
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
+        _careerOrders = (exit as CareerSortieExit)?.Orders;
         _careerLaunch = null;
         _legendsFlown = false;
         _careerRace = null;
@@ -1520,7 +1524,7 @@ public partial class Launcher : Node3D
     {
         // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
         HideLoadScreen();
-        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing);
+        var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing, CareerOrders());
         _loadLayer = new CanvasLayer { Name = "load_board", Layer = Display.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
@@ -1696,6 +1700,7 @@ public partial class Launcher : Node3D
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
             CareerSortieEnded = _menuDriven ? EndCareerSortie : null,
+            CareerOrders = CareerOrders(),
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
@@ -2389,6 +2394,28 @@ public partial class Launcher : Node3D
         BeginLaunch();
     }
 
+    // The career sortie's chart and orders for the launch being built (G91), null for any other flight. A menu sortie brings
+    // its own; a --career-seed flight has no career, so a scratch gang's draft of the same contract stands in.
+    private UI.Boards.ComposedBoard? CareerOrders()
+    {
+        if (!_spec.World.Career || _spec.World.Legends != null)
+        {
+            return null;
+        }
+
+        if (_careerOrders != null || _spec.World.CareerSeed == null
+            || Session.Career.CareerSorties.ContractFor(_spec) is not { } flown || flown.Contract.Job == Session.Career.JobType.AirRace)
+        {
+            return _careerOrders;
+        }
+
+        var scratch = new CareerFeature(ProcessMenu.ScratchCareers(), () => Flight.Weapons.StockLoadouts.Load(), () => 1,
+            () => Session.Career.CareerNations.Load(), () => Session.Career.CareerWeather.Load(), names: () => Session.Career.AceNames.Load());
+        scratch.Start("Seed Gang");
+        _careerOrders = UI.Menu.Original.CareerSortieBriefing.Orders(UI.Campaign.CareerSortieDraft.Open(scratch, _paths.Data, flown: flown.Contract));
+        return _careerOrders;
+    }
+
     // The menu's career feature, which keeps the open career across a flight.
     private CareerFeature? OpenCareer() =>
         _menu.Host is { } host && host.Features.TryGet<CareerFeature>(out var career) ? career : null;
@@ -2720,6 +2747,10 @@ public sealed record LauncherContext
     /// <see cref="Session.Career.SortieResult"/>: the Launcher frees the session and shows the menu.
     /// Null when this process was not launched into the menu, where the ending is logged.</summary>
     public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
+
+    /// <summary>A career sortie's chart and orders as its briefing composes them, which its pause screen stands over (G91).
+    /// Null for every other flight, and for an air race, which keeps the race's screens.</summary>
+    public UI.Boards.ComposedBoard? CareerOrders { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a
     /// frame later, as <see cref="ExitSession"/> does. Null outside a lobby flight whose host lands

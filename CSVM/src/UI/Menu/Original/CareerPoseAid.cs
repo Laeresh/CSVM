@@ -37,6 +37,9 @@ internal sealed class CareerPoseAid
     // The --career-seed= whose first offer is a C3 recon over two checkpoints (CareerSuites' ReconSeed).
     private const ulong ReconSeed = 63;
 
+    // A recon's seed on C2 whose checkpoints lie past the Hollywood sheet's chart, which pins them at the window's edge (G90).
+    private const ulong HollywoodReconSeed = 2;
+
     // The --career-seed= whose first offer is a C3 smuggling run over three checkpoints (CareerSuites' SmuggleSeed).
     private const ulong SmuggleSeed = 399;
 
@@ -310,6 +313,9 @@ internal sealed class CareerPoseAid
             case "briefing-recon":
             case "debrief-recon":
                 PoseSites(state, ReconSeed, debrief: page == "debrief-recon");
+                break;
+            case "briefing-recon-hollywood":
+                PoseSites(state, ReconSeed, debrief: false, (HollywoodReconSeed, "C2"));
                 break;
             case "briefing-smuggling":
             case "debrief-smuggling":
@@ -623,11 +629,12 @@ internal sealed class CareerPoseAid
 
     // The sites, waypoints, recon, smuggling and rival nation aids: the board's first offer taken as seed's C3 sortie, the one its career- suite
     // flies. Its debrief has the first site, waypoint or checkpoint met and the rest missed, so each pin takes its own stamp.
-    private void PoseSites(CareerState state, ulong seed, bool debrief)
+    private void PoseSites(CareerState state, ulong seed, bool debrief, (ulong Seed, string Chapter)? moved = null)
     {
         FillSeats(state);
         var taken = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         var contract = ContractBoard.FirstOffer(seed) with { Id = taken.Id };
+        contract = moved is { } m ? contract with { Seed = m.Seed, Chapter = m.Chapter } : contract;
         state.Jobs.ActiveContract = contract;
         var draft = CareerSortieDraft.Open(_career, _host.Data);
         _router.OpenSortie(draft);

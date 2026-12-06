@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.UI.Screens;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
 
 namespace CSVM.UI.Menu.Original;
@@ -66,6 +67,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     {
     }
 
+    /// <summary>Where a career sortie's loading screen stands its propeller, the lamp bar beside it, under the slip (G91).
+    /// TUNE: the pair centred in the document column at the blackboard's own height.</summary>
+    internal static (float X, float Y) LoadPropellerAt => (Document.X + 74f, 549f);
+
     /// <summary>The orders slip's body in the document column.</summary>
     internal static (float X, float Y, float Width, float Height) Slip { get; } = (Document.X + 5f, Document.Y + 5f, 392f, 467f);
 
@@ -110,10 +115,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         {
             foreach (var (x, z, count) in CareerSortieDraft.PinGroups(mission, CareerSortieDraft.Sites(mission, mission.Objectives[i])))
             {
-                if (window.TryProject(x, z, out var at))
-                {
-                    objectives.Add((i, at, count));
-                }
+                // Many sites lie past the chapter sheet's chart (G90), so a pin off the window is held at its edge, as the start is.
+                _ = window.TryProject(x, z, out var at);
+                objectives.Add((i, new BriefingPoint(Math.Clamp(at.X, window.ScreenX0 + (Clear / 2f), window.ScreenX1 - (Clear / 2f)),
+                    Math.Clamp(at.Y, window.ScreenY0 + (Clear / 2f), window.ScreenY1 - (Clear / 2f))), count));
             }
         }
 
@@ -246,6 +251,109 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         return terms;
     }
 
+    /// <summary>The briefing's chart and orders slip over the strategic chart, with no rail and no plaques. A career sortie's
+    /// loading and pause screens show it (G91), the pause's strips under the slip (<see cref="PauseStrips"/>).</summary>
+    internal static ComposedBoard Orders(CareerSortieDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        var layers = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        if (draft.Career.Current is { } state)
+        {
+            CareerChartPage.Sheets.Compose(layers, draft.Career.Nations, state.Voyage.Moored, null);
+        }
+
+        var sheet = ComposeSheet(draft.Window(MapWindow.Width / MapWindow.Height), draft.ChartName, 1f, (window, on) =>
+        {
+            if (draft.Story is { } story)
+            {
+                ComposeStory(window, on, story);
+            }
+            else if (draft.Mission is { } mission)
+            {
+                ComposePins(window, on, mission);
+            }
+        });
+        var slip = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        ComposeSlip(draft, slip);
+        sheet.AddPage(slip, 0f);
+        layers.AddPage(sheet, 0f);
+        return new ComposedBoard(layers.Pictures, layers.Strokes, layers.Lines, layers.Plaques, layers.Notes,
+            backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays)
+        {
+            AuthoredWidth = layers.AuthoredWidth,
+        };
+    }
+
+    /// <summary><paramref name="strips"/> moved under the orders slip, where the briefing's plaques stand. RESUME, RESTART and
+    /// PREFERENCES run across, PHOTO MODE and QUIT under the last two, as the pause dialog stands them.</summary>
+    internal static IReadOnlyList<EscapeButton?> PauseStrips(IReadOnlyList<EscapeButton?> strips)
+    {
+        ArgumentNullException.ThrowIfNull(strips);
+        // Walk order is the sheet's: RESUME, PHOTO MODE, RESTART, PREFERENCES, QUIT (PauseScreens' rows).
+        var cells = new[] { (0, 0), (1, 1), (1, 0), (2, 0), (2, 1) };
+        float left = Document.X + ((Document.Width - (3f * PauseScreens.StripWidth)) / 2f), top = Slip.Y + Slip.Height + 8f;
+        return strips.Select((s, i) => s is { } strip && i < cells.Length
+            ? strip with { At = new BriefingPoint(left + (cells[i].Item1 * PauseScreens.StripWidth), top + (cells[i].Item2 * (PauseScreens.StripHeight + 2f))) }
+            : s).ToList();
+    }
+
+    /// <summary><paramref name="draft"/>'s orders slip: its head, the job and the briefing's text. The revealed bonuses, the
+    /// known threats and the bought terms stack up from its foot. The text takes the room left and shrinks to fit it.</summary>
+    internal static void ComposeSlip(CareerSortieDraft draft, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (draft.Story is { } story)
+        {
+            ComposeStorySlip(draft, story, layers);
+            return;
+        }
+
+        if ((draft.Contract ?? draft.State.Jobs.ActiveContract) is not { } job)
+        {
+            return;
+        }
+
+        var slip = Card(SlipTilt, Slip.X + (Slip.Width / 2f), Slip.Y + (Slip.Height / 2f));
+        slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
+        float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
+        Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
+        // THE JOB's head, so a raid met on the way heads AMBUSH here as on CONTRACTS.
+        CareerContractsSpread.ComposeHead(slip, CareerContractsContent.JobHead(draft.State, job, draft.Career.Weather), x, Slip.Y + 34f, width, DetailSize, Ink);
+
+        float text = Slip.Y + 54f;
+        // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.
+        var (employer, target) = draft.Sides;
+        target ??= job.Job == JobType.Defence ? "raiders under no flag" : null;
+        foreach (string side in new[] { employer is null ? null : "Employer: " + employer, target is null ? null : "Target: " + target }.OfType<string>())
+        {
+            Write(slip, side, x, text, width, DetailSize, bold: false);
+            text += Pitch;
+        }
+
+        text += employer is null && target is null ? 0f : Gap;
+
+        var sections = Sections(draft, job);
+        float top = Slip.Y + Slip.Height - 12f - sections.Sum(s => Gap + Pitch + (s.Lines.Count * Pitch));
+        // ponytail: a briefing longer than the room shrinks; phase 6's original briefings may want the slip's further sheets.
+        slip.Lines.Add(new BoardLine(string.Join("\n", draft.Briefing), x, text, width, DetailSize, BoardInk.Row, Colour: Ink)
+        {
+            Height = top - Gap - text,
+        });
+        foreach (var (heading, lines) in sections)
+        {
+            top += Gap;
+            Write(slip, heading, x, top, width, DetailSize, bold: true);
+            top += Pitch;
+            foreach (string line in lines)
+            {
+                Write(slip, line, x, top, width, DetailSize, bold: false);
+                top += Pitch;
+            }
+        }
+
+        layers.AddPage(slip, 0f);
+    }
+
     /// <summary>The sortie's pins (<see cref="ComposePins"/>), or a Legends mission's original briefing as its reveal stands.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
@@ -295,60 +403,13 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         return null;
     }
 
-    /// <summary>The orders slip: its head, the job and the briefing's text. The revealed bonuses, the known threats and the
-    /// bought terms stack up from its foot. The text takes the room left and shrinks to fit it.</summary>
+    /// <summary>The orders slip (<see cref="ComposeSlip"/>).</summary>
     protected override void ComposeDocument(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
-        if (Router.Draft is { Story: { } story } legends)
+        if (Router.Draft is { } draft)
         {
-            ComposeStorySlip(legends, story, layers);
-            return;
+            ComposeSlip(draft, layers);
         }
-
-        if (Router.Draft is not { } draft || draft.State.Jobs.ActiveContract is not { } job)
-        {
-            return;
-        }
-
-        var slip = Card(SlipTilt, Slip.X + (Slip.Width / 2f), Slip.Y + (Slip.Height / 2f));
-        slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
-        float x = Slip.X + Inset, width = Slip.Width - (2f * Inset);
-        Write(slip, "SORTIE ORDERS", x, Slip.Y + 12f, width, RowSize, bold: true);
-        // THE JOB's head, so a raid met on the way heads AMBUSH here as on CONTRACTS.
-        CareerContractsSpread.ComposeHead(slip, CareerContractsContent.JobHead(draft.State, job, Career.Weather), x, Slip.Y + 34f, width, DetailSize, Ink);
-
-        float text = Slip.Y + 54f;
-        // Raiders that fly no faction's flag still name the defence's target, as CONTRACTS' raid lines do.
-        var (employer, target) = draft.Sides;
-        target ??= job.Job == JobType.Defence ? "raiders under no flag" : null;
-        foreach (string side in new[] { employer is null ? null : "Employer: " + employer, target is null ? null : "Target: " + target }.OfType<string>())
-        {
-            Write(slip, side, x, text, width, DetailSize, bold: false);
-            text += Pitch;
-        }
-
-        text += employer is null && target is null ? 0f : Gap;
-
-        var sections = Sections(draft, job);
-        float top = Slip.Y + Slip.Height - 12f - sections.Sum(s => Gap + Pitch + (s.Lines.Count * Pitch));
-        // ponytail: a briefing longer than the room shrinks; phase 6's original briefings may want the slip's further sheets.
-        slip.Lines.Add(new BoardLine(string.Join("\n", draft.Briefing), x, text, width, DetailSize, BoardInk.Row, Colour: Ink)
-        {
-            Height = top - Gap - text,
-        });
-        foreach (var (heading, lines) in sections)
-        {
-            top += Gap;
-            Write(slip, heading, x, top, width, DetailSize, bold: true);
-            top += Pitch;
-            foreach (string line in lines)
-            {
-                Write(slip, line, x, top, width, DetailSize, bold: false);
-                top += Pitch;
-            }
-        }
-
-        layers.AddPage(slip, 0f);
     }
 
     /// <summary>The two plaques.</summary>
@@ -445,7 +506,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     private static string Number(int objective) => (objective + 1).ToString(CultureInfo.InvariantCulture);
 
     // The story's slip: its head and the mission's long name, then the original's objectives note and the career's terms.
-    private void ComposeStorySlip(CareerSortieDraft draft, LegendsBriefing story, BoardLayers layers)
+    private static void ComposeStorySlip(CareerSortieDraft draft, LegendsBriefing story, BoardLayers layers)
     {
         var slip = Card(SlipTilt, Slip.X + (Slip.Width / 2f), Slip.Y + (Slip.Height / 2f));
         slip.Pictures.Add(Picture("orders_slip", Slip.X - SlipMargin, Slip.Y - SlipMargin, 408f, 483f));
@@ -475,10 +536,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     // The slip's sections. The objectives are the sortie's, numbered as their pins, then the bonuses the radio revealed. The
     // threats are the revealed ambush or double-cross, the weather and the night. The terms are those bought with points.
     // An empty objectives or terms section is left out, the threats read None.
-    private List<(string Heading, List<string> Lines)> Sections(CareerSortieDraft draft, Contract job)
+    private static List<(string Heading, List<string> Lines)> Sections(CareerSortieDraft draft, Contract job)
     {
         var state = draft.State;
-        var weather = Career.Weather;
+        var weather = draft.Career.Weather;
         var revealed = CareerContractsContent.Revealed(state, job, weather);
         const string Bonus = "Bonus: ";
         var objectives = (draft.Mission?.Objectives ?? Array.Empty<MissionObjective>())

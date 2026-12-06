@@ -308,7 +308,7 @@ internal sealed class SessionBoards
         if (sheetInputs.Campaign is not { } campaign)
         {
             return BuildMultiplayerPauseBoard(sheetInputs) ?? BuildInstantActionPauseBoard(sheetInputs)
-                ?? BuildOwnModePauseBoard();
+                ?? BuildCareerPauseBoard() ?? BuildOwnModePauseBoard();
         }
 
         var (chapterNumber, missionNumber) = campaign.Address;
@@ -351,6 +351,21 @@ internal sealed class SessionBoards
         Log.Info("ui", $"pause: {spec.World.Chapter} Dogfight draws {sheet.State.Key}");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
+    }
+
+    // A career sortie: the blackboard's strips under the orders slip of its own chart and orders (G91). It needs no readout.
+    private OriginalPauseBoard? BuildCareerPauseBoard()
+    {
+        if (_in.CareerOrders is not { } orders || PauseSheet.LoadOwnMode(_in.Zrdr, _in.Messages, string.Empty) is not { } sheet)
+        {
+            return null;
+        }
+
+        Log.Info("ui", $"pause: {_in.Spec.World.Chapter} career sortie draws its chart and orders");
+        var board = OriginalPauseBoard.Build(
+            _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet with { Strips = CareerSortieBriefing.PauseStrips(sheet.Strips) }, () => PauseReadout.Empty);
+        board.Under = orders;
+        return board;
     }
 
     // A mode of ours, or a sortie whose own dialog did not read: the bare blackboard headed as the
@@ -628,6 +643,8 @@ internal sealed class SessionBoards
         public Func<IReadOnlyList<Node3D>> LockCandidates = null!;
         public ZrdrSet Zrdr = ZrdrSet.None;
         public string DataRoot = "";
+        // A career sortie's chart and orders, which its pause screen stands over (G91); null for any other flight.
+        public UI.Boards.ComposedBoard? CareerOrders;
         public Messages Messages = new();
         // The rimage art the Original pause and race sheets draw.
         public TextureSet Rimage = TextureSet.Empty;

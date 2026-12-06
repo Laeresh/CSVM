@@ -92,10 +92,19 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     /// original's chart sheet for the mission at <paramref name="missionSeq"/>, the spec's own
     /// position by default. Everything else takes its blackboard (docs/org/loading-screen.md).
     /// <paramref name="teamedLobby"/> picks a Dogfight's team dialog, and a door's
-    /// <paramref name="briefingKey"/> names that dialog outright.</summary>
+    /// <paramref name="briefingKey"/> names that dialog outright. A career sortie's <paramref name="orders"/> stand in for
+    /// the blackboard (G91).</summary>
     public UI.Screens.LoadBoard LoadScreen(
-        bool campaign, string? missionType, int? missionSeq, bool teamedLobby, string? briefingKey = null)
+        bool campaign, string? missionType, int? missionSeq, bool teamedLobby, string? briefingKey = null, UI.Boards.ComposedBoard? orders = null)
     {
+        if (!campaign && orders != null)
+        {
+            var sortie = UI.Screens.LoadBoard.Build(paths.DataRoot, paths.Data.Rimage, paths.Data.Zrdr, paths.Data.Messages, false, string.Empty, null,
+                orders: (orders, CareerSortieBriefing.LoadPropellerAt));
+            sortie.CaptureDir = spec.Labs.DebugLoad ?? string.Empty;
+            return sortie;
+        }
+
         // The blackboard writes its dialog's own texts, and takes this heading only when no dialog
         // describes the flight. The chart sheet writes no words of ours at all.
         string subject = campaign ? string.Empty : LaunchSubject().ToUpperInvariant();

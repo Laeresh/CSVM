@@ -445,9 +445,11 @@ internal sealed class CareerSortieHost
 
         var seats = GuestSeats(order);
         (GuestResult, DebriefWord) = (null, null);
+        // An air race keeps the race's screens (G91).
+        var orders = order.Contract?.Job == JobType.AirRace ? null : CareerSortieBriefing.Orders(_sortie);
         return _net() is { IsCoopHost: true, Released: false } door
-            ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats)
-            : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order);
+            ? new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, door.BuildLaunch(), seats, orders)
+            : new CareerSortieExit(order.Contract!, order.Wingmen, new[] { seat }, order, Orders: orders);
     }
 
     /// <summary>Why a Legends draft's LAUNCH is greyed: no order, or the joined guests left without a spare (<see

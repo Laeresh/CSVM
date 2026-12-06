@@ -3237,6 +3237,26 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void AWaypointPastTheChartsWindow_IsPinnedAtItsEdge()
+    {
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var objectives = new[] { new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 0), new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 1) };
+        var mission = Sortie(JobType.Recon) with
+        {
+            PlayerStart = new Godot.Vector3(-3000f, 0f, 2000f),
+            Waypoints = new[] { new Godot.Vector3(-1000f, 100f, -500f), new Godot.Vector3(9000f, 100f, -1500f) },
+            Objectives = objectives,
+        };
+
+        var pins = CareerSortieBriefing.ComposePins(map, new BoardLayers(), mission);
+
+        Assert.Equal(new[] { 0, 1 }, pins.Select(p => p.Objective));
+        var far = pins.Single(p => p.Objective == 1);
+        Assert.InRange(far.X, map.ScreenX1 - 40f, map.ScreenX1);
+        Assert.InRange(far.Y, map.ScreenY0, map.ScreenY1);
+    }
+
+    [Fact]
     public void TheContractsAid_MoorsAtAnyPortOfTheTable_AndOpensItsBoard()
     {
         foreach (string port in CareerPorts.All.Select(p => p.Id))
