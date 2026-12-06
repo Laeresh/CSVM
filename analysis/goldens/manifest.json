@@ -299,7 +299,7 @@
     {
       "name": "c1-spyglass-xr-sim",
       "frame": 60,
-      "hash": "fc9e7646344d0e6f945e1af4711220be",
+      "hash": "8e8cf1e68171902f6bec9bda9fcb0027",
       "exercises": "The spyglass on the stand-in headset, the head turned 70 degrees off a Fury ahead: one mono picture of it on a disc on the head ring, inside its arrow and label, in both eyes over C1; frame-sensitive 39.14 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6144,600,-6144", "--direction=-0.743,0,-0.669", "--view=nose", "--ai=player_fury", "--target=ai1_player_fury", "--hold=0,0,0,0.6", "--xr-sim=yaw=-70,eye=640x720,fov=70", "--det", "--mute"]

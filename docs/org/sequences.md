@@ -817,7 +817,12 @@ of `0xc`, the gate decides whether this instance steps on this tick at all:
   band falls through to the `0x8` test and the step.
 - Out of band, `def+0xa3` is loaded from the rotating byte `DAT_00727fd0`, which counts 1 to 10 and
   wraps, and the callback returns (`004ecdbe`-`004ecdf3`). An out-of-band instance therefore
-  rechecks after 1 to 10 ticks, staggered across instances.
+  rechecks after 1 to 10 ticks, staggered across instances. The byte is 0 in the image and only
+  this callback writes it, so the very first out-of-band read loads 0 and rechecks on the next tick.
+- The instance clock `+0xb0` is charged the frame delta at `004eceb4`, after the gate, so a held
+  instance's clock does not advance. The `OBJECT_MOTION` handler integrates only when the walk
+  steps its sequence (the paragraph "A stop ends the ballistic `OBJECT_MOTION` bodies" above), so
+  a held body holds too.
 
 Because the gate sits on every tick of a live instance, a definition that is in band and running
 **pauses again** when the player leaves the band, and resumes where it stopped on re-entry. A
@@ -835,11 +840,23 @@ install's 883 `EXECUTION_BY_RANGE` definitions (each authors `NAME` equal to
 subtree puts the node origin at the map corner; what `FUN_004cf200` returns for such a node is not
 decoded.
 
-CSVM gates the **start** only. An `ON_STARTUP` definition at the bootstrap, a mission trigger
+CSVM reads the band per tick in `AnimRuntime.GateByBand`, once per advance before motions
+integrate. A live ranged instance out of band is skipped by the instance walk and its motions are
+not ticked, so its clock, its timed events and its `OBJECT_MOTION` bodies hold where they stand.
+Out of band it loads the skip count from a runtime-wide counter that starts at 0 and then counts
+1 to 10, as `DAT_00727fd0` does, so a held instance rechecks after 1 to 11 ticks. The original
+measures to the local aircraft alone (`DAT_009fd184`, written by `FUN_004e7020` only for
+`DAT_0071c298`); CSVM measures to the nearest human, so every end of a co-op session holds shared
+motion such as C1's hauler alike. Each end reads its own copy of the human field; a pause raises
+no code and starts nothing, so it needs no host verdict. With no player present the original
+holds every ranged definition (`004ecf9d`); CSVM measures from the camera.
+
+CSVM also gates the **start**. An `ON_STARTUP` definition at the bootstrap, a mission trigger
 (`WAKE_ANIM`, a `landings.zrd` row, the ladder and mooring calls) and a call onto a range-gated
 mission cutscene park out of band in `AnimRuntime`'s range-deferred queue. They start when a player
-enters the band and then run to their end at any distance. A second call onto a parked definition
-is refused before its reset, as the original refuses one onto its waiting instance. A parked mission
+enters the band, and from then the per-tick read pauses them whenever every player leaves it. A
+second call onto a parked definition is refused before its reset, as the original refuses one
+onto its waiting instance. A parked mission
 trigger starts with the trigger's own conditions: inside the trigger depth (an `SI` script's
 duration holds its sequence) and with the owner its call already named. Of the shipped
 mission-trigger targets only CM18's `call_destroy_the_cargozep` (600 m) carries a band, and its
@@ -1313,7 +1330,8 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 | **A 256-dispatch-per-tick guard** | Bounds a zero-length sequence within one tick; the remainder defers to the next. The original has no such cap |
 | **A reader `DAMAGE_SEQUENCE` occupies a slot**, where the original keeps it out of the array | `AnimDefs.cs` appends it to `Def.Sequences` so `ApplyDamageStages` can find it by name, which gives it an index the original's standalone `anim+0xd4` record never has. Nothing calls it, and an insertion cannot invert the order of the sequences around it, so the same-tick rule is unaffected |
 | **A start from outside the tick's walk fires its t=0 events at once**, where the original waits for the next dispatcher pass | The bootstrap, a mission or range trigger and a death burst read state that exists only inside the bracket that opened them, and a settled pose is what the build hands on. A call the walk itself dispatched does take the original's order: it is queued and stepped when the walk ends |
-| **`EXECUTION_BY_RANGE` gates the start, not every tick** | See "The band gate". A running ranged definition does not pause when the player leaves its band; the per-tick pause would touch every ambient ranged definition and is a separate change |
+| **An out-of-band `EXECUTION_BY_RANGE` start is parked or runs its t=0 burst** | See "The band gate". The original starts the instance and holds every step, its first included. CSVM parks the bootstrap, mission-trigger and range-gated cutscene starts until the band, and any other start fires its t=0 events at once (the row above). From its second step on, every instance is gated as the original's is |
+| **A band-held instance's lights, puffers and sounds keep running** | The pause holds its sequences, its clock and its motions. Light ramps, emitters and sounds tick runtime-wide, and the tweens were not decoded against the walk |
 | **The u16 pass-counter wrap** at 65,536, not reproduced | Unreachable within a session, and `-1` already spells "infinite" |
 | **The 86,400 s instance-clock clamp** (`FUN_004ebfd0`), not reproduced | A session never reaches a day |
 | **`LIGHT_ANIMATION` ramps asynchronously** rather than one delta-tick per dispatch | Same picture only because the sequence is also held for the run time; the tick-by-tick advance is not reproduced |

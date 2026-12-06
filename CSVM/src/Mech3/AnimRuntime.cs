@@ -644,6 +644,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     private readonly List<Vector3I> _rangeCheckCells = new();
 
+    // The live instances, and their motion owners, that the EXECUTION_BY_RANGE band holds for this
+    // advance (GateByBand). Neither steps nor integrates until a player is back in the band.
+    private readonly HashSet<AnimInstance> _bandHeld = new();
+    private readonly HashSet<(AnimDefinition Def, Node3D? Anchor)> _bandHeldOwners = new();
+
     // Each deferred anchor's range origin in the anchor's own frame, measured once it is in the
     // tree. The world-space origin is a mesh-bounds walk over the anchor's subtree, and re-walking
     // 69 world subtrees on every cell crossing allocated tens of MB/s of finalizable Godot
@@ -684,6 +689,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     // Set while an Advance runs on a fresh sample; outside one, a gate asks the seam live.
     private bool _rangeSampled;
+
+    // The rotating byte an out-of-band instance loads its skip count from (DAT_00727fd0). It is 0
+    // at load, then counts 1 to 10 and wraps, so held instances recheck staggered.
+    private int _bandStagger;
+
+    // Cached so a held tick allocates no delegate.
+    private Func<(AnimDefinition Def, Node3D? Anchor), bool>? _notBandHeld;
 
     private Node3D _root = null!;
 
@@ -1605,9 +1617,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _elapsed += dt;
         _rangePasses.Clear();
         SampleRangePositions();
+        GateByBand();
         // Motions advance ONCE per frame, here, not from the sequence runners, which would
         // apply dt once per running sequence and run the train at 4× speed.
-        TickMotions(dt);
+        TickMotions(dt, _bandHeldOwners.Count == 0 ? null : _notBandHeld ??= NotBandHeld);
         // Before the emitters read their hosts, so a carried fire is fed this frame's hull pose.
         _templateStage.FollowSites();
         Emitters.Tick(dt);
@@ -2674,6 +2687,34 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _rangeOriginLocal[node] = node.GlobalTransform.AffineInverse() * origin;
         return origin;
     }
+
+    // The original's per-tick band read (docs/org/sequences.md, "The band gate"). A live ranged
+    // instance with every player out of its band neither steps nor moves this tick. It pauses
+    // where it stands and resumes there. Out of band it sits out 0 to 10 more ticks.
+    // Every end reads its own copy of the whole field; the pause raises no code and starts nothing.
+    private void GateByBand()
+    {
+        _bandHeld.Clear();
+        _bandHeldOwners.Clear();
+        foreach (var inst in _instances)
+        {
+            if (!inst.Def.ByRange || inst.Anchor is not { } anchor || !IsInstanceValid(anchor))
+                continue;
+            if (inst.BandSkip > 0)
+                inst.BandSkip--;
+            else if (inst.Def.InBand(NearestPlayerDistanceSquared(RangeOriginOf(anchor))))
+                continue;
+            else
+            {
+                inst.BandSkip = _bandStagger;
+                _bandStagger = _bandStagger >= 10 ? 1 : _bandStagger + 1;
+            }
+            _bandHeld.Add(inst);
+            _bandHeldOwners.Add((inst.Def, anchor));
+        }
+    }
+
+    private bool NotBandHeld((AnimDefinition Def, Node3D? Anchor) owner) => !_bandHeldOwners.Contains(owner);
 
     // Starts any deferred ambient EXECUTION_BY_RANGE def whose anchor the player has come
     // within range of. One-shot per (def, anchor): once started, the def runs exactly as an
@@ -4432,7 +4473,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             for (int i = _advancing.Count - 1; i >= 0; i--)
             {
                 var inst = _advancing[i];
-                if (!_live.Contains(inst) || owedStarts?.Contains(inst) == true)
+                if (!_live.Contains(inst) || owedStarts?.Contains(inst) == true || _bandHeld.Contains(inst))
                 {
                     continue;
                 }

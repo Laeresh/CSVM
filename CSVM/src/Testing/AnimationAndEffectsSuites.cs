@@ -1274,6 +1274,118 @@ internal static class AnimationAndEffectsSuites
         });
     }
 
+    // ---- EXECUTION_BY_RANGE is read every tick: a running definition pauses out of band ----------
+
+    // The original's per-instance callback reads the band before every step (docs/org/sequences.md,
+    // "The band gate"). A running ranged definition with every player out of the band holds its
+    // clock, its timed calls and its OBJECT_MOTION, and resumes where it stopped.
+    [Suite("anim-band-pause",
+        "a running EXECUTION_BY_RANGE definition pauses when the player leaves its band: its instance clock, its timed CALL_ANIMATION and its OBJECT_MOTION spin all hold for 3 s at 1000 m, then resume from where they stopped within the original's 1-to-10 tick recheck of the player's return; a ranged mission trigger woken out of band stays unstarted through the pause and starts on the return")]
+    internal static void BandPause(TestContext ctx)
+    {
+        const float Tick = 1f / 30f;
+        const string Running = "band_spin", Waiting = "band_waiting", Beat1 = "band_beat_1", Beat2 = "band_beat_2";
+        const float InsideM = 100f, FarM = 1000f, BandM = 300f, SpinRate = 1f;
+        var spinEvent = new AnimEvent
+        {
+            Kind = "ObjectMotion",
+            Data = new AnimData(new Dictionary<string, object?>
+            {
+                ["node"] = "bandspin",
+                ["xyz_rotation"] = new Dictionary<string, object?>
+                {
+                    ["initial"] = new Dictionary<string, object?> { ["x"] = 0f, ["y"] = 0f, ["z"] = SpinRate },
+                    ["delta"] = new Dictionary<string, object?> { ["x"] = 0f, ["y"] = 0f, ["z"] = 0f },
+                },
+            }),
+        };
+        var running = Ranged(OrderDef(Running,
+            spinEvent,
+            OrderEvent("CallAnimation", Beat1, "Sequence", 1f),
+            OrderEvent("CallAnimation", Beat2, "Sequence", 2f)), "bandprop");
+        var waiting = Ranged(OrderDef(Waiting, OrderEvent("StopAnimation", "band_nothing")), "bandwait");
+        var program = AnimProgram.FromDefinitions(new[]
+        {
+            running, waiting,
+            OrderDef(Beat1, OrderEvent("StopAnimation", "band_nothing")),
+            OrderDef(Beat2, OrderEvent("StopAnimation", "band_nothing")),
+        });
+        var stage = new Node3D { Name = "BandPauseStage" };
+        var prop = new Node3D { Name = "bandprop" };
+        var spin = new Node3D { Name = "bandspin" };
+        prop.AddChild(spin);
+        stage.AddChild(prop);
+        stage.AddChild(new Node3D { Name = "bandwait" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, program);
+            var field = new[] { Vector3.Right * InsideM };
+            runtime.PlayerPositions = () => field;
+            var started = new List<string>();
+            runtime.OnInstanceStarted = (def, _) => started.Add(def.AnimName ?? "");
+            float Angle() => spin.Transform.Basis.GetEuler().Z;
+            float Clock() => runtime.ClockOf(Running) ?? float.NaN;
+            void Run(float seconds)
+            {
+                for (int i = 0; i < Mathf.RoundToInt(seconds / Tick); i++)
+                {
+                    runtime.Advance(Tick);
+                }
+            }
+
+            ctx.Same(1, runtime.Play(Running).Count, $"'{Running}' starts on its anchor {InsideM:0} m from the player");
+            Run(1.5f);
+            float clockIn = Clock(), angleIn = Angle();
+            ctx.Check(clockIn > 1.4f && started.Contains(Beat1) && !started.Contains(Beat2) && Mathf.Abs(angleIn) > 1f,
+                $"CONTROL: in band it runs: clock {clockIn:0.000} s, its 1 s call made, its spin at {angleIn:0.00} rad");
+
+            // Out of band: the next tick's read holds it, and nothing of it moves for 3 s.
+            field[0] = Vector3.Right * FarM;
+            runtime.Advance(Tick);
+            float clockHeld = Clock(), angleHeld = Angle();
+            ctx.Same(0, runtime.PlayMissionTrigger(Waiting).Count, $"a ranged mission trigger woken at {FarM:0} m is parked, not started");
+            Run(3f);
+            ctx.Same(2, runtime.AnimStateOf(Running), $"'{Running}' is still live (running) at {FarM:0} m, outside its {BandM:0} m band");
+            ctx.Check(Clock() == clockHeld, $"its instance clock holds at {FarM:0} m ({clockHeld:0.000} -> {Clock():0.000} s over 3 s)");
+            ctx.Check(!started.Contains(Beat2), $"its 2 s CALL_ANIMATION is not made while it is paused");
+            ctx.Check(Angle() == angleHeld, $"its OBJECT_MOTION spin holds ({angleHeld:0.0000} -> {Angle():0.0000} rad)");
+            ctx.Same(0, runtime.AnimStateOf(Waiting), $"'{Waiting}' stays unstarted for 3 s at {FarM:0} m");
+
+            // Back in band: it resumes from the held clock within the recheck stagger.
+            field[0] = Vector3.Right * InsideM;
+            int ticks = 0;
+            while (ticks < 20 && Clock() == clockHeld)
+            {
+                runtime.Advance(Tick);
+                ticks++;
+            }
+            ctx.Check(ticks is >= 1 and <= 11, $"it resumes within 11 ticks of the player's return ({ticks})");
+            ctx.Check(Mathf.Abs(Clock() - (clockHeld + Tick)) < 1e-4f, $"…from the clock it held, one tick on ({clockHeld:0.000} -> {Clock():0.000} s)");
+            ctx.Check(runtime.AnimStateOf(Waiting) != 0, $"'{Waiting}' starts on the return ({runtime.AnimStateOf(Waiting)})");
+            Run(0.6f);
+            ctx.Check(started.Contains(Beat2) && Angle() != angleHeld,
+                $"its 2 s call is made and its spin moves again once its own clock reaches 2 s ({Clock():0.000} s, {Angle():0.00} rad)");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+
+        // The definition's NAME is its anchor node, and its band is 0 to BandM.
+        static AnimDefinition Ranged(AnimDefinition def, string anchor)
+        {
+            def.Name = anchor;
+            def.ByRange = true;
+            def.RangeMin = 0f;
+            def.RangeMax = BandM * BandM;
+            return def;
+        }
+    }
+
     // ---- CALL_ANIMATION: where the callee's first step lands in the tick -------------------------
 
     // The original's dispatcher walks a linked list of live animation records and re-reads the link

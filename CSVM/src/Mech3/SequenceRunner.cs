@@ -107,6 +107,11 @@ public sealed class AnimInstance
     /// rewinds only the sequence's own timers. Decode: docs/org/sequences.md.</summary>
     public float Clock { get; private set; }
 
+    /// <summary>Ticks this instance still sits out under its <c>EXECUTION_BY_RANGE</c> band before
+    /// the next distance read, the original's byte <c>def+0xa3</c>. Decode: docs/org/sequences.md,
+    /// "The band gate".</summary>
+    public int BandSkip { get; set; }
+
     /// <summary>How many CALL_SEQUENCEs this instance refused because the sequence had already
     /// been stopped. Four shipped definitions reach this (C1's `car_loop1_start`,
     /// `car_go_home_start`, `hauler1_start` and `truck1_start`: a lap loop re-reaches a call it
