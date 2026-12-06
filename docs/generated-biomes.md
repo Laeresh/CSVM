@@ -231,7 +231,7 @@ kept below the zenith.
   floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.
 - A rail line a mission can follow or strike: its course and grade (`GeneratedLines.Rail`), its creek and wash bridges,
   its sidings with place and heading (`Sidings`), and the viaduct and tunnel spans a later item builds.
-- A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains. Its board
+- A port flying the biome (`career_ports.json`): Barstow the desert, Waimea the islands, Amarillo the plains, Bluefield the ridge-and-valley. Its board
   offers only the biome's contracts, and every other port of its region adds one about every sixth offer. Its region is
   one of the existing `CareerRegion` names, the nearest on the map; its nation is the atlas polygon it stands in, a
   `Nation` faction of `career_factions.json` (appended, since the table's order is its draw order; a new row still moves pinned employer draws); its `dear`

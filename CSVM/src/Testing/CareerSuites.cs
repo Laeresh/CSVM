@@ -58,7 +58,7 @@ internal static class CareerSuites
 
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 598;
-    private const ulong DuelSeed = 129;
+    private const ulong DuelSeed = 284;
 
     // Threat 3 client defences on Hawaii near the mooring (five raiders then three) and far from it (six then two) (B16).
     private const ulong ClientSeed = 38;
@@ -768,7 +768,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-bounty-duel",
-        "a --career-seed= duel (seed 129) and bounty (seed 598) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
+        "a --career-seed= duel (seed 284) and bounty (seed 598) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
         + "the one a fresh career of the seed hunts, on the enemy team "
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "

@@ -18,6 +18,7 @@ public enum GoodsKind
     Grain,
     Cattle,
     Helium,
+    Coal,
 }
 
 /// <summary>What a captured prize is. Both carry crates; only a transport rolls the fitted-plane

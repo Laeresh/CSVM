@@ -16,7 +16,7 @@ public class CareerPirateEmployerTests
     // Every --career-seed= and career seed a suite, a pose aid or a unit test pins.
     private static readonly ulong[] PinnedSeeds =
     {
-        0, 1, 3, 7, 8, 9, 10, 15, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 360, 399, 598, 623, 656, 662, 1707, 2198, 7711, 7717,
+        0, 1, 3, 7, 8, 9, 10, 15, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 284, 360, 399, 598, 623, 656, 662, 1707, 2198, 7711, 7717,
         14136, 41414, 51234, 0xFAC7,
     };
 

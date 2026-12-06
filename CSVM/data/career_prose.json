@@ -150,6 +150,21 @@
         "the Colorado nation"
       ]
     },
+    "Confederation of Dixie": {
+      "epithets": [
+        "that cotton-and-coal confederacy",
+        "that moonshine-soaked gaggle of colonels",
+        "that mint-julep junta",
+        "that rebel-yelling pack of mine owners",
+        "that magnolia-scented den of grudges"
+      ],
+      "names": [
+        "the Confederation of Dixie",
+        "the Dixie Confederation",
+        "the Confederation",
+        "the Dixie nation"
+      ]
+    },
     "Empire State": {
       "epithets": [
         "that smokestack kingdom of Manhattan bankers",
@@ -1552,6 +1567,15 @@
         "along the dry bed of the Mojave River",
         "between the Calico Mountains and the town",
         "across the sun-baked flats of Barstow"
+      ]
+    },
+    "bluefield": {
+      "areas": [
+        "over the Pocahontas coalfield",
+        "above the rail yards of Bluefield",
+        "along the crest of East River Mountain",
+        "between the tipples of the Bluestone valley",
+        "across the wooded ridges south of Bluefield"
       ]
     },
     "catalina": {

@@ -150,7 +150,7 @@ public class CareerBountyDuelTests
     /// roster ace a fresh career of that seed would (B12).</summary>
     [Theory]
     [InlineData(598UL)]
-    [InlineData(129UL)]
+    [InlineData(284UL)]
     public void ThePinnedBountyAndDuel_HuntTheirTargetsRosterAce(ulong seed)
     {
         var contract = ContractBoard.FirstOffer(seed);

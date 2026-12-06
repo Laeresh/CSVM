@@ -283,7 +283,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave G, missions and the close
 
 18. ☐ Valley lanes, landmarks and sites
-19. ☐ The Bluefield port, and every career job flown
+19. ◐ The Bluefield port, and every career job flown
 20. ☐ Both machines measured, the recipe updated
 
 ## Dependency and parallelism notes
@@ -2094,26 +2094,63 @@ building top under the route, and half a hull past its ends, by at least that de
 this biome to its `LowHullSorties` list. #483 holds the open question of one clearance rule for every
 sortie.
 
-## G19 ☐ The Bluefield port, and every career job flown
+## G19 ◐ The Bluefield port, and every career job flown
 
-**Goal.** Bluefield is on the career's map and its board offers the biome's contracts; Coal is a trade
-good; every job the board offers flies over the biome.
+**Partly landed: Bluefield is a port and Coal a trade good; the per-job run over the finished world
+waits for F16, F17 and G18.**
+- **The port.** `career_ports.json` carries `bluefield` as its last row: world C2, biome `appalachia`,
+  region Manhattan, 37.27 N 81.22 W, no shipyard, lawful, place name "the Pocahontas coalfield"; Medicine
+  and Machine Parts dear, Coal and Liquor cheap.
+- **Coal.** `GoodsKind.Coal` is appended as value 9, base price 120, with its market text. It is dear at
+  Manhattan, so every cheap kind is some other port's dear kind.
+- **The nation.** The coordinate lies in the atlas polygon of the Confederation of Dixie, about 5 km
+  south of the Appalachian Territory's border, in the shipped atlas and in the unsimplified source. The
+  faction table had no row for it, so a Nation row is appended last, with the Empire State as its rival
+  and the four gangs listing it as an enemy.
+- **What the region gains.** A trip into the Manhattan region meets its ambush overland over a
+  ridge-and-valley world, and Manhattan's board adds a Bluefield offer after its own.
+- **The chart.** `CareerChartPage.TagAt` slides a crowded pin's tag along the row below, then above;
+  every other port's tag keeps its corner. `--menu=career:chart-<port id>` and
+  `--menu=career:market-goods-<port id>` are screenshot poses.
 
-**Evidence (confidence: lead-only).** Decision 14. Port rows, `GoodsKind` and nation rows are appended
-so saved indices stand; each `cheap` kind must be some other port's `dear`.
-<TODO: the atlas polygon Bluefield (37.27 N, 81.22 W) stands in; which existing port takes Coal as
-`dear`; whether the nation needs a new `Nation` row in `career_factions.json`>
+**What later items read.**
+- Bluefield's board offers every job C2 can fly: Patrol, Strike, Bounty, Duel, Client Defence, Zeppelin
+  Assault, Cargo Raid, Escort, Ground Defence, Recon and Smuggling. Each builds its world over this biome
+  and ends won in a probe that flies the waypoints and leaves past the map's edge.
+- A sortie far from the mooring builds no gang zeppelin, so it ends at the map's edge, up to about
+  4.8 km from the fight here.
+- Patrols still run on tile lanes that are not routed through the valleys, and strikes and ground
+  defences use generic sites; G18 routes and names them.
+- The new Nation row grew the nation employer pool and every gang's enemy list, so first-offer draws
+  moved on many seeds. The pinned duel seed is 284 (it was 129).
+- The per-job probe is kept as text at `.scratchKeep\appalachia-brief\g19\G19ProbeSuites.cs.txt`; it
+  takes `G19_PORT` and `G19_JOBS`.
 
-**Approach.** Append the port, the Coal kind and the nation row. Probe each job from the port's board
-and a base defence at the port.
+**Verified.** On the merged tree the default unit tier passes (10,275) with the release tier of the
+generated-world, ridge, biome, forest, rock, tile, island-site and career classes (40) and the engine suites
+`generated-models`, `career-worlds`, `career-overland`, `career-zeppelin-heights`, `career-bounty-duel`,
+`career-weather` and `fog-state` with no engine error; the mesh hash proof matches on all 189 lines. A
+save written before the port loads and rolls Bluefield's offers; tests hold the eleven earlier port ids
+in order and the goods' order with Coal at 9. The chart shows Bluefield's tag, its board five offers
+over the Pocahontas coalfield, and its market Coal at 96 dollars a crate.
 
-**Model recommendation.** medium.
+**Open.**
+- The user has not ruled on four choices built the conservative way: the Confederation of Dixie against
+  the Appalachian Territory (which needs the port about 0.1 degrees further north or a nation that is not
+  its polygon), the Empire State against the Republic of Texas as Dixie's rival, Coal dear at Manhattan
+  alone, and the place name.
+- The probe leaves by a warp past the edge; the flight to the edge over the ridges is not flown.
+- The per-job run over the finished world, a base defence at the port in play, and the zeppelin heights
+  over this biome wait for F16, F17 and G18.
+- One all-career engine run died in a garbage-collector finalizer after `career-traitor` had passed; the
+  unfinished suites passed on a rerun and the crash was not chased.
 
-**Verify.** The career-worlds suite and the unit tests on ports and goods; a probe log per job.
+**Original approach (kept for reference).** Append the port, the Coal kind and the nation row. Probe each
+job from the port's board and a base defence at the port.
 
-**⚠ Traps.** A new faction row moves pinned employer draws. The career branch owns these files; the
-change is announced to the Career-Mode session and lands between its merges.
-
+**⚠ Traps.** A new faction row moves pinned employer draws. A probe script written before the way
+out, the patrol waypoints and the recon job stalls on those jobs in every biome; compare against a fresh
+run of another biome, not a kept log.
 ## G20 ☐ Both machines measured, the recipe updated
 
 **Goal.** The biome's final frame times on the desktop and the Deck are recorded at named poses, the
