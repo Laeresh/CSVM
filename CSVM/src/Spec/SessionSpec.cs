@@ -164,8 +164,9 @@ public readonly record struct HiddenStats(int DareDevil, int StunRecovery, int T
 }
 
 /// <summary>A roster ace as plain values (<c>Session.Career.RosterAce</c>). <c>CareerSortieSpec.Ace</c> is the one a bounty
-/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Skills</c> its four
-/// ratings (gunnery, airmanship, nerve, teamwork), <c>Traits</c> its trait bits.</summary>
+/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Traits</c> its trait bits.
+/// <c>Skills</c> holds four ratings (gunnery, airmanship, nerve, teamwork), not a pilot's six stats. An ace is rolled
+/// and grows on four; <c>CrewMember.FromFour</c> spreads them to six when it takes a seat.</summary>
 public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, int Traits);
 
 /// <summary>One gang plane a career sortie seats, as <c>CareerSorties.SeatOf</c> builds it from a plane
@@ -181,7 +182,7 @@ public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyLi
 
 /// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
 /// <c>Skills</c> holds the six tabletop stats in <c>Session.Career.PilotSkill</c>
-/// order, each 0 to 9; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
+/// order, 0 to 9, a seated ace's four ratings spread to six; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
 /// bits. <c>Name</c> is what the targeting readout and the radio call the wingman. <c>Hidden</c> is null for a
 /// pilot without them, a rolled ace.</summary>
 public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits, string? Name = null, HiddenStats? Hidden = null);

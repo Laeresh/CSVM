@@ -165,7 +165,7 @@ public sealed class ContractBoard
     /// pinned suite or unit test seed's first offer unconverted at a chance up to 0.18.</summary>
     public const string AirRaceStream = "board-air-race-142337";
 
-    /// <summary>The dice stream deciding whether an offer is a rescue, keyed as <see cref="ReconStream"/>. Its name keeps every
+    /// <summary>The dice stream deciding whether an offer is a rescue, keyed as <see cref="ReconStream"/>. Its number keeps every
     /// pinned suite seed's first offer unconverted.</summary>
     public const string RescueStream = "board-rescue-2";
 

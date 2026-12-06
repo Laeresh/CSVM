@@ -417,8 +417,8 @@ player spends on the crew page one point at a time on the stats of their choice,
 than the last. Ground crew keep the skill they were hired at. A career saved with the four grouped
 skills loads with gunnery as QuickDraw and DeadEye, airmanship as SteadyHand and NaturalTouch, and
 nerve as Constitution and SixthSense. Its hidden stats are the ones its four skills gave the AI
-(airmanship as DareDevil, nerve as StunRecovery, teamwork as Talker), so it flies and answers orders
-as before, and its banked experience counts toward its first level without buying one. A crew pilot
+(airmanship as DareDevil, nerve as StunRecovery, teamwork as Talker), so the AI flies it on the
+stats those skills set, and its banked experience counts toward its first level without buying one. A crew pilot
 who defects keeps his six stats and hidden three on the rival's roster, and takes them back if
 recruited from the brig. Each pilot also rolls one or two
 **traits**: *Gunslinger* (DeadEye and QuickDraw two points higher, up to 9: better aim, more ammunition spent), *Careful* (repairs on their plane
@@ -830,7 +830,7 @@ The pirate gangs are rivals from the start. A **security company or a nation** b
 when the gang's standing with it falls to hated: it names a leader and lieutenant aces in its own
 planes and colours, starts at the grudge line so it flies after the gang in its home region (a
 nation's is the region of its first port), and appears on STANDING's RIVALS. A map nation has no
-Instant Action livery yet, so its aces share one stand-in militia that no pirate gang wears. It
+Instant Action livery, so its aces share one stand-in militia that no pirate gang wears. It
 stops being a rival when its standing climbs back above hated; its aces stay on the roster and fly
 for it again if it is hated again. A nation's law ace for the heat hunt is never one of its rival
 aces.
@@ -1218,6 +1218,10 @@ hundred weeks) and then at the controls.
 | Search request | the broker in port finds one gun, engine or rack of rockets, never a plane, at the market price plus 50 % (`BrokerSearchMarkup`), paid when placed; it reaches the hold 5 days later (`BrokerSearchDays`), in port or under way |
 | Radio reports | with a fit radio operator aboard, the deals at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
 | Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
+| Rescue | 4 % of the board's offers (`RescueChance`) at 1.3 times the fee band (`RescueFeeFactor`); a wingman down behind the lines is offered one at 20 % (`RescueOfferChance`), posted 4 days (`RescueExpiryDays`), and leaves the crew 7 days after he went down (`RescueMaxDays`); the pickup's landing run is the `Rescue*` geometry tunes |
+| Air race | a tenth of the offers where the world has a course (`AirRaceChance`), three rival bots (`AirRaceRivals`) in a 5-minute window (`AirRaceMinutes`), a stake in $500 steps (`AirRaceStakeStep`) up to $5,000 (`AirRaceMaxStake`); first pays four times the stake, second twice, third the stake back (`AirRacePurses`) |
+| Unique contracts | offered from 10 fame (`UniqueFameThreshold`), the fee the middle of the threat's band times the job's factor and 1.5 (`UniqueFeeFactor`); an exhibition brings 3 fame (`ExhibitionFame`) by the share of its zones flown |
+| Rival strength | a living ace adds 5 (`RivalStrengthPerAce`), each rival plane downed takes 2 off at once (`RivalStrengthPerDown`); from week 4 (`AllyFromWeek`) a gang under 50 (`AllyWeakBelow`) allies with one from 70 (`AllyStrongFrom`), and an ally's flight joins a sortie against its partner at 50 % (`AllyJoinChance`), 4 km beyond the centre (`AllyDistance`) |
 
 The intended feel: the first two weeks are tight and every sortie matters, a well-run gang is
 comfortable by the end of the first region, and the zeppelin upgrades are the long-term money
@@ -1345,7 +1349,7 @@ says so.
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
-| 22 | How Teamwork weights an order | **Always obeyed, after a delay**; a Hothead ignores Cover. With Teamwork gone, the hidden Talker sets the delay and how tight a Cover escort holds |
+| 22 | How Teamwork weights an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
 | 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
 | 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
 | 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |
