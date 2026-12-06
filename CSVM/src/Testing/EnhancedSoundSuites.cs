@@ -75,7 +75,8 @@ internal static class EnhancedSoundSuites
         "the Spruce Goose's engine in a built C2/M01 world (C5/M03 when the run's own world is C2/M01, "
         + "which the harness caches), through enhanced_sound.json's swap block: started through its own "
         + "g_enginesound, under Original Sound its one emitter plays the authored snd_zepengine, and under "
-        + "Enhanced Sound the shipped but unbound snd_spruce_loop at that definition's own RANGE; "
+        + "Enhanced Sound the shipped but unbound snd_spruce_loop at that definition's own RANGE, and with "
+        + "the build's sound archive closed a listener 50 m above the Goose hears it playing above the falloff floor; "
         + "start_gengine1's snd_propstart at g_engine1 plays as authored under Original Sound and as "
         + "snd_spruce_start, once and unlooped, under Enhanced Sound")]
     internal static void EnhancedSoundGoose(TestContext ctx)
@@ -119,6 +120,21 @@ internal static class EnhancedSoundSuites
                         $"{mode} Sound: the Goose's engine emitter plays {want} (got [{string.Join(", ", engine.Select(g => g.Name))}])");
                     ctx.Check(engine.Count != 1 || engine[0].RangeMax == (enhanced ? spruce.RangeMax : zep.RangeMax),
                         $"it plays at that definition's own audible radius ({(engine.Count == 1 ? engine[0].RangeMax : 0f)} m)");
+
+                    // Heard, not only named. The archive closed with the build, as a session's does.
+                    // A listener 50 m above the Goose is inside both RANGEs.
+                    if (engine.Count == 1 && engine[0].Host is { } host)
+                    {
+                        var sounds = runtime.Sounds;
+                        var ears = sounds.Listeners;
+                        var near = host.GlobalPosition + new Vector3(0f, 50f, 0f);
+                        sounds.SetListeners(() => new[] { near });
+                        sounds.Tick();
+                        var heard = sounds.EmitterSounds().First(s => WorldSounds.IsUnder(s.Host, "sprucegoose"));
+                        sounds.SetListeners(ears ?? (() => System.Array.Empty<Vector3>()));
+                        ctx.Check(sounds.Loader == null && heard.Playing && heard.VolumeDb > SoundFalloff.FloorDb,
+                            $"{mode} Sound: with the archive closed and a listener 50 m above the Goose its engine plays (playing={heard.Playing}, {heard.VolumeDb:0.0} dB)");
+                    }
 
                     if (world.Session.Program.ByAnimName("start_gengine1") is not { Count: > 0 } starts)
                     {

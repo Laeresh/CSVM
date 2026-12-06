@@ -97,6 +97,9 @@ public sealed partial class WorldSounds : Node3D
         }
     }
 
+    /// <summary>The listener source <see cref="SetListeners"/> took, for a suite that restores it.</summary>
+    internal Func<IReadOnlyList<Vector3>>? Listeners => _listeners;
+
     /// <summary>Clears every <see cref="SoundGroup"/>'s last-picked memory. That memory is mutable
     /// state outside the RNG, so a re-seeded replay diverges on the first weighted pick without
     /// this, the caller re-seeding its generator calls it in the same breath.</summary>
@@ -391,13 +394,13 @@ public sealed partial class WorldSounds : Node3D
         return false;
     }
 
-    /// <summary>The definition each live emitter plays, with its host, one entry per emitter, for
-    /// a suite that asks which sound an object's emitter resolved to.</summary>
-    internal IEnumerable<(string Name, Node3D? Host, float RangeMax)> EmitterSounds()
+    /// <summary>Each live emitter's definition, host, radius, playing state and level, for a suite.
+    /// </summary>
+    internal IEnumerable<(string Name, Node3D? Host, float RangeMax, bool Playing, float VolumeDb)> EmitterSounds()
     {
         foreach (var e in _emitters)
         {
-            yield return (e.Name, e.Host, e.RangeMax);
+            yield return (e.Name, e.Host, e.RangeMax, e.Player.Playing, e.Player.VolumeDb);
         }
     }
 
