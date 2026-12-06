@@ -30,6 +30,9 @@ public sealed partial class GeneratedTrack : Node3D
     // Metres between telegraph poles, out from the middle on the side away from the river, and how far they are drawn.
     private const float PoleSpacing = 45f, PoleOffset = 11f, PoleRange = 1500f;
 
+    // Metres past a built viaduct's deck its approach draws earth slopes, not a gap's retaining wall.
+    private const float ViaductBank = 200f;
+
     // A worn rail head's steel, as the track picture draws it: the diverging rails over a turnout.
     private static readonly Color RailSteel = new(0.34f, 0.32f, 0.3f);
 
@@ -180,8 +183,10 @@ public sealed partial class GeneratedTrack : Node3D
         return (p.At, p.Water, p.Direction, new Vector2(-p.Direction.Y, p.Direction.X));
     }
 
-    // Whether metres along the line lie in a water gap, where a fill's drop toward the river is a stone wall.
-    private static bool InGap(GeneratedRail rail, float along) => GeneratedLines.At(rail.Line, along).Gap;
+    // Whether metres along the line lie in a water gap, where a fill's drop toward the river is a stone wall. A built
+    // viaduct's approach is a bank: within ViaductBank of its deck the fill slopes down as it does elsewhere.
+    private static bool InGap(GeneratedRail rail, float along) => GeneratedLines.At(rail.Line, along).Gap
+        && !rail.Viaducts.Any(s => s.Pieces != null && along > s.From - ViaductBank && along < s.To + ViaductBank);
 
     // The main line: a row at every point and at each bridge's and span's ends. A segment in an unbuilt span is left out,
     // and one on a bridge keeps only the ballast's crest, which the bridge's deck carries.

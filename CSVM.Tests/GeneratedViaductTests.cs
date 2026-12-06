@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Mech3;
+using Godot;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace CSVM.Tests;
+
+/// <summary>The rail's viaducts (<see cref="GeneratedRail.Viaducts"/>, built from <see cref="SetPieceKit.Viaduct"/>) on solved
+/// appalachia worlds. Whole bays stand on a straight, level span, and the track meets the deck without a step. Each foot
+/// stands in the ground within the kit's bury limit, and nothing else stands in the footprint. Engine-free.</summary>
+public class GeneratedViaductTests
+{
+    // The largest plane's span and height, metres (the Balmoral, read from its flight model's box).
+    private const float PlaneSpan = 27.2f, PlaneHeight = 9.37f, ArchRadius = 20f;
+
+    private readonly ITestOutputHelper _out;
+
+    public GeneratedViaductTests(ITestOutputHelper output) => _out = output;
+
+    /// <summary>Seed 1's viaduct holds the rules.</summary>
+    [Fact]
+    [Trait("Tier", "Quick")]
+    public void TheViaductHolds() => _out.WriteLine(Check(ParallelRidgesTests.Solve(1)));
+    /// <summary>Seeds 1 to 40 each bridge the river on a viaduct that holds the rules. It reports the arch openings over
+    /// the water and how far the abutments stand off it.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void ViaductsHoldOverSeeds()
+    {
+        int carried = 0;
+        foreach (int seed in Enumerable.Range(1, 40))
+        {
+            var g = ParallelRidgesTests.Solve(seed);
+            _out.WriteLine(Check(g));
+            carried += g.Lines!.Rail!.Viaducts.Any(s => s.Pieces != null && Carries(g, s)) ? 1 : 0;
+        }
+        Assert.Equal(40, carried);
+    }
+
+    // Whether both abutments of the viaduct stand off the river's water.
+    private static bool Carries(GeneratedWorld.Grid g, GeneratedRail.Span s) =>
+        new[] { s.Start, s.End }.All(e => g.Lines!.NearestOn(g.Lines.River!, e.X, e.Z) is not { } r || r.Distance > 0.5f * r.Point.Width);
+
+    private static string Check(GeneratedWorld.Grid g)
+    {
+        var lines = g.Lines!;
+        var rail = lines.Rail!;
+        var river = lines.River!;
+        var forest = ForestCover.Of(g)!;
+        var built = rail.Viaducts.Where(s => s.Pieces != null).ToList();
+        Assert.True(built.Count >= 1, $"seed {g.Seed}: no viaduct");
+        var report = new List<string>();
+        foreach (var s in built)
+        {
+            string at = $"seed {g.Seed} viaduct at {s.From:0} m";
+            var pieces = s.Pieces!;
+            float length = s.To - s.From, datum = s.Start.Y;
+            var start = new Vector2(s.Start.X, s.Start.Z);
+            var dir = (new Vector2(s.End.X, s.End.Z) - start).Normalized();
+            Vector2 On(float along) => start + (dir * along);
+
+            // Whole bays from abutment to abutment, the deck from wing wall end to wing wall end.
+            var abutments = pieces.Where(p => p.Model == "viaduct_abutment").Select(p => p.Along).OrderBy(a => a).ToArray();
+            Assert.Equal(2, abutments.Length);
+            Assert.Equal(SetPieceKit.AbutmentBack, abutments[0], 0.01f);
+            Assert.Equal(length - SetPieceKit.AbutmentBack, abutments[1], 0.01f);
+            int bays = (int)MathF.Round((abutments[1] - abutments[0]) / SetPieceKit.Pitch);
+            var bayAt = pieces.Where(p => p.Model == "viaduct_bay").Select(p => p.Along).OrderBy(a => a).ToArray();
+            Assert.Equal(Enumerable.Range(0, bays).Select(j => abutments[0] + ((j + 0.5f) * SetPieceKit.Pitch)), bayAt, new Near(0.01f));
+            Assert.Equal(datum, s.End.Y);
+
+            // The line runs straight and level over it and meets its ends within the grade, so the deck has no step.
+            foreach (var q in rail.Line.Points.Where(q => q.Along >= s.From && q.Along <= s.To))
+            {
+                Assert.True(MathF.Abs(q.Water - datum) < 0.01f, $"{at}: the formation leaves the deck's level at {q.Along:0} m");
+                var o = q.At - start;
+                Assert.True(MathF.Abs(o.Cross(dir)) < 0.05f, $"{at}: the line leaves the deck's straight by {o.Cross(dir):0.00} m");
+            }
+            foreach (float a in new[] { s.From, s.To })
+            {
+                Assert.Equal(datum, GeneratedLines.At(rail.Line, a).Water, 0.01f);
+                float beyond = GeneratedLines.At(rail.Line, a == s.From ? a - 16f : a + 16f).Water;
+                Assert.True(MathF.Abs(beyond - datum) <= (g.Profile.Lines.RailGrade * 16f) + 0.01f, $"{at}: a step of {beyond - datum:0.00} m at the deck's end");
+            }
+
+            // Every pier line's foot stands in the ground, never more than MaxBury over the springing.
+            float Ground(float along) => g.HeightAt(On(along).X, On(along).Y);
+            var feet = new List<string>();
+            for (int k = 0; k <= bays; k++)
+            {
+                float a = abutments[0] + (k * SetPieceKit.Pitch), ground = Ground(a);
+                float pier = k == 0 || k == bays ? SetPieceKit.AbutmentDepth - SetPieceKit.Spring
+                    : pieces.Where(p => p.Model.StartsWith("viaduct_pier_", StringComparison.Ordinal) && MathF.Abs(p.Along - a) < 0.1f)
+                        .Select(p => float.Parse(p.Model["viaduct_pier_".Length..], System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(0f).Single();
+                float springing = datum - SetPieceKit.Spring;
+                Assert.True(ground >= springing - pier - 0.5f, $"{at}: pier line {k} floats {springing - pier - ground:0.0} m over the ground (formation {datum:0.0}, ground {ground:0.0})");
+                Assert.True(ground <= springing + SetPieceKit.MaxBury + 0.01f, $"{at}: pier line {k}'s arch feet buried {ground - springing:0.0} m");
+                feet.Add($"{ground - springing:0}");
+            }
+
+            // Nothing else in the footprint: no tree, plot, other model or creek bridge within 12 m of the deck's middle.
+            for (float a = 0f; a <= length; a += 8f)
+            {
+                for (float across = -12f; across <= 12f; across += 6f)
+                {
+                    var q = On(a) + (new Vector2(-dir.Y, dir.X) * across);
+                    Assert.True(forest.DensityAt(q.X, q.Y) == 0f, $"{at}: forest at {a:0} m, {across:0} m across");
+                    Assert.True(g.PlotAt(q.X, q.Y) == null, $"{at}: a plot at {a:0} m, {across:0} m across");
+                }
+            }
+            var own = new HashSet<string>(pieces.Select(p => p.Model));
+            foreach (var o in g.Objects.Where(o => !own.Contains(o.Name)))
+            {
+                var d = new Vector2(o.Position.X, o.Position.Z) - start;
+                float along = d.Dot(dir), across = MathF.Abs(d.Cross(dir));
+                Assert.False(along > -o.Radius && along < length + o.Radius && across < 12f + o.Radius, $"{at}: {o.Name} stands in the footprint");
+            }
+            Assert.DoesNotContain(rail.Bridges, b => b.To > s.From && b.From < s.To);
+
+            // The arches over the water: the margin a side for the largest plane resting on the water, and the abutments' distance off it.
+            float Dry(float along) => lines.NearestOn(river, On(along).X, On(along).Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
+            var wet = Enumerable.Range(0, bays).Where(j => Dry(abutments[0] + ((j + 0.5f) * SetPieceKit.Pitch)) < 0f).ToList();
+            float springOver = datum - SetPieceKit.Spring - s.Water;
+            float top = MathF.Max(PlaneHeight - springOver, 0f);
+            float side = (2f * MathF.Sqrt((ArchRadius * ArchRadius) - (top * top)) - PlaneSpan) / 2f;
+            Assert.True(side > 3f, $"{at}: the largest plane passes an arch with {side:0.0} m a side");
+            int inWater = Enumerable.Range(0, bays + 1).Count(k => Dry(abutments[0] + (k * SetPieceKit.Pitch)) < 0f);
+            var middle = On(0.5f * length);
+            float skew = Mathf.RadToDeg(MathF.Abs(MathF.Asin(Math.Clamp(lines.NearestOn(river, middle.X, middle.Y)!.Value.Point.Direction.Cross(dir), -1f, 1f))));
+            report.Add($"seed {g.Seed}: ({s.Start.X:0},{s.Start.Y:0},{s.Start.Z:0}) to ({s.End.X:0},{s.End.Z:0}) water {s.Water:0.0}, {skew:0} deg to the river, {length:0} m, {bays} bays, formation {datum - s.Water:0.0} m over the water, {wet.Count} arches over water"
+                + $" passing the Balmoral with {side:0.0} m a side, {inWater} of {bays + 1} pier lines in the water,"
+                + $" abutments {Dry(abutments[0]):0}/{Dry(abutments[1]):0} m off it, feet over the springing {string.Join(" ", feet)}");
+        }
+        return string.Join("\n", report);
+    }
+
+    private sealed class Near(float tolerance) : IEqualityComparer<float>
+    {
+        public bool Equals(float a, float b) => MathF.Abs(a - b) <= tolerance;
+
+        public int GetHashCode(float v) => 0;
+    }
+}

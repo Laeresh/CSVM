@@ -152,6 +152,7 @@ sky in this plan.
 | 84 | How a hideout's reserve stands (F16) | **As built.** The first wave waits in the air; the reserve appears lined up on the strip when it is called, rolls and lifts off. Planes parked from the sortie's start, or destroyable on the ground, can follow later |
 | 85 | How the dam goes on (F17) | **Park it; the viaduct and the tunnel come first.** The rail runs beside the river on every world, so a river dam drowns it. The dam built on a side creek's valley reads as a levee with a ribbon lake and fits 3 worlds in 40; it stays on the branch `ap-f17`, unmerged |
 | 86 | The forest's switch distances (C29) | **A lab the user tunes in flight.** The user sees two hard rings where the tree models switch and asks for a lab to set the distances. A lab opened in flight frees the mouse and gives it back on close |
+| 87 | The viaduct as built (F17) | **Land it, then fix the ends, and fix the embankment's texture.** The earth bank beside each abutment ends in a sheer face. The user on the rail embankment: "It's really low res and clashes with the world" |
 
 ## ⚠ Read this before implementing anything
 
@@ -294,7 +295,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 14. ☑ Coal towns and their spoil heaps
 15. ◐ Valley farms and their fields
 16. ☑ Lumber camps and pirate hideouts with a landing strip
-17. ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
+17. ◐ The set pieces placed: viaduct, tunnel, dam and reservoir
 
 ### Wave G, missions and the close
 
@@ -2241,7 +2242,52 @@ farmstead yard sampled every 8 m skips its far side and reaches into the quiet g
 point can keep its distance from a coal town while its buildings do not. A track that never crosses a
 field leaves a third of the camps with none, so the tracks are laid before the farms. A camp track
 fords streams, so the farms' water check leaves the camps' ground to the camps' test.
-## F17 ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
+## F17 ◐ The set pieces placed: viaduct, tunnel, dam and reservoir
+
+**The viaduct is landed (decision 87); the tunnel is open and the dam is parked (decision 85).**
+- **The crossing is planned from the river.** `GeneratedRail.PlaceViaduct` looks along 800 m of river
+  either side of the planned crossing for a reach that runs nearly straight, tries the squarest turn
+  first (90 down to 20 degrees) and takes the fewest whole 45 m bays, at most seven, that put both
+  abutments 10 m or more off the water. No creek may run within 60 m past an abutment. Arcs at the
+  rail's radius lead into the deck's ends.
+- **The deck** is a straight, level span that carries the `SetPieceKit` pieces (bays, piers on their
+  starlings in the water, abutments, signal box, water tower) with its own track; the drawn track is
+  cut at the wing walls' ends and meets the deck's at the same height. The formation stands 28 m or
+  more over the water.
+- **The banks.** The fill runs 16 m in under the wing walls. Where a bank lies lower than an
+  abutment's foot (`SetPieceKit.AbutmentDepth`, 40 m under the formation), `Grade` raises the corners
+  of the foot's ground quad by the shortfall.
+- **The lake's walls.** `GeneratedLines.Narrowest` and `Flood` take ground for a valley wall only
+  where it stays over the level for 96 m (`WallHold`), so a rail embankment beside the river is not
+  one.
+- **Seeds 1 to 40:** one viaduct each with the whole river under the arches; 142 m (two bays) on 12
+  seeds, 187 m on 16, 232 m on 12; the turn to the river 86 to 90 degrees on 34 seeds and 55 to 76 on
+  seeds 1, 20, 24, 34 and 36; the formation 29.6 to 43.0 m over the water; a Balmoral resting on the
+  water clears an arch with 6.2 m a side on every seed.
+- The desert's and the Plains' spans get no models, as before. The pieces are landmarks without hit
+  points (decision 12).
+
+**What later items read.** `AddTunnels` runs on the final points after the crossing is laid, so a
+change to the crossing moves the tunnels. A tunnel span's ends snap to the line's 16 m points and its
+grade is not level; the kit's linings are whole 24 m pieces, so the span is trimmed to whole segments
+and carries them through a `Pieces` field on `Span`. The border block's images copy spans through
+`Mirrored` and `SpanOf(Nearest)` and need the pieces reversed, as `ImageOf` does for the viaduct. A
+bridge strike needs hit points and a wreck for the bays, or a target on the signal box.
+
+**Verified.** On the merged tree the unit tier passes (10,289), the release tier of the generated,
+biome and career classes passes (43, with `GeneratedViaductTests.ViaductsHoldOverSeeds` over forty
+seeds and `GeneratedRailTests.TheRailHoldsOverManySeeds`), the mesh hash proof matches on all 189
+lines, and `generated-models`, `career-worlds`, `career-overland`, `fog-state` and
+`graphics-vegetation-quality` pass with no engine error. The orchestrator viewed six captures of
+seeds 1 and 2 at full size.
+
+**Open.**
+- The earth bank beside each abutment ends in a sheer face with stretched grass (decision 87).
+- The rail embankment's texture is coarse and clashes with the ground around it (decision 87).
+- Seeds 33 and 34 (the formation at 40 and 43 m) and seed 34's raised bank are not seen in a picture.
+- No flight through an arch, no frame cost, no look under original graphics from the air.
+
+**The parts still to build** follow as planned.
 
 **Goal.** Every world has the viaduct carrying the rail over the river at a water gap; about two in
 three have the rail tunnel through a ridge, open to fly through; about half have the dam closing a

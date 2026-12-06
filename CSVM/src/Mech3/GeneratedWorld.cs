@@ -2659,6 +2659,10 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
             }
+            if (_lines?.Rail is { } carried)
+            {
+                objects.AddRange(carried.ViaductModels(HeightAt));
+            }
             if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
             {
                 CoalTowns = GeneratedCoalTowns.Lay(this, rail, objects);

@@ -20,6 +20,9 @@ public sealed class GeneratedLines
     // The side of the index's cells, metres.
     private const float CellMetres = 128f;
 
+    // Metres a valley wall holds over a dam's level, wider than a rail embankment's top.
+    private const float WallHold = 96f;
+
     // The side of the squares BedOrWithin keeps a clearance for; it divides CellMetres.
     private const float ClearMetres = 32f;
 
@@ -162,21 +165,13 @@ public sealed class GeneratedLines
     /// <summary>Floods the valley behind a dam at <paramref name="dam"/>, a point of the river, to <paramref name="level"/>.
     /// The lake is every grid sample under the level joined to the river just upstream of the dam's line. A line's
     /// own water above the level stays the line's, so the river enters at the lake's head. The dam's line runs across the
-    /// course out to where the ground passes the level. The lake is added to <see cref="Lakes"/> and returned.</summary>
+    /// course out to where the ground passes the level and holds it (<see cref="WallHold"/>). The lake is added to <see cref="Lakes"/> and returned.</summary>
     public Lake Flood(LinePoint dam, float level)
     {
         int n = _grid.Samples;
         float x0 = _grid.Centre.X - _grid.HalfExtent, z0 = _grid.Centre.Y - _grid.HalfExtent, sp = _grid.Spacing;
         var across = new Vector2(-dam.Direction.Y, dam.Direction.X);
-        float Out(float sign)
-        {
-            float d = 0.5f * dam.Width;
-            while (d < 4000f && _grid.HeightAt(dam.At.X + (sign * d * across.X), dam.At.Y + (sign * d * across.Y)) < level)
-            {
-                d += 16f;
-            }
-            return d + 64f;
-        }
+        float Out(float sign) => Wall(dam.At, across * sign, 0.5f * dam.Width, level, 4000f) + 64f;
         float left = Out(-1f), right = Out(1f);
         Vector2 Sample(int i, int j) => new(x0 + (i * sp), z0 + (j * sp));
         bool Open(int i, int j)
@@ -278,16 +273,7 @@ public sealed class GeneratedLines
         float Span(LinePoint p)
         {
             var side = new Vector2(-p.Direction.Y, p.Direction.X);
-            float Out(float sign)
-            {
-                float d = 0.5f * p.Width;
-                while (d < 3000f && _grid.HeightAt(p.At.X + (sign * d * side.X), p.At.Y + (sign * d * side.Y)) < p.Water + rise)
-                {
-                    d += 16f;
-                }
-                return d;
-            }
-            return Out(1f) + Out(-1f);
+            return Wall(p.At, side, 0.5f * p.Width, p.Water + rise, 3000f) + Wall(p.At, -side, 0.5f * p.Width, p.Water + rise, 3000f);
         }
         return line.Points.Where((p, k) => k % 16 == 0 && !p.Gap && !Blocked(p.At) && !line.Points.Any(q => q.Gap && MathF.Abs(q.Along - p.Along) < 600f))
             .DefaultIfEmpty(line.Points[line.Points.Count / 2]).Select(p => (p, Span(p))).MinBy(n => n.Item2);
@@ -1145,6 +1131,19 @@ public sealed class GeneratedLines
 
     // The creeks: down each valley the river leaves or uses only in part, into the river or off the map. Then down the
     // deepest hollows on the river's valleys' flanks.
+    // Metres out from `at` along `dir`, from `from`, to where the ground passes `level` and holds it for WallHold metres.
+    // A rail embankment beside the water passes the level but is no valley wall, so the search runs on over it.
+    private float Wall(Vector2 at, Vector2 dir, float from, float level, float most)
+    {
+        float d = from;
+        for (float held = 0f; d < most && held < WallHold; d += 16f)
+        {
+            var q = at + (dir * d);
+            held = _grid.HeightAt(q.X, q.Y) >= level ? held + 16f : 0f;
+        }
+        return d < most ? d - WallHold : d;
+    }
+
     private void PlanCreeks(int[] seq, float[] starts, float[] ends, (float A, float B)[] inside, List<Vector2> river)
     {
         for (int v = 0; v < inside.Length; v++)

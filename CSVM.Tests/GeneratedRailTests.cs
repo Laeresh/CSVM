@@ -166,9 +166,9 @@ public class GeneratedRailTests
         var lines = g.Lines!;
         var rail = lines.Rail!;
         var v = Assert.Single(rail.Viaducts);
-        Assert.InRange(v.To - v.From, 150f, 400f);
+        Assert.InRange(v.To - v.From, 140f, 400f);
         var over = rail.Line.Points.Where(q => q.Along >= v.From && q.Along <= v.To).MinBy(q => lines.DistanceTo(lines.River!, q.At.X, q.At.Y));
-        Assert.InRange(over.Water - v.Water, 15f, 30f);
+        Assert.InRange(over.Water - v.Water, 28f, 40f);
         Assert.True(v.Width > 0f, $"seed {g.Seed} viaduct records no river width");
     }
 

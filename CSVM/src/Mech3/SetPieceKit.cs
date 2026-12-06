@@ -23,6 +23,9 @@ public static class SetPieceKit
     /// <summary>How far an abutment reaches back from its pier line, wing walls included.</summary>
     public const float AbutmentBack = 26f;
 
+    /// <summary>Metres from the formation down to an abutment's foot.</summary>
+    public const float AbutmentDepth = 40f;
+
     /// <summary>The most an arch's feet may stand buried before its bay is left to the bank.</summary>
     public const float MaxBury = 8f;
 
@@ -81,7 +84,8 @@ public static class SetPieceKit
     /// <summary>The viaduct over a span <paramref name="length"/> metres long. The samples in <paramref name="ground"/>
     /// are the ground's depth under the formation at even steps along the span, the river's bed where it is wet.
     /// The water lies <paramref name="water"/> under the formation. Whole bays are centred on the span. A bay
-    /// whose arch feet would be buried more than <see cref="MaxBury"/> is dropped at either end.</summary>
+    /// whose arch feet would be buried more than <see cref="MaxBury"/> is dropped at either end. The two abutments come
+    /// first, at the deck's two pier lines.</summary>
     public static List<Piece> Viaduct(float length, IReadOnlyList<float> ground, float water)
     {
         int bays = Math.Max(1, (int)((length - (2f * AbutmentBack)) / Pitch));
