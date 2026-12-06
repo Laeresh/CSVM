@@ -282,7 +282,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave G, missions and the close
 
-18. ☐ Valley lanes, landmarks and sites
+18. ◐ Valley lanes, landmarks and sites
 19. ◐ The Bluefield port, and every career job flown
 20. ☐ Both machines measured, the recipe updated
 
@@ -2064,36 +2064,79 @@ placed after it.
 
 # Wave G, missions and the close
 
-## G18 ☐ Valley lanes, landmarks and sites
+## G18 ◐ Valley lanes, landmarks and sites
 
-**Goal.** Patrol routes run down the valleys and through the gaps, each set piece has a circuit, and
-strikes and ground defences name the hideouts, the towns and the set pieces' works.
+**Partly landed: the routes run down the valleys and through the water gaps, and coal towns are sites;
+the set pieces' circuits and the hideouts wait for F16 and F17.**
+- **The key.** `valley_clearance` (`BiomeProfile.ValleyClearance`) is 150 here and 0 in the other three
+  profiles. A world with the key on and valley lines takes its routes from those lines in place of the
+  tile lanes; no biome is named in code.
+- **Valley routes.** `GeneratedSites.ValleyPaths` returns the valley floors (every other floor point,
+  128 m apart) and the passes. `Build` cuts the floors into routes `gen_valley_<x>_<z>` over the same
+  windows as the tile lanes, each point 150 m over the highest ground within 128 m, unmoved by the wander.
+  The end points of a valley route fly 100 m higher (`EndLift`), so a plane turning back at a dead end
+  keeps its height over ground.
+- **Passes.** Each water gap is a route of its own, `gen_valley_pass_<n>`: an arm of about 1 km along the
+  floor on each side, a curve from 400 m up the floor onto the link, and the link straight through the
+  gap. No point of a curve or link turns more than 30 degrees and a pass has no junction.
+- **Waypoint legs.** `SiteCatalogue.Follows` holds a patrol's waypoint leg within `LegReach` (300 m, half
+  the narrowest floor) of a lane, and `MissionGenerator.WithWaypoints` draws again a few times when a leg
+  runs into a valley's end. A catalogue with no reach draws once, as before.
+- **Coal towns.** `GeneratedSites.From` adds `Grid.CoalTowns` as `Town` settlements, so a strike and a
+  ground defence name one, and recon and smuggling checkpoints prefer them as named sites.
+- **Hulls.** A zeppelin hull keeps its level loop over the ridges, placed from the tile lanes as before.
+  `career-zeppelin-heights` holds a cargo raid from Bluefield in `LowHullSorties`.
 
-**Evidence (confidence: lead-only).** Lanes come from the tiles' `paths` pieces, each point lifted to
-150 m over the highest ground near it (survey, Lines), which would carry every lane over the crests.
-Landmarks and settlements are exposed through `GeneratedSites` and `SiteCatalogue.Settlements`.
+**What later items read.**
+- A set piece's circuit (F17) needs a landmark and a loop route that joins the nearest valley lane; a
+  valley route is a line, and a follower stops at a dead end.
+- `ValleyLaneTests` fails when a lane crosses the middle 70 % of a tunnel span, so no lane is led through
+  the bore.
+- A hideout (F16) offered as a `Base` settlement is drawn by a strike through `SettlementFor` as built;
+  it needs a lane or link reaching its valley.
+- A patrol flies through a gap only when it draws a pass route, 2 of about 15 to 19 routes on seeds 1
+  and 2.
+- A valley stretch outside the route windows near the map's edge carries no lane, as the tile lanes had
+  none there.
 
-**Approach.** Build this biome's lanes from the line layer (the river's course is a route below the
-crests) and join them to the tile lanes. Expose the viaduct, the dam and the tunnel's portals as
-landmarks with circuits, and the works as a strike's or defence's site.
+**Verified.** On the merged tree the default unit tier passes (10,276) with the release tier of the
+generated-world and career classes and `ValleyLaneTests` (40 and 4), and the engine suites
+`generated-models`, `career-worlds`, `career-overland`, `career-zeppelin-heights`,
+`career-waypoint-patrol`, `career-recon`, `career-smuggling`, `career-escort` and
+`career-ground-defence` with no engine error. The sites of the Plains, the desert and the islands over
+seeds 1 to 12 are byte-identical to those before the change, and the mesh hash proof matches on all 189
+lines. From Bluefield a patrol's route lies 152 to 156 m over ground with every point below the crest,
+recon and smuggling checkpoints lie inside their ceilings, and every job still ends won. Six AI planes
+on each of seeds 1 and 2 flew their gap three or four times in 200 s with no avoidance of ground and no
+crash; away from the gaps the lowest turn at a dead end is about 100 m over ground.
 
-**Model recommendation.** high.
+**Open.**
+- The user has not ruled on hulls inside valleys. On seed 1 the cargo hull's keel rule needs about 360
+  to 580 m in a valley against crests of 211 to 461 m beside it, so only some valleys hold a cargo hull
+  below the crest; it would need loop routes in the valley and a height rule of its own.
+- One fast plane cut a pass's link on seed 1 and came to 75 m over ground with ground at its height
+  96 m away, without an avoidance.
+- The floor lines bend up to 58 degrees at single points, with one step of about 425 m; the turn limit
+  is asserted on passes only.
+- The circuits round the viaduct, the tunnel's portals and the dam, the strikes on a hideout and on a
+  set piece's works, and the per-job run over the finished world wait for F16 and F17.
+- Nothing is seen at the controls.
 
-**Verify.** A probe of each job from a world of the biome: a patrol that stays below the crests, a
-strike on a hideout and on the dam's works, a ground defence of a town; zeppelin hulls clear of the
-ridges.
+**Original approach (kept for reference).** Build this biome's lanes from the line layer (the river's
+course is a route below the crests) and join them to the tile lanes. Expose the viaduct, the dam and the
+tunnel's portals as landmarks with circuits, and the works as a strike's or defence's site.
 
-**⚠ Traps.** Zeppelin routes need level air clear of ground; a valley may be too narrow for a hull.
+**⚠ Traps.** A gap's link cut off at its mouth by a route window ends in a dead end facing the
+slope, and planes avoid ground there: a gap is a route of its own with an arm on each side. Lifting a
+pass's points by a wider ground look makes the lane climb and drop, and planes pitching with it avoid
+ground in the gap. Zeppelin routes need level air clear of ground; a valley may be too narrow for a hull.
 The other biomes' lanes must not change. A borrowed hull's level route height in `GeneratedSites.Hulls`
 is the highest of three values: `lane_clearance` over the highest ground within `HullLook` (400 m) of
 each route point, `lane_clearance` over the highest ground within `MooringLook` (1,000 m) of its start,
-and the borrowed record's own height. Over 350 m ridges on a 250 m floor that puts a hull at about
-750 m. The release-tier engine suite `career-zeppelin-heights` requires the keel (the node height less
-the hull's depth, 84 m for the cargo hull and 49 m for the Pandora) to clear every ground, water and
-building top under the route, and half a hull past its ends, by at least that depth: add a sortie over
-this biome to its `LowHullSorties` list. #483 holds the open question of one clearance rule for every
-sortie.
-
+and the borrowed record's own height. The release-tier engine suite `career-zeppelin-heights` requires
+the keel (the node height less the hull's depth, 84 m for the cargo hull and 49 m for the Pandora) to
+clear every ground, water and building top under the route, and half a hull past its ends, by at least
+that depth. #483 holds the open question of one clearance rule for every sortie.
 ## G19 ◐ The Bluefield port, and every career job flown
 
 **Partly landed: Bluefield is a port and Coal a trade good; the per-job run over the finished world

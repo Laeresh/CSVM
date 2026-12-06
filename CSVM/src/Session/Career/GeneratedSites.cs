@@ -41,6 +41,27 @@ public static class GeneratedSites
     /// <summary>The longest leg between lane points, metres: <see cref="Clear"/>'s look round a point bounds its legs' ground.</summary>
     public const float MaxLeg = 320f;
 
+    /// <summary>The leg between valley lane points, metres: every other point of a valley line, whose points lie 64 m apart.</summary>
+    public const float ValleyStep = 128f;
+
+    /// <summary>How far round a valley lane point the ground counts toward its height, metres: half a <see cref="ValleyStep"/>.
+    /// With the vertex <see cref="Clear"/> adds it reads 128 m, inside half the narrowest floor and half a gap's floor.</summary>
+    public const float ValleyLook = 64f;
+
+    /// <summary>How far a waypoint patrol's leg may stray from a valley world's lanes, metres. It is half the narrowest
+    /// valley floor (600 m), so a leg near a lane stays over its floor.</summary>
+    public const float LegReach = 300f;
+
+    /// <summary>How far from the valley point nearest a gap a pass's lane starts its curve onto the link, metres. A right-angle
+    /// curve then turns no tighter than 280 m, three times the AI's tightest turn.</summary>
+    public const float PassCurve = 400f;
+
+    /// <summary>Valley points a pass's lane runs on along the floor past its curve, about a kilometre.</summary>
+    public const int PassArm = 8;
+
+    /// <summary>Metres a valley lane's dead end is lifted: a patrol turning back there sank 80 m in the turn.</summary>
+    public const float EndLift = 100f;
+
     /// <summary>How many of a route's leading points run along one lane: a patrol's first wave spawns on them in order.</summary>
     public const int Wave = 3;
 
@@ -155,21 +176,88 @@ public static class GeneratedSites
         // An open rail's earthwork is often too shallow to read as carved or rock, so its formation and cuttings refuse ground sites too.
         var rail = grid.Profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute ? grid.Lines?.Rail : null;
         bool Refused(float x, float z) => grid.RockAt(x, z) || (rail?.Near(x, z, RailClear) ?? false);
+        // A coal town is a town a strike or a ground defence can name, its circle the box round its buildings and heaps.
+        var settlements = grid.Settlements.Concat(grid.CoalTowns.Select(t => new GeneratedSettlements.Settlement(GeneratedSettlements.Town, t.Bounds.GetCenter(), t.Bounds, t.Up))).ToList();
+        var (valleys, passes) = grid.Profile.ValleyClearance > 0f && grid.ValleyLines.Count > 0 ? ValleyPaths(grid) : (null, null);
         return Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks.Concat(elevators).ToList(), grid.Pads,
-            grid.Settlements);
+            settlements, valleys, grid.Profile.ValleyClearance, passes);
+    }
+
+    /// <summary>A ridge-and-valley world's valley lanes: each valley line's floor, a point every <see cref="ValleyStep"/>. Each
+    /// water gap adds a pass, a lane of its own. It runs a valley arm on each side and curves from it onto a link straight
+    /// through the gap. A pass has no junction, so no follower turns harder than its curves.</summary>
+    public static (List<Vector2[]> Floors, List<Vector2[]> Passes) ValleyPaths(GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        var floors = grid.ValleyLines.Select(v => v.Floor.Where((_, k) => k % 2 == 0 || k == v.Floor.Count - 1).Select(p => new Vector2(p.X, p.Z)).ToArray()).ToList();
+        var passes = new List<Vector2[]>();
+        if (grid.ParallelRidges is not { } field || grid.Lines is not { } lines)
+        {
+            return (floors, passes);
+        }
+
+        foreach (var gap in lines.Gaps)
+        {
+            if (Side(1f) is { } a && Side(-1f) is { } b)
+            {
+                passes.Add(a.Concat(b.AsEnumerable().Reverse().Skip(1)).ToArray());
+            }
+
+            // From the arm's far end along the floor, round a curve cut across the corner, then straight to the gap.
+            List<Vector2>? Side(float side)
+            {
+                var mouth = floors.SelectMany((f, l) => f.Select((p, i) => (l, i, p))).Where(m => side * (m.p - gap.At).Dot(field.Across) > 0f)
+                    .Select(m => ((int L, int I, Vector2 P)?)m).MinBy(m => m!.Value.P.DistanceSquaredTo(gap.At));
+                if (mouth is not var (l, i, p))
+                {
+                    return null;
+                }
+
+                var floor = floors[l];
+                int d = floor.Length - 1 - i >= i ? 1 : -1;
+                int bend = i;
+                while (bend + d >= 0 && bend + d < floor.Length && floor[bend].DistanceTo(p) < PassCurve)
+                {
+                    bend += d;
+                }
+
+                int end = Math.Clamp(bend + (d * PassArm), 0, floor.Length - 1);
+                var on = p + ((gap.At - p).Normalized() * MathF.Min(floor[bend].DistanceTo(p), 0.5f * p.DistanceTo(gap.At)));
+                var lane = new List<Vector2>();
+                for (int k = end; k != bend; k -= d)
+                {
+                    lane.Add(floor[k]);
+                }
+
+                // A quadratic curve with the corner as its control point, tangent to the floor and to the link.
+                int n = Math.Max(1, (int)MathF.Ceiling((floor[bend].DistanceTo(p) + on.DistanceTo(p)) / ValleyStep));
+                lane.AddRange(Enumerable.Range(0, n + 1).Select(k => (float)k / n).Select(s => (floor[bend] * (1f - s) * (1f - s)) + (p * 2f * s * (1f - s)) + (on * s * s)));
+                lane.AddRange(Steps(on, gap.At).Skip(1));
+                return lane;
+            }
+        }
+
+        return (floors, passes);
+
+        static IEnumerable<Vector2> Steps(Vector2 from, Vector2 to)
+        {
+            int n = Math.Max(1, (int)MathF.Ceiling(from.DistanceTo(to) / ValleyStep));
+            return Enumerable.Range(0, n + 1).Select(k => from.Lerp(to, (float)k / n));
+        }
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock. With
     /// <paramref name="bases"/>, they are points within <see cref="BaseRadius"/> of a base's middle. Each joined point moves by <paramref name="wander"/>'s (x, z)
     /// and lifts by its third value, never under its <see cref="Clear"/> at the <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
-    /// from the routes and the ground alone. It names <paramref name="landmarks"/>, a volcano or an elevator with a route circling it.
-    /// It offers <paramref name="pads"/> (each base a large pad, each landmark's level top a small one) and the towns and pirate bases of <paramref name="settlements"/>.</summary>
+    /// from the tile lanes and the ground alone. It names <paramref name="landmarks"/> with a route circling each, and offers <paramref name="pads"/> and
+    /// <paramref name="settlements"/>' towns and pirate bases. With <paramref name="valleys"/> the routes are joined from those, unmoved, at <paramref name="valleyClearance"/>, each of <paramref name="passes"/> one more.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
         CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null,
         IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null, IReadOnlyList<GeneratedWorld.Pad>? pads = null,
-        IReadOnlyList<GeneratedSettlements.Settlement>? settlements = null)
+        IReadOnlyList<GeneratedSettlements.Settlement>? settlements = null, IReadOnlyList<Vector2[]>? valleys = null, float valleyClearance = 0f,
+        IReadOnlyList<Vector2[]>? passes = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -177,24 +265,27 @@ public static class GeneratedSites
         tunes ??= CareerTunes.Default;
         var (points, links) = Join(paths);
         var lift = wander == null ? new float[points.Count] : Wander(points, links, wander);
-        var nets = new List<AiNet>();
-        float window = RouteCells * GeneratedWorld.ChunkMetres, step = RouteStepCells * GeneratedWorld.ChunkMetres;
-        for (int bz = 0; (bz * step) + window <= area.Size.Y + 1f; bz++)
+        var nets = Windows(points, links, lift, area, ground, clearance, LaneLook, "gen_lane");
+
+        // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
+        bases ??= Array.Empty<Rect2>();
+        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases, clearance);
+        if (valleys != null)
         {
-            for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
+            // The hulls keep their level routes over the ridges: a valley's lanes are lines, and a hull's follower needs loops.
+            var (floor, along) = Join(valleys);
+            nets = Windows(floor, along, new float[floor.Count], area, ground, valleyClearance, ValleyLook, "gen_valley", EndLift);
+            foreach (var pass in passes ?? Array.Empty<Vector2[]>())
             {
-                var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
-                if (Route(points, links, lift, box, ground, clearance) is { } route)
+                var (at, on) = Join(new[] { pass });
+                if (Route(at, on, new float[at.Count], area, ground, valleyClearance, ValleyLook, EndLift) is { } route)
                 {
-                    nets.Add(new AiNet { Id = nets.Count, Name = $"gen_lane_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
+                    nets.Add(new AiNet { Id = nets.Count, Name = $"gen_valley_pass_{nets.Count}", Nodes = route.Nodes, Edges = route.Edges });
                 }
             }
         }
 
-        // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
         int lanes = nets.Count;
-        bases ??= Array.Empty<Rect2>();
-        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases, clearance);
         const float spacing = SiteCatalogue.CandidateSpacing;
         foreach (var site in bases)
         {
@@ -245,11 +336,12 @@ public static class GeneratedSites
 
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
-        return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
+        var catalogue = SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
             .WithLandmarks(named)
             .WithPads(offered)
             .WithSettlements(towns);
+        return valleys == null ? catalogue : catalogue.WithLegReach(LegReach);
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.
@@ -418,10 +510,31 @@ public static class GeneratedSites
         return home.Select(p => wander(p).Z).ToArray();
     }
 
+    // A route per RouteCells window of the area, each window RouteStepCells on from the last, named by its place.
+    private static List<AiNet> Windows(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 area, IGroundProbe ground, float clearance, float look, string name,
+        float endLift = 0f)
+    {
+        var nets = new List<AiNet>();
+        float window = RouteCells * GeneratedWorld.ChunkMetres, step = RouteStepCells * GeneratedWorld.ChunkMetres;
+        for (int bz = 0; (bz * step) + window <= area.Size.Y + 1f; bz++)
+        {
+            for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
+            {
+                var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
+                if (Route(points, links, lift, box, ground, clearance, look, endLift) is { } route)
+                {
+                    nets.Add(new AiNet { Id = nets.Count, Name = $"{name}_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
+                }
+            }
+        }
+
+        return nets;
+    }
+
     // One route over a window: the longest connected part of the lanes inside it, its dead ends pruned when the loops
     // left are long enough. Its points run junctions first, nearest the middle first, then Lead walks the leading ones along a lane.
     private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 box, IGroundProbe ground,
-        float clearance)
+        float clearance, float look, float endLift = 0f)
     {
         bool Inside(int i) => points[i].X > box.Position.X && points[i].X < box.End.X && points[i].Y > box.Position.Y && points[i].Y < box.End.Y;
         float Length(HashSet<int> set) => set.Sum(i => links[i].Where(n => n > i && set.Contains(n)).Sum(n => points[i].DistanceTo(points[n])));
@@ -468,7 +581,8 @@ public static class GeneratedSites
 
         // Each point clears its own ground, plus its wander's lift when upward. Then it is raised so no climb to a
         // neighbour is steeper than LaneGrade.
-        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y, clearance) + MathF.Max(lift[i], 0f)).ToArray();
+        var height = order.Select((i, k) => Clear(ground, points[i].X, points[i].Y, clearance, look) + MathF.Max(lift[i], 0f)
+            + (edges.Count(e => e.Item1 == k || e.Item2 == k) == 1 ? endLift : 0f)).ToArray();
         for (bool raised = true; raised;)
         {
             raised = false;

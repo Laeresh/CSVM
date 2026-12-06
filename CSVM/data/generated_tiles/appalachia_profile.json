@@ -3,6 +3,7 @@
   "chapter": "C2",
   "spawn_altitude": 900,
   "lane_clearance": 150,
+  "valley_clearance": 150,
   "grounds": {
     "sand": { "replaces": "terpat04", "texture": "appalachia_meadow", "bare": "appalachia_meadow_bare" },
     "scrub": { "replaces": "terpat01", "texture": "appalachia_litter", "bare": "appalachia_litter_bare", "edge": "appalachia_litter_edge" },

@@ -209,9 +209,13 @@ kept below the zenith.
 - Landmarks a mission can name (a volcano, or a grain town's timber elevator), exposed read-only from the solved world.
   Each gets a circuit route a patrol flies: a ring round the volcano's foot, or 500 m round the elevator, joined to the
   nearest lane (`GeneratedSites`).
+- Lanes a patrol flies. By default they are the tiles' path pieces, each point `lane_clearance` over the highest ground
+  near it. A profile with `valley_clearance` above 0 flies a world with valley lines down its valley floors and through
+  its water gaps at that height over the floor, below the crests (`GeneratedSites.ValleyPaths`). A waypoint patrol's
+  legs then keep to those lanes. The zeppelins keep the tile lanes and fly level over the ridges.
 - Settlements a strike or a ground defence can name beside the pads (`SiteCatalogue.Settlements`), drawn on their own
-  `settlements` stream so a biome without them draws as before. A strike draws a pirate base, a town or the pads, each as
-  likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
+  `settlements` stream so a biome without them draws as before. A coal town counts as a town. A strike draws a pirate
+  base, a town or the pads, each as likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the
   enemy team for that sortie only; a town holds the sortie's placed buildings (a medium pad's count) in its back lots,
   the town's own buildings staying scenery.
 - Its own sortie models, named in the profile's `sortie` group (#470). `battery` is a generated model with a gun rig

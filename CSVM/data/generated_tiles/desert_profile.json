@@ -3,6 +3,7 @@
   "chapter": "C2",
   "spawn_altitude": 600,
   "lane_clearance": 150,
+  "valley_clearance": 0,
   "grounds": {
     "sand": { "replaces": "terpat04", "texture": "desert_sand", "bare": "desert_sand_bare" },
     "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },

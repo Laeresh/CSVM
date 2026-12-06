@@ -416,7 +416,7 @@ public static class MissionGenerator
 
     /// <summary><paramref name="spec"/>, a patrol, flown along <see cref="CareerTunes.PatrolWaypoints"/> waypoints at <see cref="CareerTunes.WaypointPatrolChance"/>,
     /// each its own primary before the first wave's. A waypoint is a point of <paramref name="catalogue"/>'s routes a <see cref="CareerTunes.PatrolLeg"/>
-    /// on from the last, the first ahead of the launch, none near its tail. The first wave already bought is shared over the legs, so
+    /// on from the last along the lanes (<see cref="SiteCatalogue.Follows"/>), the first ahead of the launch. None lies near its tail. The first wave already bought is shared over the legs, so
     /// the budget stands. It draws on <see cref="WaypointsStream"/> alone. A patrol whose routes offer too few such points keeps its spec.</summary>
     public static MissionSpec WithWaypoints(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
     {
@@ -436,10 +436,15 @@ public static class MissionGenerator
         float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
         var points = catalogue.Routes.SelectMany(r => r.Points).Distinct().ToList();
         var route = new List<Vector3>();
-        while (route.Count < wanted && points.Where(Next).ToList() is { Count: > 0 } open)
+        // Legs held to the lanes can run into a valley's end, so such a route is drawn again from its first, a few times.
+        for (int attempt = 0; attempt < (catalogue.LegReach == null ? 1 : ReconAttempts) && route.Count < tunes.PatrolWaypoints.Min; attempt++)
         {
-            var p = open[draw.Range(0, open.Count - 1)];
-            route.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+            route.Clear();
+            while (route.Count < wanted && points.Where(Next).ToList() is { Count: > 0 } open)
+            {
+                var p = open[draw.Range(0, open.Count - 1)];
+                route.Add(p with { Y = Mathf.Max(p.Y, tunes.MinStartAltitude) });
+            }
         }
 
         if (route.Count < tunes.PatrolWaypoints.Min)
@@ -459,7 +464,8 @@ public static class MissionGenerator
             var off = At(p) - launch;
             float d = off.Length(), leg = At(p).DistanceTo(route.Count > 0 ? At(route[^1]) : launch);
             return leg >= tunes.PatrolLeg.Min && leg <= tunes.PatrolLeg.Max && d >= tunes.SpawnClearance && (route.Count > 0 || off.Dot(forward) > 0f)
-                && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone) && route.All(w => At(w).DistanceTo(At(p)) >= tunes.PatrolLeg.Min);
+                && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone) && route.All(w => At(w).DistanceTo(At(p)) >= tunes.PatrolLeg.Min)
+                && (route.Count == 0 || catalogue.Follows(route[^1], p));
         }
     }
 

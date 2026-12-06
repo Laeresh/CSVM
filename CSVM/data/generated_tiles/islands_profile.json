@@ -3,6 +3,7 @@
   "chapter": "C3",
   "spawn_altitude": 600,
   "lane_clearance": 150,
+  "valley_clearance": 0,
   "grounds": {
     "sand": { "replaces": "cliff1", "texture": "island_grass", "bare": "island_grass_bare" },
     "scrub": { "replaces": "forest1", "texture": "island_jungle", "bare": "island_jungle_bare", "edge": "island_jungle_edge" },

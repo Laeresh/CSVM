@@ -1002,9 +1002,11 @@ and the Disputed Western Territories.
    valleys and roads, landing approaches for every airfield, spawn tables, and the **site
    catalogue** the mission generator reads. A generated world then feeds the same contract and
    mission pipeline as an original one. Its landmarks (a volcano, a grain town's elevator) carry
-   patrol circuits, and the Plains' towns and pirate bases are strike and ground-defence sites
-   beside the base pads: a struck pirate base's own tents, crates and derelict buildings are the
-   targets ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
+   patrol circuits, and the Plains' towns and pirate bases and the ridge-and-valley biome's coal
+   towns are strike and ground-defence sites beside the base pads: a struck pirate base's own tents,
+   crates and derelict buildings are the targets. Over the ridge-and-valley biome the patrol nets run
+   down the valleys and through the water gaps, below the crests
+   ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
 6. **Sky.** Weather odds, fog, cloud deck and light per biome through the existing weather and
    zone lighting.
 

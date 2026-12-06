@@ -72,6 +72,10 @@ public sealed record BiomeProfile
     /// <summary>Metres a career lane flies over the highest ground near each of its points.</summary>
     public required float LaneClearance { get; init; }
 
+    /// <summary>Metres a valley lane flies over the highest ground near it. Above 0 a world with valley lines flies its
+    /// patrols down its valleys and through its water gaps (<c>GeneratedSites</c>). At 0 it keeps the tile lanes.</summary>
+    public required float ValleyClearance { get; init; }
+
     public required GroundNames Grounds { get; init; }
 
     /// <summary>The tile tool's rock rule: a 64 m quad whose corners spread more than this a metre is rock.</summary>

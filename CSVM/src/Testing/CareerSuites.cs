@@ -179,6 +179,9 @@ internal static class CareerSuites
         new(0, JobType.CargoRaid, EmployerKind.Broker, 4, 0, 0, 0, 2124785650583809831, "C5"),
         new(0, JobType.CargoRaid, EmployerKind.Broker, 3, 0, 0, 0, 8036336711279731981, "C2", Generated: new GeneratedStage("plains", 1357640977, false)),
         new(0, JobType.CargoRaid, EmployerKind.Broker, 5, 0, 0, 0, 3309309057508545850, "C2", Generated: new GeneratedStage("plains", 892308632, false)),
+
+        // G18: Bluefield's cargo raid over the ridge-and-valley, its hulls level over 350 m ridges.
+        new(0, JobType.CargoRaid, EmployerKind.Broker, 4, 0, 0, 0, 9904933811496376502, "C2", Generated: new GeneratedStage("appalachia", 2007901793, false)),
     };
 
     // Far from either original, on open ground or sea, which this suite does not care about.
@@ -862,7 +865,7 @@ internal static class CareerSuites
     [Suite("career-zeppelin-heights",
         "G65: every hull a sortie flies keeps its keel above whatever stands under its route, ground, water or building, by at least "
         + "the hull's own depth under its node, along every leg and past its ends by half the hull: C5's cargo raid (M03's cargozep3 "
-        + "on M3Cargo3) and two raids over a generated plains world, the sorties flown too low at the controls")]
+        + "on M3Cargo3) and two raids over a generated plains world, the sorties flown too low at the controls, and a raid over the ridge-and-valley")]
     internal static void CareerZeppelinHeights(TestContext ctx)
     {
         foreach (var contract in LowHullSorties)
