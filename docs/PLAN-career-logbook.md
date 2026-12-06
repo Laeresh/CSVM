@@ -162,9 +162,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 83. ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
 84. ☐ Salvage rarer: munitions first, airframes seldom
 85. ☑ No questions only on jobs that raise heat
-86. ☐ Morale reworked
+86. ☑ Morale reworked
 87. ☐ The glidebomb's model, its fall and a target marker
-88. ☐ STANDING trimmed
+88. ☑ STANDING trimmed
 89. ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
 90. ☐ A pin on every recon checkpoint
 91. ☐ The loading and pause screens name the sortie
@@ -4761,7 +4761,34 @@ A2), so on a job that raises none it buys nothing.
 
 **Verify.** A logbook test of a heat job and a lawful job's term lines.
 
-## G86 ☐ Morale reworked
+## G86 ☑ Morale reworked
+
+**Landed.** Two new falls for every member but the captain, both in `CareerTunes` beside the other
+morale tunes. A sortie's failed primary costs `MoraleFailed` (5) and a dropped contract, any but an air
+race, `MoraleAbandoned` (5) in `Jobs.AbandonContract`. Each wingman shot down and alive costs the crew
+`MoraleWingmanDown` (5). A killed one still costs `MoraleDeath` (10), and the captain's own down costs
+nothing. The values are orchestrator defaults, open to the user: a failure undoes a win
+(`MoraleWin` 5), so a gang that fails as often as it wins drifts only by its paydays (about +6 a week
+with wages met, in port, sound cells), and a lost wingman costs half a death. The death's cost moved
+from `RollInjury` into `WeighSortie`, which takes the sortie's injuries. Every morale move now goes
+through `CrewMember.MoveMorale`, which keeps a `MoraleCause`. A payday is one move, named "wages
+unpaid" when the wage went unpaid, else "payday". Of a sortie's moves the last to touch a member names
+it (share paid, then won or failed, wingman shot down, comrade killed, code broken). A recruited
+captive starts at "taken captive", so a low-morale hand met in a run says why. CREW writes the cause
+faded at the right end of each member's line, under the morale cell. The save writes `moraleCause` by
+name only once morale has moved, and a member without it loads with no cause. The effects are
+unchanged. Captures: `.scratchKeep\g86\crew-before.png`, `.scratchKeep\g86\crew-after.png` (the
+`career:articles` pose, its three marked hands now with causes). Files: `Session/Career/CrewMember.cs`,
+`Session/Career/Hands.cs`, `Session/Career/Jobs.cs`, `Session/Career/Brig.cs`,
+`Session/Career/CareerState.cs`, `Session/Career/CareerStore.cs`, `Session/Career/CareerTunes.cs`,
+`UI/Menu/Original/CareerCrewContent.cs`, `UI/Menu/Original/CareerCrewSpread.cs`,
+`UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerArticlesTests.cs`,
+`CSVM.Tests/CareerEventSortieTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`, `docs/career-mode.md`,
+`docs/architecture/Session.md`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Morale moves for reasons the player sees and can steer, and a low-morale hand is met in a
 normal run, not only among ransomed captives recruited.
@@ -4803,7 +4830,23 @@ kit with the unfold as a short animation; the ring from the same fall the bomb f
 **Verify.** Captures of the hung bomb, its fall and the marker; a test that the marker's point
 matches the burst for a level drop; the user in flight.
 
-## G88 ☐ STANDING trimmed
+## G88 ☑ STANDING trimmed
+
+**Landed.** Each entry is now the faction's name, its kind and standing against the row's right edge
+("Nation -70", `CareerStandingSpread.KindLine`, red below 0) and the gauge. The tier word, F71's facts
+lines (`CareerReputationContent.Facts`, removed) and the pages' "x to y of z" counts are gone; the
+scroll bars stay. A faction's block is now one fixed height, and a rival's keeps its strength line and
+its aces. The kind is the faction table's (`CareerReputationContent.Kind`), so a rival gang reads
+"Pirate gang" and the security companies and militias their own word. `Cells` and its tier word stay
+for the Contracts spread. Captures: `.scratchKeep\g88\standing-before.png`,
+`.scratchKeep\g88\standing-after.png` (the `career:reputation` pose). Files:
+`UI/Menu/Original/CareerStandingSpread.cs`, `UI/Menu/Original/CareerReputationContent.cs`,
+`UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/OriginalLogbookTests.cs`,
+`CSVM.Tests/CareerAlliancesTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** STANDING shows each faction's gauge with its kind (Corporation or Nation) and no more: no
 per-tier explanation under every entry, no "Neutral: ..." line, and no "x to y of z" page count.

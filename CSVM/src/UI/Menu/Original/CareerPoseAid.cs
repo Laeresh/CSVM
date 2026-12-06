@@ -170,7 +170,7 @@ internal sealed class CareerPoseAid
                 break;
             case "reputation":
                 // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
-                // The hated nation's row is scrolled into view and focused, its facts saying its ports refuse a mooring.
+                // The hated nation's row is scrolled into view and focused.
                 (state.Notoriety.Heat, state.Notoriety.Fame, state.Notoriety.HeatRegion) = (80, 14, CareerRegion.Northwest);
                 string nation = CareerPorts.All[1].Nation;
                 state.Standing.Change(nation, -70);
@@ -389,16 +389,16 @@ internal sealed class CareerPoseAid
 
                 break;
             case "articles":
-                // Day 3 with shares signed for the next payday. Each member past
-                // the captain wears a morale mark: the pilot angry, a hurt recruit low, the mechanic leaving.
+                // Day 3 with shares signed for the next payday. Each member past the captain wears a morale mark and a
+                // cause: the pilot angry, a hurt recruit low, the mechanic leaving.
                 state.AdvanceDays(3);
                 state.Hands.SetArticles(ArticlesMode.Shares);
                 var low = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
-                (low.Morale, low.Injury, low.InjuryDaysLeft) = (25, InjuryState.Wounded, 4);
-                state.Hands.Crew.First(c => c.IsPilot).Morale = 18;
+                (low.Morale, low.MoraleCause, low.Injury, low.InjuryDaysLeft) = (25, MoraleCause.WingmanDown, InjuryState.Wounded, 4);
+                (state.Hands.Crew.First(c => c.IsPilot).Morale, state.Hands.Crew.First(c => c.IsPilot).MoraleCause) = (18, MoraleCause.Unpaid);
                 if (state.Hands.Crew.FirstOrDefault(c => c.Role == CrewRole.Mechanic) is { } mechanic)
                 {
-                    mechanic.Morale = 8;
+                    (mechanic.Morale, mechanic.MoraleCause) = (8, MoraleCause.Failed);
                 }
 
                 _host.Open(OriginalScreen.CareerCrew);

@@ -63,6 +63,7 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace 
                 Rival = ace.Gang,
                 Wage = tunes.WageFor(CrewRole.Pilot, ace.Skills.Average()),
                 Morale = tunes.CaptiveRecruitMorale,
+                MoraleCause = MoraleCause.Recruited,
             };
             pilot.SetSkills(ace.Stats ?? CrewMember.FromFour(ace.Skills));
             pilot.Hidden = ace.Hidden;
@@ -73,7 +74,7 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace 
         var role = Rank == CaptiveRank.Pilot ? CrewRole.Pilot : (CrewRole)dice.Range(RoleDraw, (int)CrewRole.Mechanic, (int)CrewRole.RadioOperator);
         string name = Name(names);
         var member = CrewMember.Roll(role, dice, tunes.RecruitSkill, tunes, name == Unnamed ? null : name);
-        member.Morale = tunes.CaptiveRecruitMorale;
+        (member.Morale, member.MoraleCause) = (tunes.CaptiveRecruitMorale, MoraleCause.Recruited);
         return member;
     }
 

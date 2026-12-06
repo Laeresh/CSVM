@@ -4491,7 +4491,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheStandingSpread_GaugesEveryFaction_WithTheRivalsOnTheRightPage_AndWritesWhatATierGivesUnderItsGauge()
+    public void TheStandingSpread_GaugesEveryFaction_WithTheRivalsOnTheRightPage_AndWritesOnlyItsKindAndStanding()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
@@ -4507,7 +4507,7 @@ public class OriginalLogbookTests
         Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Heat ", StringComparison.Ordinal) || l.StartsWith("At 75", StringComparison.Ordinal));
 
         // Every faction met and every rival is a row keyed in the scrapbook's order: the others on the left, the rivals on the
-        // right. The two lists hold them all; a block with its facts is taller than ten fit, so a list may scroll.
+        // right. The two lists hold them all, and a list may scroll.
         var gauged = CareerReputationContent.Gauged(state);
         string Key(string faction) => CareerStandingSpread.StandingRowPrefix + gauged.IndexOf(faction).ToString(System.Globalization.CultureInfo.InvariantCulture);
         Assert.Equal(gauged.Count, shell.Lists.Where(l => l.Key is CareerLogbookChrome.ListKey or CareerStandingSpread.RivalListKey).Sum(l => l.Window.Count));
@@ -4523,45 +4523,32 @@ public class OriginalLogbookTests
         Shown(Key(captive.Gang), right: true);
         Assert.Contains(Lines(shell), l => l.Contains("Lt " + captive.Name + ", " + career.AirframeLabel(captive.Airframe) + ", captive", StringComparison.Ordinal));
 
-        // The hated nation is a rival: its row on the right page, the career's tier word and standing, a red fill 70 of 200 long.
+        // The hated nation is a rival: its row on the right page, its kind and standing, a red fill 70 of 200 long.
         string hatedKey = Key(nation);
         var hated = Shown(hatedKey, right: true);
         Assert.Equal(CareerReputationContent.Gang(state, state.Rivals.Of(nation)!, career.AirframeLabel)[0], hated.Label);
         Assert.True(OnPage(hated, right: true));
-        Assert.Contains("hated -70", Lines(shell));
+        Assert.Contains("Nation -70", Lines(shell));
         var fills = shell.Compose().Overlays.SelectMany(o => o.Fills).ToList();
         Assert.Contains(fills, f => f.R == CareerLogbookChrome.Alarm.R && f.Opacity == 1f && Math.Abs(f.Width - (CareerLogbookChrome.TextWidth * 0.35f)) < 0.01f);
 
-        // No tag, focused or hovered (F71): what the tier gives stands on lines under the row's gauge, inside its block.
+        // No tag, focused or hovered, and no tier word, facts or page count (G88): the rival's strength line, then its aces.
         ((IOriginalScreenHost)shell).FocusKey(hatedKey);
         var hatedRow = Row(shell, hatedKey);
         shell.Step(new MenuCommands { Pointer = new MenuPointer(hatedRow.X + 10f, hatedRow.Y + 10f, false, false, 0) });
         Assert.DoesNotContain(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
-        var facts = CareerReputationContent.Facts(state, nation);
-        Assert.Contains("Hated: offers pay x0.7, negotiation -2", facts);
-        Assert.Contains("Its ports: prices x1.2, stock x1, no mooring", facts);
-        Assert.Contains("At -60 disliked: offers pay x0.85, negotiation -1", facts);
-        Assert.DoesNotContain(facts, f => f.StartsWith("Below ", StringComparison.Ordinal));
-        Assert.DoesNotContain(Factions.Shipped.Of(nation)!.Name, facts);
+        Assert.DoesNotContain(Lines(shell), l => CareerReputationContent.TierWords.Any(w => l.Contains(w, StringComparison.OrdinalIgnoreCase))
+            || System.Text.RegularExpressions.Regex.IsMatch(l, @"^\d+ to \d+ of \d+$"));
         var under = Lines(shell, page: true).Where(l => l.Y > Row(shell, hatedKey).Y + 20f).OrderBy(l => l.Y).Select(l => l.Text).ToList();
-        Assert.Equal(facts, under.Skip(under.FindIndex(t => t.StartsWith("Strength ", StringComparison.Ordinal)) + 1).Take(facts.Length));
+        Assert.StartsWith("Strength ", under[0], StringComparison.Ordinal);
+        Assert.Matches("^(Ldr|Lt) ", under[1]);
 
-        // A neutral faction's block says the same kinds of facts: its tier in figures and both next steps.
+        // A faction's block holds its name row with its kind and standing, and the gauge: no line under it.
         string neutral = gauged.First(f => f != nation && state.Standing.Of(f) == 0 && CareerStandingSpread.RivalOf(state, f) == null);
         var neutralRow = Shown(Key(neutral), right: false);
-        var neutralFacts = CareerReputationContent.Facts(state, neutral);
-        Assert.Contains("Neutral: offers pay x1, negotiation +0", neutralFacts);
-        Assert.Single(neutralFacts, f => f.StartsWith("At +25 liked: negotiation +1", StringComparison.Ordinal));
-        Assert.Single(neutralFacts, f => f.StartsWith("Below -25 disliked: offers pay x0.85, negotiation -1", StringComparison.Ordinal));
-        Assert.Equal(neutralFacts, Lines(shell, page: false).Where(l => l.Y > neutralRow.Y + 20f && l.Y + l.Size <= neutralRow.Y + neutralRow.Height).Select(l => l.Text));
-
-        // A rival's facts stand on the right page, after its strength line and before its aces.
-        var gang = state.Rivals.All[0].Faction;
-        var gangRow = Shown(Key(gang), right: true);
-        var gangFacts = CareerReputationContent.Facts(state, gang);
-        var block = Lines(shell, page: true).Where(l => l.Y > gangRow.Y + 20f).OrderBy(l => l.Y).Select(l => l.Text).ToList();
-        int strength = block.FindIndex(t => t.StartsWith("Strength ", StringComparison.Ordinal));
-        Assert.Equal(gangFacts, block.Skip(strength + 1).Take(gangFacts.Length));
+        Assert.Contains(CareerStandingSpread.KindLine(state, neutral), Lines(shell));
+        Assert.Empty(Lines(shell, page: false).Where(l => l.Y > neutralRow.Y + 20f && l.Y + l.Size <= neutralRow.Y + neutralRow.Height));
+        Assert.Matches("^(Nation|Corporation|Security company|Militia|Pirate gang) 0$", CareerStandingSpread.KindLine(state, neutral));
 
         // No two rows overlap, and every line stays above its page's foot.
         var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerStandingSpread.StandingRowPrefix, StringComparison.Ordinal)).ToList();
@@ -4614,7 +4601,7 @@ public class OriginalLogbookTests
             var shown = StandingRows(shell, right);
             Assert.True(shown.Count < list.Count, $"{list.Count} on the {(right ? "right" : "left")} page show {shown.Count}");
             Assert.DoesNotContain(shell.Rows, r => r.Key == Key(list[shown.Count]));
-            Assert.Contains("1 to " + shown.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + list.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+            Assert.DoesNotContain("1 to " + shown.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + list.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
 
             // The bar's thumb stands at the head of its track. A walk down off the last row showing scrolls the list a row.
             // It lands on the next row, now on the page, and the thumb moves down.
@@ -5043,6 +5030,26 @@ public class OriginalLogbookTests
         Assert.Contains("+" + state.Tunes.GunslingerDeadEyeBonus.ToString(System.Globalization.CultureInfo.InvariantCulture),
             CareerCrewContent.TraitTip(state, pilot, PilotTraits.Gunslinger)[1], StringComparison.Ordinal);
         Assert.Contains(Factions.Shipped.Of(pilot.Rival)!.Name, CareerCrewContent.TraitTip(state, pilot, PilotTraits.RivalAce)[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCrewSpread_NamesTheCauseOfEachMembersLastMoraleMove_UnderItsMoraleCell()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var pilot = state.Hands.Crew.Single(c => c.IsPilot);
+        pilot.MoveMorale(-20, MoraleCause.Unpaid);
+        var others = state.Hands.Crew.Where(c => c != pilot).ToList();
+        Assert.All(others, c => Assert.Equal(MoraleCause.None, c.MoraleCause));
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+
+        // The cause stands right on the line under the morale cell; a member whose morale never moved shows none.
+        var row = Row(shell, CareerCrewSpread.MemberRowPrefix + state.Hands.Crew.ToList().IndexOf(pilot).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var cause = Assert.Single(Lines(shell, page: false), l => l.Text == "wages unpaid");
+        Assert.True(cause.Y > row.Y && cause.Y < row.Y + row.Height, "the cause stands inside its member's row");
+        Assert.Equal(BoardJustify.Right, cause.Justify);
+        Assert.All(Enum.GetValues<MoraleCause>().Where(c => c != MoraleCause.None), c => Assert.NotNull(CareerCrewContent.MoraleCauseWords(new CrewMember("X", CrewRole.Pilot) { MoraleCause = c })));
+        Assert.Null(CareerCrewContent.MoraleCauseWords(others[0]));
     }
 
     [Fact]

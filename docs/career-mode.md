@@ -463,8 +463,9 @@ the crew is paid.
 - **Mixed**: a lower wage plus a smaller share.
 
 **Morale** sits between 0 and 100 for each crew member. It rises with pay, victories, rest and a
-well-kept zeppelin, and falls with unpaid wages, deaths in the gang, long travel and contracts that
-break a crew member's own code (some pilots refuse to strike civilian targets). Low morale lowers
+well-kept zeppelin, and falls with unpaid wages, wingmen shot down and (more) killed, failed or
+dropped contracts, long travel and contracts that break a crew member's own code (some pilots refuse
+to strike civilian targets). The crew page names what moved each member's morale last. Low morale lowers
 skills in flight; very low morale means the crew member leaves at the next port. When enough of
 the crew are angry at once, a **mutiny** event fires, which the captain can talk down, pay off or
 fight (a sortie against the deserters stealing two planes).

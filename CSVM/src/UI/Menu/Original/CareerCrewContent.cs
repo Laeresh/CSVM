@@ -50,6 +50,26 @@ internal static class CareerCrewContent
         return (string.Format(CultureInfo.InvariantCulture, "morale {0}{1}", member.Morale, mark), mark.Length > 0);
     }
 
+    /// <summary>What moved a member's morale last (G86), written under the morale cell; null before the first move.</summary>
+    public static string? MoraleCauseWords(CrewMember member) => (member ?? throw new ArgumentNullException(nameof(member))).MoraleCause switch
+    {
+        MoraleCause.Payday => "payday",
+        MoraleCause.Unpaid => "wages unpaid",
+        MoraleCause.Share => "share paid",
+        MoraleCause.Won => "job won",
+        MoraleCause.Failed => "job failed",
+        MoraleCause.Abandoned => "job dropped",
+        MoraleCause.WingmanDown => "wingman shot down",
+        MoraleCause.Killed => "comrade killed",
+        MoraleCause.CodeBroken => "code broken",
+        MoraleCause.LongTrip => "long trip",
+        MoraleCause.DuelWon => "duel won",
+        MoraleCause.DuelLost => "duel lost",
+        MoraleCause.Event => "an event",
+        MoraleCause.Recruited => "taken captive",
+        _ => null,
+    };
+
     /// <summary>A crew member's caption lines under the name, a pilot's under its raise rows. Each stays within
     /// 42 characters, which the left page's 320 px holds at the caption size. The wage is the Articles' in force.</summary>
     public static List<string> CrewLines(CareerState state, CrewMember member)

@@ -208,7 +208,8 @@ public class CareerEventSortieTests
         Assert.Contains(pilot, state.Hands.Crew);
         Assert.Empty(outcome.Deserters);
         Assert.Equal(won, !state.Planes[plane].CanFly);
-        Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : 0), pilot.Morale);
+        Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : -state.Tunes.MoraleFailed), pilot.Morale);
+        Assert.Equal(won ? MoraleCause.DuelLost : MoraleCause.DuelWon, pilot.MoraleCause);
         Assert.Equal((0, 0, 0), (outcome.Fee, state.Notoriety.Heat, state.Notoriety.Fame));
         Assert.Null(state.Jobs.PendingEventSortie);
     }

@@ -105,6 +105,17 @@ public sealed record CareerTunes
     /// <summary>Morale gained by every member on a sortie whose primary is met. Provisional, the user to confirm.</summary>
     public int MoraleWin { get; init; } = 5;
 
+    /// <summary>Morale lost by every member on a sortie whose primary fails, as much as <see cref="MoraleWin"/> gives (G86).
+    /// Orchestrator default, open to the user.</summary>
+    public int MoraleFailed { get; init; } = 5;
+
+    /// <summary>Morale lost by every member on dropping a contract, the same as a failed one (G86). Orchestrator default, open to the user.</summary>
+    public int MoraleAbandoned { get; init; } = 5;
+
+    /// <summary>Morale lost by every member for each wingman shot down and alive, half of <see cref="MoraleDeath"/> (G86).
+    /// Orchestrator default, open to the user.</summary>
+    public int MoraleWingmanDown { get; init; } = 5;
+
     /// <summary>Morale gained at a payday after a week with no day on a trip. Provisional, the user to confirm.</summary>
     public int MoraleWeekInPort { get; init; } = 3;
 

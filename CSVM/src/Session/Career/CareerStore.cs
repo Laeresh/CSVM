@@ -879,6 +879,11 @@ public sealed class CareerStore
                 w.WriteNumber("morale", m.Morale);
             }
 
+            if (m.MoraleCause != MoraleCause.None)
+            {
+                w.WriteString("moraleCause", m.MoraleCause.ToString());
+            }
+
             if (m.Traitor)
             {
                 w.WriteBoolean("traitor", true);
@@ -1156,6 +1161,7 @@ public sealed class CareerStore
             Traitor = m.TryGetProperty("traitor", out var traitor) && traitor.GetBoolean(),
             Downed = m.TryGetProperty("downed", out var downed) && downed.GetBoolean(),
             Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
+            MoraleCause = Word<MoraleCause>("moraleCause"),
         };
         if (m.TryGetProperty("morale", out var morale))
         {

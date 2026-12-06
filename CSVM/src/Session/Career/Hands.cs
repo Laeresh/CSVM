@@ -310,7 +310,6 @@ public sealed class Hands
         if (outcome == InjuryOutcome.Killed)
         {
             Dismiss(member.Id);
-            ShakeCrew(-Tunes.MoraleDeath);
         }
 
         if (outcome is InjuryOutcome.Killed or InjuryOutcome.Unhurt)
@@ -356,12 +355,12 @@ public sealed class Hands
         }
     }
 
-    /// <summary>Moves every member's morale but the captain's by <paramref name="delta"/>.</summary>
-    internal void ShakeCrew(int delta)
+    /// <summary>Moves every member's morale but the captain's by <paramref name="delta"/> for <paramref name="cause"/>.</summary>
+    internal void ShakeCrew(int delta, MoraleCause cause)
     {
         foreach (var member in _crew.Where(c => c.Role != CrewRole.Captain))
         {
-            member.Morale += delta;
+            member.MoveMorale(delta, cause);
         }
     }
 
@@ -376,7 +375,7 @@ public sealed class Hands
         foreach (var member in _crew.Where(c => c.Role != CrewRole.Captain))
         {
             int pay = Articles.WageOf(member, ArticlesMode, Tunes) == 0 ? 0 : wagesMet ? Tunes.MoralePayMet : -Tunes.MoraleUnpaid;
-            member.Morale += pay + rest + kept;
+            member.MoveMorale(pay + rest + kept, pay < 0 ? MoraleCause.Unpaid : MoraleCause.Payday);
             member.Traitor |= CareerDice.For(_career.Seed, "traitor", _career.Week, member.Id).Unit(0) < Articles.TraitorChance(member, Tunes);
         }
 
@@ -385,29 +384,34 @@ public sealed class Hands
         ArticlesSigned = null;
     }
 
-    /// <summary>A sortie's morale and the crew's shares of its pay. A met primary heartens everyone. A flown job
-    /// against a Loyal hand's code costs them, and a share paid counts as pay met.</summary>
-    internal void WeighSortie(Contract contract, bool won, int pay)
+    /// <summary>A sortie's morale and the crew's shares of its pay. A met primary heartens everyone and a failed one costs them (G86).
+    /// So does each wingman of <paramref name="injuries"/> shot down and alive, and a killed one costs more. A flown job against a
+    /// Loyal hand's code costs them, and a share paid counts as pay met. A member's cause is the last of these moves to touch them.</summary>
+    internal void WeighSortie(Contract contract, bool won, int pay, IReadOnlyList<CrewInjury> injuries)
     {
+        ArgumentNullException.ThrowIfNull(injuries);
         if (PayShares(pay, FormattableString.Invariant($"of contract {contract.Id}")) > 0)
         {
             foreach (var member in _crew.Where(c => Articles.ShareOf(c, ArticlesMode, Tunes) > 0))
             {
-                member.Morale += Tunes.MoralePayMet;
+                member.MoveMorale(Tunes.MoralePayMet, MoraleCause.Share);
             }
         }
 
-        ShakeCrew(won ? Tunes.MoraleWin : 0);
+        ShakeCrew(won ? Tunes.MoraleWin : -Tunes.MoraleFailed, won ? MoraleCause.Won : MoraleCause.Failed);
+        var wingmen = injuries.Where(i => i.Member.Role != CrewRole.Captain).ToList();
+        ShakeCrew(-Tunes.MoraleWingmanDown * wingmen.Count(i => i.Outcome != InjuryOutcome.Killed), MoraleCause.WingmanDown);
+        ShakeCrew(-Tunes.MoraleDeath * wingmen.Count(i => i.Outcome == InjuryOutcome.Killed), MoraleCause.Killed);
         foreach (var member in _crew.Where(c => Articles.BreaksCode(c, contract.Job, Tunes)))
         {
-            member.Morale -= Tunes.MoraleCodeBroken;
+            member.MoveMorale(-Tunes.MoraleCodeBroken, MoraleCause.CodeBroken);
         }
     }
 
     /// <summary>On arrival: a long trip costs morale, then whoever is below the leave line goes, a ledger note each.</summary>
     internal void ArriveCrew(int tripDays)
     {
-        ShakeCrew(tripDays > Tunes.LongTripDays ? -Tunes.MoraleLongTrip : 0);
+        ShakeCrew(tripDays > Tunes.LongTripDays ? -Tunes.MoraleLongTrip : 0, MoraleCause.LongTrip);
         foreach (var member in _crew.Where(c => Articles.Leaves(c, Tunes)).ToList())
         {
             Dismiss(member.Id);
