@@ -15,13 +15,14 @@ internal static class DefinitionEndSuites
     [Suite("anim-reset-time",
         "an ending definition follows its RESET_TIME: a 0.5 s one switches its node back to the "
         + "RESET_STATE half a second after its last event and not before, a 0 one at once, and a "
-        + "negative one never, leaving the node in its last pose")]
+        + "negative one never, leaving the node in its last pose; a stop before the end applies a 0 one at once")]
     internal static void ResetTime(TestContext ctx)
     {
         var stage = new Node3D { Name = "ResetTimeStage" };
         var delayed = Lamp(stage, "lamp_delayed");
         var snap = Lamp(stage, "lamp_snap");
         var hold = Lamp(stage, "lamp_hold");
+        var stopped = Lamp(stage, "lamp_stopped");
         var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
         ctx.Host.AddChild(stage);
         ctx.Host.AddChild(runtime);
@@ -29,15 +30,19 @@ internal static class DefinitionEndSuites
         {
             runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
             {
-                LampDef("lamp_delayed", 0.5f), LampDef("lamp_snap", 0f), LampDef("lamp_hold", -1f),
+                LampDef("lamp_delayed", 0.5f), LampDef("lamp_snap", 0f), LampDef("lamp_hold", -1f), LampDef("lamp_stopped", 0f),
             }));
-            foreach (var name in new[] { "lamp_delayed", "lamp_snap", "lamp_hold" })
+            foreach (var name in new[] { "lamp_delayed", "lamp_snap", "lamp_hold", "lamp_stopped" })
             {
                 runtime.Play(name);
             }
 
             ctx.Check(delayed.Visible && snap.Visible && hold.Visible, $"each definition switches its bulb on");
-            Run(runtime, 0.6f);
+            // FUN_004ebc80 -> FUN_004ebbb0 runs FUN_004ed6e0 in the stop's own call when RESET_TIME is 0.
+            Run(runtime, 0.1f);
+            runtime.Stop("lamp_stopped");
+            ctx.Check(!stopped.Visible, $"a stop mid-run of a RESET_TIME 0 definition applies its RESET_STATE at once, as a hook retract stopped by the next extend does");
+            Run(runtime, 0.5f);
             ctx.Check(runtime.ClockOf("lamp_delayed") == null, $"the definitions end at their last event, 0.2 s in");
             ctx.Check(delayed.Visible, $"RESET_TIME 0.5 still holds the last pose 0.4 s after the end");
             ctx.Check(!snap.Visible, $"RESET_TIME 0 applies the RESET_STATE as the definition ends");

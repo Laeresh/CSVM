@@ -1025,6 +1025,11 @@ The teardown `FUN_004ed190`:
 hanging in its last frame. C2/M02's `trailerpickup` authors `RESET_TIME 0` and a `RESET_STATE`
 that switches `marypickford` off, so the figure leaves as the film ends. The other chute legs
 (`hdchute1`, `paratrooper`, `tdchute`, `bdchute`, `mileschute`) are `ww_chuteman`'s shape.
+Each airframe's `<x>_hook_retract` authors `RESET_TIME 0` and its `<x>_hook_extend` the compiled
+null (−1). `pirate_hook_retract`'s `RESET_STATE` switches the hook group off and scales its arms to
+`(1, 0, 0)`. A stop of a retract still running applies that reset inside the stop (`+0xb0` is zeroed, not below 0, so `FUN_004ebbb0` calls
+`FUN_004ed6e0` directly), so the next extend's arms stay collapsed until its own scale sequences run
+1 s in.
 
 CSVM ports this on the mission world's runtime (`AnimRuntime.EndsDefinitions`):
 
