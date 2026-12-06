@@ -1218,7 +1218,7 @@ public partial class Launcher : Node3D
     internal void LaunchedFrom(MenuExit exit)
     {
         ExitDestination = MenuReturnDestination.ForLaunch(exit);
-        _careerOrders = (exit as CareerSortieExit)?.Orders;
+        _careerOrders = (exit as CareerSortieExit)?.Orders as UI.Boards.ComposedBoard;
         _careerLaunch = null;
         _legendsFlown = false;
         _careerRace = null;
