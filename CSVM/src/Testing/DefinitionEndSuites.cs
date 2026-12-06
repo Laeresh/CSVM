@@ -114,20 +114,17 @@ internal static class DefinitionEndSuites
     [Suite("anim-end-teardown",
         "a definition that runs out switches off the light, puffer and looping sound it started and "
         + "stops its LOCAL_NAME callee, leaving a plain callee running, as the original's teardown does; "
-        + "a ranged definition held out of band past its end time stops nothing until it ends; a "
-        + "caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
+        + "a caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
         + "still runs; and a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile")]
     internal static void EndTeardown(TestContext ctx)
     {
         var stage = new Node3D { Name = "EndTeardownStage" };
         stage.AddChild(new Node3D { Name = "lamp" });
-        stage.AddChild(new Node3D { Name = "farlamp", Position = new Vector3(1000f, 0f, 0f) });
         var doomed = new Node3D { Name = "doomed" };
         stage.AddChild(doomed);
         var sounds = new WorldSounds(new Dictionary<string, SoundDef>
         {
             ["lamp_snd"] = new SoundDef { Name = "lamp_snd", WavName = "lamp_snd", Looped = true },
-            ["farlamp_snd"] = new SoundDef { Name = "farlamp_snd", WavName = "farlamp_snd", Looped = true },
             ["doomed_snd"] = new SoundDef { Name = "doomed_snd", WavName = "doomed_snd", Looped = true },
         })
         {
@@ -148,35 +145,27 @@ internal static class DefinitionEndSuites
         ctx.Host.AddChild(runtime);
         try
         {
-            var far = ShowDef("far_show", "farlamp", "far_local", "far_plain");
             var doomedDef = ShowDef("doomed_show", "doomed", "doomed_local", "doomed_plain");
             doomedDef.ResetTime = 0.2f;
-            far.ByRange = true;
-            far.RangeMax = 300f * 300f;
             runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
             {
-                ShowDef("lamp_show", "lamp", "lamp_local", "lamp_plain"), far,
-                Long("lamp_local", "lamp"), Long("lamp_plain", "lamp"), Long("far_local", "farlamp"), Long("far_plain", "farlamp"),
+                ShowDef("lamp_show", "lamp", "lamp_local", "lamp_plain"),
+                Long("lamp_local", "lamp"), Long("lamp_plain", "lamp"),
                 HeldDef(), Long("held_local", "lamp"), Long("held_wait", "lamp", 0.4f),
                 doomedDef, Long("doomed_local", "lamp"), Long("doomed_plain", "lamp"),
             }));
             var ended = new List<string>();
             runtime.OnInstanceFinished += (def, _) => ended.Add(def.AnimName ?? "");
-            var field = new[] { new Vector3(1000f, 0f, 100f) };
-            runtime.PlayerPositions = () => field;
             bool Lit(string anchor) => runtime.LightSnapshot().Any(l => l.Name == $"{anchor}_light" && l.Active);
             bool Smoking(string anchor) => emitters.Built.Any(e => e.Key == $"{anchor}_smoke" && e.Sustaining);
 
             runtime.Play("lamp_show");
-            runtime.Play("far_show");
             runtime.Play("held_show");
             runtime.Play("doomed_show");
             Run(runtime, 0.1f);
             ctx.Check(Lit("lamp") && Smoking("lamp") && sounds.AnyActive("lamp_snd") && runtime.AnimStateOf("lamp_local") == 2,
                 $"CONTROL: the running definition has its light, puffer, looping sound and callee on");
 
-            // Out of the far definition's band before its 0.3 s end, then past it.
-            field[0] = new Vector3(0f, 0f, 100f);
             Run(runtime, 0.25f);
 
             // Ended at 0.3 s, its 0.2 s RESET_TIME owes the teardown; the anchor goes before it.
@@ -192,16 +181,6 @@ internal static class DefinitionEndSuites
                 $"a caller held open on its waited call ends once that callee ends, though its LOCAL_NAME callee still ran, and stops that callee");
             ctx.Check(!sounds.AnyActive("doomed_snd"),
                 $"its owed teardown runs on the anchor freed meanwhile and stops its looping sound");
-            ctx.Same(2, runtime.AnimStateOf("far_show"), $"the ranged definition is held out of band past its end time");
-            ctx.Check(Lit("farlamp") && Smoking("farlamp") && sounds.AnyActive("farlamp_snd") && runtime.AnimStateOf("far_local") == 2,
-                $"and its light, puffer, looping sound and callee stay on");
-
-            field[0] = new Vector3(1000f, 0f, 100f);
-            Run(runtime, 0.6f);
-            ctx.Check(runtime.ClockOf("far_show") == null, $"back in band, the ranged definition runs out");
-            ctx.Check(!Lit("farlamp") && !Smoking("farlamp") && !sounds.AnyActive("farlamp_snd") && runtime.AnimStateOf("far_local") != 2,
-                $"and its end switches all four off");
-            ctx.Same(2, runtime.AnimStateOf("far_plain"), $"its plain callee still runs");
         }
         finally
         {
