@@ -905,9 +905,17 @@ public sealed record CareerTunes
     /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (wingmen-market decision 16).</summary>
     public double DamagedSellShare { get; init; } = 0.5;
 
-    /// <summary>The chance each part of a wreck is ruined and left out of the salvage pool (decision
-    /// 18). The wreck fell out of the sky, so some of what it carried is scrap.</summary>
-    public double SalvageRuinChance { get; init; } = 0.3;
+    /// <summary>The chance each gun or engine of a wreck is ruined and left out of the salvage pool (decision
+    /// 18). The wreck burst on the ground, so most of its parts are scrap: parts are some of the salvage, not most (G84).</summary>
+    public double SalvageRuinChance { get; init; } = 0.85;
+
+    /// <summary>The chance each munition of a wreck, a rack of rockets or a package of rounds, is ruined. Munitions are
+    /// the usual salvage (G84).</summary>
+    public double SalvageMunitionsRuinChance { get; init; } = 0.3;
+
+    /// <summary>The chance an enemy the gang downed over land leaves its airframe: about one in 20 (G84, the user's
+    /// decision). An airframe is worth more than four negotiation points of fee.</summary>
+    public double SalvageAirframeChance { get; init; } = 0.05;
 
     /// <summary>Salvage picks every won contract gives before its skulls (wingmen-market decision 19).</summary>
     public int SalvageBasePicks { get; init; } = 1;

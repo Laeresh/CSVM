@@ -335,8 +335,8 @@ internal sealed class CareerPoseAid
                 break;
             case "salvage":
             case "salvage-long":
-                // The long pool's wrecks fall four times over, so the list runs past its page.
-                PoseDebrief(state, page == "salvage-long" ? 4 : 1);
+                // The long pool's wrecks fall ten times over, so the list runs past its page at the seldom salvage (G84).
+                PoseDebrief(state, page == "salvage-long" ? 10 : 1);
                 _sorties.LeaveDebrief();
                 break;
             case "prizes":
@@ -482,6 +482,21 @@ internal sealed class CareerPoseAid
         };
     }
 
+    // The debrief and salvage aids show an airframe row and its full-deck refusal, so the pool keeps one whatever the 5 % rolls gave.
+    private static void PoseAirframe(CareerState state)
+    {
+        if (state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe))
+        {
+            return;
+        }
+
+        var airframe = new SalvageItem(SalvageKind.Airframe, PoseDowns()[0].Airframe);
+        var pool = state.Spoils.Salvage.Append(airframe).OrderByDescending(state.Spoils.SalvageSalePrice).ToList();
+        int picks = state.Spoils.SalvagePicks;
+        state.Spoils.EndSalvage();
+        state.Spoils.RestoreSalvage(pool, picks);
+    }
+
     // Days pass, at most AwaitDays, until the moored board offers one that is wanted: the first such, else null. The
     // aid poses the board, so an event or a defence the days raise is dropped, as it would block the days and ACCEPT.
     private static Contract? AwaitOffer(CareerState state, Func<Contract, bool> wanted)
@@ -601,6 +616,7 @@ internal sealed class CareerPoseAid
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)
         {
+            PoseAirframe(state);
             _router.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
         }
     }

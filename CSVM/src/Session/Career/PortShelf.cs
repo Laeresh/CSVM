@@ -107,7 +107,8 @@ public sealed class PortShelf
     /// <summary>Rounds in one lot, the unit the tunes price rounds by (<see cref="LotPrice"/>).</summary>
     public const int RoundsPerLot = 100;
 
-    private static readonly AmmoKind[] SpecialistKinds = { AmmoKind.DumDum, AmmoKind.ArmourPiercing, AmmoKind.Magnesium };
+    /// <summary>The rounds the shelf sells: every kind but slug.</summary>
+    internal static readonly AmmoKind[] SpecialistKinds = { AmmoKind.DumDum, AmmoKind.ArmourPiercing, AmmoKind.Magnesium };
 
     private readonly Dictionary<AmmoLine, int> _rounds = new();
     private readonly Dictionary<string, int> _rockets = new(StringComparer.Ordinal);

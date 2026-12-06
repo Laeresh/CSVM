@@ -1335,6 +1335,11 @@ public sealed class CareerStore
             w.WriteNumber("engine", item.Engine);
             w.WriteString("rocket", item.Rocket);
             w.WriteNumber("rockets", item.Rockets);
+            if (item.Kind == SalvageKind.Rounds)
+            {
+                w.WriteString("ammo", item.Ammo.ToString());
+            }
+
             w.WriteEndObject();
         }
 
@@ -1351,7 +1356,8 @@ public sealed class CareerStore
             calibre < 0 ? default : new GunChoice(calibre, s.GetProperty("twin").GetBoolean()),
             s.GetProperty("engine").GetInt32(),
             s.GetProperty("rocket").GetString() ?? string.Empty,
-            s.GetProperty("rockets").GetInt32());
+            s.GetProperty("rockets").GetInt32(),
+            s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
     // Each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.

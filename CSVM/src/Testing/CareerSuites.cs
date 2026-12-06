@@ -5956,6 +5956,10 @@ internal static class CareerSuites
         career.Step(delay + 0.1f);
         ctx.Check(pilot.Rocketeer?.RefireScale == tunes.RocketOrderRefireShare && orders.Order(0) == FlightOrder.EngageAtWill,
             $"Use rockets shortens the rocket wait to x{pilot.Rocketeer?.RefireScale} and keeps the targeting order {orders.Order(0)}");
+        career.GangFlight.Order(FlightOrder.UseRockets, null);
+        career.Step(delay + 0.1f);
+        ctx.Check(pilot.Rocketeer?.RefireScale == 1f && orders.Order(0) == FlightOrder.EngageAtWill,
+            $"a second Use rockets returns the rocket wait to x{pilot.Rocketeer?.RefireScale}");
 
         var enemies = career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay).ToList();
         if (enemies.Count < 2)

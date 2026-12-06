@@ -2643,6 +2643,10 @@ public class OriginalLogbookTests
             };
             string name = state.Planes[flown].Build.Name;
             var outcome = career.CompleteSortie(contract, result)!;
+
+            // A pool for the host's salvage, whatever the one wreck's rolls left.
+            state.Spoils.EndSalvage();
+            state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Gun, 0, Gun: new GunChoice(2, false)) }, 1);
             Assert.True(shell.Logbook.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, result), outcome)));
             Run(10);
 

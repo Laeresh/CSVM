@@ -7,7 +7,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>The salvage pool and its picks (C23). Only a won sortie's gang kills over land leave a
-/// wreck. Each part may be ruined, and a bailed pilot leaves the airframe. Skulls set the picks; a
+/// wreck. Each part or munition may be ruined, and about one wreck in 20 leaves its airframe. Skulls set the picks; a
 /// pick goes to the hold or sells at 40 %, and the last one hands the rest to the employer. The save
 /// keeps an unpicked pool.</summary>
 public class CareerSalvageTests
@@ -21,17 +21,39 @@ public class CareerSalvageTests
     {
         var state = Flown(Tunes(0), true, Down(bailed: true));
 
-        Assert.Equal(5, state.Spoils.Salvage.Count);
+        Assert.Equal(6, state.Spoils.Salvage.Count);
         Assert.Equal(2, state.Spoils.Salvage.Count(s => s.Kind == SalvageKind.Gun));
         Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Gun && s.Gun == new GunChoice(2, true) && s.Count == 2);
         Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Engine && s.Engine == 1 && s.Airframe == 5);
         Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Rockets && s.Rocket == "wep_07" && s.Count == 4);
         Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Airframe && s.Airframe == 5);
+        var rounds = Assert.Single(state.Spoils.Salvage, s => s.Kind == SalvageKind.Rounds);
+        Assert.Equal(2, rounds.Line.Calibre);
+        Assert.NotEqual(AmmoKind.Slug, rounds.Ammo);
         Assert.Equal(state.Spoils.Salvage.OrderByDescending(state.Spoils.SalvageSalePrice), state.Spoils.Salvage);
         Assert.True(state.Spoils.SalvagePicks > 0);
 
-        // No bail, no airframe.
-        Assert.DoesNotContain(Flown(Tunes(0), true, Down(bailed: false)).Spoils.Salvage, s => s.Kind == SalvageKind.Airframe);
+        // A bail no longer leaves the airframe: only its own chance does.
+        Assert.DoesNotContain(Flown(Tunes(0, airframe: 0), true, Down(bailed: true)).Spoils.Salvage, s => s.Kind == SalvageKind.Airframe);
+    }
+
+    [Fact]
+    public void OverManySorties_AboutOneKillOverLandIn20LeavesAnAirframe_AndMunitionsAreMostOfThePool()
+    {
+        var pool = new List<SalvageItem>();
+        const int Sorties = 100, Downs = 20;
+        for (ulong seed = 1; seed <= Sorties; seed++)
+        {
+            pool.AddRange(Flown(CareerTunes.Default, true, seed, Enumerable.Repeat(Down(bailed: true), Downs).ToArray()).Spoils.Salvage);
+        }
+
+        double airframes = (double)pool.Count(s => s.Kind == SalvageKind.Airframe) / (Sorties * Downs);
+        int munitions = pool.Count(s => s.Kind is SalvageKind.Rockets or SalvageKind.Rounds);
+        int parts = pool.Count(s => s.Kind is SalvageKind.Gun or SalvageKind.Engine);
+
+        Assert.InRange(airframes, 0.035, 0.065);
+        Assert.True(munitions > pool.Count / 2, $"munitions {munitions} of {pool.Count}");
+        Assert.True(parts > 0 && parts < munitions, $"parts {parts}, munitions {munitions}");
     }
 
     [Fact]
@@ -61,23 +83,24 @@ public class CareerSalvageTests
     }
 
     [Fact]
-    public void RuinOdds_AtOneLeaveOnlyABailedAirframe()
+    public void RuinOdds_AtOneLeaveOnlyTheAirframes()
     {
         var state = Flown(Tunes(1), true, Down(bailed: true), Down(bailed: false));
 
-        Assert.Equal(SalvageKind.Airframe, Assert.Single(state.Spoils.Salvage).Kind);
-        Assert.Empty(Flown(Tunes(1), true, Down(bailed: false)).Spoils.Salvage);
+        Assert.All(state.Spoils.Salvage, s => Assert.Equal(SalvageKind.Airframe, s.Kind));
+        Assert.Equal(2, state.Spoils.Salvage.Count);
+        Assert.Empty(Flown(Tunes(1, airframe: 0), true, Down(bailed: true)).Spoils.Salvage);
     }
 
     [Fact]
     public void TheRuinRoll_IsPureInTheSeedTheDayAndTheDown()
     {
-        var tunes = Tunes(0.5);
+        var tunes = Tunes(0.5, airframe: 0.5);
         var downs = Enumerable.Repeat(Down(bailed: false), 6).ToArray();
         var first = Flown(tunes, true, downs).Spoils.Salvage;
 
         Assert.Equal(first, Flown(tunes, true, downs).Spoils.Salvage);
-        Assert.InRange(first.Count, 1, (6 * 4) - 1);
+        Assert.InRange(first.Count, 1, (6 * 6) - 1);
     }
 
     [Fact]
@@ -113,6 +136,17 @@ public class CareerSalvageTests
         Assert.Empty(state.Spoils.Salvage);
         Assert.Equal(0, state.Spoils.SalvagePicks);
         Assert.False(state.Spoils.PickSalvage(0, sell: true));
+    }
+
+    [Fact]
+    public void TakenRounds_JoinTheHoldAsOnePackage()
+    {
+        var state = Flown(Tunes(0), true, Down(bailed: true));
+        var rounds = state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Rounds);
+
+        Assert.True(state.Spoils.PickSalvage(Index(state, rounds), sell: false));
+
+        Assert.Equal(PortShelf.RoundsPerPackage(2), state.Hold.RoundsOf(rounds.Line));
     }
 
     [Fact]
@@ -180,17 +214,20 @@ public class CareerSalvageTests
         Assert.Empty(CareerStore.Deserialize(CareerStore.Serialize(state))!.Spoils.Salvage);
     }
 
-    private static CareerTunes Tunes(double ruin) => new() { SalvageRuinChance = ruin };
+    private static CareerTunes Tunes(double ruin, double airframe = 1) =>
+        new() { SalvageRuinChance = ruin, SalvageMunitionsRuinChance = ruin, SalvageAirframeChance = airframe };
 
     private static EnemyDown Down(bool bailed) =>
         new(5, new[] { new GunChoice(2, true), new GunChoice(1, false), default, default }, 1, FourRockets, OverLand: true, Bailed: bailed, ByGang: true);
 
     // A two-plane gang in stock paint that flew its first offer with these downs, won or not.
-    private static CareerState Flown(CareerTunes tunes, bool won, params EnemyDown[] downs)
+    private static CareerState Flown(CareerTunes tunes, bool won, params EnemyDown[] downs) => Flown(tunes, won, Seed, downs);
+
+    private static CareerState Flown(CareerTunes tunes, bool won, ulong seed, EnemyDown[] downs)
     {
         var starters = new[] { 0, 1 }.Select(i =>
             new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        var state = CareerState.New("Salvage Gang", Seed, starters, tunes);
+        var state = CareerState.New("Salvage Gang", seed, starters, tunes);
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = won, EnemyDowns = downs.ToList() });
         return state;

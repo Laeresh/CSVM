@@ -64,6 +64,22 @@ public class FlightOrdersTests
     }
 
     [Fact]
+    public void ASecondUseRockets_WithdrawsIt_AfterTheWingmansDelay()
+    {
+        var orders = new FlightOrders(Tunes);
+        int wingman = orders.Add(talker: 9, hothead: false);
+        orders.Give(FlightOrder.UseRockets, 0f);
+        orders.Due(1f);
+        orders.Give(FlightOrder.UseRockets, 2f);
+        Assert.True(orders.Rockets(wingman));
+        orders.Due(3f);
+        Assert.False(orders.Rockets(wingman));
+        orders.Give(FlightOrder.UseRockets, 4f);
+        orders.Due(5f);
+        Assert.True(orders.Rockets(wingman));
+    }
+
+    [Fact]
     public void AHothead_IgnoresCoverMe_AndObeysTheOthers()
     {
         var orders = new FlightOrders(Tunes);

@@ -80,8 +80,8 @@ when Y goes down gives no order ([controls.md](controls.md)).
 While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right of the left dial
 column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
 flashes for a second when given, then glows while it stands. Attack my target, Cover and Engage
-at will replace one another, and COVER glows from the start; ROCKETS glows beside them for the rest
-of the sortie once given. While a direction is held with Y, its arm lights brighter than the
+at will replace one another, and COVER glows from the start; ROCKETS glows beside them while Use
+rockets stands, and a second Use rockets withdraws it, its label flashing on both presses. While a direction is held with Y, its arm lights brighter than the
 standing order's glow. A keyboard order shows the glyph for two seconds. Holding Y shows which
 order stands. The orders post no HUD message.
 
@@ -90,7 +90,7 @@ order stands. The orders post no HUD message.
 | Attack my target | Switch to the captain's current target, held while it lives; then the normal ranking |
 | Cover | Fly escort on the captain and engage whatever attacks them, straying no further than their Talker allows |
 | Engage at will | Pick targets by the normal target ranking and leave the formation to chase them |
-| Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands |
+| Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands. Given again, it returns them to their normal wait |
 
 Every AI wingman obeys every order after a reaction delay that shrinks with its hidden Talker, from
 several seconds at 0 to a fraction of one at 9. Talker also sets how far a Cover wingman
@@ -699,8 +699,8 @@ offered richer and harder contracts, and can still take easy ones for little mon
 
 After the sortie, every enemy plane brought down over ground the gang controls at the end becomes
 a **wreck** with a salvage value. Wrecks over the sea or deep in enemy ground are lost. The
-salvage screen lists the pool: whole airframes (rare, only from planes that crash-landed or whose
-pilot bailed), guns by calibre, unfired rockets, engines, armour and cargo crates. The sortie
+salvage screen lists the pool: munitions (unfired rockets and packages of rounds) first, guns by
+calibre and engines now and then, and a whole airframe seldom, since the planes burst on the ground. The sortie
 records each enemy down as the plane carried it: airframe, guns, engine, unfired rockets, whether
 the ground under the down point is land, whether its pilot bailed and whether the gang downed it.
 
@@ -708,8 +708,11 @@ The captain takes as many picks as the negotiation bought, first come first serv
 employer takes the rest. A picked item goes into the hold, or is sold at once at a discount.
 
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
-yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
-enemy's paint if the pilot bailed; no armour and no cargo. Only rockets the market stocks are loot:
+yield their guns, engine, unfired rockets and a package of rounds for the first gun, and about one
+in 20 a bare airframe in the enemy's paint (`SalvageAirframeChance`, 5 %); no armour and no cargo.
+A gun or engine is ruined at 85 % (`SalvageRuinChance`), a rack of rockets or the rounds at 30 %
+(`SalvageMunitionsRuinChance`), so munitions are most of the pool. The AI flies slug, which the
+market never sells, so a wreck's rounds are a specialist kind rolled as the shelf stocks them. Only rockets the market stocks are loot:
 a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
 set the picks, and its negotiated Salvage points add to them. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
 when the gang is opened again.
@@ -1348,7 +1351,7 @@ says so.
 | 15 | What the market sells | **Bare airframes**, rolled weekly by the catalogue's availability at the catalogue airframe price, beside guns and engines |
 | 16 | Selling | **Planes, guns, engines, specialist rounds and rockets sell at 40 %** of the catalogue price, a damaged part at half that; the 60 % broker waits for phase 3 |
 | 17 | Which downs leave a wreck | **Enemies the gang downs over land, when the primary objective was met**; downs over water are lost |
-| 18 | What a wreck yields | **Its guns, engine and unfired rockets**, each with a chance to be ruined, plus a whole airframe if the enemy bailed (the decision 6 roll); no armour, no cargo |
+| 18 | What a wreck yields | **Its guns, engine, unfired rockets and a package of rounds**, each with a chance to be ruined, munitions the likeliest, plus a whole airframe about one down in 20 (PLAN-career-logbook G84, the user's decision, in place of the decision 6 bail); no armour, no cargo |
 | 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |

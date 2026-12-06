@@ -158,9 +158,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave G, the second E54 run's fixes
 
 81. ☑ Skulls for threat on CONTRACTS and the briefing
-82. ☐ Use rockets turns off again
+82. ☑ Use rockets turns off again
 83. ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
-84. ☐ Salvage rarer: munitions first, airframes seldom
+84. ☑ Salvage rarer: munitions first, airframes seldom
 85. ☑ No questions only on jobs that raise heat
 86. ☑ Morale reworked
 87. ☐ The glidebomb's model, its fall and a target marker
@@ -4656,7 +4656,25 @@ reads as skulls, as the port tag's threat does, not as asterisks.
 
 **Verify.** A logbook test of the head lines; captures of CONTRACTS and a briefing for the user.
 
-## G82 ☐ Use rockets turns off again
+## G82 ☑ Use rockets turns off again
+
+**Landed.** Use rockets is a toggle on the pad and on the wingmen. `OrderPad.Give` flips `Rockets`, so a second
+order (hold Y and d-pad left; keyboard P) stops the ROCKETS label's glow, and the label flashes on both presses as any
+given order does. `FlightOrders.Due` flips each wingman's flag when the order comes due after its Talker delay, and
+`GangFlight.Stand`, which sets `AiRocketeer.RefireScale` every step from that flag, returns the wingman to its normal
+rocket wait (1) from `RocketOrderRefireShare`. The pad and every wingman stay in step because every wingman obeys
+every Use rockets (only Cover has a Hothead exception). The order is not relayed in co-op: a guest's plane takes no
+orders and the orders reach only the host's AI wingmen, so nothing changes there. Tests:
+`OrderPadTests.ASecondUseRockets_WithdrawsIt_FlashingOnBothPresses`,
+`FlightOrdersTests.ASecondUseRockets_WithdrawsIt_AfterTheWingmansDelay`, and the career-orders suite now gives a
+second Use rockets and checks the rocket wait back at x1. No capture: the look is the existing flash and glow. Files:
+`Flight/Hud/OrderPad.cs`, `Session/Career/FlightOrders.cs`, `Testing/CareerSuites.cs`, `CSVM.Tests/OrderPadTests.cs`,
+`CSVM.Tests/FlightOrdersTests.cs`, `docs/career-mode.md` ("Wingman orders"), `docs/architecture/Flight.md`,
+`docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A second Use rockets order (hold Y and d-pad left; keyboard P) withdraws it: the label stops
 glowing and the wingmen go back to their guns-first fire.
@@ -4716,7 +4734,40 @@ until the countdown ends; move the plane's load off the frame or behind a drawn 
 **Verify.** A suite of a captain down with three free planes (each reachable, A launches, the fail
 timer still while the pick is open); a frame-time probe of the load; the user at the controls.
 
-## G84 ☐ Salvage rarer: munitions first, airframes seldom
+## G84 ☑ Salvage rarer: munitions first, airframes seldom
+
+**Landed.** The wreck's roll in `Spoils.RollSalvage` is retuned in `CareerTunes`, and a wreck now yields rounds as
+well as rockets, the two munitions the decision names. The chances per enemy the gang downed over land:
+
+| Salvage item | Before | After |
+|---|---|---|
+| Whole airframe | the enemy's bail roll (its Constitution chance), every bailed down | 5 % per down (`SalvageAirframeChance`), the bail no longer counts |
+| Each gun mount, the engine | 70 % whole (`SalvageRuinChance` 0.3) | 15 % whole (`SalvageRuinChance` 0.85) |
+| Each rocket id's unfired stack | 70 % whole (the same 0.3) | 70 % whole (`SalvageMunitionsRuinChance` 0.3) |
+| A package of rounds | none | 70 % (`SalvageMunitionsRuinChance`) |
+
+A typical wreck (two guns, an engine, one rocket stack) so leaves about 1.4 munitions, 0.45 parts and 0.05 airframes,
+where it left 2.1 parts, 0.7 rockets and an airframe whenever the pilot bailed. Rounds are a new `SalvageKind.Rounds`:
+one package (`PortShelf.RoundsPerPackage`, a twin's full load) in the calibre of the wreck's first gun, taken into the
+hold as rounds or sold at the package's price. The AI flies slug, which the market never sells, so the kind is rolled
+from the three specialist kinds the shelf stocks (orchestrator default, open to the user: the package size and the
+rolled kind). The rates (15 % for parts, 70 % for munitions) are orchestrator defaults inside the user's 5 % and
+"munitions most, parts some". The save writes a rounds item's kind as `ammo`; an older save's pool reads as before.
+The salvage sheet names a package by its calibre and kind (".50 Armor-piercing"), as the market's rows do; a count
+pushed the name into the TAKE column. The debrief and salvage pose aids keep one airframe in the pool whatever the
+rolls gave, so their pages still show an airframe row and its full-deck refusal, and the long pool's wrecks fall ten
+times over (four before) so its list still runs past the page. Captures in `.scratchKeep/g84/`: `salvage-after.png`
+(`career:salvage`) and `salvage-long-after.png` (`career:salvage-long`, the rounds rows). Tests: `CareerSalvageTests.OverManySorties_AboutOneKillOverLandIn20LeavesAnAirframe_AndMunitionsAreMostOfThePool`
+(100 seeded sorties of 20 land downs each at the default tunes: the airframe rate inside 3.5 % to 6.5 %, munitions over
+half the pool, parts fewer than munitions), `TakenRounds_JoinTheHoldAsOnePackage`, and the existing salvage tests
+moved to the new rolls. Files: `Session/Career/CareerTunes.cs`, `Session/Career/Spoils.cs`, `Session/Career/SortieResult.cs`,
+`Session/Career/PortShelf.cs` (`SpecialistKinds` made internal), `Session/Career/CareerStore.cs`, `UI/Menu/Original/CareerSalvageContent.cs`,
+`UI/Menu/Original/CareerPoseAid.cs`, `CSVM.Tests/CareerSalvageTests.cs`, `CSVM.Tests/OriginalLogbookTests.cs`,
+`docs/career-mode.md`, `docs/architecture/Session.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Salvage reads as rare. A whole airframe is a seldom find, since one is worth more than four
 negotiation points of fee and the planes burst when they hit the ground; munitions are the usual
