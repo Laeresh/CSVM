@@ -243,13 +243,15 @@ internal sealed class SoundChannel
             sounds.SetActive(declared.Handle, false);
     }
 
-    /// <summary>The sound half of `TearDownResourcesOf`: every emitter this anchor's instance
-    /// declared stops and is forgotten, keyed by anchor the same way lights are.</summary>
-    internal void DiscardFor(Node3D? anchor)
+    /// <summary>The sound half of `TearDownResourcesOf`: the emitters the stopped definition's own
+    /// table names at this anchor stop and are forgotten.
+    /// ⚠ Never every emitter at the anchor. Definitions share one (C2/M01's sprucegoose), and a stop
+    /// of path2_accel_test silenced g_enginesound's engine for the rest of the mission (#520).</summary>
+    internal void DiscardFor(IReadOnlyCollection<string> names, Node3D? anchor)
     {
         if (_sounds() is not { } sounds)
             return;
-        foreach (var key in _soundEmitters.Keys.Where(k => k.Anchor == anchor).ToList())
+        foreach (var key in _soundEmitters.Keys.Where(k => k.Anchor == anchor && names.Contains(k.Name)).ToList())
         {
             sounds.SetActive(_soundEmitters[key].Handle, false);
             _soundEmitters.Remove(key);

@@ -3063,14 +3063,20 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // anchor's sounds still stop (anim-end-teardown pins it).
     private void TearDownAtEnd(AnimDefinition def, Node3D? anchor, List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
     {
-        if (!_endTables.TryGetValue(def, out var table))
-            _endTables[def] = table = EndTableOf(def);
+        var table = EndTable(def);
         foreach (var name in table.Lights)
             Light.SwitchOff(name, anchor);
         foreach (var name in table.Sounds)
             Sound.SwitchOff(name, anchor);
         Emitters.EndFor(def, anchor);
         StopCallees(callees);
+    }
+
+    private (List<string> Lights, List<string> Sounds) EndTable(AnimDefinition def)
+    {
+        if (!_endTables.TryGetValue(def, out var table))
+            _endTables[def] = table = EndTableOf(def);
+        return table;
     }
 
     // The names the definition's light and dynamic sound tables hold: those its events address.
@@ -3120,14 +3126,14 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     // Tears down every live resource a stopped instance created, so nothing of the definition keeps
     // running after Stop. Motions and puffers are attributed to the exact (def, anchor) that
-    // registered them; lights and sounds are keyed by (name, anchor) and so clear by anchor, which
-    // is the instance identity and the finest attribution available for them.
+    // registered them. Lights clear by anchor. Sounds clear by the definition's own table at the
+    // anchor, which FUN_004ed190 walks (docs/org/sequences.md).
     private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor)
     {
         Motions.DiscardFor(def, anchor);
         Emitters.Discard(def, anchor);
         Light.DiscardFor(anchor);
-        Sound.DiscardFor(anchor);
+        Sound.DiscardFor(EndTable(def).Sounds, anchor);
     }
 
     // A definition's own anchors, filtered to the ones this plane owns and that are actually a
