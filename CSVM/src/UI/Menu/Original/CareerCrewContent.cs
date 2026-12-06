@@ -75,7 +75,11 @@ internal static class CareerCrewContent
                 break;
         }
 
-        if (!member.IsFit)
+        if (member.Downed)
+        {
+            lines.Add("Down behind the lines");
+        }
+        else if (!member.IsFit)
         {
             lines.Add((member.Injury == InjuryState.Wounded ? "Wounded, " : "Badly hurt, ") + CareerWords.Days(member.InjuryDaysLeft) + " left");
         }

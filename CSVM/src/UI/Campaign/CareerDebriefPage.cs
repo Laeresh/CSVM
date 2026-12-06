@@ -374,6 +374,11 @@ public sealed class CareerDebriefPage
             }
         }
 
+        if (report.Pilot is { } pilot && _outcome.Downed.Contains(pilot))
+        {
+            yield return "    Down behind the lines, rescue on the board";
+        }
+
         // A traitor shot down rolls no injury: its fate stands in its place.
         if (traitor != null)
         {

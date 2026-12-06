@@ -48,6 +48,7 @@ public static class CareerBriefing
                 JobType.Recon => Inv($"Recon, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints, each passed within {tunes.CheckpointRadius:0} m and under {tunes.CheckpointCeiling:0} m over its ground."),
                 JobType.Smuggling => Inv($"Smuggling run, threat {spec.Threat} of 5: {spec.Waypoints.Count} checkpoints to the drop inside {Clock(MissionGenerator.SmuggleClock(spec, tunes))}, under {tunes.SmuggleCeiling:0} m over the ground the whole way."),
                 JobType.Exhibition => Inv($"Exhibition, threat {spec.Threat} of 5: fly the danger zones in order for the studio's cameras."),
+                JobType.Rescue => Inv($"Rescue, threat {spec.Threat} of 5: a pilot is down at waypoint 1. A pickup lands there once you arrive, waits {tunes.RescueWaitSeconds:0} seconds and leaves. Lose it and the rescue is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -56,7 +57,7 @@ public static class CareerBriefing
             spec.Job switch
             {
                 JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
-                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => Inv($"{first} raiders in the first wave."),
+                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue => Inv($"{first} raiders in the first wave."),
                 JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
@@ -133,6 +134,7 @@ public static class CareerBriefing
         JobType.GroundDefence => "Ground defence",
         JobType.Smuggling => "Smuggling run",
         JobType.AirRace => "Air race",
+        JobType.Rescue => "Rescue",
         _ => job.ToString(),
     };
 
@@ -162,6 +164,7 @@ public static class CareerBriefing
         JobType.Recon => ObjectiveKind.LeaveArea,
         JobType.Smuggling or JobType.Exhibition => ObjectiveKind.ReachWaypoint,
         JobType.AirRace => ObjectiveKind.FinishRace,
+        JobType.Rescue => ObjectiveKind.PickUp,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -179,6 +182,7 @@ public static class CareerBriefing
         ObjectiveKind.HookCrate => "hook the loose crate by the supply dump and carry it home",
         ObjectiveKind.LeaveArea => Inv($"fly {CareerTunes.Default.ReconLeave / 1000f:0.#} km clear of the last checkpoint"),
         ObjectiveKind.FinishRace => "finish in a paying place",
+        ObjectiveKind.PickUp => "keep the pickup flying until it has the pilot and leaves the area",
         ObjectiveKind.EscortHull => Inv($"keep the client's zeppelin flying for {(int)CareerTunes.Default.EscortSeconds / 60}:{(int)CareerTunes.Default.EscortSeconds % 60:00}, or down every raider"),
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };

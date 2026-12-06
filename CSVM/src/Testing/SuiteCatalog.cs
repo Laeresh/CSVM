@@ -278,6 +278,7 @@ public static class SuiteCatalog
         "career-placement-spawns",
         "career-recon",
         "career-relaunch",
+        "career-rescue",
         "career-smuggling",
         "career-sortie",
         "career-unique-contracts",

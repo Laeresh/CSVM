@@ -190,6 +190,7 @@ public static class MissionGenerator
             JobType.Recon => Recon(contract, catalogue, wingmen, tunes, draw),
             JobType.Smuggling => Smuggling(contract, catalogue, wingmen, tunes, draw),
             JobType.AirRace => null,
+            JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         }) is { } spec ? ClearSpawns(UniqueContracts.Fly(spec, contract, tunes) with { Event = contract.Event, Preset = contract.Preset }, spec.PlayerStart, spec.PlayerHeadingDeg, tunes) : null;
     }
@@ -273,7 +274,7 @@ public static class MissionGenerator
     }
 
     /// <summary>Whether <paramref name="job"/> flies <see cref="Raid"/>: raiders flying in on a centre the gang defends.</summary>
-    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence;
+    public static bool IsRaid(JobType job) => job is JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence or JobType.Rescue;
 
     /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
     /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, <paramref name="aside"/> metres aside.</summary>
@@ -938,6 +939,21 @@ public static class MissionGenerator
         return Spec(contract, centre, start, heading, wingmen, null, patrol, new List<TargetPlacement>(), objectives, ReserveTrigger.Alert, budget, tunes)
             with
         { Waypoints = route };
+    }
+
+    // A raid's two waves on a drawn pickup site (SiteCatalogue.Pickups, each screened for its run), the site the one waypoint.
+    // Reaching it is the first primary, the pickup leaving the second; the waves are no objective. Null with no site.
+    private static MissionSpec? Rescue(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Pickups.Count == 0)
+        {
+            return null;
+        }
+
+        var site = catalogue.Pickups[draw.Range(0, catalogue.Pickups.Count - 1)];
+        var spot = site.Position with { Y = Mathf.Max(site.Position.Y, tunes.MinStartAltitude) };
+        var objectives = new[] { new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 0), new MissionObjective(ObjectiveKind.PickUp, true) };
+        return Raid(contract, spot, wingmen, tunes, draw) with { Waypoints = new[] { spot }, Objectives = objectives, Pickup = site };
     }
 
     // Wanted checkpoints on the world's landmarks and settlements, else on its ground candidates. The flight starts StartDistance off

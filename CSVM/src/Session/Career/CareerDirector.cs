@@ -147,6 +147,7 @@ public sealed class CareerDirector
         GangFlight = new GangFlight(this, session, () => _elapsed, Post, () => _rigs);
         Opposition = new Opposition(this, session, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, GangFlight.Score);
         Site = new Site(this, session, Opposition.Down, () => _elapsed, line => Post(line));
+        Pickup = new Pickup(this, () => _elapsed, line => Post(line));
     }
 
     /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
@@ -293,6 +294,9 @@ public sealed class CareerDirector
 
     /// <summary>The sortie's opposition: the enemies and their waves, the third parties, the double-cross, the rebels and the raiders.</summary>
     internal Opposition Opposition { get; }
+
+    /// <summary>A rescue's pickup plane: its landing at the site, its wait and its take-off away.</summary>
+    internal Pickup Pickup { get; }
 
     /// <summary>The gang in the air: the captain's and the wingmen's planes, their damage and stock, the orders and the traitor.</summary>
     internal GangFlight GangFlight { get; }
@@ -628,6 +632,7 @@ public sealed class CareerDirector
         int wingmen = GangFlight.BuildWingmen(inputs);
         SeatGuests();
         Opposition.Spawn(inputs);
+        Pickup.Spawn(inputs);
         var enemies = Opposition.Enemies;
         var third = Opposition.ThirdParties;
         int reserve = enemies.Count(e => e.Flight.Wave == EnemyWave.Reserve);
@@ -867,6 +872,15 @@ public sealed class CareerDirector
         if (alerter != null)
         {
             Opposition.Hunt(alerter);
+        }
+
+        // A rescue is lost with its pickup; the captain's down ends it as any sortie's does.
+        Pickup.Step(dt, Site.Reached > 0);
+        if (Pickup.Lost)
+        {
+            Post("THE PICKUP IS SHOT DOWN");
+            Finish(captainDown: Relaunch.Offered != null);
+            return;
         }
 
         if (running && _elapsed >= SmuggleClock)

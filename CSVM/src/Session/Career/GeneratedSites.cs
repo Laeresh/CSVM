@@ -243,7 +243,10 @@ public static class GeneratedSites
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null)
             .WithLandmarks(named)
             .WithPads(offered)
-            .WithSettlements(towns);
+            .WithSettlements(towns)
+            // A rescue lands on a pad whose ground holds a pickup's run.
+            .WithPickups(offered.Select(p => Pickup.HeadingFor(p.Position, ground, tunes) is { } heading
+                ? new PickupSite(p.Position with { Y = p.Altitude }, heading) : (PickupSite?)null).OfType<PickupSite>());
     }
 
     /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.

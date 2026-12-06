@@ -104,6 +104,10 @@ public enum ObjectiveKind
 
     /// <summary>Finish an air race in a paying place (<see cref="CareerTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
     FinishRace,
+
+    /// <summary>A rescue's primary: the pickup plane lands at the first of <see cref="MissionSpec.Waypoints"/>, waits and flies
+    /// <see cref="CareerTunes.RescueLeave"/> clear of it.</summary>
+    PickUp,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -179,6 +183,9 @@ public sealed record MissionSpec
     /// <summary>The town a strike's or a ground defence's buildings stand in, or the pirate base a strike destroys
     /// (<see cref="MissionGenerator.SettlementFor"/>); null elsewhere. A base's own models are the strike's targets.</summary>
     public SettlementSite? Settlement { get; init; }
+
+    /// <summary>A rescue's pickup site and the heading of its run, its one waypoint; null elsewhere.</summary>
+    public PickupSite? Pickup { get; init; }
 
     public required IReadOnlyList<MissionObjective> Objectives { get; init; }
 

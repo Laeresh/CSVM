@@ -393,6 +393,7 @@ internal sealed class Site
         ObjectiveKind.ReachWaypoint => Reached > objective.Site,
         ObjectiveKind.HookCrate => Crate?.Carried == true,
         ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
+        ObjectiveKind.PickUp => _director.Pickup.Left,
         _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 

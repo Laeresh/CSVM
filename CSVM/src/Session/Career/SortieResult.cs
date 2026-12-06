@@ -210,6 +210,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     /// <summary>What became of each deserter of a mutiny fight (B16): killed or jailed when downed, escaped when still up.</summary>
     public IReadOnlyList<TraitorOutcome> Deserters { get; init; } = Array.Empty<TraitorOutcome>();
 
+    /// <summary>The crew ids of the wingmen down behind the lines after this sortie, each with a rescue on the board.</summary>
+    public IReadOnlyList<int> Downed { get; init; } = Array.Empty<int>();
+
     /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
     public int StudioPay { get; init; }
 

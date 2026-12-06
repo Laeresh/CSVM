@@ -76,6 +76,11 @@ internal static class CareerContractsContent
     /// <summary>The employer and the target by name, the employer's tier beside it where the tier changes the terms.</summary>
     public static string OfferSides(CareerState state, Contract c)
     {
+        if (c.Downed is { } downed)
+        {
+            return "Our pilot " + (state.Hands.Member(downed)?.Name ?? "down");
+        }
+
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
             : Factions.NameOf(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");

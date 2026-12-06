@@ -53,6 +53,10 @@ internal static class CareerSuites
     // A threat 1 smuggling run on Hawaii over three checkpoints, launched from the moored hull (B12).
     private const ulong SmuggleSeed = 399;
 
+    // A threat 1 C3 rescue, the board's first offer on ContractBoard.RescueStream, and the plains world it is flown over too.
+    private const ulong RescueSeed = 42;
+    private const string RescueStage = "generated:plains,1";
+
     // F51: a threat 3 Kingdom of Hawaii patrol on C3 turned on its rival nation, the British.
     private const ulong RivalNationSeed = 360;
 
@@ -195,6 +199,14 @@ internal static class CareerSuites
         new(903, new[] { 2, 8, 4, 6 }, 0),
     };
 
+    // What a rescue flight shoots down once the pickup comes in: nothing, the pickup or the captain.
+    private enum Lose
+    {
+        None,
+        Pickup,
+        Captain,
+    }
+
     [Suite("career-target-copy",
         "a strike target copied from a placed Hawaii model (camp building unit31, AA gun aagun01) gets a damage pool "
         + "of its own at the def's health, dies through its own death sequence to its destroyed pose, and leaves the "
@@ -209,7 +221,8 @@ internal static class CareerSuites
     [Suite("career-land-sites",
         "CSVM/data/career_land_sites.json lists exactly the C3 ground candidates the built world's ground probe finds on land, "
         + "so a generated strike, chosen before any world is built, never aims at the sea, and 50 threat 3 strikes drawn over land "
-        + "keep every target through the placer's slope and clearance rules; on a mismatch C3's measured list is written to the scratch folder "
+        + "keep every target through the placer's slope and clearance rules; CSVM/data/career_pickup_sites.json lists exactly the C3 land candidates "
+        + "whose ground holds a rescue pickup's run, each on its heading; on a mismatch C3's measured list is written to the scratch folder "
         + "(the release tier's career-worlds measures every world)")]
     internal static void CareerLandSitesMatchTheWorld(TestContext ctx)
     {
@@ -217,14 +230,24 @@ internal static class CareerSuites
         var catalogue = CareerSorties.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr);
         ctx.WithWorld(Hawaii, collision: true, world =>
         {
-            var land = MeasureLand(ctx, world, catalogue);
+            var (land, pickups) = MeasureLand(ctx, world, catalogue);
             var committed = CareerLandSites.Load(System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json"));
-            if (!committed.Knows(Hawaii) || !committed.OnLand(Hawaii, catalogue).GroundCandidates.SequenceEqual(land))
+            var listed = committed.OnLand(Hawaii, catalogue);
+            if (!committed.Knows(Hawaii) || !listed.GroundCandidates.SequenceEqual(land))
             {
                 System.IO.Directory.CreateDirectory(ctx.ScratchDir);
                 string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_land_sites.json");
                 System.IO.File.WriteAllText(fresh, CareerLandSites.Write(new Dictionary<string, IEnumerable<GroundCandidate>> { [Hawaii] = land }));
                 ctx.Check(false, $"the committed {Hawaii} land sites differ from the world; its measured list is at {fresh}");
+            }
+
+            // The file rounds a heading to the degree, as the measure's headings already are.
+            if (!listed.Pickups.Select(p => (p.Position.X, p.Position.Z, p.HeadingDeg)).SequenceEqual(pickups.Select(p => (p.Site.X, p.Site.Z, MathF.Round(p.HeadingDeg)))))
+            {
+                System.IO.Directory.CreateDirectory(ctx.ScratchDir);
+                string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_pickup_sites.json");
+                System.IO.File.WriteAllText(fresh, CareerLandSites.WritePickups(new Dictionary<string, IEnumerable<(GroundCandidate, float)>> { [Hawaii] = pickups }));
+                ctx.Check(false, $"the committed {Hawaii} pickup sites differ from the world; its measured list is at {fresh}");
             }
         });
     }
@@ -332,6 +355,22 @@ internal static class CareerSuites
         FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => FlySmuggling(c, session, career, captain, climb: false));
         FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => FlySmuggling(c, session, career, captain, climb: true));
         FlySortie(ctx, SmuggleSeed, (c, session, career, captain) => OutOfTime(c, session, career, captain));
+    }
+
+    [Suite("career-rescue",
+        "the --career-seed=42 rescue on C3 and the same contract over the plains world 1 (--stage=generated:plains,1) hold the pickup inert until the "
+        + "site is reached. It then comes in on the take-off run's path follower, its approach clear of the built ground, stops on the site's ground "
+        + "for its wait, takes off and is handed to its pilot, and its leaving the area wins the rescue with every objective stamped MET. On two "
+        + "more C3 flights the pickup shot down loses it, and so does the captain shot down")]
+    internal static void CareerRescue(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None));
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.Pickup));
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.Captain));
+        string plains = BiomeProfile.Named("plains")!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(plains), $"{plains}'s world");
+        FlySortie(ctx, RescueSeed, (c, session, career, captain) => FlyRescue(c, session, career, captain, Lose.None), chapter: plains, stage: RescueStage);
     }
 
     [Suite("career-rival-nation",
@@ -1187,7 +1226,8 @@ internal static class CareerSuites
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
-        + "over them loses a target to placement; each world's target models copy, die through their own death sequence and leave "
+        + "over them loses a target to placement; CSVM/data/career_pickup_sites.json lists exactly the land candidates holding a rescue "
+        + "pickup's run, and every world offering rescues holds one; each world's target models copy, die through their own death sequence and leave "
         + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
         + "model) builds headless with every specced enemy spawned and every target placed; its flak copies the world's AA gun "
         + "where CareerSorties.ModelFor names one, else stands our own flak_battery, as a gunless world's ground defence and a "
@@ -1204,13 +1244,15 @@ internal static class CareerSuites
     {
         ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
         var measured = new Dictionary<string, IEnumerable<GroundCandidate>>();
+        var pickups = new Dictionary<string, IEnumerable<(GroundCandidate, float)>>();
         foreach (string chapter in Worlds)
         {
             ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
             var catalogue = CareerSorties.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
             ctx.WithPrivateWorld(chapter, collision: true, world =>
             {
-                measured[chapter] = MeasureLand(ctx, world, catalogue);
+                (var land, var runs) = MeasureLand(ctx, world, catalogue);
+                (measured[chapter], pickups[chapter]) = (land, runs.Select(r => (r.Site, r.HeadingDeg)));
                 CopyAndKillModels(ctx, world);
             });
             bool strikes = MissionGenerator.TargetPrefabs.All(p => CareerSorties.ModelFor(chapter, p) != null);
@@ -1252,22 +1294,29 @@ internal static class CareerSuites
         }
 
         OpenBriefings(ctx);
-        string fresh = CareerLandSites.Write(measured);
-        string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json");
-        if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Replace("\r\n", "\n") != fresh)
+        foreach (var (file, fresh) in new[] { ("career_land_sites.json", CareerLandSites.Write(measured)), ("career_pickup_sites.json", CareerLandSites.WritePickups(pickups)) })
         {
-            ctx.WriteArtifact("career_land_sites.json", fresh);
-            ctx.Check(false, $"the committed land sites differ from the worlds; the measured file is in {ctx.ScratchDir}");
+            string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", file);
+            if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Replace("\r\n", "\n") != fresh)
+            {
+                ctx.WriteArtifact(file, fresh);
+                ctx.Check(false, $"the committed {file} differs from the worlds; the measured file is in {ctx.ScratchDir}");
+            }
         }
     }
 
     // The catalogue's ground candidates world's ground probe finds on land. A strike drawn over them,
     // where the world can place one, must keep its every target through the placer's rules.
-    private static List<GroundCandidate> MeasureLand(TestContext ctx, TestWorld world, SiteCatalogue catalogue)
+    private static (List<GroundCandidate> Land, List<(GroundCandidate Site, float HeadingDeg)> Pickups) MeasureLand(TestContext ctx, TestWorld world, SiteCatalogue catalogue)
     {
         var probe = WorldGroundProbe.ForScene(new GodotWorldQuery(world.Session.Root), world.Session.Builder.Scene);
         var land = catalogue.GroundCandidates.Where(c => probe.Sample(c.X, c.Z) is { Water: false } && Stands(c, probe)).ToList();
         ctx.Note($"{world.Chapter}: {land.Count} of {catalogue.GroundCandidates.Count} ground candidates on land, {catalogue.Routes.Count} routes, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+        var pickups = land.Select(c => (Site: c, Heading: Pickup.HeadingFor(new Vector3(c.X, c.Altitude, c.Z), probe, CareerTunes.Default)))
+            .Where(p => p.Heading != null).Select(p => (p.Site, p.Heading!.Value)).ToList();
+        ctx.Note($"{world.Chapter}: {pickups.Count} of {land.Count} land candidates hold a pickup's run");
+        ctx.Check(pickups.Count > 0 || !CareerSorties.CanFly(world.Chapter, JobType.Rescue),
+            $"{world.Chapter} offers rescues and holds a pickup's run on {pickups.Count} land candidates");
 
         // What the list buys: strikes drawn over land only keep their targets in the built world.
         var onLand = catalogue.WithGround(c => land.Contains(c));
@@ -1295,7 +1344,7 @@ internal static class CareerSuites
 
         ctx.Note($"{world.Chapter}: {StrikeSurvey} threat 3 strikes over land: {refused} refused, {short_} lose a target to placement, {empty} lose every one");
         ctx.Check(short_ == 0, $"no {world.Chapter} strike drawn over land loses a target to placement ({short_} of {StrikeSurvey - refused} did, {empty} lost all)");
-        return land;
+        return (land, pickups);
     }
 
     // Whether a lone supply dump finds a spot near c by the placer's own ring search. A candidate on
@@ -3519,10 +3568,11 @@ internal static class CareerSuites
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
-        Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii, bool wayOut = false)
+        Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii, bool wayOut = false, string? stage = null)
     {
         var savedClock = GameClock.Current;
-        var spec = SessionSpec.Parse(new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" });
+        var args = new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" };
+        var spec = SessionSpec.Parse(stage == null ? args : args.Append($"--stage={stage}").ToArray());
         spec = seat?.Invoke(spec) ?? spec;
         var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
         var camera = new Camera3D();
@@ -4013,6 +4063,134 @@ internal static class CareerSuites
         ctx.Check(career.Ending is { PrimaryMet: true, Quit: false } && career.Ending.Result.Alerts == alerts && won.All(met => met)
                 && Math.Abs(tunes.SmugglePay(alerts) - (climb ? 0.8 : 1.0)) < 1e-9 && patrol.All(e => e.Aircraft.Inert != climb),
             $"the drop made in time wins with {career.Ending?.Result.Alerts} alert(s), the fee paid at {tunes.SmugglePay(alerts) * 100:0} %, every checkpoint stamped MET: [{string.Join(", ", won)}]");
+    }
+
+    // A rescue with every raider downed as it comes into play, so the pickup is measured alone. The captain is held over the site. The
+    // landing and the wait run on the director's step, which drives the puppet; the fly-off runs live. A loss shoots down the
+    // pickup or the captain once the pickup is coming in.
+    private static void FlyRescue(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, Lose lose)
+    {
+        PastTheLaunch(session);
+        var tunes = career.Tunes;
+        var spot = career.Mission.Waypoints.FirstOrDefault();
+        var pickup = career.Pickup.Aircraft;
+        ctx.Check(pickup is { Inert: true, Team: AimAssist.PlayerTeam } && career.Mission.Waypoints.Count == 1
+                && career.Mission.Objectives.Select(o => o.Kind).SequenceEqual(new[] { ObjectiveKind.ReachWaypoint, ObjectiveKind.PickUp }),
+            $"the rescue names one site and two primaries, its pickup inert on the gang's team ({pickup?.Inert}, team {pickup?.Team})");
+        if (pickup == null)
+        {
+            return;
+        }
+
+        const float dt = 1f / 60f;
+        void Clear()
+        {
+            foreach (var (_, enemy) in career.Opposition.Enemies.Where(e => e.Aircraft.InPlay && !e.Aircraft.Crashed))
+            {
+                enemy.DebugForceCrash();
+            }
+        }
+
+        var over = spot + new Vector3(0f, 300f, 0f);
+        captain.WarpTo(over, MissionGenerator.HeadingTo(career.Mission.PlayerStart, spot), 60f);
+        captain.Held = true;
+        captain.PlaceHeld(over, over + captain.NoseDirection);
+        career.Step(dt);
+        ctx.Check(career.Site.Reached == 1 && pickup.Inert, $"the captain over the site reaches it and the pickup still waits ({career.Site.Reached} reached)");
+        float called = 0f;
+        for (; called < tunes.RescuePickupDelay + 1f && pickup.Inert; called += dt)
+        {
+            Clear();
+            career.Step(dt);
+        }
+
+        var path = career.Pickup.Path;
+        ctx.Check(!pickup.Inert && pickup.Held && path != null && called >= tunes.RescuePickupDelay - dt,
+            $"the pickup comes in held on its path {called:0.0} s after the site is reached ({tunes.RescuePickupDelay:0} s wanted)");
+        if (path == null)
+        {
+            return;
+        }
+
+        // The approach and the flare, every 2 m, over the built world's ground the site was screened on.
+        float under = float.MaxValue;
+        for (int leg = 0; leg < 2; leg++)
+        {
+            for (float f = 0f; f <= 1f; f += 2f / path[leg].DistanceTo(path[leg + 1]))
+            {
+                var p = path[leg].Lerp(path[leg + 1], f);
+                under = Mathf.Min(under, p.Y - (career.Site.Ground?.Sample(p.X, p.Z)?.Height ?? float.MaxValue));
+            }
+        }
+
+        var touch = career.Site.Ground?.Sample(path[2].X, path[2].Z)?.Height;
+        ctx.Check(under > -0.5f && touch is { } down && Mathf.Abs(path[2].Y - down) < 0.01f,
+            $"its approach from {path[0].Y - path[2].Y:0} m over touchdown clears the ground by at least {under:0.0} m and touches down on it, heading {career.Mission.Pickup?.HeadingDeg:0}");
+        if (lose == Lose.Pickup)
+        {
+            pickup.DebugForceCrash();
+            career.Step(dt);
+            ctx.Check(career.Pickup.Lost && career.Ending is { PrimaryMet: false, CaptainDown: false },
+                $"the pickup shot down loses the rescue (ending {career.Ending?.ToString() ?? "none"})");
+            return;
+        }
+
+        if (lose == Lose.Captain)
+        {
+            captain.Held = false;
+            captain.DebugForceCrash();
+            // A relaunch offered holds the ending until it is waited out.
+            for (float t = 0f; t < tunes.RelaunchWaitSeconds + 2f && career.Ending == null; t += dt)
+            {
+                Clear();
+                career.Step(dt);
+            }
+
+            ctx.Check(!career.Pickup.Lost && career.Ending is { PrimaryMet: false, CaptainDown: true },
+                $"the captain shot down with the pickup flying loses the rescue (ending {career.Ending?.ToString() ?? "none"})");
+            return;
+        }
+
+        float inbound = 0f;
+        for (; inbound < 120f && !career.Pickup.Waiting; inbound += dt)
+        {
+            Clear();
+            career.Step(dt);
+        }
+
+        var landed = pickup.WorldPosition;
+        float ground = career.Site.Ground?.Sample(landed.X, landed.Z)?.Height ?? float.NaN;
+        ctx.Check(career.Pickup.Waiting && Mathf.Abs(landed.Y - ground) < 1f && new Vector2(landed.X - path[3].X, landed.Z - path[3].Z).Length() < 10f,
+            $"the pickup lands and stops {new Vector2(landed.X - path[3].X, landed.Z - path[3].Z).Length():0.0} m from its stop after {inbound:0} s, {landed.Y - ground:0.00} m over the site's ground at {ground:0} m");
+        for (float t = 0f; t < tunes.RescueWaitSeconds - 1f; t += dt)
+        {
+            Clear();
+            career.Step(dt);
+        }
+
+        ctx.Check(career.Pickup.Waiting && pickup.WorldPosition.DistanceTo(landed) < 0.01f && career.Ending == null,
+            $"it waits on the ground {tunes.RescueWaitSeconds - 1f:0} s, unmoved, and the sortie flies on");
+        float run = 0f;
+        for (; run < 60f && pickup.Held; run += dt)
+        {
+            Clear();
+            career.Step(dt);
+        }
+
+        float speed = pickup.WorldVelocity.Length();
+        ctx.Check(!pickup.Held && pickup.InPlay && speed > PathFollower.TaxiSpeed && pickup.WorldPosition.Y > path[3].Y + 10f && !career.Pickup.Left,
+            $"it takes off down the run and is handed to its pilot at {speed:0} m/s, {pickup.WorldPosition.Y - path[3].Y:0} m over the stop, {run:0.0} s after the wait");
+        float flown = 0f;
+        for (; flown < 90f && career.Ending == null; flown += 1f)
+        {
+            Clear();
+            FlyLive(session, 1f);
+        }
+
+        var won = career.Ending is { } end ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, end) : Array.Empty<bool>();
+        var off = pickup.WorldPosition - spot;
+        ctx.Check(career.Pickup.Left && career.Ending is { PrimaryMet: true, CaptainDown: false } && won.Count == 2 && won.All(met => met),
+            $"the pickup {new Vector2(off.X, off.Z).Length():0} m from the site after {flown:0} s flown wins the rescue with every objective stamped MET: [{string.Join(", ", won)}] (ending {career.Ending?.ToString() ?? "none"})");
     }
 
     // B12: a smuggling run whose captain idles under the ceiling past the first checkpoint until its clock runs out.

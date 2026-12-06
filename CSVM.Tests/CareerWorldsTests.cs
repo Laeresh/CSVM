@@ -27,11 +27,11 @@ public class CareerWorldsTests
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
-            // Thin worlds ship no target model, so no strike, ground defence, recon or smuggling run. Every world rolls every other job.
+            // Thin worlds ship no target model, so no strike, ground defence, recon, smuggling run or rescue. Every world rolls every other job.
             // An air race only at an original world's port that ships a course.
-            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling, JobType.AirRace }
+            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence, JobType.Recon, JobType.Smuggling, JobType.AirRace, JobType.Rescue }
                 .Where(j => j != JobType.AirRace || (port.Biome == null && CareerSorties.CanFly(port.World, JobType.AirRace)));
-            Assert.Equal((thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling)) : every).ToArray(), jobs.Order().ToArray());
+            Assert.Equal((thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence or JobType.Recon or JobType.Smuggling or JobType.Rescue)) : every).ToArray(), jobs.Order().ToArray());
         }
     }
 

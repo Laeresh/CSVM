@@ -878,6 +878,11 @@ public sealed class CareerStore
                 w.WriteBoolean("traitor", true);
             }
 
+            if (m.Downed)
+            {
+                w.WriteBoolean("downed", true);
+            }
+
             if (m.Rival is { } rival)
             {
                 w.WriteString("rival", rival);
@@ -1124,6 +1129,7 @@ public sealed class CareerStore
             Kills = Int("kills"),
             Crashes = Int("crashes"),
             Traitor = m.TryGetProperty("traitor", out var traitor) && traitor.GetBoolean(),
+            Downed = m.TryGetProperty("downed", out var downed) && downed.GetBoolean(),
             Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
         };
         if (m.TryGetProperty("morale", out var morale))
@@ -1535,6 +1541,11 @@ public sealed class CareerStore
             w.WriteNumber("preset", preset);
         }
 
+        if (c.Downed is { } downed)
+        {
+            w.WriteNumber("downed", downed);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1579,6 +1590,7 @@ public sealed class CareerStore
             OnTheWay = c.TryGetProperty("onTheWay", out var way) ? Enum.Parse<DefenceKind>(way.GetString() ?? string.Empty) : null,
             Stake = c.TryGetProperty("stake", out var stake) ? stake.GetInt32() : 0,
             Preset = c.TryGetProperty("preset", out var preset) ? preset.GetInt32() : null,
+            Downed = c.TryGetProperty("downed", out var downed) ? downed.GetInt32() : null,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)
@@ -1587,8 +1599,8 @@ public sealed class CareerStore
                 : null,
         };
 
-        // B16: an event sortie names its factions as it was rolled, none included.
-        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null || contract.Preset != null
+        // An event sortie names its factions as it was rolled, none included, as a unique contract and a wingman's rescue do.
+        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null || contract.Preset != null || contract.Downed != null
             ? contract with
             {
                 EmployerFaction = employer.ValueKind == JsonValueKind.String ? employer.GetString() : null,

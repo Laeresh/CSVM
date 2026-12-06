@@ -124,7 +124,10 @@ public sealed class CrewMember
     /// <summary>Days until a hurt member is fit again; 0 when unhurt.</summary>
     public int InjuryDaysLeft { get; set; }
 
-    public bool IsFit => Injury == InjuryState.None;
+    /// <summary>Whether a wingman who bailed out is down behind the lines, off the roster until his rescue is flown (<see cref="Contract.Downed"/>).</summary>
+    public bool Downed { get; set; }
+
+    public bool IsFit => Injury == InjuryState.None && !Downed;
 
     public int Sorties { get; set; }
 

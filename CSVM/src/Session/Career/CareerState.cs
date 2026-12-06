@@ -474,6 +474,8 @@ public sealed class CareerState
         Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
+        // A lost rescue leaves its wingman to the day's sweep (Jobs.LoseUnrescued).
+        var downedWingmen = Jobs.SettleRescues(contract, result);
         (Jobs.ActiveContract, Jobs.Launch) = (null, null);
         // The law's hunt beaten, every raider down, cools the heat below the hunt's line for a while.
         bool huntBeaten = defence && Jobs.PendingDefenceKind == DefenceKind.Hunt && result.PrimaryMet;
@@ -526,7 +528,7 @@ public sealed class CareerState
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
-        { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame };
+        { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen };
     }
 
     /// <summary>Applies the running Legends act's mission result. A met mission is paid first (<see cref="Legends.Pay"/>), its
@@ -642,6 +644,8 @@ public sealed class CareerState
             {
                 port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day), Rivals, Jobs.FlownPresets);
             }
+
+            Jobs.LoseUnrescued();
 
             Hands.Heal();
             Broker.Deliver();

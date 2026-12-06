@@ -1019,6 +1019,60 @@ public sealed record CareerTunes
     /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
     public int HeatSmuggleWon { get; init; } = 5;
 
+    /// <summary>TUNE. The share of the board's offers a rescue takes (<see cref="ContractBoard.RescueStream"/>). Provisional, the user to confirm.</summary>
+    public double RescueChance { get; init; } = 0.06;
+
+    /// <summary>TUNE. A rescue's fee over the board's band. Provisional, the user to confirm.</summary>
+    public double RescueFeeFactor { get; init; } = 1.3;
+
+    /// <summary>TUNE. Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
+    public int RescueExpiryDays { get; init; } = 4;
+
+    /// <summary>TUNE. The pickup plane's stock airframe id, as a gang plane's build names it.</summary>
+    public int RescuePickupAirframe { get; init; } = 5;
+
+    /// <summary>TUNE. Seconds after the site is reached before the pickup comes in.</summary>
+    public float RescuePickupDelay { get; init; } = 5f;
+
+    /// <summary>TUNE. Seconds the pickup waits stopped on the ground.</summary>
+    public float RescueWaitSeconds { get; init; } = 20f;
+
+    /// <summary>TUNE. Metres from touchdown, on the ground plane, where the pickup's approach starts.</summary>
+    public float RescueApproach { get; init; } = 600f;
+
+    /// <summary>TUNE. The least height of the approach's start over touchdown, metres.</summary>
+    public float RescueApproachHeight { get; init; } = 120f;
+
+    /// <summary>TUNE. The most height of the approach's start over touchdown, metres: a site needing more to clear its ground holds no run on that heading.</summary>
+    public float RescueApproachCeiling { get; init; } = 400f;
+
+    /// <summary>TUNE. The approach leg's least clearance over its ground, metres, tapering to none at the flare.</summary>
+    public float RescueClearance { get; init; } = 30f;
+
+    /// <summary>TUNE. The pickup's speed down its approach and flare, m/s; it rolls out at the follower's taxi speed.</summary>
+    public float RescueApproachSpeed { get; init; } = 35f;
+
+    /// <summary>TUNE. Metres before touchdown where the pickup flares.</summary>
+    public float RescueFlare { get; init; } = 150f;
+
+    /// <summary>TUNE. The flare's height over touchdown, metres.</summary>
+    public float RescueFlareHeight { get; init; } = 8f;
+
+    /// <summary>TUNE. Metres from touchdown to the stop, centred on the site.</summary>
+    public float RescueRollout { get; init; } = 60f;
+
+    /// <summary>TUNE. The most rise the rollout's ground may have, metres.</summary>
+    public float RescueRunRise { get; init; } = 2f;
+
+    /// <summary>TUNE. The radius around each flare and rollout sample no original node may stand in, metres.</summary>
+    public float RescueRunClear { get; init; } = 10f;
+
+    /// <summary>TUNE. The take-off run's ground may rise this many metres per metre past the stop.</summary>
+    public float RescueClimbOut { get; init; } = 0.1f;
+
+    /// <summary>TUNE. How far, in metres on the ground plane, the pickup flies from the site once airborne to have left the area.</summary>
+    public float RescueLeave { get; init; } = 1200f;
+
     /// <summary>TUNE. The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>),
     /// its AI rivals and its window in minutes. Provisional, the user to confirm.</summary>
     public double AirRaceChance { get; init; } = 0.1;
@@ -1425,6 +1479,7 @@ public sealed record CareerTunes
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
         JobType.Smuggling => SmugglingFeeFactor,
         JobType.AirRace => 0.0,
+        JobType.Rescue => RescueFeeFactor,
         _ => 1.0,
     };
 

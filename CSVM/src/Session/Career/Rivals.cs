@@ -494,8 +494,8 @@ public sealed class Rivals
         }
     }
 
-    // At RivalTakeChancePerStrength a strength point, one offer of a home-region board not aimed at the rival. A hated
-    // security company or nation never takes an offer it posts; a pirate gang's pool stays as it was.
+    // At RivalTakeChancePerStrength a strength point, one offer of a home-region board not aimed at the rival, never a wingman's
+    // rescue. A hated security company or nation never takes an offer it posts; a pirate gang's pool stays as it was.
     private void Take(Rival rival, int week, IReadOnlyList<PortState> ports, CareerTunes tunes)
     {
         var dice = CareerDice.For(_seed, TakeStream, week, TableIndex(rival.Faction));
@@ -507,7 +507,8 @@ public sealed class Rivals
 
         // ponytail: never a generated world's offer, so the original boards' takes stand. Open it when rivals should fly them.
         var pool = ports.Where(p => p.Port.Region == rival.Home)
-            .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction && o.Generated == null && o.Preset == null && (gang || o.EmployerFaction != rival.Faction)).Select(o => (Port: p, Offer: o)))
+            .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction && o.Generated == null && o.Preset == null && o.Downed == null
+                && (gang || o.EmployerFaction != rival.Faction)).Select(o => (Port: p, Offer: o)))
             .ToList();
         if (pool.Count == 0)
         {
