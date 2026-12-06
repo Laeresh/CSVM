@@ -171,6 +171,27 @@ public class ForestCoverTests
         Assert.Equal(off, ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, false));
     }
 
+    /// <summary>Every profile carries a hero and a middle fade per word. Each starts its band at that share of the reach,
+    /// and a lab edit of one word's numbers reaches that word's bands alone.</summary>
+    [Fact]
+    public void FadesAreProfileNumbersAndAnEditReachesTheBands()
+    {
+        foreach (var p in BiomeProfile.Known.Select(BiomeProfile.Named))
+        {
+            Assert.Equal((5, 5), (p!.Forest.HeroFade.Count, p.Forest.MidFade.Count));
+        }
+        var extreme = ForestCover.BandsFor(Tune, VegetationModelsSetting.Extreme, true);
+        Assert.Equal(Tune.HeroMetres[4] * Tune.HeroFade[4], extreme.Hero.X, 3);
+        Assert.Equal(Tune.MidMetres[4] * Tune.MidFade[4], extreme.Mid.X, 3);
+        var profile = ParallelRidgesTests.Profile;
+        // Each slider's key names a number of the profile, or Number throws.
+        Assert.All(UI.Labs.ForestLab.KeysFor(VegetationModelsSetting.Extreme), key => Assert.True(profile.Number(key) >= 0));
+        var edited = profile.With("forest.hero_metres.4", 200).With("forest.hero_fade.4", 0.5);
+        var bands = ForestCover.BandsFor(edited.Forest, VegetationModelsSetting.Extreme, true);
+        Assert.Equal(new Vector2(100f, 200f), bands.Hero);
+        Assert.Equal(ForestCover.BandsFor(Tune, VegetationModelsSetting.Far, true), ForestCover.BandsFor(edited.Forest, VegetationModelsSetting.Far, true));
+    }
+
     /// <summary>On a SteamOS device the forest draws Off when nothing set the option; a set word, or another machine, keeps it.</summary>
     [Fact]
     public void TheDeckDrawsTheForestOffByDefault()

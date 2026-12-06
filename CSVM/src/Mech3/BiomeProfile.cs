@@ -1266,8 +1266,9 @@ public sealed record BiomeProfile
         public required float CutStumps { get; init; }
         public required float CutSlash { get; init; }
         public required IReadOnlyList<float> HeroMetres { get; init; }
+        public required IReadOnlyList<float> HeroFade { get; init; }
         public required IReadOnlyList<float> MidMetres { get; init; }
-        public required float MidFade { get; init; }
+        public required IReadOnlyList<float> MidFade { get; init; }
         public required IReadOnlyList<float> StandMetres { get; init; }
         public required IReadOnlyList<float> CrestMetres { get; init; }
         public required IReadOnlyList<float> ThinMetres { get; init; }

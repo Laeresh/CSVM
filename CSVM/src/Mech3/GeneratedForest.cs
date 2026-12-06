@@ -73,7 +73,6 @@ public sealed partial class GeneratedForest : Node3D
 
     private readonly GeneratedWorld.Grid _grid;
     private readonly ForestCover _cover;
-    private readonly BiomeProfile.ForestTune _t;
     private readonly Lab _lab;
     private readonly Dictionary<string, Color> _leaf = new();
     private readonly Dictionary<string, Color> _classMean;
@@ -90,6 +89,7 @@ public sealed partial class GeneratedForest : Node3D
     private readonly List<(int Tier, int X, int Z)> _keys = new();
     private readonly List<Rect2> _holes = new();
     private readonly Comparison<(int Tier, int X, int Z)> _nearer;
+    private BiomeProfile.ForestTune _t;
     private Species[] _species = Array.Empty<Species>();
     private ForestCover.Bands _b;
     private (string Word, bool Rich) _shown = (string.Empty, false);
@@ -131,6 +131,15 @@ public sealed partial class GeneratedForest : Node3D
         Log.Info("world", $"generated forest: {cover.Species.Count} species, {cover.CutOvers.Count} cut-overs, {perHa:0} stems/ha at the middle, classes {shares}, lab '{lab.Raw}'");
     }
 
+    /// <summary>The profile the world was laid with, whose forest group the bands were first read from.</summary>
+    public BiomeProfile Profile => _grid.Profile;
+
+    /// <summary>The 3D Scenery word the forest draws now.</summary>
+    public string Word => _shown.Word;
+
+    /// <summary>The bands the forest draws now.</summary>
+    public ForestCover.Bands Bands => _b;
+
     // Stand-ins thin past the thin band to a fixed share of the trees, chosen at build time so the dropped ones are never submitted.
     private bool Sparsing => _b.Stand > 0f && _b.Keep < 1f && _b.Thin < _b.Stand;
 
@@ -166,6 +175,52 @@ public sealed partial class GeneratedForest : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             GIMode = GeometryInstance3D.GIModeEnum.Disabled,
         };
+    }
+
+    /// <summary>Draws the bands of <paramref name="tune"/> from the next frame, through the same rebuild a 3D Scenery change
+    /// takes. Only its band numbers may differ from the laid tune's: the trees and their looks stay as built.</summary>
+    public void Retune(BiomeProfile.ForestTune tune)
+    {
+        _t = tune;
+        _shown = (string.Empty, false);
+    }
+
+    /// <summary>Trees drawn and their triangles per tree tier (hero, mid, far, sparse) round <paramref name="eye"/>, then
+    /// the canopy surface's triangles per level.</summary>
+    public (long[] Drawn, long[] Tris) Tally(Vector3 eye)
+    {
+        var drawn = new long[4];
+        var tris = new long[8];
+        foreach (var ((tier, cx, cz), node) in _cells)
+        {
+            if (tier == Litter)
+                continue;
+            if (tier > Sparse)
+            {
+                tris[tier] += (int)node.GetMeta("tris");
+                continue;
+            }
+            var (near, far) = Reach(tier);
+            far = EndOf(tier, cx, cz, far);
+            foreach (var child in node.GetChildren())
+            {
+                if (child is not MultiMeshInstance3D mmi)
+                    continue;
+                var mm = mmi.Multimesh;
+                int faces = mm.Mesh.GetFaces().Length / 3;
+                var buffer = mm.Buffer;
+                for (int k = 0; k < mm.InstanceCount; k++)
+                {
+                    float d = eye.DistanceTo(new Vector3(buffer[(k * 16) + 3], buffer[(k * 16) + 7], buffer[(k * 16) + 11]));
+                    if (d >= near && d < far)
+                    {
+                        drawn[tier]++;
+                        tris[tier] += faces;
+                    }
+                }
+            }
+        }
+        return (drawn, tris);
     }
 
     /// <inheritdoc/>

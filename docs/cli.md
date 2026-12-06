@@ -53,6 +53,9 @@ exactly how `PROJECT_CONTEXT.md`'s day-to-day table drifted from this page. One 
 **Debug labs, the scripted twin of each interactive lab key**
 `--debug-livery` · `--debug-mesh` · `--debug-select` · `--debug-nodelab` · `--debug-damage` · `--debug-ocean` · `--debug-lighting` · `--debug-biome` · `--debug-lake` · `--debug-wake` · `--debug-names` · `--debug-fps` · `--hud-text` · `--debug-join` · `--debug-pointer` · `--debug-marquee` · `--menu-time` · `--debug-wide-board` · `--debug-page-overlay` · `--debug-pad-hints` · `--debug-graphics-switch` · `--debug-shaders` · `--debug-scoreboard` · `--debug-scores` · `--debug-race-ghost` · `--xr-tune` · `--sound-lab` · `--debug-race-end` · `--debug-wash` · `--debug-anim-ui` · `--debug-collision` · `--debug-dzpaths` · `--debug-models` · `--debug-crops` · `--debug-ainets` · `--debug-targets` · `--debug-markers` · `--debug-order-pad` · `--debug-spectate` · `--debug-pause` · `--debug-load` · `--debug-objective` · `--collision` · `--debug-colliders` · `--debug-classoverlay` · `--debug-tilegrid` · `--debug-clutterflag` · `--hide-alpha` · `--markers`
 
+The forest distance lab (Ctrl+F9) has no flag: the environment variable `CSVM_DEBUG_FOREST_LAB` scripts it, for example
+`open,forest.hero_metres.4:300` (tokens: `ForestLab.EnvVar`).
+
 **Dumps and the test harness, report text plus a verdict, then quit**
 `--dump` · `--dump-markers` · `--dump-weapons` · `--dump-loadout` · `--dump-flight` · `--dump-config` · `--dump-mips` · `--dump-ai` · `--dump-moonlit` · `--dump-generated-map` · `--dump-sticks` · `--dump-tilegrid` · `--run-tests` · `--damage-test` · `--effects-test` · `--hud-font-test`
 

@@ -150,6 +150,8 @@ sky in this plan.
 | 82 | Where a hideout sits (F16) | **Valley floor, but remote.** The strip needs 480 m of level ground, so a hideout lies on a valley floor, with no field, farmstead or track within about 600 m and no town near. It replaces the plan's side hollows |
 | 83 | Hideouts and lumber camps, round 2 (F16) | **Pass both, land it.** The lumber yard's hard rectangle and its straight track stay as open notes |
 | 84 | How a hideout's reserve stands (F16) | **As built.** The first wave waits in the air; the reserve appears lined up on the strip when it is called, rolls and lifts off. Planes parked from the sortie's start, or destroyable on the ground, can follow later |
+| 85 | How the dam goes on (F17) | **Park it; the viaduct and the tunnel come first.** The rail runs beside the river on every world, so a river dam drowns it. The dam built on a side creek's valley reads as a levee with a ribbon lake and fits 3 worlds in 40; it stays on the branch `ap-f17`, unmerged |
+| 86 | The forest's switch distances (C29) | **A lab the user tunes in flight.** The user sees two hard rings where the tree models switch and asks for a lab to set the distances. A lab opened in flight frees the mouse and gives it back on close |
 
 ## ⚠ Read this before implementing anything
 
@@ -272,6 +274,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 26. ☑ The creek-side vegetation's jagged outline
 27. ☑ Stretched ground edge strips on flat ground, in every biome
 28. ☑ Narrow hillside creeks under the trees
+29. ◐ The forest's switch rings in flight, and a lab to tune them
 
 ### Wave D, the atmosphere
 
@@ -1352,6 +1355,56 @@ narrow creek so the far canopy covers it; check what reads the creek's width.
 
 **⚠ Traps.** A creek's width feeds its carving, so this biome's terrain meshes move. The rail's
 creek bridges and the towns' sidings read the creeks.
+## C29 ◐ The forest's switch rings in flight, and a lab to tune them
+
+**The lab and a first retune are landed; the user's own tune in flight is open (decision 86).** The
+user, flying seed 1 at 5120x1440: "its like having two circles around the plane where the better models
+pop in ... in motion there are two hard circular cuts where the models switch. Perhaps we could use a
+tuning lab to control/tune the lod distance".
+- **What the rings are.** The hero models give way to the mid models at `hero_metres`, and the mid
+  models to the baked stand-in cards at `mid_metres`, where the canopy surface dithers in over the
+  same band. Past `thin_metres` the stand-ins thin to `thin_keep` and widen, a weaker third ring. Each
+  tree dithers over a quarter of its band, and the hero fade was a fixed 82 % of the reach, a 22 m ring
+  at 120 m.
+- **The forest lab (Ctrl+F9).** In every session over a generated forest, flight included, a panel
+  holds a slider per band of the current 3D Scenery word: `hero_metres`, `hero_fade`, `mid_metres`,
+  `mid_fade`, `stand_metres`, `thin_metres`, `thin_keep`, `surface_metres`, `surface_far_metres`,
+  `sheet_metres`. An edit reaches the forest a moment after the last move through
+  `GeneratedForest.Retune`, the rebuild the 3D Scenery option uses, with no restart. The panel shows the
+  frame and GPU time and the trees and triangles each tier draws. Save writes the numbers into the
+  biome's profile through `BiomeProfile.Write` and is refused in an exported build.
+  `CSVM_DEBUG_FOREST_LAB` scripts it.
+- **The mouse.** `MouseCapture.Panel` marks a panel open; `FlightController.OwnsDesktopMouse` leaves
+  the mouse free while one is, and the capture returns at the same cursor on close. The damage lab,
+  the sound lab and the forest lab mark themselves. Keys and pads keep flying.
+- **Profile.** `hero_fade` and `mid_fade` are lists with a value per 3D Scenery word in all four
+  profiles. The retune widens the fades for Very Far and Extreme (`hero_fade` 0.82 to 0.5, `mid_fade`
+  0.7 to 0.55 and 0.5, `mid_metres` 350 to 400 on Extreme, `thin_metres` 550 to 650 and 750); Off, Near
+  and Far keep their numbers.
+
+**What later items read.** G20's measurement on both machines has to be taken on the bands the user
+saves. On Extreme the retune costs about 0.2 to 0.4 ms of GPU time over forest at 1600x900 on a loaded
+machine (2.73 to 3.20 million primitives on a forested flank).
+
+**Verified.** On the merged tree the unit tier passes (10,288) and the mesh hash proof matches on all
+189 lines; `generated-models`, `graphics-vegetation-quality`, `career-worlds` and `fog-state` pass with
+no engine error. A probe in flight raised `hero_metres` from 120 to 300 and the hero trees drawn went
+from 350 to 5,363 with no restart, and the seat's mouse read captured, free while the panel was open,
+and captured again. The orchestrator viewed the panel's capture and a before and after crop of the mid
+switch at full size.
+
+**Open.**
+- The user has not flown the lab; the rings are judged in motion alone.
+- The stand-in cards read flatter and wider than the models they replace and their red and bronze is
+  stronger; that needs a new bake.
+- A wider fade puts more trees in mid dither at once, which shows as a screen-door stipple.
+- The mouse release is read on the stand-in mouse mode of a scripted run, not on the real captured mouse.
+- The panel overlaps the right-hand dials at 1600x900.
+
+**Original approach (kept for reference).** None; the item was opened by the user's flight.
+
+**⚠ Traps.** Triangles grow with the square of a reach, so a ring pushed out costs more than a ring
+faded wider. The canopy surface's band is the mid band, so moving `mid_metres` moves two switches.
 # Wave D, the atmosphere
 
 ## D9 ☑ A biome's own sky and light: the hazy afternoon
@@ -2199,6 +2252,12 @@ model set into a cut with the ridge closed over it>
 marked, with the ground cut for the portals and the bore open between them. The dam is placed across a
 valley on the river's course where the sides are close, B5's lake fills to its crest, and the river
 continues below. Each draws its odds from the seed.
+
+The dam is parked (decision 85). The rail lies beside the river along its whole course, about 150 m off
+and 3 m over the water, so a lake on the river drowns the track; a river dam needs the rail on a bench
+above the lake. The branch `ap-f17` holds a dam on a long creek's valley (`GeneratedLines.PlaceDam`,
+`dam_share`, `dam_rise`, the kit stood through `DamModels`, `Grid.WaterAt` reading lakes), untested: its
+lake reaches the border block on most seeds, and the shore draws as a dark sheet with a hard line.
 
 **Model recommendation.** max. The tunnel changes the ground mesh.
 

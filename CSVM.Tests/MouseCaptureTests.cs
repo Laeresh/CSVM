@@ -25,6 +25,24 @@ public class MouseCaptureTests
         Assert.False(MouseCapture.Allowed(realDisplay: true, det: true, scripted: true));
     }
 
+    /// <summary>A lab panel marks itself open until it hides or leaves, whatever the other panels do. A take after it resumes
+    /// at the parked cursor rather than the middle.</summary>
+    [Fact]
+    public void Panel_HoldsTheMouseOffUntilEveryPanelHides()
+    {
+        object damage = new(), forest = new();
+        MouseCapture.Panel(damage, true);
+        MouseCapture.Panel(forest, true);
+        MouseCapture.Panel(damage, false);
+        Assert.True(MouseCapture.PanelOpen);
+        MouseCapture.Panel(forest, false);
+        MouseCapture.Panel(forest, false);
+        Assert.False(MouseCapture.PanelOpen);
+        var capture = new MouseCapture();
+        capture.Take(new Vector2(800f, 600f), new Vector2(100f, 50f));
+        Assert.Equal(new Vector2(100f, 50f), capture.Cursor);
+    }
+
     /// <summary>A relative stream of mouse counts lands the virtual cursor at the pane position
     /// those counts stand for. On an 800x600 pane one count is 0.2 px across and 0.15 px down.</summary>
     [Fact]

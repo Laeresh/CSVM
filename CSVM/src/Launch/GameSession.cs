@@ -2130,6 +2130,8 @@ public partial class GameSession : Node3D
                 return false;
         }
         _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones, session.Trees);
+        if (session.Forest != null)
+            _labs!.BuildForestLab(session.Forest, () => _rigs.Count > 0 ? _rigs[0].Controller?.Mouse : null);
         // The sky step: the weather rig, its domes and decks' zone, the cloud field and banks, then
         // the lens flare over them (src/Launch/SkyStage.cs).
         _sky!.Build(state, builder);

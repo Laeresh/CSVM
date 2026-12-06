@@ -176,7 +176,7 @@ public sealed class ForestCover
         ArgumentNullException.ThrowIfNull(t);
         int k = richOn ? Math.Max(0, Utils.VegetationModelsSetting.Words.ToList().IndexOf(word)) : 0;
         float hero = t.HeroMetres[k], mid = t.MidMetres[k];
-        return new Bands(hero > 0f ? new Vector2(hero * 0.82f, hero) : Vector2.Zero, mid > 0f ? new Vector2(mid * t.MidFade, mid) : Vector2.Zero,
+        return new Bands(hero > 0f ? new Vector2(hero * t.HeroFade[k], hero) : Vector2.Zero, mid > 0f ? new Vector2(mid * t.MidFade[k], mid) : Vector2.Zero,
             t.StandMetres[k], t.CrestMetres[k], t.ThinMetres[k], t.ThinKeep, new Vector2(t.SurfaceMetres[k], t.SurfaceFarMetres[k]), t.SheetMetres[k]);
     }
 

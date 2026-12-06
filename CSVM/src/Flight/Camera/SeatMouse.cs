@@ -14,6 +14,9 @@ public sealed class SeatMouse
     private readonly MouseCapture _capture = new();
     private Vector2 _lookPrev;
 
+    // The virtual cursor as a lab panel took the mouse. The stick holds it while the panel is open, and the retake resumes from it.
+    private Vector2? _parked;
+
     /// <summary>Whether this seat may take the desktop mouse at all, under either mouse scheme.
     /// Resolved once per session by <see cref="MouseCapture.Allowed"/>, whose ⚠ says why the answer
     /// is no on the hidden test desktop and in every <c>--det</c> run. False, the default, leaves
@@ -67,8 +70,14 @@ public sealed class SeatMouse
         {
             // Taken afresh even out of a hide, so the stick comes back centred after a cutscene.
             Hiding = false;
-            _capture.Take(PaneOf(seat)?.GetVisibleRect().Size ?? Vector2.Zero);
+            _capture.Take(PaneOf(seat)?.GetVisibleRect().Size ?? Vector2.Zero, _parked);
+            _parked = null;
             Mode = Input.MouseModeEnum.Captured;
+        }
+        else if (!wanted && MouseCapture.PanelOpen && _capture.Holding)
+        {
+            _parked = _capture.Cursor;
+            Release();
         }
         else if (!wanted && hidden)
         {
@@ -108,8 +117,8 @@ public sealed class SeatMouse
         var half = pane.GetVisibleRect().Size * 0.5f;
         // A captured pointer reports one fixed position, so the virtual cursor stands in for it,
         // with its own wider centre band. Off capture this is the pane's own cursor and decoded law.
-        if (_capture.Holding)
-            return MouseCapture.Centred(MouseFlight.Offset(_capture.Cursor, half, half));
+        if (_capture.Holding || _parked != null)
+            return MouseCapture.Centred(MouseFlight.Offset(_parked ?? _capture.Cursor, half, half));
         return MouseFlight.Offset(pane.GetMousePosition(), half, half);
     }
 
