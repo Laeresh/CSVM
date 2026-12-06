@@ -155,6 +155,23 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 71. ☑ STANDING without tooltips, LEDGER summed and plain
 72. ☑ The briefing names its objectives, employer and target
 
+### Wave G, the second E54 run's fixes
+
+81. ☐ Skulls for threat on CONTRACTS and the briefing
+82. ☐ Use rockets turns off again
+83. ☐ The relaunch pick: the countdown, the cursor, A, one relaunch
+84. ☐ Salvage rarer: munitions first, airframes seldom
+85. ☐ No questions only on jobs that raise heat
+86. ☐ Morale reworked
+87. ☐ The glidebomb's model, its fall and a target marker
+88. ☐ STANDING trimmed
+89. ☐ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+90. ☐ A pin on every recon checkpoint
+91. ☐ The loading and pause screens name the sortie
+92. ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+93. ☐ The client escort: the hull in danger, either win, "No gasbag lost"
+94. ☐ THE JOB's lines do not overlap
+
 ## Dependency and parallelism notes
 
 #429's page split is on the career branch. A1 blocks A2, and A2 blocks
@@ -4074,6 +4091,40 @@ costs standing (#504); the pause menu's sound (#506); ambush rules (#502); the p
 pages (F70); STANDING's tooltips and LEDGER (F71); rivals beyond the gangs (#507); prose for
 ambushes (#508); the briefing lacks its objectives, employer and target (F72).
 
+Steps 8 to 21 are flown. Wave G holds the fixes and is worked before E54 continues.
+
+8. Passes.
+9. CONTRACTS and the briefing want skulls for threat (G81). Use rockets cannot be turned off in
+   flight (G82).
+10. The relaunch pick (G83): the countdown should read "select a plane or fail the mission", and the
+    fail timer runs while the pick is open instead of after the countdown; up and down on the stick
+    or d-pad reached only planes 2 and 3 of 3; A does not confirm (a second Y does); the game stops
+    responding while the picked plane loads (the Windows cursor shows); nothing says only one
+    relaunch is allowed.
+11. Salvage is too generous: an airframe is worth more than four negotiation points of fee, so its
+    chance should be low, and the planes burst on the ground; munitions should be the usual salvage
+    (G84). A refit in the enemy's paint works. The captain's injury no longer passes days at once:
+    the captain is grounded until fit and a sortie is refused meanwhile, so step 11's text is stale.
+12. No verdict.
+13. Weather and night were not met. A contract's weather is a sky borrowed from one of its
+    chapter's missions (`career_weather.json`), and every chapter but C4 offers only clear or bright
+    skies; night is fixed per world (C1B and C5), never rolled. The glidebomb works and its sound
+    passes; its model and fall are G87.
+14. No verdict.
+15. No verdict.
+16. Works. No questions should not be offered on a job that raises no heat (G85).
+17. Morale needs a rework: it is unclear how it falls, and the only low-morale hands seen were
+    ransomed captives recruited, the traitors (G86).
+18. Passes.
+19. Passes.
+20. Passes.
+21. No verdict.
+
+Notes beside the steps: the glidebomb's model, an animation in its fall and a target marker (G87);
+STANDING shows too much (G88); CONTRACTS' focus order (G89); a recon briefing pins only checkpoints
+1 and 2 (G90); the loading and pause screens read "free flight" (G91); a recon cannot be flown
+unseen (G92); the client escort (G93); THE JOB's lines overlap (G94).
+
 **⚠ Traps.** A symptom seen in the run is evidence about the build that was running; check which
 worktree the user launched before filing anything.
 
@@ -4567,3 +4618,205 @@ lines `CareerBriefing` already builds.
 
 **Verify.** A test of the briefing page's lines for a patrol, a strike and an ambush; a capture for
 the user.
+
+# Wave G, the second E54 run's fixes
+
+The user's verdicts on E54 steps 8 to 21 and the notes beside them. Every item is landed before E54
+continues, and each item's look is judged at the controls in E54's remaining run. Evidence for every
+item is the user's verdict (lead-only); an item's code paths are found when it starts, beyond the
+leads named here.
+
+## G81 ☐ Skulls for threat on CONTRACTS and the briefing
+
+**Goal.** An offer's threat on CONTRACTS (the board and THE JOB) and on the briefing's orders slip
+reads as skulls, as the port tag's threat does, not as asterisks.
+
+**Evidence (confidence: lead-only).** E54 step 9. The slip reads "RECON *** $4,370"
+(`Screenshots/crimsonskies_2026-12-05_20-37-03-762.png`); F63 drew the port tag's skulls.
+
+**Approach.** Reuse F63's skull glyph wherever a tier's threat is written as stars.
+
+**Verify.** A logbook test of the head lines; captures of CONTRACTS and a briefing for the user.
+
+## G82 ☐ Use rockets turns off again
+
+**Goal.** A second Use rockets order (hold Y and d-pad left; keyboard P) withdraws it: the label stops
+glowing and the wingmen go back to their guns-first fire.
+
+**Evidence (confidence: lead-only).** E54 step 9. `OrderPad.Give` sets `Rockets` and never clears it
+("it stands for the rest of the sortie"); the wingmen's side of the order (`AiRocketeer`'s lowered
+gate) is found when the item starts.
+
+**Approach.** Make the order a toggle on the pad and on the wingmen, with its flash on both presses.
+
+**Verify.** A unit test of the pad's toggle and the wingmen's gate; the user in flight.
+
+## G83 ☐ The relaunch pick: the countdown, the cursor, A, one relaunch
+
+**Goal.** After the captain's first down, the pick list reads "Select a plane or fail the mission"
+with its countdown, and the mission's fail timer starts only when that countdown runs out. Up and down
+on the stick or d-pad cycle through every free plane, A confirms the pick, the list says one relaunch
+is allowed, and the game keeps drawing while the picked plane loads.
+
+**Evidence (confidence: lead-only).** E54 step 10: only planes 2 and 3 of 3 could be picked; A did
+nothing and a second Y launched; the fail timer ran while the pick was open; the game stopped
+responding with the Windows cursor showing while the plane loaded. `Relaunch` and
+`CareerDirector`'s relaunch offer are the leads.
+
+**Approach.** Fix the cursor's range and the confirm binding in the pick list; hold the fail timer
+until the countdown ends; move the plane's load off the frame or behind a drawn wait; add the line.
+
+**Verify.** A suite of a captain down with three free planes (each reachable, A launches, the fail
+timer still while the pick is open); a frame-time probe of the load; the user at the controls.
+
+## G84 ☐ Salvage rarer: munitions first, airframes seldom
+
+**Goal.** Salvage reads as rare. A whole airframe is a seldom find, since one is worth more than four
+negotiation points of fee and the planes burst when they hit the ground; munitions are the usual
+pick.
+
+**Evidence (confidence: lead-only).** E54 step 11. The chances are tunes in `CareerTunes` (a
+provisional call, so a retune).
+
+**Approach.** Lower the airframe chance well below the munitions' and shift the pool's weight to
+rounds and rockets; record the before and after chances in the item.
+
+**Verify.** A seeded test over many sorties' salvage counts; the user over the next run.
+
+## G85 ☐ No questions only on jobs that raise heat
+
+**Goal.** THE JOB offers the No questions term only on a contract that raises heat; on any other
+it is not shown.
+
+**Evidence (confidence: lead-only).** E54 step 16. No questions cuts the heat a job raises (living-sky
+A2), so on a job that raises none it buys nothing.
+
+**Approach.** Hide the term's line where the job's heat is zero, and refuse spending on it there.
+
+**Verify.** A logbook test of a heat job and a lawful job's term lines.
+
+## G86 ☐ Morale reworked
+
+**Goal.** Morale moves for reasons the player sees and can steer, and a low-morale hand is met in a
+normal run, not only among ransomed captives recruited.
+
+**Evidence (confidence: lead-only).** E54 step 17. Morale today rises with pay met, a week in port,
+a well-kept zeppelin, the quarters' level, a won sortie and a share paid, and falls with unpaid
+wages, a trip longer than `LongTripDays`, a job against a Loyal hand's code and a lost pilots' duel
+(`Hands.WeighWeek`, `WeighSortie`, `ArriveCrew`, `Jobs`). A gang that pays and wins only ever
+rises.
+
+**Approach.** <TODO: the falls and their sizes are the user's design; grill them before building.>
+Candidates: a wingman shot down or hurt, a comrade killed, losses and abandoned contracts, long weeks
+away, a fee kept from shares, and morale's effect (skill, leaving, a traitor's roll) named on CREW.
+
+**Verify.** Unit tests of each move; CREW shows the cause of the last move; the user over a run.
+
+## G87 ☐ The glidebomb's model, its fall and a target marker
+
+**Goal.** The glidebomb has its own model, is seen in flight from the drop to the burst with some
+motion of its own (fins or a glide wobble), and a marker shows where a drop from the current flight
+would land.
+
+**Evidence (confidence: lead-only).** E54 note 1; the sound passes. Sorties E41 built the weapon.
+
+**Approach.** Own art only: a Blender model through the repo's model kit; keep the dropped body drawn
+until the burst; a ground marker from the same fall prediction the bomb flies.
+
+**Verify.** Captures of the hung bomb, its fall and the marker; a test that the marker's point
+matches the burst for a level drop; the user in flight.
+
+## G88 ☐ STANDING trimmed
+
+**Goal.** STANDING shows each faction's gauge with its kind (Corporation or Nation) and no more: no
+per-tier explanation under every entry, no "Neutral: ..." line, and no "x to y of z" page count.
+
+**Evidence (confidence: lead-only).** E54 note 2. F71 put the tags' facts under each gauge; the user
+finds it too much.
+
+**Approach.** Drop `CareerReputationContent.Facts`' tier lines and the count from the spread; the
+kind stays on the row.
+
+**Verify.** A logbook test of the lines; a capture for the user.
+
+## G89 ☐ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+
+**Goal.** On a pad, A on an offer moves the focus to the terms' negotiation buttons (Fee plus first),
+then to ACCEPT, then FLY. Today A goes to ACCEPT, the points are spent elsewhere, and the cursor ends on
+the CHART tab in the upper bar.
+
+**Evidence (confidence: lead-only).** E54 note 3. F70's `PickActions` for CONTRACTS lists ACCEPT then
+FLY.
+
+**Approach.** Put the terms' buttons ahead of ACCEPT in the page's action order, and keep the focus
+on the page after spending (on ACCEPT when the points run out).
+
+**Verify.** A logbook test of the pad's walk; the user on a pad.
+
+## G90 ☐ A pin on every recon checkpoint
+
+**Goal.** A recon briefing pins every checkpoint, numbered as its objective.
+
+**Evidence (confidence: lead-only).** E54 note 4: four checkpoints, pins only for 1 and 2
+(`Screenshots/crimsonskies_2026-12-05_20-37-03-762.png`). Either 3 and 4 lie outside the chart's map
+window or their objectives carry no site; F72 left an objective with no site unpinned.
+
+**Approach.** Find which; frame the map window on all the sortie's pins, or give the checkpoints
+their sites.
+
+**Verify.** A logbook test that every recon checkpoint has a pin inside the window; a capture.
+
+## G91 ☐ The loading and pause screens name the sortie
+
+**Goal.** A career sortie's loading screen and pause screen show the mission type and its objectives
+instead of "free flight"; better, they reuse the campaign's map loading and pause screens with the
+sortie's chart, or one of their own.
+
+**Evidence (confidence: lead-only).** E54 note 5.
+
+**Approach.** <TODO: reuse the campaign map screens or draw the sortie chart; ask with a capture of
+each.>
+
+**Verify.** Captures of both screens for a patrol and a strike; the user.
+
+## G92 ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
+
+**Goal.** A recon can be flown through without a fight: the enemy nets sit farther from the
+checkpoints, their detection range is shorter, a warning shows when the gang is spotted, and an
+enemy that strays too far from its spawn breaks off and returns to its holding net. The checkpoint's
+marker and distance check stand at the ground, not 150 m up.
+
+**Evidence (confidence: lead-only).** E54 note 6: flown without firing, more than five enemies on
+the captain's tail. Sorties B11 built the recon.
+
+**Approach.** Recon-only tunes for the nets' placement and detection; a leash on the AI's pursuit;
+the HUD's radio line for the warning; the checkpoint at ground level with its ceiling as before.
+
+**Verify.** A seeded suite flying the checkpoints on the deck reaches the end unengaged; the user.
+
+## G93 ☐ The client escort: the hull in danger, either win, "No gasbag lost"
+
+**Goal.** The escorted zeppelin can be shot down, so an escort cannot be won by evading. The win is
+either the hull alive for 4 minutes or the escort's fighters down, not both. The bonus reads "No
+gasbag lost", not "No transport lost".
+
+**Evidence (confidence: lead-only).** E54 note 7: an escort won without a shot.
+
+**Approach.** Find why the enemy cannot down the hull (targeting or damage); make the objectives an
+either; rename the bonus.
+
+**Verify.** A suite where the enemy downs an unescorted hull, and one each way of winning; the user.
+
+## G94 ☐ THE JOB's lines do not overlap
+
+**Goal.** On THE JOB the story prose and the "Until day ..." line never overlap, whatever the prose's
+length; the page has room below.
+
+**Evidence (confidence: lead-only).** E54 note 8
+(`Screenshots/crimsonskies_2026-12-05_21-24-53-830.png`): a strike's prose runs under "Until day 61;
+bright; Over the Mojave desert."
+
+**Approach.** Lay THE JOB's lines out in sequence from the prose's measured height, as F72 did for
+the orders slip.
+
+**Verify.** A logbook test that no two lines' boxes intersect for the longest prose in the pool.
