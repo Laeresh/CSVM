@@ -210,13 +210,6 @@ public sealed partial class VegetationLab : Node
         Commit();
     }
 
-    /// <summary>Sets the seed salt and applies at once.</summary>
-    public void SetSeed(int seed)
-    {
-        _edit = _edit.WithSeed(seed);
-        Commit();
-    }
-
     /// <summary>Every value back to the file's entry, applied at once.</summary>
     public void RevertToSaved()
     {

@@ -370,6 +370,7 @@ internal sealed class Opposition
             // Remake-only: at a low rating the decoded launch roll (0.09) cancels nearly every torpedo, so a raid
             // could never down its hull. A lost roll launches anyway, as a bot's does; range, aim and refire still gate.
             pilot.Rocketeer.FiresOnFailedRoll = true;
+            pilot.Rocketeer.GasbagMinRangeM = CareerTunes.Default.RaiderTorpedoMinRangeM;
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);

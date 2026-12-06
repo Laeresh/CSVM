@@ -141,6 +141,7 @@ public class ForestCoverTests
 
     /// <summary>The same slots from many threads hold what they hold from one.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void TheForestIsTheSameOnAnyThread()
     {
         var cover = ForestCover.Of(One.Value)!;

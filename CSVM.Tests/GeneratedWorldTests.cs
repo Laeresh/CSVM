@@ -61,6 +61,7 @@ public class GeneratedWorldTests
     /// pads, and a turned field's quads swap u and v. Tracks run only on section and half-mile lines (and farm lanes) and off pads. The
     /// desert lays no grid.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void APlainsWorldLaysASurveyGridOfSnappedFieldsAndTracks()
     {
         Assert.False(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.Fielded);
@@ -498,6 +499,7 @@ public class GeneratedWorldTests
     /// with hills near its box. The border's outer samples equal those a block in, so the repeats meet. No sand or
     /// scrub in hill country is steeper than the tool's rock rule.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void HillCountryIsHeldOverAPinAndFoldedAtTheBorder()
     {
         var tiles = TileSolverTests.Desert;
@@ -548,6 +550,7 @@ public class GeneratedWorldTests
     /// a tile corner near the basin, and none lies in a pinned box. The channel field reads alike on both sides of the
     /// border block, so its repeats meet.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void PlateauChannelsKeepToPlateauTopsOffPinsAndFoldAtTheBorder()
     {
         var tiles = TileSolverTests.Desert;
@@ -924,6 +927,7 @@ public class GeneratedWorldTests
     /// lagoon's shallows and the reef's surf, a seed without one neither, and the sea lightens over the shallows. The
     /// desert draws per quad.</summary>
     [Fact]
+    [Trait("Tier", "Release")]
     public void AnIslandsGroundsFollowTheirFieldsAndItsReefDrawsOnSomeSeeds()
     {
         var islands = TileSolverTests.Islands;
