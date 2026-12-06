@@ -63,7 +63,7 @@ public sealed class CareerSortieDraft
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         _weapon = weapon;
         Contract = story != null ? null : contract ?? State.Jobs.ActiveContract;
-        Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job is JobType.Duel or JobType.AirRace ? 1 : SortieOrder.MaxSeats;
+        Seats = story != null ? (story.Wingman ? 2 : 1) : Contract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats;
         Stake = Math.Min(State.Tunes.AirRaceStakeStep, State.Jobs.MaxStake);
         var planes = SortieOrder.DefaultPlanes(State, Seats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();

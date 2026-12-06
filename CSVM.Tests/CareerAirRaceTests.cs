@@ -1,5 +1,6 @@
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
 using CSVM.Session.Career;
 using Xunit;
 
@@ -163,6 +164,95 @@ public class CareerAirRaceTests
         Assert.Contains((race.Chapter!, CareerSorties.RaceCourse(race)!), CareerSorties.AllRaceCourses);
         Assert.Equal(CareerSorties.RaceCourse(race), CareerSorties.RaceCourse(race with { Id = 99 }));
         Assert.Equal(3, CareerBriefing.RaceLines(race, CareerTunes.Default).Count);
+    }
+
+    [Fact]
+    public void TheWing_SettlesOnItsBestPlace_AndTheRivalsCountNothing()
+    {
+        var tunes = CareerTunes.Default;
+
+        // Seats 0 to 2 are the wing (captain, guest, AI wingman), 3 to 5 the rivals; finish times rank the board.
+        int? Place(float?[] times, bool crashed = false, bool quit = false, bool end = true, int left = -1)
+        {
+            var race = new StuntRace(600f, 1);
+            for (int i = 0; i < times.Length; i++)
+            {
+                race.Add(i, "Plane");
+            }
+
+            race.BeginOpening(0f);
+            for (int i = 0; i < times.Length; i++)
+            {
+                if (times[i] is { } t)
+                {
+                    race.RunStarted(i);
+                    race.RunFinished(i, t);
+                }
+            }
+
+            Assert.True(left < 0 || race.MarkLeft(left));
+            if (end)
+            {
+                race.Advance(race.TimeLeft + 1f);
+                race.Advance(float.MaxValue / 4f);
+            }
+
+            return CareerSorties.RaceEnding(race, 3, crashed, quit, tunes)?.Result.RacePlace;
+        }
+
+        Assert.Equal(1, Place(new float?[] { 30f, 20f, 10f, 40f, 50f, 60f }));
+        Assert.Equal(2, Place(new float?[] { 30f, null, 20f, 10f, 50f, 60f }));
+        Assert.Equal(4, Place(new float?[] { 70f, 80f, 90f, 10f, 20f, 30f }));
+        Assert.Equal(0, Place(new float?[] { null, null, null, 10f, 20f, 30f }));
+        Assert.Null(Place(new float?[] { 10f, 20f, 30f, 40f, 50f, 60f }, end: false));
+
+        // A captain's crash or quit before the end is the wing's exit: a provisional first, its own or a wingman's, pays nothing.
+        Assert.Equal(0, Place(new float?[] { 10f, null, 15f, 20f, null, null }, crashed: true, end: false));
+        Assert.Equal(0, Place(new float?[] { 20f, 10f, null, null, null, null }, quit: true, end: false));
+        Assert.Equal(0, Place(new float?[] { 10f, 15f, 30f, 20f, 25f, 40f }, quit: true, end: false));
+
+        // After the end the places are final, the captain's own included.
+        Assert.Equal(1, Place(new float?[] { 10f, null, null, 20f, null, null }, crashed: true));
+        Assert.Equal(2, Place(new float?[] { null, 15f, null, 10f, null, null }, quit: true));
+        Assert.Equal(0, tunes.AirRacePurse(1000, 5));
+
+        // A guest who disconnects keeps its finished run on the board, and it counts for the wing.
+        Assert.Equal(1, Place(new float?[] { 30f, 10f, null, 20f, null, null }, left: 1));
+    }
+
+    [Fact]
+    public void ARaceSpec_SeatsTheWingsAiAheadOfTheRivals_AndNoGuestsSeatAsABot()
+    {
+        var (_, race) = Accepted();
+        var tunes = CareerTunes.Default;
+        var build = new CustomPlaneDef { Name = "Wing", Airframe = 5, Engine = 1 };
+        var seats = Enumerable.Range(0, 4).Select(i => new Spec.CareerSeatSpec(i, build, new int[9], 0, null,
+            new Spec.CareerPilotSpec(i, new int[4], 0, "Pilot " + i), Guest: i == 2 ? 1 : null)).ToList();
+        var spec = CareerSorties.RaceSpec(Spec.SessionSpec.Parse(System.Array.Empty<string>()), race, "player_pfighter", null, null, tunes, seats);
+        var bots = spec.Match.VsBots;
+        Assert.Equal(new[] { "Pilot 1", "Pilot 3" }, bots.Take(2).Select(b => b.Callsign));
+        Assert.All(bots.Take(2), b => Assert.Equal(StockAirframes.Node(5), b.Plane));
+        Assert.Equal(tunes.AirRaceRivals, bots.Skip(2).Count(b => b.Plane == null && b.Callsign.Length == 0));
+        Assert.Equal(2 + tunes.AirRaceRivals, bots.Count);
+        Assert.Equal(2, CareerSorties.RaceWingmen(seats));
+    }
+
+    [Fact]
+    public void ACoopGuest_OfARace_LaunchesItAsAStuntRaceInItsSeatsPlane()
+    {
+        var (_, race) = Accepted();
+        var build = new CustomPlaneDef { Name = "Guest Plane", Airframe = 5, Engine = 1 };
+        var sortie = CareerSorties.SortieOf(race, 1) with
+        {
+            Seats = new[] { new Spec.CareerSeatSpec(0, build, new int[9], 0, null), new Spec.CareerSeatSpec(1, build, new int[9], 0, null, Guest: 1) },
+        };
+        var word = CareerCoop.Read(CareerCoop.Write(new CareerCoopWord(race.Chapter!, null, sortie)))!;
+        var spec = CareerCoop.GuestSpec(Spec.SessionSpec.Parse(System.Array.Empty<string>()), word, 1)!;
+        Assert.True(spec.Kind.Stunt);
+        Assert.Equal(Spec.DogfightMissionType.StuntRace, spec.Match.MissionType);
+        Assert.Equal((race.Chapter!, CareerSorties.RaceCourse(race)!), spec.Kind.Course);
+        Assert.Equal(StockAirframes.Node(5), spec.Aircraft.PlaneName);
+        Assert.True(spec.ScoresThrowaway);
     }
 
     private static CustomPlaneDef[] Starters() =>

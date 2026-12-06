@@ -143,25 +143,45 @@ public static class CareerSorties
     public static string? RaceCourse(Contract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return RaceCourses.TryGetValue(contract.Chapter, out var names) ? names[CareerDice.For(contract.Seed, RaceCourseStream).Range(0, 0, names.Length - 1)] : null;
+        return RaceCourse(contract.Chapter, contract.Seed);
     }
+
+    /// <summary><see cref="RaceCourse(Contract)"/> from a contract's world and seed.</summary>
+    public static string? RaceCourse(string chapter, ulong seed) =>
+        RaceCourses.TryGetValue(chapter, out var names) ? names[CareerDice.For(seed, RaceCourseStream).Range(0, 0, names.Length - 1)] : null;
+
+    /// <summary>The AI wingmen of a race's wing <paramref name="seats"/>: every seat past the captain's that no co-op guest flies.</summary>
+    public static int RaceWingmen(IReadOnlyList<CareerSeatSpec>? seats) => seats?.Skip(1).Count(s => s.Guest == null) ?? 0;
 
     /// <summary>An air race <paramref name="contract"/>'s launch: a Stunt Race over its course, the captain in <paramref name="planeNode"/>
-    /// on <paramref name="fit"/> and <paramref name="build"/>. The rivals are bots, novices to two skulls and aces at five
-    /// (<see cref="CareerTunes.AirRaceRivals"/>, <see cref="CareerTunes.AirRaceMinutes"/>). ⚠ Derived from the pristine <paramref name="cli"/>.</summary>
-    public static SessionSpec RaceSpec(SessionSpec cli, Contract contract, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build, CareerTunes tunes)
+    /// on <paramref name="fit"/> and <paramref name="build"/>. The wing's <see cref="RaceWingmen"/> race as bots ahead of the rivals,
+    /// in their stock airframes under their pilots' names. Wingmen and rivals fly at the threat's skill, novices to two skulls and aces
+    /// at five (<see cref="CareerTunes.AirRaceMinutes"/>). ⚠ Derived from the pristine <paramref name="cli"/>.</summary>
+    public static SessionSpec RaceSpec(SessionSpec cli, Contract contract, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build, CareerTunes tunes,
+        IReadOnlyList<CareerSeatSpec>? seats = null)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        ArgumentNullException.ThrowIfNull(tunes);
-        var skill = (Net.NetBotSkill)Math.Clamp((contract.Threat - 1) / 2, 0, 2);
-        var rivals = Enumerable.Range(0, tunes.AirRaceRivals).Select(_ => new VsBotEntry(null, skill, 0, string.Empty)).ToArray();
-        return SessionSpec.FromMenu(cli, contract.Chapter, new[] { planeNode }, MenuMode.Stunt, loadouts: new[] { fit }, customPlanes: new[] { build },
-            vsTimeMinutes: tunes.AirRaceMinutes, missionType: DogfightMissionType.StuntRace, bots: rivals, course: RaceCourse(contract));
+        return RaceSpec(cli, contract.Chapter, contract.Threat, contract.Seed, planeNode, fit, build, tunes, seats);
     }
 
-    /// <summary>How a career air race ended for its captain, seat 0, or null while it runs. A crash or a quit is a lost race. At the
-    /// race's end the place is the captain's standing, 0 without a finished run. A paying place meets the primary.</summary>
-    public static SortieEnding? RaceEnding(StuntRace race, bool crashed, bool quit, CareerTunes tunes)
+    /// <summary><see cref="RaceSpec(SessionSpec, Contract, string, LoadoutChoice?, CustomPlaneDef?, CareerTunes, IReadOnlyList{CareerSeatSpec}?)"/>
+    /// from the contract's world, threat and seed, as a co-op guest's word carries them.</summary>
+    public static SessionSpec RaceSpec(SessionSpec cli, string chapter, int threat, ulong seed, string planeNode, LoadoutChoice? fit, CustomPlaneDef? build,
+        CareerTunes tunes, IReadOnlyList<CareerSeatSpec>? seats = null)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var skill = (Net.NetBotSkill)Math.Clamp((threat - 1) / 2, 0, 2);
+        var wing = (seats ?? Array.Empty<CareerSeatSpec>()).Skip(1).Where(s => s.Guest == null).Select(s => new VsBotEntry(StockAirframes.Node(s.Build.Airframe), skill, 0, s.Pilot?.Name ?? string.Empty));
+        var rivals = Enumerable.Range(0, tunes.AirRaceRivals).Select(_ => new VsBotEntry(null, skill, 0, string.Empty));
+        return SessionSpec.FromMenu(cli, chapter, new[] { planeNode }, MenuMode.Stunt, loadouts: new[] { fit }, customPlanes: new[] { build },
+            vsTimeMinutes: tunes.AirRaceMinutes, missionType: DogfightMissionType.StuntRace, bots: wing.Concat(rivals).ToArray(), course: RaceCourse(chapter, seed));
+    }
+
+    /// <summary>How a career air race ended for the wing, or null while it runs. The wing is the race's first <paramref name="wing"/>
+    /// racers: the captain at 0, then its co-op guests and AI wingmen. At the race's end the place is the best any of them holds
+    /// with a finished run, 0 for none. A crash or quit by the captain before the end is the wing's exit, place 0, since the
+    /// board's places are not final until then. A paying place meets the primary.</summary>
+    public static SortieEnding? RaceEnding(StuntRace race, int wing, bool crashed, bool quit, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(race);
         ArgumentNullException.ThrowIfNull(tunes);
@@ -170,7 +190,9 @@ public static class CareerSorties
             return null;
         }
 
-        int place = !crashed && !quit && race.Of(0) is { Finished: true } ? race.PlaceOf(0) : 0;
+        int place = race.Ended
+            ? Enumerable.Range(0, wing).Where(i => race.Of(i) is { Finished: true }).Select(race.PlaceOf).DefaultIfEmpty(0).Min()
+            : 0;
         bool met = tunes.AirRacePurse(1, place) > 0;
         return new SortieEnding(met, Array.Empty<MissionObjective>(), CaptainDown: false, quit, race.WindowElapsed, new SortieResult { PrimaryMet = met, RacePlace = place });
     }

@@ -69,9 +69,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private const float HoldHeads = 32f;
     private const float FootRoom = 30f;
 
-    // The roster band an air race's stake cell takes, the first under its one seat.
-    private const int StakeBand = 1;
-
     // The room the pad's sideways glyph takes at the right of the load it steps, a gap from the load's words included.
     private const float GlyphRoom = 22f;
 
@@ -236,9 +233,9 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
 
         if (Racing(draft))
         {
-            float x = Cells().Pilot.X;
-            rows.Add(new OriginalRow(StakeKey, StakeWords(draft), OriginalRowKind.ListRow, x, SeatY(StakeBand), CareerClipboard<FlightSheet>.WritingX
-                + CareerClipboard<FlightSheet>.WritingWidth - x, SeatPitch - 6f, draft.Stake > 0 && !Following, 0, null));
+            var stake = Cells().Pilot;
+            float y = SeatY(SortieOrder.MaxSeats);
+            rows.Add(new OriginalRow(StakeKey, StakeWords(draft), OriginalRowKind.ListRow, stake.X, y, stake.Width, FootY - y, draft.Stake > 0 && !Following, 0, null));
         }
 
         if (Following)
@@ -470,7 +467,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     private static string PilotName(CareerSortieDraft draft, int seat) =>
         seat == 0 ? draft.State.Hands.Captain.Name : draft.State.Hands.Crew.FirstOrDefault(c => c.Id == draft.Picks[seat].Pilot)?.Name ?? "No pilot";
 
-    // Whether the draft flies an air race, whose stake cell takes the band under its one seat.
+    // Whether the draft flies an air race, whose stake cell stands under the seats.
     private static bool Racing(CareerSortieDraft draft) => draft.Contract?.Job == JobType.AirRace;
 
     // The stake cell's figures: the stake and the most it may be.
@@ -519,12 +516,6 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
         {
             float y = SeatY(seat);
             layers.Strokes.Add(new BoardStroke(left, y - 3f, right, y - 3f, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
-            if (seat == StakeBand && Racing(draft))
-            {
-                Cell(layers, "STAKE", StakeWords(draft), pilot.X, y, right - pilot.X, SeatPitch - 6f, draft.Stake > 0);
-                continue;
-            }
-
             Write(layers, (seat + 1).ToString(CultureInfo.InvariantCulture), left, y + 2f, NumberWidth, RowSize, bold: true);
             if (seat >= draft.Picks.Count)
             {
@@ -560,10 +551,18 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             }
         }
 
+        // An air race's stake takes the pilots' column under the seats, its refusal moved beside it.
+        float under = SeatY(SortieOrder.MaxSeats);
+        if (Racing(draft))
+        {
+            layers.Strokes.Add(new BoardStroke(left, under - 3f, right, under - 3f, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
+            Cell(layers, "STAKE", StakeWords(draft), pilot.X, under, pilot.Width, FootY - under, draft.Stake > 0);
+        }
+
         if (draft.Order(out string? refusal) == null)
         {
-            float y = SeatY(SortieOrder.MaxSeats) + 2f;
-            layers.Lines.Add(new BoardLine(refusal ?? string.Empty, left, y, right - left, DetailSize, BoardInk.Row, Colour: Alarm)
+            float y = under + 2f, x = Racing(draft) ? plane.X : left;
+            layers.Lines.Add(new BoardLine(refusal ?? string.Empty, x, y, right - x, DetailSize, BoardInk.Row, Colour: Alarm)
             {
                 Height = CareerClipboard<FlightSheet>.Sheet.Y + CareerClipboard<FlightSheet>.Sheet.Height - 6f - y,
             });
@@ -906,6 +905,5 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
     // refusal (C23's "No spare plane for every guest").
     private (string Label, bool Live) Launch(CareerSortieDraft draft) =>
         draft.Order(out _) == null ? ("LAUNCH", false) : Router.Sortie.LegendsLaunchRefusal() is { } refusal ? (refusal, false)
-            : Router.Sortie.RaceRefused ? ("NO CO-OP RACE", false)
             : Racing(draft) && draft.Stake < 1 ? ("NO CASH TO STAKE", false) : ("LAUNCH", Router.Sortie.GuestsReady);
 }

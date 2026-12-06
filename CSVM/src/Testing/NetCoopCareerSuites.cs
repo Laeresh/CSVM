@@ -117,6 +117,137 @@ internal static class NetCoopCareerSuites
                 $"the guest places every target where the host does ({host.Site.Targets.Count} target(s): host [{Placed(host)}] | guest [{Placed(guest)}])");
         });
 
+    [Suite("net-coop-career-race",
+        "a career air race flown as a co-op career by a host and one guest over a lossy loopback, the guest taking the AI "
+        + "wingman's seat: the host's roster seats the guest as racer 1, ahead of the rivals' bots, and the guest builds the host's "
+        + "Stunt Race over the same course from the host's sortie alone. The guest's finished run, reported over the network race, "
+        + "beats the captain's on the host's board, and the host settles the stake on it through the launcher's own seams: first "
+        + "place pays four times the stake")]
+    internal static void DCoopCareerRace(TestContext ctx)
+    {
+        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "net-coop-career-race"));
+        var career = Enumerable.Range(1, 500).Select(s =>
+        {
+            var f = new CareerFeature(() => store, newSeed: () => (ulong)s);
+            return f.Start("Racing Gang " + s) ? f : null;
+        }).First(f => f?.Current?.Voyage.Board.Offers.Any(o => o.Job == JobType.AirRace) == true)!;
+        var state = career.Current!;
+        var tunes = state.Tunes;
+        var offer = state.Voyage.Board.Offers.First(o => o.Job == JobType.AirRace);
+        ctx.RequireData(ctx.ChapterGamez(offer.Chapter!), $"{offer.Chapter}'s world");
+        career.Accept(offer.Id);
+        int stake = state.Jobs.MaxStake;
+        if (!state.Jobs.PlaceStake(stake))
+        {
+            ctx.Check(false, $"the gang stakes ${stake} on the race");
+            return;
+        }
+
+        var flown = state.Jobs.ActiveContract!;
+        var stock = StockLoadouts.Load();
+        var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.03, 0.01, 0.25), new Random(2414));
+        var host = Door(mesh[0]);
+        var guest = Door(mesh[1]);
+        guest.Identity.PlayerName = "Lucy";
+        var ambient = NetCombatSuites.Ambient.Save();
+        Ends? hostEnd = null;
+        Ends? guestEnd = null;
+        try
+        {
+            host.OpenCoopHost(NetPlayFeature.CoopHumans - 1);
+            host.Offer(SessionAdvertMessage.NoMission, "Host", 1);
+            guest.OpenJoin();
+            Pump(SettleSteps, host, guest);
+            host.ShowCoop(NetCoopScreen.FlightCheck, SessionAdvertMessage.NoMission, 0, 1 << CoopGuestPick.StarterAirframe);
+            Pump(SettleSteps, host, guest);
+            guest.Pick.Set(CoopGuestPick.StarterAirframe, true);
+            Pump(SettleSteps, host, guest);
+            if (!guest.IsCoopGuest || !host.CoopAllReady)
+            {
+                ctx.Check(false, $"the guest joins the host's co-op door and is Ready ({guest.Stage}, ready {host.CoopAllReady})");
+                return;
+            }
+
+            // The host's launch, the launcher's way: the co-op field, the guest in the wingman's seat, the race's bots after it.
+            var pilot = state.Hands.Crew.First(c => c.IsPilot);
+            var sortie = CareerSorties.SortieOf(flown, 1) with
+            {
+                Seats = new[] { CareerSorties.SeatOf(state.Planes[0], 0, null), CareerSorties.SeatOf(state.Planes[1], 1, null) with { Pilot = SortieOrder.PilotOf(pilot, tunes) } },
+            };
+            string captainNode = StockAirframes.Node(state.Planes[0].Build.Airframe);
+            var launch = host.BuildLaunch()!;
+            var (field, _) = SeatFields.CoopLaunchField(host, launch.Transport, new[] { captainNode }, new LoadoutChoice?[] { null }, stock);
+            var (people, seated) = SeatFields.CareerGuestField(field, sortie, null);
+            var cli = SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx));
+            var hostSpec = CareerSorties.RaceSpec(cli, flown, captainNode, null, null, tunes, seated.Seats).WithCareerRace(true);
+            var roster = SeatFields.WithBots(people, SeatFields.ResolveBots(hostSpec.Match, people, ctx.Data.Messages), launch.Transport.LocalPeer);
+            ctx.Check(roster.Length == 2 + tunes.AirRaceRivals && !roster[1].FlownHere && !roster[1].IsBot && roster.Skip(2).All(s => s.IsBot)
+                      && seated.Seats![1].Guest == 1 && hostSpec.Match.VsBots.Count == tunes.AirRaceRivals,
+                $"the host seats the guest in the wingman's place as seat 1 and the {tunes.AirRaceRivals} rivals after it, no bot for that wingman (roster {string.Join(", ", roster.Select(s => s.Callsign + (s.IsBot ? " bot" : "")))})");
+            host.TellCoopCareer(CareerCoop.Write(new CareerCoopWord(hostSpec.World.Chapter, null, seated)));
+            hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
+                seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
+            for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)
+            {
+                hostEnd.Session._PhysicsProcess(GameClock.FixedDt);
+                host.Step(GameClock.FixedDt);
+                guest.Step(GameClock.FixedDt);
+            }
+
+            var exit = guest.CareerGuestExit();
+            var guestSpec = exit == null ? null : CareerCoop.GuestSpec(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), exit.Word, exit.Seat);
+            ctx.Check(exit is { Seat: 1 } && guestSpec is { Kind.Stunt: true, World.CareerRace: true } && guestSpec.Kind.Course == hostSpec.Kind.Course,
+                $"the guest's door hears the host's race and builds its Stunt Race over the host's course in seat {exit?.Seat} ({guestSpec?.Kind.Course} | {hostSpec.Kind.Course})");
+            if (exit == null || guestSpec == null)
+            {
+                return;
+            }
+
+            var word = exit.Word.Sortie;
+            guestEnd = Ends.Open(ctx, guestSpec, exit.Net.Transport, isHost: false, HostSeed + 1, null, null,
+                seat => SeatFields.CareerSeatFor(word, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(word, seat)?.Build);
+            if (!hostEnd.Built || !guestEnd.Built || hostEnd.Session.RaceDirector?.Race is not { } hostRace || guestEnd.Session.Wire.Race is not { } guestLink)
+            {
+                ctx.Check(false, $"both race sessions build, the guest's on the network race (host {hostEnd.Built}, guest {guestEnd.Built})");
+                return;
+            }
+
+            var ends = new[] { hostEnd, guestEnd };
+            var doors = new[] { host, guest };
+            for (int i = 0; i < OpenerSteps && (hostRace.Phase != Flight.Modes.StuntRacePhase.Open || guestEnd.Session.RaceDirector!.Race.Phase != Flight.Modes.StuntRacePhase.Open); i++)
+            {
+                FlyOnce(ends, doors);
+            }
+
+            // Runs are posted rather than flown: the guest's as its own machine reports it, the captain's on the host.
+            guestLink.Report(1, NetRaceRun.Started);
+            guestLink.Report(1, NetRaceRun.Finished, runTime: 1f);
+            hostRace.RunStarted(0);
+            hostRace.RunFinished(0, 2f);
+            for (int i = 0; i < ReportSteps && hostRace.Of(1) is not { Finished: true }; i++)
+            {
+                FlyOnce(ends, doors);
+            }
+
+            hostRace.Advance(hostRace.TimeLeft + 1f);
+            hostRace.Advance(float.MaxValue / 4f);
+            var ending = Launcher.CareerRaceEnding(hostEnd.Session, quit: false, tunes, CareerSorties.RaceWingmen(seated.Seats));
+            var (settled, outcome) = ending is { } ended ? Launcher.ApplyCareerEnding(career, flown, ended) : (null, null);
+            int wager = career.Current!.Ledger.Entries.Where(e => e.Category == LedgerCategory.Wager).Sum(e => e.Cash);
+            ctx.Check(hostRace.Of(1) is { Finished: true, BestTime: 1f } && hostRace.PlaceOf(1) == 1 && hostEnd.Session.Wire.Race is { ReportsTaken: >= 2, ReportsRefused: 0 }
+                      && settled is { Result.RacePlace: 1, PrimaryMet: true } && outcome?.Fee == 4 * stake && wager == 3 * stake,
+                $"the guest's run reaches the host as racer 1's first, and the host settles the stake on it: four times ${stake} (guest's best {hostRace.Of(1)?.BestTime}, place {settled?.Result.RacePlace}, purse {outcome?.Fee}, wager {wager})");
+        }
+        finally
+        {
+            guestEnd?.Close();
+            hostEnd?.Close();
+            ambient.Restore();
+            guest.Discard();
+            host.Discard();
+        }
+    }
+
     [Suite("net-coop-career-acts",
         "a career host and one guest over a lossy loopback, the guest following the host's saved career: with the host's "
         + "switch off the guest's BUY sends nothing and the host's cash holds; with it on the guest's BUY crosses as a "

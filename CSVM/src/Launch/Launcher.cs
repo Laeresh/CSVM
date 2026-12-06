@@ -153,9 +153,9 @@ public partial class Launcher : Node3D
     // Whether the flight is a Legends mission whose result the career has not taken yet (phase 6 B11).
     private bool _legendsFlown;
 
-    // The career's tunes while the career sortie in flight is an air race, a Stunt Race session with no career director
-    // (FollowCareerRace); null otherwise.
-    private Session.Career.CareerTunes? _careerRace;
+    // A career air race's tunes and AI wingmen count, read by FollowCareerRace; null on every other flight.
+    // The race is a Stunt Race session with no career director.
+    private (Session.Career.CareerTunes Tunes, int Wingmen)? _careerRace;
 
     // A menu career sortie's launch: the career as saved before it, its contract (null for a Legends
     // mission) and the screen it lands on. A restart puts back a result an ending already applied, a
@@ -1593,11 +1593,24 @@ public partial class Launcher : Node3D
     }
 
     // A career air race's ending as FollowCareerRace reads it off the session: the race ended, its captain crashed, or the
-    // flight left (quit). Null while the race runs. Internal for career-air-race.
-    internal static Session.Career.SortieEnding? CareerRaceEnding(GameSession? session, bool quit, Session.Career.CareerTunes tunes) =>
-        session?.RaceDirector?.Race is { } race
-            ? Session.Career.CareerSorties.RaceEnding(race, session.SeatRigs.Count > 0 && session.SeatRigs[0].Controller?.Crashed == true, quit, tunes)
-            : null;
+    // flight left (quit). Null while the race runs. The wing is the people's seats, then the first wingmen bots RaceSpec seats.
+    // Internal for career-air-race.
+    internal static Session.Career.SortieEnding? CareerRaceEnding(GameSession? session, bool quit, Session.Career.CareerTunes tunes, int wingmen)
+    {
+        if (session?.RaceDirector?.Race is not { } race)
+        {
+            return null;
+        }
+
+        int people = 0;
+        while (people < session.SeatRigs.Count && session.SeatRigs[people].Controller is not { IsBotSeat: true })
+        {
+            people++;
+        }
+
+        return Session.Career.CareerSorties.RaceEnding(race, people + wingmen,
+            session.SeatRigs.Count > 0 && session.SeatRigs[0].Controller?.Crashed == true, quit, tunes);
+    }
 #pragma warning restore SA1202, SA1204
 
     // A held start left before it was released. A guest that chose to leave drops its wire and lands
@@ -2287,15 +2300,25 @@ public partial class Launcher : Node3D
             OpenCareer()?.MarkLaunch(launched);
         }
 
-        // An air race flies its course as a Stunt Race, the captain alone against the bots; FollowCareerRace settles it.
+        // An air race flies its course as a Stunt Race, the whole wing against the bots; FollowCareerRace settles it.
         if (sortie.Contract.Job == Session.Career.JobType.AirRace)
         {
             var gang = OpenCareer()?.Current;
-            _careerRace = gang?.Tunes ?? Session.Career.CareerTunes.Default;
+            var tunes = gang?.Tunes ?? Session.Career.CareerTunes.Default;
             bool secondChances = gang?.Options.SecondChances != false;
             // Without second chances there is no snapshot for FLY AGAIN to restore, as a sortie's restart is refused.
             _careerLaunch = secondChances ? _careerLaunch : null;
-            _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], _careerRace).WithCareerRace(secondChances);
+            // A race relaunches nobody, so its order's spares stay aboard.
+            var wing = sortie.Order is { } raced && gang != null
+                ? Session.Career.CareerSorties.SortieOf(raced with { Spares = System.Array.Empty<Session.Career.SeatOrder>() }, gang)
+                : Session.Career.CareerSorties.SortieOf(sortie.Contract, 0);
+            // A co-op host seats each joined guest in a wingman's place, as a sortie's; the other wingmen race as bots.
+            wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats) : wing;
+            _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
+            _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
+                .WithCareerRace(secondChances);
+            _net.SeatRaceBots(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
+            _net.TellCareer(_spec);
             StepSortieSeed();
             BindMenuPads(pads);
             BeginLaunch();
@@ -2407,7 +2430,7 @@ public partial class Launcher : Node3D
     // A career air race's ending goes to EndCareerSortie, which settles the stake. Once: the ending clears the flown contract.
     private void FollowCareerRace(bool quit)
     {
-        if (_careerRace is { } tunes && _careerFlown != null && CareerRaceEnding(_session, quit, tunes) is { } ending)
+        if (_careerRace is { } race && _careerFlown != null && CareerRaceEnding(_session, quit, race.Tunes, race.Wingmen) is { } ending)
         {
             EndCareerSortie(ending);
         }

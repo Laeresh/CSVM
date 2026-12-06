@@ -116,10 +116,6 @@ internal sealed class CareerSortieHost
     /// act's spare, null off a guest or with no seat.</summary>
     internal int? OwnSeat => _net()?.CoopFlow is { } flow && HostDraft?.Guests.FirstOrDefault(g => g.Slot == flow.Slot) is { } own ? own.Seat : null;
 
-
-    /// <summary>Whether an open co-op door refuses the draft: an air race flies the captain alone, so it would strand the guests.</summary>
-    internal bool RaceRefused => _sortie?.Contract?.Job == JobType.AirRace && _net() is { IsCoopHost: true, Released: false };
-
     /// <summary>Whether every guest is Ready, as the campaign's FLY MISSION waits on (<see cref="NetPlayFeature.CoopAllReady"/>);
     /// true off a co-op host's door.</summary>
     internal bool GuestsReady => _net() is not { IsCoopHost: true, Released: false } door || door.CoopAllReady;
@@ -438,7 +434,7 @@ internal sealed class CareerSortieHost
 
         if (order.Contract?.Job == JobType.AirRace)
         {
-            if (RaceRefused || !_sortie.State.Jobs.PlaceStake(_sortie.Stake))
+            if (!_sortie.State.Jobs.PlaceStake(_sortie.Stake))
             {
                 return null;
             }

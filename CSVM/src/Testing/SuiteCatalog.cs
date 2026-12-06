@@ -350,6 +350,7 @@ public static class SuiteCatalog
         "net-coop-career-acts",
         "net-coop-career-films",
         "net-coop-career-hulls",
+        "net-coop-career-race",
         "net-coop-career-strike",
         "net-coop-chain-kill",
         "net-coop-crash-return",

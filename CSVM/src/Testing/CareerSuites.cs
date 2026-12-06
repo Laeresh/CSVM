@@ -694,9 +694,11 @@ internal static class CareerSuites
     [Suite("career-air-race",
         "an air race off a scratch gang's board, staked at the most the gang may stake and settled as the launcher settles it "
         + "(Launcher.CareerRaceEnding, then ApplyCareerEnding, the menu career's save): every world's race course loads from the shipped "
-        + "courses, and the race flies its course as a Stunt Race of the captain alone against the tunes' rivals, its Restart offered "
-        + "under second chances and its bests never saved. The captain's posted run takes first at the race's end, which pays four "
-        + "times the stake. Put back by the restart's snapshot, the same race lost by a crash and then by a quit each loses the stake. "
+        + "courses, and the race flies its course as a Stunt Race of the wing, the captain and an AI wingman seated as a bot under its "
+        + "pilot's name in its plane's airframe, against the tunes' rivals seated after it, its Restart offered under second chances and "
+        + "its bests never saved, and leaving the solo race drops its roster. The wingman's posted run beats the captain's, and a quit "
+        + "while that first is provisional loses the stake. At the race's end the first is final and pays four times the stake; put "
+        + "back by the restart's snapshot, the captain's crash and then its quit each keep that paying first. "
         + "ABLE-TO-FAIL CONTROL: a race still running settles nothing, and a lobby race keeps its bests")]
     internal static void AnAirRaceSettlesItsStakeByPlace(TestContext ctx)
     {
@@ -728,14 +730,26 @@ internal static class CareerSuites
         var lobby = CareerSorties.RaceSpec(SessionSpec.Parse(Array.Empty<string>()), flown, "player_pfighter", null, null, tunes);
         ctx.Check(lobby.WithCareerRace(true).ScoresThrowaway && !lobby.ScoresThrowaway,
             $"[{cell}] a career race's bests are never saved, where a lobby race's are (the control)");
-        var spec = CareerSorties.RaceSpec(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), flown, "player_pfighter", null, null, tunes).WithCareerRace(true);
+        // The wing: the captain and one AI wingman in the gang's second plane under its first pilot.
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
+        var wing = new[] { CareerSorties.SeatOf(state.Planes[0], 0, null), CareerSorties.SeatOf(state.Planes[1], 1, null) with { Pilot = SortieOrder.PilotOf(pilot, tunes) } };
+        var spec = CareerSorties.RaceSpec(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), flown, "player_pfighter", null, null, tunes, wing).WithCareerRace(true);
         var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
-        ctx.Check(spec is { Kind.Stunt: true } && spec.Match.VsBots.Count == tunes.AirRaceRivals && roster?.Length == 1 + tunes.AirRaceRivals,
-            $"[{cell}] the race is a Stunt Race of the captain and {tunes.AirRaceRivals} rivals on {world} ({spec.Match.VsBots.Count} bot(s), {roster?.Length ?? 0} seat(s))");
+        ctx.Check(spec is { Kind.Stunt: true } && roster?.Length == 2 + tunes.AirRaceRivals && roster[1] is { IsBot: true } wingman && wingman.Callsign.Length > 0 && pilot.Name.StartsWith(wingman.Callsign, StringComparison.Ordinal)
+                  && wingman.PlaneNode == StockAirframes.Node(state.Planes[1].Build.Airframe) && roster.Skip(2).All(s => s.IsBot),
+            $"[{cell}] the race is a Stunt Race of the captain, wingman {pilot.Name} in seat 1 in {StockAirframes.Node(state.Planes[1].Build.Airframe)} and {tunes.AirRaceRivals} rivals after it on {world} ({spec.Match.VsBots.Count} bot(s), roster {string.Join(", ", roster?.Select(s => s.Callsign + "/" + s.PlaneNode) ?? Array.Empty<string>())})");
         if (roster == null)
         {
             return;
         }
+
+        // The launcher's own field seats the solo race, and leaving it drops the roster, so a solo sortie after it flies none.
+        var net = new NetFlight(_ => { }, () => { });
+        net.SeatRaceBots(spec, ctx.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(ctx.DataRoot, spec.Det));
+        int raced = net.Roster?.Count ?? 0;
+        net.Close();
+        ctx.Check(raced == roster.Length && net.Roster == null,
+            $"[{cell}] a solo race seats {raced} of {roster.Length} seats, and leaving it leaves no roster for a solo sortie after it ({net.Roster?.Count ?? 0} seats)");
 
         var ambient = NetCombatSuites.Ambient.Save();
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, offer.Seed, roster);
@@ -755,33 +769,45 @@ internal static class CareerSuites
 
             ctx.Check(session.RestartOffered, $"[{cell}] a career race under second chances offers Restart");
 
-            // The captain's run is posted rather than flown: the course's own gate tests are stunt-race-bot's.
+            // Runs are posted rather than flown: the course's own gate tests are stunt-race-bot's. The captain finishes first.
             race.RunStarted(0);
-            race.RunFinished(0, 1f);
-            ctx.Check(Launcher.CareerRaceEnding(session, quit: false, tunes) == null,
+            race.RunFinished(0, 2f);
+            ctx.Check(Launcher.CareerRaceEnding(session, quit: false, tunes, wingmen: 1) == null,
                 $"ABLE-TO-FAIL CONTROL: [{cell}] a race still running settles nothing ({race.Phase})");
-            race.Advance(race.TimeLeft + 1f);
-            race.Advance(float.MaxValue / 4f);
 
             // Each settlement through the launcher's own seams; the wager is the Wager lines the career saved.
             int Wager() => career.Current!.Ledger.Entries.Where(e => e.Category == LedgerCategory.Wager).Sum(e => e.Cash);
             (SortieEnding? Ending, SortieOutcome? Outcome) Settle(bool quit) =>
-                Launcher.CareerRaceEnding(session, quit, tunes) is { } ending ? Launcher.ApplyCareerEnding(career, flown, ending) : (null, null);
+                Launcher.CareerRaceEnding(session, quit, tunes, wingmen: 1) is { } ending ? Launcher.ApplyCareerEnding(career, flown, ending) : (null, null);
 
+            // The wingman's posted run beats the captain's, a first only until the race ends; a quit then is the wing's exit.
+            ctx.Check(race.Of(1) != null && race.RunStarted(1), $"[{cell}] the AI wingman races as racer 1");
+            race.RunFinished(1, 1f);
+            var (left, _) = Settle(quit: true);
+            int quitLoss = Wager();
+            ctx.Check(race.PlaceOf(1) == 1 && !race.Ended && left is { Quit: true, Result.RacePlace: 0, PrimaryMet: false } && quitLoss == -stake,
+                $"[{cell}] a quit while the wingman's first is provisional loses the stake (place {left?.Result.RacePlace}, wager {quitLoss}, {race.Phase})");
+
+            // The race's end makes that first final, and it settles on the wing's best place.
+            career.Restore(snapshot);
+            race.Advance(race.TimeLeft + 1f);
+            race.Advance(float.MaxValue / 4f);
             var (won, outcome) = Settle(quit: false);
             int wager = Wager();
-            ctx.Check(won is { Result.RacePlace: 1, PrimaryMet: true } && outcome?.Fee == 4 * stake && wager == 3 * stake && career.Current!.Jobs.ActiveContract == null,
-                $"[{cell}] first place at the race's end pays four times the stake, ${3 * stake} up on the wager (place {won?.Result.RacePlace}, purse {outcome?.Fee}, wager {wager})");
+            ctx.Check(race.PlaceOf(1) == 1 && won is { Result.RacePlace: 1, PrimaryMet: true } && outcome?.Fee == 4 * stake && wager == 3 * stake
+                      && career.Current!.Jobs.ActiveContract == null,
+                $"[{cell}] the wingman's first place at the race's end pays four times the stake, ${3 * stake} up on the wager (place {won?.Result.RacePlace}, purse {outcome?.Fee}, wager {wager})");
 
+            // After the end, a crash and a quit by the captain each leave the wingman's final first standing.
             career.Restore(snapshot);
             captain.DebugForceCrash();
             var (crashed, _) = Settle(quit: false);
-            int crashLoss = Wager();
+            int crashWin = Wager();
             career.Restore(snapshot);
-            var (left, _) = Settle(quit: true);
-            int quitLoss = Wager();
-            ctx.Check(crashed is { Result.RacePlace: 0, PrimaryMet: false } && crashLoss == -stake && left is { Quit: true, Result.RacePlace: 0 } && quitLoss == -stake,
-                $"[{cell}] put back by the restart's snapshot, a crash and then a quit each lose the stake (wager {crashLoss} and {quitLoss})");
+            var (quitted, _) = Settle(quit: true);
+            int quitWin = Wager();
+            ctx.Check(crashed is { Result.RacePlace: 1, PrimaryMet: true } && crashWin == 3 * stake && quitted is { Quit: true, Result.RacePlace: 1 } && quitWin == 3 * stake,
+                $"[{cell}] put back by the restart's snapshot, the captain's crash and then its quit each keep the wingman's first, which pays (wager {crashWin} and {quitWin})");
         }
         finally
         {

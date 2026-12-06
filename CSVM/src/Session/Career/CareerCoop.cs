@@ -83,13 +83,21 @@ public static class CareerCoop
     }
 
     /// <summary>A guest's launch of <paramref name="word"/> in the seat given to network seat <paramref name="seat"/>,
-    /// or null when no seat names it.</summary>
+    /// or null when no seat names it. An air race's guest races in that seat's plane, the host's roster seating the bots.</summary>
     public static SessionSpec? GuestSpec(SessionSpec cli, CareerCoopWord word, int seat)
     {
         ArgumentNullException.ThrowIfNull(word);
         if (word.Sortie.Seats?.FirstOrDefault(s => s.Guest == seat) is not { } flown)
         {
             return null;
+        }
+
+        // shortcut: the default tunes' window, which the host's replicated clock overrules; carry the tunes once a gang's can differ.
+        if (word.Sortie.Job == (int)JobType.AirRace)
+        {
+            return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
+                    CareerTunes.Default)
+                .WithCareerRace(word.Sortie.SecondChances);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
