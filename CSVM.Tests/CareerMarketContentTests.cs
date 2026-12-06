@@ -121,6 +121,37 @@ public class CareerMarketContentTests
         Assert.Empty(CareerMarketContent.Stats(item, _ => null));
     }
 
+    [Fact]
+    public void TheBrokerFilter_ListsTheDealsAndSearches_AndBUYTakesThem_TheOrderBecomingALine()
+    {
+        var (career, state) = Gang();
+        Assert.DoesNotContain(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Deal != null || i.Search != null);
+        Assert.DoesNotContain(CareerMarketContent.Items(career, state, MarketFilter.Everything), i => i.Kind == MarketFilter.Broker);
+
+        state.Market.RestoreBroker(state.Voyage.Moored);
+        while (state.Day < CareerTunes.DaysPerWeek - 1 && !state.Broker.Deals.Any(d => d.Lot.Goods != BrokerGoods.Plane))
+        {
+            state.AdvanceDays(1);
+        }
+
+        var items = CareerMarketContent.Items(career, state, MarketFilter.Broker);
+        var deal = items.First(i => i.Deal is { Lot.Goods: not BrokerGoods.Plane });
+        Assert.Equal(state.Broker.Deals.Count, items.Count(i => i.Deal != null));
+        Assert.Equal(state.Broker.DealPrice(deal.Deal!.Value), CareerMarketContent.Price(state, deal));
+        Assert.StartsWith("Deal: ", deal.Name);
+        Assert.Equal(1, CareerMarketContent.BuyCount(state, deal, CareerMarketContent.Ten));
+        int cash = state.Ledger.Cash;
+        Assert.True(CareerMarketContent.Buy(career, state, deal, 1));
+        Assert.Equal(cash - deal.Cost, state.Ledger.Cash);
+        Assert.DoesNotContain(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Key == deal.Key);
+
+        var search = CareerMarketContent.Items(career, state, MarketFilter.Broker).First(i => i.Search != null);
+        Assert.True(CareerMarketContent.Buy(career, state, search, CareerMarketContent.Ten));
+        var ordered = Assert.Single(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Ordered != null);
+        Assert.Equal(0, CareerMarketContent.BuyCount(state, ordered, 1));
+        Assert.Equal("day " + (state.Day + state.Tunes.BrokerSearchDays), CareerMarketContent.Cells(state, ordered)[3]);
+    }
+
     /// <summary>Binds <see cref="CareerMarketTexts.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() =>

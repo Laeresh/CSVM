@@ -308,6 +308,13 @@ public sealed class CareerFeature : IMenuFeature
     public bool BuyUsedPlane(int index) => Change(c => index >= 0 && index < c.Voyage.Shelf.Used.Count
         && c.Voyage.Shelf.Used[index].Airframe is var airframe && c.Market.BuyUsedPlane(index, AirframeLabel(airframe), StockFit(airframe)) != null);
 
+    /// <summary>Buys the broker's deal of roll index <paramref name="index"/>, a plane named by its type.</summary>
+    public bool BuyDeal(int index) => Change(c => c.Broker.OpenDeal(index) is { } deal
+        && c.Broker.BuyDeal(index, AirframeLabel(deal.Lot.Plane.Airframe), StockFit(deal.Lot.Plane.Airframe)));
+
+    /// <summary>Places a search request for <paramref name="lot"/> with the broker in port.</summary>
+    public bool Search(BrokerLot lot) => Change(c => c.Broker.Search(lot));
+
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
     public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
 

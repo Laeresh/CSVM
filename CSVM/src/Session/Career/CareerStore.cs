@@ -290,10 +290,43 @@ public sealed class CareerStore
                     w.WriteBoolean("broker", true);
                 }
 
+                // Optional, written only once a deal there is bought this week; the deals themselves roll from the seed.
+                if (state.Broker.TakenAt(port.Port).ToList() is { Count: > 0 } taken)
+                {
+                    w.WriteStartArray("dealsTaken");
+                    taken.ForEach(w.WriteNumberValue);
+                    w.WriteEndArray();
+                }
+
                 w.WriteEndObject();
             }
 
             w.WriteEndObject();
+
+            // Optional, written only while a search request is on its way.
+            if (state.Broker.Searches.Count > 0)
+            {
+                w.WriteStartArray("searches");
+                foreach (var search in state.Broker.Searches)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("goods", search.Lot.Goods.ToString());
+                    w.WriteNumber("count", search.Lot.Count);
+                    w.WriteNumber("calibre", search.Lot.Calibre);
+                    w.WriteNumber("engineSize", search.Lot.Engine.Size);
+                    w.WriteNumber("engineId", search.Lot.Engine.Id);
+                    if (search.Lot.Rocket != null)
+                    {
+                        w.WriteString("rocket", search.Lot.Rocket);
+                    }
+
+                    w.WriteNumber("due", search.Due);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
             if (state.Jobs.ActiveContract is { } active)
             {
                 w.WritePropertyName("activeContract");
@@ -504,6 +537,14 @@ public sealed class CareerStore
                     {
                         state.Market.RestoreBroker(port.Port);
                     }
+
+                    if (saved.TryGetProperty("dealsTaken", out var taken))
+                    {
+                        foreach (var index in taken.EnumerateArray())
+                        {
+                            state.Broker.RestoreTaken(port.Port, index.GetInt32());
+                        }
+                    }
                 }
                 else
                 {
@@ -525,6 +566,20 @@ public sealed class CareerStore
             }
 
             state.Voyage.LastAmbushDay = root.TryGetProperty("ambushDay", out var ambushDay) ? ambushDay.GetInt32() : null;
+            if (root.TryGetProperty("searches", out var searches))
+            {
+                foreach (var s in searches.EnumerateArray())
+                {
+                    var lot = new BrokerLot(
+                        Enum.Parse<BrokerGoods>(s.GetProperty("goods").GetString() ?? string.Empty),
+                        s.GetProperty("count").GetInt32(),
+                        s.GetProperty("calibre").GetInt32(),
+                        new EngineStock(s.GetProperty("engineSize").GetInt32(), s.GetProperty("engineId").GetInt32()),
+                        s.TryGetProperty("rocket", out var rocket) ? rocket.GetString() : null);
+                    state.Broker.RestoreSearch(new SearchRequest(lot, s.GetProperty("due").GetInt32()));
+                }
+            }
+
             state.Voyage.Held = root.TryGetProperty("heldFrom", out var heldFrom)
                 ? (CareerPorts.Of(heldFrom.GetString() ?? string.Empty) ?? throw new FormatException("unknown held port"),
                     new Trip(root.GetProperty("heldDays").GetInt32(), root.GetProperty("heldFuel").GetInt32(), null, Ambush: true))

@@ -837,6 +837,30 @@ public sealed record CareerTunes
     /// decision 19).</summary>
     public double BrokerChance { get; init; } = 0.3;
 
+    /// <summary>TUNE. How many deals a broker offers for the week (<see cref="Broker"/>), both ends included.</summary>
+    public (int Min, int Max) BrokerDeals { get; init; } = (2, 4);
+
+    /// <summary>TUNE. A deal's cut off the market price, a whole percent drawn per deal, both ends included.</summary>
+    public (int Min, int Max) BrokerDealDiscount { get; init; } = (20, 40);
+
+    /// <summary>TUNE. The days a deal stays open from the payday that rolled it, both ends included.</summary>
+    public (int Min, int Max) BrokerDealDays { get; init; } = (3, 6);
+
+    /// <summary>TUNE. The chance a deal is a used plane rather than parts or rockets.</summary>
+    public double BrokerDealPlaneChance { get; init; } = 0.15;
+
+    /// <summary>TUNE. A search request's markup on the market price, paid when it is placed.</summary>
+    public double BrokerSearchMarkup { get; init; } = 0.5;
+
+    /// <summary>TUNE. The days a search request takes to reach the hold.</summary>
+    public int BrokerSearchDays { get; init; } = 5;
+
+    /// <summary>TUNE. How far, in km, the radio operator hears of deals at other ports, per radio room level.</summary>
+    public IReadOnlyList<int> RadioDealReachKm { get; init; } = new[] { 300, 1200, 3000 };
+
+    /// <summary>TUNE. The km the operator's every skill point adds to <see cref="RadioDealReachKm"/>.</summary>
+    public int RadioDealReachPerSkillKm { get; init; } = 100;
+
     /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (wingmen-market decision 16).</summary>
     public double DamagedSellShare { get; init; } = 0.5;
 

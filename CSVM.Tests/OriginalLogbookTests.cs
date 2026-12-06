@@ -5105,7 +5105,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheMarketSpread_IsOneTable_OfTheShelfAndTheHold_UnderFourFilters()
+    public void TheMarketSpread_IsOneTable_OfTheShelfAndTheHold_UnderFiveFilters()
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
@@ -5115,9 +5115,9 @@ public class OriginalLogbookTests
         state.Spoils.StowCrates(GoodsKind.Liquor, 2);
         Press(shell, OriginalLogbookScreen.TabKey(4));
 
-        // The four paper tabs stand over the left page, EVERYTHING on: one line a stock, the rounds' Hold and Shelf both.
-        var tabs = Enumerable.Range(0, 4).Select(f => Row(shell, CareerMarketSpread.FilterPrefix + f.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
-        Assert.Equal(new[] { "EVERYTHING", "AMMUNITION", "PARTS", "CARGO" }, tabs.Select(r => r.Label));
+        // The five paper tabs stand over the left page, ALL on: one line a stock, the rounds' Hold and Shelf both.
+        var tabs = Enumerable.Range(0, 5).Select(f => Row(shell, CareerMarketSpread.FilterPrefix + f.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
+        Assert.Equal(new[] { "ALL", "AMMO", "PARTS", "CARGO", "BROKER" }, tabs.Select(r => r.Label));
         Assert.All(tabs, r => Assert.True(r.Y < CareerLogbookChrome.PageY && r.X >= CareerLogbookChrome.LeftPageX, r.Key));
         var items = CareerMarketContent.Items(career, state, MarketFilter.Everything);
         Assert.Equal(items.Take(MarketRows(shell).Count).Select(i => i.Name), MarketRows(shell).Select(r => r.Label));

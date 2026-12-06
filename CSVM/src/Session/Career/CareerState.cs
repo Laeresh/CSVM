@@ -78,6 +78,7 @@ public sealed class CareerState
         Notoriety = new Notoriety(this);
         Workshop = new Workshop(this);
         Market = new Market(this);
+        Broker = new Broker(this);
         Spoils = new Spoils(this);
         Hands = new Hands(this);
         Jobs = new Jobs(this);
@@ -113,6 +114,9 @@ public sealed class CareerState
 
     /// <summary>The port's trade: the prices, the brokers, and every purchase and sale.</summary>
     public Market Market { get; }
+
+    /// <summary>The broker as a dealer: the week's deals, the search requests on their way and the radio's reports.</summary>
+    public Broker Broker { get; }
 
     /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
     public Spoils Spoils { get; }
@@ -611,6 +615,7 @@ public sealed class CareerState
             }
 
             Hands.Heal();
+            Broker.Deliver();
             if (inPort)
             {
                 Zeppelin.WorkShipyard();
@@ -651,6 +656,7 @@ public sealed class CareerState
         }
 
         Market.RollBrokers();
+        Broker.NewWeek();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
     }
 

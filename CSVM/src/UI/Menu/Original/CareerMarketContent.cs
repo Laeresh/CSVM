@@ -17,6 +17,7 @@ internal enum MarketFilter
     Ammunition,
     Parts,
     Cargo,
+    Broker,
 }
 
 /// <summary>
@@ -36,6 +37,21 @@ internal sealed record MarketItem(string Key, MarketFilter Kind, string Name, in
     public EngineStock? Engine { get; init; }
 
     public GoodsKind? Crate { get; init; }
+
+    /// <summary>A broker's deal in port, bought whole at <see cref="Cost"/>.</summary>
+    public Deal? Deal { get; init; }
+
+    /// <summary>A lot the broker in port searches for at <see cref="Cost"/>.</summary>
+    public BrokerLot? Search { get; init; }
+
+    /// <summary>A search request on its way; nothing to buy.</summary>
+    public SearchRequest? Ordered { get; init; }
+
+    /// <summary>A deal the radio reports at another port; nothing to buy here.</summary>
+    public DealReport? Report { get; init; }
+
+    /// <summary>A broker line's price, worked out as the table is built.</summary>
+    public int? Cost { get; init; }
 
     /// <summary>Whole packages on the shelf.</summary>
     public int ShelfPackages => Shelf / Per;
@@ -60,7 +76,7 @@ internal static class CareerMarketContent
     private static readonly AmmoKind[] Kinds = { AmmoKind.Slug, AmmoKind.DumDum, AmmoKind.ArmourPiercing, AmmoKind.Magnesium };
 
     /// <summary>The filter tabs' words, in <see cref="MarketFilter"/> order.</summary>
-    public static IReadOnlyList<string> FilterWords { get; } = new[] { "EVERYTHING", "AMMUNITION", "PARTS", "CARGO" };
+    public static IReadOnlyList<string> FilterWords { get; } = new[] { "ALL", "AMMO", "PARTS", "CARGO", "BROKER" };
 
     /// <summary>The table under <paramref name="filter"/>: rounds, rockets, guns, engines, then the port's goods and the hold's crates. The rounds
     /// are the shelf's in the calibres the gang mounts and every one the hold has, slug never. A stock both on the shelf and
@@ -114,7 +130,75 @@ internal static class CareerMarketContent
             { Crate = k }));
         }
 
+        if (filter == MarketFilter.Broker)
+        {
+            items.AddRange(BrokerItems(career, state));
+        }
+
         return items;
+    }
+
+    /// <summary>The Broker filter's lines: the deals in port and the lots it searches for. Then the requests on their way and
+    /// the radio's reports of deals at other ports.</summary>
+    public static IEnumerable<MarketItem> BrokerItems(CareerFeature career, CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var broker = state.Broker;
+        foreach (var deal in broker.Deals)
+        {
+            yield return new MarketItem("bd:" + Digits(deal.Index), MarketFilter.Broker, "Deal: " + DealName(career, deal), 0, 1, 1)
+            { Deal = deal, Cost = broker.DealPrice(deal, career.StockFit(deal.Lot.Plane.Airframe)) };
+        }
+
+        if (broker.Refusal == null)
+        {
+            foreach (var lot in broker.Searchable)
+            {
+                yield return new MarketItem("bs:" + LotName(career, lot), MarketFilter.Broker, "Search: " + LotName(career, lot), 0, 1, 1)
+                { Search = lot, Cost = broker.SearchPrice(lot) };
+            }
+        }
+
+        for (int i = 0; i < broker.Searches.Count; i++)
+        {
+            yield return new MarketItem("bo:" + Digits(i), MarketFilter.Broker, "Ordered: " + LotName(career, broker.Searches[i].Lot), 0, 0, 1)
+            { Ordered = broker.Searches[i] };
+        }
+
+        foreach (var report in broker.Reports)
+        {
+            yield return new MarketItem("br:" + report.Port.Id + ":" + Digits(report.Deal.Index), MarketFilter.Broker,
+                report.Port.Name + ": " + DealName(career, report.Deal), 0, 0, 1)
+            { Report = report };
+        }
+    }
+
+    /// <summary>A broker line's facts on the right page; null for any other line.</summary>
+    public static IEnumerable<string>? BrokerFacts(CareerFeature career, CareerState state, MarketItem item)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(item);
+        var broker = state.Broker;
+        return item switch
+        {
+            { Deal: { } deal } => new[]
+            {
+                "Market price " + Money(broker.MarketPrice(deal.Lot, career.StockFit(deal.Lot.Plane.Airframe))),
+                "Deal price " + Money(item.Cost ?? 0),
+                "Open to day " + Digits(deal.LastDay),
+            },
+            { Search: { } lot } => new[] { "Market price " + Money(broker.MarketPrice(lot)), "Search price " + Money(item.Cost ?? 0), "Arrives in " + Days(state.Tunes.BrokerSearchDays) },
+            { Ordered: { } ordered } => new[] { "Arrives on day " + Digits(ordered.Due) },
+            { Report: { } report } => new[]
+            {
+                report.Port.Name + ", " + Digits(report.Km) + " km",
+                Digits(report.Deal.Discount) + " % off, open to day " + Digits(report.Deal.LastDay),
+                "Radio reach " + Digits(broker.RadioReachKm) + " km",
+            },
+            _ => null,
+        };
     }
 
     /// <summary>What one package, part or crate of <paramref name="item"/> costs; null for what the shelf never sells
@@ -126,6 +210,7 @@ internal static class CareerMarketContent
         var market = state.Market;
         return item switch
         {
+            { Cost: { } cost } => cost,
             { Rounds: { } line } => market.PackageBuyPrice(line),
             { Rocket: { } id } => market.RackBuyPrice(id),
             { Gun: { Damaged: false } gun } => market.BuyPrice(gun.CataloguePrice),
@@ -161,14 +246,15 @@ internal static class CareerMarketContent
     /// <summary>How many packages BUY takes, up to <paramref name="want"/>: what the shelf has, the cash covers and, for a
     /// crate, the cargo hold has room for.</summary>
     public static int BuyCount(CareerState state, MarketItem item, int want) =>
-        BuyPrice(state, item) is { } price
+        BuyPrice(state, item) is { } price && !HangarFullFor(state, item)
             ? Math.Min(Math.Min(Math.Max(0, want), state.Market.Affordable(price, item.ShelfPackages)), item.Crate != null ? state.Market.CargoRoom : int.MaxValue)
             : 0;
 
     /// <summary>Why BUY is refused while the shelf has some: a full cargo hold for a crate, else the cash; null otherwise.</summary>
     public static string? BuyRefusal(CareerState state, MarketItem item) =>
         item.ShelfPackages > 0 && BuyPrice(state, item) is { } price
-            ? item.Crate != null && state.Market.CargoRoom == 0 ? "The cargo hold is full" : Short(state, price)
+            ? item.Crate != null && state.Market.CargoRoom == 0 ? "The cargo hold is full"
+                : HangarFullFor(state, item) ? "The hangar deck is full" : Short(state, price)
             : null;
 
     /// <summary>Buys up to <paramref name="want"/> packages, parts or crates of <paramref name="item"/> as far as the shelf
@@ -184,6 +270,8 @@ internal static class CareerMarketContent
             { Gun: { } gun } => career.BuyGuns(gun.Calibre, n),
             { Engine: { } engine } => career.BuyEngine(engine, n),
             { Crate: { } kind } => career.BuyCargo(kind, n),
+            { Deal: { } deal } => career.BuyDeal(deal.Index),
+            { Search: { } lot } => career.Search(lot),
             _ => false,
         };
     }
@@ -208,7 +296,11 @@ internal static class CareerMarketContent
 
     /// <summary>A line's four cells: held, name, shelf and price, the counts in packages ("1.4"), a nought as "-".</summary>
     public static string[] Cells(CareerState state, MarketItem item) =>
-        new[] { Count(item.Held, item.Per), item.Name, Count(item.ShelfPackages, 1), Money(Price(state, item)) };
+        new[]
+        {
+            Count(item.Held, item.Per), item.Name, Count(item.ShelfPackages, 1),
+            item.Ordered is { } ordered ? "day " + Digits(ordered.Due) : item.Report is { } report ? Digits(report.Km) + " km" : Money(Price(state, item)),
+        };
 
     /// <summary>The flavour text: the data file's entry for the item, else the original game's prose (ammunition, rockets,
     /// guns), else none.</summary>
@@ -301,6 +393,21 @@ internal static class CareerMarketContent
         };
         return fits == null ? null : state.Planes.Where(fits).Select(p => p.Build.Name).ToList();
     }
+
+    private static string Digits(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    private static bool HangarFullFor(CareerState state, MarketItem item) => item.Deal is { Lot.Goods: BrokerGoods.Plane } && state.HangarFull;
+
+    // A deal's lot and its cut: "2 x .50 gun, 30 % off".
+    private static string DealName(CareerFeature career, Deal deal) => LotName(career, deal.Lot) + ", " + Digits(deal.Discount) + " % off";
+
+    private static string LotName(CareerFeature career, BrokerLot lot) => lot.Goods switch
+    {
+        BrokerGoods.Guns => (lot.Count > 1 ? Digits(lot.Count) + " x " : string.Empty) + GunName(new GunStock(lot.Calibre)),
+        BrokerGoods.Engine => EngineName(lot.Engine),
+        BrokerGoods.Rockets => Digits(lot.Count) + (lot.Count > 1 ? " racks of " : " rack of ") + career.RocketLabel(lot.Rocket!),
+        _ => "used " + career.AirframeLabel(lot.Plane.Airframe),
+    };
 
     // A count in packages of `per`, a nought as a dash.
     private static string Count(int units, int per) => units <= 0 ? "-" : Packages(units, per);

@@ -216,6 +216,9 @@ base or a floating market. Each port has:
 - a contract board, whose size and quality depend on the port's type and the gang's standing with
   the port's owner;
 - a market, with its own stock of airframes, guns, rockets and armour, refreshed weekly;
+- in some weeks a broker, who buys parts dear, sells a few deals under the market price for a few
+  days and finds a named part for a markup some days later; a radio operator hears of the deals
+  at other ports within the radio's reach;
 - a pub where pilots and crew can be hired;
 - prices for fuel and repairs, and a **law level** that decides how much heat is tolerated before
   the port closes to the gang.
@@ -1141,6 +1144,9 @@ hundred weeks) and then at the controls.
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each; sold in packages, one fill each: a twin gun's full load of rounds (2,800 a .30 to 1,200 a .70), one rack of rockets (1 to 6); a shelf stocks up to three of each |
 | Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); every plane, new or used, carries the trader's markup, a whole percent from 20 to 40 drawn per port per week (`PlaneMarkupMin`, `PlaneMarkupMax`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, a part-package pro rata, slug never; with a broker in port every gun and engine at 60 %; a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
+| Broker's deals | a port with a broker offers 2 to 4 deals for the week (`BrokerDeals`), each guns, an engine or rocket racks, or at 15 % a used plane (`BrokerDealPlaneChance`), whatever the port's shelf carries, at a whole 20 to 40 % under the market price (`BrokerDealDiscount`), open 3 to 6 days (`BrokerDealDays`) from an opening day of its own within the week; each sells once, on the MARKET tab's BROKER filter |
+| Search request | the broker in port finds one gun, engine or rack of rockets, never a plane, at the market price plus 50 % (`BrokerSearchMarkup`), paid when placed; it reaches the hold 5 days later (`BrokerSearchDays`), in port or under way |
+| Radio reports | with a fit radio operator aboard, the deals at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
 | Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
 
 The intended feel: the first two weeks are tight and every sortie matters, a well-run gang is
@@ -1175,7 +1181,7 @@ phase builds on it.
    a crate pickup hook with our own crate models (#464), a bomb weapon type, and nation against
    nation contracts (#477). The other ideas are backlog issues, each planned when it is picked:
    - pilot skills on the tabletop's six stats (#484), portraits and biographies (#485);
-   - the broker as a dealer (#486), retirement and its endings (#487);
+   - retirement and its endings (#487);
    - alliances between pirate gangs and more factions as data (#488), liveries for the map
      nations (#489);
    - a 3D planning room (#490), a co-op guest acting in the hangar, market and crew (#491);

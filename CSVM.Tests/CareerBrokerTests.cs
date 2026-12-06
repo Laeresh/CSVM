@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
@@ -122,6 +123,198 @@ public class CareerBrokerTests
         Assert.DoesNotContain("salvaged", CareerStore.Serialize(before));
     }
 
+    [Fact]
+    public void TheDeals_ArePureInTheSeedAndWeek_InTheirBands_AndSometimesAPlane()
+    {
+        var tunes = CareerTunes.Default;
+        var all = Enumerable.Range(0, 400).SelectMany(w => Broker.Roll(0xBEEF, w, tunes).Select(d => (Week: w, Deal: d))).ToList();
+        Assert.Equal(Broker.Roll(0xBEEF, 7, tunes), Broker.Roll(0xBEEF, 7, tunes));
+        Assert.All(Enumerable.Range(0, 400).Select(w => Broker.Roll(0xBEEF, w, tunes).Count), n => Assert.InRange(n, tunes.BrokerDeals.Min, tunes.BrokerDeals.Max));
+        Assert.All(all, d => Assert.InRange(d.Deal.Discount, 20, 40));
+        Assert.All(all, d => Assert.InRange(d.Deal.LastDay - d.Deal.FirstDay + 1, tunes.BrokerDealDays.Min, tunes.BrokerDealDays.Max));
+        Assert.All(all, d => Assert.True(d.Deal.FirstDay >= d.Week * CareerTunes.DaysPerWeek && d.Deal.LastDay < (d.Week + 1) * CareerTunes.DaysPerWeek));
+        Assert.All(all, d => Assert.True(d.Deal.Lot.Count > 0));
+        double planes = all.Count(d => d.Deal.Lot.Goods == BrokerGoods.Plane) / (double)all.Count;
+        Assert.InRange(planes, 0.10, 0.20);
+        Assert.All(new[] { BrokerGoods.Guns, BrokerGoods.Engine, BrokerGoods.Rockets }, g => Assert.Contains(all, d => d.Deal.Lot.Goods == g));
+    }
+
+    [Fact]
+    public void TheDeals_OpenOnTheirOwnDays_SoAPortWithABrokerOffersSomethingOnMostDays_TheWeeksLastToo()
+    {
+        var tunes = CareerTunes.Default;
+        var covered = Enumerable.Range(0, CareerTunes.DaysPerWeek).Select(weekday => Enumerable.Range(0, 400)
+            .Count(w => Broker.Roll(0xBEEF, w, tunes).Any(d => d.OpenOn((w * CareerTunes.DaysPerWeek) + weekday))) / 400.0).ToList();
+        Assert.All(covered, share => Assert.True(share >= 0.5, string.Join(", ", covered)));
+        Assert.True(covered.Average() >= 0.75, string.Join(", ", covered));
+    }
+
+    [Fact]
+    public void ADeal_SellsUnderTheMarketPriceInPort_Once_AndOnlyOnItsDays()
+    {
+        var none = Gang(brokerChance: 0);
+        Assert.Empty(none.Broker.Deals);
+        Assert.Equal("No broker in port", none.Broker.Refusal);
+
+        // Each day of the week the port offers exactly its roll's deals open that day; the payday rolls the new week's.
+        var state = Gang(brokerChance: 1);
+        ulong seed = state.Voyage.PortAt(state.Voyage.Moored.Id)!.Seed;
+        for (int day = 0; day <= CareerTunes.DaysPerWeek; day++)
+        {
+            state.AdvanceDays(day - state.Day);
+            Assert.Equal(Broker.Roll(seed, state.Week, state.Tunes).Where(d => d.OpenOn(day)), state.Broker.Deals);
+        }
+
+        var deal = OpenPartsDeal(state = Gang(brokerChance: 1));
+        Assert.False(state.Broker.BuyDeal(Broker.Roll(seed, 0, state.Tunes).FirstOrDefault(d => !d.OpenOn(state.Day)) is { } shut ? shut.Index : -1, "Used"));
+        int price = state.Broker.DealPrice(deal);
+        int market = state.Broker.MarketPrice(deal.Lot);
+        Assert.Equal((int)System.Math.Round(market * (100 - deal.Discount) / 100.0, System.MidpointRounding.AwayFromZero), price);
+        Assert.True(price < market);
+
+        int cash = state.Ledger.Cash;
+        Assert.True(state.Broker.BuyDeal(deal.Index, "Used"));
+        Assert.Equal(cash - price, state.Ledger.Cash);
+        Assert.Equal(deal.Lot.Count, deal.Lot.Goods switch
+        {
+            BrokerGoods.Guns => state.Hold.GunsOf(new GunStock(deal.Lot.Calibre)),
+            BrokerGoods.Engine => state.Hold.EnginesOf(deal.Lot.Engine),
+            _ => state.Hold.RocketsOf(deal.Lot.Rocket!) / state.Tunes.RocketRack(deal.Lot.Rocket!),
+        });
+        Assert.Null(state.Broker.OpenDeal(deal.Index));
+        Assert.False(state.Broker.BuyDeal(deal.Index, "Used"));
+    }
+
+    [Fact]
+    public void APlaneDeal_JoinsTheGang_AndAFullHangarDeckRefusesIt()
+    {
+        var state = Gang(brokerChance: 1, planeChance: 1);
+        var deal = OpenDeal(state);
+        Assert.Equal(BrokerGoods.Plane, deal.Lot.Goods);
+        int market = state.Broker.MarketPrice(deal.Lot);
+        Assert.Equal(market, state.Market.UsedPlaneBuyPrice(deal.Lot.Plane.Plane(null)));
+        int cash = state.Ledger.Cash;
+        Assert.True(state.Broker.BuyDeal(deal.Index, "Used"));
+        Assert.Equal(cash - state.Broker.DealPrice(deal), state.Ledger.Cash);
+        Assert.True(state.Broker.DealPrice(deal) < market);
+        Assert.Equal("Used 1", state.Planes[^1].Build.Name);
+        Assert.Equal(deal.Lot.Plane.Plane(null).ZoneDamage(ArmourZone.Nose), state.Planes[^1].ZoneDamage(ArmourZone.Nose));
+
+        var full = Gang(brokerChance: 1, planeChance: 1);
+        deal = OpenDeal(full);
+        while (!full.HangarFull)
+        {
+            full.AddPlane(new PlaneInstance(CareerState.Starter(0, 0, null)));
+        }
+
+        cash = full.Ledger.Cash;
+        Assert.False(full.Broker.BuyDeal(deal.Index, "Used"));
+        Assert.Equal(cash, full.Ledger.Cash);
+        Assert.NotNull(full.Broker.OpenDeal(deal.Index));
+    }
+
+    [Fact]
+    public void ASearchRequest_IsPaidAtTheMarkup_AndReachesTheHoldOnItsDay_EvenUnderWay()
+    {
+        var state = Gang(brokerChance: 1);
+        var lot = state.Broker.Searchable.First(l => l.Goods == BrokerGoods.Guns && l.Calibre == 4);
+        int price = state.Broker.SearchPrice(lot);
+        Assert.Equal((int)System.Math.Round(state.Market.BuyPrice(Seventy.CataloguePrice) * 1.5, System.MidpointRounding.AwayFromZero), price);
+        Assert.DoesNotContain(state.Broker.Searchable, l => l.Goods == BrokerGoods.Plane);
+
+        int cash = state.Ledger.Cash;
+        Assert.True(state.Broker.Search(lot));
+        Assert.Equal(cash - price, state.Ledger.Cash);
+        Assert.Equal(state.Day + state.Tunes.BrokerSearchDays, Assert.Single(state.Broker.Searches).Due);
+
+        // The request survives the save, and a file without one loads with none.
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(state.Broker.Searches, loaded.Broker.Searches);
+        Assert.Equal(CareerStore.Serialize(state), CareerStore.Serialize(loaded));
+
+        loaded.AdvanceDays(state.Tunes.BrokerSearchDays - 1);
+        Assert.Equal(0, loaded.Hold.GunsOf(Seventy));
+        loaded.AdvanceDays(1);
+        Assert.Equal(1, loaded.Hold.GunsOf(Seventy));
+        Assert.Empty(loaded.Broker.Searches);
+
+        var none = Gang(brokerChance: 0);
+        Assert.False(none.Broker.Search(lot));
+        Assert.Empty(none.Broker.Searches);
+    }
+
+    [Fact]
+    public void TheRadio_ReportsDealsAtOtherPortsWithinItsReach_SetByTheRoomAndTheOperator()
+    {
+        var state = Gang(brokerChance: 1);
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        Assert.Equal(0, state.Broker.RadioReachKm);
+        Assert.Empty(state.Broker.Reports);
+
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 0 });
+        Assert.Equal(300, state.Broker.RadioReachKm);
+        Assert.Equal(new[] { "catalina", "barstow" }, InReach(state, 300, withFrom: false));
+        Assert.Equal(Expected(state, 300, withFrom: false), state.Broker.Reports);
+
+        state = Gang(brokerChance: 1);
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 5 });
+        Assert.Equal(3500, state.Broker.RadioReachKm);
+        Assert.Contains("sky-haven", InReach(state, 3500, withFrom: false));
+        Assert.Equal(Expected(state, 3500, withFrom: false), state.Broker.Reports);
+    }
+
+    [Fact]
+    public void UnderWay_TheRadioMeasuresFromThePortAhead_AndReportsItsDealsToo()
+    {
+        var state = Gang(brokerChance: 1);
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 0 });
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        state.Voyage.Held = (CareerPorts.Of("sky-haven")!, new Trip(2, 400, null, Ambush: true));
+        Assert.Empty(state.Broker.Deals);
+        Assert.Equal(new[] { "hollywood", "catalina", "barstow" }, InReach(state, 300, withFrom: true));
+        Assert.Equal(Expected(state, 300, withFrom: true), state.Broker.Reports);
+    }
+
+    [Fact]
+    public void ABoughtDeal_StaysBoughtThroughTheSave()
+    {
+        var state = Gang(brokerChance: 1);
+        var deal = OpenPartsDeal(state);
+        Assert.True(state.Broker.BuyDeal(deal.Index, "Used"));
+        string text = CareerStore.Serialize(state);
+        Assert.Contains("dealsTaken", text);
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal(state.Broker.Deals, loaded.Broker.Deals);
+        Assert.Null(loaded.Broker.OpenDeal(deal.Index));
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+    }
+
+    // The ports within `km` of the mooring, nearest first; the mooring itself only `withFrom`.
+    private static List<string> InReach(CareerState state, int km, bool withFrom) => state.Voyage.Ports
+        .Select(p => (p.Port, Km: (int)System.Math.Round(CareerTravel.Km(state.Voyage.Moored, p.Port), System.MidpointRounding.AwayFromZero)))
+        .Where(p => p.Km <= km && (withFrom || p.Port != state.Voyage.Moored)).OrderBy(p => p.Km).Select(p => p.Port.Id).ToList();
+
+    // Every open deal at those ports, nearest first, as the radio should report them.
+    private static List<DealReport> Expected(CareerState state, int km, bool withFrom) => InReach(state, km, withFrom)
+        .Select(id => CareerPorts.Of(id)!)
+        .SelectMany(p => state.Broker.DealsAt(p).Select(d => new DealReport(p, (int)System.Math.Round(CareerTravel.Km(state.Voyage.Moored, p), System.MidpointRounding.AwayFromZero), d)))
+        .ToList();
+
+    // The first open deal, the days passed within the week until one opens.
+    private static Deal OpenDeal(CareerState state, System.Func<Deal, bool>? pick = null)
+    {
+        while (state.Day < CareerTunes.DaysPerWeek - 1 && !state.Broker.Deals.Any(pick ?? (_ => true)))
+        {
+            state.AdvanceDays(1);
+        }
+
+        return state.Broker.Deals.First(pick ?? (_ => true));
+    }
+
+    private static Deal OpenPartsDeal(CareerState state) => OpenDeal(state, d => d.Lot.Goods != BrokerGoods.Plane);
+
     // A gang with one .70 wing gun picked from salvage into the hold.
     private static CareerState Salvaged(double brokerChance)
     {
@@ -133,9 +326,9 @@ public class CareerBrokerTests
     }
 
     // An unarmed Warhawk, rich enough for anything, with a broker at every port or none.
-    private static CareerState Gang(double brokerChance) => CareerState.New(
+    private static CareerState Gang(double brokerChance, double planeChance = 0.15) => CareerState.New(
         "Broker Gang",
         Seed,
         new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
-        new CareerTunes { StartingCash = 50_000, BrokerChance = brokerChance });
+        new CareerTunes { StartingCash = 50_000, BrokerChance = brokerChance, BrokerDealPlaneChance = planeChance });
 }
