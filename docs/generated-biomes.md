@@ -76,7 +76,8 @@ kept below the zenith.
      optional `grounds` entries the profile names only where it lays them, and its own materials added only on a world
      that lays it, so the other biomes' hashes cannot move. The Plains' survey grid is the worked example.
    - A ground grows Rich ground cover through its own `grounds` entry: `cover` (`grass`, `crop` or `wheat`), with
-     `cover_height`, `cover_keep` and `cover_min_saturation`. The picks come ahead of the borrowed chapter's, cards only, and a generated
+     `cover_height`, `cover_keep`, `cover_min_saturation`, `cover_rows`, `cover_top_tint`, `cover_top_from` and
+     `cover_art_span`. The picks come ahead of the borrowed chapter's, cards only, and a generated
      world grows them unmasked. Cover is render-side, so no hash moves.
      The Plains' wheat and prairie are the worked example (`BiomeProfile.cs` in `docs/architecture/Mech3.md`).
    - The rock role is whatever the steep ground draws. A biome with no rock lowers `rock_slope` and names its steep

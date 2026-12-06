@@ -524,7 +524,8 @@ public static class GeneratedWorld
         return new[] { g.Sand, g.Scrub, g.Rock, g.Paved, g.Beach, g.WheatRipe, g.WheatYoung, g.Fallow, g.Stubble, g.Scoured, g.Yard, g.Corn, g.Hay }
             .Where(l => l?.Cover != null)
             .Select(l => new CoverPick((l!.Replaces ?? l.Texture) + ".tif", Enum.Parse<GroundCover.Cover>(l.Cover!, ignoreCase: true),
-                MinSaturation: l.CoverMinSaturation ?? 0f, CardsOnly: true, Height: l.CoverHeight ?? 1f, Keep: l.CoverKeep ?? 1f))
+                MinSaturation: l.CoverMinSaturation ?? 0f, CardsOnly: true, Height: l.CoverHeight ?? 1f, Keep: l.CoverKeep ?? 1f, RowM: l.CoverRows ?? 0f,
+                TopTint: l.CoverTopTint is { } top ? new Color(top[0], top[1], top[2]) : null, TopFrom: l.CoverTopFrom ?? 1f, ArtSpanM: l.CoverArtSpan ?? 0f))
             .ToList();
     }
 

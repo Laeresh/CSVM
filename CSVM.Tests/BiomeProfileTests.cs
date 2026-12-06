@@ -93,6 +93,12 @@ public class BiomeProfileTests
         var chapter = new VegetationEntry { Cover = new[] { new CoverPick("plains_wheat_ripe.tif", GroundCover.Cover.Grass) } };
         Assert.Equal(GroundCover.Cover.Wheat, GeneratedWorld.Vegetation(plains, chapter).CoverFor("plains_wheat_ripe.tif")!.Grows);
         Assert.Empty(GeneratedWorld.CoverPicks(BiomeProfile.Named("desert")!));
+        // The corn's rows, tassels and stretched art pass through; the hay keeps the defaults.
+        var farm = GeneratedWorld.CoverPicks(BiomeProfile.Named("appalachia")!);
+        var corn = farm.Single(p => p.Texture == "field_corn.tif");
+        Assert.True(corn.RowM > 0f && corn.TopTint != null && corn.TopFrom < 1f && corn.ArtSpanM > 0f);
+        var hay = farm.Single(p => p.Texture == "field_hay.tif");
+        Assert.True(hay.RowM == 0f && hay.TopTint == null && hay.TopFrom == 1f && hay.ArtSpanM == 0f);
         string json = File.ReadAllText(DesertPath).Replace("\"texture\": \"desert_paved\"", "\"texture\": \"desert_paved\", \"cover\": \"hay\"");
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json));
         Assert.Equal(GroundCover.Cover.Crop, GeneratedWorld.CoverPicks(BiomeProfile.Parse(json.Replace("\"cover\": \"hay\"", "\"cover\": \"crop\""))).Single().Grows);

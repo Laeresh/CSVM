@@ -3,7 +3,7 @@ for any biome profile whose `grounds` name them as its `corn` and `hay` kinds (B
 shares grow them, on the survey grid and on the farm strips alike).
 
 Rows run along u, as the Plains' field kinds' do, and the world turns a field's rows along its strip. Every period divides
-the 256 m repeat, so the rows tile. The corn's metre rows fade out of the far levels (ROWS); its planter passes and the
+the 256 m repeat, so the rows tile. The corn's rows average out of the far levels evenly; its planter passes and the
 hay's mown stripes are wide enough to stay, so a field still reads as corn or hay from a crest. No profile names these
 files, so FILES does. Run it to write them: python field_ground.py; ground_textures.py says what a recipe provides.
 """
@@ -32,18 +32,18 @@ RELIEF = {"corn": 0.35, "hay": 0.2}
 
 # (sRGB colour, share of the texture) darkest first. TUNE.
 PALETTES = {
-    # Standing green corn: grey-brown soil in the shade between the rows, then leaves from shaded to sunlit. The soil is
-    # far less saturated than any leaf, so a cover gated on saturation stands on the leaves and takes their green.
-    "corn": [((0.130, 0.120, 0.100), 0.30), ((0.150, 0.215, 0.085), 0.20), ((0.195, 0.275, 0.105), 0.24),
-             ((0.245, 0.330, 0.130), 0.18), ((0.300, 0.385, 0.165), 0.08)],
+    # Standing green corn: soil in the shade between the rows, then leaves from shaded to sunlit. TUNE.
+    "corn": [((0.085, 0.080, 0.060), 0.22), ((0.110, 0.150, 0.060), 0.16), ((0.180, 0.265, 0.095), 0.24),
+             ((0.235, 0.330, 0.120), 0.24), ((0.300, 0.395, 0.160), 0.14)],
     # A fresh-mown hay field: green-grey regrowth and cut grass drying toward straw.
     "hay": [((0.250, 0.280, 0.150), 0.12), ((0.340, 0.375, 0.200), 0.26), ((0.425, 0.450, 0.255), 0.32),
             ((0.520, 0.520, 0.320), 0.20), ((0.620, 0.590, 0.400), 0.10)],
 }
 
-# The corn's rows, metres apart; neither the HD picture's first two mips nor the 256 px picture keeps them. TUNE.
-ROWS = {"corn": 1}
-ROW_FADE = (0.0, 0.0)
+# The corn's rows, metres apart: the profile's `cover_rows`, so its cards stand on them. Wider than a planter's 0.75 m,
+# so the original-resolution picture, a metre a texel, holds a row in one texel and its gap in the next. Its mips
+# then average the rows out evenly, so no level fades them by hand (no ROWS).
+CORN_ROW_M = 2
 
 EDGE = {"from": 0.55, "ramp": 3.0, "patches": ((0.45, 20), (0.15, 6))}
 
@@ -72,6 +72,14 @@ def rows(rng, period, wander, jitter):
     return row * (0.3 + 0.7 * smooth(-0.9, 0.9, band(rng, 28)))
 
 
+def straight_rows(period):
+    """Straight rows along u `period` metres apart, 1 on a row's middle and -1 midway between. A row's middle lies a
+    quarter period past each multiple of it, where GroundCover stands a profile's `cover_rows` cards."""
+    assert BASE % period == 0, "rows that do not divide the repeat break at its edge"
+    middle = (np.arange(SIZE)[:, None] + 0.5) / SCALE
+    return np.cos(2 * np.pi * (middle / period - 0.25))
+
+
 def passes(rng, width):
     """A machine's passes `width` metres wide along u, alternating light and dark as it went up and back, -1..1 with a
     soft step between passes and a slow drift so the passes wander a little."""
@@ -81,16 +89,17 @@ def passes(rng, width):
 
 
 def corn(rng):
-    # Standing green corn in metre rows over dark soil, the planter's 8 m passes banded light and dark, lodged patches
-    # where the rows are lost, weeds in the low spots. Seen from above, the tassels fleck the leaves tan. The group's
+    # Standing green corn in straight rows over shaded soil, the planter's 8 m passes banded light and dark, lodged
+    # patches where the rows blur, weeds in the low spots. Seen from above, the tassels fleck the leaves tan. The group's
     # generator draws as it always has, so the hay after it keeps its bytes; the tassels draw on their own.
-    row = rows(rng, 1, 1.2, 0.12)
+    rows(rng, 1, 1.2, 0.12)  # the old wandering rows, drawn only so the generator reaches the hay where it did
+    row = np.tanh(2.0 * straight_rows(CORN_ROW_M)) / np.tanh(2.0)
     lodged = patches(rng, 8, 0.7, 1.7)
     weeds = patches(rng, 12, 1.0, 2.0)
-    row = row * (1 - 0.6 * lodged) * (1 - 0.5 * weeds)
+    row = row * (1 - 0.3 * lodged) * (1 - 0.3 * weeds)
     leaf = band(rng, 0.6, 0.7)
     band_ = passes(rng, 8)
-    field = 0.1 * band(rng, 64) + 0.9 * row + 0.45 * leaf + 0.2 * band(rng, 4) + 0.25 * lodged + 0.25 * band_
+    field = 0.1 * band(rng, 64) + 1.2 * row + 0.3 * leaf + 0.15 * band(rng, 4) + 0.15 * lodged + 0.25 * band_
     rgb = paint(field, PALETTES["corn"])
     tassels = smooth(1.6, 2.4, band(np.random.default_rng(SEED + 50), 0.5, 0.6)) * smooth(-0.2, 0.6, row)
     rgb = tint(rgb, tassels, (0.620, 0.520, 0.300), 0.8)

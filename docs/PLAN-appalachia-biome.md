@@ -146,6 +146,7 @@ sky in this plan.
 | 78 | Where zeppelins fly over this biome (G18) | **Stay over the ridges.** Hulls keep their level loops above the crests |
 | 79 | Bluefield's nation, its rival, Coal's dear ports and the place name (G19) | **Keep all as built**: the Confederation of Dixie at the real coordinate, the Empire State as its rival, Coal dear at Manhattan alone, "the Pocahontas coalfield" |
 | 80 | When the branch lands on main, second ruling | **Together with the performance run**, when the user says the machine is free of other sessions. It replaces decision 72's timing |
+| 81 | Corn close up (F15) | **Pass, land it.** Rows 2 m apart with dark lanes, a 2.4 m wall at the field's edge and tan tassel tips. Broad leaves stay an open note |
 
 ## ⚠ Read this before implementing anything
 
@@ -2005,8 +2006,8 @@ class and keep many-seed sweeps in the release tier.
 
 ## F15 ◐ Valley farms and their fields
 
-**Landed after four rounds; the user passed the layout, the edges and the colours (decision 76). Corn
-close up and the build time are open.**
+**Landed after four rounds; the user passed the layout, the edges and the colours (decision 76) and the
+corn close up (decision 81). The build time is open.**
 - **Layout.** `GeneratedFarms.Lay` lays blocks of strip fields along each valley's floor line
   (`ParallelRidges.ValleyLine`), on both sides of the valley lane, from the floor line outward. A floor
   stretch where no block fits tries two half blocks, and a block whose end side leans more than 31
@@ -2022,9 +2023,13 @@ close up and the build time are open.**
   written by `field_ground.py`: `field_corn` and `field_hay`. All pieces of a field share one row
   direction.
 - **Crops close up.** Corn and hay are parameter sets of the Plains' wheat cover, the slightly crossed
-  cards of `GroundCover.Cover.Wheat`, picked through `GeneratedWorld.CoverPicks`. Corn stands 2.4 m and
-  takes the leaves' green; hay stands 0.45 m with `cover_min_saturation` 0.52, so its cards grow on the
-  windrows alone.
+  cards of `GroundCover.Cover.Wheat`, picked through `GeneratedWorld.CoverPicks`. Hay stands 0.45 m with
+  `cover_min_saturation` 0.52, so its cards grow on the windrows alone. Corn stands 2.4 m in rows 2 m
+  apart (`cover_rows`): the 256 px ground picture draws one texel a metre, so a row fills one texel and
+  its lane the next, the picture shows the rows without cards, and the cards stand on the picture's rows
+  in direction, spacing and phase. Its cards turn tan from 82 % of their height (`cover_top_tint`,
+  `cover_top_from`) and their art is stretched along the row (`cover_art_span`). Each cover pick with a
+  look of its own has its own material (`GroundCover.Look`); a pick with the defaults draws as before.
 - **Edges.** Two fields meet with nothing between them. A side with no field within 6 m past it takes a
   rim in the meadow's own picture (`appalachia_meadow_edge`) that fades by the nearest side. A share of
   sides carries a hedge, the meadow darkened by `hedge_tone` with a tree row on it
@@ -2067,8 +2072,10 @@ windrows.
   is untried.
 - **Frame cost.** After round 2 the frame cost rose from 2.35 to about 2.74 ms at `valley80` and from
   2.72 to about 3.10 ms at the crest pose; it is not retaken since.
-- **Corn.** At 30 m it reads as tall green grass: no rows with soil between, and no tan tops, which
-  need a tint in the shared cover shader.
+- **Corn.** The leaves are thin blades, not broad corn leaves; a card art of its own costs one more
+  draw per corn cell. From 60 m the rows are very regular. The frame cost at the 60 m corn pose rose
+  from about 2.36 to 2.69 ms on a loaded machine. Nothing is seen with an HD pack, where the 1,024 px
+  picture draws.
 - **Seed 2.** The bank across the river stays mostly empty; slope is its main cause and the slope rule
   is unchanged.
 - Treeless hedges and pasture read lime green against the yellow meadow under Enhanced.

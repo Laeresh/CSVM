@@ -180,6 +180,25 @@ public sealed class GroundCoverTests
         Assert.NotEqual(GroundCover.Loose(3, 1, 0u).Along, GroundCover.Loose(4, 1, 0u).Along);
     }
 
+    /// <summary>A pick that spaces its rows stands every card on a painted row's middle. That lies a quarter spacing past
+    /// each multiple of it in the picture's metres, so the cards and the picture show one set of rows.</summary>
+    [Fact]
+    public void SpacedRowsStandOnThePicturesRows()
+    {
+        const float rowM = 2f;
+        var t = new CoverTriangle("x.tif", Vector3.Zero, new Vector3(400f, 0f, 0f), new Vector3(0f, 0f, 400f),
+            Vector2.Zero, new Vector2(2f, 0f), new Vector2(0f, 2f), Colors.White, Colors.White, Colors.White);
+        var g = GroundCover.Ground.Prepare(t, Cover.Wheat, new GroundCover.Surface(Striped(64, alongV: false), 64, 64), rowM: rowM)!;
+        var wheat = Place(g, 0f, 0f, out _)[(int)Cover.Wheat];
+        Assert.NotEmpty(wheat);
+        // The triangle draws 200 m a repeat; the rows are in the picture's 256 m.
+        var off = wheat.Select(c => (c.Xf.Origin.Z / 200f * GeneratedWorld.MetresPerRepeat / rowM) - 0.25).Select(k => Math.Abs(k - Math.Round(k))).ToList();
+        Assert.True(off.Max() <= 0.081, $"a card stands {off.Max():0.###} of a spacing off its row");
+        // As many cards as the shared rows would stand: wider rows, closer cards.
+        float lattice = 64f * 64f * 256f / 200f / (GroundCover.RowSpacingM * GroundCover.CropStepM);
+        Assert.InRange(wheat.Count, 0.6f * lattice, 1.05f * lattice);
+    }
+
     /// <summary>A bare texel drops the cards over it and counts them; a hedge line turns a crop's cards to grass.</summary>
     [Fact]
     public void TheMaskClearsTheStripAndGrassesTheHedge()

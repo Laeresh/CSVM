@@ -402,6 +402,18 @@ public sealed record BiomeProfile
         /// <summary>The saturation a texel of the picture needs to grow the cover (<see cref="CoverPick.MinSaturation"/>), so
         /// a mown field's cards stand on its windrows alone.</summary>
         public float? CoverMinSaturation { get; init; }
+
+        /// <summary>The picture's metres between its painted rows, which the cards then stand on (<see cref="CoverPick.RowM"/>).
+        /// The picture's recipe paints a row's middle half a spacing past each multiple of it.</summary>
+        public float? CoverRows { get; init; }
+
+        /// <summary>The sRGB colour the cards' tops turn, from <see cref="CoverTopFrom"/> of their height up
+        /// (<see cref="GroundCover.Look"/>): a crop's tassels or seed heads.</summary>
+        public IReadOnlyList<float>? CoverTopTint { get; init; }
+        public float? CoverTopFrom { get; init; }
+
+        /// <summary>The metres along a row one card art spans, so a tall crop's stalks stand apart (<see cref="GroundCover.Look"/>).</summary>
+        public float? CoverArtSpan { get; init; }
     }
 
     /// <summary>How rock, scrub and sand meet. Above a <see cref="Metres"/> of 0 each border follows the share of its ground

@@ -15,7 +15,8 @@
     "wheat_young": { "texture": "plains_wheat_young", "cover": "wheat", "cover_height": 0.45 },
     "fallow": { "texture": "plains_fallow" },
     "stubble": { "texture": "plains_stubble" },
-    "corn": { "texture": "field_corn", "cover": "wheat", "cover_height": 2.4, "cover_min_saturation": 0.5 },
+    "corn": { "texture": "field_corn", "cover": "wheat", "cover_height": 2.4, "cover_min_saturation": 0.35, "cover_rows": 2,
+      "cover_top_tint": [0.48, 0.38, 0.22], "cover_top_from": 0.82, "cover_art_span": 12 },
     "hay": { "texture": "field_hay", "cover": "wheat", "cover_height": 0.45, "cover_min_saturation": 0.52 }
   },
   "rock_slope": 0.62,
