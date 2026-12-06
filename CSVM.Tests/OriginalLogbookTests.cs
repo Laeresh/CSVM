@@ -1295,7 +1295,7 @@ public class OriginalLogbookTests
         // The offers down the left page with the board's keys and heads, the plaques at the right page's foot.
         var offers = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(state.Voyage.Board.Offers.Count, offers.Count);
-        Assert.Equal(state.Voyage.Board.Offers.Select(o => CareerContractsContent.BoardHead(state, o, career.Weather)), offers.Select(r => r.Label));
+        Assert.Equal(state.Voyage.Board.Offers.Select(o => CareerContractsContent.BoardHead(state, o, career.Weather).Words), offers.Select(r => r.Label));
         Assert.All(offers, r => Assert.True(OnPage(r, right: false), r.Key));
         Assert.All(new[] { CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey, CareerContractsPage.AbandonKey }, k => Assert.True(OnPage(Row(shell, k), right: true), k));
         Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
@@ -1354,6 +1354,95 @@ public class OriginalLogbookTests
         Assert.Contains(lines, l => l.Text == "disliked -30" && l.Y == employer.Y);
         Assert.True(employer.Y < target.Y && target.Y < points.Y);
         Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f.Y > employer.Y && f.Y < target.Y && f.Width > 300f);
+    }
+
+    [Fact]
+    public void AJobsHead_DrawsItsThreatAsSkulls_InAColumnBetweenTheTitleAndTheFee()
+    {
+        var layers = new BoardLayers();
+        var head = new CareerContractsContent.ContractHead("STRIKE", 3, "$3,910");
+        CareerContractsSpread.ComposeHead(layers, head, 100f, 50f, 344f, CareerLogbookChrome.RowSize, CareerLogbookChrome.Ink);
+
+        // Three skulls of 15 strokes each, between the title's box and the fee's; no asterisk anywhere.
+        Assert.Equal(3 * 15, layers.Strokes.Count);
+        var title = Assert.Single(layers.Lines, l => l.Text == "STRIKE");
+        var fee = Assert.Single(layers.Lines, l => l.Text == "$3,910");
+        Assert.Equal(BoardJustify.Right, fee.Justify);
+        Assert.All(layers.Strokes, s => Assert.True(Math.Min(s.X1, s.X2) > title.X + title.Width && Math.Max(s.X1, s.X2) < fee.X, "a skull stands between the columns"));
+        Assert.DoesNotContain(layers.Lines, l => l.Text.Contains('*', StringComparison.Ordinal));
+        Assert.Equal("STRIKE  $3,910", head.Words);
+    }
+
+    [Fact]
+    public void TheContractsSpread_OffersNoQuestions_OnlyOnAJobThatDrawsHeat()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var lawful = state.Voyage.Board.Offers[0] with
+        {
+            Id = 300, Job = JobType.Patrol, Employer = EmployerKind.Corporation, EmployerFaction = "blake-aviation", TargetFaction = "black-hat",
+        };
+        state.Voyage.Board.Restore(400, new[] { lawful, lawful with { Id = 301, Employer = EmployerKind.Broker } });
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+
+        // Against a pirate gang for a lawful employer the job draws no heat, so the term's row and line are not there.
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Assert.Contains(shell.Rows, r => r.Key == CareerContractsPage.MoreRowPrefix + "2");
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerContractsPage.MoreRowPrefix + "3" || r.Key == CareerContractsPage.LessRowPrefix + "3");
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("No questions", StringComparison.Ordinal));
+        // A press on the term's key all the same spends nothing.
+        string full = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} of {0} negotiation points left", state.Jobs.NegotiationPointsFor(lawful));
+        Assert.Contains(full, Lines(shell));
+        shell.Logbook!.Activate(new OriginalRow(CareerContractsPage.MoreRowPrefix + "3", "+", OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        Assert.Contains(full, Lines(shell));
+
+        // Broker work draws heat, so the term stands and takes a point.
+        Press(shell, CareerContractsPage.OfferRowPrefix + "1");
+        Assert.Contains(Lines(shell), l => l.StartsWith("No questions 0", StringComparison.Ordinal));
+        Press(shell, CareerContractsPage.MoreRowPrefix + "3");
+        Assert.Contains(Lines(shell), l => l.StartsWith("No questions 1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+
+        // The longest story a nation's patrol or client defence draws over a run of seeds, the pool's longest templates.
+        var offer = state.Voyage.Board.Offers[0];
+        var longest = new[] { JobType.Patrol, JobType.ClientDefence }
+            .SelectMany(job => Enumerable.Range(0, 300).Select(s => offer with
+            {
+                Id = 300, Job = job, Seed = (ulong)s, Employer = EmployerKind.Nation, EmployerFaction = "Pacifica", TargetFaction = "hollywood-knight",
+            }))
+            .MaxBy(c => CareerContractsContent.Story(state, c, career.Weather)?.Length ?? 0)!;
+        Assert.True(CareerContractsContent.Story(state, longest, career.Weather)!.Length > 380);
+        state.Voyage.Board.Restore(400, new[] { longest });
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        AssertApart(Lines(shell, page: true).ToList());
+        Press(shell, CareerContractsPage.MoreRowPrefix + "0");
+        Press(shell, CareerContractsPage.AcceptKey);
+        Assert.NotNull(state.Jobs.ActiveContract);
+        AssertApart(Lines(shell, page: true).ToList());
+
+        // Two lines on one row are its columns, as a side's name and its standing; any other two boxes stand apart.
+        static void AssertApart(System.Collections.Generic.List<BoardLine> lines)
+        {
+            Assert.Contains(lines, l => l.Height > 0f);
+            foreach (var a in lines)
+            {
+                foreach (var b in lines.Where(b => b.Y > a.Y))
+                {
+                    bool across = a.X < b.X + Math.Max(b.Width, 1f) && b.X < a.X + Math.Max(a.Width, 1f);
+                    Assert.False(across && b.Y < a.Y + (a.Height > 0f ? a.Height : a.Size), $"'{a.Text}' at {a.Y} runs into '{b.Text}' at {b.Y}");
+                }
+            }
+        }
     }
 
     [Fact]
@@ -1507,7 +1596,8 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(1));
         var raid = state.Jobs.DefenceContract!;
         var right = Lines(shell, page: true).Select(l => l.Text).ToList();
-        Assert.Contains("AMBUSH " + new string('*', raid.Threat), right);
+        Assert.Contains("AMBUSH", right);
+        Assert.Equal(raid.Threat, CareerContractsContent.JobHead(state, raid, career.Weather).Threat);
         Assert.Contains("Raiders under no flag", right);
         Assert.Contains(right, l => l.StartsWith("Over the open sea", StringComparison.Ordinal));
         Assert.Contains("No fee", right);
@@ -1525,7 +1615,7 @@ public class OriginalLogbookTests
             CareerContractsContent.RaidLines(state, raid, CareerWeather.None));
         Assert.True(career.TakeDefence());
         right = Lines(shell, page: true).Select(l => l.Text).ToList();
-        Assert.Contains("BASE DEFENCE " + new string('*', raid.Threat), right);
+        Assert.Contains("BASE DEFENCE", right);
         Assert.Contains("Raiders of " + Factions.Shipped.Of(firm)!.Name, right);
 
         // An overland ambush is fought over its region's generated ground.
@@ -1534,7 +1624,7 @@ public class OriginalLogbookTests
         (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (inland, DefenceKind.Overland);
         raid = state.Jobs.DefenceContract!;
         Assert.StartsWith("Over " + CareerPorts.PlaceOf(raid.Generated), CareerContractsContent.RaidLines(state, raid, CareerWeather.None)[1], StringComparison.Ordinal);
-        Assert.StartsWith("AMBUSH", CareerContractsContent.RaidHead(state, raid), StringComparison.Ordinal);
+        Assert.Equal("AMBUSH", CareerContractsContent.RaidHead(state, raid).Title);
 
         // FLY flies the raid as FIGHT THE RAIDERS does, a hurt captain too; ACCEPT and ABANDON stay grey.
         (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Ambush);
@@ -1613,7 +1703,9 @@ public class OriginalLogbookTests
         var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
         var job = state.Jobs.ActiveContract!;
         Assert.Equal("SORTIE ORDERS", lines[0]);
-        Assert.Equal(CareerContractsContent.BoardHead(state, job, career.Weather), lines[1]);
+        var head = CareerContractsContent.BoardHead(state, job, career.Weather);
+        Assert.Equal(new[] { head.Title, head.Fee }, lines.Skip(1).Take(2));
+        Assert.DoesNotContain(lines, l => l.Contains('*', StringComparison.Ordinal));
         Assert.Contains(shell.Logbook!.Draft!.Briefing[0], lines);
         // Nothing revealed and no point bought, so the threats stand alone under the text.
         Assert.Equal(new[] { "KNOWN THREATS" }, lines.Where(l => l is "OBJECTIVES" or "KNOWN THREATS" or "TERMS"));
@@ -1781,8 +1873,9 @@ public class OriginalLogbookTests
             Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
             var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
             var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
-            Assert.Equal(CareerContractsContent.JobHead(career.Current!, career.Current!.Jobs.ActiveContract!, career.Weather), lines[1]);
-            Assert.Equal(named, lines.Skip(2).Take(named.Count));
+            var head = CareerContractsContent.JobHead(career.Current!, career.Current!.Jobs.ActiveContract!, career.Weather);
+            Assert.Equal(head.Title, lines[1]);
+            Assert.Equal(named, lines.Skip(head.Fee.Length > 0 ? 3 : 2).Take(named.Count));
             Assert.Equal(objectives, lines.SkipWhile(l => l != "OBJECTIVES").Skip(1).Take(objectives.Length));
             Assert.DoesNotContain(draft.Briefing, l => l.StartsWith("Primary: ", StringComparison.Ordinal) || l.StartsWith("For ", StringComparison.Ordinal) || l.StartsWith("Against ", StringComparison.Ordinal));
             var body = CareerSortieBriefing.Slip;
@@ -4597,7 +4690,7 @@ public class OriginalLogbookTests
             Assert.Equal(at < 6, body.Y > row.Y);
             Assert.True(body.Y >= CareerLogbookChrome.PageY && body.Y + body.Height <= CareerLogbookChrome.PageFoot, $"offer {at}'s tag leaves the page");
             AssertTagPinned(shell, (row.X + row.Width - CareerLogbookChrome.TagPinInset, at < 6 ? row.Y + row.Height : row.Y));
-            AssertTagLinesWhole(shell, CareerContractsContent.Revealed(state, hiding, career.Weather).Prepend(CareerContractsContent.BoardHead(state, hiding, career.Weather)).ToList());
+            AssertTagLinesWhole(shell, CareerContractsContent.Revealed(state, hiding, career.Weather).Prepend(CareerContractsContent.BoardHead(state, hiding, career.Weather).Words).ToList());
         }
 
         // A tag sizes to its lines: two under five.
@@ -5875,14 +5968,41 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void ThePadRule_OnContracts_AFocusesAccept_AndBReturnsToTheOffer()
+    public void ThePadRule_OnContracts_AFocusesTheFeesPlus_AndBReturnsToTheOffer()
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalLogbookScreen.TabKey(1));
         string offer = CareerContractsPage.OfferRowPrefix + "1";
         PadPick(shell, offer);
-        Assert.Equal(CareerContractsPage.AcceptKey, shell.FocusedKey);
+        Assert.Equal(CareerContractsPage.MoreRowPrefix + "0", shell.FocusedKey);
         AssertBackChain(shell, offer, OriginalScreen.CareerContracts);
+    }
+
+    [Fact]
+    public void ThePadRule_OnContracts_SpendsThePoints_ThenAccepts_ThenFlies_NeverLeavingThePage()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        int at = state.Voyage.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel && state.Jobs.NegotiationPointsFor(o) >= 2);
+        Assert.True(at >= 0);
+        int points = state.Jobs.NegotiationPointsFor(state.Voyage.Board.Offers[at]);
+        PadPick(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // Each A spends a point on the fee and stays on its plus; the last greys it, so the focus goes on to ACCEPT.
+        for (int n = 1; n < points; n++)
+        {
+            shell.Step(new MenuCommands { Accept = true });
+            Assert.Equal(CareerContractsPage.MoreRowPrefix + "0", shell.FocusedKey);
+        }
+
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerContractsPage.AcceptKey, shell.FocusedKey);
+
+        // ACCEPT takes the job and greys, so A goes on to FLY.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(points, state.Jobs.ActiveContract!.Terms.Fee);
+        Assert.Equal(CareerContractsPage.FlyKey, shell.FocusedKey);
     }
 
     [Fact]

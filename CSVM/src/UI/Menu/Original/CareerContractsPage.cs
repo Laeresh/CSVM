@@ -57,8 +57,8 @@ internal sealed class CareerContractsPage : CareerActionPage
             return;
         }
 
-        if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && more < TermWords.Length && Career.Current is { } bargaining
-            && Picked(bargaining, _pick) is { } haggled && _terms.Points < bargaining.Jobs.NegotiationPointsFor(haggled))
+        if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && Career.Current is { } bargaining && Picked(bargaining, _pick) is { } haggled
+            && more < TermCount(bargaining, haggled) && _terms.Points < bargaining.Jobs.NegotiationPointsFor(haggled))
         {
             _terms = Spend(_terms, more, 1);
             return;

@@ -543,6 +543,35 @@ internal sealed class CareerLogbookChrome
     internal static int WrapRows(string text, float width, float size) =>
         Math.Max(1, (int)Math.Ceiling(text.Length * TagGlyph * size / width));
 
+    /// <summary>The lines <paramref name="text"/> wraps to at <paramref name="width"/> in type of <paramref name="size"/>,
+    /// broken between words as the renderer breaks them, each glyph <paramref name="glyph"/> of the size wide. A page lays
+    /// the lines under a block of type too small to shrink from it.</summary>
+    internal static int WordRows(string text, float width, float size, float glyph)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        glyph *= size;
+        int rows = 0;
+        foreach (string paragraph in text.Split('\n'))
+        {
+            rows++;
+            float run = 0f;
+            foreach (string word in paragraph.Split(' '))
+            {
+                float wide = word.Length * glyph;
+                if (run > 0f && run + glyph + wide > width)
+                {
+                    (rows, run) = (rows + 1, wide);
+                }
+                else
+                {
+                    run += (run > 0f ? glyph : 0f) + wide;
+                }
+            }
+        }
+
+        return rows;
+    }
+
     /// <summary>The top left of line <paramref name="line"/> of the block under a tag's title, for the tag's body at (x, y).</summary>
     internal static (float X, float Y) TagLine(float x, float y, int line) => (x + TagInset, y + TagPad + TagTitleRoom + (line * TagPitch));
 

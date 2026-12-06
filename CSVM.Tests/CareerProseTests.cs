@@ -141,8 +141,8 @@ public class CareerProseTests
         Assert.DoesNotContain('{', story);
 
         // The slip's head and THE JOB's: one met on the way is an ambush.
-        Assert.StartsWith(kind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH *" : "BASE DEFENCE *",
-            CareerContractsContent.JobHead(state, defence, career.Weather), StringComparison.Ordinal);
+        Assert.Equal(kind is DefenceKind.Crossing or DefenceKind.Overland ? "AMBUSH" : "BASE DEFENCE",
+            CareerContractsContent.JobHead(state, defence, career.Weather).Title);
     }
 
     /// <summary>Binds <see cref="CareerProse.Shipped"/> to the repository's file before any test runs.</summary>

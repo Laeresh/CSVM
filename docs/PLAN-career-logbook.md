@@ -157,20 +157,20 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave G, the second E54 run's fixes
 
-81. ☐ Skulls for threat on CONTRACTS and the briefing
+81. ☑ Skulls for threat on CONTRACTS and the briefing
 82. ☐ Use rockets turns off again
 83. ☑ The relaunch pick: the countdown, the cursor, A, one relaunch
 84. ☐ Salvage rarer: munitions first, airframes seldom
-85. ☐ No questions only on jobs that raise heat
+85. ☑ No questions only on jobs that raise heat
 86. ☐ Morale reworked
 87. ☐ The glidebomb's model, its fall and a target marker
 88. ☐ STANDING trimmed
-89. ☐ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+89. ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
 90. ☐ A pin on every recon checkpoint
 91. ☐ The loading and pause screens name the sortie
 92. ☐ Recon flyable: the enemy farther, a leash, a warning, checks at the ground
 93. ☐ The client escort: the hull in danger, either win, "No gasbag lost"
-94. ☐ THE JOB's lines do not overlap
+94. ☑ THE JOB's lines do not overlap
 
 ## Dependency and parallelism notes
 
@@ -4626,7 +4626,25 @@ continues, and each item's look is judged at the controls in E54's remaining run
 item is the user's verdict (lead-only); an item's code paths are found when it starts, beyond the
 leads named here.
 
-## G81 ☐ Skulls for threat on CONTRACTS and the briefing
+## G81 ☑ Skulls for threat on CONTRACTS and the briefing
+
+**Landed.** A job's head is a `CareerContractsContent.ContractHead` (title, threat, fee) in place of a string with stars,
+and `CareerContractsSpread.ComposeHead` draws it in three columns: the title, the threat as F63's skulls
+(`CareerChartPage.ComposeSkulls`, the tag's skull scaled to the line's type and inked as the row), then the fee
+right-aligned. The skulls stand in a fixed column with room for five, so they line up down the board (orchestrator
+default, open to the user). It draws the board's offer rows, THE JOB's head and the orders slip's head; a raid's head has
+no fee. The reveals tag's title and the Chart's standing-orders telegram read the head's words, the title and the fee,
+with no threat (orchestrator default: the row beside the tag shows the skulls; the telegram is a wrapped block that
+cannot carry them). Test: `AJobsHead_DrawsItsThreatAsSkulls_InAColumnBetweenTheTitleAndTheFee`, and the slip, raid and
+board tests read the head's parts. Captures in `.scratchKeep/g81/`: `contracts-board-before.png`/`-after.png`
+(`career:contracts-tag-first`), `contracts-taken-before.png`/`-after.png`, `briefing-patrol-before.png`/`-after.png`
+(`career:briefing-waypoints`, `--career-seed=179`) and `contracts-raid-after.png`. Files: `CareerContractsContent.cs`,
+`CareerContractsSpread.cs`, `CareerChartPage.cs`, `CareerSortieBriefing.cs`, `CareerBridgeContent.cs`,
+`OriginalLogbookTests.cs`, `CareerProseTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** An offer's threat on CONTRACTS (the board and THE JOB) and on the briefing's orders slip
 reads as skulls, as the port tag's threat does, not as asterisks.
@@ -4715,7 +4733,23 @@ rounds and rockets; record the before and after chances in the item.
 
 **Verify.** A seeded test over many sorties' salvage counts; the user over the next run.
 
-## G85 ☐ No questions only on jobs that raise heat
+## G85 ☑ No questions only on jobs that raise heat
+
+**Landed.** `Heat.CanDraw` says whether a contract can draw heat from a source of its own, the sources `Heat.GainOf`
+counts that the contract fixes: broker or pirate work, a civilian job, a smuggling run, or a target the law hears of (not
+a pirate gang). A lawful job against a pirate gang and a base defence draw none, so CONTRACTS shows no No questions row
+or line on them (`CareerContractsContent.TermCount`), and the page refuses a point on it there
+(`CareerContractsPage.Activate`). A third party's bailed pilot can still draw witness heat on such a job; no contract
+names one beforehand, so it does not count (orchestrator default, open to the user). Tests:
+`CareerHeatTests.CanDraw_IsWhetherTheContractsOwnSourcesDrawHeat_SoNoQuestionsBuysSomething` and
+`TheContractsSpread_OffersNoQuestions_OnlyOnAJobThatDrawsHeat`. Captures in `.scratchKeep/g85/`:
+`contracts-pick-lawful-before.png`/`-after.png` (`career:contracts-tag-first`, a militia employer's recon against a
+pirate gang: three terms after). Files: `Heat.cs`, `CareerContractsContent.cs`, `CareerContractsPage.cs`,
+`CareerContractsSpread.cs`, `CareerHeatTests.cs`, `OriginalLogbookTests.cs`, `docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** THE JOB offers the No questions term only on a contract that raises heat; on any other
 it is not shown.
@@ -4784,7 +4818,21 @@ its number: no tier word, no facts lines, no page count. Rivals keep their aces.
 
 **Verify.** A logbook test of the lines; a capture for the user.
 
-## G89 ☐ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+## G89 ☑ CONTRACTS' focus: the offer, its terms, ACCEPT, FLY
+
+**Landed.** CONTRACTS' pick actions are the Fee's plus, then ACCEPT, then FLY (`CareerContractsSpread.PickActions`), so A
+on an offer goes to Fee plus, or to ACCEPT when the offer has no points. `CareerLogbookPage.ActionAfter` is now virtual,
+and the spread's override adds one rule: a term's minus or plus, or ACCEPT, that its own press greyed sends the focus to
+the first live of those actions instead of letting the shell drop it on the CHART tab. Spending the last point on any
+term goes to ACCEPT, and ACCEPT taking the job goes to FLY. A live button keeps the focus, so each A on Fee plus spends
+one more point. A click still only acts. Tests: `ThePadRule_OnContracts_AFocusesTheFeesPlus_AndBReturnsToTheOffer` and
+`ThePadRule_OnContracts_SpendsThePoints_ThenAccepts_ThenFlies_NeverLeavingThePage`. Nothing changes on screen, so no
+capture. Files: `CareerContractsSpread.cs`, `CareerLogbookPage.cs`, `OriginalLogbookTests.cs`,
+`docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** On a pad, A on an offer moves the focus to the terms' negotiation buttons (Fee plus first),
 then to ACCEPT, then FLY. Today A goes to ACCEPT, the points are spent elsewhere, and the cursor ends on
@@ -4862,7 +4910,28 @@ either; rename the bonus.
 
 **Verify.** A suite where the enemy downs an unescorted hull, and one each way of winning; the user.
 
-## G94 ☐ THE JOB's lines do not overlap
+## G94 ☑ THE JOB's lines do not overlap
+
+**Landed.** The story's type (the Note rung, 11 units) is already the smallest the renderer fits a block to
+(`ComposedBoardView.MinBlockPoints`), so the old box, the room the lines left above fixed gauges, could not shrink it and
+the prose ran under "Until day". THE JOB now lays out in turn (`CareerContractsSpread.Flow`): the story's box is its
+estimated wrap (`CareerLogbookChrome.WordRows`, a word-by-word wrap at 0.52 of the type's size a glyph), its lines start
+under it, the sides' gauges under them, and a pick's points and terms follow, never above their old top, so a short
+story leaves them where they were. The estimate is held to the real face by the new `career-story-fit` engine suite
+(`CareerStoryFitSuites.cs`): a story for every employer's job against each enemy over each chapter's port, wrapped at
+720p and 1440p, never draws past its box (the widest mean glyph measures 0.50, the closest story 1.6 units inside its
+box). The unit test `TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken` checks every right-page line's
+box against the others for the longest nation patrol or client defence story, picked and taken. `career:contracts-story`
+poses Hollywood's longest story taken with its bonuses and its points on the fee. Captures in `.scratchKeep/g94/`:
+`contracts-story-before.png` (the last prose line touching "Until day 5" at 1080p) and `contracts-story-after.png`.
+Residual: a pick with the longest story, five lines under it and both sides can push the terms' last line to the foot
+plaques; the test's longest case stays clear. Files: `CareerContractsSpread.cs`, `CareerLogbookChrome.cs`,
+`OriginalLogbookScreen.cs` (the pose), `CareerStoryFitSuites.cs`, `OriginalLogbookTests.cs`, `docs/architecture/UI.md`,
+`docs/org/menu-inventory.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** On THE JOB the story prose and the "Until day ..." line never overlap, whatever the prose's
 length; the page has room below.

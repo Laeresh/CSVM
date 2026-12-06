@@ -23,17 +23,17 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private const float SidesDrop = 20f;
     private const float DetailPitch = 14f;
 
-    // THE JOB's lines under its head, its sides' standing gauges, then the points and the four terms. Each starts
-    // from a fixed top, so the rows never move. Room for eight lines above the gauges; ACCEPT's refusal stands over the plaques.
+    // THE JOB's story, its lines and its sides' standing gauges stand in turn under its head (Flow). A pick's points and terms
+    // follow, never above PointsY, so the rows hold still unless a long story pushes them. ACCEPT's refusal stands over the plaques.
     private const float JobLinesTop = BodyTop + 22f;
     private const float JobPitch = 15f;
-
-    // The employer's story over THE JOB's lines: its pitch, and the least room it keeps however many lines stand under it.
     private const float StoryPitch = 13f;
-    private const float StoryLeast = 52f;
-    private const float SidesTop = 292f;
+
+    // A story glyph's width for the wrap's estimate, as a share of its type: over the widest mean career-story-fit measures.
+    private const float StoryGlyph = 0.52f;
+    private const float FlowGap = 4f;
     private const float PointsY = 372f;
-    private const float TermsTop = 390f;
+    private const float TermsDrop = 18f;
     private const float TermPitch = 26f;
     private const float TermButton = 22f;
     private const float RefusalY = PageFoot - FootPlaqueHeight - 20f;
@@ -42,6 +42,12 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private const float SidePitch = 38f;
     private const float SideGaugeDrop = 16f;
     private const float SideGangDrop = 23f;
+
+    // A head's columns: the fee right-aligned in FeeColumn sizes of its type, then five skulls' room before it after a gap.
+    // A skull grows with the type over a tag's.
+    private const float FeeColumn = 4.8f;
+    private const float SkullGap = 8f;
+    private const float TagType = 11f;
 
     private readonly CareerContractsPage _board;
 
@@ -71,14 +77,14 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         float x = TextX(right: false);
         foreach (int i in _offers.Shown(offers.Count, OfferPitch))
         {
-            rows.Add(CareerLogbookChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather), x - 4f,
+            rows.Add(CareerLogbookChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather).Words, x - 4f,
                 _offers.Y(i, OfferPitch) - 2f, Job(state) == null) with
             { Width = TextWidth + 8f, Height = OfferPitch - 3f });
         }
 
-        for (int t = 0; Picked(state, pick) is { } bargain && t < TermWords.Length; t++)
+        for (int t = 0; Picked(state, pick) is { } bargain && t < TermCount(state, bargain); t++)
         {
-            float y = TermsTop + (t * TermPitch);
+            float y = Flow(state, bargain, Career.Weather).Points + TermsDrop + (t * TermPitch);
             rows.Add(TermRow(CareerContractsPage.LessRowPrefix, t, "-", 0f, y, Term(terms, t) > 0));
             rows.Add(TermRow(CareerContractsPage.MoreRowPrefix, t, "+", TermButton + 6f, y, terms.Points < state.Jobs.NegotiationPointsFor(bargain)));
         }
@@ -117,8 +123,21 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         return CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>ACCEPT, then FLY; ABANDON is left to a deliberate press.</summary>
-    public override IEnumerable<string> PickActions() => new[] { CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey };
+    /// <summary>The fee's plus, then ACCEPT, then FLY; ABANDON is left to a deliberate press.</summary>
+    public override IEnumerable<string> PickActions() =>
+        new[] { CareerContractsPage.MoreRowPrefix + "0", CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey };
+
+    /// <summary>The pad rule, and a term's button or ACCEPT that its press greyed goes on to the first live action. The
+    /// focus stays on the page: ACCEPT once the points run out, FLY once the job is taken.</summary>
+    public override string? ActionAfter(OriginalRow row, IReadOnlyList<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(rows);
+        bool bargain = row.Key == CareerContractsPage.AcceptKey || row.Key.StartsWith(CareerContractsPage.MoreRowPrefix, StringComparison.Ordinal)
+            || row.Key.StartsWith(CareerContractsPage.LessRowPrefix, StringComparison.Ordinal);
+        return base.ActionAfter(row, rows) ?? (bargain && !rows.Any(r => r.Key == row.Key && r.Enabled)
+            ? PickActions().FirstOrDefault(key => rows.Any(r => r.Key == key && r.Enabled)) : null);
+    }
 
     /// <summary>The board with each offer's two lines, and THE JOB with its lines. A pick adds its points, its terms
     /// and ACCEPT's refusal; the focused other offer wears a tag.</summary>
@@ -148,36 +167,31 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         var (pick, terms) = _board.Bargain;
         var picked = Picked(state, pick);
         var job = Job(state) ?? picked;
+        var flow = job != null ? Flow(state, job, weather) : default;
         if (job != null)
         {
-            Write(layers, JobHead(state, job, weather), right, BodyTop, TextWidth, RowSize, bold: true);
-            var lines = JobLines(state, job, weather);
-
-            // The story takes the room the lines leave above the sides, and shrinks to fit it.
-            float linesTop = JobLinesTop;
-            if (Story(state, job, weather) is { } story)
+            ComposeHead(layers, JobHead(state, job, weather), right, BodyTop, TextWidth, RowSize, Ink);
+            if (StoryLine(state, job, weather) is { } story)
             {
-                linesTop = Math.Max(JobLinesTop + StoryLeast, SidesTop - 4f - (lines.Count * JobPitch));
-                layers.Lines.Add(new BoardLine(story, right, JobLinesTop, TextWidth, ChromeType.Size(ChromeSize.Note), BoardInk.Row,
-                    Leading: StoryPitch, Colour: Ink)
-                { Height = linesTop - JobLinesTop - 4f });
+                layers.Lines.Add(story);
             }
 
+            var lines = JobLines(state, job, weather);
             for (int i = 0; i < lines.Count; i++)
             {
-                Write(layers, lines[i], right, linesTop + (i * JobPitch), TextWidth, DetailSize, bold: false);
+                Write(layers, lines[i], right, flow.Lines + (i * JobPitch), TextWidth, DetailSize, bold: false);
             }
 
-            ComposeSides(layers, state, job, Math.Max(SidesTop, linesTop + (lines.Count * JobPitch) + 4f));
+            ComposeSides(layers, state, job, flow.Sides);
         }
 
         if (picked != null)
         {
-            Write(layers, PointsLine(state, picked, terms), right, PointsY, TextWidth, DetailSize, bold: true);
+            Write(layers, PointsLine(state, picked, terms), right, flow.Points, TextWidth, DetailSize, bold: true);
             float textX = right + (2f * TermButton) + 14f;
-            for (int t = 0; t < TermWords.Length; t++)
+            for (int t = 0; t < TermCount(state, picked); t++)
             {
-                Write(layers, TermText(state, picked, terms, t), textX, TermsTop + (t * TermPitch) + 3f, right + TextWidth - textX, DetailSize, bold: false);
+                Write(layers, TermText(state, picked, terms, t), textX, flow.Points + TermsDrop + (t * TermPitch) + 3f, right + TextWidth - textX, DetailSize, bold: false);
             }
 
             if (AcceptRefusal(state) is { } refusal)
@@ -192,7 +206,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         {
             // It hangs over the list beside the focused offer, pinned to the row's end, laid over the other offers' words.
             var row = rows[focus];
-            var lines = revealed.Prepend(BoardHead(state, offers[at], weather)).ToList();
+            var lines = revealed.Prepend(BoardHead(state, offers[at], weather).Words).ToList();
             float height = TagHeightFor(lines), top = TagTop(row, height);
             var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
             ComposeTag(tag, left + TextWidth - TagWidth, top, lines, (row.X + row.Width - TagPinInset, top > row.Y ? row.Y + row.Height : row.Y), height);
@@ -207,12 +221,54 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(layers);
         if (OriginalWidgets.Indexed(row.Key, CareerContractsPage.OfferRowPrefix) is { } offer && Career.Current is { } state)
         {
-            bool picked = offer < state.Voyage.Board.Offers.Count && Picked(state, _board.Bargain.Pick)?.Id == state.Voyage.Board.Offers[offer].Id;
-            Chrome.ComposeListRow(row, focused, picked, layers);
+            var offers = state.Voyage.Board.Offers;
+            bool picked = offer < offers.Count && Picked(state, _board.Bargain.Pick)?.Id == offers[offer].Id;
+            Chrome.ComposeListRow(row with { Label = string.Empty }, focused, picked, layers);
+            if (offer < offers.Count)
+            {
+                ComposeHead(layers, BoardHead(state, offers[offer], Career.Weather), row.X + 4f, row.Y + 2f, row.Width - 8f, RowSize, row.Enabled ? Ink : Faded);
+            }
+
             return;
         }
 
         Chrome.ComposePlaque(row, focused, layers);
+    }
+
+    /// <summary>A job's head from (x, y) across <paramref name="width"/> in type of <paramref name="size"/>. The title
+    /// leads, the threat's skulls stand in a column of their own, and the fee is right-aligned.</summary>
+    internal static void ComposeHead(BoardLayers layers, ContractHead head, float x, float y, float width, float size, BoardTint ink)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        float scale = size / TagType, fee = FeeColumn * size, skulls = x + width - fee - (5f * CareerChartPage.SkullPitch * scale);
+        Write(layers, head.Title, x, y, skulls - SkullGap - x, size, bold: true, ink);
+        // A skull is 10 tall at scale 1, centred on the capitals' middle.
+        CareerChartPage.ComposeSkulls(layers, skulls, y + size - (size * BoardLine.CapsMiddle) - (5f * scale), head.Threat, scale, ink);
+        if (head.Fee.Length > 0)
+        {
+            layers.Lines.Add(new BoardLine(head.Fee, x + width - fee, y, fee, size, BoardInk.Row, Justify: BoardJustify.Right, Bold: true, Colour: ink));
+        }
+    }
+
+    /// <summary>THE JOB's story under its head, in the box <see cref="Flow"/> lays the lines under; null with none.</summary>
+    internal static BoardLine? StoryLine(CareerState state, Contract job, CareerWeather weather) =>
+        Story(state, job, weather) is { } story
+            ? new BoardLine(story, TextX(right: true), JobLinesTop, TextWidth, ChromeType.Size(ChromeSize.Note), BoardInk.Row, Leading: StoryPitch, Colour: Ink)
+            {
+                Height = Flow(state, job, weather).Lines - FlowGap - JobLinesTop,
+            }
+            : null;
+
+    /// <summary>THE JOB's layout for <paramref name="job"/>, laid down the page in turn. The story is as tall as its
+    /// estimated wrap (<see cref="CareerLogbookChrome.WordRows"/>), since its type is too small to shrink. Its lines follow,
+    /// then the sides' gauges. A pick's points come last, never above <see cref="PointsY"/>, with its terms under them.</summary>
+    internal static (float Lines, float Sides, float Points) Flow(CareerState state, Contract job, CareerWeather weather)
+    {
+        float lines = JobLinesTop + (Story(state, job, weather) is { } story
+            ? (WordRows(story, TextWidth, ChromeType.Size(ChromeSize.Note), StoryGlyph) * StoryPitch) + FlowGap : 0f);
+        float sides = lines + (JobLines(state, job, weather).Count * JobPitch) + FlowGap;
+        int named = (job.EmployerFaction != null ? 1 : 0) + (job.TargetFaction != null ? 1 : 0);
+        return (lines, sides, Math.Max(PointsY, sides + (named * SidePitch)));
     }
 
 
