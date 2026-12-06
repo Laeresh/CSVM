@@ -928,9 +928,8 @@ reward plane with its own build when the original's objective for it was met: Ju
 Blue Streak (CM07), Red Hot Spender (CM13), Minx (CM17) and Accipiter Annie (CM19). The three swap
 missions' planes are these same airframes, so each mission gives one plane. The original's cash
 rewards do not pay. A failed mission pays nothing. A fee sits above the best board fee at the
-threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is switched off (`CareerTunes.LegendsOn`) until an act's mission can
-be launched and the act given up from the career's pages: no act opens and the skip never stops for
-one, while the calendar is still saved.
+threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
+off, so no act opens and the skip never stops for one, while the calendar is still saved.
 
 ## Failure and how a career ends
 

@@ -17,8 +17,13 @@ public sealed partial class BombRing : MeshInstance3D
     /// <summary>TUNE. The ring's width as a share of its radius.</summary>
     public const float Width = 0.14f;
 
-    // The fall is asked of the ground once per this many fixed steps; the chord's sag over them is centimetres.
-    private const int Stride = 6;
+    // The fall is asked of the ground once per this many fixed steps, a ray each frame per chord. A chord of 24 sags
+    // under 0.2 m at 60 Hz, well inside the ring's least radius.
+    internal const int Stride = 24;
+
+    // The longest fall the ring looks along, in fixed steps: 20 s at 60 Hz, a drop of about 2 km. Past it no ring shows,
+    // which caps a fall that meets nothing at 50 rays a frame.
+    internal const int MaxSteps = 1200;
 
     // Lifted off the struck surface along its normal, so the ground does not cover it.
     private const float Lift = 0.4f;
@@ -68,7 +73,7 @@ public sealed partial class BombRing : MeshInstance3D
                     return null;
                 normal = (Vector3)hit["normal"];
                 return (Vector3)hit["position"];
-            }, Stride);
+            }, Stride, MaxSteps);
             if (Point is { } at)
             {
                 float radius = Mathf.Max(MinRadius, at.DistanceTo(eye ?? from) * RadiusPerMetre);

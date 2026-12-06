@@ -22,6 +22,9 @@ public class CareerRescueTests
     // Every --career-seed= a suite, a menu aid or a unit test pins, whose first offer must keep its job.
     private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 38, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 360, 399, 598, 623, 656, 662, 1707, 2198, 7711, 7717, 14136, 41414, 51234 };
 
+    // The default tunes with every bailed-out wingman offered his rescue.
+    private static CareerTunes Tunes => CareerTunes.Default with { RivalTakeChancePerStrength = 1, RescueOfferChance = 1 };
+
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
@@ -197,21 +200,6 @@ public class CareerRescueTests
         Assert.Contains(loaded.Voyage.Board.Offers, o => o.Downed == pilot.Id && o.Job == JobType.Rescue && o.EmployerFaction == null);
     }
 
-    // The path's approach and flare never pass under the ground, sampled every metre.
-    private static void AssertClears(Vector3[] path, IGroundProbe ground, CareerTunes tunes)
-    {
-        for (int leg = 0; leg < 2; leg++)
-        {
-            float length = new Vector2(path[leg + 1].X - path[leg].X, path[leg + 1].Z - path[leg].Z).Length();
-            for (float d = 0f; d <= length; d += 1f)
-            {
-                var p = path[leg].Lerp(path[leg + 1], d / length);
-                float under = ground.Sample(p.X, p.Z)!.Value.Height;
-                Assert.True(p.Y >= under - 0.5f, $"leg {leg} at {d:0} m flies at {p.Y:0.0} m over ground at {under:0.0} m");
-            }
-        }
-    }
-
     [Fact]
     public void ARescueTakenButNotFlown_IsWithdrawnPastTheMaxDays_AndItsWingmanLeaves()
     {
@@ -295,9 +283,6 @@ public class CareerRescueTests
         Assert.InRange((double)offered / rolls, CareerTunes.Default.RescueOfferChance - 0.03, CareerTunes.Default.RescueOfferChance + 0.03);
     }
 
-    // The default tunes with every bailed-out wingman offered his rescue.
-    private static CareerTunes Tunes => CareerTunes.Default with { RivalTakeChancePerStrength = 1, RescueOfferChance = 1 };
-
     private static (CareerState State, CrewMember Pilot) Downed(CareerTunes? tunes = null) => Downed(tunes, out _);
 
     // A fresh gang whose first board contract over a world offering rescues a wingman bailed out of. Rivals take an offer each week.
@@ -310,6 +295,21 @@ public class CareerRescueTests
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
         outcome = state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Bailed = true, Injury = InjuryOutcome.Unhurt } } });
         return (state, pilot);
+    }
+
+    // The path's approach and flare never pass under the ground, sampled every metre.
+    private static void AssertClears(Vector3[] path, IGroundProbe ground, CareerTunes tunes)
+    {
+        for (int leg = 0; leg < 2; leg++)
+        {
+            float length = new Vector2(path[leg + 1].X - path[leg].X, path[leg + 1].Z - path[leg].Z).Length();
+            for (float d = 0f; d <= length; d += 1f)
+            {
+                var p = path[leg].Lerp(path[leg + 1], d / length);
+                float under = ground.Sample(p.X, p.Z)!.Value.Height;
+                Assert.True(p.Y >= under - 0.5f, $"leg {leg} at {d:0} m flies at {p.Y:0.0} m over ground at {under:0.0} m");
+            }
+        }
     }
 
     // Ten nets of ten points on an 800 m grid at 400 m altitude, as MissionGeneratorTests'.
