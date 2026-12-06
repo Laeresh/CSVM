@@ -107,8 +107,8 @@ public static class GeneratedSites
             ?? throw new InvalidOperationException($"no {biome} tile set fits the generated world");
     }
 
-    /// <summary><paramref name="mission"/> with its start, every enemy and every third party raised to at least <see cref="Clear"/> over
-    /// <paramref name="grid"/>'s ground, and every zeppelin over its ground within <see cref="HullLook"/>. The generator's floor is an
+    /// <summary><paramref name="mission"/> with its start, its enemies not taking off and its third parties raised to at least <see cref="Clear"/> over
+    /// <paramref name="grid"/>'s ground. Every zeppelin is raised over its ground within <see cref="HullLook"/>. The generator's floor is an
     /// absolute height, and the desert's hills rise past it. A hunt's navy hull is re-placed off the mooring, over ground of its own.</summary>
     public static MissionSpec Lift(MissionSpec mission, GeneratedWorld.Grid grid)
     {
@@ -119,7 +119,8 @@ public static class GeneratedSites
         return mission with
         {
             PlayerStart = Up(mission.PlayerStart),
-            Enemies = mission.Enemies.Select(e => e with { Position = Up(e.Position) }).ToList(),
+            // A plane taking off stands on its strip.
+            Enemies = mission.Enemies.Select(e => e.TakeOff != null ? e : e with { Position = Up(e.Position) }).ToList(),
             ThirdParties = mission.ThirdParties.Select(e => e with { Position = Up(e.Position) }).ToList(),
             Zeppelin = Hull(mission.Zeppelin),
             Client = Hull(mission.Client),
@@ -182,9 +183,28 @@ public static class GeneratedSites
             .Concat(grid.Camps.Select(c => new GeneratedSettlements.Settlement(c.Kind == GeneratedCamps.Hideout ? GeneratedSettlements.Base : GeneratedSettlements.Town,
                 c.Bounds.GetCenter(), c.Bounds, c.Front))).ToList();
         var (valleys, passes) = grid.Profile.ValleyClearance > 0f && grid.ValleyLines.Count > 0 ? ValleyPaths(grid) : (null, null);
-        return Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
+        var catalogue = Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, grid.Landmarks.Concat(elevators).ToList(), grid.Pads,
             settlements, valleys, grid.Profile.ValleyClearance, passes);
+        var strips = grid.Camps.Where(c => c.Strip != null).ToList();
+        if (strips.Count == 0)
+        {
+            return catalogue;
+        }
+
+        // A hideout's site offers its strip, found again by the middle Build placed it at.
+        return catalogue.WithSettlements(catalogue.Settlements.Select(s => s.Kind == GeneratedSettlements.Base
+            && strips.FirstOrDefault(c => new Vector2(s.Position.X, s.Position.Z).DistanceTo(c.Bounds.GetCenter()) < 1f) is { } camp
+            ? s with { Strip = Departing(grid, camp.Strip!.Value) } : s));
+    }
+
+    /// <summary><paramref name="strip"/> turned so its <see cref="GeneratedCamps.Strip.B"/> is the end whose departure the
+    /// ground rises least over. The ground is read every 50 m out to 1,300 m.</summary>
+    public static GeneratedCamps.Strip Departing(GeneratedWorld.Grid grid, GeneratedCamps.Strip strip)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        float Rise(Vector3 end, Vector2 way) => Enumerable.Range(1, 26).Max(k => (grid.HeightAt(end.X + (way.X * k * 50f), end.Z + (way.Y * k * 50f)) - end.Y) / (k * 50f));
+        return Rise(strip.A, -strip.Along) < Rise(strip.B, strip.Along) ? strip with { A = strip.B, B = strip.A } : strip;
     }
 
     /// <summary>A ridge-and-valley world's valley lanes: each valley line's floor, a point every <see cref="ValleyStep"/>. Each

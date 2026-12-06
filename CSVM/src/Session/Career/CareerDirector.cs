@@ -749,6 +749,8 @@ public sealed class CareerDirector
         if (!Replicated)
         {
             SendMarks();
+            // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
+            Opposition.StepTakeOffs(dt);
         }
 
         if (Ending != null)

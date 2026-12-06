@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Ai;
 using CSVM.Mech3;
 using CSVM.Session.Career;
 using Godot;
@@ -23,6 +24,65 @@ public class GeneratedCampsTests
     /// keeps off the other settlements, the fields and the water. Each hideout is a pirate base a valley lane reaches.</summary>
     [Fact]
     public void SeedOneHoldsTheRules() => Check(One.Value, _out, 4f);
+
+    /// <summary>A strike on a hideout launches its reserve from the strip. Each reserve plane starts on the centre line nosed
+    /// toward the take-off end, and its scripted run leaves the ground over the strip. The rest of the sortie is as with a
+    /// strip-less site, and a strike on a town is unchanged.</summary>
+    [Fact]
+    public void HideoutStrikeReserveTakesOffFromItsStrip()
+    {
+        var g = One.Value;
+        var sites = GeneratedSites.From(g);
+        Assert.Equal(g.Camps.Count(c => c.Strip != null), sites.Settlements.Count(s => s.Strip != null));
+        Assert.All(sites.Settlements.Where(s => s.Strip != null), s => Assert.Equal(GeneratedSettlements.Base, s.Kind));
+        var bare = sites.WithSettlements(sites.Settlements.Select(s => s with { Strip = null }));
+        var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 5, 0, 0, 0, 1);
+        int hideouts = 0, towns = 0;
+        foreach (var c in Enumerable.Range(1, 80).Select(s => strike with { Seed = (ulong)s }))
+        {
+            if (MissionGenerator.SettlementFor(c, sites) is not { } site)
+                continue;
+            var spec = CareerSorties.Generate(g.Profile.Chapter, c, sites, 1)!;
+            var plain = CareerSorties.Generate(g.Profile.Chapter, c, bare, 1)!;
+            Assert.Equal(plain.Targets, spec.Targets);
+            Assert.Equal(plain.Enemies.Where(e => e.Wave != EnemyWave.Reserve), spec.Enemies.Where(e => e.Wave != EnemyWave.Reserve));
+            if (site.Strip is not { } strip)
+            {
+                Assert.Equal(plain.Enemies, spec.Enemies);
+                towns++;
+                continue;
+            }
+
+            hideouts++;
+            var across = new Vector2(-strip.Along.Y, strip.Along.X);
+            var reserve = spec.Enemies.Where(e => e.Wave == EnemyWave.Reserve).ToList();
+            Assert.NotEmpty(reserve);
+            Assert.Equal(reserve, GeneratedSites.Lift(spec, g).Enemies.Where(e => e.Wave == EnemyWave.Reserve));
+            foreach (var e in reserve)
+            {
+                string at = $"contract {c.Seed}: a reserve plane at ({e.Position.X:0},{e.Position.Z:0})";
+                var p = new Vector2(e.Position.X, e.Position.Z);
+                Assert.True(strip.Outside(p, 0f) < 0f && MathF.Abs((p - new Vector2(strip.A.X, strip.A.Z)).Dot(across)) < 0.01f, $"{at} is off the strip's centre line");
+                Assert.Equal(strip.PlaneAt(p), e.Position.Y, 0.01f);
+                float yaw = Mathf.DegToRad(e.HeadingDeg);
+                Assert.True(new Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw)).Dot(strip.Along) > 0.999f, $"{at} is not nosed along the strip");
+
+                // The scripted run: on the ground only over the strip, handed over climbing.
+                var run = new PathFollower(e.TakeOff!.Prepend(e.Position).ToList(), e.Position, yaw) { Frozen = false };
+                for (int k = 0; k < 60 * 120 && run.Following; k++)
+                {
+                    run.Step(1f / 60f);
+                    var q = new Vector2(run.Position.X, run.Position.Z);
+                    if (run.Position.Y - strip.PlaneAt(q) < 1f)
+                        Assert.True(strip.Outside(q, 0f) < 0f, $"{at}: rolls off the strip at ({q.X:0},{q.Y:0})");
+                }
+                Assert.False(run.Following, $"{at}: the run never ends");
+                Assert.True(run.Position.Y - strip.B.Y > 20f && run.Speed > 2f * PathFollower.TaxiSpeed, $"{at}: handed over {run.Position.Y - strip.B.Y:0} m up at {run.Speed:0} m/s");
+            }
+            _out.WriteLine($"contract {c.Seed}: {reserve.Count} reserve plane(s) on the strip, delays {string.Join("/", reserve.Select(e => e.TakeOffDelay))} s");
+        }
+        Assert.True(hideouts > 0 && towns > 0, $"{hideouts} hideout and {towns} town strikes");
+    }
 
     /// <summary>The desert, the islands and the Plains lay none.</summary>
     [Fact]

@@ -172,7 +172,9 @@ kept below the zenith.
   the lumber camps, beside a dirt landing strip whose ground is levelled a quad's diagonal past its edges, so the 64 m
   mesh draws it exactly flat. A grove stands close round the buildings, no farm or track lies within 600 m, and clumps
   of trees stand over that quiet floor; the forest clears the strip and its departure runs. The dirt wears into the
-  meadow at its sides. A strike can name a hideout, which the sites offer as a pirate base.
+  meadow at its sides. A strike can name a hideout, which the sites offer as a pirate base with its strip, turned so
+  its take-off end is the one whose departure the ground rises least over. The strike's reserve starts on that strip
+  ([`career-mode.md`](career-mode.md) "Flight data").
 - Rivers and creeks are world-space lines (`GeneratedLines`, the profile's `lines` group), planned on their own
   seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
   field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and

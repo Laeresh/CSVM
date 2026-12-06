@@ -114,11 +114,13 @@ public enum SkillTier
 /// its patrol route if any, its wave and its cost. The <see cref="Ace"/> flag
 /// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>
 /// in <see cref="Faction"/>'s livery and planes, null for the contract's target. A third
-/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start. <see cref="Rebel"/> (B16) is the index
+/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start; a <see cref="TakeOff"/> flight rolls
+/// those from the ground <see cref="TakeOffDelay"/> seconds after its release. <see cref="Rebel"/> (B16) is the index
 /// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.
 /// A waypoint patrol's flight meets the flight on its <see cref="Leg"/> (<see cref="MissionGenerator.WithWaypoints"/>), -1 for none.</summary>
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
-    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1);
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
+    IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects. <see cref="Site"/> is the strike site it stands at, 0 for the first.</summary>

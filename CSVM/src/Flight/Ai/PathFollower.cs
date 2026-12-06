@@ -51,6 +51,10 @@ public sealed class PathFollower
     /// instead, and that field is not identified in <c>vehicle.json</c>; see the docs page.</summary>
     public const float OtherClassRideHeight = 0.2f;
 
+    /// <summary>The upward speed FUN_0048a110 adds to the velocity at an aircraft-class run's handoff, the one kick the
+    /// flight model gets.</summary>
+    public const float HandoffUpwardSpeed = 1f;
+
     private readonly IReadOnlyList<Vector3> _waypoints;
 
     /// <summary>Starts a follower at a pose, on the leg into waypoint 1. It begins
@@ -102,6 +106,10 @@ public sealed class PathFollower
     /// <summary>The pitch of the vehicle's motion, radians, positive climbing: the bearing to the
     /// steering target's height, which is what lifts a launch on its final leg.</summary>
     public float Pitch { get; private set; }
+
+    /// <summary>The direction of the motion, <see cref="Heading"/> pitched by <see cref="Pitch"/>, which an aircraft on a run
+    /// is held nose along.</summary>
+    public Vector3 Nose => new(-Mathf.Sin(Heading) * Mathf.Cos(Pitch), Mathf.Sin(Pitch), -Mathf.Cos(Heading) * Mathf.Cos(Pitch));
 
     /// <summary>Whether the vehicle is on its last leg, where it accelerates and climbs out.</summary>
     public bool OnFinalLeg => Leg >= _waypoints.Count - 1;

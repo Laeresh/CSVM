@@ -28,8 +28,9 @@ public readonly record struct PadSite(GeneratedWorld.PadSize Size, Vector3 Posit
 
 /// <summary>A settlement on a generated world a strike or a ground defence can name: a grain town or a pirate base
 /// (<see cref="GeneratedSettlements.Town"/>, <see cref="GeneratedSettlements.Base"/>). It has its middle on the ground, the
-/// radius its models stand within, and the height a flight clears it at.</summary>
-public readonly record struct SettlementSite(string Kind, Vector3 Position, float Radius, float Altitude);
+/// radius its models stand within, and the height a flight clears it at. A site with a landing strip offers it as
+/// <paramref name="Strip"/>, its <see cref="GeneratedCamps.Strip.B"/> the end its planes take off toward.</summary>
+public readonly record struct SettlementSite(string Kind, Vector3 Position, float Radius, float Altitude, GeneratedCamps.Strip? Strip = null);
 
 /// <summary>One patrol route the generator can fly a patrol along: a fixed net, its points and
 /// its edges, and its total edge length in metres.</summary>

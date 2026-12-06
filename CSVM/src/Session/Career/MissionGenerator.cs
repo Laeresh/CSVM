@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -67,6 +68,10 @@ public static class MissionGenerator
     /// <summary>The prefab ids a strike places. Phase 1 places supply dumps only: Hawaii ships no
     /// destructible fuel tank, so a fuel depot waits for a chapter that does.</summary>
     public static readonly string[] TargetPrefabs = { "supply_dump" };
+
+    // A strip's line-up: metres between slots on the centre line and from the start end to the rear slot. Planes past the
+    // line-up follow from the rear slot this many seconds apart.
+    private const float StripSlot = 40f, StripMargin = 20f, StripFollow = 5f;
 
     /// <summary>
     /// One enemy plane's value before skill: its airframe, the middle engine and the stock armour,
@@ -1066,12 +1071,46 @@ public static class MissionGenerator
             }
         }
 
+        // A site with a strip launches its reserve from it, so the player striking it sees the planes scramble.
+        if (settlement?.Strip is { } strip)
+        {
+            placed = OnStrip(placed, strip);
+        }
+
         var objectives = new List<MissionObjective>
         {
             new(ObjectiveKind.DestroyTargets, true),
             new(ObjectiveKind.DestroyWave, false, EnemyWave.Initial),
         };
         return Spec(contract, centre, start, heading, wingmen, null, placed, targets, objectives, ReserveTrigger.FirstTargetDestroyed, budget, tunes) with { Pads = pads, Settlement = settlement };
+    }
+
+    // The reserve lined up on the strip's centre line behind its lift-off point, the first plane at the front. The final leg
+    // hands over FinalLegOvershoot past that point, so it lies that far short of the end B. Planes past the line-up follow
+    // from the rear slot, one every StripFollow seconds.
+    private static List<EnemyFlight> OnStrip(List<EnemyFlight> placed, GeneratedCamps.Strip strip)
+    {
+        Vector3 At(float s)
+        {
+            var p = new Vector2(strip.A.X, strip.A.Z) + (strip.Along * s);
+            return new Vector3(p.X, strip.PlaneAt(p), p.Y);
+        }
+
+        float lift = Math.Max(StripMargin + StripSlot, strip.Length - PathFollower.FinalLegOvershoot);
+        int slots = Math.Max(1, (int)(((lift - StripMargin) / StripSlot) + 0.01f));
+        var run = new[] { At(lift), strip.B };
+        int k = 0;
+        return placed.Select(e =>
+        {
+            if (e.Wave != EnemyWave.Reserve)
+            {
+                return e;
+            }
+
+            int i = k++;
+            var at = At(lift - ((Math.Min(i, slots - 1) + 1) * StripSlot));
+            return e with { Position = at, HeadingDeg = HeadingTo(at, run[0]), TakeOff = run, TakeOffDelay = Math.Max(0, i - slots + 1) * StripFollow };
+        }).ToList();
     }
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie

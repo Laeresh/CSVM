@@ -149,6 +149,7 @@ sky in this plan.
 | 81 | Corn close up (F15) | **Pass, land it.** Rows 2 m apart with dark lanes, a 2.4 m wall at the field's edge and tan tassel tips. Broad leaves stay an open note |
 | 82 | Where a hideout sits (F16) | **Valley floor, but remote.** The strip needs 480 m of level ground, so a hideout lies on a valley floor, with no field, farmstead or track within about 600 m and no town near. It replaces the plan's side hollows |
 | 83 | Hideouts and lumber camps, round 2 (F16) | **Pass both, land it.** The lumber yard's hard rectangle and its straight track stay as open notes |
+| 84 | How a hideout's reserve stands (F16) | **As built.** The first wave waits in the air; the reserve appears lined up on the strip when it is called, rolls and lifts off. Planes parked from the sortie's start, or destroyable on the ground, can follow later |
 
 ## ⚠ Read this before implementing anything
 
@@ -289,7 +290,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 14. ☑ Coal towns and their spoil heaps
 15. ◐ Valley farms and their fields
-16. ◐ Lumber camps and pirate hideouts with a landing strip
+16. ☑ Lumber camps and pirate hideouts with a landing strip
 17. ☐ The set pieces placed: viaduct, tunnel, dam and reservoir
 
 ### Wave G, missions and the close
@@ -2094,10 +2095,9 @@ layout asks about once per node. Sampling a run every 32 m fails the slope rule.
 fields draws a brown outline round every field. A field whose pieces turn their rows at each bend shows
 a straight seam. A hedge can run through its own block's field, a pasture can land on rock between
 samples, and a track piece's corner can touch a creek bed: each has a guard and a seed in the test.
-## F16 ◐ Lumber camps and pirate hideouts with a landing strip
+## F16 ☑ Lumber camps and pirate hideouts with a landing strip
 
-**Landed after two rounds; the user passed both looks (decisions 82 and 83). The take-offs from the
-strip (decision 77) are open.**
+**Landed; the user passed both looks (decisions 82 and 83) and the take-offs as built (decision 84).**
 - **Module.** `GeneratedCamps.Lay` lays the hideouts, then the lumber camps and their tracks, in the
   `Grid` constructor after the forest's cut-overs are planned (`ForestCover.PlanCutOvers`) and before
   `GeneratedFarms.Lay`, which keeps off the camps' ground, the hideouts' quiet ground and the tracks.
@@ -2127,11 +2127,18 @@ strip (decision 77) are open.**
   `MissionGenerator.Hideouts` lists the hideouts. A strike from Bluefield names a hideout and puts
   its buildings on the enemy team.
 - **Profile.** The `camps` group stands in all four profiles, zero or empty outside this biome.
+- **Take-offs.** A hideout's `SettlementSite` carries its strip, turned by `GeneratedSites.Departing`
+  so the planes leave over the end whose ground rises least. On a strike at a hideout the reserve,
+  called when the first target is destroyed, stands on the strip's centre line 40 m apart
+  (`MissionGenerator.OnStrip`), four to a 480 m strip, later planes following from the rear slot 5 s
+  apart. `Opposition` starts each on a `TakeOffRun`, the held run a generator's surface launch uses
+  (`AiGeneratorRuntime`, `Flight/Ai/PathFollower`), and hands it to the flight model at the strip's far
+  end, about 55 m up at 53 m/s. A plane on its run has no collision. The first wave starts in the air.
 
 **What later items read.**
-- `Camp.Strip` (`A`, `B`, `Width`, `Heading`, `Parking`) is what the take-offs start from. A strike's
-  first wave is placed in the air on `DefenderRing` in `MissionGenerator.Strike`; a hideout's wave
-  would start on the strip through `Flight/Ai/PathFollower`'s scripted take-off roll.
+- `SettlementSite.Strip` and `EnemyFlight.TakeOff` with `TakeOffDelay` are what a sortie reads to start
+  planes on a strip; a set-piece circuit or a hideout strike of G18 can start any flight there.
+  `Strip.Parking` is unused so far.
 - `Camp.Reach` and `Camp.Quiet` are the ground a set piece or a reservoir (F17) keeps off. A lake has
   to be decided before `GeneratedCamps.Lay`, or the camps have to read lakes through
   `GeneratedLines.BedOrWithin`, as their `Clear` reads the lines.
@@ -2147,10 +2154,17 @@ seeds 1 to 40: a flat strip, an open approach, no field in the quiet ground, no 
 ground, a track to every lumber camp. A strike flown by a probe from Bluefield named a hideout as its
 pirate base and was won. The orchestrator viewed ten round 2 tiles at full size: the hideout from 600 m
 lies among scattered woods with no field near, the strip's corners are clean, and a lumber camp stands
-at the forest's foot with its track running down between the fields.
+at the forest's foot with its track running down between the fields. With the take-offs on the merged
+tree the unit tier passes again (10,286) with the career and camp release classes (15) and the suites
+`career-worlds`, `career-multi-site-strike`, `career-ground-defence`, `campaign-surface-vehicles`,
+`generator-roster-params`, `net-ai-spawn` and `campaign-cabbie-run`. A probe flew a hideout strike: an
+autogyro and a Balmoral rolled on the centre line, left the ground 214 m along and were handed over
+475 m along at 54 and 58 m, and neither sank or was downed in the next 30 s.
 
 **Open.**
-- **Take-offs.** Pirate planes do not start from the strip yet (decision 77).
+- The take-offs are not seen in motion, not flown with more planes than the line-up holds, and not
+  checked for a multiplayer guest or over a forested departure. The planes appear on the strip when
+  the reserve is called and are not parked before.
 - The lumber yard is a hard-edged rectangle of dirt, and its track runs dead straight. The cut-over
   stands up to 1.2 km from its camp and is not in one view with it.
 - The strip has no wheel ruts; they need a picture of their own.

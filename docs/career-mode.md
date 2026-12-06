@@ -1005,7 +1005,12 @@ and the Disputed Western Territories.
    patrol circuits, and the Plains' towns and pirate bases and the ridge-and-valley biome's coal
    towns, lumber camps and hideouts are strike and ground-defence sites beside the base pads: a
    struck pirate base's own tents, crates and derelict buildings are the targets, and a hideout,
-   offered as a pirate base, stands its buildings for the enemy. Over the ridge-and-valley biome the patrol nets run
+   offered as a pirate base, stands its buildings for the enemy. A strike on a site with a landing
+   strip launches its reserve from it when the first target falls: the planes appear lined up on the
+   centre line, roll under the original's scripted take-off law (`PathFollower`, as a generator's
+   surface launch) and lift off before the strip's end into the normal AI. Planes past the line-up
+   (four on a 480 m strip) follow from the rear slot five seconds apart. The first wave starts in the air as on any
+   strike. Over the ridge-and-valley biome the patrol nets run
    down the valleys and through the water gaps, below the crests
    ([`generated-biomes.md`](generated-biomes.md) "What a biome offers missions").
 6. **Sky.** Weather odds, fog, cloud deck and light per biome through the existing weather and

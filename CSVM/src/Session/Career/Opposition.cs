@@ -45,6 +45,9 @@ internal sealed class Opposition
     private readonly List<HullPart> _raidParts = new();
     private readonly List<EnemyPilot> _raidPursuers = new();
 
+    // The released reserve planes waiting for or rolling a strip's take-off run.
+    private readonly List<TakeOffRun> _takeOffs = new();
+
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
@@ -203,6 +206,44 @@ internal sealed class Opposition
         ReleaseThirdParties();
     }
 
+    /// <summary>Each released strip plane's take-off run, a generator launch's law (<see cref="AiGeneratorRuntime"/>). The plane is
+    /// held on its <see cref="PathFollower"/> from its slot, then handed to the flight model at the overshoot point, lever open.</summary>
+    internal void StepTakeOffs(float dt)
+    {
+        for (int i = _takeOffs.Count - 1; i >= 0; i--)
+        {
+            var run = _takeOffs[i];
+            if (run.Follower == null)
+            {
+                run.Wait -= dt;
+                if (run.Wait <= 0f)
+                {
+                    run.Start();
+                }
+
+                continue;
+            }
+
+            if (!GodotObject.IsInstanceValid(run.Aircraft) || !run.Aircraft.InPlay)
+            {
+                _takeOffs.RemoveAt(i);
+                continue;
+            }
+
+            run.Follower.Step(dt);
+            var at = run.Follower.Position;
+            if (run.Follower.Following)
+            {
+                run.Aircraft.PlaceHeld(at, at + run.Follower.Nose);
+                continue;
+            }
+
+            run.Aircraft.ReleaseHeld((run.Follower.Nose * run.Follower.Speed) + (Vector3.Up * PathFollower.HandoffUpwardSpeed), 1f);
+            Log.Info("core", $"career: {run.Aircraft.Name} lifts off its strip at ({at.X:0},{at.Y:0},{at.Z:0}), {run.Follower.Speed:0.#} m/s, after {_elapsed():0.0} s");
+            _takeOffs.RemoveAt(i);
+        }
+    }
+
     /// <summary>B13: the employer turns on the gang once <paramref name="primariesMet"/>, every primary met.</summary>
     internal void StepCross(bool primariesMet)
     {
@@ -318,9 +359,11 @@ internal sealed class Opposition
         }
 
         var start = new SpawnPoint(flight.Position, flight.HeadingDeg);
-        var centre = new Vector3(_director.Mission.Centre.X, flight.Position.Y, _director.Mission.Centre.Z);
+        // A plane taking off from the ground holds the sortie's flying height once airborne, not the strip's.
+        var hold = flight.TakeOff != null ? flight.Position with { Y = _director.Mission.Centre.Y } : flight.Position;
+        var centre = new Vector3(_director.Mission.Centre.X, hold.Y, _director.Mission.Centre.Z);
         // A waypoint patrol's group holds its leg back toward the oncoming flight, not the area's centre.
-        var pilot = AiPilot.HoldingCourse(flight.Position, flight.Leg >= 0 ? flight.Position + start.Forward : centre);
+        var pilot = AiPilot.HoldingCourse(hold, flight.Leg >= 0 ? flight.Position + start.Forward : centre);
         if (flight.Route != null && _catalogue.Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
         {
             pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
@@ -538,7 +581,15 @@ internal sealed class Opposition
         int released = 0;
         foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
         {
-            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
+            if (flight.TakeOff != null)
+            {
+                _takeOffs.Add(new TakeOffRun(flight, aircraft));
+            }
+            else
+            {
+                aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
+            }
+
             released++;
         }
 
@@ -614,6 +665,39 @@ internal sealed class Opposition
 
             Log.Info("core", $"career: a third party joins after {_elapsed():0.0} s on team {party.Key}, {party.Count()} aircraft");
             _post(party.Key == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND" : party.Key == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
+        }
+    }
+
+    // One reserve plane's take-off run. It waits inert for its delay, then is activated on its slot and held on the run.
+    private sealed class TakeOffRun
+    {
+        public TakeOffRun(EnemyFlight flight, FlightController aircraft)
+        {
+            Flight = flight;
+            Aircraft = aircraft;
+            Wait = flight.TakeOffDelay;
+        }
+
+        public EnemyFlight Flight { get; }
+
+        public FlightController Aircraft { get; }
+
+        public float Wait { get; set; }
+
+        public PathFollower? Follower { get; private set; }
+
+        // The run is lifted by the collider's depth below the plane's origin, so the wheels stand on the strip.
+        public void Start()
+        {
+            var lift = Vector3.Up * (Aircraft.Collider is { } collider ? -collider.Parts.SelectMany(p => p.Hull.Points.Select(q => (p.Local * q).Y)).Min() : 0f);
+            var points = Flight.TakeOff!.Prepend(Flight.Position).Select(p => p + lift).ToList();
+            var nose = new SpawnPoint(Flight.Position, Flight.HeadingDeg).Forward;
+            // The lever opens as a generator's surface launch opens it.
+            Aircraft.Activate(points[0], points[0] + nose, Vector3.Zero, launchThrottle: 1f);
+            Follower = new PathFollower(points, points[0], Mathf.DegToRad(Flight.HeadingDeg)) { Frozen = false };
+            Aircraft.Held = true;
+            Aircraft.PlaceHeld(points[0], points[0] + nose);
+            Log.Info("core", $"career: {Aircraft.Name} rolls from its strip slot ({points[0].X:0},{points[0].Y:0.0},{points[0].Z:0}), {lift.Y:0.00} m over the ground");
         }
     }
 }
