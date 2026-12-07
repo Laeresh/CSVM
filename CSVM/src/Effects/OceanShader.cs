@@ -62,8 +62,24 @@ public static class OceanShader
     private const float WakeArmInner = 0.45f;
     private const float WakeArmOuter = 0.25f;
 
+    // Remake-only rule: set by the look. Inside the V the sea's ripples calm by up to WakeGlass, as behind
+    // a real hull, so the thin crests read on near-mirror water. The calm fades in over WakeGlassEdge of
+    // the wedge and dies away over WakeGlassHulls hull lengths, at least WakeGlassMin metres. It calms
+    // the sea's waves under WakeGlassLength metres, its whitecaps, and WakeGlassSmooth of its roughness.
+    private const float WakeGlass = 0.95f;
+    private const float WakeGlassEdge = 0.25f;
+    private const float WakeGlassHulls = 6f;
+    private const float WakeGlassMin = 150f;
+    private const float WakeGlassLength = 16f;
+    private const float WakeGlassSmooth = 0.6f;
+
+    // Remake-only rule: set by the look. The diverging crests beside the hull break white where their
+    // profile passes WakeBowFoamCrest, dying away over WakeBowFoamHulls hull lengths.
+    private const float WakeBowFoamCrest = 0.85f;
+    private const float WakeBowFoamHulls = 0.6f;
+
     // Remake-only rule: set by the look. The wake's slope in the shading runs this many times its height's.
-    private const float WakeSlopeGain = 4f;
+    private const float WakeSlopeGain = 7f;
 
     // Remake-only rule: a hull under WakeMinSpeed m/s draws no wake; it grows in over three times that.
     private const float WakeMinSpeed = OceanWakeTrack.HeadingSpeed;
@@ -101,15 +117,15 @@ public static class OceanShader
     // not by the crests. These are the band of the wedge either side of the cusp line, the foam's density
     // there and its reach in hulls.
     private const float WakeCuspFoamBand = 0.35f;
-    private const float WakeCuspFoamCover = 0.9f;
+    private const float WakeCuspFoamCover = 0.45f;
     private const float WakeCuspFoamReach = 4f;
 
     // Remake-only rule: set by the look. The foam trail's half width grows from the half beam by
     // WakeFoamSpread metres per metre behind the stern, scaled as the hull's lengths are. It is dense
     // over WakeFoamCore of that width.
     // It ramps in over WakeFoamRamp of a half length ahead of the stern.
-    private const float WakeFoamSpread = 0.06f;
-    private const float WakeFoamCore = 0.55f;
+    private const float WakeFoamSpread = 0.025f;
+    private const float WakeFoamCore = 0.3f;
     private const float WakeFoamRamp = 0.25f;
 
     // Remake-only rule: set by the look. The white the wake's foam reaches at its densest. Then the cell
@@ -119,7 +135,7 @@ public static class OceanShader
 
     // Remake-only rule: set by the look. On the reference hull the trail's foam thins by e over this many
     // metres behind the stern. Its cell is at least WakeFoamCellMin metres on any hull.
-    private const float WakeFoamReach = 600f;
+    private const float WakeFoamReach = 150f;
     private const float WakeFoamCellMin = 2f;
 
     // Remake-only rule: set by the look. The wake's foam churns: its warp field moves this many cells
@@ -870,8 +886,9 @@ float wake_foam(vec2 p, vec2 spread, float age, float cover, float cell, float f
 // The ships' Kelvin wakes and foam trails at p: x the height, yz its slope, w the foam. The foam is
 // drawn for a pixel of footprint metres, none at 0. A wave under fade.x metres long is left out, one over fade.y
 // kept. The nearest point on a track gives the metres behind the bow, the side, age and speed.
-vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
+vec4 ship_wake(vec2 p, vec2 fade, float footprint, out float glass) {
     vec4 sum = vec4(0.0);
+    glass = 0.0;
     for (int i = 0; i < " + MaxShips.ToString(CultureInfo.InvariantCulture) + @"; i++) {
         vec4 bounds = wake_bounds[i];
         vec2 o = p - bounds.xy;
@@ -951,6 +968,7 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
         float arm_foam = gain * arm * " + Literal(WakeCuspFoamCover) + @" * smoothstep(-0.3, 0.3, grp.x) * sqrt(calm)
             * exp(-x / (" + Literal(WakeCuspFoamReach) + @" * hull));
         vec2 grad = vec2(0.0);
+        float bow_foam = 0.0;
         if (" + (WakeWaves ? "edge > 0.0" : "false") + @") {
             float sq = sqrt(max(disc, 0.0));
             float tt = 2.0 * ta / (1.0 + sq);
@@ -983,8 +1001,16 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
                 sum.x += amp * crest;
                 // The phase's slope is the wavenumber vector, along the track and to the side.
                 grad -= amp * sharp * sin(ph) * crest * kn * vec2(1.0, tn * sy) / sec;
+                // The first diverging crests beside the hull break white at their tops.
+                if (f == 1) {
+                    bow_foam = smoothstep(" + Literal(WakeBowFoamCrest) + @", 1.0, crest) * arm_w * unbroken * drive
+                        * exp(-x / (" + Literal(WakeBowFoamHulls) + @" * hull));
+                }
             }
         }
+        // Inside the V the hull's waves have flattened the ripples: near-mirror water the crests read on.
+        glass = max(glass, " + Literal(WakeGlass) + @" * drive * smoothstep(0.0, " + Literal(WakeLifeFade) + @", life)
+            * smoothstep(0.0, " + Literal(WakeGlassEdge) + @", disc) * exp(-x / max(" + Literal(WakeGlassHulls) + @" * hull, " + Literal(WakeGlassMin) + @")));
         vec2 across = vec2(-back.y, back.x);
         sum.yz += grad.x * back + grad.y * across;
         if (footprint > 0.0) {
@@ -993,7 +1019,7 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
             float trail = (1.0 - smoothstep(" + Literal(WakeFoamCore) + @" * width, width, ay))
                 * smoothstep(-" + Literal(WakeFoamRamp) + @" * half_size.x, 0.0, behind) * gain * sqrt(life)
                 * exp(-max(behind, 0.0) / (" + Literal(WakeFoamReach) + @" * scale));
-            float cover = max(trail, arm_foam);
+            float cover = max(max(trail, arm_foam), bow_foam);
             if (cover > 0.0) {
                 // The foam's age counts from the stern's passing, not the hull's middle.
                 float churned = max(age - half_size.x / max(speed, " + Literal(WakeMinSpeed) + @"), 0.0);
@@ -1019,7 +1045,8 @@ void vertex() {
         float amp = shore * (1.0 - surf) * ship_calm(p) * wave_scale;
         // The wakes ride on the swell whatever the sea's height. The hulls calm only the swell, so
         // a wake stands tallest beside its own hull.
-        vec3 disp = vec3(0.0, shore * ship_wake(p, vec2(4.0, 8.0) * spacing, 0.0).x * " + Literal(WakeLift) + @", 0.0);
+        float wake_glass;
+        vec3 disp = vec3(0.0, shore * ship_wake(p, vec2(4.0, 8.0) * spacing, 0.0, wake_glass).x * " + Literal(WakeLift) + @", 0.0);
         vec2 group = sea_group(p);
         mat2 dwarp;
         vec4 warp = sea_warp(p, dwarp);
@@ -1076,6 +1103,9 @@ void fragment() {
     float calm_y = textureLod(lift_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r * " + Literal(OceanMask.RampTop) + @";
     vec2 flat_p = flat_sea_point(world, CAMERA_POSITION_WORLD, calm_y);
     float footprint = max(max(length(dFdx(flat_p)), length(dFdy(flat_p))), 0.001);
+    // A hull's V calms the ripples inside it, so the wake is read before the sea's own waves.
+    float glass;
+    vec4 wake = ship_wake(p, vec2(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @") * footprint, footprint, glass);
     vec3 n = vec3(0.0, 1.0, 0.0);
     // The horizontal displacement's slope (columns: along x, along z), for the foam's Jacobian.
     // Summed from the fragment's own waves, not the grid's, so the foam reads the same at every
@@ -1099,7 +1129,7 @@ void fragment() {
         vec2 kv = sea_wavevector(w, SWELL_MOD[i], dwarp);
         float fade = smoothstep(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @", 6.2831853 / length(kv) / footprint);
         vec2 sm = sea_mod(SWELL_MOD[i], SWELL_FINE[i], group, warp.xy, fine);
-        float f = " + SwellAmp(sea) + @" * fade * sm.x;
+        float f = " + SwellAmp(sea) + @" * fade * sm.x * (1.0 - glass * (1.0 - smoothstep(" + Literal(0.5f * WakeGlassLength) + @", " + Literal(WakeGlassLength) + @", len)));
         float th = w.z * dot(w.xy, p) - SWELL_QW[i].y * csky_time + sm.y;
         float ka = w.z * w.w * f;
         float s = sin(th);
@@ -1121,10 +1151,9 @@ void fragment() {
         vec2 side = vec2(-l.y, l.x);
         vec2 q = vec2(dot(p, l.xy), dot(p, side)) * l.z - vec2(l.w * csky_time, 0.0);
         vec3 nd = detail_noise(q);
-        float f = amp * fade * " + Literal(sea.DetailSlope) + @" * clamp(1.0 + dot(DETAIL_G[i], group), 0.2, 1.8);
+        float f = amp * fade * " + Literal(sea.DetailSlope) + @" * clamp(1.0 + dot(DETAIL_G[i], group), 0.2, 1.8) * (1.0 - glass);
         n.xz -= (l.xy * nd.y + side * nd.z) * f;
     }
-    vec4 wake = ship_wake(p, vec2(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @") * footprint, footprint);
     n.xz -= wake.yz * " + Literal(WakeSlopeGain) + @";
     float fog_amt = csky_fog_amount(world, CAMERA_POSITION_WORLD);
     // How calm and smooth this fragment shades: flat normals, no foam, the sheet's roughness. The
@@ -1150,7 +1179,7 @@ void fragment() {
         float crest = smoothstep(" + Literal(sea.FoamThreshold) + @", " + Literal(foamFull) + @", bunch + (patches - 0.5) * " + Literal(FoamPatchShift) + @")
             * smoothstep(0.5, 0.75, patches);
         crest *= smoothstep(0.42, 0.62, 0.5 + foam_noise(pw * " + Literal(1f / FoamBreakupCell) + @", 65536.0));
-        foam = crest;
+        foam = crest * (1.0 - glass);
         // Up close a whitecap breaks into patches whose mean is the crest's foam. They fade in with
         // the footprint as the detail layers do; their edge widens with it, so none shimmers.
         float near = smoothstep(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @", " + Literal(FoamCellFine) + @" / footprint);
@@ -1162,7 +1191,7 @@ void fragment() {
             float hole = 1.3 - 1.6 * cover;
             float edge = max(0.04, " + Literal(2f / FoamCellFine) + @" * footprint);
             float lump = smoothstep(hole - edge, hole + edge + 0.35, s) * min(cover * 20.0, 1.0);
-            foam = mix(crest, lump * " + Literal(1f / sea.FoamCover) + @", near);
+            foam = mix(crest, lump * " + Literal(1f / sea.FoamCover) + @", near) * (1.0 - glass);
         }
     }
     float wake_foam = " + Literal(WakeFoamWhite) + @" * wake.w;
@@ -1173,7 +1202,7 @@ void fragment() {
     SPECULAR = " + Literal(SceneBuilder.WaterSpecular) + @";
     // Lost slope detail turns into roughness, so the far sea keeps a glossy sheen, not a mirror.
     // Foam is matte where it covers the water.
-    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)), " + Literal(SceneBuilder.WaterRoughness) + @", sheet), " + Literal(FoamRoughness) + @", foam_mix);
+    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)) * (1.0 - " + Literal(WakeGlassSmooth) + @" * glass), " + Literal(SceneBuilder.WaterRoughness) + @", sheet), " + Literal(FoamRoughness) + @", foam_mix);
     FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);
     // SDFGI's floor, as on the terrain (SceneBuilder's giFloor): GI alone leaves the sea dark." + (ShadowQualitySetting.TerrainShadows ? @"
     AO = csky_cloud_ao(v_shade);
