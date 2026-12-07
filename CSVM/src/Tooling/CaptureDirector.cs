@@ -102,7 +102,9 @@ public sealed class CaptureDirector
         string pose = eye is { } e && forward is { } f
             ? string.Format(inv, "{0:0.###},{1:0.###},{2:0.###},{3:0.#####},{4:0.#####},{5:0.#####}", e.X, e.Y, e.Z, f.X, f.Y, f.Z)
             : ",,,,,";
-        return $"{session},{file},{world},{pose}";
+        // A generated world's --stage= value carries a comma.
+        string w = world.Contains(',') ? $"\"{world}\"" : world;
+        return $"{session},{file},{w},{pose}";
     }
 
     /// <summary>Appends <paramref name="row"/> to <see cref="IndexFile"/> in
