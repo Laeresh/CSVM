@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -193,6 +195,25 @@ public class SoundDefsTests
                 Assert.Equal(1f, blocks.Scales[(block, "snd_spruce_start")]);
             }
         }
+    }
+
+    // The original's level callback gives a definition with no VOICE, MUSIC or SFX flag the Voice
+    // level. Among the shipped flat, unqueued definitions those are the briefings and the launch
+    // cutscenes' lines; every positional definition and every cockpit engine loop carries SFX.
+    [ExtractedDataFact]
+    public void TheShippedFlagsPickEachDefinitionsBus()
+    {
+        var defs = SoundDefs.Load(TestZrdr.Root);
+        Assert.All(defs.Values.Where(d => d.Is3D), d => Assert.Equal(AudioBuses.Effects, d.Bus));
+        Assert.All(defs.Values.Where(d => d.Name.EndsWith("_cp", StringComparison.Ordinal)),
+            d => Assert.Equal(AudioBuses.Effects, d.Bus));
+        var flatVoice = defs.Values.Where(d => !d.Is3D && !d.Queued && d.Bus == AudioBuses.Voice)
+            .Select(d => d.Name).ToList();
+        Assert.Equal(29, flatVoice.Count);
+        Assert.All(flatVoice, n => Assert.Matches("^(briefing_c\\dm\\d|snd_scene[1-5])$", n));
+        Assert.Equal(AudioBuses.Effects, defs["snd_select"].Bus);
+        Assert.Equal(AudioBuses.Voice, defs["snd_pickup_missed"].Bus);
+        Assert.Equal(AudioBuses.Music, defs["snd_battle1"].Bus);
     }
 
     private static EnhancedSoundBlocks Blocks(string json, out List<string> problems)

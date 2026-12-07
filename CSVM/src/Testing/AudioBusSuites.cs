@@ -152,7 +152,7 @@ internal static class AudioBusSuites
             CheckPreview(ctx, menu, report);
             CheckSite(ctx, flight, "FlightAudio's six", AudioBuses.Effects, report);
             CheckSite(ctx, aiEngine, "AiEngineAudio.MakeLoop", AudioBuses.Effects, report);
-            CheckSite(ctx, world, "WorldSounds emitter + one-shot", AudioBuses.Effects, report);
+            CheckSite(ctx, world, "WorldSounds emitter + one-shot", AudioBuses.Effects, AudioBuses.Voice, report);
             CheckSite(ctx, pool, "ProjectilePool's eight", AudioBuses.Effects, report);
             SweepTree(ctx, report);
             CheckPauseAccept(ctx, menu, flight, aiEngine, report);

@@ -693,12 +693,12 @@ unchanged. Two entries exist install-wide (`fire1.flt` 12@10, `fire2.flt` 6@5).
 ## src/Mech3/WorldSounds.cs
 `SOUND_NODE` ambient looping 3D emitters: one pooled `AudioStreamPlayer3D` per live emitter,
 following its host's pose each frame. `PlayOneShot(name, worldPos, rng)` is the one-shot
-`SOUND` half, fire-and-forget destruction and impact audio on Effects, resolving a `SOUND_GROUPS`
+`SOUND` half, fire-and-forget destruction and impact audio, resolving a `SOUND_GROUPS`
 name to a member first. Radio lines, combat voice included, never come here: they are flat and
 belong to `MissionRadio.cs`. `HasStream` answers availability after the prewarm, `OneShotsStarted` that a cue fired. `LateBy`, set only during a guest's catch-up, starts a one-shot that far in and skips one already over. Who hears
 an emitter is `Display/SplitScreen.cs`'s per-pane model, fed by `SetListeners`: `Tick` measures to the
 nearest and levels every player from `SoundFalloff.cs`, never Godot's; a definition without `3D`
-keeps its `VOLUME` level at any distance, unpanned. Under Enhanced Sound `Attach` and the one-shot path play `enhanced_sound.json`'s `swap` replacement for a sound at a node under its host (the Spruce Goose's engine loop and starts), read through `SoundDefs.EnhancedBlocks`. Next: `SoundFalloff.cs`.
+keeps its `VOLUME` level at any distance, unpanned. Each player sits on its definition's `SoundDef.Bus`. Under Enhanced Sound `Attach` and the one-shot path play `enhanced_sound.json`'s `swap` replacement for a sound at a node under its host (the Spruce Goose's engine loop and starts), read through `SoundDefs.EnhancedBlocks`. Next: `SoundFalloff.cs`.
 
 ## src/Mech3/SoundFalloff.cs
 The original's positional gain law, engine-free: what a listener distance, a definition's `RANGE`
@@ -1014,7 +1014,7 @@ index and the offset into it, or past the end. `MissionRadio` joins a late radio
 `CSVM.Tests/NetDirectorLinkTests.cs` pins it.
 
 ## src/Mech3/SoundDefs.cs
-sounds.json SETS parser: `snd_*` name to `SoundDef` (wav name, flags, range, volume); the entry
+sounds.json SETS parser: `snd_*` name to `SoundDef` (wav name, flags, range, volume, and the bus its `VOICE`/`MUSIC`/`SFX` flag picks, Voice when it carries none); the entry
 grammar and flag/key meanings are in docs/formats/sounds.md. `LoadGroups` parses the sibling
 `SOUND_GROUPS` block into `SoundGroup`s, the weighted random destruction/impact sounds a one-shot
 `SOUND` event resolves through (`air_mixed_exp_sg` to `snd_exp_hit*`).
