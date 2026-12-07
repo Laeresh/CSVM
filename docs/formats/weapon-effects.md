@@ -283,9 +283,10 @@ turned out to drive the crash/touchdown choreography vectors; it drives both fam
 
 ⚠ **An id no weapon NAMES plays the `default` row** ([weapons.md](weapons.md#an-id-the-weapon-never-names-inherits-the-default-row)).
 So a hit on `dirt`(13), `fire`(5), `airstrip`(8) or `dzone`(12) material, 0–10.6 % of a chapter's
-collidable area, worst in C2, draws and sounds the weapon's ordinary ground impact, and an HE
-rocket's fireball reaches a struck aircraft the same way, since the rockets name no `player`(6) row
-either. An id a weapon does name and leaves empty is the silent case.
+collidable area, worst in C2, draws and sounds the weapon's ordinary ground impact. A struck
+aircraft reads `default`(0) itself, since every plane material carries soil 0
+([org/weaponImpact.md](../org/weaponImpact.md) "Which row a struck aircraft reads"). An id a weapon
+does name and leaves empty is the silent case.
 
 ⚠ **Material tagged the `buildings` soil type is vanishingly rare, so building hits are
 legitimately `default`.** Only C1 carries any measurable `buildings`(11) area at all (273 polygons)

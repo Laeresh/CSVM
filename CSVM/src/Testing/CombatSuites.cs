@@ -3098,8 +3098,8 @@ internal static class CombatSuites
                 $"both rigs derived collider boxes and built an AircraftBody");
             if (target.Body == null || shooter.Body == null)
                 return;
-            ctx.Check(ProjectilePool.SurfaceIdOf(target.Body) == SurfaceRegistry.Player,
-                $"an aircraft body reads as surface id {SurfaceRegistry.Player} (player), the IMPACT row 44 weapons author");
+            ctx.Check(ProjectilePool.SurfaceIdOf(target.Body) == SurfaceRegistry.Default,
+                $"an aircraft body reads as surface id {SurfaceRegistry.Default} (default), as every plane material's soil does in the original");
 
             // The kill-attribution seam, scored exactly the way GameSession does in --vs:
             // each rig's Downed report forwarded into a real (unlimited, untimed) VersusMatch,

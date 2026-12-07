@@ -256,8 +256,8 @@ the row. Six of the fourteen names appear anywhere in this install:
 | 0 | `default` | 47 | material carrying no distinguishing soil type, most terrain, and almost every building |
 | 1 | `water` | 47 | water |
 | 3 | `quicksand` | 3 | quicksand (no material in the shipped chapters carries it) |
-| 6 | `player` | 44 | the player's own aircraft |
-| 7 | `enemy` | 31, populated on 3 | an enemy aircraft |
+| 6 | `player` | 44 | no material: never read (a struck aircraft reads `default`) |
+| 7 | `enemy` | 31, populated on 3 | no material: never read |
 | 11 | `buildings` | 47 | material tagged the `buildings` soil type, which is a handful of C1 polygons, NOT "geometry that looks like a building" |
 
 Each row value is again an alternating dict over `ANIMATION` / `SURFACE_ANIMATION` /
@@ -270,7 +270,9 @@ remake's `ProjectilePool.SurfaceUpBasis`). No row authors both slots. **Hit-test
 material's surface id** to select the row.
 
 A row is only reachable if some material carries its id: `quicksand`(3), `player`(6) and `enemy`(7)
-are carried by no chapter material at all. A block named something outside the registry would be
+are carried by no chapter material at all, and a struck aircraft reads `default`(0), since every
+plane material carries soil 0 ([`../org/weaponImpact.md`](../org/weaponImpact.md)). The `player`
+and `enemy` blocks are authored and never read. A block named something outside the registry would be
 parsed into nothing; the shipped data contains no such name. Counted per weapon and per id in
 `analysis/surface-classification/FINDINGS.md`.
 
@@ -285,21 +287,18 @@ names (`seafloor`(2), `lava`(4), `fire`(5), `airstrip`(8), `opensesame`(9), `dea
 **Naming an id and binding nothing on it is the opposite case, and plays nothing.** The block is
 found, so it is read rather than inherited, and it yields a row with no bindings. That is `enemy` on
 the 28 entries whose value is null, and the `player` blocks of `wep_00`, `wep_01` and `wep_02`, whose
-slots are all authored empty. The distinction is the whole behavioural content of the mechanism:
-nobody names `dirt`, so every weapon's impact reaches it, while those three guns name `player` and
-leave it empty, so their rounds on an aircraft draw nothing, and a rocket, which never names
-`player` at all, throws its ground burst there. The other `CANNON` weapons (`wep_23`, `wep_29`,
-`wep_30` to `wep_73`, `wep_130` to `wep_170`) bind their caliber's `*_gunhit` and `bullet_hit_sg` on
-`player`.
+slots are all authored empty. Nobody names `dirt`, so every weapon's impact reaches it. The other
+`CANNON` weapons (`wep_23`, `wep_29`, `wep_30` to `wep_73`, `wep_130` to `wep_170`) bind their
+caliber's `*_gunhit` and `bullet_hit_sg` on `player`, a row no hit reaches.
 
 The engine-side mechanism (the parse loop, the row layout, the runtime index) is decoded in
 [`../org/weaponImpact.md`](../org/weaponImpact.md).
 
-The **`player` row is where the got-shot feedback on your own airframe is authored**, the 44
-entries carrying it name the caliber's own `*_gunhit`, or `f18sparks2`, or (on `wep_03`, 60slug,
-whose `enemy` row draws `5060slug_gunhit`) `SURFACE_ANIMATION: random_gun_impact`, the spark
-burst at a `pdpN` panel documented in [vehicle.md](vehicle.md). Unreachable while nothing shoots
-back: it needs an enemy aircraft firing at the player, so the whole row is untriggered in M3.
+The **`player` row reads like the got-shot feedback on your own airframe**, the 44 entries carrying
+it name the caliber's own `*_gunhit`, or `f18sparks2`, or (on `wep_03`, 60slug, whose `enemy` row
+draws `5060slug_gunhit`) `SURFACE_ANIMATION: random_gun_impact`, the spark burst at a `pdpN` panel
+documented in [vehicle.md](vehicle.md). The executable never reads it: a round on any aircraft,
+your own included, plays the `default` row.
 
 ```json
 "IMPACT": [

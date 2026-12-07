@@ -756,19 +756,15 @@ public sealed partial class ProjectilePool : Node3D
         return lenSq <= 1e-12f ? 0f : Mathf.Clamp((p - a).Dot(seg) / lenSq, 0f, 1f);
     }
 
-    /// <summary>The struck collider's numeric surface id, the index the weapon's <c>IMPACT</c>
-    /// table is read at (<see cref="ImpactOutcome.Resolve"/>), off the same
-    /// <see cref="SceneBuilder.SurfaceIdMeta"/> tag the crash and graze cascades read. An
-    /// untagged collider answers <c>default</c>(0); a struck aircraft answers <c>player</c>(6).
-    /// See docs/org/weaponImpact.md for the decode behind both arms.</summary>
-    public static int SurfaceIdOf(Node? collider)
-    {
-        if (collider is AircraftBody)
-            return SurfaceRegistry.Player;
-        return collider != null && collider.HasMeta(SceneBuilder.SurfaceIdMeta)
+    /// <summary>The struck collider's surface id, the <c>IMPACT</c> row index
+    /// (<see cref="ImpactOutcome.Resolve"/>), off the <see cref="SceneBuilder.SurfaceIdMeta"/> tag
+    /// the crash and graze cascades read. An untagged collider answers <c>default</c>(0).
+    /// ⚠ A struck aircraft answers <c>default</c>, never <c>player</c>(6): no plane material carries 6.
+    /// The decode is in docs/org/weaponImpact.md.</summary>
+    public static int SurfaceIdOf(Node? collider) =>
+        collider != null && collider.HasMeta(SceneBuilder.SurfaceIdMeta)
             ? collider.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32()
             : SurfaceRegistry.Default;
-    }
 
     /// <summary>Whether a struck collider is water, <c>water</c>(1) and nothing else. Its own read
     /// of the surface id rather than a table lookup, which is what the original does on the impact
@@ -1359,8 +1355,12 @@ public sealed partial class ProjectilePool : Node3D
                 body.Free();
                 built++;
             }
-            foreach (var row in weapon.Impact)
+            for (int id = 0; id < weapon.Impact.Length; id++)
             {
+                // No hit reads `player`(6) or `enemy`(7): no material carries either id.
+                if (id is SurfaceRegistry.Player or SurfaceRegistry.Enemy)
+                    continue;
+                var row = weapon.Impact[id];
                 built += PrewarmImpact(row?.Animation, seen) + PrewarmImpact(row?.SurfaceAnimation, seen);
             }
         }
@@ -2367,10 +2367,11 @@ public sealed partial class ProjectilePool : Node3D
         // covers the decode's three hit sites without distinguishing them.
         if (weapon.IsCannon && ScoredShooters.Contains(shooter))
             CannonHits++;
-        // A ray hit reads the struck material; every self-ended round reads `default`, since
-        // FUN_005ac3a0's hit record carries surface id 0 and never the fused aircraft (org/
-        // ordnanceTypes.md "Which row a burst reads"). ⚠ Flak's `player` row draws nothing.
+        // A ray hit reads the struck material, and a struck aircraft's is `default`. Every
+        // self-ended round reads `default` as well: FUN_005ac3a0's hit record carries id 0
+        // (org/ordnanceTypes.md "Which row a burst reads").
         int surface = shapeIdx >= 0 ? SurfaceIdOf(collider) : SurfaceRegistry.Default;
+        bool aircraft = shapeIdx >= 0 && collider is AircraftBody;
         bool hasEffectsRuntime = EffectSink != null;
         // The weapon's own hook runs before anything else (FUN_005ac7a0's first act) and its mask
         // feeds the resolve, so Apply performs a row already stripped of what the hook silenced.
@@ -2389,7 +2390,7 @@ public sealed partial class ProjectilePool : Node3D
         // The decision, taken once and read twice. `modelResolved` cannot be known before the
         // attempt, so the first resolve is only for the effect NAME to attempt; the second carries
         // the answer. Everything after this line obeys `outcome`, Impact itself decides nothing.
-        var outcome = ImpactOutcome.Resolve(weapon, surface, modelResolved: false, hasEffectsRuntime, suppression, cratered);
+        var outcome = ImpactOutcome.Resolve(weapon, surface, modelResolved: false, hasEffectsRuntime, suppression, cratered, struckAircraft: aircraft);
         // A chapter gamez node name instances at the hit point and skips the spark; a reader-def
         // or unresolved name leaves the spark to stand in. A name the effects runtime binds plays
         // there instead (Apply's sink), even when a same-named gamez template exists (ballflare.flt).
@@ -2399,7 +2400,7 @@ public sealed partial class ProjectilePool : Node3D
         // The second resolve now also carries whether the runtime renders the row's own name. That
         // is what separates `wep_02`'s bound `buildings` row from the guns' unbound one.
         if (modelled || effectBound)
-            outcome = ImpactOutcome.Resolve(weapon, surface, modelled, hasEffectsRuntime, suppression, cratered, effectBound);
+            outcome = ImpactOutcome.Resolve(weapon, surface, modelled, hasEffectsRuntime, suppression, cratered, effectBound, aircraft);
 
         // The scorch follows the carve decision, not the effect sink. A mark is owed on struck
         // ground where either carve rule cut a bowl or a fireball burned. Water takes none.

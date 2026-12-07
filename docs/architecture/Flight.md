@@ -427,11 +427,11 @@ panel is on the screen. Names and rotation rule: [../formats/hud.md](../formats/
 ## src/Flight/Weapons/ImpactOutcome.cs
 "What should happen when this weapon hits this surface id" as a value: the effect name and which
 `IMPACT` slot it came from, the sound, the stand-in burst, whether the effects runtime is owed the
-name (`EffectOwed`, so a struck aircraft, which stands nothing in, still plays its row's `*_gunhit`)
+name (`EffectOwed`, so a struck aircraft, which stands nothing in, still plays its `default` row)
 and the damage/blast-radius pair. `Resolve` is the whole decision, with no Godot type, scene or sound
 archive behind it; `ImpactSuppression` is the mask a weapon's impact hook returns.
-`ProjectilePool.Impact` reads the struck surface id and calls it, `Apply` performs the answer and
-decides nothing. The stand-in ladder and the `default`-row backfill are decoded at their members.
+`ProjectilePool.Impact` reads the struck surface id and the `struckAircraft` fact and calls it,
+`Apply` performs the answer. The stand-in ladder and `default`-row backfill are decoded at members.
 Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md](../formats/weapons.md).
 
 ## src/Flight/Airframe/AircraftPresentation.cs

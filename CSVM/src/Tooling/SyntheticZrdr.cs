@@ -1065,7 +1065,7 @@ public static class SyntheticZrdr
                         "FIRE", L("SOUND", L("snd_probe_fire")),
                         "IMPACT", L(
                             "default", L("ANIMATION", L("3040slug_gunhit"), "SOUND", L("snd_probe_hit")),
-                            "player", L("ANIMATION", L("3040slug_gunhit"), "SOUND", L("snd_probe_hit")))),
+                            "player", L("ANIMATION", null, "EFFECT", null, "SOUND", null))),
                     "wep_30", L(
                         "DESC", L("MSG_PROBE_CAL30"),
                         "NAME", L("probecal30"),
