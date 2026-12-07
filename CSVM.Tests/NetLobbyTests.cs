@@ -278,6 +278,27 @@ public class NetLobbyTests
     }
 
     [Fact]
+    public void ChatPastTheCapDropsTheOldestLinesAndKeepsTheRestInOrder()
+    {
+        var host = new RecordingTransport(localPeer: 1);
+        var lobby = new NetLobby(host);
+        host.Connect(3);
+        int sent = NetLobby.HeldPayloads + 6;
+        for (int i = 0; i < sent; i++)
+        {
+            host.Deliver(3, Bytes(new LobbyChatMessage("Lucy", i.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        var lines = lobby.TakeChat();
+        Assert.Equal(NetLobby.HeldPayloads, lines.Count);
+        Assert.Equal("6", lines[0].Line.Text);
+        Assert.Equal((sent - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), lines[^1].Line.Text);
+
+        // ABLE-TO-FAIL CONTROL: taking the lines empties the queue.
+        Assert.Empty(lobby.TakeChat());
+    }
+
+    [Fact]
     public void CoopFlowsAndPicksAreKeptByTheLobbyAndNeverPassedOn()
     {
         var host = new RecordingTransport(localPeer: 1);
@@ -404,7 +425,7 @@ public class NetLobbyTests
     private static byte[] Bytes<T>(in T message)
         where T : struct, INetMessage<T>
     {
-        var bytes = new byte[64];
+        var bytes = new byte[256];
         int length = message.Write(bytes);
         return bytes.AsSpan(0, length).ToArray();
     }

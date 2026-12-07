@@ -60,7 +60,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly List<CoopHangarMessage?> _hangar = new();
     private readonly Dictionary<(byte Chapter, int Node), CoopPersistMessage> _persisted = new();
 
-    private readonly List<(int Peer, LobbyChatMessage Line)> _chat = new();
+    private readonly Queue<(int Peer, LobbyChatMessage Line)> _chat = new();
     private readonly List<(int Peer, LobbyTeamActionMessage Action)> _teamActions = new();
 
     // The guests whose loaded word reached a called-off start unmarked, dropped after the step.
@@ -883,12 +883,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return false;
         }
 
-        if (_chat.Count >= HeldPayloads)
-        {
-            _chat.RemoveAt(0);
-        }
-
-        _chat.Add((peer, line));
+        _chat.EnqueueDroppingOldest((peer, line), HeldPayloads);
         return true;
     }
 

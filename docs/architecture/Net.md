@@ -149,10 +149,15 @@ The carrier for internet play through the master server, over Godot's `WebRtcMul
 the webrtc-native extension (`Available` is the test for it; `InstallWebRtc.ps1` fetches it). `Host`
 lists through `MasterRegistration` and offers each guest the server announces; `Join` asks for a
 code, answers the host's offer and closes its socket once linked. The server relays SDP and ICE
-candidates only; STUN and TURN come with each announcement. Three default data channels carry the
-classes, the session channel rides `WebRtcFraming`. A host reopens a dropped socket after
-`ReopenSeconds`; a guest that has not linked in `JoinTimeoutSeconds` is down with a `LinkFault`.
-An unlinked guest the server says left is kept `LeftGraceSeconds`. Read `Testing/WebRtcTransportSuites.cs`.
+candidates only, with STUN and TURN; three data channels carry the classes, the session one over
+`WebRtcFraming`. A host reopens a dropped socket after `ReopenSeconds`; a guest unlinked after
+`JoinTimeoutSeconds` is down (`LinkFault`), one the server says left is kept `LeftGraceSeconds`.
+Only linked guests fill `maxPeers`, `MaxNegotiating` caps the rest. Read `Testing/WebRtcTransportSuites.cs`.
+
+## src/Net/BoundedQueue.cs
+`EnqueueDroppingOldest`, the drop-oldest cap on a `Queue` of arrivals held for a later reader: the
+ENet and WebRTC carriers' unbound payloads and the lobby's chat lines. The lobby's held payloads and
+team actions stay lists, since a leaving peer's entries are removed from the middle.
 
 ## src/Net/WebRtcFraming.cs
 The four-byte header every WebRTC payload rides in: the session channel, a flags byte and, for a

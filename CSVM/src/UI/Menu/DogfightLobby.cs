@@ -1122,8 +1122,11 @@ public sealed class DogfightLobby
             _ready = false;
         }
 
-        foreach (var (from, line) in _wire.TakeChat())
+        foreach (var (from, said) in _wire.TakeChat())
         {
+            // The host names a guest's line after its player list, so a guest cannot speak as
+            // another pilot or as the host's own unnamed notice.
+            var line = IsHost ? said with { Name = MemberName(from) } : said;
             Add(line);
             if (!IsHost)
             {

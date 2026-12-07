@@ -115,7 +115,8 @@ internal static class NetCombatSuites
         + "once out of play; a "
         + "guest kills the host and the host kills the guest with the score agreeing on both "
         + "peers, the suicide and turret-kill causes score as the decode says, and a guest's report "
-        + "of a seat it does not fly, or of a death notice only the host sends, scores nothing")]
+        + "of a seat it does not fly, of its own seat already down, or of a death notice only the "
+        + "host sends, scores nothing")]
     internal static void CombatEventsCrossTheWire(TestContext ctx)
     {
         var spec = MatchSpec(ctx, out _);
@@ -1733,11 +1734,20 @@ internal static class NetCombatSuites
     {
         var scores = host.Dogfight!.Match.Scores;
         var link = guest.Wire.Link!;
+
+        // The guest's seat is still down from its last death, so a second report of it is one
+        // death too many and moves nothing.
+        link.Send(link.HostPeer, new DeathMessage(1, 0, NetDeathCause.Killer, 0u), NetChannels.Events);
+        Lockstep(SettleSteps, host, guest);
+        Board(ctx, host, guest, "a second report of a seat already down scores nothing", (scores.Kill, 1, 1), (scores.Kill, 1, 1));
+
+        Revive(host, guest);
         link.Send(link.HostPeer, new DeathMessage(1, NetMessage.NoSeat, NetDeathCause.Suicide, 0u),
             NetChannels.Events);
         Lockstep(SettleSteps, host, guest);
         Board(ctx, host, guest, "a death with nobody to charge", (scores.Kill, 1, 1), (scores.Kill + scores.Suicide, 2, 1));
 
+        Revive(host, guest);
         link.Send(link.HostPeer, new DeathMessage(1, 0, NetDeathCause.TurretOwner, 0u),
             NetChannels.Events);
         Lockstep(SettleSteps, host, guest);
@@ -1759,6 +1769,14 @@ internal static class NetCombatSuites
             (scores.Kill + scores.TurretKill, 1, 2), (scores.Kill + scores.Suicide, 3, 1));
         ctx.Check(host.Wire.Link!.Forged == forged + 3 && host.Wire.Link!.DroppedUnknown == unknown + 3,
             $"and the host drops the deaths as forged and the notices as a type it never takes ({host.Wire.Link!.Forged - forged} forged, {host.Wire.Link!.DroppedUnknown - unknown} unknown, of 3 each)");
+    }
+
+    // The guest's seat back in the air on both machines, so the next raw report is a new life's.
+    private static void Revive(GameSession host, GameSession guest)
+    {
+        Lift(guest.SeatRigs[1].Controller!);
+        Lift(host.SeatRigs[1].Controller!);
+        Lockstep(SettleSteps, host, guest);
     }
 
     // One reading of the board on both peers: the expected (score, deaths, kills) per seat. The

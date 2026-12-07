@@ -1137,18 +1137,20 @@ internal sealed class SessionNet
     }
 
     // A death somebody else's machine reported: the wreck plays out here as it does there, and
-    // on the host the same report moves the score.
+    // on the host the same report moves the score. The victim is always flown elsewhere. A report on
+    // a seat with no remote copy, or on one already down, is one death too many and moves nothing.
     private void TakeDeath(in Net.DeathMessage death)
     {
-        if (death.VictimSeat < _seatRigs.Count
-            && _seatRigs[death.VictimSeat].Controller is { RemoteOwned: true } rig)
+        if (death.VictimSeat >= _seatRigs.Count
+            || _seatRigs[death.VictimSeat].Controller is not { RemoteOwned: true, Crashed: false } rig)
         {
-            int? killer = death.KillerSeat < _seatRigs.Count
-                ? _seatRigs[death.KillerSeat].Controller?.PlayerIndex
-                : null;
-            rig.TakeRemoteDeath(killer);
+            return;
         }
 
+        int? killer = death.KillerSeat < _seatRigs.Count
+            ? _seatRigs[death.KillerSeat].Controller?.PlayerIndex
+            : null;
+        rig.TakeRemoteDeath(killer);
         _dogfight?.ScoreDeath(death);
     }
 

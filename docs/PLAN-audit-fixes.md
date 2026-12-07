@@ -58,10 +58,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, hostile guests and the master server
 
 1. ☑ A1 Host ignores host-authored lobby words from guests (flight freeze, unbounded persist table)
-2. ☐ A2 Host scores a death only once per life
-3. ☐ A3 Lobby chat names come from the host's roster, not the guest
+2. ☑ A2 Host scores a death only once per life
+3. ☑ A3 Lobby chat names come from the host's roster, not the guest
 4. ☑ A4 An unreadable claimed packet is dropped, not relayed
-5. ☐ A5 Unlinked WebRTC joins stop holding guest slots
+5. ☑ A5 Unlinked WebRTC joins stop holding guest slots
 6. ☑ A6 One seat-owner check (`RequireSeatOwner`) replaces the inline copies
 7. ☑ A7 Master server counts an IPv6 client by its /64
 
@@ -84,7 +84,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 31. ☑ D31 Mod hash opens each zip once
 32. ☑ D32 One `ReadInt`, one BOM-tolerant JSON parse
 33. ☑ D33 `XrCockpitTuner` writes through `AtomicFile`
-34. ☐ D34 One bounded drop-oldest queue for held packets
+34. ☑ D34 One bounded drop-oldest queue for held packets
 
 ## Dependency and parallelism notes
 
@@ -160,7 +160,25 @@ fails before on a hosting lobby that does not advertise. Then the multiplayer su
 guard does not stop the host hearing itself. Keep `SessionClosedMessage` readable on a guest.
 Not reproduced in a running game.
 
-## A2 ☐ Host scores a death only once per life
+## A2 ☑ Host scores a death only once per life
+
+**Landed.** Confirmed at `SessionNet.cs:1141-1153`: `TakeDeath` scored every report, and
+`VersusDirector.ScoreDeath` (`:447`) has no alive check. `TakeDeath` now returns before
+`TakeRemoteDeath` and `ScoreDeath` unless the victim seat's rig is remote-owned and not `Crashed`.
+The traps settle in code: the host's own seats and its bots never pass through `TakeDeath`; they
+report from `VersusDirector`'s `Downed` handler (`:221-230`) through `ReportDeath`, which scores
+directly, and `Downed` fires once per life because `AircraftLifecycle.Destroy` refuses a crashed
+hull. Hull and turret kills are reported by the victim's own machine like any death, so they reach
+the same check; `RequireSeatOwner` already stops a guest reporting a seat it does not fly. A remote
+copy never crashes locally (no collision sweep, hits routed to the owner), so the first report
+always finds it alive. `ScoreDeath` itself is unchanged. Files: `CSVM/src/Launch/SessionNet.cs`,
+`CSVM/src/Testing/NetCombatSuites.cs` (net-combat-events `Causes`: a repeated report on the downed
+guest seat scores nothing; the seat is lifted back before each raw cause report, `Revive`),
+`docs/architecture/Launch.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A repeated `DeathMessage` for a seat that is already down changes no score.
 
@@ -174,15 +192,30 @@ reaches the frag limit. Tests: none found for `ScoreDeath`.
 **Approach.** In `TakeDeath` on the host, return before `TakeRemoteDeath` and `ScoreDeath` when the
 victim rig is already `Crashed`.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the fix is one guard, the work is tracing every death path.
 
-**Verify.** <TODO: a test that feeds one death twice and checks the killer's count moves once.>
+**Verify.** `net-combat-events`: after the host kills the guest, a raw second `DeathMessage` for the
+downed guest seat leaves both boards unchanged (fails before: the host's kills move to 2). Then
+`net-kill-line`, `net-versus-lives`, `net-zvz-turrets` and the other Dogfight net suites.
 
 **⚠ Traps.** Deaths whose victim has no remote-owned rig (the host's own seat, hull kills) still
 reach `ScoreDeath`; decide where their "already down" check sits. <TODO: confirm the host's own
 death path does not run through `TakeDeath`.>
 
-## A3 ☐ Lobby chat names come from the host's roster
+## A3 ☑ Lobby chat names come from the host's roster
+
+**Landed.** Confirmed at `DogfightLobby.cs:1125-1139`: the host showed and relayed
+`LobbyChatMessage.Name` as the guest wrote it, so a guest could speak as another pilot, or as the
+host's unnamed `Announce` notice with an empty name. On a host, `Step` now rewrites each guest line
+`with { Name = MemberName(from) }` (the existing helper the team actions use: the guest's pick name,
+or "A pilot" before its pick lands) before `Add` and the relay. A guest still shows the host's line
+as sent, since only the host relays. Files: `CSVM/src/UI/Menu/DogfightLobby.cs`,
+`CSVM.Tests/DogfightLobbyTests.cs` (`AGuestsChatLineCarriesItsListNameNotTheNameItWrote`),
+`docs/architecture/UI.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Every lobby chat line shows the sender's roster name, whatever name the guest wrote.
 
@@ -193,9 +226,11 @@ seat (`NetChatLink.cs:202`). Tests: `NetMessagesTests.cs:1236` is a round-trip o
 **Approach.** On the host, replace the line with `line with { Name = <peer's roster name> }` before
 `Add` and `Tell`.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet: one line on the host path and a lobby test.
 
-**Verify.** <TODO>
+**Verify.** `DogfightLobbyTests.AGuestsChatLineCarriesItsListNameNotTheNameItWrote`: guest "Lucy"
+sends a raw line named "Host"; the host and the other guest show "Lucy" (fails before: "Host"), and
+the host's own `Say` keeps "Host".
 
 ## A4 ☑ An unreadable claimed packet is dropped, not relayed
 
@@ -224,7 +259,21 @@ seats, not unreadable bodies.
 `AircraftState` with a NaN position on its seat's channel leaves `Malformed` 1 and `Relayed` 0 (fails
 before: relayed to the other guest), and the finite control is relayed.
 
-## A5 ☐ Unlinked WebRTC joins stop holding guest slots
+## A5 ☑ Unlinked WebRTC joins stop holding guest slots
+
+**Landed.** Confirmed at `WebRtcTransport.cs:393`: `Admit` refused at `_remotes.Count >= _maxPeers`,
+linked and negotiating alike, and each negotiation lives `NegotiationSeconds` (30 s). `Admit` now
+refuses at `_peers.Count >= _maxPeers` (linked guests) or `Negotiating >= MaxNegotiating`. The new
+`MaxNegotiating` is 16, the master server's `MaxPendingGuests`, so the host never turns away a burst
+the master lets through. Since several negotiations can race for the last slot, `AnnounceRoster`
+drops a guest that links with every slot taken (it iterates a snapshot of the roster, because the
+drop raises a disconnect into it). Files: `CSVM/src/Net/WebRtcTransport.cs`,
+`CSVM/src/Testing/WebRtcTransportSuites.cs` (`UnlinkedJoinsHoldNoSlot`, run inside
+`webrtc-left-before-link` so no new suite needs a weight), `docs/architecture/Net.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Joins that never finish ICE cannot keep a public game full.
 
@@ -235,9 +284,12 @@ before: relayed to the other guest), and the finite control is relayed.
 **Approach.** Count only linked peers against `_maxPeers` and cap the negotiating set
 (`Negotiating`, `:105`) separately. <TODO: the cap's size.>
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the link race and the roster iteration need care.
 
-**Verify.** <TODO>
+**Verify.** `webrtc-left-before-link` (needs the webrtc-native extension in the worktree): a
+one-slot host negotiates with 16 of 17 silent joins (fails before: 1), they time out, a real guest
+links beside a further silent join, and with the slot taken a later join is not negotiated. Then
+`webrtc-transport`.
 
 **⚠ Traps.** The master server already caps pending guests per game (16) and per address (2); the
 host-side cap should not be stricter than a real burst of joiners.
@@ -631,7 +683,23 @@ re-implements `AtomicFile.WriteAllBytes`.
 
 **Approach.** Call `AtomicFile.WriteAllBytes`.
 
-## D34 ☐ One bounded drop-oldest queue for held packets
+## D34 ☑ One bounded drop-oldest queue for held packets
+
+**Landed.** Confirmed: five `RemoveAt(0)` drops (`EnetTransport.cs:465`, `WebRtcTransport.cs:581`,
+`NetLobby.cs:827/862/888`). New `CSVM/src/Net/BoundedQueue.cs` holds one extension,
+`Queue<T>.EnqueueDroppingOldest(item, cap)`, answering whether it dropped (ENet keeps its warning on
+that answer). Three sites move to it with their caps unchanged: ENet's and WebRTC's unbound
+`_held` (`INetLink.HeldPayloads`) and the lobby's `_chat` (`NetLobby.HeldPayloads`). Two stay lists:
+`NetLobby._held` and `_teamActions`, because a leaving or refused peer's entries are removed from
+the middle with `RemoveAll(... Peer == peer)` (`NetLobby.cs` `:524/569/572/707/951`), which a
+`Queue` cannot do. Files: `BoundedQueue.cs` (+ `.uid`), `EnetTransport.cs`, `WebRtcTransport.cs`,
+`NetLobby.cs`, `CSVM.Tests/NetLobbyTests.cs` (`ChatPastTheCapDropsTheOldestLinesAndKeepsTheRestInOrder`;
+its `Bytes` buffer grew to 256 to fit a chat word), `docs/architecture/Net.md`,
+`docs/architecture.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** "Drop the oldest at the cap" is written once, without `List.RemoveAt(0)`.
 
@@ -640,6 +708,9 @@ re-implements `AtomicFile.WriteAllBytes`.
 
 **Approach.** `Queue<T>` plus one small helper used by all five.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet: a mechanical swap once each list's other uses are read.
 
-**Verify.** <TODO>
+**Verify.** A behaviour-preserving refactor, so no test fails before.
+`NetLobbyTests.ChatPastTheCapDropsTheOldestLinesAndKeepsTheRestInOrder` pins the chat cap (70 lines
+keep the newest 64 in order); the existing held-payload tests and `webrtc-transport` cover the
+carriers.
