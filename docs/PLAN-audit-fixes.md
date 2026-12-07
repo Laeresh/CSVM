@@ -57,13 +57,13 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, hostile guests and the master server
 
-1. ☐ A1 Host ignores host-authored lobby words from guests (flight freeze, unbounded persist table)
+1. ☑ A1 Host ignores host-authored lobby words from guests (flight freeze, unbounded persist table)
 2. ☐ A2 Host scores a death only once per life
 3. ☐ A3 Lobby chat names come from the host's roster, not the guest
-4. ☐ A4 An unreadable claimed packet is dropped, not relayed
+4. ☑ A4 An unreadable claimed packet is dropped, not relayed
 5. ☐ A5 Unlinked WebRTC joins stop holding guest slots
-6. ☐ A6 One seat-owner check (`RequireSeatOwner`) replaces the inline copies
-7. ☐ A7 Master server counts an IPv6 client by its /64
+6. ☑ A6 One seat-owner check (`RequireSeatOwner`) replaces the inline copies
+7. ☑ A7 Master server counts an IPv6 client by its /64
 
 ### Wave B, bad files from strangers
 
@@ -103,7 +103,27 @@ Waves are independent of each other. Inside a wave:
 
 # Wave A, hostile guests and the master server
 
-## A1 ☐ Host ignores host-authored lobby words from guests
+## A1 ☑ Host ignores host-authored lobby words from guests
+
+**Landed.** `NetLobby.Keep` opens with one guard: on a hosting lobby (`_hosting`, a lobby handed its
+mods), a payload whose header names a type in the static `HostWords` set returns unkept before any
+admission or state. The set is SessionAdvert, SessionClosed, CoopFlow, CoopHangar, CoopSeatFit,
+CoopWingman, CoopPersist, CoopFilm, DogfightOptions, LobbyCourse, LobbyTeams, DogfightRoster and
+LobbyPlaneRules. A `CoopCareerMessage` other than Pick or Request is dropped on a host inside its own
+branch, since the kind sits in the body. The course guard (`_advertising == null`) is gone: the set
+covers it, so `_hosting` is the class's one "this end is the host" predicate. Every sender was
+checked: each word in the set goes out only from host code (`CoopHostFlow.Send`,
+`NetPlayFeature.TellSeatFits`/`TellCoopWingman`/`TellCoopCareer`/`TellCareer`/`TellCoopPersisted`/
+`TellFilm`, `DogfightLobby.SendToGuests`, `NetLobby.SendAdvert`/`Farewell`); `ModSetMessage` keeps
+its existing inline guard; PlaneBuild, CoopPick, LobbyTeamAction and LobbyChat are guest words and stay
+open. A dev aid host (`NetDoorAid`) built without mods now takes a guest's course, which no guest
+sends. Files: `CSVM/src/Net/NetLobby.cs`, `CSVM.Tests/NetLobbyTests.cs`
+(`AHostIgnoresAGuestSpeakingTheHostsWords`), `CSVM.Tests/LobbyCourseTests.cs` (the advertise-based
+course test now builds a hosting lobby, `AHostTakesNoCourseFromAGuest`), `docs/architecture/Net.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A hosting lobby drops every lobby word only a host may author when a guest sends it. A guest
 can no longer end the host's flight or grow the host's persist table.
@@ -128,10 +148,13 @@ word is host-authored, return true without applying it. Switch the course guard 
 host-authored list against each message's sender before writing the guard; the list above is the
 audit agent's and was not re-read.>
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the work is a sender audit across `UI/Menu`, not the guard.
 
-**Verify.** <TODO: a `NetLobbyTests` case with a hosting lobby fed a guest `CoopFlow` pair and a
-stream of `CoopPersist` words, failing before the change; then the multiplayer suites.>
+**Verify.** `NetLobbyTests.AHostIgnoresAGuestSpeakingTheHostsWords` feeds a hosting lobby a guest's
+`CoopFlow` pair, 50 `CoopPersist` words and a Draft career word: `FlightOver` stays false,
+`Persisted` empty, `CareerDraft` null, while the guest's Pick lands and its flight payload reaches
+the bound session (fails before: `FlightOver` true). `LobbyCourseTests.AHostTakesNoCourseFromAGuest`
+fails before on a hosting lobby that does not advertise. Then the multiplayer suites.
 
 **⚠ Traps.** The host's own flows go out through `Tell` and never come back through `Keep`, so the
 guard does not stop the host hearing itself. Keep `SessionClosedMessage` readable on a guest.
@@ -174,7 +197,17 @@ seat (`NetChatLink.cs:202`). Tests: `NetMessagesTests.cs:1236` is a round-trip o
 
 **Verify.** <TODO>
 
-## A4 ☐ An unreadable claimed packet is dropped, not relayed
+## A4 ☑ An unreadable claimed packet is dropped, not relayed
+
+**Landed.** Confirmed at `NetSession.cs:419` (`claim(...) && PeerOfSeat(seat) != peer` skipped the
+drop when the claim failed to read, and the relay below forwarded the bytes). `OnPayload` now counts a
+claimed type whose body will not read as `Malformed` and returns before the relay and handler. Files:
+`CSVM/src/Net/NetSession.cs`, `CSVM.Tests/NetSessionTests.cs`
+(`An_unreadable_claimed_body_is_malformed_and_not_relayed`), `docs/architecture/Net.md`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A packet of a seat-claimed type that fails to read is counted malformed and goes nowhere.
 
@@ -185,9 +218,11 @@ seats, not unreadable bodies.
 
 **Approach.** `if (!claim(payload, out int seat)) { Malformed++; return; }` before the seat check.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet: a one-branch change with a direct test.
 
-**Verify.** <TODO: a `NetSessionTests` case relaying an unreadable claimed body.>
+**Verify.** `NetSessionTests.An_unreadable_claimed_body_is_malformed_and_not_relayed`: an
+`AircraftState` with a NaN position on its seat's channel leaves `Malformed` 1 and `Relayed` 0 (fails
+before: relayed to the other guest), and the finite control is relayed.
 
 ## A5 ☐ Unlinked WebRTC joins stop holding guest slots
 
@@ -207,7 +242,21 @@ seats, not unreadable bodies.
 **⚠ Traps.** The master server already caps pending guests per game (16) and per address (2); the
 host-side cap should not be stricter than a real burst of joiners.
 
-## A6 ☐ One seat-owner check replaces the inline copies
+## A6 ☑ One seat-owner check replaces the inline copies
+
+**Landed.** Confirmed: the chat (`NetChatLink.cs:79` relay predicate, `:202` handler), cutscene
+(`NetCutsceneLink.cs:65`) and race report (`NetRaceLink.cs:356`) checks logged every forged packet;
+the positional start check (`NetPositionalStartLink.cs:130`) was silent, so it carried no log flood,
+only the duplicate check. Each host now registers `RequireSeatOwner` for `FlightChatMessage`,
+`CutsceneSkipMessage`, `RaceRunMessage` and `PositionalStartMessage`, and the inline checks are gone.
+Guests send `PositionalStartMessage` only as their own seat's AutoLandHeld, so the claim refuses
+nothing a guest legitimately sends. A forged race report is now counted `Forged` on the session, not
+`ReportsRefused` on the link. Files: the four links, `CSVM.Tests/FlightChatTests.cs`,
+`CSVM.Tests/NetStuntRaceTests.cs`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Forged seat packets on every message type are dropped by `RequireSeatOwner`, which logs once
 per peer and type.
@@ -220,11 +269,26 @@ checks in `NetChatLink.cs:79,202`, `NetCutsceneLink.cs:65`, `NetRaceLink.cs:356`
 **Approach.** Register `RequireSeatOwner<RaceRunMessage>`, `<CutsceneSkipMessage>`,
 `<FlightChatMessage>` (and the positional-start word) on the host; delete the inline checks.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet: four registrations; read each link's guest senders first.
 
-**Verify.** <TODO>
+**Verify.** `FlightChatTests.AnAllChatReachesEveryMachineOnceAndASpoofedSeatNobody` sends a spoofed
+line three times: the host's session counts `Forged` 3 and logs one line (fails before: `Forged` 0).
+`NetStuntRaceTests.AReportUnderAnotherWindowOrForASeatTheSenderDoesNotFlyCountsNothing` now reads the
+spoofed report on `Forged`. Then `NetCutsceneSuites` and `NetPositionalStartSuites`.
 
-## A7 ☐ Master server counts an IPv6 client by its /64
+## A7 ☑ Master server counts an IPv6 client by its /64
+
+**Landed.** Hardening: the live VPS has no `AAAA` record, so no IPv6 client reaches it today.
+`MasterApp.AddressOf` now delegates to an `AddressOf(IPAddress?)` overload that keys a native IPv6
+address by its /64 (low 64 bits zeroed, written `prefix::/64`); IPv4 and IPv4-mapped addresses keep
+their own key. The key is also the `Addr` a host is told for an incoming guest, which CSVM uses only as
+the ban key (`WebRtcTransport.AddressOf`, `NetLobby.Boot`), so a boot bans the /64. Files:
+`server/MasterServer/Program.cs`, `server/MasterServer.Tests/MasterEndpointTests.cs`
+(`AnIpv6ClientIsKeyedByItsSlash64`), `server/README.md` (one paragraph under the settings table).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Per-address limits (games, sockets, TURN mints, pending guests) hold for an IPv6 client.
 
@@ -237,9 +301,11 @@ the live VPS has one.>
 **Approach.** In `AddressOf`, for an IPv6 address that is not IPv4-mapped, zero the low 64 bits before
 `ToString()`.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet: one function, one test.
 
-**Verify.** <TODO: a `MasterEndpointTests` case for two addresses in one /64.>
+**Verify.** `MasterEndpointTests.AnIpv6ClientIsKeyedByItsSlash64`: two addresses in one /64 share a
+key (fails before), another /64, IPv4 and IPv4-mapped keep theirs. `dotnet test
+server\MasterServer.Tests\MasterServer.Tests.csproj`; a redeploy per `server/README.md` puts it live.
 
 # Wave B, bad files from strangers
 

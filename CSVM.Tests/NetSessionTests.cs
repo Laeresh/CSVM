@@ -474,6 +474,34 @@ public sealed class NetSessionTests
         Assert.Equal(7, host.Forged);
     }
 
+    // A claimed body that will not read names no seat, so the seat check cannot vouch for it.
+    [Fact]
+    public void An_unreadable_claimed_body_is_malformed_and_not_relayed()
+    {
+        var (host, _, second) = Star(43);
+        host.RequireSeatOwner<AircraftStateMessage>(sample => sample.Seat);
+        host.RelayToOthers<AircraftStateMessage>();
+        int relayed = 0;
+        second.On<AircraftStateMessage>((_, _) => relayed++);
+        var state = new byte[AircraftStateMessage.Size];
+        new AircraftStateMessage(1, 1, new Vector3(0f, float.NaN, 0f), Quaternion.Identity, default, 1f, 0f, 0f, 0f, false).Write(state);
+
+        host.OnPayload(1, NetChannels.ForSeat(1), state);
+        second.Step(0.016);
+
+        Assert.Equal(1, host.Malformed);
+        Assert.Equal(0, host.Relayed);
+        Assert.Equal(0, relayed);
+
+        // ABLE-TO-FAIL CONTROL: the same seat's finite state is relayed.
+        new AircraftStateMessage(1, 1, Vector3.One, Quaternion.Identity, default, 1f, 0f, 0f, 0f, false).Write(state);
+        host.OnPayload(1, NetChannels.ForSeat(1), state);
+        second.Step(0.016);
+
+        Assert.Equal(1, host.Relayed);
+        Assert.Equal(1, relayed);
+    }
+
     // A forwarded payload keeps the channel it arrived on, and a carrier's send throws past the
     // layout's width. Out-of-range channels must die at the door, not inside the host's step.
     [Fact]

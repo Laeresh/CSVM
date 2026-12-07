@@ -204,6 +204,46 @@ public class NetLobbyTests
         Assert.Equal(0, lobby.Held);
     }
 
+    // Only a host sends these words. A guest sending them must not end the host's flight, grow its
+    // persist table or set its career text; the guest's own pick still lands.
+    [Fact]
+    public void AHostIgnoresAGuestSpeakingTheHostsWords()
+    {
+        var carrier = new RecordingTransport(localPeer: 1);
+        var host = new NetLobby(carrier, mods: NetModSet.None);
+        carrier.Connect(3);
+        carrier.Deliver(3, Bytes(new CoopFlowMessage(NetCoopScreen.InMission, 3, 1, 1, 0, 2, 0, false, 0, 0, 0)));
+        var session = new RecordingListener();
+        host.Bind(session);
+        carrier.Deliver(3, Bytes(new CoopFlowMessage(NetCoopScreen.InMission, 3, 2, 1, 0, 2, 0, false, 0, 0, 0)));
+        for (int node = 0; node < 50; node++)
+        {
+            carrier.Deliver(3, Bytes(new CoopPersistMessage(6, false, 0, node, 0f)));
+        }
+
+        carrier.Deliver(3, Bytes(new CoopCareerMessage(1, "{}", CoopCareerKind.Draft)));
+        carrier.Deliver(3, Bytes(new CoopCareerMessage(1, "{}", CoopCareerKind.Pick)));
+        carrier.Deliver(3, Handshake(4));
+
+        Assert.False(host.FlightOver);
+        Assert.Null(host.Flow);
+        Assert.Empty(host.Persisted);
+        Assert.Null(host.CareerDraft);
+        Assert.True(host.CareerPicks.ContainsKey(3));
+        Assert.Single(session.Payloads);
+
+        // ABLE-TO-FAIL CONTROL: a guest hears the same flows from its host and ends that flight.
+        var link = new RecordingTransport(localPeer: 2);
+        var guest = new NetLobby(link);
+        link.Connect(0);
+        link.Deliver(0, Bytes(new CoopFlowMessage(NetCoopScreen.InMission, 3, 1, 1, 0, 2, 0, false, 0, 0, 0)));
+        guest.Bind(new RecordingListener());
+        link.Deliver(0, Bytes(new CoopFlowMessage(NetCoopScreen.InMission, 3, 2, 1, 0, 2, 0, false, 0, 0, 0)));
+        link.Deliver(0, Bytes(new CoopPersistMessage(6, false, 0, 7, 0f)));
+        Assert.True(guest.FlightOver);
+        Assert.Single(guest.Persisted);
+    }
+
     [Fact]
     public void EachLaunchsPersistLogReplacesTheLastOneAndNeverMergesIntoIt()
     {

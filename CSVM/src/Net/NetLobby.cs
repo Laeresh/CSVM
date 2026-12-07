@@ -27,6 +27,16 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// <summary>The most guests' career requests a host holds untaken; more are dropped.</summary>
     public const int MaxCareerRequests = 32;
 
+    // The lobby words only a host sends. A career word is the host's too, unless a guest's pick or
+    // request, so its kind is checked where it is read.
+    private static readonly HashSet<NetMessageType> HostWords = new()
+    {
+        NetMessageType.SessionAdvert, NetMessageType.SessionClosed, NetMessageType.CoopFlow, NetMessageType.CoopHangar,
+        NetMessageType.CoopSeatFit, NetMessageType.CoopWingman, NetMessageType.CoopPersist, NetMessageType.CoopFilm,
+        NetMessageType.DogfightOptions, NetMessageType.LobbyCourse, NetMessageType.LobbyTeams, NetMessageType.DogfightRoster,
+        NetMessageType.LobbyPlaneRules,
+    };
+
     private readonly INetTransport _inner;
     private readonly NetBuildVersion _version;
     private readonly string _hostPassword;
@@ -605,6 +615,13 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     // to a bound session, or dropped, is not.
     private bool Keep(int peer, int channel, ReadOnlySpan<byte> payload)
     {
+        // ⚠ A guest that speaks a host's word could end the host's flight or grow its tables. The
+        // host's own words go out through Tell and never come back here.
+        if (_hosting && NetMessage.TryReadHeader(payload, out var type, out _) && HostWords.Contains(type))
+        {
+            return false;
+        }
+
         if (BuildVersionMessage.TryRead(payload, out var named))
         {
             Heard(peer, named.Version);
@@ -716,6 +733,10 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
                     _careerRequests.Add((peer, career));
                 }
             }
+            else if (_hosting)
+            {
+                return false;
+            }
             else if (career.Kind == CoopCareerKind.Draft)
             {
                 CareerDraft = career;
@@ -820,15 +841,11 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             return true;
         }
 
-        // ⚠ Do not take a course on a host that advertises, or a guest could push one through it.
-        // A guest takes its course from its host alone, the one end it is linked to.
+        // A host never reaches here with a course (Keep drops a host's word from a guest). A guest
+        // takes its course from its host alone, the one end it is linked to.
         if (LobbyCourseMessage.TryRead(payload, out var course))
         {
-            if (_advertising == null)
-            {
-                LobbyCourse = course.IsNone ? null : course;
-            }
-
+            LobbyCourse = course.IsNone ? null : course;
             return true;
         }
 
