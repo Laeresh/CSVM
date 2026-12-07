@@ -2202,7 +2202,7 @@ windrows.
   lies between the curve and the lane. A coal town across a river from every lane has no road, as no
   road bridges a river; on seed 1 neither town has one, and one lumber camp keeps its unjoined track. A
   town's road waits for a later round: a road bridge over the river or a level crossing over the
-  rail (decision: roads land without it). No other biome lays roads yet;
+  rail (#573). No other biome lays roads yet;
   one that does needs plot grounds in its palette (`Palette.Plots`), as the farms' have.
 - Round 4 was not captured under original graphics. Nothing is seen in motion, on the Deck or at the
   controls, and the farm buildings' destruction is not flown.
