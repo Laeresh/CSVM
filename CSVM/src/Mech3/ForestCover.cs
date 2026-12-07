@@ -30,6 +30,9 @@ public sealed class ForestCover
     // Metres past a landing strip's edge and departure run the trees keep clear of, before their frayed fade.
     private const float StripEdge = 6f;
 
+    // Metres past a rail fill skirt's foot the trees keep clear, so no trunk stands in the bank.
+    private const float SkirtMargin = 4f;
+
     // Metres round a strip's parking point the trees keep clear: past the strip's edge, about 25 m away.
     private const float ParkClear = 32f;
 
@@ -642,6 +645,24 @@ public sealed class ForestCover
         return (1f - SmoothStep(width * 0.4f, width, MathF.Abs(across))) * gaps * clumps;
     }
 
+    // Whether `p` lies within a fill's skirt, as wide as GeneratedTrack draws it there, and SkirtMargin past its foot.
+    // A fill is where the formation stands a metre or more over the ground at the skirt's unstretched reach.
+    // Over a viaduct only the end cones carry a skirt.
+    private bool OnFillSkirt(GeneratedRail rail, GeneratedLines.Nearby r, Vector2 p)
+    {
+        float along = r.Point.Along;
+        for (int k = 0; k < rail.Viaducts.Count; k++)
+        {
+            var s = rail.Viaducts[k];
+            if (along > s.From + SetPieceKit.AbutmentBack && along < s.To - SetPieceKit.AbutmentBack)
+                return false;
+        }
+        var across = new Vector2(-r.Point.Direction.Y, r.Point.Direction.X);
+        var side = (p - r.Point.At).Dot(across) < 0f ? -across : across;
+        var edge = r.Point.At + (side * (rail.HalfWidth + GeneratedRail.Skirt));
+        return _grid.HeightAt(edge.X, edge.Y) < r.Point.Water - 1f && r.Distance < rail.SkirtReach(_grid.HeightAt, r.Point.At, r.Point.Water, side) + SkirtMargin;
+    }
+
     // 1 where trees may stand, 0 where nothing may, easing over a frayed margin round the soft clearings.
     private float Clear(float x, float z)
     {
@@ -656,7 +677,8 @@ public sealed class ForestCover
                 return 0f;
             if (lines.Rail is { } rail)
             {
-                if (rail.Nearest(x, z, rail.HalfWidth + _t.RailClear) is { } r && !InTunnel(rail, r.Point.Along))
+                if (rail.Nearest(x, z, rail.HalfWidth + Math.Max(_t.RailClear, (GeneratedRail.Skirt * GeneratedRail.SkirtStretch) + SkirtMargin)) is { } r
+                    && !InTunnel(rail, r.Point.Along) && (r.Distance < rail.HalfWidth + _t.RailClear || OnFillSkirt(rail, r, new Vector2(x, z))))
                     return 0f;
                 var p = new Vector2(x, z);
                 float fray = (Noise(x / 40f, z / 40f, _seed + 70) - 0.5f) * 2f * _t.FrayDepth;

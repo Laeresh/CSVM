@@ -200,7 +200,7 @@ public static class GeneratedWorld
             var normal = ReadPng($"{folder}{generated}_normal.png.bin");
             // A field's rows fade in its own drawn far levels, where a recipe draws them (ground_textures.py fade_rows).
             Image?[] Levels(string stem) => new[] { ReadPng($"{folder}{stem}_1.png.bin"), ReadPng($"{folder}{stem}_2.png.bin") };
-            archive.AddGenerated(name, generated, image, normal, Levels(generated), Levels($"{generated}_normal"));
+            archive.AddGenerated(name, generated, image, normal, Levels(generated), Levels($"{generated}_normal"), grid.Profile.Grounds.Detail);
             added++;
             normals += normal != null ? 1 : 0;
         }

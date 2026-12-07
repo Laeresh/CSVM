@@ -373,6 +373,9 @@ public sealed record BiomeProfile
         public required GroundLook Paved { get; init; }
         public required GroundLook Beach { get; init; }
 
+        /// <summary>The strength of the ground pictures' fine detail near the camera (SceneBuilder.FineDetailFunction); 0 draws none.</summary>
+        public required float Detail { get; init; }
+
         /// <summary>The survey grid's field kinds (<see cref="FieldTune"/>), named only by a biome that lays one.</summary>
         public GroundLook? WheatRipe { get; init; }
         public GroundLook? WheatYoung { get; init; }
@@ -812,6 +815,9 @@ public sealed record BiomeProfile
 
         /// <summary>The tints of the track's shoulders, three numbers each: the ballast's edge, then the ground picture on a fill and in a cut.</summary>
         public required IReadOnlyList<float> RailSkirt { get; init; }
+
+        /// <summary>The strength of the track's earth slopes' fine detail near the camera (SceneBuilder.FineDetailFunction); 0 draws none.</summary>
+        public required float RailDetail { get; init; }
     }
 
     /// <summary>The volcanic cones: up to <see cref="Cones"/> a map, <see cref="Spacing"/> apart, each where all ground within its

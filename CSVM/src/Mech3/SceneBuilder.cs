@@ -235,7 +235,22 @@ public sealed class SceneBuilder
 
     /// <summary>The ground normal arm's sampler: linear data, never <c>source_color</c>.</summary>
     internal const string GroundNormalDeclaration =
-        "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;";
+        "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;\nuniform float ground_detail = 0.0;\n" + FineDetailFunction;
+
+    /// <summary>The fine detail layer: a picture's own brightness at <see cref="FineDetailRepeats"/> times its frequency, as a
+    /// factor about its mean. A profile's strength scales its contrast near the camera, and it fades out from DetailNear to DetailFar metres.
+    /// The mean is the picture's last mip level, and the quotient is guarded.</summary>
+    internal const string FineDetailFunction = $$"""
+        float csky_fine_detail(sampler2D tex, vec2 uv, float strength, float dist) {
+            vec3 fine = texture(tex, uv * {{FineDetailRepeats}}).rgb;
+            vec3 mean = textureLod(tex, vec2(0.5), 14.0).rgb;
+            float ratio = clamp(dot(fine, vec3(0.3, 0.59, 0.11)) / max(dot(mean, vec3(0.3, 0.59, 0.11)), 1e-3), 0.5, 1.6);
+            return max(1.0 + (ratio - 1.0) * strength * (1.0 - smoothstep({{FineDetailNear}}, {{FineDetailFar}}, dist)), 0.0);
+        }
+        """;
+
+    // TUNE. The detail's frequency over its picture's own, and the metres over which it fades out.
+    internal const string FineDetailRepeats = "16.0", FineDetailNear = "25.0", FineDetailFar = "110.0";
 
     /// <summary>The ground normal arm's fragment lines, after ALBEDO. The map stores x along +u and y along +v
     /// (<c>ground_textures.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
@@ -253,6 +268,9 @@ public sealed class SceneBuilder
             float gn_s = sign(dot(cross(gn_dp1, gn_dp2), gn_n)) * inversesqrt(max(max(dot(gn_t, gn_t), dot(gn_b, gn_b)), 1e-20));
             vec3 gn_m = texture(ground_normal_tex, UV, csky_mip_bias).rgb * 2.0 - 1.0;
             NORMAL = normalize(gn_n * gn_m.z + (gn_t * gn_m.x + gn_b * gn_m.y) * (gn_s * {{GroundNormalStrength}}));
+            if (ground_detail > 0.0) {
+                ALBEDO *= csky_fine_detail(albedo_tex, UV, ground_detail, length(VERTEX));
+            }
         """;
 
     /// <summary>The animation runtime's <c>OBJECT_OPACITY_STATE</c> translucency, a per-instance
@@ -2648,7 +2666,7 @@ void light() {{
             bool paintedCoast = IsPaintedCoastTexture(texName);
             var drawn = filled != null && GraphicsMode.Enhanced ? filled : tex;
             var textured = BiasMaterial(priority, rank, noClutter, doubleSided, drawn, null, blend, scissor, scroll, clampUv, lit, fogged, pass, edgeClamp, clutterFade, water, oceanBase,
-                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null, normal: _textures.NormalOf(texName));
+                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null, normal: _textures.NormalOf(texName), detail: _textures.DetailOf(texName));
             // The texture alone follows the mode. The shader is the surface's own under either.
             if (filled != null)
                 _edgeFilledSwaps.Add((textured, tex, filled));
@@ -2747,7 +2765,7 @@ void light() {{
     private ShaderMaterial BiasMaterial(int priority, int rank, bool noClutter, bool doubleSided, ImageTexture? tex,
         Color? color, bool blend, bool scissor, Vector2 scroll, bool clampUv, bool lit, bool fogged, int pass = 0,
         UvClampAxes edgeClamp = UvClampAxes.None, bool clutterFade = false, bool water = false, bool oceanBase = false,
-        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null, ImageTexture? normal = null)
+        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null, ImageTexture? normal = null, float detail = 0f)
     {
         // Only a textured surface can scroll its UVs (a Colored material has no sampler).
         bool scrolls = tex != null && scroll != Vector2.Zero;
@@ -2765,7 +2783,10 @@ void light() {{
             Ground!.Bind(mat, floor!);
         // Set under either mode: the Original text declares no such uniform, and a switch to Enhanced finds it.
         if (groundNormal)
+        {
             mat.SetShaderParameter("ground_normal_tex", normal!);
+            mat.SetShaderParameter("ground_detail", detail);
+        }
         NoteAlpha(mat, blend, scissor);
         if (XrPreciseInterior)
             _interiorPlaced.Add(mat.GetInstanceId());

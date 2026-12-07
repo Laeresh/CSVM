@@ -16,6 +16,9 @@ public class GeneratedViaductTests
     // The largest plane's span and height, metres (the Balmoral, read from its flight model's box).
     private const float PlaneSpan = 27.2f, PlaneHeight = 9.37f, ArchRadius = 20f;
 
+    // Metres from a deck's end to the back of its abutment's body, where the stone stands at the formation.
+    private const float AbutmentBody = 16f;
+
     private readonly ITestOutputHelper _out;
 
     public GeneratedViaductTests(ITestOutputHelper output) => _out = output;
@@ -51,6 +54,8 @@ public class GeneratedViaductTests
         var river = lines.River!;
         var forest = ForestCover.Of(g)!;
         var built = rail.Viaducts.Where(s => s.Pieces != null).ToList();
+        var tris = GeneratedTrack.Build(g).Values.SelectMany(piece => Enumerable.Range(0, piece.Indices.Count / 3)
+            .Select(k => (A: piece.Vertices[piece.Indices[3 * k]].Position, B: piece.Vertices[piece.Indices[(3 * k) + 1]].Position, C: piece.Vertices[piece.Indices[(3 * k) + 2]].Position))).ToList();
         Assert.True(built.Count >= 1, $"seed {g.Seed}: no viaduct");
         var report = new List<string>();
         foreach (var s in built)
@@ -120,6 +125,20 @@ public class GeneratedViaductTests
             }
             Assert.DoesNotContain(rail.Bridges, b => b.To > s.From && b.From < s.To);
 
+            // No track in the air. From the abutment's back to 150 m out, the drawn track or earth lies within 0.3 m of the formation.
+            // It is read over the middle every 4 m.
+            var near = tris.Where(t => new[] { t.A, t.B, t.C }.Any(v => (new Vector2(v.X, v.Z) - On(0.5f * length)).Length() < length + 400f)).ToList();
+            foreach (var (deckEnd, inward) in new[] { (s.From, 1f), (s.To, -1f) })
+            {
+                for (float e = AbutmentBody; e >= -150f; e -= 4f)
+                {
+                    float a = deckEnd + (inward * e);
+                    var p = GeneratedLines.At(rail.Line, a);
+                    float drawn = Drawn(near, p.At);
+                    Assert.True(drawn >= p.Water - 0.3f, $"{at}: the track at {a:0} m ({e:0} m into the span) stands {p.Water - drawn:0.0} m over what is drawn under it");
+                }
+            }
+
             // The arches over the water: the margin a side for the largest plane resting on the water, and the abutments' distance off it.
             float Dry(float along) => lines.NearestOn(river, On(along).X, On(along).Y) is { } r ? r.Distance - (0.5f * r.Point.Width) : float.MaxValue;
             var wet = Enumerable.Range(0, bays).Where(j => Dry(abutments[0] + ((j + 0.5f) * SetPieceKit.Pitch)) < 0f).ToList();
@@ -135,6 +154,23 @@ public class GeneratedViaductTests
                 + $" abutments {Dry(abutments[0]):0}/{Dry(abutments[1]):0} m off it, feet over the springing {string.Join(" ", feet)}");
         }
         return string.Join("\n", report);
+    }
+
+    // The highest drawn triangle over a world point, or minus infinity where none is.
+    private static float Drawn(List<(Vector3 A, Vector3 B, Vector3 C)> tris, Vector2 p)
+    {
+        float best = float.NegativeInfinity;
+        foreach (var (a, b, c) in tris)
+        {
+            float d = ((b.Z - c.Z) * (a.X - c.X)) + ((c.X - b.X) * (a.Z - c.Z));
+            if (MathF.Abs(d) < 1e-6f)
+                continue;
+            float u = (((b.Z - c.Z) * (p.X - c.X)) + ((c.X - b.X) * (p.Y - c.Z))) / d;
+            float v = (((c.Z - a.Z) * (p.X - c.X)) + ((a.X - c.X) * (p.Y - c.Z))) / d;
+            if (u >= -1e-4f && v >= -1e-4f && u + v <= 1.0001f)
+                best = MathF.Max(best, (u * a.Y) + (v * b.Y) + ((1f - u - v) * c.Y));
+        }
+        return best;
     }
 
     private sealed class Near(float tolerance) : IEqualityComparer<float>

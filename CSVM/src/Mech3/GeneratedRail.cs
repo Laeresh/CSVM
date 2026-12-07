@@ -23,6 +23,9 @@ public sealed class GeneratedRail
     /// <summary>Metres past the formation's edge the drawn embankment or cut slope reaches (<see cref="GeneratedTrack"/>).</summary>
     public const float Skirt = 38f;
 
+    /// <summary>The most the skirt's reach stretches over a fill deeper than it meets at 2 in 3.</summary>
+    public const float SkirtStretch = 3f;
+
     // Metres between the line's points, as the water lines'.
     private const float Step = 16f;
 
@@ -200,6 +203,19 @@ public sealed class GeneratedRail
             }
         }
         return n.Distance <= HalfWidth + Shoulder + (SidingAt(n.Point.Along, n.Side) != null ? SidingOffset : 0f);
+    }
+
+    /// <summary>Metres from the middle the drawn skirt reaches toward <paramref name="side"/> (a unit vector) at a point of the
+    /// line at <paramref name="at"/>, formation <paramref name="y"/>. Over a fill deeper than <see cref="Skirt"/> meets at 2 in 3 it
+    /// stretches, up to <see cref="SkirtStretch"/> times, until the slope meets <paramref name="ground"/>.</summary>
+    public float SkirtReach(Func<float, float, float> ground, Vector2 at, float y, Vector2 side)
+    {
+        float stretch = 1f;
+        while (stretch < SkirtStretch && ground(at.X + (side.X * (HalfWidth + (Skirt * stretch))), at.Y + (side.Y * (HalfWidth + (Skirt * stretch)))) < y - (Skirt * stretch / 1.5f))
+        {
+            stretch += 0.25f;
+        }
+        return HalfWidth + (Skirt * stretch);
     }
 
     /// <summary>Whether the rail's earthwork comes within <paramref name="margin"/> metres of a world point.</summary>

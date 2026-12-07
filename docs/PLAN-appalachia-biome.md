@@ -154,6 +154,7 @@ sky in this plan.
 | 86 | The forest's switch distances (C29) | **A lab the user tunes in flight.** The user sees two hard rings where the tree models switch and asks for a lab to set the distances. A lab opened in flight frees the mouse and gives it back on close |
 | 87 | The viaduct as built (F17) | **Land it, then fix the ends, and fix the embankment's texture.** The earth bank beside each abutment ends in a sheer face. The user on the rail embankment: "It's really low res and clashes with the world" |
 | 88 | The tunnel as built (F17) | **Pass, land it.** Tunnels stand on 20 worlds in 40. The trees in a cutting, the bore's flat black roof panels and a sheer cutting side stay as open notes |
+| 89 | The embankment, round 6 (F17) | **Pass, with the fine detail on the bank and the ground.** Land it, then keep an end fill out of the river where the river runs under the deck at an angle |
 
 ## ⚠ Read this before implementing anything
 
@@ -2296,9 +2297,20 @@ the release tier of the same classes (44, `GeneratedTunnelTests.TunnelsHoldOverS
 the hash proof matches on all 189 lines, and `generated-models`, `career-worlds`, `career-overland`, `career-zeppelin-heights` and `fog-state` pass. The orchestrator viewed the tunnel's six
 captures of seeds 1 and 2 at full size.
 
+**The embankment (decision 89).** A viaduct's end fill holds the formation to the abutment, so no
+track hangs in the air at a deck's end on any of seeds 1 to 40 (`GeneratedViaductTests`). The skirt
+draws the ground's picture triplanar with the profile's tint, and a fine detail layer
+(`lines.rail_detail`, `grounds.detail`, 1.5 in Appalachia, 0 elsewhere) sharpens the bank and the
+ground up close. Each skirt row's last column stands where the 2 in 3 slope meets the ground, so the
+toe is one straight edge; the columns past it sit 1 m under the ground (`GeneratedTrackMeshTests`).
+The forest keeps off the bank. With it on the merged tree the unit tier passes (10,294), the release
+tier of the same classes passes (44), the hash proof matches on all 189 lines, and `generated-models`,
+`career-worlds`, `career-overland`, `graphics-vegetation-quality` and `fog-state` pass.
+
 **Open.**
-- The earth bank beside each abutment ends in a sheer face with stretched grass (decision 87).
-- The rail embankment's texture is coarse and clashes with the ground around it (decision 87).
+- Where the river runs under a viaduct at an angle, an end fill's slope spills over the river's edge
+  (seed 1's east end); the deck needs another bay there.
+- Near the camera the bank reads lighter than the meadow beside it, so its toe shows as a colour edge.
 - Seeds 33 and 34 (the formation at 40 and 43 m) and seed 34's raised bank are not seen in a picture.
 - No flight through an arch, no frame cost, no look under original graphics from the air.
 - The tunnel stands on 20 seeds in 40, short of the goal's two in three.

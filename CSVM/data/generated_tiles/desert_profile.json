@@ -4,7 +4,7 @@
   "spawn_altitude": 600,
   "lane_clearance": 150,
   "valley_clearance": 0,
-  "grounds": {
+  "grounds": { "detail": 0,
     "sand": { "replaces": "terpat04", "texture": "desert_sand", "bare": "desert_sand_bare" },
     "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
     "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
@@ -62,7 +62,7 @@
     "water_edge_metres": 0, "creek_water_edge_metres": 0, "shelf_share": 0, "bar_share": 0, "pool_speed": 0, "rapid_speed": 0,
     "rail_share": 0.85, "rail_above": 0, "rail_above_min": 0, "rail_clear": 0, "rail_formation": 8, "rail_grade": 0.015, "rail_radius": 400,
     "rail_core": 32, "rail_ease": 32, "rail_tunnel_depth": 30, "rail_bridge_clear": 2.5, "rail_span": 12,
-    "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track_desert", "rail_route": "open", "rail_curve": 800, "rail_bends": 0, "rail_skirt": [0.8, 0.74, 0.64, 1.05, 1.02, 0.98, 0.95, 0.92, 0.88]
+    "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track_desert", "rail_route": "open", "rail_curve": 800, "rail_bends": 0, "rail_skirt": [0.8, 0.74, 0.64, 1.05, 1.02, 0.98, 0.95, 0.92, 0.88], "rail_detail": 0
   },
   "volcanoes": {
     "cones": 0, "spacing": 2500, "summit": 490, "slope": 0.7, "crater_metres": 112, "crater_depth": 90,
