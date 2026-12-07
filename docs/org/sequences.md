@@ -1145,9 +1145,16 @@ CSVM ports this on the mission world's runtime (`AnimRuntime.EndsDefinitions`):
   checkout and hidden when its effect is over. A definition that runs out there still stops its
   `LOCAL_NAME` callees (step 3), so an aircraft death's end stops the `large_firetrail` copies it
   called. Every definition there that makes such a call has a negative `RESET_TIME` or 0, so the
-  stop falls in the frame it ends. The callee ends as its own run-out would: its emission ends and
-  its particles live out their lifetime. Its lights are left to the checkout's discard; no
-  aircraft death authors one.
+  stop falls in the frame it ends. The callee ends as its own run-out would
+  (`AnimRuntime.RetireCallees`): its emission ends, its particles live out their lifetime, the pool
+  slot keeps its emitter for the next play, and its copy hides once no motion runs on it. An
+  input-governed callee, one with an input node, also loses its motions and its own lights and
+  sounds, and every light on its pooled copy unless a live instance shares the copy. Every
+  shipped `LOCAL_NAME` callee there (`large_firetrail`, `dense_firetrail`, `short_firetrail`,
+  `sputter_firetrail`, `fuel_trail`) is input-governed and called `WITH_NODE`, and none authors a
+  motion, light or sound. A callee already held open on its own waited call is ended too, by this
+  end and by a stop, though no shipped callee makes one. The death's own lights are left to the
+  checkout's discard; no aircraft death authors one.
 - An end by running out runs steps 2 and 3 after the removal (`AnimRuntime.EndNaturally`), a
   positive `RESET_TIME` later. It switches off each light and dynamic sound its events name
   (`LIGHT_STATE`, `LIGHT_ANIMATION`, `SOUND_NODE`) on its own anchor, keeping the entry for a

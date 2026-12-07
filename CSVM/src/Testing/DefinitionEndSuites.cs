@@ -117,7 +117,9 @@ internal static class DefinitionEndSuites
         + "a caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
         + "still runs; a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile; "
         + "a stop switches off only the stopped definition's own light, not another's at the same anchor; "
-        + "and on a runtime without the whole end (effects, crash rig) a definition that runs out still stops its LOCAL_NAME callee")]
+        + "and on a runtime without the whole end (effects, crash rig) a definition that runs out still stops its LOCAL_NAME callee, "
+        + "keeping a pooled copy shown and its emitter for the next play, tearing an input-governed callee's light and motion down, "
+        + "and retiring a callee held open on its waited call; an input-governed finish there clears every light on its pooled copy")]
     internal static void EndTeardown(TestContext ctx)
     {
         var stage = new Node3D { Name = "EndTeardownStage" };
@@ -310,44 +312,286 @@ internal static class DefinitionEndSuites
     }
 
     // A runtime without EndsDefinitions takes no RESET_TIME or root removal. Its definitions still
-    // stop their LOCAL_NAME callees as they run out, as a death stops its firetrails.
+    // stop their LOCAL_NAME callees as they run out, as a death stops its firetrails. Both callees
+    // run on a pooled copy: a site's first call runs on the site, so a throwaway call takes it.
     private static void PooledEndStopsCallees(TestContext ctx)
     {
         var stage = new Node3D { Name = "PooledEndStage" };
-        stage.AddChild(new Node3D { Name = "wreck" });
+        var wreck = new Node3D { Name = "wreck" };
+        var site = new Node3D { Name = "site" };
+        wreck.AddChild(site);
+        stage.AddChild(wreck);
+        for (int slot = 0; slot < 2; slot++)
+        {
+            var pool = new Node3D { Name = $"pool{slot}" };
+            pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
+            foreach (var root in new[] { "trail", "glow" })
+            {
+                var copy = new Node3D { Name = root, Visible = false };
+                copy.AddChild(new Node3D { Name = $"{root}_part" });
+                pool.AddChild(copy);
+            }
+
+            stage.AddChild(pool);
+        }
+
         var emitters = new CountingEmitterFactory();
-        var runtime = AnimRuntime.ForCrashRig(AnimRuntime.NewTemplateStage(placesCalled: true), 1, emitters, false);
+        var runtime = AnimRuntime.ForCrashRig(AnimRuntime.NewTemplateStage(pooled: true, shown: true, placesCalled: true), 1, emitters, false);
         runtime.ManualAdvance = true;
         ctx.Host.AddChild(stage);
         ctx.Host.AddChild(runtime);
         try
         {
-            var trail = Long("wreck_trail", "wreck");
-            trail.Sequences[0].Events.Insert(0, Event("PufferState", new() { ["name"] = "wreck_trail_smoke", ["active_state"] = 1.0 }));
+            var trail = Long("wreck_trail", "trail");
+            trail.Sequences[0].Events.Insert(0, Event("PufferState", new() { ["name"] = "wreck_trail_smoke", ["active_state"] = 1.0, ["at_node"] = "trail_part" }));
+            trail.Sequences[0].Events.Insert(1, Slide("trail_part", 1f));
+            var death = ShowDef("wreck_death", "wreck", "wreck_trail", "wreck_plain");
+            var calls = death.Sequences[0].Events;
+            calls.Insert(0, Call("trail_first", "site", local: false));
+            calls[calls.FindIndex(e => e.Data.Str("name") == "wreck_trail")] = Call("wreck_trail", "site", local: true);
+            calls.Insert(0, Call("glow_first", "site", local: false));
+            calls.InsertRange(calls.Count - 1, new[] { Call("wreck_glow", "site", local: true), Call("wreck_held", null, local: true) });
             runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
             {
-                ShowDef("wreck_death", "wreck", "wreck_trail", "wreck_plain"),
-                trail, Long("wreck_plain", "wreck"),
+                death, trail, Long("wreck_plain", "wreck"), Long("trail_first", "trail", 0.05f),
+                Long("glow_first", "glow", 0.05f), GlowDef(), Waiter("wreck_held", "wreck_held_local", "wreck_held_wait", 0.05f),
+                Long("wreck_held_local", "wreck"), Long("wreck_held_wait", "wreck", 2f),
             }));
-            bool Trailing() => emitters.Built.Any(e => e.Key == "wreck_trail_smoke" && e.Sustaining);
+            // As the session's crash rig does: a pooled copy's emitters are built before anything plays.
+            runtime.PrewarmEmitters();
+            var trailCopy = stage.GetNode<Node3D>("pool1/trail");
+            var glowCopy = stage.GetNode<Node3D>("pool1/glow");
+            CountingEmitter? Emitter(string key) => emitters.Built.LastOrDefault(e => e.Key == key);
+            bool Trailing() => Emitter("wreck_trail_smoke")?.Sustaining == true;
+            bool Lit(string name) => runtime.LightSnapshot().Any(l => l.Name == name && l.Active);
             runtime.Play("wreck_death");
             Run(runtime, 0.1f);
-            ctx.Check(runtime.AnimStateOf("wreck_trail") == 2 && Trailing(), $"CONTROL: the death's LOCAL_NAME callee runs and trails");
+            ctx.Check(runtime.AnimStateOf("wreck_trail") == 2 && Trailing() && trailCopy.Visible,
+                $"CONTROL: the death's LOCAL_NAME callee runs on its pooled copy and trails, copy shown={trailCopy.Visible}");
+            ctx.Check(runtime.AnimStateOf("wreck_glow") == 2 && Lit("glow_light") && glowCopy.Visible && Emitter("glow_smoke")?.Sustaining == true,
+                $"CONTROL: the input-governed LOCAL_NAME callee runs on its copy, lit, moving and emitting");
+            ctx.Check(runtime.AnimStateOf("wreck_held_local") == 2 && runtime.AnimStateOf("wreck_held_wait") == 2 && runtime.ClockOf("wreck_held") == null,
+                $"CONTROL: the LOCAL_NAME callee that ran out is held open on its waited call, its own LOCAL_NAME callee running");
             Run(runtime, 0.4f);
             ctx.Check(runtime.ClockOf("wreck_death") == null, $"the death has run out");
             ctx.Check(runtime.AnimStateOf("wreck_trail") != 2 && !Trailing(), $"its end stopped its LOCAL_NAME callee and ended the trail's emission");
             ctx.Same(2, runtime.AnimStateOf("wreck_plain"), $"a callee with no LOCAL_NAME runs on");
-            int built = emitters.Built.Count(e => e.Key == "wreck_trail_smoke");
+            ctx.Check(trailCopy.Visible, $"the retired trail's copy stays shown while its motion runs");
+            ctx.Check(!Lit("glow_light"), $"the retired input-governed callee's light is off");
+            ctx.Check(!glowCopy.Visible, $"its motion was torn down, so its copy hides at once");
+            ctx.Check(Emitter("glow_smoke")?.Sustaining == false, $"and its emission ended");
+            ctx.Check(runtime.AnimStateOf("wreck_held_local") != 2,
+                $"the held-open callee was retired too, and stopped its own LOCAL_NAME callee");
+            Run(runtime, 1f);
+            ctx.Check(!trailCopy.Visible, $"the trail's copy hides once its motion is done");
+            int Count(string key) => emitters.Built.Count(e => e.Key == key);
+            var (trails, glows) = (Count("wreck_trail_smoke"), Count("glow_smoke"));
             runtime.Play("wreck_death");
             Run(runtime, 0.1f);
-            ctx.Check(Trailing() && emitters.Built.Count(e => e.Key == "wreck_trail_smoke") == built,
-                $"a second death revives the same trail emitter rather than building another, built={built}");
+            // A forgotten entry would make the second death build a new emitter.
+            ctx.Check(Trailing() && Count("wreck_trail_smoke") == trails,
+                $"a second death revives the same trail emitter rather than building another, built={trails}");
+            ctx.Check(Emitter("glow_smoke")?.Sustaining == true && Count("glow_smoke") == glows,
+                $"and the input-governed callee's emitter, kept through its teardown, built={glows}");
         }
         finally
         {
             runtime.Free();
             stage.Free();
         }
+
+        PooledGovernedFinishClearsCopy(ctx, lampLive: false);
+        PooledGovernedFinishClearsCopy(ctx, lampLive: true);
+        HeldCallersSettleTogether(ctx);
+        StopReachesHeldCallee(ctx);
+    }
+
+    // An input-governed effect ending on its pooled copy switches off a light an ended callee left
+    // there, as the TTL sweep and the checkout do. A still-live callee keeps its light.
+    private static void PooledGovernedFinishClearsCopy(TestContext ctx, bool lampLive)
+    {
+        var stage = new Node3D { Name = "GovernedFinishStage" };
+        var site = new Node3D { Name = "site" };
+        stage.AddChild(site);
+        var pool = new Node3D { Name = "pool0" };
+        pool.SetMeta(AnimRuntime.PoolSlotMeta, 0);
+        pool.AddChild(new Node3D { Name = "beacon", Visible = false });
+        stage.AddChild(pool);
+        var emitters = new CountingEmitterFactory();
+        var runtime = AnimRuntime.ForEffects(AnimRuntime.NewTemplateStage(pooled: true, shown: true, placesCalled: true),
+            1, emitters, false, 32f, () => Vector3.Zero);
+        runtime.ManualAdvance = true;
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var glow = Long("beacon_glow", "beacon", 0.2f);
+            glow.Sequences[0].Events.InsertRange(0, new[]
+            {
+                InputGate(), Event("Endif", new()), Event("CallAnimation", new() { ["name"] = "beacon_lamp" }),
+                Event("PufferState", new() { ["name"] = "beacon_smoke", ["active_state"] = 1.0 }),
+            });
+            var lamp = LitLong("beacon_lamp", "beacon");
+            lamp.Sequences[0].Events[^1].StartTime = lampLive ? 60f : 0.05f;
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { glow, lamp }));
+            bool Lit() => runtime.LightSnapshot().Any(l => l.Name == "beacon_lamp_light" && l.Active);
+            int Smokes() => emitters.Built.Count(e => e.Key == "beacon_smoke");
+            runtime.PlayEffectAt("beacon_glow", Vector3.Zero, inputNode: site);
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.AnimStateOf("beacon_glow") == 2 && Lit() && (runtime.AnimStateOf("beacon_lamp") == 2) == lampLive,
+                $"CONTROL: the input-governed effect runs on its copy and the callee it made lit a light there, callee live={lampLive}");
+            Run(runtime, 0.3f);
+            if (lampLive)
+            {
+                ctx.Check(runtime.ClockOf("beacon_glow") == null && Lit(),
+                    $"its finish leaves the light of a callee still live on its pooled copy");
+                return;
+            }
+
+            ctx.Check(runtime.ClockOf("beacon_glow") == null && !Lit(),
+                $"its finish switched off the light an ended callee left on its pooled copy");
+            int built = Smokes();
+            runtime.PlayEffectAt("beacon_glow", Vector3.Zero, inputNode: site);
+            Run(runtime, 0.1f);
+            ctx.Check(Smokes() == built && emitters.Built.LastOrDefault(e => e.Key == "beacon_smoke")?.Sustaining == true,
+                $"its own run-out kept its emitter, which the next play revives, built={built}");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // B, a LOCAL_NAME callee of A, is held open on C; A is then held open on D. D's end settles A,
+    // whose end retires B out of the held list in the middle of the settle walk.
+    private static void HeldCallersSettleTogether(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "HeldSettleStage" };
+        stage.AddChild(new Node3D { Name = "wreck" });
+        var runtime = AnimRuntime.ForCrashRig(AnimRuntime.NewTemplateStage(placesCalled: true), 1, new CountingEmitterFactory(), false);
+        runtime.ManualAdvance = true;
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                Waiter("held_a", "held_b", "held_d", 0.1f), Waiter("held_b", "held_e", "held_c", 0.05f),
+                Long("held_c", "wreck", 2f), Long("held_d", "wreck", 0.3f), Long("held_e", "wreck"),
+            }));
+            runtime.Play("held_a");
+            Run(runtime, 0.2f);
+            ctx.Check(runtime.ClockOf("held_a") == null && runtime.ClockOf("held_b") == null && runtime.AnimStateOf("held_e") == 2,
+                $"CONTROL: both callers are held open on their waited calls, B's LOCAL_NAME callee running");
+            Run(runtime, 0.3f);
+            ctx.Check(runtime.AnimStateOf("held_d") != 2 && runtime.AnimStateOf("held_e") != 2,
+                $"D's end settles A, whose end retires the held B and stops B's LOCAL_NAME callee");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // A tearing-down stop of a caller reaches its LOCAL_NAME callee held open on its waited call.
+    private static void StopReachesHeldCallee(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "StopHeldStage" };
+        stage.AddChild(new Node3D { Name = "wreck" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var caller = Long("stop_x", "wreck");
+            caller.Sequences[0].Events.Insert(0, Call("stop_y", null, local: true));
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                caller, Waiter("stop_y", "stop_z", "stop_w", 0.05f), Long("stop_z", "wreck"), Long("stop_w", "wreck", 2f),
+            }));
+            runtime.Play("stop_x");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.ClockOf("stop_y") == null && runtime.AnimStateOf("stop_z") == 2,
+                $"CONTROL: the callee is held open on its waited call, its own LOCAL_NAME callee running");
+            runtime.Stop("stop_x");
+            ctx.Check(runtime.AnimStateOf("stop_z") != 2, $"the caller's stop ends the held callee and stops its LOCAL_NAME callee");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // Makes a LOCAL_NAME call at once, then a waited call later as its last event, so its own caller
+    // records it while it is live.
+    private static AnimDefinition Waiter(string name, string local, string waited, float waitAt)
+    {
+        var def = new AnimDefinition { Name = "wreck", AnimName = name };
+        var seq = new AnimSequence();
+        seq.Events.Add(Call(local, null, local: true));
+        var wait = Call(waited, null, local: false);
+        wait.WaitsForCompletion = true;
+        (wait.StartOffset, wait.StartTime) = ("Animation", waitAt);
+        seq.Events.Add(wait);
+        def.Sequences.Add(seq);
+        return def;
+    }
+
+    // Loops on its INPUT_NODE, with a light, a puffer and a motion on its own copy.
+    private static AnimDefinition GlowDef()
+    {
+        var def = Long("wreck_glow", "glow");
+        def.Sequences[0].Events.InsertRange(0, new[]
+        {
+            InputGate(), Event("Endif", new()),
+            Event("LightState", new()
+            {
+                ["name"] = "glow_light",
+                ["active_state"] = true,
+                ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+            }),
+            Event("PufferState", new() { ["name"] = "glow_smoke", ["active_state"] = 1.0 }),
+            Slide("glow_part", 60f),
+        });
+        return def;
+    }
+
+    // NODE_ACTIVE on the INPUT_NODE sentinel, what makes a definition input-governed.
+    private static AnimEvent InputGate() =>
+        Event("If", new() { ["condition"] = new Dictionary<string, object?> { ["NodeActive"] = 4294967295.0 } });
+
+    private static AnimEvent Slide(string node, float seconds) => Event("ObjectMotionFromTo", new()
+    {
+        ["node"] = node,
+        ["run_time"] = (double)seconds,
+        ["translate"] = new Dictionary<string, object?>
+        {
+            ["from"] = new Dictionary<string, object?> { ["x"] = 0.0, ["y"] = 0.0, ["z"] = 0.0 },
+            ["to"] = new Dictionary<string, object?> { ["x"] = 0.0, ["y"] = 5.0, ["z"] = 0.0 },
+        },
+    });
+
+    private static AnimEvent Call(string name, string? atNode, bool local)
+    {
+        var data = new Dictionary<string, object?> { ["name"] = name };
+        if (atNode != null)
+        {
+            data["parameters"] = new Dictionary<string, object?>
+            {
+                ["AtNode"] = new Dictionary<string, object?>
+                {
+                    ["node"] = atNode,
+                    ["position"] = new Dictionary<string, object?> { ["x"] = 0.0, ["y"] = 0.0, ["z"] = 0.0 },
+                },
+            };
+        }
+
+        var ev = Event("CallAnimation", data);
+        ev.StopsWithCaller = local;
+        return ev;
     }
 
     // Declares its own light on the anchor and runs for a minute.
