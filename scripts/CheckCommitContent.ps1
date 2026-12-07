@@ -50,7 +50,7 @@ param(
 $scriptRoot = $PSScriptRoot
 if (-not $scriptRoot) { $scriptRoot = (Get-Location).Path }
 
-# The command-line reading both gates share (GateCommand.ps1). A missing helper is reported, not
+# The command-line reading (GateCommand.ps1). A missing helper is reported, not
 # turned into a block: a gate that cannot parse would otherwise refuse every shell command.
 $gateCommand = Join-Path $scriptRoot 'GateCommand.ps1'
 if (-not (Test-Path -LiteralPath $gateCommand -PathType Leaf)) {
@@ -80,8 +80,8 @@ $checks = @(
 # "git log --grep='a git commit'" a commit; matching the bare word would make "git log --grep=commit"
 # one; and starting anywhere would make a commit quoted inside another command's argument one.
 $q = [char]39
-# The pieces (where a statement begins, git's globals) are GateCommand.ps1's, shared with the
-# format gate; what this gate guards is a commit and nothing else.
+# The pieces (where a statement begins, git's globals) are GateCommand.ps1's; what this gate guards
+# is a commit and nothing else.
 $commitInvocation = $GateStatementStart + $GateGitCommit
 
 # The command up to its commit invocation, which is where an assignment the commit reads, or a
@@ -607,6 +607,15 @@ function Invoke-SelfTest {
             'git commit-tree HEAD -m x') $false
         Assert-Trigger 'trigger  a non-global token before commit is not a commit' (
             'git log commit') $false
+
+        # Each harness states the hook's timeout; .claude/settings.json is the one the others follow.
+        $repoRoot = Split-Path $scriptRoot -Parent
+        $claude = @((Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.claude/settings.json') | ConvertFrom-Json).hooks.PreToolUse.hooks)
+        $contentSec = [int]@($claude | Where-Object { $_.command -like '*CheckCommitContent.ps1*' })[0].timeout
+        $pi = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.pi/extensions/hooks.ts')), 'CheckCommitContent\.ps1[`"][\s\S]*?timeout:\s*(\d+)')
+        Assert-Row ('timeout  .pi gives the content gate the Claude hook''s ' + $contentSec + ' s') ($contentSec -gt 0 -and $pi.Success -and [int64]$pi.Groups[1].Value -eq $contentSec * 1000)
+        $codexSec = [int](Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.codex/hooks.json') | ConvertFrom-Json).hooks.PreToolUse[0].hooks[0].timeout
+        Assert-Row ('timeout  .codex''s one hook (' + $codexSec + ' s) covers the content gate') ($contentSec -gt 0 -and $codexSec -ge $contentSec)
     }
     finally {
         if (Test-Path -LiteralPath $wt) { git -C $main worktree remove --force $wt 2>&1 | Out-Null }

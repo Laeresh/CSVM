@@ -119,7 +119,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
 - `XrSimFeature.ps1`, dot-sourced by `RunTests.ps1`, `RunProbe.ps1` and `RunGame.ps1`: sets the `csvm_xr_sim` feature tag around a launch that asks for `--xr-sim`. Details: `docs/tooling.md`.
 - `JobObjectCore.ps1`, dot-sourced through `HiddenDesktop.ps1`: one kill-on-close job object per `RunTests.ps1`/`RunProbe.ps1` run, so a killed runner takes its children with it (`JobObject.ps1 -SelfTest`). Details: `docs/tooling.md`.
 - `MemoryLedger.ps1` over `MemoryLedgerCore.ps1`, the machine-wide memory ledger admitting every scripted Godot launch (`RunTests.ps1`, `RunProbe.ps1`, a scripted `RunGame.ps1`/`RunDev.ps1`), so concurrent sessions queue instead of exhausting RAM; `status` prints it, `-SelfTest` checks it, and `CheckGodotCommand.ps1` blocks a direct Godot launch from an agent shell. Details: `docs/tooling.md`.
-- `GamingMode.ps1 on|off|status`, the command line over `GamingModeCore.ps1` (which the runners dot-source), gaming mode: while the user plays, a `RunTests.ps1` run of the whole engine catalog or the goldens is deferred at once and listed as owed, smaller `RunTests.ps1` and `RunProbe.ps1` runs from every worktree queue behind one machine-wide lock and run throttled (priority, CPU threads), and the format hook throttles without waiting; `-SelfTest` checks it. Details: `docs/tooling.md`.
+- `GamingMode.ps1 on|off|status`, the command line over `GamingModeCore.ps1` (which the runners dot-source), gaming mode: while the user plays, a `RunTests.ps1` run of the whole engine catalog or the goldens is deferred at once and listed as owed, smaller `RunTests.ps1` and `RunProbe.ps1` runs from every worktree queue behind one machine-wide lock and run throttled (priority, CPU threads), and the format gate throttles without waiting; `-SelfTest` checks it. Details: `docs/tooling.md`.
 - `TreeStampCore.ps1`, dot-sourced by `RunTests.ps1`, `FormatBeforeTests.ps1` and `CheckPushGreen.ps1`: a key over chosen paths as a working tree or a commit holds them, and the stamps (in the common git directory, shared by every worktree) that record a complete battery PASS or a clean format gate on a key. `CheckPushGreen.ps1` is the pre-push check over the green stamp (`-Install` copies `scripts/hooks/pre-push` into the git directory, `-SelfTest` checks keys, stamps and the hook).
 - `GoldenLedger.ps1` over `GoldenLedgerCore.ps1`, the goldens ledger: every goldens run and every golden move (an Enhanced `FLAKE`, a move that stayed, a re-render with no hash or one a deferral stopped, a Faithful red) appended by any worktree's goldens stage to the main checkout's git-ignored `goldens-ledger.jsonl`, which outlives the run tree; bare prints it grouped by shot, `-SelfTest` checks it. Details: `docs/tooling.md`.
 - `CleanScratch.ps1`, sweeps `.scratch/` artifacts, finished `.claude/worktrees/` agent worktrees **and the unit suite's `%TEMP%\csvm-tests` scratch** (`-?` lists its switches). Spares backups, dirty worktrees and a temp root a live test run owns; leaves branches alone by default.
@@ -163,14 +163,20 @@ One line each, **the game files, the launch scripts and the release scripts are 
   empty.
 - **A commit on a worktree branch needs its targeted surface and `-Quick` green; the complete
   `.\scripts\RunTests.ps1` runs once per merge into main, on the merged tree.** `.\scripts\Land.ps1
-  -Worktree <wt> -Message "Merge <branch>: ..."` does all of it (merge main in, the complete run, a
-  `Verification:` commit, the `--no-ff` merge into main) under one machine-wide lock, so concurrent
+  -Worktree <wt> -Message "Merge <branch>: ..."` does all of it (merge main in, the format gate, the
+  complete run, a `Verification:` commit, the `--no-ff` merge into main) under one machine-wide lock, so concurrent
   landings queue instead of each invalidating the last one's run; land every branch through it, and
   its header lists the exit codes. Targeted and quick runs are partial by
   design and never satisfy that landing gate, with one exception: a landing with others queued
   behind it lands on `-Quick` and owes the complete run to the last of the queue, which runs it on
   main plus every such landing (a failure names them as suspects). `CSVM.Tests/`-only,
   documentation, and tooling changes do not require the full run to land.
+- **Formatting and StyleCop are checked once, at the landing.** `Land.ps1` runs
+  `FormatBeforeTests.ps1` (`dotnet format`, then a Rebuild that blocks on StyleCop warnings) on the
+  merged tree when `CSVM/`, `.editorconfig` or `Directory.Build.props` differ from main's, commits
+  what it reformats on the branch as a `Format:` commit before the battery, and stops with exit 6
+  on a warning it cannot fix. No hook runs it before `dotnet test`, a commit or `RunTests.ps1`;
+  run `.\scripts\FormatBeforeTests.ps1 -Root <wt>` by hand for an early verdict.
 - **A complete PASS writes a green stamp** keyed on the content of `CSVM/`, `CSVM.Tests/` and
   `analysis/goldens/`, shared by every worktree. The plain complete run on stamped content prints
   `already green` and exits 0 without running (`-Force` runs it), so main after a merge of a

@@ -36,14 +36,6 @@ const GATES: Gate[] = [
     timeout: 15000,
     level: "error",
   },
-  // dotnet format before the test runner, dotnet test or git commit; the gate decides which.
-  {
-    script: "FormatBeforeTests.ps1",
-    reason: "StyleCop warnings remain",
-    fallback: "dotnet format/style check failed",
-    timeout: 600000,
-    level: "error",
-  },
   // Commit content checks (encoding, item IDs, golden prose, comment caps, doc entries), written
   // once in CheckCommitContent.ps1 for every harness. The gate decides what is a commit.
   {
@@ -73,14 +65,14 @@ export default function (pi: ExtensionAPI) {
       return { block: true, reason: syntax.reason };
     }
 
-    // 2-5. Script gates.
+    // 2-3. Script gates.
     const root = await getGitRoot(ctx.cwd);
     if (!root) return;
     const shell = await findPowerShell();
     if (!shell) {
       if (!warnedNoPwsh) {
         warnedNoPwsh = true;
-        ctx.ui.notify("hooks: no pwsh/powershell on PATH - script gates (Godot, format, commit content) are skipped", "warning");
+        ctx.ui.notify("hooks: no pwsh/powershell on PATH - script gates (Godot, commit content) are skipped", "warning");
       }
       return;
     }
