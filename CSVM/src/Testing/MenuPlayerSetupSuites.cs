@@ -32,7 +32,9 @@ internal static class MenuPlayerSetupSuites
         + "picks and ACCEPT keeps them, two Accepts select and confirm, and that last confirm is the "
         + "Dogfight launch for both seats carrying seat 1's own loadout, seat 0's stock fit and the "
         + "opening rules; Free Flight greys the rules, takes a map off its list and launches both "
-        + "seats the same way, and a guest's Back unjoins from the top level")]
+        + "seats the same way, and a guest's Back on the top level asks first on a box opening on No "
+        + "that seat 0 cannot answer: a second Back or an Accept keeps the seat, Yes unjoins it, and "
+        + "a guest unjoined another way takes its box down")]
     internal static void MenuPlayerSetupSeats(TestContext ctx) => OriginalSeats(ctx);
     // Original: seat 0 is a scripted keyboard, a second scripted seat joins through the feature
     // and is polled by the presentation's Tick like a pad would be.
@@ -164,8 +166,34 @@ internal static class MenuPlayerSetupSuites
             host.Show(MenuReturnDestination.TopLevel);
             var s3 = new ScriptedSeat();
             setup.Join(s3);
+            const string Yes = CSVM.UI.Menu.Original.OriginalShell.DialogYesKey;
             Press(host, s3, Back);
-            ctx.Check(host.Seats.Count == 2, $"a guest's Back on the top level unjoins it ({host.Seats.Count})");
+            ctx.Check(host.Seats.Count == 3 && shell.Dialog is { Answers.Count: 2 }
+                && shell.FocusedKey == CSVM.UI.Menu.Original.OriginalShell.DialogNoKey,
+                $"a guest's Back on the top level asks before it unjoins, the box opening on No ({host.Seats.Count}, '{shell.Dialog?.Message}', {shell.FocusedKey})");
+            WalkTo(host, seat0, shell, Yes);
+            Press(host, seat0, Accept);
+            ctx.Check(host.Seats.Count == 3 && shell.Dialog != null
+                && shell.FocusedKey == CSVM.UI.Menu.Original.OriginalShell.DialogNoKey,
+                $"seat 0 can neither move nor answer the guest's box ({host.Seats.Count}, {shell.FocusedKey})");
+            Press(host, s3, Back);
+            ctx.Check(host.Seats.Count == 3 && shell.Dialog == null,
+                $"a second Back closes the box and keeps the seat ({host.Seats.Count})");
+            Press(host, s3, Back);
+            Press(host, s3, Accept);
+            ctx.Check(host.Seats.Count == 3 && shell.Dialog == null,
+                $"an Accept straight after the Back answers No and keeps the seat ({host.Seats.Count})");
+            Press(host, s3, Back);
+            ctx.Check(WalkTo(host, s3, shell, Yes), $"the guest's own cursor reaches Yes ({shell.FocusedKey})");
+            Press(host, s3, Accept);
+            ctx.Check(host.Seats.Count == 2 && shell.Dialog == null, $"and Yes unjoins it ({host.Seats.Count})");
+            var s4 = new ScriptedSeat();
+            setup.Join(s4);
+            Press(host, s4, Back);
+            setup.Unjoin(setup.Seats[2]);
+            host.Tick(Dt);
+            ctx.Check(host.Seats.Count == 2 && shell.Dialog == null,
+                $"a guest unjoined another way, as a lost pad is, takes its box down ({host.Seats.Count})");
 
             host.Deactivate();
             ctx.Check(host.Seats.Count == 1 && host.Features.Get<FreeFlightFeature>().Chapter == null,

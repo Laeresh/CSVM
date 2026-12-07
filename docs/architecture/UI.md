@@ -1408,7 +1408,9 @@ Words, boxes and lists take the Multiplayer Lobby's bot faces through `Multiplay
 ## src/UI/Menu/Original/OriginalSeats.cs
 The seat rules every Original screen shares, a shell partial: the Dogfight door's key, a later seat's
 frame (`StepSeat`) and the strip over the campaign boards. The local match screens behind the Free
-Flight and Dogfight doors are `OriginalLocalLobby.cs`.
+Flight and Dogfight doors are `OriginalLocalLobby.cs`. A later seat's Back off its own screens raises
+the box "Leave Game?" (langui 10062) on No, which its pad alone answers: Yes unjoins it, No or a second
+Back keeps it. `MenuSeatDevices`' unjoins ask nothing and take a standing box down.
 `JoiningOpen` is the per-screen joining rule the presentation reads, true on the join board alone, so every other screen reads the roster that board wrote and takes no join gesture of its own. `CampaignSeatPanel` is the
 seat strip the campaign boards and the Instant Action screen take as an overlay once a second seat
 has joined, a chip row on `SeatStrip`'s shape, a co-op chip named by `NetPlayFeature.CoopSeatName`. Remake-only by design: [../org/menu-inventory.md](../org/menu-inventory.md).
