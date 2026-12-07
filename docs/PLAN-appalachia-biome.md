@@ -2388,8 +2388,10 @@ placed after it.
 
 ## G18 ◐ Valley lanes, landmarks and sites
 
-**Partly landed: the routes run down the valleys and through the water gaps, and coal towns are sites;
-the set pieces' circuits and the hideouts wait for F16 and F17.**
+**Partly landed: the routes run down the valleys and through the water gaps, the viaduct and the
+tunnel's portals have circuits, the works and the hideouts are strike sites, coal towns are sites, and a
+strike, ground defence, patrol or escort on any generated world flies a loop of its own. The dam is
+parked (decision 85); the items under Open remain.**
 - **The key.** `valley_clearance` (`BiomeProfile.ValleyClearance`) is 150 here and 0 in the other three
   profiles. A world with the key on and valley lines takes its routes from those lines in place of the
   tile lanes; no biome is named in code.
@@ -2406,16 +2408,56 @@ the set pieces' circuits and the hideouts wait for F16 and F17.**
   runs into a valley's end. A catalogue with no reach draws once, as before.
 - **Coal towns.** `GeneratedSites.From` adds `Grid.CoalTowns` as `Town` settlements, so a strike and a
   ground defence name one, and recon and smuggling checkpoints prefer them as named sites.
+- **The turn limit.** `ValleyPaths` joins two floors that meet end to end into one line, then eases each
+  floor and each pass (`GeneratedSites.Eased`): a step longer than 128 m is split, and a point turning more
+  than `ValleyTurn` (30 degrees) is pulled toward its neighbours' middle until none does. No point of a
+  valley route with two neighbours turns more than 30 degrees on seeds 1 to 40.
+- **Set-piece circuits.** Each built viaduct (`viaduct`, at the deck's middle) and each tunnel portal
+  (`portal`, at its face) is a landmark with a circuit, `gen_viaduct` and `gen_portal_<n>`: the nearest
+  valley route joined by a straight link to a ring. The ring is 400 m (`SetPieceRing`) or 300 m across the
+  radius, round the landmark or passing over it on one of eight sides, whichever ring's highest point flies
+  lowest, so a portal's ring keeps off the ridge its bore runs into. Its legs are 128 m or less, each point
+  flies 150 m over its ground as a lane's does, the climbs are graded as a lane's, and the link leaves a
+  point the lane runs through, so a follower meets a junction and not a dead end. A patrol on a valley world
+  draws any of its routes, circuits among them; on a world with no leg reach a circuit is the patrol's, as
+  before. Recon and smuggling checkpoints take the set pieces as named sites.
+- **Works.** Each built span's destructible works (the signal box and water tower of a viaduct, the tool
+  house, tie stack and fan house of a tunnel) within `WorksReach` (150 m) of its ends are a
+  `GeneratedSettlements.Works` site. A strike draws it beside the hideouts and the towns; its targets are
+  the works' own models, put on the enemy team as a hideout's are (`MissionGenerator.OwnTargets`,
+  `Site.AdoptCamp`), with the flak round its middle.
+- **Hideouts.** A hideout keeps about 300 m off its floor's line, and a valley route passes within 300 m on
+  most worlds. A hideout no route passes within `HideoutReach` (428 m), its floor cut off by a window that
+  kept a longer lane, gets its floor's stretch, 3.3 km long, as a route `gen_valley_base_<n>`.
+- **A sortie's own loop.** A generated catalogue carries a loop builder (`SiteCatalogue.Loop`), and
+  `MissionGenerator.WithLoop`, the last step of `CareerSorties.Generate`, builds one for a strike, ground
+  defence, patrol or escort round the sortie's centre: its target, hideout, works or town, or the
+  patrol's area. It is a set piece's circuit with the same rules, named `gen_loop`. Its link leaves the
+  lane point within 3 km (`LoopReach`) whose straight link flies lowest, and a loop that would fly higher
+  than every lane, over a ridge from the nearest valley, is not built. The first wave flies it: an
+  escort's raiders keep their head start, the others start on the ring. `Opposition` finds the loop
+  beside the catalogue's routes, and the AI net overlay draws it. A waypoint patrol, an event sortie and
+  a patrol on a landmark's circuit keep their routes; a chapter's world has no builder, so its sorties
+  are unchanged. On the Plains, the desert and the islands every generated strike, ground defence and
+  escort now flies a loop, and so does a patrol on a world without a landmark circuit.
 - **Hulls.** A zeppelin hull keeps its level loop over the ridges, placed from the tile lanes as before.
-  `career-zeppelin-heights` holds a cargo raid from Bluefield in `LowHullSorties`. The user keeps hulls over the ridges (decision 78); on seed 1 only some valleys would hold a cargo hull below the crest.
+  Its route flies at the borrowed record's height or higher to clear the ground within `MooringLook` of
+  its start, and the career's one height rule (`CareerDirector.ClearRoutes`) raises it in the built
+  world. `career-zeppelin-heights` holds a cargo raid from Bluefield in `LowHullSorties`. The user keeps
+  hulls over the ridges (decision 78); on seed 1 only some valleys would hold a cargo hull below the
+  crest.
 
 **What later items read.**
-- A set piece's circuit (F17) needs a landmark and a loop route that joins the nearest valley lane; a
-  valley route is a line, and a follower stops at a dead end.
+- A set piece's landmark names its circuit in `LandmarkSite.Route`: `gen_viaduct`, `gen_portal_<n>`.
+  A follower on a circuit meets a junction where the link joins the lane, and turns back only at the
+  lane's own ends.
 - `ValleyLaneTests` fails when a lane crosses the middle 70 % of a tunnel span, so no lane is led through
-  the bore.
-- A hideout (F16) offered as a `Base` settlement is drawn by a strike through `SettlementFor` as built;
-  it needs a lane or link reaching its valley.
+  the bore, and when a route point with two neighbours turns more than `ValleyTurn`.
+- A strike draws a hideout (`Base`) or a set piece's works (`Works`) through `SettlementFor`; both fly
+  against their own models (`MissionGenerator.OwnTargets`). Every hideout has a route within
+  `HideoutReach`.
+- A sortie's own loop rides `MissionSpec.Loop`, its first wave's `Route` naming `gen_loop`; it is not in
+  the catalogue, so the sites stand as before.
 - A patrol flies through a gap only when it draws a pass route, 2 of about 15 to 19 routes on seeds 1
   and 2.
 - A valley stretch outside the route windows near the map's edge carries no lane, as the tile lanes had
@@ -2432,15 +2474,43 @@ recon and smuggling checkpoints lie inside their ceilings, and every job still e
 on each of seeds 1 and 2 flew their gap three or four times in 200 s with no avoidance of ground and no
 crash; away from the gaps the lowest turn at a dead end is about 100 m over ground.
 
+With the circuits, works and turn limit the default tier passes (10,486), with the release tier of the
+same classes (44) and the engine suites above and `career-multi-site-strike`. `ValleyLaneTests` passes
+its route, circuit, works and hideout checks on seeds 1, 2 and 7. The other biomes' sites over seeds 1
+to 12 and the mesh hash proof's 189 lines are unchanged.
+
+With the sorties' own loops the default tier passes (10,505), the release tier of the same classes
+with `ValleyLaneTests` passes (47), and thirteen engine suites pass with no engine error, `career-sortie`
+among them. `ValleyLaneTests` now checks every loop of 60 strikes, 3 ground defences and 3 patrols on
+seeds 1, 2 and 7 against the routes' clearance, crest, turn and tunnel rules, and holds a hull's route
+level and clear within `MooringLook` of its start. The other biomes' sites over seeds 1 to 12 are
+byte-identical to genworld's. Over contract seeds 1 to 20 on world seeds 1 to 3, every strike, ground
+defence and escort on the desert, the Plains and the islands builds a loop; a patrol does on the desert
+and on islands seeds 2 and 3, and none on the Plains, whose patrols fly an elevator's circuit. On this
+biome 13 to 20 of 20 strikes build one; seed 1's viaduct works and five strikes on ground at the map's
+edge get none. Six AI planes of a threat 5 strike flew its loop for 200 s: on seed 1 round a hideout
+with no avoidance of ground and the lowest 155 m over it, on seed 2 round a coal town with 3 avoidances
+by one plane and the lowest 44 m; none crashed. Seed 1 has 23 routes (16 valley, 2 pass, 5 circuits: the
+viaduct and 4 portals), 3 works and 2 hideouts; seed 2 has 16 routes (11 valley, 2 pass, 3 circuits:
+the viaduct and 2 portals), 2 works and 4 hideouts. Six AI planes flew each of `gen_viaduct` and
+`gen_portal_0` on seeds 1 and 2 for 200 s with no crash; three of the four circuits saw no avoidance of
+ground, seed 1's viaduct circuit saw 2, with the lowest plane 57 m over ground. A works strike on each
+world adopts the signal box and water tower as targets and ends when they fall.
+
 **Open.**
 
-- One fast plane cut a pass's link on seed 1 and came to 75 m over ground with ground at its height
-  96 m away, without an avoidance.
-- The floor lines bend up to 58 degrees at single points, with one step of about 425 m; the turn limit
-  is asserted on passes only.
-- The circuits round the viaduct, the tunnel's portals and the dam, the strikes on a hideout and on a
-  set piece's works, and the per-job run over the finished world wait for F16 and F17.
-- Nothing is seen at the controls.
+- On passes a plane still avoids ground at times: with the easing 7 avoidances over four passes and the
+  lowest plane 71 m over ground, against 10 and 37 m without it. One fast plane cut a pass's link on
+  seed 1 and came to 75 m over ground with ground at its height 96 m away.
+- Over seeds 1 to 40 three route points fly less than 25 m over the highest ground near them: seed 20's
+  and seed 27's `gen_portal_0` rings (22 m and 1 m) and seed 29's `gen_valley_2_0` dead end (13 m), a
+  floor fault that predates the circuits.
+- A sortie whose loop would cross a ridge flies the catalogue's routes: seed 1's viaduct works, whose
+  ring stands higher than every lane, and strikes on ground at the map's edge.
+- A sortie's ring is the lowest of the set pieces' candidates, so on seed 1's tunnel works it passes
+  beside the works rather than round them.
+- The per-job run over the finished world (G19).
+- Nothing is seen at the controls; no picture yet shows an AI plane on a circuit or a loop.
 
 **Original approach (kept for reference).** Build this biome's lanes from the line layer (the river's
 course is a route below the crests) and join them to the tile lanes. Expose the viaduct, the dam and the

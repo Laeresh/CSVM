@@ -15,8 +15,8 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class GeneratedSettlements
 {
-    /// <summary>The kinds a <see cref="Settlement"/> is.</summary>
-    public const string Farm = "farm", Derelict = "derelict", Base = "base", Town = "town", Barn = "barn";
+    /// <summary>The kinds a <see cref="Settlement"/> is. <see cref="Works"/> is a set piece's works, which only the career's sites offer.</summary>
+    public const string Farm = "farm", Derelict = "derelict", Base = "base", Town = "town", Barn = "barn", Works = "works";
 
     private const float Q = GeneratedWorld.MeshMetres;
 

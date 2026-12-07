@@ -234,7 +234,8 @@ kept below the zenith.
 - Lanes a patrol flies. By default they are the tiles' path pieces, each point `lane_clearance` over the highest ground
   near it. A profile with `valley_clearance` above 0 flies a world with valley lines down its valley floors and through
   its water gaps at that height over the floor, below the crests (`GeneratedSites.ValleyPaths`). A waypoint patrol's
-  legs then keep to those lanes. The zeppelins keep the tile lanes and fly level over the ridges.
+  legs then keep to those lanes. A built viaduct and each tunnel portal are landmarks with a circuit joined to the nearest
+  valley lane, and their works a site a strike names. The zeppelins keep the tile lanes and fly level over the ridges.
 - Settlements a strike or a ground defence can name beside the pads (`SiteCatalogue.Settlements`), drawn on their own
   `settlements` stream so a biome without them draws as before. A coal town counts as a town. A strike draws a pirate
   base, a town or the pads, each as likely; a ground defence a town or the pads. A struck pirate base's own generated models are the targets, put on the

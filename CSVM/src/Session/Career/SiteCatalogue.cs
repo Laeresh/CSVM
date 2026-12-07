@@ -118,6 +118,10 @@ public sealed class SiteCatalogue
     /// so its legs run down the valleys. Null where a leg flies straight anywhere.</summary>
     public float? LegReach { get; }
 
+    /// <summary>A generated world's loop builder: a loop round a point, named, joined to the nearest route, or null where
+    /// none joins. Null on a chapter's world (<see cref="MissionGenerator.WithLoop"/>).</summary>
+    public Func<Vector3, string, RouteSite?>? Loop { get; private init; }
+
     /// <summary>Where a rescue's pickup can land, each screened for its run; empty where none was measured.</summary>
     public IReadOnlyList<PickupSite> Pickups { get; }
 
@@ -215,27 +219,31 @@ public sealed class SiteCatalogue
 
     /// <summary>This catalogue with only the ground candidates <paramref name="keep"/> accepts.</summary>
     public SiteCatalogue WithGround(Func<GroundCandidate, bool> keep) =>
-        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach);
+        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue naming <paramref name="landmarks"/>.</summary>
     public SiteCatalogue WithLandmarks(IEnumerable<LandmarkSite> landmarks) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads, Settlements, Pickups, LegReach);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, landmarks.ToList(), Pads, Settlements, Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue offering <paramref name="pads"/>.</summary>
     public SiteCatalogue WithPads(IEnumerable<PadSite> pads) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList(), Settlements, Pickups, LegReach);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, pads.ToList(), Settlements, Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue offering <paramref name="settlements"/>.</summary>
     public SiteCatalogue WithSettlements(IEnumerable<SettlementSite> settlements) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, settlements.ToList(), Pickups, LegReach);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, settlements.ToList(), Pickups, LegReach) { Loop = Loop };
 
     /// <summary>This catalogue offering <paramref name="pickups"/>.</summary>
     public SiteCatalogue WithPickups(IEnumerable<PickupSite> pickups) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, pickups.ToList(), LegReach);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, pickups.ToList(), LegReach) { Loop = Loop };
+
+    /// <summary>This catalogue building each sortie's own loop with <paramref name="loop"/>.</summary>
+    public SiteCatalogue WithLoop(Func<Vector3, string, RouteSite?> loop) =>
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, LegReach) { Loop = loop };
 
     /// <summary>This catalogue with its waypoint legs held within <paramref name="metres"/> of its lanes.</summary>
     public SiteCatalogue WithLegReach(float metres) =>
-        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, metres);
+        new(Routes, GroundCandidates, Spawns, Zeppelins, Landmarks, Pads, Settlements, Pickups, metres) { Loop = Loop };
 
     /// <summary>Whether a straight leg from <paramref name="from"/> to <paramref name="to"/> stays within <see cref="LegReach"/> of
     /// some route's lane, read every 100 m on the ground plane. Always where there is no reach.</summary>

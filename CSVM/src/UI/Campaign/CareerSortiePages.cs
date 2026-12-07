@@ -364,7 +364,7 @@ public sealed class CareerSortieDraft
         return objective.Kind switch
         {
             // A pirate base's targets are its own models, pinned at its middle.
-            ObjectiveKind.DestroyTargets when mission.Settlement is { Kind: GeneratedSettlements.Base } camp => new[] { (camp.Position.X, camp.Position.Z) },
+            ObjectiveKind.DestroyTargets when mission.Settlement is { } camp && MissionGenerator.OwnTargets(camp) => new[] { (camp.Position.X, camp.Position.Z) },
             ObjectiveKind.DestroyTargets => mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab && (objective.Site < 0 || t.Site == objective.Site))
                 .Select(t => (t.X, t.Z)).ToList(),
             ObjectiveKind.DestroyAce => First(e => e.Ace),

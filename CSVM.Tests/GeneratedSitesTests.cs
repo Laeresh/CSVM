@@ -77,7 +77,8 @@ public class GeneratedSitesTests
         {
             var patrol = CareerSorties.Generate(Chapter, new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
             Assert.NotNull(patrol);
-            Assert.Contains(catalogue.Routes, r => r.Net == patrol!.Route);
+            // A generated world's patrol flies a loop of its own, joined to the lanes (MissionGenerator.WithLoop).
+            Assert.Contains(catalogue.Routes.Append(patrol!.Loop).OfType<RouteSite>(), r => r.Net == patrol.Route);
 
             foreach (var (job, threat) in new[] { (JobType.Strike, 2), (JobType.Strike, 3), (JobType.GroundDefence, 2), (JobType.GroundDefence, 3) })
             {

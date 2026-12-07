@@ -171,6 +171,10 @@ public sealed record MissionSpec
     /// <summary>The patrol route the flight is sent along, or null on a strike.</summary>
     public string? Route { get; init; }
 
+    /// <summary>The sortie's own loop round its target or area, joined to the nearest route (<see cref="MissionGenerator.WithLoop"/>).
+    /// Its first wave flies it. Null where the catalogue's routes alone are flown.</summary>
+    public RouteSite? Loop { get; init; }
+
     /// <summary>The waypoints the flight flies in order from its start, each at its flying height; empty on a sortie with
     /// none (<see cref="MissionGenerator.WithWaypoints"/>). A recon's are its checkpoints.</summary>
     public IReadOnlyList<Vector3> Waypoints { get; init; } = Array.Empty<Vector3>();

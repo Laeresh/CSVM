@@ -103,7 +103,10 @@ internal sealed class Opposition
     /// <summary>Whether the studio's camera plane still flies (B16); false on a sortie without one.</summary>
     internal bool CameraFlying => _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft));
     /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
-    internal IReadOnlyList<AiNet> Nets => _catalogue.Routes.Select(NetOf).ToList();
+    internal IReadOnlyList<AiNet> Nets => Routes.Select(NetOf).ToList();
+
+    // The catalogue's routes and the sortie's own loop (MissionGenerator.WithLoop).
+    private IEnumerable<RouteSite> Routes => _director.Mission.Loop is { } loop ? _catalogue.Routes.Append(loop) : _catalogue.Routes;
 
     // B16: the gang seats flown against the gang, which an EnemyFlight's Rebel indexes.
     private IReadOnlyList<CareerSeatSpec> Rebels => _session.World.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
@@ -451,7 +454,7 @@ internal sealed class Opposition
         var centre = new Vector3(_director.Mission.Centre.X, hold.Y, _director.Mission.Centre.Z);
         // A waypoint patrol's group holds its leg back toward the oncoming flight, not the area's centre.
         var pilot = AiPilot.HoldingCourse(hold, flight.Leg >= 0 ? flight.Position + start.Forward : centre);
-        if (flight.Route != null && _catalogue.Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
+        if (flight.Route != null && Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
         {
             pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
         }

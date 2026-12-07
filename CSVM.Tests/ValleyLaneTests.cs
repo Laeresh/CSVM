@@ -9,7 +9,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>G18: a ridge-and-valley world's routes run down its valleys and through its water gaps, below the crests and never
-/// through a rail tunnel. Its coal towns are towns a strike or a ground defence can name. Its hulls keep the tile lanes.</summary>
+/// through a rail tunnel. Its set pieces are landmarks with circuits, and their works and its hideouts sites a strike names. Its coal towns are towns a strike or a ground defence can name. Its hulls keep the tile lanes.</summary>
 [Trait("Tier", "Release")]
 public class ValleyLaneTests
 {
@@ -33,34 +33,46 @@ public class ValleyLaneTests
         float crest = grid.RidgeLines.SelectMany(r => r.Crest).Max(p => p.Y);
         var points = sites.Routes.SelectMany(r => r.Points).ToList();
 
+        // A strike on a hideout, a set piece's works and a town, a ground defence and a patrol each build a loop of their own.
+        Contract Of(JobType job, int s) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, (ulong)s, "C2");
+        var sorties = Enumerable.Range(1, 60).Select(s => Of(JobType.Strike, s)).Concat(Enumerable.Range(1, 3).SelectMany(s => new[] { Of(JobType.GroundDefence, s), Of(JobType.Patrol, s) }))
+            .Select(c => MissionGenerator.Generate(c, sites, 1)).OfType<MissionSpec>().Select(m => MissionGenerator.WithLoop(m, sites)).ToList();
+        var loops = sorties.Where(m => m.Loop != null).ToList();
+        Assert.All(new[] { GeneratedSettlements.Base, GeneratedSettlements.Works, GeneratedSettlements.Town }, kind => Assert.Contains(loops, m => m.Settlement?.Kind == kind));
+        Assert.Contains(loops, m => m.Job == JobType.GroundDefence);
+        Assert.Contains(loops, m => m.Job == JobType.Patrol);
+        Assert.All(loops, m => Assert.All(m.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.Equal(MissionGenerator.LoopNet, e.Route)));
+
         Assert.True(sites.Routes.Count >= 8, $"seed {seed}: only {sites.Routes.Count} routes");
-        Assert.All(sites.Routes, r => Assert.StartsWith("gen_valley_", r.Net, StringComparison.Ordinal));
+        var circuits = sites.Landmarks.Where(l => l.Route != null).Select(l => l.Route).Append(MissionGenerator.LoopNet).ToHashSet();
+        Assert.All(sites.Routes, r => Assert.True(r.Net.StartsWith("gen_valley_", StringComparison.Ordinal) || circuits.Contains(r.Net), $"seed {seed}: {r.Net}"));
         Assert.Equal(GeneratedSites.LegReach, sites.LegReach);
-        Assert.All(points, p =>
+        Assert.All(points.Concat(loops.SelectMany(m => m.Loop!.Points)), p =>
         {
             float clear = GeneratedSites.Clear(probe, p.X, p.Z, profile.ValleyClearance, GeneratedSites.ValleyLook);
             Assert.True(p.Y >= clear - 0.01f && p.Y < crest, $"seed {seed}: {p} against its clearance {clear:0} and the highest crest {crest:0}");
         });
 
-        // A lane is a line whose dead ends are lifted. A pass's curve and link, off the floor's own points, bend at most 30 degrees a point.
-        var floor = GeneratedSites.ValleyPaths(grid).Floors.SelectMany(f => f).ToList();
+        // A lane is a line whose dead ends are lifted. No route bends more than ValleyTurn at a point.
         foreach (var r in sites.Routes)
         {
             for (int k = 0; k < r.Points.Count; k++)
             {
                 var ends = r.Edges.Where(e => e.A == k || e.B == k).Select(e => e.A == k ? e.B : e.A).ToList();
                 var p = r.Points[k];
-                Assert.True(ends.Count is 1 or 2, $"seed {seed}: {r.Net} point {k} has {ends.Count} edges");
+                // A circuit's ring meets its link, and its link the lane, at a junction of three.
+                Assert.True(ends.Count is 1 or 2 || (ends.Count == 3 && circuits.Contains(r.Net)), $"seed {seed}: {r.Net} point {k} has {ends.Count} edges");
                 if (ends.Count == 1)
                 {
                     float clear = GeneratedSites.Clear(probe, p.X, p.Z, profile.ValleyClearance, GeneratedSites.ValleyLook);
                     Assert.True(p.Y >= clear + GeneratedSites.EndLift - 0.01f, $"seed {seed}: {r.Net} dead end {p} under {clear + GeneratedSites.EndLift:0}");
                 }
-                else if (r.Net.Contains("_pass_", StringComparison.Ordinal) && !floor.Any(f => f.DistanceTo(new Vector2(p.X, p.Z)) < 0.5f))
+                else if (ends.Count == 2)
                 {
                     var (a, b) = (r.Points[ends[0]], r.Points[ends[1]]);
-                    float turn = Mathf.RadToDeg(MathF.Abs(new Vector2(p.X - a.X, p.Z - a.Z).AngleTo(new Vector2(b.X - p.X, b.Z - p.Z))));
-                    Assert.True(turn <= 30f, $"seed {seed}: {r.Net} turns {turn:0} degrees at {p}");                }
+                    float turn = GeneratedSites.Turn(new Vector2(a.X, a.Z), new Vector2(p.X, p.Z), new Vector2(b.X, b.Z));
+                    Assert.True(turn <= GeneratedSites.ValleyTurn + 0.01f, $"seed {seed}: {r.Net} turns {turn:0} degrees at {p}");
+                }
             }
         }
 
@@ -76,12 +88,28 @@ public class ValleyLaneTests
         {
             var (a, b) = (new Vector2(tunnel.Start.X, tunnel.Start.Z), new Vector2(tunnel.End.X, tunnel.End.Z));
             var (c, d) = (a.Lerp(b, 0.15f), a.Lerp(b, 0.85f));
-            Assert.All(sites.Routes.SelectMany(r => r.Edges.Select(e => (r.Points[e.A], r.Points[e.B]))), e => Assert.False(Crosses(new Vector2(e.Item1.X, e.Item1.Z), new Vector2(e.Item2.X, e.Item2.Z), c, d), $"seed {seed}: a lane crosses the tunnel at {e.Item1}"));
+            Assert.All(sites.Routes.Concat(loops.Select(m => m.Loop!)).SelectMany(r => r.Edges.Select(e => (r.Points[e.A], r.Points[e.B]))), e => Assert.False(Crosses(new Vector2(e.Item1.X, e.Item1.Z), new Vector2(e.Item2.X, e.Item2.Z), c, d), $"seed {seed}: a lane crosses the tunnel at {e.Item1}"));
         }
 
-        // Every coal town and lumber camp is a town; the hulls fly level over the ridges, clear of the ground within HullLook of their routes.
+        // Each built viaduct and portal is a landmark whose circuit loops: its ring's points all join two or more.
+        var rail = grid.Lines.Rail!;
+        Assert.Equal(rail.Viaducts.Count(s => s.Pieces != null) + rail.Faces.Count, sites.Landmarks.Count(l => l.Kind is GeneratedSites.ViaductKind or GeneratedSites.PortalKind));
+        Assert.All(sites.Landmarks, l => Assert.Contains(sites.Routes, r => r.Net == l.Route));
+        Assert.Equal(rail.Viaducts.Concat(rail.Tunnels).Count(s => s.Pieces != null), sites.Settlements.Count(s => s.Kind == GeneratedSettlements.Works));
+
+        // A route passes within reach of every hideout.
+        Assert.All(sites.Settlements.Where(s => s.Kind == GeneratedSettlements.Base), s => Assert.Contains(points, p => new Vector2(p.X - s.Position.X, p.Z - s.Position.Z).Length() < GeneratedSites.HideoutReach));
+
+        // A strike draws a hideout on some contract seeds and a set piece's works on others.
+        var drawn = Enumerable.Range(1, 60).Select(s => MissionGenerator.SettlementFor(new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, (ulong)s, "C2"), sites)?.Kind).ToHashSet();
+        Assert.Contains(GeneratedSettlements.Works, drawn);
+        Assert.Contains(GeneratedSettlements.Base, drawn);
+
+        // Every coal town and lumber camp is a town. A hull's route flies level, clear of the ground within MooringLook of its start.
+        // The built world raises it over what lies under it (CareerDirector.ClearRoutes, career-zeppelin-heights).
         Assert.Equal(grid.CoalTowns.Count + grid.Camps.Count(c => c.Kind == GeneratedCamps.Lumber), sites.Settlements.Count(s => s.Kind == GeneratedSettlements.Town));
-        Assert.All(sites.Zeppelins, z => Assert.True(z.Route!.Points.All(p => p.Y >= GeneratedSites.Clear(probe, p.X, p.Z, profile.LaneClearance, GeneratedSites.HullLook) - 0.01f), $"seed {seed}: {z.Node} low"));
+        Assert.All(sites.Zeppelins, z => Assert.True(z.Route!.Points.All(p => MathF.Abs(p.Y - z.Position.Y) < 0.01f)
+            && z.Position.Y >= GeneratedSites.Clear(probe, z.Position.X, z.Position.Z, profile.LaneClearance, GeneratedSites.MooringLook) - 0.01f, $"seed {seed}: {z.Node} low"));
     }
 
     private static bool Crosses(Vector2 a, Vector2 b, Vector2 c, Vector2 d)

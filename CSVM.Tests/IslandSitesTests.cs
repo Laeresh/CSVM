@@ -164,7 +164,7 @@ public class IslandSitesTests
 
         var quiet = GeneratedSites.From(GeneratedWorld.Solve(Tiles, 2)!, hulls: Borrowed);
         Assert.All(quiet.Landmarks, l => Assert.Null(l.Route));
-        Assert.All(CareerSorties.Generate(Chapter, patrol, quiet, 1)!.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.StartsWith("gen_lane", e.Route));
+        Assert.All(CareerSorties.Generate(Chapter, patrol, quiet, 1)!.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.Equal(MissionGenerator.LoopNet, e.Route));
         Assert.Empty(GeneratedSites.From(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!).Landmarks);
         Assert.Equal("the Garden Isles", CareerPorts.PlaceOf(new GeneratedStage("islands", 1, false)));
     }
