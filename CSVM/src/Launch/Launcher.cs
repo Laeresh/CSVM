@@ -575,7 +575,8 @@ public partial class Launcher : Node3D
         }
         // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
         // BindGameData grafts each into planes.zbd.
-        if ((_spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
+        string? modsFolder = _spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder);
+        if (modsFolder is { Length: > 0 })
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
         }
@@ -584,6 +585,9 @@ public partial class Launcher : Node3D
         // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.
         _paths = BasePaths.Resolve(repoRoot, dataRoot, _spec, () => Tooling.SyntheticGameData.Build(Extraction.RofFiles.For(dataRoot)));
         BindGameData();
+        // After BindGameData, whose graft may skip a plane mod a scenario names. Player scenarios follow the plane mods' rule.
+        Session.Career.ScenarioLibrary.Current = Session.Career.ScenarioLibrary.Open(Session.Career.ScenarioLibrary.ShippedRoot,
+            modsFolder is { Length: > 0 } ? Session.Career.ScenarioLibrary.FolderIn(dataRoot, modsFolder) : null, Flight.Hangar.ModPlanes.Current);
         _probeRunner = new Tooling.ProbeRunner(_paths);
         // --dump: the game files' models into a folder for analysis scripts, then quit.
         if (_spec.Probes.DumpPath is { } dumpFolder)

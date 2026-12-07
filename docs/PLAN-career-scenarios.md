@@ -149,7 +149,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the scenario file
 
 1. ☑ Scenario record and the `format: 1` file, with a loader that refuses field by field
-2. ☐ Shipped and player scenario discovery, with skip reasons and a content hash
+2. ☑ Shipped and player scenario discovery, with skip reasons and a content hash
 3. ☑ Instant Action presets read as scenarios
 
 ### Wave B, scenario to mission
@@ -229,25 +229,41 @@ refused here (B13's decision).
 
 **Verified.** <pending orchestrator run>
 
-## A2 ☐ Shipped and player scenario discovery, with skip reasons and a content hash
+## A2 ☑ Shipped and player scenario discovery, with skip reasons and a content hash
 
 **Goal.** The game lists shipped scenarios from its data and player scenarios from
 `<dataRoot>/Mods/Scenarios` (a folder or zip each), and logs every skipped file with its reason.
 
-**Evidence (confidence: lead-only).** The pattern is `ModPlanes`
+**Evidence (confidence: traced-to-code).** The pattern is `ModPlanes`
 (`src/Flight/Hangar/ModPlanes.cs`): folder or zip, a content hash, skipped mods with reasons; the
-mods folder follows `--mods`.
+mods folder follows `--mods`. Shipped JSON game data lives under `CSVM/data/` and reaches the export
+through the presets' `data/*.json` include filter; `CourseLibrary` already reads a shipped
+`res://data/courses` tree that way, through Godot's `DirAccess`.
 
-**Approach.** Reuse `ModPlanes`' discovery shape for a `Scenarios` subfolder. Shipped scenarios live
-at `res://data/scenarios/` (the prototype's path) <TODO: confirm where shipped JSON data lives in
-the export>. A player scenario that names a plane mod the player lacks fails to load with that
-reason.
+**Approach.** `ScenarioLibrary` (`CSVM/src/Session/Career/ScenarioLibrary.cs`). `Open(shippedRoot,
+playerFolder, mods)` reads `res://data/scenarios/<id>.json` and each folder or zip under
+`ScenarioLibrary.FolderIn(dataRoot, modsFolder)` holding `scenario.json`, through `ModPlanes`' own
+folder and zip listing (made internal, the zip's definition file a parameter). Each file is capped
+at `MaxFileBytes` (256 KiB) while it is read. `Scenario.Read(json, mods)` accepts a loaded plane
+mod's id as a plane and checks a militia against the mod's parent; a plane mod the player lacks is
+`unknown plane "<id>", no stock plane or installed plane mod`. The hash is SHA-256 of the file's
+bytes. A player id clashing with a shipped or earlier one is skipped. The launcher opens
+`ScenarioLibrary.Current` after `BindGameData` (whose graft may skip a mod), the player folder under
+the plane mods' rule (none under `--det`/`--run-tests` without `--mods=`). No `CSVM/data/scenarios`
+folder is committed yet; an absent root lists nothing, and D32 adds the first files.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO>
+**Verify.** `CSVM.Tests/ScenarioLibraryTests.cs` (quick tier, temp roots only): a shipped file, a
+player folder and a zip under one top folder load with the right `Shipped` flags and one hash; a
+clashing id, a folder with no `scenario.json`, `format: 2`, a file over the cap, a scenario naming
+an absent plane mod and a zip with two top folders are each skipped with their reason; a plane mod
+that is installed loads, its militia checked against its parent; absent folders list nothing.
 
-**⚠ Traps.** Tests never read the user's real modding folders; packs go in `ctx.ScratchDir`.
+**⚠ Traps.** Tests never read the user's real modding folders; packs go in `ctx.ScratchDir` or a
+temp dir. The res:// branch has no unit test (it needs the engine); it is `CourseLibrary`'s.
+
+**Verified.** <pending orchestrator run>
 
 ## A3 ☑ Instant Action presets read as scenarios
 

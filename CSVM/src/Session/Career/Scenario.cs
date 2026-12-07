@@ -6,6 +6,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CSVM.Extraction;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 
 namespace CSVM.Session.Career;
@@ -102,8 +103,9 @@ public sealed record Scenario(
     public static IReadOnlyList<string> Maps => ZbdManifest.Chapters.Select(c => c.Chapter).Concat(BiomeProfile.Known).ToList();
 
     /// <summary>Reads a scenario file. A <c>format</c> other than 1 is the one reason given; otherwise every
-    /// fault is named by its path. A key starting with <c>_</c> is prose and skipped; any other unknown key is a fault.</summary>
-    public static ScenarioRead Read(string json)
+    /// fault is named by its path. A key starting with <c>_</c> is prose and skipped; any other unknown key is a fault.
+    /// A plane is a stock plane's name or the id of a plane mod in <paramref name="mods"/>, which flies for a militia as its parent does.</summary>
+    public static ScenarioRead Read(string json, ModPlanes? mods = null)
     {
         JsonDocument doc;
         try
@@ -133,7 +135,7 @@ public sealed record Scenario(
                 return Refused(f > Format ? $"format {f} is newer than this build" : $"format {f} is unknown");
             }
 
-            var r = new Reader();
+            var r = new Reader(mods);
             var s = r.Scenario(root);
             return r.Reasons.Count == 0 ? new ScenarioRead(s, Array.Empty<string>()) : new ScenarioRead(null, r.Reasons);
         }
@@ -231,7 +233,7 @@ public sealed record Scenario(
     }
 
     // One pass over a file's root, collecting every fault by its path; what it returns is meaningless once a fault is in.
-    private sealed class Reader
+    private sealed class Reader(ModPlanes? mods)
     {
         public List<string> Reasons { get; } = new();
 
@@ -324,9 +326,17 @@ public sealed record Scenario(
 
         private static string Cut(string value) => value.Length <= 40 ? value : value[..40] + "...";
 
+        private static string Unknown(string plane) => $"unknown plane {Quote(plane)}, no stock plane or installed plane mod";
+
         private static string Kind(JsonValueKind kind) => kind.ToString().ToLowerInvariant();
 
         private void Fault(string path, string what) => Reasons.Add($"{path}: {what}");
+
+        // The Instant Action name a plane flies as: its own for a stock plane, its parent's for a loaded plane mod, else null.
+        private string? StockName(string plane) =>
+            Mech3.InstantAction.Airframes.Any(a => a.Name == plane) ? plane
+            : mods?.Find(plane) is { } mod ? Mech3.InstantAction.Airframes.FirstOrDefault(a => string.Equals(a.Node, mod.KindOf, StringComparison.OrdinalIgnoreCase)).Name
+            : null;
 
         private void Keys(JsonElement o, string parent, params string[] allowed)
         {
@@ -475,9 +485,9 @@ public sealed record Scenario(
         private string? PlaneOrNull(JsonElement o, string key, string parent)
         {
             string? plane = Text(o, key, parent, 40, required: false, line: true);
-            if (plane != null && !Mech3.InstantAction.Airframes.Any(a => a.Name == plane))
+            if (plane != null && StockName(plane) == null)
             {
-                Fault(Path(parent, key), $"unknown plane {Quote(plane)}");
+                Fault(Path(parent, key), Unknown(plane));
             }
 
             return plane;
@@ -490,9 +500,9 @@ public sealed record Scenario(
                 return null;
             }
 
-            if (e.ValueKind != JsonValueKind.String || !Mech3.InstantAction.Airframes.Any(a => a.Name == e.GetString()))
+            if (e.ValueKind != JsonValueKind.String || StockName(e.GetString()!) == null)
             {
-                Fault(path, e.ValueKind == JsonValueKind.String ? $"unknown plane {Quote(e.GetString()!)}" : "a plane or null expected");
+                Fault(path, e.ValueKind == JsonValueKind.String ? Unknown(e.GetString()!) : "a plane or null expected");
                 return null;
             }
 
@@ -525,10 +535,11 @@ public sealed record Scenario(
 
             Keys(e, path, "plane", "count", "militia", "wave", "skill", "stats", "ace");
             string plane = Text(e, "plane", path, 40, required: true, line: true) ?? string.Empty;
-            bool known = Mech3.InstantAction.Airframes.Any(a => a.Name == plane);
+            string? stock = StockName(plane);
+            bool known = stock != null;
             if (plane.Length > 0 && !known)
             {
-                Fault(Path(path, "plane"), $"unknown plane {Quote(plane)}");
+                Fault(Path(path, "plane"), Unknown(plane));
             }
 
             string? militia = Text(e, "militia", path, 40, required: false, line: true);
@@ -539,7 +550,7 @@ public sealed record Scenario(
                 {
                     Fault(Path(path, "militia"), $"unknown militia {Quote(militia)}");
                 }
-                else if (known && !row.Aircraft.Contains(plane))
+                else if (known && !row.Aircraft.Contains(stock))
                 {
                     Fault(Path(path, "plane"), $"{militia} flies no {Quote(plane)}");
                 }

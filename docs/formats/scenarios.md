@@ -10,7 +10,7 @@ checks every field and refuses a file with a reason per fault.
 - [Conceptual model](#conceptual-model)
 - [Reference](#reference): [the file](#the-file), [top level](#top-level), [`world`](#world),
   [`gang`](#gang), [`markers`](#markers), [`enemies` and `allies`](#enemies-and-allies),
-  [a flight](#a-flight), [a zeppelin](#a-zeppelin)
+  [a flight](#a-flight), [a zeppelin](#a-zeppelin), [where scenarios are found](#where-scenarios-are-found)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases)
 - [Evidence & limits](#evidence--limits)
 
@@ -131,6 +131,25 @@ A flight gives exactly one of `skill` and `stats`.
 | `type` | `cargo`, `passenger` or `military`. Absent, none named. |
 | `at` | Where it starts, `{ "x", "z" }` as a marker's position. Absent, the generator places it. |
 
+### Where scenarios are found
+
+- **Shipped**: `CSVM/data/scenarios/<id>.json`, read as `res://data/scenarios` and exported in the
+  pck through the preset's `data/*.json` filter. They are game data and read-only; the editor
+  duplicates one to change it.
+- **The player's**: `<dataRoot>/Mods/Scenarios` (the mods folder follows `--mods=`), one subfolder
+  or `.zip` each, its id the folder or zip name. It holds `scenario.json` at its top, or a zip under
+  its one top folder, as a plane mod holds `plane.json` ([mod-planes.md](mod-planes.md)). Other
+  files in it are ignored. A `--det` or `--run-tests` run reads no player scenarios unless `--mods=`
+  names a folder.
+- A file over 256 KiB is refused before it is read. A plane may be a plane mod's id where that mod
+  is installed and loaded; a militia flies it if it flies the mod's parent. A scenario naming a
+  plane mod the player lacks is refused (`unknown plane "<id>", no stock plane or installed plane
+  mod`).
+- A player id a shipped scenario or an earlier player one holds, matched without case, is
+  skipped. Every skipped file is logged with its reason and listed for a menu to show.
+- **Content hash**: SHA-256 of `scenario.json`'s bytes, lower-case hex, so a folder and a zip of
+  the same file hash alike.
+
 ## Reader rules and edge cases
 
 - **`format` first.** A `format` other than 1 is the one reason given, `format 2 is newer than
@@ -157,4 +176,4 @@ generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. 
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
 the job and the map give them. Target ids for `target` and `asset` markers, spawn headings and
 heights are not in `format: 1` yet. The 19 Instant Action presets convert to scenarios at load
-(`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`.
+(`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`, discovery `ScenarioLibrary.cs` beside it.
