@@ -4647,10 +4647,22 @@ internal static class GraphicsSwitchSuites
             RestartSession = () => { },
         });
         pane.AddChild(session);
-        var rig = new Rig(pane, session, sun, env, session.StartSession());
-        if (rig.Built)
-            Step(rig);
-        return rig;
+        // Restore the ambient: the session reseeds the master stream, which a later suite in the
+        // shard would otherwise draw from. Close restores it; a throw before the caller holds the
+        // rig restores it here.
+        var ambient = NetCombatSuites.Ambient.Save();
+        try
+        {
+            var rig = new Rig(pane, session, sun, env, session.StartSession(), ambient);
+            if (rig.Built)
+                Step(rig);
+            return rig;
+        }
+        catch
+        {
+            ambient.Restore();
+            throw;
+        }
     }
 
     // What one session reads as, each field a sorted, printable census so a mismatch names itself.
@@ -5007,12 +5019,13 @@ internal static class GraphicsSwitchSuites
     private sealed record TreeGround(int Pixels, float Ratio, float UnlitRatio);
 
     private sealed record Rig(SubViewport Pane, GameSession Session, DirectionalLight3D Sun,
-        Godot.Environment Env, bool Built)
+        Godot.Environment Env, bool Built, NetCombatSuites.Ambient Was)
     {
         public void Close()
         {
             Session.Free();
             Pane.Free();
+            Was.Restore();
             // Open's Enhanced apply set the process-wide SSR trace size; later suites must not inherit it.
             RenderingServer.EnvironmentSetSsrHalfSize(EnhancedLook.SsrHalfSizeDefault);
         }

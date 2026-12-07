@@ -348,7 +348,7 @@ internal static class CourseHudSuites
     // the target HUD drawn, and the wrong-side cross from the side.
     private static void Montage(TestContext ctx)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         string? savedShots = StuntCapture.DirectoryOverride;
         StuntCapture.DirectoryOverride = Path.Combine(ctx.ScratchDir, "course-hud");
         var spec = SessionSpec.Parse(new[] { $"--course={Chapter}/{Sample}", "--det", "--view=chase", "--mute", "--no-pads" });
@@ -516,7 +516,7 @@ internal static class CourseHudSuites
 
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
             StuntCapture.DirectoryOverride = savedShots;
         }
     }

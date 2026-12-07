@@ -1850,9 +1850,9 @@ internal static class NetCombatSuites
         }
     }
 
-    // The process-global state several sessions in one process share. Saved before the first is
-    // opened and put back after the last is freed. This suite cannot then shift the streams, or
-    // the ambient clock, of every suite after it in the shard.
+    // The process-global state a GameSession reseeds or replaces. A suite that builds a session
+    // saves it first and restores it after the last session is freed. Later suites in the shard
+    // then keep their own streams and clock.
     internal readonly record struct Ambient(ulong Master, bool Pinned, GameClock? Clock, StartupProfile? Profile)
     {
         public static Ambient Save() =>

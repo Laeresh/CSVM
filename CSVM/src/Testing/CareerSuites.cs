@@ -3754,7 +3754,7 @@ internal static class CareerSuites
     // skipped, then the flight runs until the ending or 60 s.
     private static SortieEnding? FlyLegends(TestContext ctx, CareerSortieSpec seats, int seq, Action<GameSession, FlightController> fly)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         var captainSeat = seats.Seats![0];
         var spec = SessionSpec.FromLegends(SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" }), seq, seats,
             new[] { StockAirframes.Node(captainSeat.Build.Airframe) }, new[] { captainSeat.Fit }, new[] { captainSeat.Build });
@@ -3808,14 +3808,14 @@ internal static class CareerSuites
         {
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
         }
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
         Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii, bool wayOut = false, string? stage = null)
     {
-        var savedClock = GameClock.Current;
+        var ambient = NetCombatSuites.Ambient.Save();
         var args = new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" };
         var spec = SessionSpec.Parse(stage == null ? args : args.Append($"--stage={stage}").ToArray());
         spec = seat?.Invoke(spec) ?? spec;
@@ -3898,7 +3898,7 @@ internal static class CareerSuites
         {
             session.Free();
             pane.Free();
-            GameClock.Current = savedClock;
+            ambient.Restore();
         }
     }
 
