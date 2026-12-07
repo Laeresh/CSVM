@@ -194,13 +194,15 @@ public sealed class CareerDirector
             if (ClientHull != null)
             {
                 // B14: an escort's client flies its record's net; a client defence's holds.
-                hulls.Add(Placed(ClientHull, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
+                hulls.Add(Placed(ClientHull with { Position = Mission.Client?.Position ?? ClientHull.Position }, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
             }
 
             if (EnemyHull != null)
             {
-                // B15: a hunt's navy hull holds where the generator put it, off the mooring.
-                hulls.Add(Placed(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
+                // B15: a hunt's navy hull holds where the generator put it, off the mooring. A flown hull with no route starts at the spec's
+                // position, its record's unless a scenario's `at` moved it (ScenarioMission), as does a client's.
+                hulls.Add(Placed(EnemyHull with { Position = Mission.EnemyZeppelin?.Position ?? EnemyHull.Position }, InstantActionRuntime.EnemyTeam,
+                    Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
             return hulls;

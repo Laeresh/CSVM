@@ -270,8 +270,40 @@ public class ScenarioMissionTests
         Assert.False(CareerSorties.StageDue(smuggling, 0, Downs(2, 0), default, 1f, 0, 0));
     }
 
+    [Fact]
+    public void ItsZeppelinsAndAllies_FlyOnTheCareersHullsAndSupport_AndTheBriefingShowsItsWords()
+    {
+        // An assault's hull starts at its `at`, and the generated sortie moves with it; the allies fly as the gang's support, costing nothing.
+        var contract = new Contract(1, JobType.ZeppelinAssault, EmployerKind.Militia, 3, 1000, 0, 5, 42, "C3");
+        var scenario = new Scenario("Sky Hook", "C3", null, JobType.ZeppelinAssault, "Line one.\n\nLine two.", ScenarioPlacement.Generated, null, Array.Empty<string?>(),
+            Array.Empty<ScenarioMarker>(), Array.Empty<ScenarioFlight>(), ReserveTrigger.HalfFirstWaveDown, null, new ScenarioZeppelin(null, (2500, 1500)),
+            new[] { new ScenarioFlight("Fury", 2, "British", 1, SkillTier.Veteran, null) }, new ScenarioZeppelin(null, null), null);
+        var plain = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes)!;
+        var spec = MissionGenerator.Generate(contract, Catalogue(), 1, Tunes, scenario: scenario)!;
+        var move = new Vector3(2000f, 0f, 2000f);
+        Assert.Equal(new Vector3(2500f, 300f, 1500f), spec.EnemyZeppelin!.Value.Position);
+        Assert.True((plain.Centre + move).IsEqualApprox(spec.Centre));
+        Assert.All(plain.Enemies.Zip(spec.Enemies), p => Assert.True((p.First.Position + move).IsEqualApprox(p.Second.Position)));
+        Assert.Equal(plain.Spent, spec.Spent);
+        Assert.Equal(2, spec.ThirdParties.Count);
+        Assert.All(spec.ThirdParties, f => Assert.Equal((Flight.Weapons.AimAssist.PlayerTeam, EnemyWave.Third, ThirdParty.Support, "British", 0f, false),
+            (f.Team, f.Wave, f.Party, f.Livery, f.Arrives, f.Ace)));
+
+        // The assault's hull is also the client's, so no allied zeppelin flies. On a patrol with the gang's Pandora moored apart it is
+        // the client's hull, held at its `at`.
+        Assert.Null(spec.Client);
+        var pandora = new ZeppelinSite(new Vector3(-4000f, 200f, 0f), 0f, "HomeNet", SiteCatalogue.PandoraNode, "IA1", null);
+        var patrol = MissionGenerator.Generate(contract with { Job = JobType.Patrol }, Catalogue(pandora), 1, Tunes,
+            scenario: scenario with { Job = JobType.Patrol, EnemyZeppelin = null, AllyZeppelin = new ScenarioZeppelin(null, (100, 200)) })!;
+        Assert.Equal(new Vector3(100f, 300f, 200f), patrol.Client!.Value.Position);
+
+        // The briefing names the scenario and gives its author's lines after the title.
+        Assert.Equal(new[] { "Sky Hook", "Line one.", "Line two." }, CareerBriefing.Lines(spec).Skip(1).Take(3));
+        Assert.DoesNotContain("Sky Hook", CareerBriefing.Lines(plain));
+    }
+
     // UniqueContractsTests' catalogue: three fixed nets on a 500 m grid at 400 m altitude, and the hull every world's IA1 arms.
-    internal static SiteCatalogue Catalogue()
+    internal static SiteCatalogue Catalogue(params ZeppelinSite[] more)
     {
         var nets = Enumerable.Range(0, 3).Select(n => new AiNet
         {
@@ -281,7 +313,7 @@ public class ScenarioMissionTests
             Edges = Enumerable.Range(0, 5).Select(i => (i, i + 1)).ToList(),
         });
         var hull = new ZeppelinSite(new Vector3(500f, 300f, -500f), 90f, "HullNet", SiteCatalogue.ClientFallbackNode, "IA1", null);
-        return SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { hull });
+        return SiteCatalogue.Build(nets, new SpawnPoint[0], more.Prepend(hull).ToArray());
     }
 
     // UniqueContracts.Fly as it read the preset before B11, kept to prove the scenario path flies every preset the same.

@@ -27,7 +27,7 @@ public readonly record struct PlacedTarget(string Prefab, Vector3 Position, floa
 public sealed record PlacementResult(IReadOnlyList<PlacedTarget> Placed, IReadOnlyList<TargetPlacement> Dropped)
 {
     /// <summary>Whether every target that is not flak was dropped, which leaves a strike nothing to
-    /// strike; the caller then rejects the spec.</summary>
+    /// strike (<see cref="GroundPlacer.Place"/> then tries its fallback ground).</summary>
     public bool NoTargets => !Placed.Any(p => p.Prefab != MissionGenerator.FlakPrefab);
 }
 
@@ -42,31 +42,24 @@ public static class GroundPlacer
     /// <summary>Points sampled around a footprint's edge, and bearings tried on each search ring.</summary>
     public const int RingPoints = 8;
 
-    /// <summary>Places every target of <paramref name="spec"/> in order, targets before flak.</summary>
-    public static PlacementResult Place(MissionSpec spec, IGroundProbe ground, CareerTunes? tunes = null)
+    /// <summary>Places every target of <paramref name="spec"/> in order, targets before flak. When every target that is not flak
+    /// drops (<see cref="PlacementResult.NoTargets"/>), each is tried again from the nearest <paramref name="fallback"/> point.
+    /// Those are the ground the generator stands its own targets on, so a scenario's targets set in the sea still stand.</summary>
+    public static PlacementResult Place(MissionSpec spec, IGroundProbe ground, CareerTunes? tunes = null, IReadOnlyList<GroundCandidate>? fallback = null)
     {
-        tunes ??= CareerTunes.Default;
-        var dice = CareerDice.For(spec.Seed, "placement");
-        var placed = new List<PlacedTarget>();
-        var dropped = new List<TargetPlacement>();
-        int index = 0;
-        foreach (var target in spec.Targets.OrderBy(t => t.Prefab == MissionGenerator.FlakPrefab))
+        var result = PlaceAll(spec, ground, tunes);
+        if (!result.NoTargets || fallback is not { Count: > 0 } || spec.Targets.All(t => t.Prefab == MissionGenerator.FlakPrefab))
         {
-            float footprint = Footprint(target.Prefab, tunes);
-            if (FindSpot(target.X, target.Z, footprint, ground, placed, tunes) is { } spot)
-            {
-                float yaw = (float)(dice.Unit(index) * 360.0);
-                placed.Add(new PlacedTarget(target.Prefab, spot, yaw, target.Value, target.Site));
-            }
-            else
-            {
-                dropped.Add(target);
-            }
-
-            index++;
+            return result;
         }
 
-        return new PlacementResult(placed, dropped);
+        TargetPlacement Nearest(TargetPlacement t)
+        {
+            var c = fallback.MinBy(g => ((g.X - t.X) * (g.X - t.X)) + ((g.Z - t.Z) * (g.Z - t.Z)));
+            return t with { X = c.X, Z = c.Z };
+        }
+
+        return PlaceAll(spec with { Targets = spec.Targets.Select(t => t.Prefab == MissionGenerator.FlakPrefab ? t : Nearest(t)).ToList() }, ground, tunes);
     }
 
     /// <summary>The footprint radius of <paramref name="prefab"/> in metres.</summary>
@@ -104,6 +97,32 @@ public static class GroundPlacer
         }
 
         return new Vector3(x, low, z);
+    }
+
+    private static PlacementResult PlaceAll(MissionSpec spec, IGroundProbe ground, CareerTunes? tunes)
+    {
+        tunes ??= CareerTunes.Default;
+        var dice = CareerDice.For(spec.Seed, "placement");
+        var placed = new List<PlacedTarget>();
+        var dropped = new List<TargetPlacement>();
+        int index = 0;
+        foreach (var target in spec.Targets.OrderBy(t => t.Prefab == MissionGenerator.FlakPrefab))
+        {
+            float footprint = Footprint(target.Prefab, tunes);
+            if (FindSpot(target.X, target.Z, footprint, ground, placed, tunes) is { } spot)
+            {
+                float yaw = (float)(dice.Unit(index) * 360.0);
+                placed.Add(new PlacedTarget(target.Prefab, spot, yaw, target.Value, target.Site));
+            }
+            else
+            {
+                dropped.Add(target);
+            }
+
+            index++;
+        }
+
+        return new PlacementResult(placed, dropped);
     }
 
     private static Vector3? FindSpot(float x, float z, float radius, IGroundProbe ground, List<PlacedTarget> placed, CareerTunes tunes)

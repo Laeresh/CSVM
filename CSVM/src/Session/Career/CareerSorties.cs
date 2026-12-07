@@ -217,11 +217,14 @@ public static class CareerSorties
             : null;
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground. A near sortie drops the gang
         // from the hull towards the flight's start, so the first wave is cleared of that launch too. A crossing or overland ambush is met on the way.
+        // A scenario's gang zeppelin is aloft however far, at its `at` if it gives one.
+        var gang = (scenario ?? UniqueContracts.ScenarioOf(contract))?.GangZeppelin;
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
-            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
-            ? MissionGenerator.ClearSpawns(mission, mooring.Position, MissionGenerator.HeadingTo(mooring.Position, mission.PlayerStart), CareerTunes.Default)
+            && (gang != null || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
+            && (gang?.At is { } at ? mooring.Position with { X = (float)at.X, Z = (float)at.Z } : mooring.Position) is var seat
+            ? MissionGenerator.ClearSpawns(mission, seat, MissionGenerator.HeadingTo(seat, mission.PlayerStart), CareerTunes.Default)
                 with
-            { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, CareerTunes.Default.MooringMinAltitude) } } }
+            { Zeppelin = mooring with { Position = seat with { Y = Math.Max(seat.Y, CareerTunes.Default.MooringMinAltitude) } } }
             : mission;
     }
 

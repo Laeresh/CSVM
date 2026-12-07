@@ -198,7 +198,7 @@ public static class MissionGenerator
             JobType.AirRace => null,
             JobType.Rescue => Rescue(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset }) : null;
+        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset, Scenario = scenario ?? UniqueContracts.ScenarioOf(contract) }) : null;
 
         // A placed scenario moves the start, so the flown spec's launch is the one cleared.
         MissionSpec Cleared(MissionSpec flown) => ClearSpawns(flown, flown.PlayerStart, flown.PlayerHeadingDeg, tunes);
@@ -509,7 +509,7 @@ public static class MissionGenerator
         // The ally comes in behind its friend's ground, past where the pirate hunters start.
         Party(ThirdParty.Ally, ally != null && ally != contract.TargetFaction ? tunes.AllyJoinChance : 0.0, ally, InstantActionRuntime.EnemyTeam,
             spec.Centre - (back * tunes.AllyDistance));
-        return flights.Count == 0 ? spec : spec with { ThirdParties = flights, RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
+        return flights.Count == 0 ? spec : spec with { ThirdParties = spec.ThirdParties.Concat(flights).ToList(), RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
 
         // One party on its own key: the chance first, then a hunter's security company, then its planes.
         void Party(ThirdParty kind, double chance, string? faction, int team, Vector3 from)

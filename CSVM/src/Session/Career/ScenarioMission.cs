@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
 using Godot;
@@ -19,12 +20,14 @@ public static class ScenarioMission
     /// markers move the start and the area, and <see cref="Arrive"/> then lays its waves on their legs and entries. Its enemy flights, if any, replace the
     /// generated enemies but an ace's, that too when a flight marked ace leads with its own (<see cref="MissionSpec.Ace"/>). Wave 1 rings the centre (or
     /// the enemy hull); each later wave is a reserve stage joining on the trigger counted from the wave before. A patrol's every wave is a primary after its
-    /// waypoints, an exhibition's first; every other job keeps its generated objectives. A generated scenario with no flight, a preset's duel, is <paramref name="spec"/> itself.</summary>
+    /// waypoints, an exhibition's first; every other job keeps its generated objectives. Its zeppelins and allies take the career's hulls and support flight
+    /// (<see cref="Hulls"/>, <see cref="Allied"/>); a generated scenario with no flight, a preset's duel, is <paramref name="spec"/> itself.</summary>
     public static MissionSpec Fly(MissionSpec spec, Scenario scenario, CareerTunes tunes, SiteCatalogue? catalogue = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(tunes);
+        spec = Hulls(spec, scenario, catalogue);
         bool here = scenario.Placement == ScenarioPlacement.Here;
         if (here)
         {
@@ -33,7 +36,7 @@ public static class ScenarioMission
 
         if (scenario.Enemies.Count == 0)
         {
-            return here ? Arrive(spec, scenario, tunes, catalogue) : spec;
+            return Allied(here ? Arrive(spec, scenario, tunes, catalogue) : spec, scenario, tunes);
         }
 
         var hub = spec.EnemyZeppelin?.Position ?? spec.Centre;
@@ -70,7 +73,7 @@ public static class ScenarioMission
             ReserveDelaySeconds = scenario.DelaySeconds ?? spec.ReserveDelaySeconds,
             Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? tunes.ZeppelinHullValue : 0),
         };
-        return here ? Arrive(flown, scenario, tunes, catalogue) : flown;
+        return Allied(here ? Arrive(flown, scenario, tunes, catalogue) : flown, scenario, tunes);
     }
 
     /// <summary><paramref name="spec"/> with the <paramref name="markers"/> its job reads (<see cref="Scenario.Reads"/>) placing it. Target and asset
@@ -187,6 +190,53 @@ public static class ScenarioMission
         }
 
         return spec with { Enemies = enemies };
+    }
+
+    // The scenario's zeppelins on the career's own hulls. An enemy hull starts at its `at`. The allied zeppelin is the client's hull, at its `at`
+    // if given. That is a client defence's or an escort's own, else the catalogue's held on the gang's team if no other hull is it.
+    // Where the hull is the sortie's centre (an assault's, a raid's, a client's), the generated sortie moves with it, as it does with placed targets.
+    private static MissionSpec Hulls(MissionSpec spec, Scenario scenario, SiteCatalogue? catalogue)
+    {
+        if (scenario.EnemyZeppelin?.At is { } at && spec.EnemyZeppelin is { } hull)
+        {
+            var by = Offset(hull, at);
+            spec = Shifted(spec, by) with { EnemyZeppelin = hull with { Position = hull.Position + by } };
+        }
+
+        bool Other(ZeppelinSite c) => !Same(c, spec.EnemyZeppelin) && !Same(c, catalogue?.Mooring);
+        if (scenario.AllyZeppelin is { } ally && (spec.Client ?? (catalogue?.Client is { } c && Other(c) ? c : null)) is { } client)
+        {
+            var by = ally.At is { } to ? Offset(client, to) : Vector3.Zero;
+            spec = (spec.Client != null ? Shifted(spec, by) : spec) with { Client = client with { Position = client.Position + by } };
+        }
+
+        return spec;
+
+        static Vector3 Offset(ZeppelinSite z, (double X, double Z) to) => new((float)to.X - z.Position.X, 0f, (float)to.Z - z.Position.Z);
+        static bool Same(ZeppelinSite z, ZeppelinSite? other) => string.Equals(z.Node, other?.Node, StringComparison.OrdinalIgnoreCase);
+        static MissionSpec Shifted(MissionSpec s, Vector3 by) => s with
+        {
+            Centre = s.Centre + by,
+            PlayerStart = s.PlayerStart + by,
+            Enemies = s.Enemies.Select(e => e with { Position = e.Position + by }).ToList(),
+        };
+    }
+
+    // The scenario's allied flights, flown as the employer's support is (MissionGenerator.WithThirdParties). They fly on the gang's team from the
+    // start, abreast 300 m behind the flight's start and nosed its way. Like every third party they cost the opposition nothing.
+    private static MissionSpec Allied(MissionSpec spec, Scenario scenario, CareerTunes tunes)
+    {
+        if (scenario.Allies.Count == 0)
+        {
+            return spec;
+        }
+
+        var back = Flat(spec.PlayerStart - spec.Centre).Normalized();
+        var across = new Vector3(-back.Z, 0f, back.X);
+        var planes = Flights(scenario with { Enemies = scenario.Allies }, tunes).ToList();
+        var allies = planes.Select((f, i) => new EnemyFlight(f.Airframe, f.Skill, spec.PlayerStart + (back * 300f) + (across * (200f * (i - ((planes.Count - 1) / 2f)))),
+            spec.PlayerHeadingDeg, null, EnemyWave.Third, f.Value, Team: AimAssist.PlayerTeam, Faction: f.Faction, Livery: f.Militia, Party: ThirdParty.Support, Stats: f.Stats));
+        return spec with { ThirdParties = spec.ThirdParties.Concat(allies).ToList() };
     }
 
     // The flying height over (x, z): the nearest ground candidate's route height, floored at MinStartAltitude; null with no candidate.

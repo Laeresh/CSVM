@@ -73,6 +73,9 @@ public class ScenarioTests
         ("job: text expected, number found", o => o["job"] = 3),
         ("gang.wingmanSeats: a duel has no wingmen", o => o["job"] = "Duel"),
         ("allies: a duel has no allies", o => o["job"] = "Duel"),
+        ("gangZeppelin: a duel has no zeppelin", o => o["job"] = "Duel"),
+        ("allies.flights[0].wave: allies fly from the start, wave 1", o => o["allies"]!["flights"]![0]!["wave"] = 2),
+        ("allies.flights[0].ace: an allied flight has no ace", o => o["allies"]!["flights"]![0]!["ace"] = true),
 
         // B15: target ids, headings, heights and entry waves, and the marker kinds each job reads.
         ("markers[1].id: unknown target id \"hangar\"", o => Marker(o, 1)["id"] = "hangar"),

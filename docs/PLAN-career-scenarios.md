@@ -377,6 +377,22 @@ patrol; a scenario of those jobs flies raiders already at the hull until B15 rea
 
 **Verified.** <pending orchestrator run>
 
+**Builder gaps.** What the landed items left unread, each closed or refused:
+- Allied flights fly as the employer's support flight (`MissionSpec.ThirdParties`, `ThirdParty.Support`, the gang's team, from
+  the start, in their militia's paint); the loader refuses an allied wave other than 1 and an allied ace, since a third party joins
+  on a clock, not a wave trigger. The allied zeppelin is the world's client hull (a client defence's or an escort's own, else the
+  catalogue's held on the gang's team where it is neither the enemy hull nor the mooring); the gang zeppelin seats the gang's hull at
+  its `at` or the mooring however far, and null keeps the near-mooring rule; a duel's gang zeppelin is refused. A zeppelin's `type`
+  stays unread, and an enemy zeppelin on a job with no enemy hull still flies none.
+- An enemy hull's `at` places it, and where the hull is the centre the generated sortie moves with it; `CareerDirector.Hulls` starts
+  a flown hull with no route at the spec's position.
+- `PlacementResult.NoTargets` now has its caller: `GroundPlacer.Place` re-places a strike whose every target but flak dropped from
+  the nearest `SiteCatalogue.GroundCandidates`, passed by `Site.PlaceTargets`.
+- Heights: not feasible on a chapter. The build knows no chapter ground before the world stands (the catalogue's altitudes are route
+  flying heights); a generated world already lifts a placed start and entries over its ground (`GeneratedSites.Lift`).
+- The briefing gives a scenario's name and its author's lines after its first line (`MissionSpec.Scenario`). The flight check shows
+  the employer's story instead where one exists (`CareerSortiePages`), which is C21's page.
+
 ## B12 ☑ Waves 3 and 4 with their own join triggers
 
 **Goal.** A scenario's later waves join on their own trigger (the prototype offers a time delay or

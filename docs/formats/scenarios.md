@@ -72,12 +72,12 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
 | `name` | Required. 1 to 80 characters, not blank, no control character. |
 | `world` | Required, an object: [`world`](#world). |
 | `job` | Required. One of `Patrol`, `Strike`, `GroundDefence`, `Defence`, `ClientDefence`, `Escort`, `ZeppelinAssault`, `CargoRaid`, `Bounty`, `Duel`, `Recon`, `Smuggling`, `Exhibition` (the career's jobs less the air race and the rescue). |
-| `briefing` | At most 4000 characters; line breaks and tabs allowed, no other control character. Absent, empty. |
+| `briefing` | At most 4000 characters; line breaks and tabs allowed, no other control character. Absent, empty. The career's briefing gives the `name`, then each non-blank line of it, after its first line. |
 | `placement` | `here` (the markers place the sortie) or `generated` (the career's generator places it). Absent, `here`. |
 | `gang` | An object: [`gang`](#gang). Absent, every seat open and no wingman seat. |
 | `markers` | A list of at most 64 markers: [`markers`](#markers). Absent, none. |
 | `enemies`, `allies` | Objects: [`enemies` and `allies`](#enemies-and-allies). Absent, no flight. |
-| `gangZeppelin` | The gang's own zeppelin in the air, [a zeppelin](#a-zeppelin), or `null` for none. |
+| `gangZeppelin` | The gang's own zeppelin in the air, [a zeppelin](#a-zeppelin): the career seats the gang's hull at its `at`, or at the world's mooring, however far the sortie lies. `null` leaves it to the career, which brings the hull only to a sortie near its mooring. A `Duel` has none. |
 
 ### `world`
 
@@ -121,7 +121,7 @@ marker is read only with `placement` `here`; the career's generator places whate
 |---|---|
 | `id` | The ground target's id, one of `SiteCatalogue.TargetIds`: `supply_dump`, `flak_battery`. Absent, `supply_dump`. A strike's placed targets need one that is not `flak_battery`. |
 | `heading` | The compass heading flown from the start, a whole number from 0 to 359: 0 is north (-z), 90 east (+x), as the cockpit compass reads. Absent, nosed at the area's centre. |
-| `height` | The altitude in metres over the world's zero, a whole number from 50 to 5000. Absent, the flying height of the nearest route point the career knows on that world. |
+| `height` | The altitude in metres over the world's zero, a whole number from 50 to 5000. Absent, the flying height of the nearest route point the career knows on that world. A generated world lifts it to clear its ground; a chapter's world flies it as written, so a low height under a hill puts the plane in the hill. |
 | `wave` | The enemy wave the entry brings in, 1 to 4, a wave some enemy flight flies (1 or 2 with no flight). Absent, 1. |
 
 A marker kind the job does not read, a second `start` or `drop`, and a second `entry` for one wave
@@ -134,15 +134,16 @@ start, the enemies, a recon's nets and flak) moves with it. An entry's wave stan
 its line to the centre, 200 m apart; a raid's first wave is still held out for the gang's head
 start. A target or asset on ground that cannot hold a building (water, a slope, the original's
 nodes) is moved by the career's ground placer to the nearest spot that can, within 1000 m, and
-dropped with a log line where there is none. The loader cannot check the ground: the world is not
-built when a scenario loads.
+dropped with a log line where there is none. When every target that is not flak would drop, each
+is placed again from the nearest ground the career's generator stands its own targets on. The
+loader cannot check the ground: the world is not built when a scenario loads.
 
 ### `enemies` and `allies`
 
 | Key | Rule |
 |---|---|
 | `flights` | A list of at most 16 flights: [a flight](#a-flight). |
-| `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. |
+| `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. The enemy's is the hull of a `ZeppelinAssault` or a `CargoRaid`. The allied one is the world's client hull: a `ClientDefence`'s or an `Escort`'s own, else held on the gang's side where that hull is neither the enemy's nor the gang's. |
 | `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Each later wave joins on it counted from the wave before: the delay from that wave's join, half of that wave down, or a target or alert after its join, and on every trigger that wave all down. |
 | `delaySeconds` | `enemies` only. Required with `TimeElapsed` and refused with any other trigger: a whole number of seconds from 0 to 3600. |
 
@@ -160,12 +161,16 @@ built when a scenario loads.
 
 A flight gives exactly one of `skill` and `stats`.
 
+An allied flight flies as the career's support flight does, on the gang's side from the start,
+abreast behind the flight's start. It takes `wave` 1 and no `ace`; any other wave or an ace is
+refused by name. It costs the opposition nothing and does not lower the threat.
+
 ### A zeppelin
 
 | Key | Rule |
 |---|---|
 | `type` | `cargo`, `passenger` or `military`. Absent, none named. |
-| `at` | Where it starts, `{ "x", "z" }` as a marker's position. Absent, the generator places it. |
+| `at` | Where it starts, `{ "x", "z" }` as a marker's position, at the hull's own height. Absent, the generator places it. Where the hull is the sortie's centre (an assault's or a cargo raid's enemy hull, a client defence's or an escort's client), the generated sortie moves with it. |
 
 ### Where scenarios are found
 
@@ -217,6 +222,6 @@ generated biomes' profiles, and `Mech3.InstantAction`'s airframes and militias. 
 derived keys (`world.chapter`, `world.biome`, `tasking`, `objectives`) are not part of the file;
 the job and the map give them. The prototype's eight target types were placeholders; a marker's
 `id` names one of the career's own ground targets instead, and its `site` number is not in the
-format (every placed target is the strike's one site). Zeppelins' `at` positions are not read by
-the builder yet. The 19 Instant Action presets convert to scenarios at load
+format (every placed target is the strike's one site). A zeppelin's `type` is not read: the hull
+is the world's own. The 19 Instant Action presets convert to scenarios at load
 (`UniqueContracts.ScenarioOf`) and each reads back the same; no preset ships as a file. The reader is `CSVM/src/Session/Career/Scenario.cs`, discovery `ScenarioLibrary.cs` beside it.

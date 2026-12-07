@@ -125,6 +125,12 @@ public static class CareerBriefing
             }
         }
 
+        // An authored scenario's name, then its author's briefing a line each, as written.
+        if (spec.Scenario is { } scenario)
+        {
+            lines.InsertRange(1, scenario.Briefing.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Prepend(scenario.Name));
+        }
+
         lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));
         return lines;
     }

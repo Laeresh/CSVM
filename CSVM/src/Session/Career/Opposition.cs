@@ -105,6 +105,9 @@ internal sealed class Opposition
 
     /// <summary>Whether the studio's camera plane still flies (B16); false on a sortie without one.</summary>
     internal bool CameraFlying => _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft));
+    /// <summary>The sites the sortie was generated over.</summary>
+    internal SiteCatalogue Catalogue => _catalogue;
+
     /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
     internal IReadOnlyList<AiNet> Nets => _catalogue.Routes.Select(NetOf).ToList();
 
@@ -157,10 +160,10 @@ internal sealed class Opposition
             SpawnEnemy(inputs, flight, flight.Livery is { } wave ? liveries[wave] : livery);
         }
 
-        // B11: each third party in its own faction's livery, shipped skins for none.
+        // B11: each third party in its own faction's livery, shipped skins for none; a scenario's allied flight in its militia's.
         foreach (var flight in _director.Mission.ThirdParties)
         {
-            string? own = Factions.Shipped.Of(flight.Faction)?.Livery;
+            string? own = flight.Livery ?? Factions.Shipped.Of(flight.Faction)?.Livery;
             if (own != null && !liveries.ContainsKey(own))
             {
                 liveries[own] = MilitiaScheme(inputs, own);

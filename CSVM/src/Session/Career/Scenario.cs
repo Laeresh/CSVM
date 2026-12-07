@@ -347,6 +347,20 @@ public sealed record Scenario(
                 allyZeppelin = Zeppelin(al, "zeppelin", "allies");
             }
 
+            // Allies fly as the career's support flight does, from the start and with no ace (ScenarioMission).
+            for (int i = 0; i < allies.Count; i++)
+            {
+                if (allies[i].Wave != 1)
+                {
+                    Fault($"allies.flights[{i}].wave", "allies fly from the start, wave 1");
+                }
+
+                if (allies[i].Ace)
+                {
+                    Fault($"allies.flights[{i}].ace", "an allied flight has no ace");
+                }
+            }
+
             if (known)
             {
                 Markers(markers, job, enemies);
@@ -363,8 +377,14 @@ public sealed record Scenario(
                 Fault("allies", "a duel has no allies");
             }
 
+            var gangZeppelin = Zeppelin(root, "gangZeppelin", string.Empty);
+            if (job == JobType.Duel && gangZeppelin != null)
+            {
+                Fault("gangZeppelin", "a duel has no zeppelin");
+            }
+
             return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
-                enemyZeppelin, allies, allyZeppelin, Zeppelin(root, "gangZeppelin", string.Empty));
+                enemyZeppelin, allies, allyZeppelin, gangZeppelin);
         }
 
         private static string Path(string parent, string key) => parent.Length == 0 ? key : $"{parent}.{key}";

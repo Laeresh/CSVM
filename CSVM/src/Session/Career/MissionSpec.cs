@@ -250,6 +250,9 @@ public sealed record MissionSpec
     /// <summary>A unique contract's Instant Action preset (<see cref="Contract.Preset"/>), which the briefing names; null otherwise.</summary>
     public int? Preset { get; init; }
 
+    /// <summary>The authored scenario the sortie flies (<see cref="ScenarioMission"/>), whose name and briefing the briefing shows; null for a preset and a generated contract.</summary>
+    public Scenario? Scenario { get; init; }
+
     /// <summary>A base defence met on the way with no zeppelin, <see cref="DefenceKind.Crossing"/> (C21) or
     /// <see cref="DefenceKind.Overland"/> (C22); null on every other sortie. The briefing reads it.</summary>
     public DefenceKind? OnTheWay { get; init; }
