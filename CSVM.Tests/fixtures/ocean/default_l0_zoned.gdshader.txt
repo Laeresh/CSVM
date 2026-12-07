@@ -245,32 +245,33 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
         float speed = mix((e2.z - e0.z) / max(e2.w - e0.w, 1e-3), (e3.z - e1.z) / max(e3.w - e1.w, 1e-3), at_t);
         float x = s + half_size.x;
         float life = 1.0 - clamp(age / 40.0, 0.0, 1.0);
-        float gain = smoothstep(0.5, 1.5, speed)
-            * min(speed / 8.0, 1.0) * life * life;
+        float drive = smoothstep(0.5, 1.5, speed)
+            * min(speed / 8.0, 1.0);
+        float gain = drive * life * life;
         if (gain <= 0.0 || x <= 0.0) {
             continue;
         }
         float hull = max(2.0 * half_size.x, 10.0);
         float scale = sqrt(hull / 250.0);
-        // The field that breaks the crests into groups, fixed on the water: x scales a crest's height,
-        // y shifts its phase. Its cells scale with the hull, so a small hull's V breaks up as well.
+        // The field that varies the crests' height in groups, fixed on the water. Its cells scale with the
+        // hull, so a small hull's V varies as well.
         float group_cell = max(40.0 * scale, 15.0);
         vec2 grp = 0.65 * sea_noise(p / group_cell + vec2(23.0, -41.0))
             + 0.35 * sea_noise(p * 2.7 / group_cell + vec2(-5.0, 19.0));
-        float calm = exp(-age / 20.0);
-        float height = 4.0 * min(sqrt(scale), 1.0) * gain * max(1.0 + 0.9 * grp.x, 0.0);
+        float calm = exp(-age / 60.0);
+        // The waves hold their height along the track and fade out over its last stretch only.
+        float height = 1.5 * min(sqrt(scale), 1.0) * drive * smoothstep(0.0, 0.3, life) * max(1.0 + 0.4 * grp.x, 0.0);
         // A finer field breaks each crest into separate lengths along its line.
         vec2 jit = sea_noise(p / max(40.0 * scale, 12.0) + vec2(-37.0, 11.0));
-        float shift = 2.5 * grp.y;
-        float unbroken = smoothstep(-0.4, 0.4, jit.y + 0.05);
+        float unbroken = smoothstep(-0.4, 0.4, jit.y + 0.3);
         float ay = abs(side);
         float sy = side < 0.0 ? -1.0 : 1.0;
         // Kelvin's transverse and diverging directions here, as tan(theta): the roots t of
         // tan(alpha) = t / (1 + 2 t^2). Alpha is the point's angle off the track, real under 19.47 degrees.
         float ta = ay / x;
         float disc = 1.0 - 8.0 * ta * ta;
-        float edge = smoothstep(0.0, 0.2, disc);
-        float k0 = 9.81 / (max(speed * speed, 0.25) * 0.7 * sqrt(scale));
+        float edge = smoothstep(0.0, 0.06, disc);
+        float k0 = 9.81 / (max(speed * speed, 0.25) * 0.35);
         // Foam along the cusp lines, the V's arms, where both families meet. It does not follow the crests,
         // which would lay it in an evenly spaced row; the trail's noise breaks it up instead.
         float arm = 1.0 - smoothstep(0.0, 0.35, abs(disc));
@@ -281,43 +282,34 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint) {
             float sq = sqrt(max(disc, 0.0));
             float tt = 2.0 * ta / (1.0 + sq);
             float td = (1.0 + sq) / max(4.0 * ta, 1e-3);
-            float cusp = 1.0 + 1.5 * (1.0 - smoothstep(0.0, 0.4, disc));
             vec2 tans = vec2(tt, td);
-            vec2 shares = vec2(0.3 * calm, 0.8 * cusp * sqrt(calm));
-            // The waves die away over a few of their lengths behind the bow, the transverse ones sooner.
-            float wave0 = 6.2831853 / k0;
-            vec2 reaches = 4.0 * wave0 * vec2(0.6, 1.0);
-            // The warp moves the crests along the track, in metres of the main wavelength.
-            vec2 wq = p / (1.6 * wave0);
-            float warp = 0.45 * wave0 * (0.7 * sea_noise(wq + vec2(17.0, 5.0)).x + 0.3 * sea_noise(wq * 2.3 + vec2(-29.0, 43.0)).y);
-            float xw = x + warp;
-            vec3 spread_k = vec3(1.0, 1.37, 0.71);
-            vec3 spread_share = vec3(0.55, 0.3, 0.35);
-            vec3 spread_reach = vec3(1.0, 0.6, 1.5);
-            vec3 spread_phase = vec3(0.0, 2.3, 4.1);
+            // The hull's Froude number sets the angle the diverging crests stand tallest at. A slow ship's is
+            // the cusp; a fast small hull's narrows as 1 / Fr (Darmon et al. 2014).
+            float froude = speed / sqrt(9.81 * hull);
+            float peak = 0.31 * min(1.0, 0.5 / max(froude, 1e-3));
+            float off = (atan(ta) - peak) / peak;
+            float arm_w = exp(-pow(off / (off < 0.0 ? 0.45 : 0.25), 2.0));
+            float fade_x = inversesqrt(1.0 + x / (1.0 * hull)) * calm;
+            vec2 shares = vec2(0.35 * (1.0 - smoothstep(0.4, 0.8, froude)),
+                1.0 * arm_w) * fade_x;
             for (int f = 0; f < 2; f++) {
                 float tn = tans[f];
                 float sec2 = 1.0 + tn * tn;
                 float sec = sqrt(sec2);
-                // The diverging waves shorten toward the track and fade out toward its middle, which
-                // then carries the transverse waves alone, not a fine grain.
-                float fam = f == 0 ? 1.0 : 1.0 - smoothstep(1.5, 6.0, sec2);
-                if (fam <= 0.0) {
+                float kn = k0 * sec2;
+                float wave = 6.2831853 / kn;
+                float keep = smoothstep(fade.x, fade.y, wave);
+                if (keep * shares[f] <= 0.0) {
                     continue;
                 }
-                for (int c = 0; c < 3; c++) {
-                    float kn = k0 * sec2 * spread_k[c];
-                    float keep = smoothstep(fade.x, fade.y, 6.2831853 / kn) * fam;
-                    if (keep <= 0.0) {
-                        continue;
-                    }
-                    float ph = k0 * spread_k[c] * xw * sec * (1.0 + tn * ta) + shift + spread_phase[c];
-                    float amp = height * edge * shares[f] * spread_share[c] * keep * unbroken
-                        * exp(-x / (reaches[f] * spread_reach[c]));
-                    sum.x += amp * cos(ph);
-                    // The phase's slope is the wavenumber vector, along the track and to the side.
-                    grad -= amp * sin(ph) * kn * vec2(1.0, tn * sy) / sec;
-                }
+                // A thin crest between flat troughs; it eases toward a sine where the pixel cannot hold it.
+                float sharp = mix(1.0, 5.0, smoothstep(fade.x, fade.y, wave / 5.0));
+                float ph = k0 * x * sec * (1.0 + tn * ta);
+                float crest = exp(sharp * (cos(ph) - 1.0));
+                float amp = height * edge * shares[f] * keep * unbroken;
+                sum.x += amp * crest;
+                // The phase's slope is the wavenumber vector, along the track and to the side.
+                grad -= amp * sharp * sin(ph) * crest * kn * vec2(1.0, tn * sy) / sec;
             }
         }
         vec2 across = vec2(-back.y, back.x);
@@ -354,7 +346,7 @@ void vertex() {
         float amp = shore * (1.0 - surf) * ship_calm(p) * wave_scale;
         // The wakes ride on the swell whatever the sea's height. The hulls calm only the swell, so
         // a wake stands tallest beside its own hull.
-        vec3 disp = vec3(0.0, shore * ship_wake(p, vec2(4.0, 8.0) * spacing, 0.0).x, 0.0);
+        vec3 disp = vec3(0.0, shore * ship_wake(p, vec2(4.0, 8.0) * spacing, 0.0).x * 0.3, 0.0);
         vec2 group = sea_group(p);
         mat2 dwarp;
         vec4 warp = sea_warp(p, dwarp);
@@ -460,7 +452,7 @@ void fragment() {
         n.xz -= (l.xy * nd.y + side * nd.z) * f;
     }
     vec4 wake = ship_wake(p, vec2(4.0, 9.0) * footprint, footprint);
-    n.xz -= wake.yz * 3.0;
+    n.xz -= wake.yz * 4.0;
     float fog_amt = csky_fog_amount(world, CAMERA_POSITION_WORLD);
     // How calm and smooth this fragment shades: flat normals, no foam, the sheet's roughness. The
     // sea's look ramp fades the waves' look in from the shore. The fog hands the far sea back to a
