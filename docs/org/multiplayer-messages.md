@@ -547,7 +547,7 @@ the list: they reactivate blocks built dormant, whose ordinals already stand.
 
 | Id | Message | Class | Carries |
 |---|---|---|---|
-| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, nitro (48 bytes) |
+| `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the nitro maneuver still running) (48 bytes) |
 | `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes) |
 | `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, impact in the AI's body space (28 bytes) |
 | `0x48` | World event | reliable, host to all | code, subject, argument, value (16 bytes) |
