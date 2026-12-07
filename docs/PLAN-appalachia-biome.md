@@ -2319,8 +2319,6 @@ tier of the same classes passes (44), the hash proof matches on all 189 lines, a
   bore's crown reads as flat black panels, and one side of seed 1's cutting is a tall sheer rock face
   with the fan house standing on it.
 - On a curved bore faint white seam lines run along the ballast edges (seed 27).
-- White glowing blobs sit on straight stretches of the rail line, a NaN pixel the glow spreads; the
-  user saw them before the viaduct and the tunnel were built.
 - No plane is flown through a bore; the short curved bores and the border block's images are not seen.
 
 **The parts still to build** follow as planned.

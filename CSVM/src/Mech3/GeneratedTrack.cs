@@ -529,7 +529,9 @@ void vertex() {{
 
 void fragment() {{
     // Plain parts give their colour as sRGB; the skirt's tint is a linear factor on the ground picture.
-    vec3 col = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+    // Clamped: a far turnout rail is a sliver MSAA shades outside, where COLOR extrapolates below 0 and pow gives a NaN.
+    vec3 tint = clamp(COLOR.rgb, 0.0, 1.0);
+    vec3 col = pow(tint, vec3(2.2));
     float metal = 0.0;
     if (UV2.x < 0.5) {{
         // Metres a pixel spans along the track or across it, whichever is more: the ties' spacing must stay several pixels.
@@ -554,7 +556,7 @@ void fragment() {{
         w /= max(w.x + w.y + w.z, 1e-6);
         vec2 off = vec2({F(GeneratedWorld.GroundUvOffset.X)}, {F(GeneratedWorld.GroundUvOffset.Y)});
         vec3 m = v_world / {F(GeneratedWorld.MetresPerRepeat)};
-        col = (texture(ground_tex, m.xz + off).rgb * w.y + texture(ground_tex, m.zy + off).rgb * w.x + texture(ground_tex, m.xy + off).rgb * w.z) * COLOR.rgb;
+        col = (texture(ground_tex, m.xz + off).rgb * w.y + texture(ground_tex, m.zy + off).rgb * w.x + texture(ground_tex, m.xy + off).rgb * w.z) * tint;
         // The ground's own fine detail near the camera, laid the same three ways.
         float dist = length(v_world - CAMERA_POSITION_WORLD);
         col *= csky_fine_detail(ground_tex, m.xz + off, rail_detail, dist) * w.y + csky_fine_detail(ground_tex, m.zy + off, rail_detail, dist) * w.x
