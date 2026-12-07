@@ -75,12 +75,12 @@ public sealed class OpentrackReceiver : IDisposable
             try
             {
                 _shared = new OpentrackReceiver(port);
-                Log.Info("camera", $"head tracking listening on 127.0.0.1:{port}");
+                Log.Info("flight", $"head tracking listening on 127.0.0.1:{port}");
             }
             catch (SocketException e)
             {
                 _bindFailed = true;
-                Log.Warn("camera", $"head tracking cannot bind 127.0.0.1:{port}: {e.Message}");
+                Log.Warn("flight", $"head tracking cannot bind 127.0.0.1:{port}: {e.Message}");
                 return null;
             }
         }
