@@ -144,7 +144,7 @@ loader cannot check the ground: the world is not built when a scenario loads.
 |---|---|
 | `flights` | A list of at most 16 flights: [a flight](#a-flight). |
 | `zeppelin` | A zeppelin on that side, [a zeppelin](#a-zeppelin), or `null` for none. The enemy's is the hull of a `ZeppelinAssault` or a `CargoRaid`. The allied one is the world's client hull: a `ClientDefence`'s or an `Escort`'s own, else held on the gang's side where that hull is neither the enemy's nor the gang's. |
-| `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Each later wave joins on it counted from the wave before: the delay from that wave's join, half of that wave down, or a target or alert after its join, and on every trigger that wave all down. |
+| `laterWavesJoinWhen` | `enemies` only. What releases waves 2 to 4: `HalfFirstWaveDown` (the default), `TimeElapsed`, `FirstTargetDestroyed` or `Alert`. Each later wave joins on it counted from the wave before: the delay from that wave's join, half of that wave down, or a target or alert after its join. Past wave 2 that wave all down also releases it on every trigger. `Alert` is refused on any job but `Smuggling` and `FirstTargetDestroyed` on any but `Strike`, and a later wave with no wave-1 flight is refused. |
 | `delaySeconds` | `enemies` only. Required with `TimeElapsed` and refused with any other trigger: a whole number of seconds from 0 to 3600. |
 
 ### A flight
@@ -200,7 +200,8 @@ refused by name. It costs the opposition nothing and does not lower the threat.
 
 - **`format` first.** A `format` other than 1 is the one reason given, `format 2 is newer than
   this build`, whatever else the file holds; a missing or fractional `format` is refused the same
-  way.
+  way. Text .NET cannot read as a string (a lone surrogate escape) is the one reason `not readable
+  text`.
 - **Every other fault is named**, as `<path>: <what>` (`enemies.flights[0].plane: Medusa flies
   no Fury`), and every fault in the file is listed, not only the first. A file with any fault loads
   as no scenario.

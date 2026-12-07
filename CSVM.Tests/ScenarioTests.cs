@@ -36,6 +36,9 @@ public class ScenarioTests
         ("world.map: unknown map \"C9\"", o => o["world"] = new JsonObject { ["map"] = "C9" }),
         ("job: unknown job \"Heist\"", o => o["job"] = "Heist"),
         ("job: unknown job \"AirRace\"", o => o["job"] = "AirRace"),
+        ("enemies.flights: a later wave needs a wave 1 before it", o => Flight(o)["wave"] = 2),
+        ("enemies.laterWavesJoinWhen: only a smuggling run raises an alert", o => o["enemies"]!["laterWavesJoinWhen"] = "Alert"),
+        ("enemies.laterWavesJoinWhen: only a strike has targets to destroy", o => (o["job"], o["enemies"]!["laterWavesJoinWhen"]) = ("Patrol", "FirstTargetDestroyed")),
         ("enemies.flights[0].plane: unknown plane \"Spitfire\", no stock plane or installed plane mod", o => Flight(o)["plane"] = "Spitfire"),
         ("gang.captainPlane: unknown plane \"Spitfire\", no stock plane or installed plane mod", o => o["gang"]!["captainPlane"] = "Spitfire"),
         ("enemies.flights[0].militia: unknown militia \"Luftwaffe\"", o => Flight(o)["militia"] = "Luftwaffe"),
@@ -98,7 +101,7 @@ public class ScenarioTests
     [Fact]
     public void AWrittenScenario_ReadsBackTheSame()
     {
-        var chapter = Full with { Map = "C1B", Seed = null, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert };
+        var chapter = Full with { Map = "C1B", Seed = null, Placement = ScenarioPlacement.Generated, Markers = Array.Empty<ScenarioMarker>(), DelaySeconds = null, LaterWavesJoinWhen = ReserveTrigger.Alert, Job = JobType.Smuggling };
         foreach (var scenario in new[] { Full, chapter })
         {
             string written = scenario.Write();
@@ -133,6 +136,16 @@ public class ScenarioTests
         var read = Scenario.Read(o.ToJsonString());
         Assert.Null(read.Scenario);
         Assert.Contains(fault, read.Reasons);
+    }
+
+    [Theory]
+    [InlineData("{\"format\":1,\"\\ud800\":1}")]
+    [InlineData("{\"format\":1,\"name\":\"\\ud800\"}")]
+    public void TextNetCannotRead_IsRefused_NotThrown(string json)
+    {
+        var read = Scenario.Read(json);
+        Assert.Null(read.Scenario);
+        Assert.StartsWith("not readable text", Assert.Single(read.Reasons));
     }
 
     [Fact]

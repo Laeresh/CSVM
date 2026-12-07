@@ -231,7 +231,10 @@ public static class ScenarioMission
             return spec;
         }
 
-        var back = Flat(spec.PlayerStart - spec.Centre).Normalized();
+        // A start on the centre has no way back from it: the start heading's back then.
+        float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
+        var away = Flat(spec.PlayerStart - spec.Centre);
+        var back = away.LengthSquared() > 1f ? away.Normalized() : new Vector3(MathF.Sin(h), 0f, MathF.Cos(h));
         var across = new Vector3(-back.Z, 0f, back.X);
         var planes = Flights(scenario with { Enemies = scenario.Allies }, tunes).ToList();
         var allies = planes.Select((f, i) => new EnemyFlight(f.Airframe, f.Skill, spec.PlayerStart + (back * 300f) + (across * (200f * (i - ((planes.Count - 1) / 2f)))),

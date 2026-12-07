@@ -66,7 +66,7 @@ public static class UniqueContracts
     }
 
     /// <summary>The scenario <paramref name="port"/>'s board offers a gang of <paramref name="fame"/>: the first of
-    /// <see cref="ScenarioLibrary.Current"/> (shipped, then the player's) not in <paramref name="taken"/> whose world is the port's.
+    /// <see cref="ScenarioLibrary.Current"/> (shipped, then the player's) whose world is the port's. Its id and its hash are not in <paramref name="taken"/>.
     /// A chapter's scenario is its original port's, a biome's the port of that biome. A job the port's world cannot fly is not
     /// offered (<see cref="CareerSorties.CanFly"/>, an exhibition aside). Null under the fame line.</summary>
     public static LoadedScenario? ScenarioAt(Port port, int fame, IReadOnlyCollection<string>? taken, CareerTunes tunes)
@@ -75,7 +75,7 @@ public static class UniqueContracts
         ArgumentNullException.ThrowIfNull(tunes);
         return fame < tunes.UniqueFameThreshold ? null : ScenarioLibrary.Current.Scenarios.FirstOrDefault(s =>
             s.Scenario.Map == (port.Biome ?? port.World) && (CareerSorties.CanFly(port.World, s.Scenario.Job) || s.Scenario.Job == JobType.Exhibition)
-            && taken?.Contains(s.Id, StringComparer.OrdinalIgnoreCase) != true);
+            && taken?.Contains(s.Id, StringComparer.OrdinalIgnoreCase) != true && taken?.Contains(s.Hash) != true);
     }
 
     /// <summary>Preset <paramref name="index"/>'s contract on <paramref name="port"/>'s board on <paramref name="day"/>. Its threat is
@@ -114,7 +114,7 @@ public static class UniqueContracts
     /// file unchanged (its hash). A scenario edited or removed after its offer never flies under the offer's pay.</summary>
     public static Scenario? ScenarioOf(Contract contract) =>
         (contract ?? throw new ArgumentNullException(nameof(contract))).Scenario is { } id && ScenarioLibrary.Current.Find(id) is { } held
-        && held.Hash == contract.ScenarioHash && held.Scenario.Job == contract.Job ? held.Scenario : null;
+        && held.Hash == contract.ScenarioHash ? held.Scenario : null;
 
     /// <summary>A unique contract's name as the board heads it: its preset's or scenario's, else the scenario's id, null for none.</summary>
     public static string? NameOf(Contract contract) =>

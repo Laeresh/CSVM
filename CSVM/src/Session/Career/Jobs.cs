@@ -196,9 +196,10 @@ public sealed class Jobs
             FlownPresets = FlownPresets.Append(preset).ToArray();
         }
 
+        // The hash too, so a copy of a flown file under another id is not offered and paid again.
         if (ActiveContract?.Scenario is { } scenario)
         {
-            FlownScenarios = FlownScenarios.Append(scenario).ToArray();
+            FlownScenarios = FlownScenarios.Append(scenario).Concat(ActiveContract.ScenarioHash is { } hash ? new[] { hash } : Array.Empty<string>()).ToArray();
         }
 
         // B16: the studio's camera plane rides the next contract taken. A unique flies as set up and an air race never
