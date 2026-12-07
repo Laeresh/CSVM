@@ -115,7 +115,9 @@ internal static class DefinitionEndSuites
         "a definition that runs out switches off the light, puffer and looping sound it started and "
         + "stops its LOCAL_NAME callee, leaving a plain callee running, as the original's teardown does; "
         + "a caller held open on a waited call ends once that callee ends, though a LOCAL_NAME callee "
-        + "still runs; and a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile")]
+        + "still runs; a teardown owed past RESET_TIME still stops the sound of an anchor freed meanwhile; "
+        + "a stop switches off only the stopped definition's own light, not another's at the same anchor; "
+        + "and on a runtime without the whole end (effects, crash rig) a definition that runs out still stops its LOCAL_NAME callee")]
     internal static void EndTeardown(TestContext ctx)
     {
         var stage = new Node3D { Name = "EndTeardownStage" };
@@ -188,6 +190,9 @@ internal static class DefinitionEndSuites
             sounds.Free();
             stage.Free();
         }
+
+        StopKeepsOthersLights(ctx);
+        PooledEndStopsCallees(ctx);
     }
 
     [Suite("anim-wake-running",
@@ -273,6 +278,89 @@ internal static class DefinitionEndSuites
             runtime.Free();
             stage.Free();
         }
+    }
+
+    // FUN_004eba60 walks the stopped definition's own light table. A light another definition
+    // declared on the same anchor stays on, as on C1B/M03's freighter.
+    private static void StopKeepsOthersLights(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "SharedAnchorStage" };
+        stage.AddChild(new Node3D { Name = "ship" });
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true, EndsDefinitions = true };
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[] { LitLong("ship_lite", "ship"), LitLong("ship_wave", "ship") }));
+            runtime.Play("ship_lite");
+            runtime.Play("ship_wave");
+            Run(runtime, 0.1f);
+            bool Lit(string name) => runtime.LightSnapshot().Any(l => l.Name == name && l.Active);
+            ctx.Check(Lit("ship_lite_light") && Lit("ship_wave_light"), $"CONTROL: both definitions on the one anchor have their light on");
+            runtime.Stop("ship_wave");
+            Run(runtime, 0.1f);
+            ctx.Check(!Lit("ship_wave_light"), $"the stop switched the stopped definition's own light off");
+            ctx.Check(Lit("ship_lite_light"), $"and left the light the other definition on that anchor declared on");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // A runtime without EndsDefinitions takes no RESET_TIME or root removal. Its definitions still
+    // stop their LOCAL_NAME callees as they run out, as a death stops its firetrails.
+    private static void PooledEndStopsCallees(TestContext ctx)
+    {
+        var stage = new Node3D { Name = "PooledEndStage" };
+        stage.AddChild(new Node3D { Name = "wreck" });
+        var emitters = new CountingEmitterFactory();
+        var runtime = AnimRuntime.ForCrashRig(AnimRuntime.NewTemplateStage(placesCalled: true), 1, emitters, false);
+        runtime.ManualAdvance = true;
+        ctx.Host.AddChild(stage);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            var trail = Long("wreck_trail", "wreck");
+            trail.Sequences[0].Events.Insert(0, Event("PufferState", new() { ["name"] = "wreck_trail_smoke", ["active_state"] = 1.0 }));
+            runtime.Bind(stage, AnimProgram.FromDefinitions(new[]
+            {
+                ShowDef("wreck_death", "wreck", "wreck_trail", "wreck_plain"),
+                trail, Long("wreck_plain", "wreck"),
+            }));
+            bool Trailing() => emitters.Built.Any(e => e.Key == "wreck_trail_smoke" && e.Sustaining);
+            runtime.Play("wreck_death");
+            Run(runtime, 0.1f);
+            ctx.Check(runtime.AnimStateOf("wreck_trail") == 2 && Trailing(), $"CONTROL: the death's LOCAL_NAME callee runs and trails");
+            Run(runtime, 0.4f);
+            ctx.Check(runtime.ClockOf("wreck_death") == null, $"the death has run out");
+            ctx.Check(runtime.AnimStateOf("wreck_trail") != 2 && !Trailing(), $"its end stopped its LOCAL_NAME callee and ended the trail's emission");
+            ctx.Same(2, runtime.AnimStateOf("wreck_plain"), $"a callee with no LOCAL_NAME runs on");
+            int built = emitters.Built.Count(e => e.Key == "wreck_trail_smoke");
+            runtime.Play("wreck_death");
+            Run(runtime, 0.1f);
+            ctx.Check(Trailing() && emitters.Built.Count(e => e.Key == "wreck_trail_smoke") == built,
+                $"a second death revives the same trail emitter rather than building another, built={built}");
+        }
+        finally
+        {
+            runtime.Free();
+            stage.Free();
+        }
+    }
+
+    // Declares its own light on the anchor and runs for a minute.
+    private static AnimDefinition LitLong(string name, string anchor)
+    {
+        var def = Long(name, anchor);
+        def.Sequences[0].Events.Insert(0, Event("LightState", new()
+        {
+            ["name"] = $"{name}_light",
+            ["active_state"] = true,
+            ["range"] = new Dictionary<string, object?> { ["min"] = 1.0, ["max"] = 20.0 },
+        }));
+        return def;
     }
 
     // Only the definition whose start put the root in the world removes it (FUN_004ed600 sets

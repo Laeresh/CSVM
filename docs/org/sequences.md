@@ -1142,13 +1142,19 @@ CSVM ports this on the mission world's runtime (`AnimRuntime.EndsDefinitions`):
 - A start during a positive `RESET_TIME` wait drops the pending reset where the original refuses
   the start. Only `wv_hookup_lights` authors one, and it loops until stopped.
 - The world-effects and crash runtimes keep their own stand-ins: a pooled copy is reset at its
-  checkout and hidden when its effect is over.
+  checkout and hidden when its effect is over. A definition that runs out there still stops its
+  `LOCAL_NAME` callees (step 3), so an aircraft death's end stops the `large_firetrail` copies it
+  called. Every definition there that makes such a call has a negative `RESET_TIME` or 0, so the
+  stop falls in the frame it ends. The callee ends as its own run-out would: its emission ends and
+  its particles live out their lifetime. Its lights are left to the checkout's discard; no
+  aircraft death authors one.
 - An end by running out runs steps 2 and 3 after the removal (`AnimRuntime.EndNaturally`), a
   positive `RESET_TIME` later. It switches off each light and dynamic sound its events name
   (`LIGHT_STATE`, `LIGHT_ANIMATION`, `SOUND_NODE`) on its own anchor, keeping the entry for a
   later start, ends the emission of the puffers it owns, and stops its `LOCAL_NAME` callees. A stop
   has already torn all of that down (`TearDownResourcesOf` and the callee stop), so it passes no
-  teardown and nothing is stopped twice.
+  teardown and nothing is stopped twice. A stop discards only the lights and sounds the stopped
+  definition's own events name at its anchor, so another definition's on the same anchor stays.
 - Not censused: which of the 856 `RESET_TIME` 0 definitions carrying a `RESET_STATE` leave an end
   state that should persist and is now reset.
 

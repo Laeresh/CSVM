@@ -1280,6 +1280,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             _instances.RemoveAt(i);
             _live.Remove(inst);
             TearDownResourcesOf(inst.Def, inst.Anchor);
+            // Ambient off returns the quiet stage, so it also drops lights ended definitions left on.
+            Light.DiscardFor(inst.Anchor);
             OnInstanceFinished?.Invoke(inst.Def, inst.Anchor);
         }
         // Re-quiet the torn-down defs' nodes: re-apply their RESET_STATE base poses (the same
@@ -3049,11 +3051,33 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // itself, so the stop path passes none and nothing is stopped twice.
     private void EndNaturally(AnimInstance inst)
     {
-        if (!EndsDefinitions)
-            return;
         var (def, anchor, callees) = (inst.Def, inst.Anchor, inst.Callees);
         inst.Callees = null;
-        _ends.Ended(def, anchor, () => TearDownAtEnd(def, anchor, callees));
+        // Without EndsDefinitions pooled stand-ins replace the rest of the end, but the LOCAL_NAME
+        // callees still stop, as FUN_004ed190 stops them.
+        if (!EndsDefinitions)
+            RetireCallees(callees);
+        else
+            _ends.Ended(def, anchor, () => TearDownAtEnd(def, anchor, callees));
+    }
+
+    // A callee ended the way its own run-out ends it. ⚠ Not RemoveInstance: its Discard and
+    // immediate hide would forget a pooled copy's prewarmed emitter and cut a motion that outlives it.
+    private void RetireCallees(List<(AnimInstance Callee, bool Waited, bool Stops)>? callees)
+    {
+        if (callees == null)
+            return;
+        foreach (var (callee, _, stops) in callees)
+        {
+            if (!stops || !_live.Remove(callee))
+                continue;
+            _instances.Remove(callee);
+            EndNaturally(callee);
+            _inputNodes.Remove((callee.Def, callee.Anchor));
+            FinishEffectInstance(callee.Def, callee.Anchor);
+            _templateStage.RetireWhenIdle(callee.Def, callee.Anchor);
+            OnInstanceFinished?.Invoke(callee.Def, callee.Anchor);
+        }
     }
 
     // The rest of FUN_004ed190: the definition's lights (FUN_004eba60), puffers (FUN_004ebae0) and
@@ -3126,14 +3150,15 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
 
     // Tears down every live resource a stopped instance created, so nothing of the definition keeps
     // running after Stop. Motions and puffers are attributed to the exact (def, anchor) that
-    // registered them. Lights clear by anchor. Sounds clear by the definition's own table at the
-    // anchor, which FUN_004ed190 walks (docs/org/sequences.md).
+    // registered them. Lights and sounds clear by the definition's own table at the anchor, which
+    // FUN_004ed190 walks (docs/org/sequences.md).
     private void TearDownResourcesOf(AnimDefinition def, Node3D? anchor)
     {
         Motions.DiscardFor(def, anchor);
         Emitters.Discard(def, anchor);
-        Light.DiscardFor(anchor);
-        Sound.DiscardFor(EndTable(def).Sounds, anchor);
+        var table = EndTable(def);
+        Light.DiscardFor(table.Lights, anchor);
+        Sound.DiscardFor(table.Sounds, anchor);
     }
 
     // A definition's own anchors, filtered to the ones this plane owns and that are actually a
@@ -3967,6 +3992,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             // and an effect whose sequences already ended has none, which would make this sweep a
             // silent no-op for every effect that outlives only its own emitters.
             TearDownResourcesOf(def, anchor);
+            // The anchor is the effect's own pooled copy, so every light on it goes, as at checkout.
+            Light.DiscardFor(anchor);
         }
     }
 
