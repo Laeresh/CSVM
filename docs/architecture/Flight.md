@@ -287,6 +287,15 @@ the centre key and the three mode selectors, with `PinnedView` (`--view=` digits
 through a `StickLookFilter` that eases home, released while `HeadLook.PadRates` hands the stick to the
 head, and cut back to centre by `CutAway`. `Autohead` answers the head's idle aim under `AutoHeadTurn`. Every read takes `muted`
 while a network pause's sheet is up. `FlightController` owns one as `Look`; read `HeadLook.cs` next.
+The cockpit read (not the chase) carries `OpentrackReceiver.SharedAim` as `HeadLookInput.Tracked`.
+
+## src/Flight/Camera/OpentrackReceiver.cs
+Opentrack's "UDP over network" output on a loopback port: a 48-byte datagram of six native-order
+doubles (x, y, z, yaw, pitch, roll), of which `Parse` keeps yaw and pitch as the head's azimuth and
+elevation in radians. `Poll` drains the socket and answers the newest pose, null once none is fresher
+than `StaleSeconds`. `SharedAim` opens one process-wide receiver on `headLook.trackingPort` (4242)
+while `HeadTrackingSetting.Active`; `HeadLook.Step` sets the targets from it in snap and free-look,
+under a held snap direction, Look Back and padlock.
 
 ## src/Flight/Hud/CockpitVisibility.cs
 The per-mode hiding the original applies to the pilot's OWN aircraft in a first-person view: Cockpit
