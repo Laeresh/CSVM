@@ -121,7 +121,7 @@ sends. Files: `CSVM/src/Net/NetLobby.cs`, `CSVM.Tests/NetLobbyTests.cs`
 (`AHostIgnoresAGuestSpeakingTheHostsWords`), `CSVM.Tests/LobbyCourseTests.cs` (the advertise-based
 course test now builds a hosting lobby, `AHostTakesNoCourseFromAGuest`), `docs/architecture/Net.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -176,7 +176,7 @@ always finds it alive. `ScoreDeath` itself is unchanged. Files: `CSVM/src/Launch
 guest seat scores nothing; the seat is lifted back before each raw cause report, `Revive`),
 `docs/architecture/Launch.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -213,7 +213,7 @@ as sent, since only the host relays. Files: `CSVM/src/UI/Menu/DogfightLobby.cs`,
 `CSVM.Tests/DogfightLobbyTests.cs` (`AGuestsChatLineCarriesItsListNameNotTheNameItWrote`),
 `docs/architecture/UI.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -240,7 +240,7 @@ claimed type whose body will not read as `Malformed` and returns before the rela
 `CSVM/src/Net/NetSession.cs`, `CSVM.Tests/NetSessionTests.cs`
 (`An_unreadable_claimed_body_is_malformed_and_not_relayed`), `docs/architecture/Net.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -271,7 +271,7 @@ drop raises a disconnect into it). Files: `CSVM/src/Net/WebRtcTransport.cs`,
 `CSVM/src/Testing/WebRtcTransportSuites.cs` (`UnlinkedJoinsHoldNoSlot`, run inside
 `webrtc-left-before-link` so no new suite needs a weight), `docs/architecture/Net.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -306,7 +306,7 @@ nothing a guest legitimately sends. A forged race report is now counted `Forged`
 `ReportsRefused` on the link. Files: the four links, `CSVM.Tests/FlightChatTests.cs`,
 `CSVM.Tests/NetStuntRaceTests.cs`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -338,7 +338,7 @@ the ban key (`WebRtcTransport.AddressOf`, `NetLobby.Boot`), so a boot bans the /
 `server/MasterServer/Program.cs`, `server/MasterServer.Tests/MasterEndpointTests.cs`
 (`AnIpv6ClientIsKeyedByItsSlash64`), `server/README.md` (one paragraph under the settings table).
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
@@ -373,7 +373,7 @@ start at infinity, so it never shows and the rest of the table loads. Pinned by 
 `SubtitlesTests.ATimeOutsideDoubleRangeNeverShowsAndTheTableStillLoads`, which pass without any
 source change.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: a runtime-behaviour check with a test, no design.
 
@@ -402,7 +402,7 @@ readable zip" warning and the other packs still load. Files: `CSVM/src/Extractio
 `CSVM.Tests/PackIndexTests.cs` (`AZipAnotherProcessHoldsIsSkipped`, which threw `IOException`
 before), `docs/architecture/Extraction.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: a one-line catch filter and a test.
 
@@ -431,7 +431,7 @@ and thrust, so 0 or less leaves a plane that cannot fly. `fuel` 0 stays legal (t
 the zone `hp`/`armor` overrides were not range-checked. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`,
 `CSVM.Tests/ModPlanesTests.cs` (five theory rows, four failing before), `docs/formats/mod-planes.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet once the divisor list is known; finding the divisors is a grep.
 
@@ -460,7 +460,7 @@ double; `PlaneStats.cs:520` casts to float with no check. `"veh_weight": 0` divi
 Files: `CSVM/src/Flight/Hangar/CustomPlaneStore.cs`, `CSVM.Tests/CustomPlaneStoreTests.cs`
 (`Deserialize_RootNotAnObject_ReturnsNull`, both rows threw before).
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: a reordered guard and a test.
 
@@ -496,7 +496,7 @@ every registered suite. Files: `CSVM/src/Flight/Modes/ScoreStore.cs`,
 `CSVM/src/Testing/InstantActionSuites.cs`, `analysis/engine-suite-weights.json`,
 `docs/architecture/Flight.md`, `docs/architecture/Utils.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: one read path and one suite.
 
@@ -532,7 +532,7 @@ goes, which makes the final move throw; the old code let that throw escape (read
 `CSVM/src/Session/Career/CareerStore.cs`, `CSVM/src/Session/Campaign/CampaignProfileStore.cs`, the
 two test files, `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: two catch blocks.
 
@@ -561,7 +561,7 @@ private `WriteThenMove`: a `FileStream` on `path.tmp`, `Flush(flushToDisk: true)
 no test: a power cut cannot be simulated in a unit test. Files: `CSVM/src/Utils/AtomicFile.cs`,
 `docs/architecture/Utils.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: a mechanical write-path change.
 
@@ -586,7 +586,7 @@ state is unchanged, only the crash window between the two calls is gone, so ther
 failing-before test; `campaign-danger-zone-snapshot` covers the keep and drop paths. Files:
 `CSVM/src/Session/Campaign/CampaignSnapshot.cs`, `docs/architecture/Session.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Haiku or Sonnet: a one-line change.
 
@@ -612,7 +612,7 @@ were read from the old code before the change (the test output truncates); the e
 `AZipLoadsWithOrWithoutATopFolderAndHashesLikeTheFolder` also holds the zip hash equal to the
 untouched folder path's. Files: `CSVM/src/Flight/Hangar/ModPlanes.cs`, `CSVM.Tests/ModPlanesTests.cs`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: a mechanical refactor guarded by a pinned hash.
 
@@ -641,7 +641,7 @@ parses a BOM-prefixed file. Files: `JsonRead.cs` (+ `.uid`), `CustomPlaneStore.c
 `CampaignProfileStore.cs`, `EnhancedSoundTuning.cs`, `PlaneEngines.cs`, `VrCockpitTuning.cs`,
 `VrCockpits.cs`, `SoundDefs.cs`, `docs/architecture/Utils.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Sonnet: a mechanical extraction.
 
@@ -668,7 +668,7 @@ only applies if another reader marked the path; a read failure already throws in
 catch. No test: the tuner is a live XR node, and the write itself is `AtomicFile`'s, which has its
 tests. Files: `CSVM/src/Flight/Hud/XrCockpitTuner.cs`, `docs/architecture/Utils.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Model recommendation.** Haiku or Sonnet: a three-line swap.
 
@@ -697,7 +697,7 @@ the middle with `RemoveAll(... Peer == peer)` (`NetLobby.cs` `:524/569/572/707/9
 its `Bytes` buffer grew to 256 to fit a chat word), `docs/architecture/Net.md`,
 `docs/architecture.md`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** Complete battery on the merged plan tree (69a4846c5): PASS, units 10414/10420 (6 skipped), engine 586 suites (3 skipped), 13 goldens hash-identical; MasterServer.Tests 38/38.
 
 **Original approach (kept for reference).**
 
