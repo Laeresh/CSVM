@@ -1280,9 +1280,10 @@ public sealed class CareerStore
         w.WriteEndArray();
     }
 
+    // A negative plane is a loaned seat's (SortieOrder.LoanPlane, B14).
     private static List<PlaneReport> ReadLaunch(JsonElement launch, int planes) => launch.EnumerateArray().Select(s => new PlaneReport
     {
-        Plane = s.GetProperty("plane").GetInt32() is var plane && plane >= 0 && plane < planes ? plane : throw new FormatException("launch seat names no plane"),
+        Plane = s.GetProperty("plane").GetInt32() is var plane && plane < planes ? plane : throw new FormatException("launch seat names no plane"),
         Pilot = s.TryGetProperty("pilot", out var pilot) ? pilot.GetInt32() : null,
         RoundsFired = ReadRounds(s).ToDictionary(r => r.Key, r => r.Value),
         RocketsFired = ReadRockets(s).ToDictionary(r => r.Key, r => r.Value, StringComparer.Ordinal),

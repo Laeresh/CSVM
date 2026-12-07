@@ -314,7 +314,7 @@ public static class CareerSorties
             RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, contract.Seed)?.Spec,
             Ally = career.Rivals.Of(sortie.Target)?.Ally,
             Seats = order.Seats.Concat(order.Spares)
-                .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
+                .Select(s => SeatOf(s.Loan is { } loan ? new PlaneInstance(loan) : career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = contract.Job == JobType.Defence
                 ? new CareerDefenceSpec(career.Hands.GunnerSkill, career.Zeppelin.GunDeckFactor, career.Zeppelin.GasCellsHullFactor, career.Zeppelin.GasCellsSealRate, (int)kind)
                 : null,

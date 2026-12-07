@@ -157,7 +157,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ The scenario-to-`MissionSpec` builder
 12. ☐ Waves 3 and 4 with their own join triggers
 13. ☑ Per-flight pilot skill, militia livery and named aces
-14. ☐ Gang seats and loaned planes
+14. ☑ Gang seats and loaned planes
 15. ☐ Placed markers on the ground: target ids, headings, altitudes
 16. ☑ Generated worlds at any seed
 
@@ -487,24 +487,72 @@ briefing prints the name as written.
 
 **Verified.** <pending orchestrator run>
 
-## B14 ☐ Gang seats and loaned planes
+## B14 ☑ Gang seats and loaned planes
 
 **Goal.** A scenario seats the captain and up to three wingmen; a seat with a fixed plane flies a
 loan that leaves the gang's hangar untouched.
 
-**Evidence (confidence: traced for the cap, lead-only for loans).** `SortieOrder.MaxSeats = 1 +
-MissionGenerator.MaxWingmen` (`SortieOrder.cs:65`, `MissionGenerator.cs:65`); the career has no
-loaned plane.
+**Evidence (confidence: traced-to-code).** `SortieOrder.MaxSeats = 1 +
+MissionGenerator.MaxWingmen` (`SortieOrder.cs:65`, `MissionGenerator.cs:65`); the career had no
+loaned plane. A seat is a gang plane index from `SeatPick.Plane` through `SeatOrder.Plane`,
+`CareerSortieSpec.Seats` (`CareerSorties.SortieOf`) and the flight's `PlaneReport.Plane` to
+`CareerState.CompleteSortie`, which indexes the gang's planes by it (`ApplyReports`, the repair
+quote, the ferry fee, `LastPairing`, `Hands.RollInjury`, `Hands.SettleTraitor`), as do the debrief
+page and the Ironman launch record (`CareerStore.ReadLaunch`). The flight itself reads only the
+seat's `Build` and wear, and rolls a crash's injury from the build (`Relaunch.InjuryAtDown`). The
+generator's wingmen are the order's (`ContractFor`), so a bound seat count reaches
+`MissionSpec.WingmanSeats` unchanged.
 
-**Approach.** <TODO>
+**Approach.** `SortieOrder.Loans(scenario, stock)` is the seat model: one entry a seat, seat 0
+the captain's, a loaned build where the scenario fixes the plane and null where the gang picks.
+`SortieOrder.Loan(plane, stock)` builds a loan: the airframe's `CareerState.Starter` build under
+the scenario's plane name, unworn, a plane mod on its stock parent with `ModAirframe` set.
+`SortieOrder.Create(..., loans: loans)` refuses any other seat count ("This sortie flies N
+seats"), checks only the open seats' planes and every wingman seat's pilot, and orders a loan seat
+with its build in `SeatOrder.Loan` and the plane index `SortieOrder.LoanPlane(seat)` (negative, one
+a seat), which names no gang plane all the way to the `PlaneReport`. A loan loads ammunition and
+rockets from the hold like any seat. `CompleteSortie` settles a loan's flier (experience, kills,
+injury) and the stock it fired, and nothing of the plane: no wear, wreck, repair quote, expenses
+repair share, ferry fee or `LastPairing`. A loan's pilot never turns traitor (`Hands.Turncoat`
+skips loan seats), so `SettleTraitor` never removes one. The debrief prints a loan as "Loaned plane"
+with no repair line, the Ironman launch record reads a negative plane back, and the career launch
+host flies a loaned captain's build.
 
-**Model recommendation.** <TODO>
+Presets keep today's seating with no code: only a caller holding an authored scenario passes
+`loans`; a preset's contract passes none, so `Create` seats 1 to `MaxSeats` as before whatever the
+preset's `NumWingmen`. The duel rule (no wingman seat, no allied flight or zeppelin) is the
+loader's (`Scenario.Read`, faults `gang.wingmanSeats: a duel has no wingmen` and `allies: a duel
+has no allies`), since a player's file reaches the career only through it; the editor's own copy
+of the check is gone and its order sheet shows the loader's reasons.
 
-**Verify.** <TODO>
+What C21 calls: `SortieOrder.Loans(scenario, stock)` for the rows (count = seats, null = open,
+a build = loan, its `Name` the label); a `SeatPick` per row with the pilot and loads, any `Plane`
+on a loan row; `SortieOrder.Create(career, picks, cluster, out refusal, loans: loans)`. C22 does
+the same for a board scenario. The flight check's own helpers still read `State.Planes[pick.Plane]`
+for every row (`CareerSortiePages`: loads, rockets, `Market.RearmLines`' claims); a loan row must
+read its build there instead.
+
+**Model recommendation.** Opus; the work is finding every place a seat's plane index meets the
+gang's plane list.
+
+**Verify.** `CSVM.Tests/SortieOrderTests.cs`: `AScenarioFliesExactlyItsSeats_AFixedPlaneOnLoan`
+(the seat model, a wrong count refused, a loan seat ordered with `LoanPlane` and its build, the
+unseated gang planes kept as spares, the launch seat an unworn `Fury`, an open seat's grounded
+plane still refused, no loans seating as before);
+`ALoanLostOrDamaged_CostsTheGangNothing_ItsPilotStillCredited` (a crashed, damaged loan leaves
+cash, every gang plane and `LastPairing` as a sortie without it, and credits its pilot's kills).
+`ScenarioTests` faults: a duel with wingman seats and with allies. No engine suite: no launch
+carries a scenario before C21's `--scenario=`.
 
 **⚠ Traps.** A duel has no wingmen and no allies (the prototype's check). A loaned plane lost in
-a career sortie must not cost the gang a hangar plane. <TODO: whether a loan's damage costs
-anything.>
+a career sortie must not cost the gang a hangar plane, and its damage costs nothing either
+(decided). A bound scenario's open seats must be filled: a gang with fewer fit planes or pilots
+than open seats cannot fly it. `LoanPlane` indices are negative; any new code that indexes the
+gang's planes by a seat or report plane must skip them. A loan's fallback injury roll (a result
+with no roll at the down) reads no heavy damage, since its build is not on the report; the
+flight always rolls one at the down.
+
+**Verified.** <pending orchestrator run>
 
 ## B15 ☐ Placed markers on the ground: target ids, headings, altitudes
 

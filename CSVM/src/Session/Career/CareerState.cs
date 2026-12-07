@@ -453,8 +453,10 @@ public sealed class CareerState
 
         // A bill, after the fee: what cash cannot cover becomes debt. A base defence is flown at home and ferries nothing.
         bool defence = contract.Job == JobType.Defence;
-        int ferry = result.Ferried && !defence ? result.Planes.Count * contract.Threat * Tunes.FerryFeePerThreat : 0;
-        Ledger.Charge(Day, LedgerCategory.Ferry, ferry, FormattableString.Invariant($"{result.Planes.Count} plane(s) home from contract {contract.Id}"));
+        // B14: a loan goes home at its lender's cost.
+        int owned = result.Planes.Count(r => r.Plane >= 0);
+        int ferry = result.Ferried && !defence ? owned * contract.Threat * Tunes.FerryFeePerThreat : 0;
+        Ledger.Charge(Day, LedgerCategory.Ferry, ferry, FormattableString.Invariant($"{owned} plane(s) home from contract {contract.Id}"));
 
         var wrecked = new List<int>();
         int repairsBefore = RepairQuoteOf(result);
@@ -703,19 +705,23 @@ public sealed class CareerState
         int rockets = 0;
         foreach (var report in result.Planes)
         {
-            var plane = _planes[report.Plane];
-            plane.Sorties++;
-            plane.Kills += report.Kills;
-            plane.DamagedParts |= report.PartsHit;
-            foreach (var zone in Enum.GetValues<ArmourZone>())
+            // B14: a loan's wear and loss are its lender's; the stock it fired was the hold's.
+            if (report.Plane >= 0)
             {
-                plane.Damage(zone, report.ZoneDamage[(int)zone]);
-            }
+                var plane = _planes[report.Plane];
+                plane.Sorties++;
+                plane.Kills += report.Kills;
+                plane.DamagedParts |= report.PartsHit;
+                foreach (var zone in Enum.GetValues<ArmourZone>())
+                {
+                    plane.Damage(zone, report.ZoneDamage[(int)zone]);
+                }
 
-            if (report.Crashed)
-            {
-                plane.Wreck();
-                wrecked.Add(report.Plane);
+                if (report.Crashed)
+                {
+                    plane.Wreck();
+                    wrecked.Add(report.Plane);
+                }
             }
 
             foreach (var (line, n) in report.RoundsFired)
@@ -744,7 +750,7 @@ public sealed class CareerState
             .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
             .Select(Hands.RollInjury).OfType<CrewInjury>().ToList();
         var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (plane, pilot) in pilotByPlane)
+        foreach (var (plane, pilot) in pilotByPlane.Where(p => p.Key >= 0))
         {
             pairing[_planes[plane].Build.Name] = pilot;
         }
@@ -754,7 +760,7 @@ public sealed class CareerState
     }
 
     // The work queue's quote for every plane the sortie flew, at the current pairing.
-    private int RepairQuoteOf(SortieResult result) => result.Planes.Sum(r => Workshop.ShopQuote(r.Plane).Cost);
+    private int RepairQuoteOf(SortieResult result) => result.Planes.Where(r => r.Plane >= 0).Sum(r => Workshop.ShopQuote(r.Plane).Cost);
 
     // The employer's negotiated share of the stock fired at catalogue price and of the repair quote
     // the sortie added. Slug has no price. It is credited whether or not the primary was met.

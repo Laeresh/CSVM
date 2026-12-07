@@ -67,6 +67,8 @@ public class ScenarioTests
         ("enemies.zeppelin.type: unknown type \"pleasure\"", o => o["enemies"]!["zeppelin"]!["type"] = "pleasure"),
         ("name: missing", o => o.Remove("name")),
         ("job: text expected, number found", o => o["job"] = 3),
+        ("gang.wingmanSeats: a duel has no wingmen", o => o["job"] = "Duel"),
+        ("allies: a duel has no allies", o => o["job"] = "Duel"),
     }.Select(f => new object[] { f.Fault, f.Edit });
 
     [Fact]

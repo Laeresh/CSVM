@@ -87,7 +87,11 @@ One JSON object, UTF-8, `format: 1`. Keys are spelt with case as below.
 | Key | Rule |
 |---|---|
 | `captainPlane` | The captain's plane as a loan, a stock plane's name, or `null` for the player's pick. |
-| `wingmanSeats` | A list of at most 3 seats (`MissionGenerator.MaxWingmen`), each a stock plane's name or `null` for the player's pick. |
+| `wingmanSeats` | A list of at most 3 seats (`MissionGenerator.MaxWingmen`), each a stock plane's name or `null` for the player's pick. A `Duel` has none. |
+
+The career flies exactly these seats, the captain and one wingman a seat. A seat with a plane flies it
+on loan: an unworn stock build, whose damage or loss costs the gang nothing. A `Duel` also has no
+allied flight and no allied zeppelin.
 
 A plane is one of the eleven stock airframes by its Instant Action name: `Autogyro`, `Hellhound`,
 `Balmoral`, `Bloodhawk`, `Brigand`, `Devastator`, `Firebrand`, `Fury`, `Kestrel`, `Peacemaker`,

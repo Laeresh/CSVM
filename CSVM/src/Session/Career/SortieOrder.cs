@@ -27,8 +27,9 @@ public sealed record SeatPick(int Plane, IReadOnlyList<AmmoKind> Guns, IReadOnly
 
 /// <summary>One seat's confirmed loads: the gang plane, a load per gun group and a rack per pylon
 /// cell. A group with no gun and a cell with no rocket hold null. <c>Pilot</c> is its flier as the
-/// flight reads them, the captain on seat 0.</summary>
-public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnlyList<RocketLoad?> Pylons, CareerPilotSpec Pilot)
+/// flight reads them, the captain on seat 0. <c>Loan</c> is the build a loaned seat flies (B14), its <c>Plane</c> then
+/// <see cref="SortieOrder.LoanPlane"/>, which names no gang plane; null for a gang plane.</summary>
+public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnlyList<RocketLoad?> Pylons, CareerPilotSpec Pilot, CustomPlaneDef? Loan = null)
 {
     /// <summary>The loads as the fit a launch seat carries: each gun group's ammunition word and
     /// each wing cell's rocket. A cell with no rack is an explicit empty mount, not the stock fit.</summary>
@@ -100,17 +101,18 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
             : cell - CustomPlaneDef.MaxHardpointsPerWing < build.RightHardpoints;
     }
 
-    /// <summary>The order for <paramref name="career"/>'s active contract over
-    /// <paramref name="seats"/>, or null with <paramref name="refusal"/> saying why. Seats draw on
-    /// one hold in seat order, so two seats cannot both claim the same stock. A weapon id's
-    /// cluster size comes from <paramref name="cluster"/>, 0 for an unknown id. With <paramref name="legends"/> it is
-    /// the running act's next mission instead (phase 6 C22): no contract and no spares, since an act has no relaunch.</summary>
-    public static SortieOrder? Create(CareerState career, IReadOnlyList<SeatPick> seats, Func<string, int> cluster, out string? refusal, bool legends = false)
+    /// <summary>The order for <paramref name="career"/>'s active contract over <paramref name="seats"/>, or null with <paramref name="refusal"/> saying
+    /// why. Seats draw on one hold in seat order, so two seats cannot both claim the same stock. A weapon id's cluster size comes from
+    /// <paramref name="cluster"/>, 0 for an unknown id. With <paramref name="legends"/> it is the running act's next mission instead (phase 6 C22):
+    /// no contract and no spares, since an act has no relaunch. <paramref name="loans"/> (<see cref="Loans"/>, B14) binds the seat count,
+    /// a loan seat flying its build, not its pick's plane; without, an order seats 1 to <see cref="MaxSeats"/>.</summary>
+    public static SortieOrder? Create(CareerState career, IReadOnlyList<SeatPick> seats, Func<string, int> cluster, out string? refusal, bool legends = false,
+        IReadOnlyList<CustomPlaneDef?>? loans = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(seats);
         ArgumentNullException.ThrowIfNull(cluster);
-        refusal = legends && career.Legends.Running?.NextMission == null ? "No act running" : Refusal(career, seats, legends);
+        refusal = legends && career.Legends.Running?.NextMission == null ? "No act running" : Refusal(career, seats, legends, loans);
         if (refusal != null)
         {
             return null;
@@ -122,7 +124,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
         string? uncovered = null;
         foreach (var seat in seats)
         {
-            if (Load(seat, orders.Count == 0 ? career.Hands.Captain : career.Hands.Crew.First(c => c.Id == seat.Pilot)) is not { } loaded)
+            if (Load(seat, orders.Count == 0 ? career.Hands.Captain : career.Hands.Crew.First(c => c.Id == seat.Pilot), loans?[orders.Count]) is not { } loaded)
             {
                 refusal = uncovered;
                 return null;
@@ -138,7 +140,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
 
         // zeppelin-travel decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept
         // racks, drawing on what the flown seats left in the hold.
-        var flown = seats.Select(s => s.Plane).Concat(career.Jobs.EventRebels.Select(r => r.Plane)).ToHashSet();
+        var flown = orders.Select(s => s.Plane).Concat(career.Jobs.EventRebels.Select(r => r.Plane)).ToHashSet();
         var spares = career.Planes.Select((plane, i) => (plane, i))
             .Where(p => !flown.Contains(p.i) && Offered(p.plane))
             .Select(p => Load(SeatPick.Slug(p.i) with { Pylons = p.plane.Rockets.ToArray() }, career.Hands.Captain)!)
@@ -146,9 +148,9 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
         return new SortieOrder(career.Jobs.ActiveContract!, orders) { Spares = spares };
 
         // One seat's loads drawn on the hold in seat order, or null with `uncovered` saying why.
-        SeatOrder? Load(SeatPick seat, CrewMember flier)
+        SeatOrder? Load(SeatPick seat, CrewMember flier, CustomPlaneDef? loan = null)
         {
-            var build = career.Planes[seat.Plane].Build;
+            var build = loan ?? career.Planes[seat.Plane].Build;
             var guns = new GunLoad?[CustomPlaneDef.GunSlots];
             for (int g = 0; g < guns.Length; g++)
             {
@@ -185,8 +187,41 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
                 }
             }
 
-            return new SeatOrder(seat.Plane, guns, pylons, PilotOf(flier, career.Tunes));
+            return new SeatOrder(loan == null ? seat.Plane : LoanPlane(orders.Count), guns, pylons, PilotOf(flier, career.Tunes), loan);
         }
+    }
+
+    /// <summary>The plane index a loan in seat <paramref name="seat"/> carries into the launch spec and its <see cref="PlaneReport"/>.
+    /// It is negative and one a seat, so it names no gang plane and the result settles none.</summary>
+    public static int LoanPlane(int seat) => -1 - seat;
+
+    /// <summary>The seats <paramref name="scenario"/> flies (B14), seat 0 the captain's: a loaned build where it fixes the plane,
+    /// null where the gang picks one. Its count is the order's seat count. Null when a fixed plane names neither a stock plane nor
+    /// an installed plane mod. Only an authored scenario binds seats: a preset's contract passes no loans to <see cref="Create"/>.</summary>
+    public static IReadOnlyList<CustomPlaneDef?>? Loans(Scenario scenario, StockLoadouts? stock)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        var planes = scenario.WingmanSeats.Prepend(scenario.CaptainPlane).ToList();
+        var loans = planes.Select(p => p == null ? null : Loan(p, stock)).ToList();
+        return planes.Where((p, i) => p != null && loans[i] == null).Any() ? null : loans;
+    }
+
+    /// <summary>A loaned <paramref name="plane"/>, by its Instant Action name or a plane mod's id: the airframe's stock build
+    /// (<see cref="CareerState.Starter"/>) under that name, unworn. Null for a name that is neither.</summary>
+    public static CustomPlaneDef? Loan(string plane, StockLoadouts? stock)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        var mod = Mech3.InstantAction.Airframes.Any(a => a.Name == plane) ? null : ModPlanes.Current.Find(plane);
+        string? node = mod?.KindOf ?? Mech3.InstantAction.Airframes.FirstOrDefault(a => a.Name == plane).Node;
+        if (node == null || StockAirframes.IdOf(node) is not { } airframe)
+        {
+            return null;
+        }
+
+        var build = CareerState.Starter(airframe, 0, stock?.ForModel(node));
+        build.Name = plane;
+        build.ModAirframe = mod?.Id;
+        return build;
     }
 
     /// <summary>Whether <paramref name="plane"/> may fly a seat. The one place the flight check, its
@@ -254,8 +289,8 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
     }
 
     // The checks that need no stock: a contract and a fit captain, one to four seats of distinct fit planes, and distinct
-    // fit wingman pilots. A Legends mission needs no contract.
-    private static string? Refusal(CareerState career, IReadOnlyList<SeatPick> seats, bool legends)
+    // fit wingman pilots. A Legends mission needs no contract. A loan seat's plane is not the gang's, so only its pilot is checked.
+    private static string? Refusal(CareerState career, IReadOnlyList<SeatPick> all, bool legends, IReadOnlyList<CustomPlaneDef?>? loans)
     {
         if (!legends && career.Jobs.ActiveContract == null)
         {
@@ -267,10 +302,17 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
             return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.Hands.CaptainDaysToFit} day{(career.Hands.CaptainDaysToFit == 1 ? "" : "s")}");
         }
 
-        if (seats.Count is 0 or > MaxSeats)
+        if (all.Count is 0 or > MaxSeats)
         {
             return string.Create(CultureInfo.InvariantCulture, $"A sortie flies 1 to {MaxSeats} seats");
         }
+
+        if (loans != null && all.Count != loans.Count)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"This sortie flies {loans.Count} seat{(loans.Count == 1 ? "" : "s")}");
+        }
+
+        var seats = all.Where((_, i) => loans?[i] == null).ToList();
 
         if (seats.Any(s => s.Plane < 0 || s.Plane >= career.Planes.Count))
         {
@@ -294,7 +336,7 @@ public sealed record SortieOrder(Contract? Contract, IReadOnlyList<SeatOrder> Se
             return career.Planes[taken.Plane].Build.Name + " flies against the gang";
         }
 
-        var pilots = seats.Skip(1).Select(s => s.Pilot).ToList();
+        var pilots = all.Skip(1).Select(s => s.Pilot).ToList();
         if (pilots.Any(p => p == null))
         {
             return "A wingman seat has no pilot";

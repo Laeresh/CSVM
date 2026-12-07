@@ -329,22 +329,8 @@ public sealed partial class ScenarioEditorScreen : Control
         return new Chart(picture, X(frame.X0), Y(frame.Y0), X(frame.X1), Y(frame.Y1));
     }
 
-    // The order sheet's refusals: the loader's, then the editor's own duel rule (the captain alone against one ace).
-    private List<string> Refusals()
-    {
-        var reasons = Scenario.Read(_s.Write(), ModPlanes.Current).Reasons.ToList();
-        if (_s.Job == JobType.Duel && _s.WingmanSeats.Count > 0)
-        {
-            reasons.Add("gang.wingmanSeats: a duel has no wingmen");
-        }
-
-        if (_s.Job == JobType.Duel && (_s.Allies.Count > 0 || _s.AllyZeppelin != null))
-        {
-            reasons.Add("allies: a duel has no allies");
-        }
-
-        return reasons;
-    }
+    // The order sheet's refusals are the loader's, the duel rule among them.
+    private List<string> Refusals() => Scenario.Read(_s.Write(), ModPlanes.Current).Reasons.ToList();
 
     private void Place(Control control, float x, float y, float width, float height)
     {

@@ -315,6 +315,17 @@ public sealed record Scenario(
                 allyZeppelin = Zeppelin(al, "zeppelin", "allies");
             }
 
+            // The captain alone against the ace (the career's duel seats no wingman).
+            if (job == JobType.Duel && seats.Count > 0)
+            {
+                Fault("gang.wingmanSeats", "a duel has no wingmen");
+            }
+
+            if (job == JobType.Duel && (allies.Count > 0 || allyZeppelin != null))
+            {
+                Fault("allies", "a duel has no allies");
+            }
+
             return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
                 enemyZeppelin, allies, allyZeppelin, Zeppelin(root, "gangZeppelin", string.Empty));
         }

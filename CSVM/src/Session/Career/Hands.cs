@@ -164,7 +164,7 @@ public sealed class Hands
     public int? Turncoat(SortieOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return order.Contract is not { } contract ? null : order.Seats.Skip(1).Select(s => _crew.Find(c => c.Id == s.Pilot.Id))
+        return order.Contract is not { } contract ? null : order.Seats.Skip(1).Where(s => s.Loan == null).Select(s => _crew.Find(c => c.Id == s.Pilot.Id))
             .FirstOrDefault(c => c is { Traitor: true }
                 && CareerDice.For(_career.Seed, "traitor-turn", unchecked((long)contract.Seed), c.Id).Unit(0) < Tunes.TraitorTurnChance)?.Id;
     }
@@ -288,8 +288,9 @@ public sealed class Hands
             return null;
         }
 
-        var plane = _career.Planes[report.Plane];
-        bool heavy = HeavyDamage(report.ZoneDamage.Sum(), Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity), Tunes);
+        // shortcut: a loan (B14) names no gang plane, so its fallback roll reads no heavy damage; the flight rolls a loan's down with its build.
+        bool heavy = report.Plane >= 0
+            && HeavyDamage(report.ZoneDamage.Sum(), Enum.GetValues<ArmourZone>().Sum(_career.Planes[report.Plane].ZoneCapacity), Tunes);
         var dice = CareerDice.For(_career.Seed, "injury", _career.Day, report.Plane);
         // A roll the session made at the down stands; the days and the skill point are rolled here.
         var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes);
